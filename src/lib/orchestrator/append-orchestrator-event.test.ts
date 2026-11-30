@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { snapshotOf } from '../../../test/lot-start-workspace.ts'
@@ -290,6 +290,45 @@ describe('appendOrchestratorEvent, refusals in order, each writing nothing', fun
 					after: before,
 				})
 			},
+		'the id of a logged event, other content and facts over the line limit -> event-id-conflict before the limit, nothing written':
+			function theIdOfALoggedEvent() {
+				const { paths, stateHome } = storedCase({
+					log: `${JSON.stringify(PRIOR)}\n`,
+					render: 'old render\n',
+				})
+				const event: OrchestratorEvent = { ...PRIOR, facts: { note: 'x'.repeat(EVENT_LINE_LIMIT) } }
+				const before = snapshotOf(stateHome)
+
+				expect({
+					refusal: refusalOf({ paths, event }),
+					after: snapshotOf(stateHome),
+				}).toEqual({
+					refusal: {
+						isError: true,
+						name: 'OrchestratorFault',
+						code: 'event-id-conflict',
+						field: 'id',
+						message: 'event id event-prior is already in the log with other content',
+					},
+					after: before,
+				})
+			},
+		'log.jsonl a directory and facts over the line limit -> the read error before the limit, nothing written':
+			function logJsonlADirectoryAndFacts() {
+				const { paths, stateHome } = storedCase({ render: 'old render\n' })
+				mkdirSync(paths.log)
+				const event: OrchestratorEvent = { ...EVENT, facts: { note: 'x'.repeat(EVENT_LINE_LIMIT) } }
+				const before = snapshotOf(stateHome)
+				const refusal = refusalOf({ paths, event })
+
+				expect({
+					refusal: { isError: refusal?.isError, code: refusal?.code, field: refusal?.field },
+					after: snapshotOf(stateHome),
+				}).toEqual({
+					refusal: { isError: true, code: 'EISDIR', field: undefined },
+					after: before,
+				})
+			},
 		'valid event over the 4 KiB line limit -> the exact limit message, nothing written':
 			function validEventOverTheKib() {
 				const { paths, stateHome } = storedCase({
@@ -381,7 +420,7 @@ describe('appendOrchestratorEvent, the append', function appendorchestratorevent
 					render: renderWith([EVENT_LINE]),
 				})
 			},
-		'the same event appended twice -> two records, nothing damaged, nothing skipped':
+		'the same event appended twice -> one record, nothing damaged, nothing skipped':
 			function theSameEventAppendedTwice() {
 				const { paths } = storedCase({})
 
@@ -392,7 +431,125 @@ describe('appendOrchestratorEvent, the append', function appendorchestratorevent
 				}).toEqual({
 					first: undefined,
 					second: undefined,
-					reading: { records: [EVENT, EVENT], damaged: 0, skipped: 0 },
+					reading: { records: [EVENT], damaged: 0, skipped: 0 },
+				})
+			},
+		'a retry after STATE.md could not be written -> the event once in log.jsonl, no temporary file left, STATE.md rendered':
+			function aRetryAfterStateMdCouldNotBeWritten() {
+				const { paths } = storedCase({ log: `${JSON.stringify(PRIOR)}\n` })
+				mkdirSync(paths.render)
+
+				const first = refusalOf({ paths, event: EVENT })
+				const logAfterFirst = textAt(paths.log)
+				const leftovers = readdirSync(paths.folder).filter((name) => name.startsWith('STATE.md.'))
+				rmSync(paths.render, { recursive: true })
+				const second = refusalOf({ paths, event: EVENT })
+
+				expect({
+					failed: first?.isError,
+					logAfterFirst,
+					leftovers,
+					second,
+					log: textAt(paths.log),
+					render: textAt(paths.render),
+				}).toEqual({
+					failed: true,
+					logAfterFirst: `${JSON.stringify(PRIOR)}\n${JSON.stringify(EVENT)}\n`,
+					leftovers: [],
+					second: undefined,
+					log: `${JSON.stringify(PRIOR)}\n${JSON.stringify(EVENT)}\n`,
+					render: renderWith([PRIOR_LINE, EVENT_LINE]),
+				})
+			},
+		'the same id with other facts -> event-id-conflict on id, log.jsonl and STATE.md unchanged':
+			function theSameIdWithOtherFacts() {
+				const { paths, stateHome } = storedCase({
+					log: `${JSON.stringify(PRIOR)}\n${JSON.stringify(EVENT)}\n`,
+					render: 'old render\n',
+				})
+				const before = snapshotOf(stateHome)
+
+				expect({
+					refusal: refusalOf({ paths, event: { ...EVENT, facts: { state: 'done' } } }),
+					after: snapshotOf(stateHome),
+				}).toEqual({
+					refusal: {
+						isError: true,
+						name: 'OrchestratorFault',
+						code: 'event-id-conflict',
+						field: 'id',
+						message: 'event id event-a is already in the log with other content',
+					},
+					after: before,
+				})
+			},
+		'the id logged three times, the middle copy with other facts -> event-id-conflict on id, log.jsonl and STATE.md unchanged':
+			function theIdLoggedThreeTimes() {
+				const other: OrchestratorEvent = { ...EVENT, facts: { state: 'done' } }
+				const { paths, stateHome } = storedCase({
+					log: `${JSON.stringify(EVENT)}\n${JSON.stringify(other)}\n${JSON.stringify(EVENT)}\n`,
+					render: 'old render\n',
+				})
+				const before = snapshotOf(stateHome)
+
+				expect({
+					refusal: refusalOf({ paths, event: EVENT }),
+					after: snapshotOf(stateHome),
+				}).toEqual({
+					refusal: {
+						isError: true,
+						name: 'OrchestratorFault',
+						code: 'event-id-conflict',
+						field: 'id',
+						message: 'event id event-a is already in the log with other content',
+					},
+					after: before,
+				})
+			},
+		'the same id with the facts holding an array in another order -> event-id-conflict, log.jsonl unchanged':
+			function theSameIdWithAnArrayInAnotherOrder() {
+				const logged: OrchestratorEvent = { ...EVENT, facts: { list: [1, 2] } }
+				const retried: OrchestratorEvent = { ...EVENT, facts: { list: [2, 1] } }
+				const { paths } = storedCase({ log: `${JSON.stringify(logged)}\n` })
+
+				expect({
+					refusal: refusalOf({ paths, event: retried }),
+					log: textAt(paths.log),
+				}).toEqual({
+					refusal: {
+						isError: true,
+						name: 'OrchestratorFault',
+						code: 'event-id-conflict',
+						field: 'id',
+						message: 'event id event-a is already in the log with other content',
+					},
+					log: `${JSON.stringify(logged)}\n`,
+				})
+			},
+		'the same event with the keys of facts in another order -> not appended again':
+			function theSameEventWithTheKeysOfFacts() {
+				const logged: OrchestratorEvent = { ...EVENT, facts: { first: 1, second: { x: 1, y: 2 } } }
+				const retried: OrchestratorEvent = { ...EVENT, facts: { second: { y: 2, x: 1 }, first: 1 } }
+				const { paths } = storedCase({ log: `${JSON.stringify(logged)}\n` })
+
+				expect({
+					refusal: refusalOf({ paths, event: retried }),
+					log: textAt(paths.log),
+				}).toEqual({ refusal: undefined, log: `${JSON.stringify(logged)}\n` })
+			},
+		'a log whose last line is a torn strict prefix of the same event -> the event appended, one valid record, one skipped':
+			function aLogWhoseLastLineIsATorn() {
+				const torn = JSON.stringify(EVENT).slice(0, -5)
+				const { paths } = storedCase({ log: torn })
+
+				expect({
+					refusal: refusalOf({ paths, event: EVENT }),
+					log: textAt(paths.log),
+					reading: readOrchestratorLog({ path: paths.log }),
+				}).toEqual({
+					refusal: undefined,
+					log: `${torn}\n${JSON.stringify(EVENT)}\n`,
+					reading: { records: [EVENT], damaged: 0, skipped: 1 },
 				})
 			},
 	}

@@ -59,6 +59,7 @@ export type OrchestratorFaultCode =
 	| 'state-invalid'
 	| 'workspace-mismatch'
 	| 'event-invalid'
+	| 'event-id-conflict'
 
 export type OrchestratorFaultParams = {
 	code: OrchestratorFaultCode
