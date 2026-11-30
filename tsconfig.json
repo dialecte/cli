@@ -14,5 +14,6 @@
 		"noEmit": true,
 		"outDir": "dist"
 	},
-	"include": ["src", "test", "vitest.config.ts", "tsup.config.ts"]
+	"include": ["src", "test", "vitest.config.ts", "tsup.config.ts", ".vitepress/*.ts"],
+	"exclude": [".vitepress/config.ts"]
 }

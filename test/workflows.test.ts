@@ -30,7 +30,12 @@ function readWorkflow(file: string): {
 			if?: string
 			with?: Record<string, string>
 			permissions?: Record<string, string>
-			steps?: { run?: string; env?: Record<string, string> }[]
+			steps?: {
+				run?: string
+				uses?: string
+				with?: Record<string, string>
+				env?: Record<string, string>
+			}[]
 		}
 	>
 	concurrency?: unknown
@@ -44,7 +49,7 @@ describe('the cli workflows', () => {
 		{
 			file: 'ci.yml',
 			triggers: ['merge_group', 'pull_request', 'workflow_dispatch'],
-			jobs: ['build', 'check', 'ci-ok', 'install', 'test'],
+			jobs: ['build', 'check', 'ci-ok', 'docs', 'install', 'test'],
 		},
 		{
 			file: 'publish.yml',
@@ -58,6 +63,41 @@ describe('the cli workflows', () => {
 			triggers: Object.keys(workflow.on).sort(),
 			jobs: Object.keys(workflow.jobs).sort(),
 		}).toEqual({ triggers, jobs })
+	})
+
+	it('ci.yml → ci-ok needs docs, and docs calls the _docs.yml reusable', () => {
+		const { 'ci-ok': ciOk, docs } = readWorkflow('ci.yml').jobs
+
+		expect({
+			ciOkNeedsDocs: ciOk?.needs?.includes('docs'),
+			docsUses: docs?.uses,
+		}).toEqual({ ciOkNeedsDocs: true, docsUses: './.github/workflows/_docs.yml' })
+	})
+
+	it('deploy-docs.yml → dispatch only, a job builds with npm run doc:build and uploads .vitepress/dist, the deploy job needs that build job', () => {
+		const workflow = readWorkflow('deploy-docs.yml')
+		const jobs = Object.entries(workflow.jobs)
+		const build = jobs.find(([, job]) =>
+			(job.steps ?? []).some((step) => step.run?.trim() === 'npm run doc:build'),
+		)
+		const upload = (build?.[1].steps ?? []).find((step) =>
+			step.uses?.startsWith('actions/upload-pages-artifact'),
+		)
+		const deploy = jobs.find(([, job]) =>
+			(job.steps ?? []).some((step) => step.uses?.startsWith('actions/deploy-pages')),
+		)
+
+		expect({
+			triggers: Object.keys(workflow.on),
+			buildFound: build !== undefined,
+			uploadPath: upload?.with?.path,
+			deployNeedsBuild: build !== undefined && deploy?.[1].needs?.includes(build[0]) === true,
+		}).toEqual({
+			triggers: ['workflow_dispatch'],
+			buildFound: true,
+			uploadPath: '.vitepress/dist',
+			deployNeedsBuild: true,
+		})
 	})
 
 	it('publish.yml → listens to the push to main only', () => {
