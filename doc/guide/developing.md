@@ -1,0 +1,53 @@
+# Developing the cli
+
+This page is for whoever changes the cli itself. In its own repository the cli runs from its sources:
+`node src/cli.ts <command>`.
+
+## Core in the tests
+
+The `schema`, `run`, `fixture` and `explain` tests drive `@dialecte/core`'s own test dialecte. They resolve core
+from the built core checkout `DIALECTE_CORE_DIR` names, else from the `@dialecte/core` devDependency, which is a
+published range. With neither, they fail.
+
+The cli imports core's types with `import type` from that devDependency rather than declaring its own, and the
+import is erased from the build.
+
+## Releases
+
+A release pins published dependencies only: `prepublishOnly` runs `src/release-check.ts` before the build, which
+refuses a package.json naming any dependency by a local folder, one line per dependency.
+
+## Hooks
+
+`npm install` in the cli's checkout turns its git hooks on. The commit hook runs `npm run test:hook`, which is
+`gate --hook` from the sources: the lot's tdd receipts, then `check` and `rules` on the touched files. It runs no
+test suite: CI runs the whole suite on every push. `worktree add` copies the hooks folder into each new worktree.
+
+In the main checkout, the `post-merge` hook rebuilds `dist/` after a merge, such as a `git pull`. The build goes to a
+folder of its own and replaces `dist/` only when it succeeds; a linked worktree builds nothing. Run main's cli as
+`node src/cli.ts`.
+
+## The gate
+
+The cli gates itself with its own `dialecte.gate` in package.json. `--fast` runs `check`, a scoped `tests` step
+(`node src/scoped-tests.ts`, the tests the change can reach) and a scoped `rules` step. `--full` runs `check`,
+`skills`, `build`, the whole suite and the scoped `rules` step. The commit hook runs `check` and the scoped `rules`
+step after the receipts.
+
+## The suite
+
+The suite's setup file clears git's repository variables before any test, so a test's git acts on its scratch
+repository only, also when the suite runs inside a commit hook.
+
+The suite leaves no temporary folder behind. A global setup gives the run one temporary folder of its own; at the end
+any entry left in it fails the run, named, and the folder is removed.
+
+The `fixture` tests judge every document with core's validator and with `xmllint` (libxml2), which must be
+installed; CI installs it. The scl cases run only when `DIALECTE_SCL_DIR` names a built scl checkout and
+`DIALECTE_SCL_XSD` names the scl schema's entry XSD on the machine; otherwise they are skipped, and CI does not run
+them.
+
+## The lookups entry
+
+`@dialecte/cli/lookups` is the library entry of the lookup answers, built with declaration files. Its declarations
+import types from `@dialecte/core`, so type-checking a program that uses it needs core installed or `skipLibCheck`.

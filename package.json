@@ -38,6 +38,9 @@
 		"check": "npm run type-check && npm run lint:check && npm run format:check && npm run doc:check",
 		"prepublishOnly": "node src/release-check.ts && npm run build",
 		"prepare": "husky",
+		"doc:dev": "vitepress dev",
+		"doc:build": "vitepress build",
+		"doc:preview": "vitepress preview",
 		"doc:generate": "node src/lib/command-map/command-reference-main.ts",
 		"doc:check": "node src/lib/command-map/command-reference-main.ts --check",
 		"host:refresh": "node src/lib/host/refresh-host-contract-main.ts",
@@ -60,6 +63,8 @@
 		"oxlint": "^1.68.0",
 		"tsup": "^8.5.1",
 		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"vitepress": "^2.0.0-alpha.17",
+		"vitepress-plugin-llms": "^1.13.2",
 		"vitest": "^4.1.8"
 	},
 	"peerDependencies": {
@@ -131,7 +136,12 @@
 			]
 		},
 		"contrib": {
-			"steps": []
+			"steps": [
+				{
+					"name": "docs",
+					"run": "npm run doc:build"
+				}
+			]
 		},
 		"tdd": {
 			"production": [

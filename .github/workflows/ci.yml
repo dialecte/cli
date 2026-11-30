@@ -32,6 +32,11 @@ jobs:
     needs: install
     uses: ./.github/workflows/_check.yml
 
+  docs:
+    name: Docs Build
+    needs: install
+    uses: ./.github/workflows/_docs.yml
+
   # the repository's own tests: .github/workflows/_test.yml is not the template's
   test:
     name: Run Tests
@@ -47,6 +52,7 @@ jobs:
       - install
       - build
       - check
+      - docs
       - test
     runs-on: ubuntu-24.04
     steps:
