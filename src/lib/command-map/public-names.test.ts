@@ -1,6 +1,7 @@
 /**
  * The command pages name no vendor, model or agent harness in prose: identifiers (keys, model ids, paths, flag
- * values) are allowed as code. No product name is written here: the offending words are built from the registries.
+ * values) are allowed as code. Names appear here only as identifiers, never in prose: the offending words are built
+ * from the registries.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -187,6 +188,32 @@ const CASES: Case[] = [
 			{ line: 3, name: OTHER_KEY },
 			{ line: 4, name: OTHER_KEY },
 		],
+	},
+	{
+		title:
+			'a stray backtick, then a blank line and prose with a later code span → the span does not open across the blank line, the prose name is a finding',
+		text: [
+			'# Page',
+			'',
+			'A `stray tick.',
+			'',
+			`Prose see .${OTHER_KEY}/rules here and use \`x\` too.`,
+			'',
+		].join('\n'),
+		findings: [{ line: 5, name: OTHER_KEY }],
+	},
+	{
+		title:
+			'the same page with CRLF line ends → the blank line still ends the paragraph, the prose name is a finding',
+		text: [
+			'# Page',
+			'',
+			'A `stray tick.',
+			'',
+			`Prose see .${OTHER_KEY}/rules here and use \`x\` too.`,
+			'',
+		].join('\r\n'),
+		findings: [{ line: 5, name: OTHER_KEY }],
 	},
 	{
 		title: 'a link target and a bare URL holding a name → no finding',

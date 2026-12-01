@@ -4,6 +4,7 @@ import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { CLAUDE_MODEL_ALIASES } from '../stations/station-agents.constants.ts'
 import {
 	BACKTICK_RUN_PATTERN,
+	BLANK_LINE_PATTERN,
 	FENCE_LINE_PATTERN,
 	FLAG_LEADING_PATTERN,
 	FLAG_PATTERN,
@@ -93,17 +94,40 @@ function proseOf(params: { text: string; fences: TextRange[] }): string {
 	)
 }
 
-/** The content ranges of the code spans of a text: a run of backticks closes at the next run of the same length. */
+/** The paragraph index of each offset (both lists ascending): the blank-line breaks before it, in one walk. */
+function paragraphIndexes(params: {
+	offsets: readonly number[]
+	breaks: readonly number[]
+}): number[] {
+	const { offsets, breaks } = params
+	let passed = 0
+	return offsets.map(function paragraphOf(offset) {
+		while (passed < breaks.length && breaks[passed] < offset) passed++
+		return passed
+	})
+}
+
+/**
+ * The content ranges of the code spans of a text: a run of backticks closes at the next run of the same length in
+ * the same paragraph; a blank line ends the paragraph, so an unclosed run never pairs with a run past it.
+ */
 function codeSpanRanges(prose: string): TextRange[] {
-	const runs = [...prose.matchAll(BACKTICK_RUN_PATTERN)].map((run) => ({
+	const breaks = [...prose.matchAll(BLANK_LINE_PATTERN)].map((blank) => blank.index)
+	const starts = [...prose.matchAll(BACKTICK_RUN_PATTERN)]
+	const paragraphs = paragraphIndexes({ offsets: starts.map((run) => run.index), breaks })
+	const runs = starts.map((run, at) => ({
 		start: run.index,
 		end: run.index + run[0].length,
+		paragraph: paragraphs[at],
 	}))
 	const spans: TextRange[] = []
 	for (let index = 0; index < runs.length; index++) {
 		const open = runs[index]
 		const closeIndex = runs.findIndex(
-			(run, at) => at > index && run.end - run.start === open.end - open.start,
+			(run, at) =>
+				at > index &&
+				run.paragraph === open.paragraph &&
+				run.end - run.start === open.end - open.start,
 		)
 		if (closeIndex === -1) continue
 		spans.push({ start: open.end, end: runs[closeIndex].start })
@@ -156,8 +180,9 @@ function isIdentifier(params: { context: NameContext; index: number; matched: st
  * The registry names a command page holds as prose, one finding per occurrence with its 1-based line: a name is
  * allowed only as an identifier shown as code (a whole code span, a path or flag value inside a code span or a
  * fenced block); link targets and URLs are left out and the longest name wins at each position. Known limits: a
- * backslash-escaped backtick pairs as a span delimiter, and a double-backtick span around a backticked name reads as
- * prose.
+ * backslash-escaped backtick pairs as a span delimiter, a double-backtick span around a backticked name reads as
+ * prose, and only a blank line or a fenced block ends a paragraph: a heading, a list item or a thematic break does
+ * not, so a span can still pair across them.
  */
 export function commandPageNameFindings(params: {
 	text: string
