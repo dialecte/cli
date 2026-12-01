@@ -14,7 +14,7 @@ import { readGit, tryReadGit } from '../git.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../store/lot-records.ts'
 import { listLotIdentities, locateStore } from '../store/store-folder.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
-import { isProductionPath } from '../tdd/tdd-files.ts'
+import { isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import {
 	DESIGN_STEP,
 	HOOK_DESIGN_TEXTS,
@@ -71,8 +71,10 @@ export function runHookDesignStep(params: {
 	const staged = readGit({ root: cwd, args: ['diff', '--cached', '--name-only', '--relative'] })
 		.split('\n')
 		.filter(Boolean)
+	// the sync outputs read once for the step: never production
+	const syncOutputs = readSyncOutputs(cwd)
 	const production = staged.some(function isProduction(file) {
-		return isProductionPath({ root: cwd, file, packageJson })
+		return isProductionPath({ root: cwd, file, packageJson, syncOutputs })
 	})
 	if (!production) return resultOf({ status: 'passed', reason: HOOK_DESIGN_TEXTS.noProduction })
 	if ('failure' in base) return resultOf({ status: 'failed', reason: base.failure })

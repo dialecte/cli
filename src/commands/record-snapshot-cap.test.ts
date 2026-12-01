@@ -72,7 +72,7 @@ function beyondCapLine(params: {
 }): string {
 	if (params.effort === undefined)
 		return `lot snapshot: round ${params.round} is beyond the cap of ${params.cap} (no effort recorded): dialecte lot risk ${params.folder} --effort low|medium|high --by <who>`
-	return `lot snapshot: round ${params.round} is beyond the cap of ${params.cap} (effort ${params.effort}): dialecte lot snapshot ${params.folder} --round ${params.round} --beyond-cap --by <who> --reason <text>`
+	return `lot snapshot: round ${params.round} is beyond the cap of ${params.cap} (effort ${params.effort}): a further round needs lot snapshot ${params.folder} --round ${params.round} --beyond-cap --by <person> --reason <text>, from the main checkout`
 }
 
 type CapCase = {
@@ -157,7 +157,8 @@ describe('lot snapshot - the cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 })
 
 describe('lot snapshot --beyond-cap', { timeout: STORE_CASE_TIMEOUT }, () => {
-	const GO_AHEAD = ['--beyond-cap', '--by', 'reviewer', '--reason', 'x']
+	/** A person's go-ahead, run from the lot repository's main checkout (`lot.cwd`): a station name is no signer. */
+	const GO_AHEAD = ['--beyond-cap', '--by', 'person-a', '--reason', 'x']
 
 	it('round 4 at the cap of 3 → the decisions row first, then the snapshot with its .state', () => {
 		const lot = lotWith({ identity: 'high' })
@@ -169,10 +170,10 @@ describe('lot snapshot --beyond-cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 			output: expect.stringMatching(/^lot snapshot: round-4 - /),
 		})
 		expect(decisionsOf(lot)).toEqual([
-			{ decision: 'round 4 beyond the cap of 3: x', by: 'reviewer', when: DAY },
+			{ decision: 'round 4 beyond the cap of 3: x', by: 'person-a', when: DAY },
 		])
 		expect(readFileSync(join(lot.lotFolder, 'decisions.md'), 'utf8')).toContain(
-			'| round 4 beyond the cap of 3: x | reviewer | 2026-11-12 |',
+			'| round 4 beyond the cap of 3: x | person-a | 2026-11-12 |',
 		)
 		expect(listing(lot)).toEqual(
 			expect.arrayContaining([
@@ -233,7 +234,7 @@ describe('lot snapshot --beyond-cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(kept.filter((name) => name.startsWith('round-4'))).toEqual([])
 		expect(snapshot({ lot, round: 4, extra: GO_AHEAD }).exitCode).toBe(0)
 		expect(decisionsOf(lot)).toEqual([
-			{ decision: 'round 4 beyond the cap of 3: x', by: 'reviewer', when: DAY },
+			{ decision: 'round 4 beyond the cap of 3: x', by: 'person-a', when: DAY },
 		])
 		expect(existsSync(join(lot.lotFolder, 'round-4.state'))).toBe(true)
 	})
@@ -287,7 +288,7 @@ describe('lot snapshot --beyond-cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect(decisionsOf(lot)).toEqual([
 			{ decision: 'round 5 beyond the cap of 3: later', by: 'person-a', when: DAY },
-			{ decision: 'round 4 beyond the cap of 3: x', by: 'reviewer', when: DAY },
+			{ decision: 'round 4 beyond the cap of 3: x', by: 'person-a', when: DAY },
 		])
 		expect(existsSync(join(lot.lotFolder, 'round-4.state'))).toBe(true)
 	})
@@ -343,12 +344,12 @@ describe('lot snapshot --beyond-cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 			const result = snapshot({
 				lot,
 				round: 4,
-				extra: ['--beyond-cap', '--by', 'reviewer', '--reason', reason],
+				extra: ['--beyond-cap', '--by', 'person-a', '--reason', reason],
 			})
 
 			expect(result.exitCode).toBe(0)
 			expect(decisionsOf(lot)).toEqual([
-				{ decision: `round 4 beyond the cap of 3: ${reason}`, by: 'reviewer', when: DAY },
+				{ decision: `round 4 beyond the cap of 3: ${reason}`, by: 'person-a', when: DAY },
 			])
 		})
 
@@ -405,7 +406,7 @@ describe(
 			{
 				name: '--reason holding a word of the git config list',
 				option: '--reason',
-				extra: ['--by', 'reviewer', '--reason', `needs ${FIRST_WORD} here`],
+				extra: ['--by', 'person-a', '--reason', `needs ${FIRST_WORD} here`],
 				source: 'git config',
 			},
 			{
@@ -417,7 +418,7 @@ describe(
 			{
 				name: '--reason holding a word of the user file list, in capitals',
 				option: '--reason',
-				extra: ['--by', 'reviewer', '--reason', FIRST_WORD.toUpperCase()],
+				extra: ['--by', 'person-a', '--reason', FIRST_WORD.toUpperCase()],
 				source: 'user file',
 			},
 		]

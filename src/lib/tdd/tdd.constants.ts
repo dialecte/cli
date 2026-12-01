@@ -702,12 +702,51 @@ export const UNTITLED_CALL_GONE = 'a test call of the base is gone'
 /** What a production state records for a file of the base the change deletes. */
 export const DELETED_PRODUCTION_FILE = 'deleted'
 
+/** Why tdd refuses a production entry that is a folder (`hashEntry`): `{path}` filled, the run exits 2. */
+export const FOLDER_ENTRY_REFUSAL =
+	'{path} is a folder git lists as one entry (a nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it'
+
 /**
  * The line `tdd red` and `tdd green` print before their summary when production moved back to an earlier
  * content, `{files}` the files moved back.
  */
 export const ROLLBACK_LINE =
 	"rollback: production moved back to an earlier content: {files} - a red or a green at code put back proves nothing about the order the code and its test came in; run a fix's test on the previous round's snapshot (dialecte lot delta --worktree)"
+
+/** What every rollback refusal line starts with; the `refused` entry's reason is the line without it. */
+export const ROLLBACK_REFUSAL_PREFIX = 'red refused: '
+
+/**
+ * The refusals of a red taken on production that went back on the lot's greens (LEH-SKW A3): the whole state is one
+ * the lot left after a green (`{at}` that green's time, `{case}` its case), or a guard case green at `{at}` fails at
+ * this production.
+ */
+export const ROLLBACK_REFUSALS = {
+	wholeState:
+		'red refused: production is back at a state the lot left at {at} after the green of {case} (rollback)',
+	guard:
+		'red refused: {case}, green at {at}, fails at this production: production went back on a green',
+} as const
+
+/**
+ * A red refused whole because production moved while its guard cases ran in a runner call of their own (LEH-SKW
+ * station decision D11): no receipt, no freeze, run it again.
+ */
+export const PRODUCTION_MOVED_REFUSAL =
+	'red refused: production changed while the guard cases ran; run tdd red again'
+
+/** The route every rollback refusal ends with: `{lot}` the lot's name, or `<lot>` when the run knows none. */
+export const ROLLBACK_ROUTE =
+	'if the revert is honest, the case goes on without a red: after its green a person accepts it (lot accept <case> <reason> --by <who> --lot {lot}, from the main checkout)'
+
+/** The lot a rollback route names when the run reaches no lot store. */
+export const ROLLBACK_ROUTE_NO_LOT = '<lot>'
+
+/** The line of a guard case that failed in the red's run and passed alone (the run goes on). */
+export const GUARD_FLAKY_LINE = '{case} failed once, passed alone (flaky?)'
+
+/** The receipt kinds whose case guards a later red (LEH-SKW A3): its last proof stands green. */
+export const GUARD_RECEIPT_KINDS: readonly string[] = ['green', 'kept']
 
 /** The vitest option naming the files run before every test file: suite infrastructure, production for tdd. */
 export const SETUP_FILES_PROPERTY = 'setupFiles'
@@ -854,6 +893,13 @@ export const RED_ON_BASE_FLAG = 'red on base'
 /** A revised case that passes on the base's production too: the revision proves nothing; accept it or prove it red. */
 export const PASSES_ON_BASE_TOO =
 	'passes on the base too: the revision proves nothing; prove it red or accept it: lot accept <case> <reason>'
+
+/**
+ * A revised case that passes on the base's production too and holds a red receipt at any case hash: its red leaves an
+ * accept no evidence (design LEH-SKW A1 row 1, `lastRedReceiptOf`), so only a new red proves it. Never base evidence.
+ */
+export const PASSES_ON_BASE_TOO_AFTER_RED =
+	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: an edit that makes the case fail, then tdd red'
 
 /** The name prefix of the folder a reporting run writes its report and inputs in: removed when the run ends. */
 export const REPORTING_RUN_FOLDER_PREFIX = 'dialecte-tdd-'
@@ -1183,3 +1229,63 @@ export const VITEST_NODE_EXPORT = './node'
 
 /** A vitest package whose manifest names no version. */
 export const VITEST_VERSION_UNKNOWN = '(version unknown)'
+
+// --- the evidence of an accept and of a revision (design LEH-SKW A1, A2) ---
+
+/** The verdict a ran-green case gets on the lot base when it passes there: the behaviour existed. */
+export const PASSES_ON_LOT_BASE = 'it ran green and passes on the lot base: existing behaviour'
+
+/**
+ * The refusals that record a case passing on the lot base at its case hash, the evidence `base` of an accept (A1 row
+ * 3): a ran-green case's base verdict, and a revised case passing on the base too.
+ */
+export const BASE_PASS_REFUSALS: readonly string[] = [PASSES_ON_LOT_BASE, PASSES_ON_BASE_TOO]
+
+/** The verdict a ran-green case gets on the lot base when it fails there on an assertion: written after the code. */
+export const WRITTEN_AFTER_CODE = 'it ran green and fails on the lot base: written after the code'
+
+/** The verdict a ran-green case gets when the lot base fails it before its assertion: `{outcome}` how it failed. */
+export const BASE_CANNOT_JUDGE = `${PROVES_NOTHING}; the lot base cannot judge it: {outcome}`
+
+/** The name a lot takes in a line of the evidence reader when its caller names none. */
+export const UNNAMED_LOT = '<lot>'
+
+/** The evidence reader's lines of a case without evidence (`{case}`, `{at}`, `{lot}`, `{reason}`). */
+export const ACCEPT_EVIDENCE_NONE = {
+	hasRed:
+		'{case} has a red receipt of {at}: it can be proven; an edited test goes back to the test station (lot station {lot} start test-writer, lot revised, tdd red)',
+	lastRefusal: '{case}: {reason} ({at}); an accept records what tdd saw',
+	noRun: '{case}: no tdd red run at this version; run tdd red first',
+	fileChanged: '{case}: its test file changed since its evidence; tdd red or tdd green confirms it',
+} as const
+
+/** The prefix of an accept's reason, by its evidence: `{at}` the round red's time, `{round}` its round. */
+export const ACCEPT_REASON_PREFIXES = {
+	base: 'existing behaviour (passes on the lot base): ',
+	round: 'red on round-{round} ({at}): ',
+} as const
+
+/** What a consumer shows on the line of a case an unverified entry names: `{why}` the reader's. */
+export const UNVERIFIED_ACCEPT_LINE = 'accept without evidence: {why}'
+export const UNVERIFIED_REVISION_LINE = 'revised without its test station: {why}'
+
+/** The flag a person accept carries wherever it counts: `{who}` the signer. */
+export const PERSON_ACCEPT_FLAG = 'accepted by {who} without evidence'
+
+/** Why an entry of the lot file is read unverified (`{start}`, `{end}`, `{at}` times). */
+export const UNVERIFIED_WHY = {
+	noLotStore: 'no lot store is reachable from this package',
+	noAcceptLine: 'the lot store holds no accept line for it',
+	caseChanged: 'its evidence is of another version of the case',
+	notRead: 'no case of this run has that name',
+	noRevisionLine: 'the lot store holds no revision line for it',
+	startNotInEvents: "no test-writer start at {start} in the lot's events",
+	beforeStart: 'the revision ({at}) is before the test-writer start at {start}',
+	afterEnd: 'the test-writer run started {start} ended at {end}, before the revision ({at})',
+} as const
+
+/** The station that revises tests: the only one a `lot revised` may run in. */
+export const REVISING_STATION = 'test-writer'
+
+/** The prefix of an evidence of a round red: `round-<k>`. */
+export const ROUND_EVIDENCE_PREFIX = 'round-'

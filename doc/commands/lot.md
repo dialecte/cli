@@ -26,7 +26,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot station <id> end <station> [--run <run>] [--step <n>] [--round <n>] [--attempt <n>] [--agent <name>] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--tokens-in <n>] [--tokens-out <n>] [--tokens-cache-read <n>] [--tokens-cache-write <n>] [--tokens-total <n>] [--money <amount> <currency>] [--duration <seconds>] [--exit <n>] [--verdict <word>] [--suite <name>=<runs>]... [--json]
   dialecte lot station <id> --from <file.json> [--json]
   dialecte lot exempt <reason>
-  dialecte lot accept <case> <reason> | lot accept --remove <case>
+  dialecte lot accept <case> <reason> | lot accept <case> <reason> --by <who> --lot <lot> | lot accept --remove <case>
   dialecte lot revised <case|file|glob> <reason> | lot revised --remove <case|file|glob>
   dialecte lot gone <file|glob> <reason> | lot gone --remove <file|glob>
   dialecte lot moved <case> <case> <reason> | lot moved <file> <file|glob> <reason> | lot moved --remove <from> <to>
@@ -386,6 +386,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          against the empty tree); a run that tested nothing, an older run, a run reused from a
          record older than the failure and a commit hook's run change nothing; a test file the
          committed HEAD no longer holds stops counting
+  land - between the scope hold and the tests.json hold, the lot's commits since its lot base: a
+         trailer, an author or a committer naming a coding-agent host (its signatures in the host
+         table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no
+         rebase, nothing pushed) naming the commit, the field and the value, with the way to reword
+         it
   status - the state derived from the lot records (working, input-required, ready, committed,
            canceled, failed), the worktree and link checks (a closed lot whose worktree is gone
            reads removed, no warning; an open one's reads worktree missing), and the exact next
@@ -457,6 +462,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     refused here; refused (exit 2, nothing written) for usage, below without --reason, a forbidden
     word, a damaged store lot, or a lot that is committed, canceled or failed; exit 1 when the line
     cannot be written
+  risk --effort - an effort raising the cap of review rounds is a person's signature in a store
+    lot's folder (from the main checkout of the lot's repository, never an orchestrator, a lot
+    session or a station); a lowering is not
   wait - returns the status as soon as the lot needs someone (exit 0 ready or committed, 1 failed or
          canceled, 3 input-required, 4 a limit) or --timeout is reached (5); a damaged lot at once
          (6); a real lot is read every second and nothing written, a simulated lot is played to its
@@ -535,6 +543,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             takes the same fields plus phase (start|end) as one JSON object, unknown keys refused,
             every fault at once; --json { recorded: new|already, run, next }
   --by - one line, not empty, checked before the lot is read (answer and stop)
+  station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
+    written): the current round (a reviewer the highest snapshot round, a fixer or adjudicator the
+    highest reviewed round after a completed reviewer run of it), not run already (a failed or limit
+    run restarts), an adjudicator only after the fixer's disagreement, within the cap or its
+    go-ahead (the independent review's rounds allowed); a repeated --event answers its first event;
+    end is never refused
   --by orchestrator - refused (exit 2, nothing run) for every verb that signs, run from a lot's
     workplace (its own worktree, a -round-<n> or -verify throwaway beside it), whichever --by of the
     line names it, in any casing and spacing: a lot signs --by lot-session; the orchestrator signs
@@ -550,14 +564,33 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           tdd red carries the red (flag moved) when the test call and the test code it reads are as
           that red froze them and it does not pass on the base production, else refuses
   accept - a case is <file>::<name>
+  accept - needs engine evidence for the case at its hash now, the first of: a round red
+           (round-<k>), passing on the lot base (tdd red's base verdict, its reason written existing
+           behaviour (passes on the lot base): <reason>), a person (--by <who> --lot <lot>, from the
+           main checkout of the lot's repository; never an orchestrator, a lot session or a
+           station); a case with a red receipt is refused: it can be proven, and an edited test goes
+           back to the test station (lot station <lot> start test-writer, lot revised, tdd red);
+           without evidence, outside the lot's worktree, or signed elsewhere: refused, nothing
+           written; the evidence is appended to the lot store's accepts.jsonl, and an entry without
+           its store line (or whose case changed) is shown and never counted by tdd red, green,
+           status, the gate, the commit hook and the card
   revised - a file or a glob covers every case of its files
+  revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
+            <lot> start test-writer): else refused naming the running station, nothing written; the
+            revision is appended to the lot store's revisions.jsonl, and an entry without its store
+            line or its station run is shown and never counted
   --remove - drops the accept, revised, gone or moved entry written exactly so (a list left empty
              leaves the file); an entry its list does not hold is refused, naming the closest ones,
              nothing written
   mutation - absent: changed when the diff touches the declared scope, off otherwise; gate = changed
              that the hand-over waits for
   finding - appends R<n>-<k> open to <folder>/findings-ledger.md (made when absent)
+  finding - a round above the cap without its go-ahead is refused (exit 2, nothing written), but a
+            round of the independent review (one past the last snapshot round per independent pass)
   decide - rewrites that finding's state cell, every other byte kept
+  decide - fixed <n> names a snapshot round of the folder or one of the independent rounds after the
+           last one: else refused (exit 2) naming the rounds; a ledger row naming no such round is
+           flagged fixed <n> (no such round) on the card's review line
   snapshot - from anywhere, copies what git status lists in the lot's own worktree (a plain
              hand-over folder: the work tree it runs in; a lot with no worktree, or whose worktree
              is no work tree, refused naming it, nothing written) to round-<n>/, the deletions to
@@ -579,6 +612,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              --by or --reason without it, and --by or --reason holding a forbidden word are refused
              (exit 2), nothing written
   choice - appends | decision | who | yyyy-mm-dd | to <folder>/decisions.md (made when absent)
+  choice - a decision the go-ahead reader would read as a beyond-cap go-ahead is refused (exit 2):
+           lot snapshot --beyond-cap writes it
+  snapshot --beyond-cap - --by is a person's signature in a store lot's folder: run from the main
+    checkout of the lot's repository, never by an orchestrator, a lot session or a station (exit 2,
+    nothing written)
   standard - writes <folder>/standard.json (state, note, time), read by the card's standard line;
              outside (the lot's asks answered outside the documents, written by ask itself) warns,
              and fails at effort high unless the record's confirmed flag is true (written by ask
@@ -756,7 +794,7 @@ e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "
 
 Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
-Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
 <!-- /dialecte-reference -->
 
 - `dialecte lot start <brief.json> [--effort low|medium|high] [--by <who> --reason <text>] [--dry-run] [--simulate <scenario>] [--json]` starts a lot from its brief
@@ -947,6 +985,17 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   nearest package.json above the current folder) as tab-indented JSON, keeping what it holds; the same
   case (or file) again replaces its reason. `accept` needs a case `<file>::<name>`; `gone` refuses one
   (it writes `"gone": [{ "file": "<file or glob>", "reason": "..." }]`).
+- An `accept` needs engine evidence for the case at its hash now, read in this order: a round red (a throwaway on `round-<k>` whose red holds the case: `round-<k>`), the lot
+  base's verdict of `tdd red` (the case passes on the lot base: its reason is written `existing behaviour (passes on
+  the lot base): <reason>`), a person's accept (`lot accept <case> <reason> --by <who> --lot <lot>`, run from the main
+  checkout of the lot's repository). A case with a red receipt is refused: it can be proven, and an edited test goes
+  back to the test station (`lot station <lot> start test-writer`, `lot revised`, `tdd red`). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
+  another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
+  revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
+  test-writer`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
+  store (`accepts.jsonl`, `revisions.jsonl` under the git folder): an entry of `lot.json` counts only with its store
+  line, still holding now; a hand-written entry is shown on its case's line and never counted by `tdd red`, `green`,
+  `status`, the gate, the commit hook or the card.
 - `lot accept --remove <case>`, `lot revised --remove <case|file|glob>`, `lot gone --remove <file|glob>` drop the
   entry written exactly so, keeping the rest (a list left empty leaves the file). An entry its list does not hold is
   refused, naming the closest entries, nothing written. A receipt only exempts, so removing one makes `tdd` and the
@@ -974,14 +1023,19 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     appends the row `| R<n>-<k> | <n> | <severity> | <file:line> | <finding> | open |` to
     `<folder>/findings-ledger.md` (the folder, the file and its table made when absent; k one past the
     highest of the round). A `|` is written `\|`; a line break is refused. A hand-written ledger keeps
-    every other byte.
+    every other byte. A round above the cap without its go-ahead is refused (exit 2, nothing written); the
+    independent review's rounds (one past the last snapshot round per independent pass) are allowed.
   - `lot decide <id|folder> <finding> <state>` rewrites that row's state cell: `open`, `fix-to-verify`,
     `fixed <round> [note]` (a round after the one that raised it), `accepted <reason>`, `logged <where>`.
-    An id not in the ledger is refused, naming the ids it holds.
+    An id not in the ledger is refused, naming the ids it holds. `fixed <n>` names a snapshot round of the folder
+    or one of the independent rounds after the last one: any other round is refused (exit 2) naming the rounds the
+    folder holds, and a ledger row naming such a round is flagged `fixed <n> (no such round)` on the card's review
+    line.
   - `lot choice <id|folder> --by <who> <decision>` appends `| <decision> | <who> | <yyyy-mm-dd> |` to
     `<folder>/decisions.md` (made with its title and table when absent): a decision made outside the
     findings ledger, the user's above all. A `|` is written `\|`; an empty `--by`, a line break, or more
-    than one decision word (quote it) is refused.
+    than one decision word (quote it) is refused. A decision the go-ahead reader would read as a beyond-cap
+    go-ahead is refused (exit 2): only `lot snapshot --beyond-cap` writes one.
   - `lot snapshot <id|folder> --round <n>` copies every file `git status --porcelain -z
     --untracked-files=all` lists at the worktree root (the old path of a rename included) to
     `round-<n>/` at its repository-relative path - bytes, mode, a symlink as a symlink; a path gone from
@@ -1003,7 +1057,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     row of that round and adds none; once it stands, the plain `--round <n>` takes the round too). `--beyond-cap` within the cap, `--by` or `--reason` without it or
     blank, and a `--by` or `--reason` holding a forbidden word (`lot snapshot: --by holds a forbidden word:
     nothing written`, the word never printed) are refused, exit 2, nothing written; an existing round
-    stays exit 1.
+    stays exit 1. In a store lot's folder, `--beyond-cap --by` is a person's signature: it runs from the main checkout
+    of the lot's repository and never names an orchestrator, a lot session or a station (exit 2, nothing written);
+    the same holds for a `lot risk --effort` that raises the cap.
   - `lot verify <id|folder> --by <who> --note <text>`, run inside the lot's worktree, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
@@ -1181,7 +1237,12 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     run; `end` pairs with `--run` (an end that gives no `--step`/`--round` then takes its start's), else with the one open start of its station whose step, round and attempt match
     the ones it gives (several: refused), else is recorded alone. `--event <id>` makes a retry safe: the same id
     with the same fields answers the first event (`already`) and writes nothing, other fields are refused.
-    `start` is refused on a committed, canceled or failed lot, `end` is accepted in every state. An `end`
+    `start` is refused on a committed, canceled or failed lot, `end` is accepted in every state. A `start` of
+    `reviewer`, `fixer` or `adjudicator` needs `--round <n>`, checked against the lot's rounds (exit 2, nothing
+    written): a reviewer takes the highest snapshot round, a fixer or an adjudicator the highest reviewed round after
+    a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts), an
+    adjudicator needs the fixer's disagreement, and a round above the cap needs its go-ahead (the independent
+    review's rounds are allowed). A repeated `--event` answers its first event; an `end` is never refused. An `end`
     records `stateHash`, the state hash of the lot's worktree (left out when it cannot be read; a retry does
     not compare it): a check the station ran on that tree inside its run counts for its claim. The station
     names `shared` and `outside` are the report's own labels and are refused. `lot station <id> --from
@@ -1321,6 +1382,11 @@ already merged is not pushed again: `lot land` writes its landed fact, commits i
 (they land in a new lot) and prints the close line; `lot close` reads the same landing state (a squash read offline
 from the tree, or the change request the host says merged), after bringing the local base branch up to origin's. The push's lease is pinned to the head the
 last landing pushed, a lot must be on its branch, and a lot cut from another lot is refused until stacks land.
+Before anything is written, after the scope hold and before the `tests.json` hold, the lot's commits since its lot base
+are read: a trailer (the last trailer block of a message, never its body), an author or a committer naming a
+coding-agent host (the signatures of the host table), or a forbidden word or reference anywhere in a message, refuses
+(exit 1, nothing pushed, no rebase, no change request) naming the commit, the field and the value, with the way to
+reword it; `dialecte rules` reports the same faults as `commit-identity` errors in the lot's worktree.
 
 ## Reviewer sections and what a render keeps
 

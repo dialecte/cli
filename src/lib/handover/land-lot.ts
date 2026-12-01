@@ -38,6 +38,8 @@ import { workSinceLanding, workSinceLandingText } from '../landing/lost-work.ts'
 import { landedLineOf } from '../landing/lot-landing.ts'
 import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
+import { COMMIT_FAULT_LANDING_LINE } from '../rules/commit-messages.constants.ts'
+import { lotCommitFaults } from '../rules/commit-messages.ts'
 import { readIdentity } from '../store/identity.ts'
 import { keepNextOf, keptByDecision } from '../store/lot-keep.ts'
 import { replaceWhole } from '../store/publish.ts'
@@ -105,9 +107,10 @@ export function landLot(params: {
 	// read, never written, before any refusal: a lot committed by a local hand-over gets the registry's committed answer
 	const committed = committedEntryRefusal({ worktree, lotFolder: params.lotFolder })
 	if (committed !== undefined) return refused(committed)
-	// the lot's committed work held to its scope before anything is written: no entry, no rebase, no push (SAFE 3.4)
-	const scopeRefusal = landingScopeRefusalOf({ lotFolder: params.lotFolder, worktree })
-	if (scopeRefusal !== undefined) return { exitCode: 1, lines: scopeRefusal }
+	// the lot's committed work held to its scope, then its commits' identities, before anything is written: no entry,
+	// no rebase, no push (SAFE 3.4, LEH-SKW A6)
+	const held = landingHoldRefusalOf({ lotFolder: params.lotFolder, worktree })
+	if (held !== undefined) return { exitCode: 1, lines: held }
 	// a failing test on record holds the committed head before anything is written: no entry, no rebase, no push (D5)
 	const testsRefusal = testEvidenceRefusalOf({ lotFolder: params.lotFolder, worktree })
 	if (testsRefusal !== undefined)
@@ -983,12 +986,14 @@ function landingDesignRefusalOf(params: {
 }
 
 /**
- * The scope hold of a store lot's landing (SAFE 3.4): its committed work, its lot base against HEAD (work in progress
- * does not land), held to its effective scope; the refusal's lines, or undefined for a folder that is no store lot or
- * work the scope covers. A base that cannot be resolved refuses with its failure. Read before the stack rebase (the
- * same base: a fetch moves only origin), where the design hold reads after it for the rebased base's shared areas.
+ * The holds of a store lot's committed work, its lot base against HEAD (work in progress does not land): its scope
+ * (SAFE 3.4), then its commits naming no coding-agent host and holding no forbidden word (LEH-SKW A6); the first
+ * refusal's lines, or undefined for a folder that is no store lot or work both holds let through. A base that cannot
+ * be resolved refuses with its failure; HEAD against HEAD names nothing, so a landing without a lot base fails closed.
+ * Read before the stack rebase (the same base: a fetch moves only origin), where the design hold reads after it for
+ * the rebased base's shared areas.
  */
-function landingScopeRefusalOf(params: {
+function landingHoldRefusalOf(params: {
 	lotFolder: string
 	worktree: string
 }): string[] | undefined {
@@ -996,12 +1001,40 @@ function landingScopeRefusalOf(params: {
 	if (readIdentity({ lotFolder }) === undefined) return undefined
 	const base = resolveTddBase({ root: worktree, packageJson: readPackageJson(worktree) })
 	if ('failure' in base) return [base.failure]
-	// HEAD against HEAD names nothing: a landing without a lot base cannot be held, so it fails closed
 	if (base.kind === 'head') return [SCOPE_REFUSAL_LINES.noBase]
-	const paths = listLotChangePaths({ root: worktree, from: base.commit, to: 'HEAD' })
+	const scope = landingScopeRefusalOf({ lotFolder, worktree, base: base.commit })
+	if (scope !== undefined) return scope
+	const commits = commitFaultRefusalOf({ worktree, base: base.commit })
+	return commits === undefined ? undefined : [commits]
+}
+
+/**
+ * The scope hold of a store lot's landing (SAFE 3.4): its committed work since `base`, held to its effective scope;
+ * the refusal's lines, or undefined for work the scope covers.
+ */
+function landingScopeRefusalOf(params: {
+	lotFolder: string
+	worktree: string
+	base: string
+}): string[] | undefined {
+	const { lotFolder, worktree } = params
+	const paths = listLotChangePaths({ root: worktree, from: params.base, to: 'HEAD' })
 	const packagePaths = packagePathsOf({ root: workTreeTopOf(worktree) ?? worktree })
 	const refusal = scopeGuardOf({ lotFolder, paths, packagePaths })
 	return refusal === undefined ? undefined : scopeRefusalLinesOf(refusal)
+}
+
+/**
+ * The refusal of a landing whose commits since `base` name a coding-agent host or hold a forbidden word: the first
+ * fault (`lotCommitFaults`), its commit, field and value; undefined when none does.
+ */
+function commitFaultRefusalOf(params: { worktree: string; base: string }): string | undefined {
+	const [fault] = lotCommitFaults({ root: params.worktree, base: params.base })
+	if (fault === undefined) return undefined
+	return fillMessage({
+		template: COMMIT_FAULT_LANDING_LINE,
+		values: { sha: fault.sha.slice(0, SHORT_SHA_LENGTH), field: fault.field, value: fault.value },
+	})
 }
 
 function refused(line: string): LandingResult {

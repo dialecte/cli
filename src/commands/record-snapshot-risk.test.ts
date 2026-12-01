@@ -86,7 +86,7 @@ function noEffortLine(params: { folder: string; round: number }): string {
 	return `lot snapshot: round ${params.round} is beyond the cap of 1 (no effort recorded): dialecte lot risk ${params.folder} --effort low|medium|high --by <who>`
 }
 
-/** The whole refusal of a round beyond the cap of an effort (unchanged). */
+/** The whole refusal of a round beyond the cap of an effort: the verb first, the person's go-ahead it needs (LEH-SKW A4). */
 function beyondCapLine(params: {
 	folder: string
 	round: number
@@ -98,7 +98,7 @@ function beyondCapLine(params: {
 		params.riskClass === undefined
 			? `effort ${params.effort}`
 			: `effort ${params.effort}, risk class ${params.riskClass}`
-	return `lot snapshot: round ${params.round} is beyond the cap of ${params.cap} (${named}): dialecte lot snapshot ${params.folder} --round ${params.round} --beyond-cap --by <who> --reason <text>`
+	return `lot snapshot: round ${params.round} is beyond the cap of ${params.cap} (${named}): a further round needs lot snapshot ${params.folder} --round ${params.round} --beyond-cap --by <person> --reason <text>, from the main checkout`
 }
 
 /** The text of the folder's `risk.jsonl`; undefined when there is none. */

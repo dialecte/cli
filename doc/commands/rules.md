@@ -82,6 +82,10 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     on the first line of the fixture; invalid-allow, unused-allow; --json counts the findings
     silenced per rule in allowed
   an API index that cannot be read: query-in-loop does not run, one line names the file and why
+  commit-identity (an error, no opt-out), in a store lot's worktree: each commit since the lot base
+    whose trailer (the last trailer block only), author or committer names a coding-agent host, or
+    whose message holds a forbidden word or reference, on its short sha; outside a lot no commit is
+    read
   not judged: an alias of a parameter or of a query (aliases are not followed); query-in-loop is
     syntactic and one level (a read in a function the loop calls is not seen); a table imported from
     a sibling file; plan-tag flags round, step or station followed by a number in a title (reword
@@ -173,3 +177,11 @@ Flags: `--json`, `--base`
   flags `round` or `step` followed by a number in a title (`step 2 of the import`): reword it, or opt out.
   `fixture-builder` reads `<` followed by a letter as XML, so a returned text with a `<word>` placeholder and a
   substitution (`` `usage: <name> ${value}` ``) is flagged too: opt out with the reason.
+
+- `commit-identity` (error, no opt-out): in a store lot's worktree, the lot's commits since its lot base (read from git,
+  as the base-aware rules read it) are read with their author, committer and message. A trailer of the message's last
+  trailer block (never its body or subject), an author or a committer whose name or mail holds a coding-agent host's
+  signature (the exact names, addresses and domains of the host table, matched whole whatever the case), and a forbidden
+  word or reference anywhere in the message are each an error on the commit's short sha, naming the field
+  (`trailer <key>`, `author`, `committer`, `message line <n>`) and the value. Outside a store lot no commit is read.
+  `lot land` refuses the same faults before anything is pushed.

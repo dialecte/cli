@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 
 import { readTreeKey } from '../gate-records/check-key.ts'
 import { readGit } from '../git.ts'
-import { hashFile, hashText } from '../tdd/tdd-files.ts'
+import { hashFile } from '../handover/write-handover.ts'
+import { hashText } from '../tdd/tdd-files.ts'
 import {
 	KEY_EXCLUDED_OPTION_FIELDS,
 	MISSING_KEY_INPUT,

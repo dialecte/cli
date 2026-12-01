@@ -81,15 +81,22 @@ export async function runReportingChild(
 	}
 }
 
-/** A runner's name filter (vitest `-t`, node `--test-name-pattern`) matches the titles joined with spaces: the exact names, nothing else. */
+/**
+ * A runner's name filter (vitest `-t`, node `--test-name-pattern`) matches the titles joined with spaces: the exact
+ * names, nothing else. Each separator of a full name matches a space or the separator itself, so a title that holds the
+ * separator (`a > b` as one title) still matches its own full name.
+ */
 export function namePattern(names: readonly string[]): string {
+	const separator = `(?: |${escapedPattern(CASE_NAME_SEPARATOR)})`
 	const alternatives = names.map((name) =>
-		name
-			.split(CASE_NAME_SEPARATOR)
-			.join(' ')
-			.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+		name.split(CASE_NAME_SEPARATOR).map(escapedPattern).join(separator),
 	)
 	return `^(?:${alternatives.join('|')})$`
+}
+
+/** `text` as a regular expression that matches it literally. */
+function escapedPattern(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /** A reporter next to the bundled cli (`<name>.js`), or next to this file in the sources (`<name>.ts`). */

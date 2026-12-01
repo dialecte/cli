@@ -12,6 +12,9 @@ import type { TestCodePath, TestCodePresence } from './test-code-presence.types.
  */
 export type TestCaseId = { file: string; name: string; project: string }
 
+/** Every case of the change at its case hash, by its label (`caseLabel`): what `lot accept` reads a case's hash from. */
+export type CaseHashes = ReadonlyMap<string, { testCase: TestCaseId; caseHash: string }>
+
 /** A test case with the hash of its own test call. */
 export type HashedTestCase = TestCaseId & { caseHash: string }
 
@@ -330,6 +333,18 @@ export type LedgerUnreadable = 'json' | 'version'
  */
 export type ProductionState = { hash: string; base: string; files: Record<string, string> }
 
+/** An entry hashed as git commits it, or why tdd cannot hash it (a folder git lists as one entry). */
+export type HashedEntry = { hash: string } | { refusal: string }
+
+/**
+ * The outputs of a skills sync in the host folders, read once per run: the paths the manifests own (a skill folder,
+ * a station agent file, the settings file the sync created) and those of them git tracks (always production).
+ */
+export type SyncOutputs = {
+	owned: string[]
+	tracked: ReadonlySet<string>
+}
+
 export type CaseStatus =
 	| 'red'
 	| 'green'
@@ -350,6 +365,10 @@ export type CaseStatusLine = TestCaseId & {
 	movedFile?: true
 	/** It is skipped as written (`isRunCaseSkippedAsWritten`): no run judges it; absent otherwise. */
 	skippedAsWritten?: true
+	/** sha256 of the case's name and test call now; `readTddState` sets it. */
+	caseHash?: string
+	/** What its line shows of the lot file's entries naming it (an unverified one, a person accept); absent when none. */
+	notes?: string[]
 }
 
 /**
@@ -379,6 +398,39 @@ export type LotDeclaration = {
  * `<file>::<name>` (` [project]` when a project runs it).
  */
 export type LotCaseEntry = { case: string; reason: string }
+
+/** The lot file of a package as a lot verb rewrites it: the package root, the file's path, what it holds (empty when absent). */
+export type LotDeclarationToWrite = {
+	root: string
+	path: string
+	declaration: Record<string, unknown>
+}
+
+/**
+ * An `accept` or `revised` entry of the lot file as its reader returns it (design LEH-SKW A1, A2): with the evidence the
+ * lot store holds for it now (an accept's `base`, `round-<k>`, `person <who>`), or `unverified` with why it has none.
+ * An unverified entry is shown and never counted.
+ */
+export type DeclaredCaseEntry = LotCaseEntry & { evidence?: string; unverified?: string }
+
+/** A red of a case taken in a throwaway holding snapshot round `round`'s tree (design LEH-SKW A1 row 2, nit N7). */
+export type RoundRed = {
+	round: number
+	/** The red's time, the throwaway's production hash then (and now), and the lot base its tdd red measured from. */
+	red: { at: string; productionHash: string; base: string }
+}
+
+/** One line of the lot store's `revisions.jsonl` (append-only): a revision `lot revised` wrote in a test-writer run, or its removal. */
+export type RevisionStoreLine =
+	| {
+			/** The entry as the lot file holds it: a case, a file or a glob. */
+			entry: string
+			reason: string
+			at: string
+			/** The `station.start` of the test-writer run it was made in. */
+			station: { start: string }
+	  }
+	| { kind: 'removed'; entry: string; at: string }
 
 /**
  * A case of the lot moved after its red (a split, a rename): two cases (`<file>::<name>`, ` [project]` optional), or a
@@ -494,8 +546,15 @@ export type TddContext = {
 	targets: TddTargets
 	ledger: TddLedger
 	base: string
+	/**
+	 * Whether the base is the lot base (`readChange`): only a run there records a base verdict (passes there, written
+	 * after the code, cannot judge, passes on the base too); another base may already hold the code.
+	 */
+	atLotBase: boolean
 	/** The presence map of the change since the base: every reader of the run takes test code from it. */
 	presence: TestCodePresence
+	/** The sync outputs of the package (`readSyncOutputs`), read once per run: never production for any reader. */
+	syncOutputs: SyncOutputs
 	/** Where a vitest run announces itself (a start line or a spinner); none when not given. */
 	progress?: StepProgress
 	/**
@@ -515,8 +574,8 @@ export type TddRunAdmission = {
 	files: ChangedTestFile[]
 	/** The test files moved with their bytes (R100) a green runs; none for a red. */
 	moved: ChangedTestFile[]
-	acceptances: LotCaseEntry[]
-	revisions: LotCaseEntry[]
+	/** The lot store the lot file's entries are checked against (the lot's own worktree only); undefined when none. */
+	lotFolder: string | undefined
 	moves: LotMovedEntry[]
 	/** The package's vitest configs, read once for the run: why a file ran no case. */
 	configs: VitestConfigs
@@ -570,6 +629,9 @@ export type TddState = {
 	pytestIgnored?: string[]
 	/** What the cases of the change moved from; absent when nothing moved and no base collect ran. */
 	moves?: TddMoves
+	/** The lot file's `accept` and `revised` entries, each checked against the lot store (`readAcceptances`, `readRevisions`). */
+	acceptances: DeclaredCaseEntry[]
+	revisions: DeclaredCaseEntry[]
 }
 
 /** One case id that more than one case of a run holds: `lines` is each member's line, in run order (undefined without a location). */
@@ -608,6 +670,17 @@ export type RedJudgement = {
 	productionHash?: string
 	/** A red carried from the lot this one was rebuilt from: that lot and the time of its red (the receipt's `carriedFrom`). */
 	carriedFrom?: { lot: string; at: string }
+	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
+	ranGreen?: true
+	/** What its line shows of an entry of the lot file the store does not back (never counted). */
+	notes?: string[]
+}
+
+/** The lot file's `accept` and `revised` entries of a run, every one as its reader returned it and those that count. */
+export type RunDeclarations = {
+	declared: { acceptances: DeclaredCaseEntry[]; revisions: DeclaredCaseEntry[] }
+	acceptances: DeclaredCaseEntry[]
+	revisions: DeclaredCaseEntry[]
 }
 
 /** Where an import of a test file leads. */
@@ -903,3 +976,12 @@ export type VitestSelectionReader = {
 
 /** Runs a probe of the vitest projects as a progress step of its own (its running line and duration). */
 export type ProbeAnnouncer = <Result>(run: () => Promise<Result>) => Promise<Result>
+
+/** A production state the lot left after a green, back now (LEH-SKW A3): the green that left it. */
+export type WholeStateReturn = { green: TddReceipt }
+
+/**
+ * A case that guards a red (LEH-SKW A3): its last proof receipt stands green (`green` or `kept`), its file a changed test
+ * file of the lot; the case hash that receipt proved and the time of its green.
+ */
+export type GuardCase = { testCase: TestCaseId; caseHash: string; greenAt: string }

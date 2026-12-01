@@ -144,14 +144,13 @@ import { createPythonPackage, installInterpreter } from '../../test/tdd-runners-
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
-import { hashProduction, hashTestCode, readLedger } from '../lib/tdd/tdd-files.ts'
+import { hashProduction, hashTestCode, readLedger, readSyncOutputs } from '../lib/tdd/tdd-files.ts'
 import {
 	BASE_LACKS_IGNORED_INPUT,
 	BASE_RED_FOLDER_PREFIX,
 	BASE_RED_OWNER_FILE,
 	INSTALLED_EDITABLE,
 	PASSES_ON_BASE_TOO,
-	PROVES_NOTHING,
 	RED_ON_BASE_FLAG,
 } from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
@@ -161,6 +160,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TddFreeze, TddReceipt } from '../lib/tdd/tdd.types.ts'
 
 const NOW = new Date('2026-11-16T12:00:00.000Z')
+
+/** The base verdicts of a new or changed case that ran green (design LEH-SKW A1). */
+const PASSES_ON_LOT_BASE = 'it ran green and passes on the lot base: existing behaviour'
+const FAILS_ON_LOT_BASE = 'it ran green and fails on the lot base: written after the code'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -696,7 +699,7 @@ describe('tdd over a package of pytest files', { timeout: TDD_RUNNERS_SCENARIO_T
 		])
 	})
 
-	it('the body of a parametrized test rewritten and still passing → every row is a change that proves nothing, both refused', async () => {
+	it('the body of a parametrized test rewritten and still passing, the base production the same → every row is a change judged on the lot base: both refused as existing behaviour', async () => {
 		const root = createPythonPackage({
 			committed: { [ADDER_FILE]: ADDER_LIMITED_TEXT, [ROWS_TEST_FILE]: ROWS_BASE_TEST_TEXT },
 			written: { [ROWS_TEST_FILE]: ROWS_REWRITTEN_TEST_TEXT },
@@ -706,12 +709,12 @@ describe('tdd over a package of pytest files', { timeout: TDD_RUNNERS_SCENARIO_T
 
 		expect(red.exitCode).toBe(1)
 		expect(caseLines(red.output)).toEqual([
-			`refused  tests/test_rows.py::TestRows > test_row[1]  ${PROVES_NOTHING}`,
-			`refused  tests/test_rows.py::TestRows > test_row[2]  ${PROVES_NOTHING}`,
+			`refused  tests/test_rows.py::TestRows > test_row[1]  ${PASSES_ON_LOT_BASE}`,
+			`refused  tests/test_rows.py::TestRows > test_row[2]  ${PASSES_ON_LOT_BASE}`,
 		])
 	})
 
-	it('a case moved to another file, its call unchanged → a new case that proves nothing, refused; the case left in the first file is unchanged', async () => {
+	it('a case moved to another file, its call unchanged → a new case judged on the lot base, which passes it: refused as existing behaviour; the case left in the first file is unchanged', async () => {
 		const root = createPythonPackage({
 			committed: {
 				[ADDER_FILE]: ADDER_IMPLEMENTED_TEXT,
@@ -725,7 +728,7 @@ describe('tdd over a package of pytest files', { timeout: TDD_RUNNERS_SCENARIO_T
 		expect(red.exitCode).toBe(1)
 		expect(caseLines(red.output)).toEqual([
 			expect.stringMatching(/^unchanged +tests\/test_first\.py::test_stay *$/),
-			`refused  tests/test_second.py::test_one  ${PROVES_NOTHING}`,
+			`refused  tests/test_second.py::test_one  ${PASSES_ON_LOT_BASE}`,
 		])
 	})
 
@@ -1098,12 +1101,16 @@ describe('the red on base flag in the hand-over card and its legend', () => {
 })
 
 /** The package's production hash with only the base's files in it: what a base run's receipt holds. */
-function baseProductionHash(params: {
+async function baseProductionHash(params: {
 	runner: 'vitest' | 'node' | 'pytest'
 	committed: Record<string, string>
 }) {
-	const root = createBaseRedPackage({ runner: params.runner, committed: params.committed })
-	return hashProduction({ root, packageJson: readPackageJson(root) })
+	const root = await createBaseRedPackage({ runner: params.runner, committed: params.committed })
+	return hashProduction({
+		root,
+		packageJson: readPackageJson(root),
+		syncOutputs: readSyncOutputs(root),
+	})
 }
 
 describe(
@@ -1117,7 +1124,7 @@ describe(
 		)
 
 		it('a vitest case revised, not of the base, passing now, failing on the base production → a red receipt flagged red on base at the production hash of the base, its file frozen; green then counts it proven for the gate', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
 				written: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT, [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1126,6 +1133,10 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
+			const baseHash = await baseProductionHash({
+				runner: 'vitest',
+				committed: WRONG_PRODUCTION_BASE,
+			})
 			expect(red.exitCode).toBe(0)
 			expect(caseLines(red.output)).toEqual([expect.stringMatching(RED_ON_BASE_LINE)])
 			expect(receiptsOf(root)).toEqual([
@@ -1134,10 +1145,7 @@ describe(
 					file: ADD_TEST_FILE,
 					name: 'add > one',
 					flags: [RED_ON_BASE_FLAG],
-					productionHash: baseProductionHash({
-						runner: 'vitest',
-						committed: WRONG_PRODUCTION_BASE,
-					}),
+					productionHash: baseHash,
 					testFileHash: hashTestCode({ root, file: ADD_TEST_FILE }),
 				}),
 			])
@@ -1160,7 +1168,7 @@ describe(
 		})
 
 		it('a vitest case revised, not of the base, that passes on the base production too → refused: the revision proves nothing, no receipt, nothing frozen', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT },
 				written: { [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1176,9 +1184,9 @@ describe(
 			expect(frozenFiles(root)).toEqual([])
 		})
 
-		it('a new vitest case passing now, no revised entry → refused as it ran green, and the base is never run', async () => {
+		it('a new vitest case passing now, no revised entry, failing on the base production → refused as it ran green and fails on the lot base (written after the code): the base run once', async () => {
 			const log = join(temporaryFolder('dialecte-loads-log-'), 'loads.log')
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { [ADD_FILE]: ADD_SUBTRACTING_TEXT },
 				written: {
@@ -1190,13 +1198,13 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(red.exitCode).toBe(1)
-			expect(caseLines(red.output)).toEqual([`refused  ${ADD_CASE}  ${PROVES_NOTHING}`])
-			expect(readFileSync(log, 'utf8')).toBe('loaded\n')
+			expect(caseLines(red.output)).toEqual([`refused  ${ADD_CASE}  ${FAILS_ON_LOT_BASE}`])
+			expect(readFileSync(log, 'utf8')).toBe('loaded\nloaded\n')
 		})
 
 		it('a vitest case red on a stub, its test corrected before review and passing now, declared revised → a second red flagged red on base at the production hash of the base; green then counts it proven for the gate', async () => {
 			const committed = { [ADD_FILE]: ADD_STUB_TEXT }
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed,
 				written: { [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1207,13 +1215,14 @@ describe(
 			writeFileSync(join(root, ADD_TEST_FILE), VITEST_CORRECTED_TEST_TEXT)
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
+			const baseHash = await baseProductionHash({ runner: 'vitest', committed })
 
 			expect(red.exitCode).toBe(0)
 			expect(caseLines(red.output)).toEqual([expect.stringMatching(RED_ON_BASE_LINE)])
 			expect(receiptsOf(root).at(-1)).toMatchObject({
 				kind: 'red',
 				flags: [RED_ON_BASE_FLAG],
-				productionHash: baseProductionHash({ runner: 'vitest', committed }),
+				productionHash: baseHash,
 				testFileHash: hashTestCode({ root, file: ADD_TEST_FILE }),
 			})
 
@@ -1231,7 +1240,7 @@ describe(
 
 		it('a vitest case revised that the base holds, passing now → recorded revised at once, and the base is never run', async () => {
 			const log = join(temporaryFolder('dialecte-loads-log-'), 'loads.log')
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: {
 					...WRONG_PRODUCTION_BASE,
@@ -1253,7 +1262,7 @@ describe(
 		})
 
 		it('a revised file entry naming the test file, its case passing now and failing on the base production → red on base', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
 				written: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT, [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1270,7 +1279,7 @@ describe(
 		})
 
 		it("a revised case whose test imports an export the base lacks → refused with the base run's kind (missing-export), no receipt, nothing frozen", async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
 				written: {
@@ -1293,8 +1302,8 @@ describe(
 			expect(frozenFiles(root)).toEqual([])
 		})
 
-		it('a file of two cases, the revised one passing on the base production and the other failing there → the revised one refused: passes on the base too (the base run is filtered to its case)', async () => {
-			const root = createBaseRedPackage({
+		it('a file of two cases, the revised one passing on the base production and the other failing there → the revised one refused: passes on the base too; the other, new, refused as it ran green and fails on the lot base', async () => {
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
 				written: {
@@ -1309,7 +1318,7 @@ describe(
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
 				`refused  ${ADD_CASE}  ${PASSES_ON_BASE_TOO}`,
-				`refused  ${ADD_SECOND_CASE}  ${PROVES_NOTHING}`,
+				`refused  ${ADD_SECOND_CASE}  ${FAILS_ON_LOT_BASE}`,
 			])
 			expect(receiptLines(root)).toEqual(['refused add > one', 'refused add > two'])
 			expect(receiptsOf(root).map((receipt) => receipt.kind)).not.toContain('red')
@@ -1317,7 +1326,7 @@ describe(
 
 		it('a node:test case revised, not of the base, passing now, failing on the base production → a red flagged red on base, then green', async () => {
 			const committed = WRONG_PRODUCTION_BASE
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'node',
 				committed,
 				written: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT, [ADD_TEST_FILE]: NODE_REVISED_TEST_TEXT },
@@ -1326,13 +1335,14 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 			const green = await tdd({ cwd: root, argv: ['green'] })
+			const baseHash = await baseProductionHash({ runner: 'node', committed })
 
 			expect(red.exitCode).toBe(0)
 			expect(caseLines(red.output)).toEqual([expect.stringMatching(RED_ON_BASE_LINE)])
 			expect(receiptsOf(root)[0]).toMatchObject({
 				kind: 'red',
 				flags: [RED_ON_BASE_FLAG],
-				productionHash: baseProductionHash({ runner: 'node', committed }),
+				productionHash: baseHash,
 			})
 			expect(green.exitCode).toBe(0)
 			expect(receiptLines(root)).toEqual(['red add > one', 'green add > one'])
@@ -1340,7 +1350,7 @@ describe(
 
 		it('a pytest case revised, not of the base, passing now, failing on the base production → a red flagged red on base, then green', async () => {
 			const committed = { [ADDER_FILE]: ADDER_SUBTRACTING_TEXT }
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'pytest',
 				committed,
 				written: {
@@ -1352,6 +1362,7 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 			const green = await tdd({ cwd: root, argv: ['green'] })
+			const baseHash = await baseProductionHash({ runner: 'pytest', committed })
 
 			expect(red.exitCode).toBe(0)
 			expect(caseLines(red.output)).toEqual([
@@ -1364,14 +1375,14 @@ describe(
 			expect(receiptsOf(root)[0]).toMatchObject({
 				kind: 'red',
 				flags: [RED_ON_BASE_FLAG],
-				productionHash: baseProductionHash({ runner: 'pytest', committed }),
+				productionHash: baseHash,
 			})
 			expect(green.exitCode).toBe(0)
 			expect(receiptLines(root)).toEqual(['red test_one', 'green test_one'])
 		})
 
 		it("a base run of a revised case → the lot's tree untouched (git status and every entry's modification time as before) and no base run folder left in the temporary folder", async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
 				written: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT, [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1393,7 +1404,7 @@ describe(
 
 		it('a revised case whose test imports a helper the lot changed → the base run sees the current helper: red on base, not a pass on the old helper', async () => {
 			const committed = { ...WRONG_PRODUCTION_BASE, [EXPECTED_FILE]: EXPECTED_BASE_TEXT }
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed,
 				written: {
@@ -1412,7 +1423,7 @@ describe(
 		})
 
 		it('a revised case that passes on the base production too → its refusal ends with the lot accept hint', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT },
 				written: { [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },
@@ -1429,7 +1440,7 @@ describe(
 		})
 
 		it('a revised case whose production reads an input git ignores, failing on the base copy that lacks it → refused: the base copy lacks a git-ignored input, no red receipt, nothing frozen', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { '.gitignore': IGNORING_VALUES_GITIGNORE_TEXT, [TOTAL_FILE]: TOTAL_TEXT },
 				written: {
@@ -1448,7 +1459,7 @@ describe(
 		})
 
 		it('a revised case whose assertion fails on the base with ENOENT in its message → a real red: recorded red on base, not refused as a missing input', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { [MISSING_FILE_MESSAGE_FILE]: MISSING_FILE_MESSAGE_BASE_TEXT },
 				written: {
@@ -1468,7 +1479,7 @@ describe(
 
 		it("a pytest case revised, the lot's own .venv interpreter git-ignored → the base run runs with that interpreter, from the base copy", async () => {
 			const log = join(temporaryFolder('dialecte-interpreter-log-'), 'folders.log')
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'pytest',
 				committed: { [ADDER_FILE]: ADDER_SUBTRACTING_TEXT },
 				written: {
@@ -1491,7 +1502,7 @@ describe(
 		})
 
 		it("a pytest case revised, the lot's interpreter putting the lot's own folder first on the import path → the base run imports the base copy's production, never the lot's: red on base", async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'pytest',
 				committed: {
 					'pyproject.toml': NO_PYTHONPATH_TOML_TEXT,
@@ -1516,7 +1527,7 @@ describe(
 		})
 
 		it("a pytest case revised, the package installed editable in the lot's interpreter → refused: a base run would import the lot's code, no red receipt", async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'pytest',
 				committed: {
 					'pyproject.toml': NAMED_PROJECT_TOML_TEXT,
@@ -1543,7 +1554,7 @@ describe(
 		})
 
 		it('base-run folders a killed run left, older than the running process → the next tdd run trashes those whose owner is gone, keeps the one a live process owns and any other folder', async () => {
-			const root = createBaseRedPackage({
+			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT },
 				written: { [ADD_TEST_FILE]: VITEST_REVISED_TEST_TEXT },

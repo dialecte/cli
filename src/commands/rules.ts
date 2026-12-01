@@ -43,6 +43,8 @@ import {
 	RULES_SUMMARY_LINE,
 } from '../lib/rules/check-rules.constants.ts'
 import { checkRules, renderRuleFinding } from '../lib/rules/check-rules.ts'
+import { COMMIT_IDENTITY_MESSAGE } from '../lib/rules/commit-messages.constants.ts'
+import { lotCommitFaults } from '../lib/rules/commit-messages.ts'
 import { NOT_JUDGED_LINE } from '../lib/rules/dialecte-change.constants.ts'
 import { NO_FORBIDDEN_WORDS_LINE } from '../lib/rules/forbidden-words.constants.ts'
 import { RULES_BASE_LINE_PREFIX } from '../lib/rules/lot-base.constants.ts'
@@ -53,6 +55,8 @@ import { BASE_OPTION, RULES_BASE_WITH_FILES } from './rules.constants.ts'
 import type { ChangeBaseAnswer } from '../lib/change-base.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { QualityBase } from '../lib/quality/quality.types.ts'
+import type { RulesBaseSource } from '../lib/rules-base.types.ts'
+import type { RuleFinding } from '../lib/rules/check-code-rules.types.ts'
 import type { RulesCheck } from '../lib/rules/check-rules.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
@@ -108,10 +112,12 @@ function checkOfRun(params: {
 	const changedList =
 		givenFiles.length || flag !== undefined ? undefined : environment[GATE_SCOPE_VARIABLES.changed]
 	const base = found?.id
+	const order = resolveRulesBaseSource({ root: cwd, emptyTreeRequest: true })
 	const quality = qualityBaseOf({
 		root: cwd,
 		flag,
 		scoped: changedList !== undefined,
+		order,
 	})
 	const runBaseLine = runBaseLineOf({ root: cwd, changeBase })
 	const checked = checkRules({
@@ -124,9 +130,12 @@ function checkOfRun(params: {
 		...('base' in quality && { quality: quality.base }),
 		...(environment[GATE_SCOPE_VARIABLES.tree] && { tree: environment[GATE_SCOPE_VARIABLES.tree] }),
 	})
+	const commitFindings = commitIdentityFindingsOf({ root: cwd, order })
 	return {
 		check: {
 			...checked,
+			errors: checked.errors + commitFindings.length,
+			findings: [...checked.findings, ...commitFindings],
 			...(runBaseLine !== undefined && { baseLine: runBaseLine }),
 			...(quality.line !== undefined && { qualityLine: quality.line }),
 		},
@@ -180,13 +189,15 @@ function qualityBaseOf(params: {
 	root: string
 	flag: string | undefined
 	scoped: boolean
+	/** The base of the order every caller shares (`resolveRulesBaseSource`), read once per run. */
+	order: RulesBaseSource | { failure: string } | undefined
 }): { base: QualityBase; line: string } | { line?: string } {
 	const { root } = params
 	// no package to judge: no base-aware part, so no line and no record, the flag included
 	if (!existsSync(join(root, PACKAGE_MANIFEST_FILE))) return {}
 	if (params.flag !== undefined)
 		return withLine({ root, base: { commit: params.flag, source: 'flag' } })
-	const order = resolveRulesBaseSource({ root, emptyTreeRequest: true })
+	const { order } = params
 	if (order !== undefined && !('failure' in order)) {
 		if (order.source === 'lot')
 			return withLine({ root, base: { commit: order.commit, source: 'lot' } })
@@ -196,6 +207,29 @@ function qualityBaseOf(params: {
 	// a lot whose base cannot be read is no clone: its base line says why, nothing more is added
 	const unreadable = order !== undefined && 'failure' in order
 	return params.scoped && !unreadable ? { line: QUALITY_LINES.noLot } : {}
+}
+
+/**
+ * The `commit-identity` errors of a store lot's worktree: each fault of its commits since its lot base (`base..HEAD`,
+ * `lotCommitFaults`), on the commit's short sha; none outside a store lot, where no commit is read.
+ */
+function commitIdentityFindingsOf(params: {
+	root: string
+	order: RulesBaseSource | { failure: string } | undefined
+}): RuleFinding[] {
+	const { root, order } = params
+	if (order === undefined || 'failure' in order || order.source !== 'lot') return []
+	return lotCommitFaults({ root, base: order.commit }).map((fault) => ({
+		file: shortCommitOf({ root, commit: fault.sha }),
+		line: 1,
+		column: 1,
+		rule: 'commit-identity',
+		severity: 'error',
+		message: COMMIT_IDENTITY_MESSAGE.replace('{field}', () => fault.field).replace(
+			'{value}',
+			() => fault.value,
+		),
+	}))
 }
 
 /** `base` with its line: `quality: since <short> (<source>)`. */

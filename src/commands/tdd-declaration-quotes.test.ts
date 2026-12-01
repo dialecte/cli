@@ -8,16 +8,22 @@ import { join } from 'node:path'
 
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
-import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { acceptOnEvidence, createLotVitestPackage } from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { entryNamesCase, findCaseEntry } from '../lib/tdd/lot-declaration.ts'
 import { runGate } from './gate.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LotCaseList } from '../lib/tdd/tdd.types.ts'
 
 const NOW = new Date('2026-11-09T12:00:00.000Z')
+
+// the lot package stubs XDG_STATE_HOME and git's config into the test's folder; restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 /** The package's gate is one passing step; the tdd step is added by the gate itself. */
 const GATE_CONFIG = { gate: { fast: [{ name: 'check', run: 'true' }] } }
@@ -101,7 +107,7 @@ describe('a lot declaration entry never names a title it differs from by more th
 
 describe(
 	'tdd red and the gate on declared entries with quotes',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		const ADD =
 			'export function add(left: number, right: number): number {\n\treturn left + right\n}\n'
@@ -118,21 +124,22 @@ describe(
 			].join('\n')
 		}
 
-		it('a passing case with a curly apostrophe in its title, accepted by an entry with a straight one → red records it accepted', async () => {
-			const root = createVitestPackage({
+		it('a passing case with a curly apostrophe in its title, accepted (on its base verdict) by lot accept with a straight one → red records it accepted', async () => {
+			const { root } = createLotVitestPackage({
 				dialecte: GATE_CONFIG,
 				files: { 'src/add.ts': ADD },
 			})
 			writeFiles({
 				root,
-				files: {
-					'src/add.test.ts': testFileTitled('doesn\u{2019}t add wrongly'),
-					'.dialecte/lot.json': JSON.stringify({
-						accept: [
-							{ case: "src/add.test.ts::doesn't add wrongly", reason: 'pins existing behaviour' },
-						],
-					}),
-				},
+				files: { 'src/add.test.ts': testFileTitled('doesn\u{2019}t add wrongly') },
+			})
+			// a first red judges the case on the lot base (it passes there): the evidence the accept records
+			await tdd({ cwd: root, argv: ['red'] })
+			await acceptOnEvidence({
+				root,
+				testCase: "src/add.test.ts::doesn't add wrongly",
+				reason: 'pins existing behaviour',
+				now: NOW,
 			})
 
 			const red = await tdd({ cwd: root, argv: ['red'] })

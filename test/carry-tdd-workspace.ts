@@ -41,7 +41,7 @@ function linkVitest(worktree: string): void {
 /**
  * The workspace's repository on `main` holding a vitest package (whose hook runs one passing `check`) and `committed`,
  * a canceled source lot (`source`), and the lot `lot start --from` makes from it (a start without `--from` when
- * `from` is false), its worktree holding `rebuilt` and linked to vitest.
+ * `from` is false), its worktree holding `rebuilt` and linked to vitest; the brief's own scope unless `scope` is given.
  */
 export async function rebuiltLot(params: {
 	committed?: Record<string, string>
@@ -49,9 +49,15 @@ export async function rebuiltLot(params: {
 	/** The files the rebuilt lot's worktree starts with (the cherry-picked work). */
 	rebuilt: Record<string, string>
 	from?: boolean
+	/** The rebuilt lot's scope, in place of the brief's. */
+	scope?: string[]
 }): Promise<RebuiltLot> {
 	const workspace = createStartWorkspace({
-		brief: briefWith({ branch: CARRY_REBUILT_BRANCH, feature: CARRY_REBUILT_FEATURE }),
+		brief: briefWith({
+			branch: CARRY_REBUILT_BRANCH,
+			feature: CARRY_REBUILT_FEATURE,
+			...(params.scope === undefined ? {} : { scope: params.scope }),
+		}),
 	})
 	const check = { name: 'check', run: 'true' }
 	writeFiles({
@@ -96,18 +102,21 @@ export async function rebuiltLot(params: {
 			await tddIn({ cwd: source.worktree, argv: [step.run], now })
 		}
 	}
-	runLot({
-		cwd: start.cwd,
-		argv: [
-			'start',
-			start.workspace.briefPath,
-			...(params.from === false ? [] : ['--from', source.name]),
-		],
-		now: CARRY_NOW,
-	})
+	const argv = [
+		'start',
+		start.workspace.briefPath,
+		...(params.from === false ? [] : ['--from', source.name]),
+	]
+	const started = runLot({ cwd: start.cwd, argv, now: CARRY_NOW })
 	const [name] = entriesOf(start.store).filter((entry) => entry !== source.name)
-	const lotFolder = join(start.store, name ?? 'no-started-lot')
-	const worktree = readIdentity({ lotFolder })?.worktree ?? 'no-rebuilt-worktree'
+	const lotFolder = name === undefined ? undefined : join(start.store, name)
+	const worktree =
+		lotFolder === undefined ? undefined : (readIdentity({ lotFolder })?.worktree ?? undefined)
+	// never a made-up folder: a relative one lands in the cwd's own repository and writes its tdd ledger
+	if (started.exitCode !== 0 || lotFolder === undefined || worktree === undefined)
+		throw new Error(
+			`lot ${argv.join(' ')} made no lot worktree (${started.exitCode}): ${started.output}`,
+		)
 	linkVitest(worktree)
 	writeFiles({ root: worktree, files: params.rebuilt })
 	return { start, source, lotFolder, worktree }

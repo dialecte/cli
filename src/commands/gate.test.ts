@@ -9,10 +9,12 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
+import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
 import { deadPid } from '../../test/dead-pid.ts'
 import { FAKE_VITEST } from '../../test/fake-vitest.constants.ts'
 import { ISO_TIME_PATTERN, SHA256_PATTERN } from '../../test/gate-records.constants.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
+import { lotCommand } from '../../test/lot-command.ts'
 import {
 	PERSON_WHO_RUNS_THE_REPOSITORY,
 	RUN_THE_HANDOVER,
@@ -27,6 +29,7 @@ import {
 	writeFiles,
 } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { UNWIRED_NOT_RUN_REASON } from '../lib/gate/gate-config.constants.ts'
 import { HANDOVER_RUN_MARKER_FILE } from '../lib/handover/handover.constants.ts'
 import { shellQuote } from '../lib/shell-quote.ts'
@@ -515,7 +518,7 @@ describe('runGate: a package whose tests run in a browser', { timeout: 30_000 },
 	})
 })
 
-describe('runGate: the tdd step', { timeout: 240_000 }, () => {
+describe('runGate: the tdd step', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	const STUB =
 		"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
 	const IMPLEMENTED =
@@ -617,31 +620,48 @@ describe('runGate: the tdd step', { timeout: 240_000 }, () => {
 		])
 	})
 
-	it('a case the lot accepts → counted and shown with its reason under the step', async () => {
-		const root = tddPackage({ 'src/add.ts': IMPLEMENTED })
-		writeFiles({
-			root,
-			files: {
-				'src/add.test.ts': ADD_TEST,
-				'.dialecte/lot.json': JSON.stringify({
-					accept: [
-						{
-							case: 'src/add.test.ts::one plus two → three',
-							reason: 'pins behaviour that already exists',
-						},
-					],
-				}),
+	it('a case the lot accepts (it passes on the lot base, lot accept records that evidence) → counted and shown with its reason under the step', async () => {
+		const lot = await rebuiltLot({
+			committed: {
+				'package.json': `${JSON.stringify({
+					name: 'demo',
+					type: 'module',
+					devDependencies: { vitest: '^4.1.8' },
+					dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
+				})}\n`,
+				'src/add.ts': IMPLEMENTED,
 			},
+			source: { canned: true },
+			rebuilt: { 'src/add.test.ts': ADD_TEST },
+			from: false,
+		})
+		const root = lot.worktree
+		await tdd({ root, argv: ['red'] })
+		const accepted = await lotCommand({
+			cwd: root,
+			argv: [
+				'accept',
+				'src/add.test.ts::one plus two → three',
+				'pins behaviour that already exists',
+			],
+			now: new Date('2026-10-29T12:00:00.000Z'),
 		})
 		await tdd({ root, argv: ['red'] })
 
 		const result = await gate({ cwd: root, argv: ['--declare', 'src/'] })
 
-		expect(result.exitCode).toBe(0)
-		expect(result.output.split('\n').slice(1, 3)).toEqual([
-			'ok    tdd  1 case(s) of the change: 1 accepted',
-			'        accepted  src/add.test.ts::one plus two → three  pins behaviour that already exists',
-		])
+		expect({
+			accepted: accepted.exitCode,
+			exitCode: result.exitCode,
+			tdd: result.output.split('\n').slice(1, 3),
+		}).toEqual({
+			accepted: 0,
+			exitCode: 0,
+			tdd: [
+				'ok    tdd  1 case(s) of the change: 1 accepted',
+				'        accepted  src/add.test.ts::one plus two → three  existing behaviour (passes on the lot base): pins behaviour that already exists',
+			],
+		})
 	})
 
 	it('an acceptance naming no case of the change → reported as unused under the step', async () => {

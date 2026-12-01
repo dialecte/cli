@@ -23,6 +23,7 @@ import type {
 	ReportedCase,
 	ReportedModule,
 	RunCase,
+	SyncOutputs,
 	TddTargets,
 	TestCaseId,
 	UnlistedFile,
@@ -60,6 +61,8 @@ export function readRunCases(params: {
 	packageJson: PackageJson
 	modules: readonly ReportedModule[]
 	files: readonly ChangedTestFile[]
+	/** The run's sync outputs (`readSyncOutputs`, read once by the caller): never production for the judge of a failure. */
+	syncOutputs: SyncOutputs
 }): { cases: RunCase[]; unlisted: UnlistedFile[] } {
 	const { root } = params
 	const cases: RunCase[] = []
@@ -68,7 +71,11 @@ export function readRunCases(params: {
 		const testModule = mergeModules(modulesOf({ root, modules: params.modules, file: file.file }))
 		if (!testModule) continue
 		const testFile = { path: testModule.file, text: file.text }
-		const isProductionFile = productionFileJudge({ root, packageJson: params.packageJson })
+		const isProductionFile = productionFileJudge({
+			root,
+			packageJson: params.packageJson,
+			syncOutputs: params.syncOutputs,
+		})
 		if (testModule.errors.length && testModule.cases.length === 0) {
 			unlisted.push({
 				file: file.file,
@@ -231,6 +238,7 @@ function mergeModules(modules: readonly ReportedModule[]): ReportedModule | unde
 function productionFileJudge(params: {
 	root: string
 	packageJson: PackageJson
+	syncOutputs: SyncOutputs
 }): (path: string) => boolean {
 	const realRoot = realpathSync.native(params.root)
 	return function isProductionFile(path) {
@@ -238,7 +246,12 @@ function productionFileJudge(params: {
 		return (
 			!file.startsWith('..') &&
 			!file.startsWith('/') &&
-			isProductionPath({ root: params.root, file, packageJson: params.packageJson })
+			isProductionPath({
+				root: params.root,
+				file,
+				packageJson: params.packageJson,
+				syncOutputs: params.syncOutputs,
+			})
 		)
 	}
 }

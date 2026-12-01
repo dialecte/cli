@@ -8,12 +8,15 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { effortLineOf, writeRiskLines } from '../../test/risk-workspace.ts'
 import {
 	createScratchRepository,
 	git,
 	initializeRepository,
 	temporaryFolder,
 } from '../../test/scratch-repository.ts'
+import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
+import { roundNames } from '../lib/review-rounds/round-names.ts'
 import { runRecord } from './record.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -41,6 +44,30 @@ function folderWithLedger(text: string): string {
 	mkdirSync(folder, { recursive: true })
 	writeFileSync(ledgerOf(folder), text)
 	return folder
+}
+
+/** The folder's effort is high (a person's effort line): rounds up to the cap of 3 take findings. */
+function withEffortHigh(folder: string): string {
+	writeRiskLines({ folder, lines: [effortLineOf({ effort: 'high' })] })
+	return folder
+}
+
+/** A person's go-ahead row for `round`, above the cap of 3, in the folder's `decisions.md`. */
+function withGoAhead(params: { folder: string; round: number }): string {
+	appendDecision({
+		path: join(params.folder, 'decisions.md'),
+		title: 'lot',
+		decision: `round ${params.round} beyond the cap of 3: a late round`,
+		by: 'person-a',
+		when: '2026-11-12',
+	})
+	return params.folder
+}
+
+/** The folder holds the snapshot folder of `round`: a fix may name that round. */
+function withSnapshotRound(params: { folder: string; round: string }): string {
+	mkdirSync(join(params.folder, roundNames(Number(params.round)).folder))
+	return params.folder
 }
 
 /** The call of `record review`, run from the folder's parent. */
@@ -141,8 +168,8 @@ describe('dialecte record review', { timeout: 60_000 }, () => {
 	})
 
 	it('a finding of another round → numbered from 1 in that round', () => {
-		const folder = folderWithLedger(
-			freshLedger(['| R1-1 | 1 | blocking | src/a.ts:3 | the first | open |']),
+		const folder = withEffortHigh(
+			folderWithLedger(freshLedger(['| R1-1 | 1 | blocking | src/a.ts:3 | the first | open |'])),
 		)
 
 		expect(
@@ -182,6 +209,8 @@ describe('dialecte record review', { timeout: 60_000 }, () => {
 
 	it('a round of two digits (12) → R12-1, round cell 12', () => {
 		const folder = handoverFolder()
+		mkdirSync(folder, { recursive: true })
+		withGoAhead({ folder: withEffortHigh(folder), round: 12 })
 
 		expect(
 			runRecord(
@@ -225,7 +254,7 @@ describe('dialecte record review', { timeout: 60_000 }, () => {
 		})
 
 	it('notes after the table → the row goes right after the last row, the notes stay after it, every other byte kept', () => {
-		const folder = folderWithLedger(TWO_ROWS)
+		const folder = withEffortHigh(folderWithLedger(TWO_ROWS))
 
 		expect(
 			runRecord(
@@ -270,7 +299,7 @@ describe('dialecte record review', { timeout: 60_000 }, () => {
 	})
 
 	it('a hand-written ledger naming R3-1 only inside a state cell → record review --round 3 gives R3-1 (ids come from the id cells only)', () => {
-		const folder = folderWithLedger(HAND_WRITTEN)
+		const folder = withEffortHigh(folderWithLedger(HAND_WRITTEN))
 
 		expect(
 			runRecord(
@@ -462,6 +491,7 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 	] as const)
 		it(`${words.join(' ')} → state cell "${written}", every other byte kept`, () => {
 			const folder = folderWithLedger(TWO_ROWS)
+			if (words[0] === 'fixed') withSnapshotRound({ folder, round: words[1] })
 
 			expect(runRecord(decisionCall({ folder, words: ['R1-2', ...words] }))).toEqual({
 				exitCode: 0,
@@ -559,7 +589,7 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 			'| R1-10 | 1 | nit | src/a.ts:10 | tenth | open |',
 			'| R1-1 | 1 | nit | src/a.ts:1 | first | open |',
 		])
-		const folder = folderWithLedger(text)
+		const folder = withSnapshotRound({ folder: folderWithLedger(text), round: '2' })
 
 		expect(runRecord(decisionCall({ folder, words: ['R1-1', 'fixed', '2'] }))).toEqual({
 			exitCode: 0,
@@ -583,7 +613,7 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 
 	it('fixed 13 on a row of round 12 → written fixed 13', () => {
 		const text = freshLedger(['| R12-1 | 12 | nit | src/a.ts:1 | late | open |'])
-		const folder = folderWithLedger(text)
+		const folder = withSnapshotRound({ folder: folderWithLedger(text), round: '13' })
 
 		expect(runRecord(decisionCall({ folder, words: ['R12-1', 'fixed', '13'] }))).toEqual({
 			exitCode: 0,
@@ -697,7 +727,7 @@ describe('dialecte record - a CRLF ledger', { timeout: 60_000 }, () => {
 	})
 
 	it('record decision on a CRLF ledger → only the state cell changes, every \\r kept', () => {
-		const folder = folderWithLedger(CRLF_LEDGER)
+		const folder = withSnapshotRound({ folder: folderWithLedger(CRLF_LEDGER), round: '2' })
 
 		expect(runRecord({ cwd: folder, argv: ['decision', folder, 'R1-1', 'fixed', '2'] })).toEqual({
 			exitCode: 0,

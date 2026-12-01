@@ -29,6 +29,11 @@ export type VendorHost = {
 	vendors: readonly VendorId[]
 	/** Alternatives; an alternative holds when all its paths exist. */
 	anyOf: readonly (readonly string[])[]
+	/**
+	 * The exact names, mail addresses and mail domains the host's agent writes as a commit author or a trailer value:
+	 * never a common word on its own (a lot commit naming one is refused, `commitFaults`).
+	 */
+	signatures: readonly string[]
 }
 
 /** What the project folder says about the vendor. */

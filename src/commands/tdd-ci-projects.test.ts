@@ -39,10 +39,15 @@ import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { GateStep } from '../lib/gate/gate-config.types.ts'
 import type { TddReceipt } from '../lib/tdd/tdd.types.ts'
+
+// the base-red lots stub XDG_STATE_HOME and git's config into the test's folder (createStartWorkspace); restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 const NOW = new Date('2026-11-23T12:00:00.000Z')
 
@@ -467,7 +472,7 @@ describe(
 			{ timeout: BASE_RED_SCENARIO_TIMEOUT },
 			async () => {
 				const log = emptyLog()
-				const root = createBaseRedPackage({
+				const root = await createBaseRedPackage({
 					runner: 'vitest',
 					committed: {
 						'package.json': packageJsonText({}),
@@ -504,7 +509,7 @@ describe(
 			'a lot renaming the CI project (base unit, head node), a revised case run on the base copy → the base run fails naming the project the base config lacks',
 			{ timeout: BASE_RED_SCENARIO_TIMEOUT },
 			async () => {
-				const root = createBaseRedPackage({
+				const root = await createBaseRedPackage({
 					runner: 'vitest',
 					committed: {
 						'package.json': packageJsonText({}),

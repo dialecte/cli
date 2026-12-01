@@ -60,13 +60,34 @@ export const MODEL_TIERS: ModelTierMap = {
 
 /** Files that tell which agent a project is set up for, and the vendor families it serves; every path of an entry must exist. */
 export const VENDOR_HOSTS: readonly VendorHost[] = [
-	{ agent: 'claude-code', vendors: ['anthropic'], anyOf: [['.claude']] },
-	{ agent: 'codex', vendors: ['openai'], anyOf: [['AGENTS.md', '.codex']] },
-	{ agent: 'gemini-cli', vendors: ['google'], anyOf: [['.gemini']] },
+	{
+		agent: 'claude-code',
+		vendors: ['anthropic'],
+		anyOf: [['.claude']],
+		signatures: ['noreply@anthropic.com', 'Claude Code'],
+	},
+	{
+		agent: 'codex',
+		vendors: ['openai'],
+		anyOf: [['AGENTS.md', '.codex']],
+		signatures: ['codex@openai.com', 'noreply@openai.com', 'chatgpt-codex-connector[bot]'],
+	},
+	{
+		agent: 'gemini-cli',
+		vendors: ['google'],
+		anyOf: [['.gemini']],
+		signatures: ['Gemini CLI', 'gemini-code-assist[bot]'],
+	},
 	{
 		agent: 'copilot',
 		vendors: ['anthropic', 'openai', 'google', 'microsoft'],
 		anyOf: [['.github/copilot-instructions.md'], ['.github/skills']],
+		signatures: ['Copilot@users.noreply.github.com', 'copilot-swe-agent[bot]', 'GitHub Copilot'],
 	},
-	{ agent: 'cursor', vendors: ['anthropic', 'openai', 'google'], anyOf: [['.cursor']] },
+	{
+		agent: 'cursor',
+		vendors: ['anthropic', 'openai', 'google'],
+		anyOf: [['.cursor']],
+		signatures: ['cursoragent@cursor.com', 'Cursor Agent'],
+	},
 ]

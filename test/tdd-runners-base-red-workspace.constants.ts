@@ -3,13 +3,20 @@
  * module (`add` subtracting), and a working tree holding the corrected production and the corrected test of the
  * case the lot revised. Each test file is a whole document.
  */
+import { VITEST_START_BOUND_MS } from './test-timing.constants.ts'
 
 /**
- * The bound of a case that runs `tdd red` (and `tdd green`) over a scratch package with a run of the base's tree
- * on top: a guard against a hang, never a measure of speed. Five minutes is far above the seconds a quiet machine
- * takes and the minutes a loaded one takes.
+ * The bound of a case that starts a real lot (`lot start`, its worktree), runs `tdd red` there with a run of the base's
+ * tree on top (and the second run of the base a red adds for a new case that ran green, design LEH-SKW A1), then `tdd
+ * green` at most: up to five starts, `VITEST_START_BOUND_MS` each. A guard against a hang, never a measure of speed.
+ * Five minutes is far above the seconds a quiet machine takes and the minutes a loaded one takes.
  */
-export const BASE_RED_SCENARIO_TIMEOUT = 300_000
+export const BASE_RED_SCENARIO_TIMEOUT = 5 * VITEST_START_BOUND_MS
+
+/** When the base-red lot is started, its test-writer station started, and its cases declared revised in that station. */
+export const BASE_RED_LOT_START = new Date('2026-11-16T10:00:00.000Z')
+export const BASE_RED_STATION_START = new Date('2026-11-16T10:10:00.000Z')
+export const BASE_RED_REVISED_AT = new Date('2026-11-16T10:20:00.000Z')
 
 /** Why the lot declares its cases revised. */
 export const REVISION_REASON = 'the test was corrected before the first review'

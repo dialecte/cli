@@ -243,7 +243,7 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 			}))(
 				recordedAfter(lot, [
 					() => station(lot, ['start', STATION]),
-					() => station(lot, ['start', 'reviewer']),
+					() => station(lot, ['start', 'test-writer']),
 					() => station(lot, ['end', STATION]),
 				]),
 			),

@@ -8,11 +8,15 @@ import { join } from 'node:path'
 
 import { OPEN_LEDGER_STATES } from '../gate-records/gate-records.constants.ts'
 import { findLedgerTable, tableCells } from './findings-ledger.ts'
+import { STATE_CELL_PATTERN } from './review-record.constants.ts'
 import { LEDGER_FILE, SEVERITY_SPELLINGS } from './review-rounds.constants.ts'
 
 import type { ReviewLedger } from './review-rounds.types.ts'
 
-/** The rows of the folder's findings ledger with their round and, while open, their severity; `exists` false without a readable file. */
+/**
+ * The rows of the folder's findings ledger with their round, while open their severity, and the round a `fixed <n>`
+ * state names; `exists` false without a readable file.
+ */
 export function readReviewLedger(params: { folder: string }): ReviewLedger {
 	let text: string
 	try {
@@ -27,7 +31,12 @@ export function readReviewLedger(params: { folder: string }): ReviewLedger {
 		const openSeverity = OPEN_LEDGER_STATES.includes(state)
 			? (SEVERITY_SPELLINGS[cells[2] ?? ''] ?? cells[2] ?? '')
 			: undefined
-		return { round: row.round, openSeverity }
+		const fixed = STATE_CELL_PATTERN.exec(state)
+		return {
+			round: row.round,
+			openSeverity,
+			fixedRound: fixed?.[1] === 'fixed' && fixed[2] !== undefined ? Number(fixed[2]) : undefined,
+		}
 	})
 	return { exists: true, rows }
 }

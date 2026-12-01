@@ -20,6 +20,7 @@ import {
 	LEDGER_FILE,
 	LEDGER_TABLE_HEAD,
 } from './review-rounds.constants.ts'
+import { roundNames } from './round-names.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -191,6 +192,7 @@ describe('the lot verbs replace their folder file whole', { timeout: STORE_CASE_
 		const before = `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}${LEDGER_ROW}\n`
 		const expected = `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}| R1-1 | 1 | blocking | a.ts:1 | the first | fixed 2 |\n`
 		writeFileSync(path, before)
+		mkdirSync(join(folder, roundNames(2).folder))
 		const observer = observeReplacement({ path })
 
 		expect(

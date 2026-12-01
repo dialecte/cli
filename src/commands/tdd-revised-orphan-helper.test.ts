@@ -2,20 +2,27 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+	ORPHAN_DEPENDENT_TEST,
+	ORPHAN_DEPENDENT_TEST_TEXT,
 	ORPHAN_EDITED_AGAIN_HELPER_TEXT,
+	ORPHAN_EDITED_HELPER_TEXT,
 	ORPHAN_HELPER,
+	ORPHAN_HELPER_TEXT,
+	ORPHAN_PRODUCTION,
 	ORPHAN_REVISION_REASON,
 	ORPHAN_SECOND_DEPENDENT_TEST,
 	ORPHAN_SECOND_DEPENDENT_TEST_TEXT,
 } from '../../test/rule-gaps-orphan-helper.constants.ts'
 import { createOrphanHelperPackage } from '../../test/rule-gaps-orphan-helper.ts'
+import { writeFiles } from '../../test/scratch-repository.ts'
+import { createLotVitestPackage, reviseInStation } from '../../test/tdd-store-lot-package.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { hashTestCode } from '../lib/tdd/tdd-files.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TddFreeze, TddLedger } from '../lib/tdd/tdd.types.ts'
 
@@ -28,6 +35,30 @@ const GREEN_REFUSAL = `tdd green: test code changed since the last red run: ${OR
 /** `tdd` in the package, its receipts dated NOW. */
 function tdd(params: { cwd: string; argv: string[] }) {
 	return runTdd({ cwd: params.cwd, argv: params.argv, now: () => NOW })
+}
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+/**
+ * The orphan-helper package as the worktree of a real lot: its base commits the production, the helper and the one
+ * test file importing it; the helper is then changed (and `files` written) in the worktree, and the lot's
+ * test-writer station, started there, declares the helper revised through `lot revised`.
+ */
+async function revisedOrphanHelperLot(
+	params: { files?: Record<string, string> } = {},
+): Promise<string> {
+	const { root, lot } = createLotVitestPackage({
+		files: {
+			'src/add.ts': ORPHAN_PRODUCTION,
+			[ORPHAN_HELPER]: ORPHAN_HELPER_TEXT,
+			[ORPHAN_DEPENDENT_TEST]: ORPHAN_DEPENDENT_TEST_TEXT,
+		},
+	})
+	writeFiles({ root, files: { [ORPHAN_HELPER]: ORPHAN_EDITED_HELPER_TEXT, ...params.files } })
+	await reviseInStation({ root, lot, entries: REVISED_ENTRIES })
+	return root
 }
 
 /** The freeze entries of the package's ledger, oldest first. */
@@ -51,7 +82,7 @@ describe(
 	{ timeout: HELPER_SCENARIO_TIMEOUT },
 	() => {
 		it('a committed helper imported only by a committed unchanged test file, an entry naming it → red freezes it, prints `revised  <helper>  <reason>`, lists it in `frozen:`', async () => {
-			const root = createOrphanHelperPackage({ lot: REVISED_ENTRIES })
+			const root = await revisedOrphanHelperLot()
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
@@ -65,7 +96,7 @@ describe(
 		})
 
 		it('the same, then tdd green and the gate step → green is not refused for the helper, the gate step does not fail on it', async () => {
-			const root = createOrphanHelperPackage({ lot: REVISED_ENTRIES })
+			const root = await revisedOrphanHelperLot()
 			await tdd({ cwd: root, argv: ['red'] })
 
 			const green = await tdd({ cwd: root, argv: ['green'] })
@@ -92,8 +123,7 @@ describe(
 		})
 
 		it('a changed test file outside the run depends on the helper, an entry naming it → today’s rule: not frozen, the `unfrozen` line names that file', async () => {
-			const root = createOrphanHelperPackage({
-				lot: REVISED_ENTRIES,
+			const root = await revisedOrphanHelperLot({
 				files: { [ORPHAN_SECOND_DEPENDENT_TEST]: ORPHAN_SECOND_DEPENDENT_TEST_TEXT },
 			})
 
@@ -107,7 +137,7 @@ describe(
 		})
 
 		it('the helper frozen this way, then changed again → green refuses naming it until a new red freezes the new text', async () => {
-			const root = createOrphanHelperPackage({ lot: REVISED_ENTRIES })
+			const root = await revisedOrphanHelperLot()
 			await tdd({ cwd: root, argv: ['red'] })
 			writeFileSync(join(root, ORPHAN_HELPER), ORPHAN_EDITED_AGAIN_HELPER_TEXT)
 

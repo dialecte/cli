@@ -65,7 +65,7 @@ function commitFile(params: { root: string; file: string }): string {
 
 /**
  * The open parent lot on its own branch (one commit ahead of main), a child started on it, then main moves on: the
- * child's worktree and the parent's tip.
+ * child's worktree and the parent's tip. Throws with the start's output when it made no child worktree.
  */
 function stackedChild(): {
 	worktree: string
@@ -85,16 +85,24 @@ function stackedChild(): {
 		branch: PARENT_BRANCH,
 		repository,
 	})
-	runLot({
+	const started = runLot({
 		cwd: start.cwd,
 		argv: ['start', start.workspace.briefPath, '--on', PARENT, '--json'],
 		now: NOW,
 	})
 	commitFile({ root: repository, file: 'src/main-moves.ts' })
 	const [child] = entriesOf(start.store).filter((name) => name !== PARENT)
-	const worktree = readIdentity({ lotFolder: join(start.store, child ?? 'none') })?.worktree
+	const worktree =
+		child === undefined
+			? undefined
+			: (readIdentity({ lotFolder: join(start.store, child) })?.worktree ?? undefined)
+	// never a made-up folder: a relative one lands in the cwd's own repository
+	if (started.exitCode !== 0 || worktree === undefined)
+		throw new Error(
+			`lot start --on made no child worktree (${started.exitCode}): ${started.output}`,
+		)
 	return {
-		worktree: worktree ?? 'no-child-worktree',
+		worktree,
 		parentTip,
 		parentFolder: join(start.store, PARENT),
 		repository,

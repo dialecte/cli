@@ -50,6 +50,11 @@ import { formatDuration } from '../progress/format-duration.ts'
 import { independentVerifyPart } from '../review-rounds/independent-verify.ts'
 import { readLateFixes } from '../review-rounds/late-fixes.ts'
 import { independentLedgerRounds, readReviewLedger } from '../review-rounds/ledger-rounds.ts'
+import {
+	FIXED_NO_SUCH_ROUND_FLAG,
+	ROUNDS_LIST_SEPARATOR,
+} from '../review-rounds/review-rounds.constants.ts'
+import { isVerifiedRound, readVerifiedRounds } from '../review-rounds/round-cap.ts'
 import { snapshotRounds } from '../review-rounds/round-names.ts'
 import { goAheadText, riskReasonText } from '../risk/risk-reason.ts'
 import { riskCapOf, riskStandingOf } from '../risk/risk-records.ts'
@@ -1026,6 +1031,7 @@ export function buildReviewLine(params: { folder: string; release?: boolean }): 
 		roundsPart({ folder, snapshots }),
 		independent,
 		openFindingsPart({ ledger, approved: REVIEW_APPROVED_PART }),
+		...noSuchRoundParts({ folder, ledger }),
 	]
 	return {
 		name: REVIEW_LINE_NAME,
@@ -1099,6 +1105,35 @@ function ledgerOnlyReviewLine(params: { ledger: ReviewLedger; snapshots: number[
 		status: open.status,
 		detail: `${roundsText}${DETAIL_SEPARATOR}${open.detail}`,
 	}
+}
+
+/**
+ * The ledger rows whose `fixed <n>` names no round that verified something (LEH-SKW A5, D4): `fixed <n> (no such
+ * round)`, one part for them all, so a ledger written by hand shows; none when every fix names a snapshot round or an
+ * independent round. A flag only: the line's status stays the other parts'.
+ */
+function noSuchRoundParts(params: { folder: string; ledger: ReviewLedger }): ReviewLinePart[] {
+	const verified = readVerifiedRounds({ folder: params.folder })
+	const flagged = [
+		...new Set(
+			params.ledger.rows.flatMap((row) =>
+				row.fixedRound === undefined || isVerifiedRound({ verified, round: row.fixedRound })
+					? []
+					: [row.fixedRound],
+			),
+		),
+	]
+	if (flagged.length === 0) return []
+	return [
+		{
+			status: 'passed',
+			detail: flagged
+				.map((round) =>
+					fillMessage({ template: FIXED_NO_SUCH_ROUND_FLAG, values: { round: String(round) } }),
+				)
+				.join(ROUNDS_LIST_SEPARATOR),
+		},
+	]
 }
 
 /** Today's open-findings part: `✗` for an open blocking or should-fix row, `!` for open nits, else `approved`. */

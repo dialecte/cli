@@ -6,6 +6,9 @@ import { readAcceptances, readGoneEntries, readTddExemption } from './lot-declar
 
 import { describe, expect, it } from 'vitest'
 
+/** The `<why>` of an entry read where no lot store is reachable (design LEH-SKW A1: never counted). */
+const NO_LOT_STORE = 'no lot store is reachable from this package'
+
 /** A package root whose lot file holds `declaration`. */
 function rootWith(declaration: unknown): string {
 	const root = temporaryFolder('dialecte-lot-')
@@ -16,7 +19,9 @@ function rootWith(declaration: unknown): string {
 
 describe('the lot file is strict', () => {
 	it('an unknown top-level key ("acept") → refused, naming it', () => {
-		expect(readAcceptances(rootWith({ acept: [] }))).toEqual({
+		expect(
+			readAcceptances({ root: rootWith({ acept: [] }), lotFolder: undefined, current: new Map() }),
+		).toEqual({
 			failure:
 				'.dialecte/lot.json: unknown key "acept" (known: tdd, accept, revised, gone, moved, mutation)',
 		})
@@ -29,7 +34,11 @@ describe('the lot file is strict', () => {
 
 	it('an unknown key in an accept entry → refused, naming it', () => {
 		expect(
-			readAcceptances(rootWith({ accept: [{ case: 'a.test.ts::a', reason: 'r', reasn: 'x' }] })),
+			readAcceptances({
+				root: rootWith({ accept: [{ case: 'a.test.ts::a', reason: 'r', reasn: 'x' }] }),
+				lotFolder: undefined,
+				current: new Map(),
+			}),
 		).toEqual({
 			failure: '.dialecte/lot.json: unknown key "reasn" in an "accept" entry (known: case, reason)',
 		})
@@ -42,14 +51,17 @@ describe('the lot file is strict', () => {
 		})
 	})
 
-	it('a well-formed file → its exemption and acceptances', () => {
+	it('a well-formed file → its exemption and acceptances, an accept read with no lot store unverified', () => {
 		const root = rootWith({
 			tdd: 'exempt: a rename',
 			accept: [{ case: 'a.test.ts::a', reason: 'r' }],
 		})
 
 		expect(readTddExemption(root)).toEqual({ kind: 'exempt', reason: 'a rename' })
-		expect(readAcceptances(root)).toEqual([{ case: 'a.test.ts::a', reason: 'r' }])
+		// a run that reaches no lot store and knows no case reads the entry unverified
+		expect(readAcceptances({ root, lotFolder: undefined, current: new Map() })).toEqual([
+			{ case: 'a.test.ts::a', reason: 'r', unverified: NO_LOT_STORE },
+		])
 	})
 })
 

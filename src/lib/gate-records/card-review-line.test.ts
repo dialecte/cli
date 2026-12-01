@@ -174,7 +174,7 @@ const CASES: Case[] = [
 		title: 'no step events, ledger rows of rounds 3 and 4 -> rounds 3-4 in the ledger',
 		noStepEvents: true,
 		moves: [OLD_CLI_STATION, ...ROUNDS_ONE_TWO],
-		ledger: [...CLOSED_TO_2, [3, 'should fix', 'fixed 4'], [4, 'nit', 'accepted']],
+		ledger: [...CLOSED_TO_2, [3, 'should fix', 'accepted'], [4, 'nit', 'accepted']],
 		expected: line({
 			status: 'passed',
 			detail: '2 review rounds of 2 · independent review: rounds 3-4 in the ledger · approved',
@@ -468,7 +468,7 @@ describe('buildReviewLine: rounds, cap and the independent review (D18)', () => 
 })
 
 describe('buildReviewLine: a real folder of 7 ledger rounds (case 17)', () => {
-	it('3 empty snapshots with their base, 48 ledger rows of rounds 1-7, effort high from an effort line -> 3 review rounds of 3, the independent rows counted apart, passed', () => {
+	it('3 empty snapshots with their base, 48 ledger rows of rounds 1-7, effort high from an effort line -> 3 review rounds of 3, the independent rows counted apart, passed; the rows fixed 4, 5 and 7 (no snapshot, no independent run) flagged no such round, fixed 2 and 3 not', () => {
 		const lot = createStationLot()
 		setIdentityEffort({ lot, level: undefined })
 		writeRiskLines({ folder: lot.lotFolder, lines: [effortLineOf({ effort: 'high' })] })
@@ -478,11 +478,18 @@ describe('buildReviewLine: a real folder of 7 ledger rounds (case 17)', () => {
 			join(lot.lotFolder, 'findings-ledger.md'),
 		)
 
-		expect(buildReviewLine({ folder: lot.lotFolder, release: false })).toEqual(
-			line({
-				status: 'passed',
-				detail: '3 review rounds of 3 · independent review: rounds 4-7 in the ledger · approved',
-			}),
-		)
+		expect(
+			((reviewLine) => ({
+				name: reviewLine.name,
+				status: reviewLine.status,
+				head: reviewLine.detail.startsWith(
+					'3 review rounds of 3 · independent review: rounds 4-7 in the ledger',
+				),
+				approved: reviewLine.detail.includes(' · approved'),
+				flagged: [2, 3, 4, 5, 7].filter((round) =>
+					reviewLine.detail.includes(`fixed ${round} (no such round)`),
+				),
+			}))(buildReviewLine({ folder: lot.lotFolder, release: false })),
+		).toEqual({ name: 'review', status: 'passed', head: true, approved: true, flagged: [4, 5, 7] })
 	})
 })

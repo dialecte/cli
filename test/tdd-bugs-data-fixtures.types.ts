@@ -5,3 +5,6 @@ export type ReaderTestParts = {
 	setup?: string[]
 	assertions: string[]
 }
+
+/** A scratch package of the data-fixture scenarios: its root, and the exit codes of the accepts that were refused. */
+export type DataFixturePackage = { root: string; refusedAccepts: number[] }

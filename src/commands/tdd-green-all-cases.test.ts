@@ -3,10 +3,12 @@
  * every case that does not pass whatever its proof (red, unchanged, accepted, revised, the base's proof of a moved
  * file's case). A passing case whose proof is not one of the production now records its proof again.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
+import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
+import { lotCommand } from '../../test/lot-command.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { createNodePackage } from '../../test/tdd-runners-node-workspace.ts'
@@ -17,13 +19,21 @@ import {
 	ADDER_IMPLEMENTED_TEXT,
 } from '../../test/tdd-runners-python-workspace.constants.ts'
 import { createPythonPackage } from '../../test/tdd-runners-python-workspace.ts'
-import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import {
+	REVISED_IN_STATION_AT,
+	TEST_WRITER_START,
+} from '../../test/tdd-store-lot-package.constants.ts'
+import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { caseLabel } from '../lib/tdd/select-cases.ts'
+import { readLedger } from '../lib/tdd/tdd-files.ts'
+import { runLot } from './lot.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { TddLedger, TddReceipt } from '../lib/tdd/tdd.types.ts'
+import type { RebuiltLot } from '../../test/carry-tdd-workspace.types.ts'
+import type { TddReceipt } from '../lib/tdd/tdd.types.ts'
 
 const NOW = new Date('2026-11-23T12:00:00.000Z')
 
@@ -75,6 +85,57 @@ function basePackage(files: Record<string, string> = {}): string {
 	})
 }
 
+/** An `accept` or `revised` entry of the lot: the case (or file) and its reason. */
+type LotEntry = { case: string; reason: string }
+
+/** A case line `tdd green` must print: its label, its case, and a pattern of its detail (none for a green). */
+type ExpectedLine = { label: string; id: string; detail: RegExp | undefined }
+
+/** A real lot whose base is the package's committed base (`add`, its one case and `files`); its worktree runs the cases. */
+function baseLot(files: Record<string, string> = {}): Promise<RebuiltLot> {
+	return rebuiltLot({
+		committed: { 'src/add.ts': ADD, 'src/add.test.ts': ADD_TEST, ...files },
+		source: { canned: true },
+		rebuilt: {},
+		from: false,
+	})
+}
+
+/**
+ * The lot's entries recorded through their verbs: each revision by `lot revised` in a running test-writer station (in
+ * the worktree), each accept by a person from the main checkout. The verbs' exit codes, in order: a case asserts them
+ * all 0, so a refused verb fails it on an assertion.
+ */
+async function declareThroughVerbs(params: {
+	lot: RebuiltLot
+	accept?: readonly LotEntry[]
+	revised?: readonly LotEntry[]
+}): Promise<number[]> {
+	const { lot } = params
+	const exitCodes: number[] = []
+	if (params.revised?.length)
+		exitCodes.push(
+			runLot({
+				cwd: lot.worktree,
+				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+				now: TEST_WRITER_START,
+			}).exitCode,
+		)
+	for (const entry of params.revised ?? []) {
+		const revised = await lotCommand({
+			cwd: lot.worktree,
+			argv: ['revised', entry.case, entry.reason],
+			now: REVISED_IN_STATION_AT,
+		})
+		exitCodes.push(revised.exitCode)
+	}
+	for (const entry of params.accept ?? []) {
+		const accepted = await personAcceptIn({ lot, testCase: entry.case, reason: entry.reason })
+		exitCodes.push(accepted)
+	}
+	return exitCodes
+}
+
 function tdd(params: { root: string; argv: string[] }) {
 	return runTdd({ cwd: params.root, argv: params.argv, now: () => NOW })
 }
@@ -108,9 +169,8 @@ function caseLines(output: string): string[] {
 
 /** The receipts of the case `label` in the worktree's ledger, in order. */
 function receiptsOf(params: { root: string; label: string }): TddReceipt[] {
-	const path = join(params.root, '.git', 'dialecte-tdd.json')
-	if (!existsSync(path)) return []
-	const ledger = JSON.parse(readFileSync(path, 'utf8')) as TddLedger
+	const ledger = readLedger(params.root)
+	if ('failure' in ledger) return []
 	return ledger.entries.filter(
 		(entry): entry is TddReceipt => entry.kind !== 'freeze' && caseLabel(entry) === params.label,
 	)
@@ -121,24 +181,24 @@ function kindsOf(params: { root: string; label: string }): string[] {
 	return receiptsOf(params).map((receipt) => receipt.kind)
 }
 
-/** The base's test file touched with a red case of `sub` (as `test` says), its stub written, `tdd red` taken. */
+/**
+ * The base's test file touched with a red case of `sub` (as `test` says), its stub written, the lot's entries of
+ * `declaration` recorded through their verbs (`root` is then that lot's worktree), `tdd red` taken. The exit codes of
+ * the verbs that refused (none when every verb ran).
+ */
 async function redOfSub(params: {
 	root: string
 	test?: string
-	declaration?: unknown
-}): Promise<void> {
+	declaration?: { lot: RebuiltLot; accept?: readonly LotEntry[]; revised?: readonly LotEntry[] }
+}): Promise<number[]> {
 	const { root } = params
 	writeFiles({
 		root,
-		files: {
-			'src/add.test.ts': params.test ?? ADD_TEST_WITH_SUB,
-			'src/sub.ts': SUB_STUB,
-			...(params.declaration !== undefined && {
-				'.dialecte/lot.json': JSON.stringify(params.declaration),
-			}),
-		},
+		files: { 'src/add.test.ts': params.test ?? ADD_TEST_WITH_SUB, 'src/sub.ts': SUB_STUB },
 	})
+	const verbs = params.declaration ? await declareThroughVerbs(params.declaration) : []
 	await tdd({ root, argv: ['red'] })
+	return verbs.filter((code) => code !== 0)
 }
 
 /** The base's test file moved with its bytes to `src/sum.test.ts`, a red case of `sub` in a file of its own. */
@@ -148,25 +208,73 @@ async function movedWithRedOfSub(root: string): Promise<void> {
 	await tdd({ root, argv: ['red'] })
 }
 
+/**
+ * Production broken (`add` subtracting, `sub` implemented), then `tdd green`: the refused verbs given, its exit, its case
+ * lines split in label, case and detail, its summary, and the newest receipt kind of each case `expected` refuses.
+ */
+async function greenOnBrokenAdd(params: {
+	root: string
+	refusedVerbs: number[]
+	expected: readonly ExpectedLine[]
+}) {
+	const { root } = params
+	writeFiles({ root, files: { 'src/sub.ts': SUB, 'src/add.ts': BROKEN_ADD } })
+	const green = await tdd({ root, argv: ['green'] })
+	return {
+		refusedVerbs: params.refusedVerbs,
+		exitCode: green.exitCode,
+		lines: caseLines(green.output).map((line) => {
+			const [label, id, detail] = line.split(/ {2,}/)
+			return { label, id, detail }
+		}),
+		summary: green.output.split('\n').find((line) => line.startsWith('tdd green: ')),
+		refusedReceipts: params.expected
+			.filter((line) => line.label === 'refused')
+			.map((line) => kindsOf({ root, label: line.id }).at(-1)),
+	}
+}
+
+/** What `greenOnBrokenAdd` sees when every verb ran and green refuses the `expected` lines: exit 1, `summary`. */
+function expectedGreen(params: { expected: readonly ExpectedLine[]; summary: string }) {
+	return {
+		refusedVerbs: [],
+		exitCode: 1,
+		lines: params.expected.map(({ label, id, detail }) => ({
+			label,
+			id,
+			detail: detail === undefined ? undefined : expect.stringMatching(detail),
+		})),
+		summary: params.summary,
+		refusedReceipts: params.expected
+			.filter((line) => line.label === 'refused')
+			.map(() => 'refused'),
+	}
+}
+
 afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
 describe(
 	'tdd green: a failing case is refused whatever its proof',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
+		it('an unchanged case broken by a production change → refused, still fails; counted; exit non-zero', async () => {
+			const root = basePackage()
+			const expected: ExpectedLine[] = [
+				{ label: 'refused', id: BASE_CASE, detail: STILL_FAILS },
+				{ label: 'green', id: SUB_CASE, detail: undefined },
+			]
+			const refusedVerbs = await redOfSub({ root, test: ADD_TEST_WITH_SUB })
+
+			const observed = await greenOnBrokenAdd({ root, refusedVerbs, expected })
+
+			expect(observed).toEqual(
+				expectedGreen({ expected, summary: 'tdd green: 1 green, 0 unchanged, 1 refused' }),
+			)
+		})
+
 		it.each([
-			{
-				proof: 'unchanged',
-				test: ADD_TEST_WITH_SUB,
-				declaration: undefined,
-				expected: [
-					{ label: 'refused', id: BASE_CASE, detail: STILL_FAILS },
-					{ label: 'green', id: SUB_CASE, detail: undefined },
-				],
-				summary: 'tdd green: 1 green, 0 unchanged, 1 refused',
-			},
 			{
 				proof: 'revised, by a file-level entry',
 				test: ADD_TEST_WITH_SUB.replace('.toBe(3) })', '.toBe(3); expect(add(0, 0)).toBe(0) })'),
@@ -197,32 +305,13 @@ describe(
 		])(
 			'a $proof case broken by a production change → refused, still fails; counted; exit non-zero',
 			async ({ test, declaration, expected, summary }) => {
-				const root = basePackage()
-				await redOfSub({ root, test, declaration })
-				writeFiles({ root, files: { 'src/sub.ts': SUB, 'src/add.ts': BROKEN_ADD } })
+				const lot = await baseLot()
+				const root = lot.worktree
+				const refusedVerbs = await redOfSub({ root, test, declaration: { lot, ...declaration } })
 
-				const green = await tdd({ root, argv: ['green'] })
+				const observed = await greenOnBrokenAdd({ root, refusedVerbs, expected })
 
-				expect({
-					exitCode: green.exitCode,
-					lines: caseLines(green.output).map((line) => {
-						const [label, id, detail] = line.split(/ {2,}/)
-						return { label, id, detail }
-					}),
-					summary: green.output.split('\n').find((line) => line.startsWith('tdd green: ')),
-					refusedReceipts: expected
-						.filter((line) => line.label === 'refused')
-						.map((line) => kindsOf({ root, label: line.id }).at(-1)),
-				}).toEqual({
-					exitCode: 1,
-					lines: expected.map(({ label, id, detail }) => ({
-						label,
-						id,
-						detail: detail === undefined ? undefined : expect.stringMatching(detail),
-					})),
-					summary,
-					refusedReceipts: expected.filter((line) => line.label === 'refused').map(() => 'refused'),
-				})
+				expect(observed).toEqual(expectedGreen({ expected, summary }))
 			},
 		)
 
@@ -248,7 +337,7 @@ describe(
 
 describe(
 	'tdd green: a passing test-only case records its proof at the production now',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('an unchanged case passing after a production change → a new unchanged receipt at that production; a second green at it records nothing more', async () => {
 			const root = basePackage()
@@ -288,8 +377,9 @@ describe(
 		])(
 			'an $kind case passing after a production change → recorded $kind again; its entry dropped, the read rule skips both',
 			async ({ kind, test, declaration, label }) => {
-				const root = basePackage()
-				await redOfSub({ root, test, declaration })
+				const lot = await baseLot()
+				const root = lot.worktree
+				const refusedVerbs = await redOfSub({ root, test, declaration: { lot, ...declaration } })
 				writeFiles({ root, files: { 'src/sub.ts': SUB } })
 
 				await tdd({ root, argv: ['green'] })
@@ -301,10 +391,16 @@ describe(
 				}
 
 				expect({
+					refusedVerbs,
 					kinds: receipts.map((receipt) => receipt.kind),
 					productions: new Set(receipts.map((receipt) => receipt.productionHash)).size,
 					status: cases.find((line) => caseLabel({ ...line, project: '' }) === label)?.status,
-				}).toEqual({ kinds: [kind, kind], productions: 2, status: 'missing receipt' })
+				}).toEqual({
+					refusedVerbs: [],
+					kinds: [kind, kind],
+					productions: 2,
+					status: 'missing receipt',
+				})
 			},
 		)
 
@@ -359,7 +455,7 @@ describe(
 
 describe(
 	'tdd green: a test file moved with its bytes',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('its case broken by a production change → refused; passing again → recorded unchanged, no red receipt asked', async () => {
 			const root = basePackage()

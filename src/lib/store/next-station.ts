@@ -187,7 +187,16 @@ function addPlaced(params: {
 
 /** Whether the last independent review so far asked for a fix (a `fixer` end then belongs to it, D11). */
 function followsIndependentFix(index: TimelineIndex): boolean {
-	const review = index.independentEnds.at(-1)
+	return asksIndependentFix(index.independentEnds.at(-1))
+}
+
+/**
+ * Whether an independent review's end asks for a fix: ended by the walk's rule with `fix-then-repass`. One rule for
+ * the walk and the round reader (`roundRefusal`: the independent review's fixer takes no round).
+ */
+export function asksIndependentFix(
+	review: Pick<PlacedEnd, 'verdict' | 'exit'> | undefined,
+): boolean {
 	return review !== undefined && isEnded(review) && review.verdict === 'fix-then-repass'
 }
 
