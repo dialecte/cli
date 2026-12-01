@@ -9,10 +9,31 @@ export const HANDOVER_CASE_TIMEOUT = 300_000
 
 /**
  * The bound of a case that runs `tdd red` and `tdd green` several times in a scratch package (each run starts
- * vitest): up to four vitest runs per case, the same bound as the neighbouring tdd scenarios (an estimate, not
- * measured): four minutes is a guard against a hang, never a measure of speed.
+ * vitest): up to four vitest starts per case, the same bound as the neighbouring tdd scenarios (an estimate, not
+ * measured): four minutes is a guard against a hang, never a measure of speed. A case that also starts a real lot
+ * (`lot start`, its worktree), or whose red adds a run of the lot base for its ran-green cases or a run of the guard
+ * cases (design LEH-SKW A1, A3), or whose `lot accept` lists the cases, counts each such start: it takes its bound
+ * from `VITEST_START_BOUND_MS` times its starts, not this one.
  */
 export const HELPER_SCENARIO_TIMEOUT = 240_000
+
+/**
+ * The bound of one vitest start in a scratch package or lot (a `tdd red` or `green` run, the run of the lot base a red
+ * adds for its ran-green cases, a run of the guard cases or its rerun alone, the case listing `lot accept` makes, a
+ * gate's or a hook's `tdd` step), or of a real lot's start (`lot start`, its worktree): the share of
+ * `HELPER_SCENARIO_TIMEOUT` each of its four starts has, one minute. A start takes a few seconds on a quiet machine;
+ * a guard against a hang, never a measure of speed.
+ */
+export const VITEST_START_BOUND_MS = HELPER_SCENARIO_TIMEOUT / 4
+
+/**
+ * The bound of a tdd case on a real lot or a store-backed package (design LEH-SKW A1-A3): the lot's start (`lot start`,
+ * its worktree), the verbs that list the cases (`lot accept`, a person's accept), each `tdd red` with the run of the
+ * lot base its ran-green cases add and the run of its guard cases (a failing one rerun alone), `tdd green`, `tdd
+ * status`, a gate's or hook's tdd step: up to eight vitest starts, `VITEST_START_BOUND_MS` each. A guard against a
+ * hang, never a measure of speed.
+ */
+export const LOT_TDD_SCENARIO_TIMEOUT = 8 * VITEST_START_BOUND_MS
 
 /**
  * The bound of a case that spawns an installed cli's `--help --json` (one node process) or runs a whole

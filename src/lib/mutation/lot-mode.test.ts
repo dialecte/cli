@@ -73,12 +73,21 @@ describe('a lot file that holds mutation', { timeout: SMALL_CASE_TIMEOUT }, () =
 
 	it('the acceptances reader → still reads the entries, no unknown-key failure', () => {
 		expect(
-			readAcceptances(
-				packageWith({
+			readAcceptances({
+				root: packageWith({
 					mutation: 'changed',
 					accept: [{ case: 'src/a.test.ts::a > one', reason: 'exists' }],
 				}),
-			),
-		).toEqual([{ case: 'src/a.test.ts::a > one', reason: 'exists' }])
+				lotFolder: undefined,
+				current: new Map(),
+			}),
+		).toEqual([
+			{
+				case: 'src/a.test.ts::a > one',
+				reason: 'exists',
+				// the `<why>` of an entry read where no lot store is reachable (as lot-declaration.test.ts pins it)
+				unverified: 'no lot store is reachable from this package',
+			},
+		])
 	})
 })

@@ -16,6 +16,7 @@ import {
 	listChangedTestFiles,
 	listDeletedTestFiles,
 	readLedger,
+	readSyncOutputs,
 } from './tdd-files.ts'
 import { changedTestCodeOf } from './test-code-presence.ts'
 
@@ -185,9 +186,14 @@ describe('isProductionPath on python files', () => {
 		it(scenario.title, () => {
 			const root = temporaryFolder('dialecte-package-')
 
-			expect(isProductionPath({ root, file: scenario.file, packageJson: PACKAGE_JSON })).toBe(
-				scenario.expected,
-			)
+			expect(
+				isProductionPath({
+					root,
+					file: scenario.file,
+					packageJson: PACKAGE_JSON,
+					syncOutputs: readSyncOutputs(root),
+				}),
+			).toBe(scenario.expected)
 		})
 })
 

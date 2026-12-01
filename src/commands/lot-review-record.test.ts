@@ -5,7 +5,7 @@
  * or a logged finding's where; a verdict row never holds a verify note. Each case runs on a scratch store lot whose
  * repository is its worktree.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SNAPSHOT_TIME } from '../../test/late-fixes-workspace.constants.ts'
@@ -21,6 +21,7 @@ import {
 } from '../../test/review-record-workspace.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { roundNames } from '../lib/review-rounds/round-names.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -50,6 +51,7 @@ describe('review.jsonl - findings', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('lot decide fixed in a later round with a note -> state fixed, closedBy that round; never the note', () => {
 		const lot = reviewedLot()
 		finding({ lot, severity: 'blocking', at: `${TREE_FILE}:3` })
+		mkdirSync(join(lot.lotFolder, roundNames(2).folder))
 
 		lotVerb({ lot, verb: 'decide', words: ['R1-1', 'fixed', '2', PRIVATE_TEXT] })
 

@@ -13,7 +13,7 @@ import { copyBaseTree } from './base-tree.ts'
 import { findMovedByName, findMovedCases, movedCaseLabels } from './moved-cases.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { caseLabel, readRunCases } from './select-cases.ts'
-import { listDeletedTestFiles, readAtBase } from './tdd-files.ts'
+import { listDeletedTestFiles, readAtBase, readSyncOutputs } from './tdd-files.ts'
 import {
 	BASE_COLLECT_FOLDER_PREFIX,
 	BASE_COLLECT_TIMEOUT_MS,
@@ -257,6 +257,7 @@ async function collectAtBase(params: {
 			packageJson: params.packageJson,
 			modules,
 			files,
+			syncOutputs: readSyncOutputs(folder),
 		})
 		const indexes = new Map<string, TestCallIndex>()
 		const textByFile = new Map(files.map((file) => [file.file, file.text]))

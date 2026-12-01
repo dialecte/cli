@@ -55,6 +55,10 @@ export const STORE_FILES: StoreFileNames = {
 	carryCopies: 'carry',
 	// every send of the change request text appends the hashes of the lines it sent above the kept heading here
 	sentBody: 'sent-body.jsonl',
+	// `lot accept` appends each accept with the evidence it rests on here, `tdd red` / `tdd green` its confirmations
+	accepts: 'accepts.jsonl',
+	// `lot revised` appends each revision with the test-writer station run it was made in here
+	revisions: 'revisions.jsonl',
 }
 
 /** The folder of the store in the repository's git common folder. */

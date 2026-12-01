@@ -57,7 +57,7 @@ describe('runTestCases starts the package binary', { timeout: 30_000 }, () => {
 
 		const argv = readRecordedArguments({ folder: root })
 		expect(argv[0]).toBe('run')
-		expect(argv.slice(argv.indexOf('-t'))).toEqual(['-t', '^(?:group one)$'])
+		expect(argv.slice(argv.indexOf('-t'))).toEqual(['-t', '^(?:group(?: | > )one)$'])
 	})
 
 	it('no node_modules/.bin/vitest → npx --no-install vitest run is started, the files after', async () => {

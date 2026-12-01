@@ -1,13 +1,28 @@
-import { unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, symlinkSync, unlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
-import { createScratchRepository, git, writeFiles } from '../../../test/scratch-repository.ts'
+import { outcomeOf } from '../../../test/call-outcome.ts'
+import { counted } from '../../../test/counting-fs.ts'
+import {
+	createScratchRepository,
+	git,
+	initializeRepository,
+	writeFiles,
+} from '../../../test/scratch-repository.ts'
+import { writeManifest } from '../../../test/sync-outputs-workspace.ts'
+import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.constants.ts'
+import { writeSyncManifest } from '../skills/sync-skills.ts'
+import * as sessionCheckConstants from '../stations/session-check.constants.ts'
+import * as stationAgentConstants from '../stations/station-agents.constants.ts'
 import { filesMovedBack, isRollbackGreen, readProductionState } from './production-states.ts'
-import { hashProduction, hashText } from './tdd-files.ts'
+import { hashProduction, hashText, readSyncOutputs } from './tdd-files.ts'
 import { changedTestCodeOf } from './test-code-presence.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { SyncManifest } from '../skills/sync-skills.types.ts'
 import type {
 	ProductionState,
 	ReceiptFlag,
@@ -16,6 +31,34 @@ import type {
 	TddReceipt,
 	TestCaseId,
 } from './tdd.types.ts'
+
+/** The git processes spawned while armed: the sync outputs are read once per run, never with a git call per file. */
+const spawned = vi.hoisted(() => ({ armed: false, count: 0 }))
+
+vi.mock('node:fs', async (importOriginal) => {
+	const { countingFs } = await import('../../../test/counting-fs.ts')
+	const actual = await importOriginal<typeof import('node:fs')>()
+	return countingFs(actual)
+})
+
+vi.mock('node:child_process', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('node:child_process')>()
+	return {
+		...actual,
+		spawnSync: function countingSpawn(...args: unknown[]): unknown {
+			if (spawned.armed) spawned.count += 1
+			return Reflect.apply(actual.spawnSync, undefined, args)
+		},
+	}
+})
+
+afterEach(function disarmCounters() {
+	counted.armed = false
+	counted.paths.length = 0
+	counted.reads.length = 0
+	spawned.armed = false
+	spawned.count = 0
+})
 
 /** The base the states of the rows are read with, unless a row names another. */
 const BASE = 'base-1'
@@ -510,7 +553,7 @@ describe('readProductionState', () => {
 		expect(
 			readProductionState({ root, base, presence: changedTestCodeOf({ root, base }), packageJson }),
 		).toEqual({
-			hash: hashProduction({ root, packageJson }),
+			hash: hashProduction({ root, packageJson, syncOutputs: readSyncOutputs(root) }),
 			base,
 			files: {
 				'src/add.ts': hashText('export const ADD = 2\n'),
@@ -520,3 +563,318 @@ describe('readProductionState', () => {
 		})
 	})
 })
+
+/** The package of the link and folder rows: a production file, and two skill folders a link may point at. */
+const LINKED_PACKAGE = {
+	'package.json': `${JSON.stringify({ name: 'demo' })}\n`,
+	'src/add.ts': 'export const ADD = 1\n',
+	'skills-source/dialecte/SKILL.md': '# dialecte\n',
+	'skills-source/other/SKILL.md': '# other\n',
+}
+
+const PACKAGE_JSON = { name: 'demo' }
+
+/** The refusal of the nested repository `src/nested`, its path written with or without its trailing slash. */
+const NESTED_REFUSAL =
+	/^src\/nested\/? is a folder git lists as one entry \(a nested repository\); tdd hashes files and links only: add it to \.git\/info\/exclude or remove it$/
+
+/** Everything in the repository committed; HEAD's commit. */
+function commitAll(root: string): string {
+	git({ root, args: ['add', '-A'] })
+	git({ root, args: ['commit', '-q', '-m', 'chore: base'] })
+	return git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+}
+
+/**
+ * The production state read with `base` and `hashProduction`, in one call: whether they agree on the hash, or the
+ * refusal each gives (a value that holds no `hash`).
+ */
+function stateAndHashOf(params: { root: string; base: string }) {
+	const { root, base } = params
+	const state = readProductionState({
+		root,
+		base,
+		presence: changedTestCodeOf({ root, base }),
+		packageJson: PACKAGE_JSON,
+	})
+	const hash = hashProduction({
+		root,
+		packageJson: PACKAGE_JSON,
+		syncOutputs: readSyncOutputs(root),
+	})
+	return { state, hash }
+}
+
+describe(
+	'readProductionState and hashProduction: links and folders',
+	{
+		timeout: SCRATCH_GIT_CASE_TIMEOUT,
+	},
+	() => {
+		it('a production link to a folder, new since the base → hashed as its target text, never followed; hashProduction agrees', () => {
+			const root = createScratchRepository(LINKED_PACKAGE)
+			const base = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+			symlinkSync('../skills-source/dialecte', join(root, 'src/shared'))
+
+			expect(
+				outcomeOf(() => {
+					const { state, hash } = stateAndHashOf({ root, base })
+					return { state, sameHash: 'hash' in state && state.hash === hash }
+				}),
+			).toEqual({
+				value: {
+					state: {
+						hash: expect.any(String),
+						base,
+						files: { 'src/shared': hashText('../skills-source/dialecte') },
+					},
+					sameHash: true,
+				},
+			})
+		})
+
+		it("a production link to a file, new since the base → hashed as its target text, never as the file's content", () => {
+			const root = createScratchRepository(LINKED_PACKAGE)
+			const base = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+			symlinkSync('add.ts', join(root, 'src/alias.ts'))
+
+			expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+				value: {
+					state: { hash: expect.any(String), base, files: { 'src/alias.ts': hashText('add.ts') } },
+					hash: expect.any(String),
+				},
+			})
+		})
+
+		it('an untracked nested repository among the production files → a refusal naming its path, from both; nothing hashed', () => {
+			const root = createScratchRepository(LINKED_PACKAGE)
+			const base = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+			initializeRepository({
+				root: join(root, 'src/nested'),
+				files: { 'index.ts': 'export {}\n' },
+			})
+
+			expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+				value: {
+					state: { refusal: expect.stringMatching(NESTED_REFUSAL) },
+					hash: { refusal: expect.stringMatching(NESTED_REFUSAL) },
+				},
+			})
+		})
+	},
+)
+
+/** The string constant of `module` ending with `suffix`: a host path, read without naming the host. */
+function pathConstantOf(params: { module: Record<string, unknown>; suffix: string }): string {
+	const found = Object.values(params.module).find(
+		(value): value is string => typeof value === 'string' && value.endsWith(params.suffix),
+	)
+	if (found === undefined)
+		throw new Error(
+			`no string constant ending in ${params.suffix}: the rows would name no real path`,
+		)
+	return found
+}
+
+/** The folder the station agent files are written to, the settings file of the same host, and its skills folder. */
+const AGENTS_FOLDER = pathConstantOf({ module: stationAgentConstants, suffix: '/agents' })
+const SETTINGS_FILE = pathConstantOf({ module: sessionCheckConstants, suffix: '/settings.json' })
+const HOST_SKILLS_FOLDER = hostSkillsFolderOf(AGENTS_FOLDER)
+
+/** The skills folder of the host whose agents folder is `agentsFolder`; throws when no host folder sits beside it. */
+function hostSkillsFolderOf(agentsFolder: string): string {
+	const found = Object.values(AGENT_SKILL_FOLDERS).find(
+		(folder) => dirname(folder) === dirname(agentsFolder),
+	)
+	if (found === undefined) throw new Error(`no skills folder beside ${agentsFolder}`)
+	return found
+}
+
+/** The first skills folder, for the rows of one folder. */
+const [FIRST_SKILLS_FOLDER = ''] = Object.values(AGENT_SKILL_FOLDERS)
+
+const SYNC_OUTPUT_CASES: Record<
+	string,
+	{
+		folder: string
+		manifest: Omit<SyncManifest, 'versions'>
+		/** Written after the base, untracked. */
+		untracked: Record<string, string>
+		/** The untracked files that stay production, with their content. */
+		production: Record<string, string>
+	}
+> = {
+	'an untracked station agent file named dialecte-* the manifest lists, next to a listed one not named so → only the latter is production':
+		{
+			folder: HOST_SKILLS_FOLDER,
+			manifest: { installed: [], stationAgents: ['dialecte-test-writer.md', 'my-helper.md'] },
+			untracked: {
+				[`${AGENTS_FOLDER}/dialecte-test-writer.md`]: '# test writer\n',
+				[`${AGENTS_FOLDER}/my-helper.md`]: '# my helper\n',
+			},
+			production: { [`${AGENTS_FOLDER}/my-helper.md`]: '# my helper\n' },
+		},
+	'the settings file the manifest records as created, untracked → not production': {
+		folder: HOST_SKILLS_FOLDER,
+		manifest: { installed: [], settingsCreated: true },
+		untracked: { [SETTINGS_FILE]: '{}\n' },
+		production: {},
+	},
+	'the settings file untracked, the manifest not recording it as created (control) → production': {
+		folder: HOST_SKILLS_FOLDER,
+		manifest: { installed: [] },
+		untracked: { [SETTINGS_FILE]: '{}\n' },
+		production: { [SETTINGS_FILE]: '{}\n' },
+	},
+	'an untracked skill the manifest lists, next to one it does not list in the same folder → only the unlisted one is production':
+		{
+			folder: FIRST_SKILLS_FOLDER,
+			manifest: { installed: ['dialecte'] },
+			untracked: {
+				[`${FIRST_SKILLS_FOLDER}/dialecte/SKILL.md`]: '# dialecte\n',
+				[`${FIRST_SKILLS_FOLDER}/mine/SKILL.md`]: '# mine\n',
+			},
+			production: { [`${FIRST_SKILLS_FOLDER}/mine/SKILL.md`]: '# mine\n' },
+		},
+}
+
+/**
+ * A package whose first skills folder's manifest lists `dialecte`, committed at the base, then `count` untracked files
+ * of that skill written; the state and hash read with the counters armed: whether both left the files out (the hash
+ * as before them), and the manifest reads and git processes the reading took.
+ */
+function countedSyncRead(count: number) {
+	const root = createScratchRepository(LINKED_PACKAGE)
+	writeManifest({ root, folder: FIRST_SKILLS_FOLDER, installed: ['dialecte'] })
+	const base = commitAll(root)
+	const before = hashProduction({
+		root,
+		packageJson: PACKAGE_JSON,
+		syncOutputs: readSyncOutputs(root),
+	})
+	writeFiles({
+		root,
+		files: Object.fromEntries(
+			Array.from({ length: count }, (_unused, index) => [
+				`${FIRST_SKILLS_FOLDER}/dialecte/note-${index}.md`,
+				`note ${index}\n`,
+			]),
+		),
+	})
+	counted.reads.length = 0
+	spawned.count = 0
+	counted.armed = true
+	spawned.armed = true
+	const outcome = outcomeOf(() => stateAndHashOf({ root, base }))
+	counted.armed = false
+	spawned.armed = false
+	return {
+		leftOut: isDeepStrictEqual(outcome, {
+			value: { state: { hash: before, base, files: {} }, hash: before },
+		}),
+		manifestReads: counted.reads.filter((path) => path.endsWith(MANIFEST_FILE)).length,
+		spawns: spawned.count,
+	}
+}
+
+describe(
+	'readProductionState and hashProduction: the outputs of a skills sync',
+	{
+		timeout: SCRATCH_GIT_CASE_TIMEOUT,
+	},
+	() => {
+		for (const [index, folder] of Object.values(AGENT_SKILL_FOLDERS).entries())
+			it(`an untracked link a sync wrote in host skills folder ${index + 1}, its manifest listing it → not production: no file of the state, the hash as before the link`, () => {
+				const root = createScratchRepository(LINKED_PACKAGE)
+				writeManifest({ root, folder, installed: ['dialecte'] })
+				const base = commitAll(root)
+				const before = hashProduction({
+					root,
+					packageJson: PACKAGE_JSON,
+					syncOutputs: readSyncOutputs(root),
+				})
+				const depth = folder.split('/').length
+				symlinkSync(`${'../'.repeat(depth)}skills-source/dialecte`, join(root, folder, 'dialecte'))
+
+				expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+					value: { state: { hash: before, base, files: {} }, hash: before },
+				})
+			})
+
+		it('a manifest planted outside the host folders, listing an untracked link → hides nothing: the link is production, hashed as its text', () => {
+			const root = createScratchRepository(LINKED_PACKAGE)
+			writeManifest({ root, folder: 'src', installed: ['plugin'] })
+			const base = commitAll(root)
+			symlinkSync('../skills-source/other', join(root, 'src/plugin'))
+
+			expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+				value: {
+					state: {
+						hash: expect.any(String),
+						base,
+						files: { 'src/plugin': hashText('../skills-source/other') },
+					},
+					hash: expect.any(String),
+				},
+			})
+		})
+
+		it('a tracked link in a host skills folder its manifest lists, changed since the base → production: a tracked path is never left out', () => {
+			const [folder = ''] = Object.values(AGENT_SKILL_FOLDERS)
+			const root = createScratchRepository(LINKED_PACKAGE)
+			writeManifest({ root, folder, installed: ['dialecte'] })
+			const up = '../'.repeat(folder.split('/').length)
+			symlinkSync(`${up}skills-source/dialecte`, join(root, folder, 'dialecte'))
+			const base = commitAll(root)
+			unlinkSync(join(root, folder, 'dialecte'))
+			symlinkSync(`${up}skills-source/other`, join(root, folder, 'dialecte'))
+
+			expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+				value: {
+					state: {
+						hash: expect.any(String),
+						base,
+						files: { [`${folder}/dialecte`]: hashText(`${up}skills-source/other`) },
+					},
+					hash: expect.any(String),
+				},
+			})
+		})
+
+		for (const [title, testCase] of Object.entries(SYNC_OUTPUT_CASES))
+			it(title, () => {
+				const root = createScratchRepository(LINKED_PACKAGE)
+				mkdirSync(join(root, testCase.folder), { recursive: true })
+				writeSyncManifest({ folder: join(root, testCase.folder), manifest: testCase.manifest })
+				const base = commitAll(root)
+				const before = hashProduction({
+					root,
+					packageJson: PACKAGE_JSON,
+					syncOutputs: readSyncOutputs(root),
+				})
+				writeFiles({ root, files: testCase.untracked })
+				const files = Object.fromEntries(
+					Object.entries(testCase.production).map(([file, text]) => [file, hashText(text)]),
+				)
+				const hash = Object.keys(files).length === 0 ? before : expect.any(String)
+
+				expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+					value: { state: { hash, base, files }, hash },
+				})
+			})
+
+		it('the sync outputs read once per run: one untracked skill file or six → both left out, the same manifest reads (at least one) and the same git processes', () => {
+			expect(
+				[countedSyncRead(1), countedSyncRead(6)].map((run, _index, [few]) => ({
+					leftOut: run.leftOut,
+					readsManifest: run.manifestReads > 0,
+					sameManifestReads: run.manifestReads === few?.manifestReads,
+					sameSpawns: run.spawns === few?.spawns,
+				})),
+			).toEqual([
+				{ leftOut: true, readsManifest: true, sameManifestReads: true, sameSpawns: true },
+				{ leftOut: true, readsManifest: true, sameManifestReads: true, sameSpawns: true },
+			])
+		})
+	},
+)

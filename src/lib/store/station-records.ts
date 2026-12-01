@@ -13,6 +13,7 @@ import { GATE_RECORD_FAMILIES } from '../events/unrecorded-steps.constants.ts'
 import { realPathOf } from '../file-system.ts'
 import { readProfile } from '../profile/profile.ts'
 import { readDecisions } from '../review-rounds/decisions-file.ts'
+import { escapeCell, tableCells, unescapeCell } from '../review-rounds/findings-ledger.ts'
 import { DECISIONS_FILE } from '../review-rounds/review-rounds.constants.ts'
 import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
@@ -114,6 +115,16 @@ export function readBeyondCapRows(params: { lotFolder: string }): BeyondCapRow[]
 		const match = BEYOND_CAP_PATTERN.exec(row.decision)
 		return match ? [{ round: Number(match[1]), by: row.by, reason: match[2] ?? '' }] : []
 	})
+}
+
+/**
+ * Whether `decision`, written to `decisions.md` by `lot choice`, would read back as a go-ahead row: judged on its cell as
+ * `readDecisions` reads it (`tableCells` trims it, `unescapeCell` unescapes it), never on the raw text, so a blank or
+ * an escape around it hides nothing from `readBeyondCapRows`.
+ */
+export function readsAsGoAhead(decision: string): boolean {
+	const [asRead = ''] = (tableCells(`| ${escapeCell(decision)} |`) ?? []).map(unescapeCell)
+	return BEYOND_CAP_PATTERN.test(asRead)
 }
 
 /**

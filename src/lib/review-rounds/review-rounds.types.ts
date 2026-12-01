@@ -165,8 +165,15 @@ export type WorktreeState = {
 	submodules: Set<string>
 }
 
-/** One row of a findings ledger as the review rounds read it: its round (when it names one) and, while open, its severity. */
-export type ReviewLedgerRow = { round: number | undefined; openSeverity: string | undefined }
+/**
+ * One row of a findings ledger as the review rounds read it: its round (when it names one), while open its severity,
+ * and the round its `fixed <n>` state names (`closedBy`).
+ */
+export type ReviewLedgerRow = {
+	round: number | undefined
+	openSeverity: string | undefined
+	fixedRound: number | undefined
+}
 
 /** A hand-over folder's findings ledger as the review rounds read it; `exists` false without a readable file. */
 export type ReviewLedger = { exists: boolean; rows: ReviewLedgerRow[] }

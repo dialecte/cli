@@ -27,14 +27,19 @@ import {
 	TWO_IEDS_TEXT,
 } from '../../test/tdd-bugs-data-fixtures.constants.ts'
 import { createDataFixturePackage, readerTestText } from '../../test/tdd-bugs-data-fixtures.ts'
-import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { hashTestCode, readLedger } from '../lib/tdd/tdd-files.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ReaderTestParts } from '../../test/tdd-bugs-data-fixtures.types.ts'
 import type { TddFreeze } from '../lib/tdd/tdd.types.ts'
+
+// a lot's workspace stubs XDG_STATE_HOME into the test's folder (createBriefWorkspace); restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 const NOW = new Date('2026-11-12T12:00:00.000Z')
 
@@ -133,10 +138,10 @@ const READER_SCENARIOS: {
 
 describe(
 	'a red run over a test file whose cases are all accepted, and the files it depends on',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('a new test file whose one passing case is accepted, reading a `.xml` fixture with `?raw` → red lists the test file and the fixture in `frozen:` and the ledger holds the fixture hash', async () => {
-			const root = createDataFixturePackage({
+			const { root, refusedAccepts } = await createDataFixturePackage({
 				written: {
 					[READER_TEST]: readerTestText(XML_RAW_READER),
 					[ONE_IED_FIXTURE]: ONE_IED_TEXT,
@@ -146,14 +151,19 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
-			expect(frozenList(red.output).sort()).toEqual([READER_TEST, ONE_IED_FIXTURE].sort())
-			expect(frozenHashes({ root, file: ONE_IED_FIXTURE })).toEqual([
-				hashTestCode({ root, file: ONE_IED_FIXTURE }),
-			])
+			expect({
+				refusedAccepts,
+				frozen: frozenList(red.output).sort(),
+				hashes: frozenHashes({ root, file: ONE_IED_FIXTURE }),
+			}).toEqual({
+				refusedAccepts: [],
+				frozen: [READER_TEST, ONE_IED_FIXTURE].sort(),
+				hashes: [hashTestCode({ root, file: ONE_IED_FIXTURE })],
+			})
 		})
 
 		it('the same, then tdd green with nothing edited → green is not refused for a changed test code file', async () => {
-			const root = createDataFixturePackage({
+			const { root, refusedAccepts } = await createDataFixturePackage({
 				written: {
 					[READER_TEST]: readerTestText(XML_RAW_READER),
 					[ONE_IED_FIXTURE]: ONE_IED_TEXT,
@@ -164,25 +174,35 @@ describe(
 
 			const green = await tdd({ cwd: root, argv: ['green'] })
 
-			expect(green.exitCode).toBe(0)
-			expect(green.output).not.toContain(CHANGED_SINCE_RED)
+			expect({
+				refusedAccepts,
+				exitCode: green.exitCode,
+				changedSinceRed: green.output.includes(CHANGED_SINCE_RED),
+			}).toEqual({ refusedAccepts: [], exitCode: 0, changedSinceRed: false })
 		})
 
 		for (const { title, written, parts, frozen, notFrozen } of READER_SCENARIOS)
 			it(title, async () => {
-				const root = createDataFixturePackage({
+				const { root, refusedAccepts } = await createDataFixturePackage({
 					written: { ...written, [READER_TEST]: readerTestText(parts) },
 					accepted: [READER_CASE],
 				})
 
 				const red = await tdd({ cwd: root, argv: ['red'] })
 
-				expect(frozenList(red.output).sort()).toEqual([...frozen].sort())
-				for (const file of notFrozen) expect(frozenHashes({ root, file })).toEqual([])
+				expect({
+					refusedAccepts,
+					frozen: frozenList(red.output).sort(),
+					notFrozen: notFrozen.map((file) => frozenHashes({ root, file })),
+				}).toEqual({
+					refusedAccepts: [],
+					frozen: [...frozen].sort(),
+					notFrozen: notFrozen.map(() => []),
+				})
 			})
 
 		it('a fixture read by a red file and by an accepted file, the accepted file also reading a second fixture → one freeze entry holds the shared fixture at one hash, the second fixture is frozen, nothing is refused', async () => {
-			const root = createDataFixturePackage({
+			const { root, refusedAccepts } = await createDataFixturePackage({
 				written: {
 					[RED_TEST]: RED_TEST_TEXT,
 					[READER_TEST]: readerTestText({
@@ -203,17 +223,21 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
-			expect(red.output).toContain('1 red, 0 unchanged, 0 kept, 1 accepted, 0 revised, 0 refused')
-			expect(frozenHashes({ root, file: ONE_IED_FIXTURE })).toEqual([
-				hashTestCode({ root, file: ONE_IED_FIXTURE }),
-			])
-			expect(frozenHashes({ root, file: TWO_IEDS_FIXTURE })).toEqual([
-				hashTestCode({ root, file: TWO_IEDS_FIXTURE }),
-			])
+			expect({
+				refusedAccepts,
+				counts: red.output.includes('1 red, 0 unchanged, 0 kept, 1 accepted, 0 revised, 0 refused'),
+				shared: frozenHashes({ root, file: ONE_IED_FIXTURE }),
+				second: frozenHashes({ root, file: TWO_IEDS_FIXTURE }),
+			}).toEqual({
+				refusedAccepts: [],
+				counts: true,
+				shared: [hashTestCode({ root, file: ONE_IED_FIXTURE })],
+				second: [hashTestCode({ root, file: TWO_IEDS_FIXTURE })],
+			})
 		})
 
 		it('an accepted file’s fixture edited after the red run → green refuses naming the fixture, which red had frozen at its first text', async () => {
-			const root = createDataFixturePackage({
+			const { root, refusedAccepts } = await createDataFixturePackage({
 				written: {
 					[READER_TEST]: readerTestText(XML_RAW_READER),
 					[ONE_IED_FIXTURE]: ONE_IED_TEXT,
@@ -226,13 +250,16 @@ describe(
 
 			const green = await tdd({ cwd: root, argv: ['green'] })
 
-			expect(frozenHashes({ root, file: ONE_IED_FIXTURE })).toEqual([firstHash])
-			expect(green.exitCode).toBe(1)
-			expect(green.output).toContain(`${CHANGED_SINCE_RED}: ${ONE_IED_FIXTURE}`)
+			expect({
+				refusedAccepts,
+				hashes: frozenHashes({ root, file: ONE_IED_FIXTURE }),
+				exitCode: green.exitCode,
+				named: green.output.includes(`${CHANGED_SINCE_RED}: ${ONE_IED_FIXTURE}`),
+			}).toEqual({ refusedAccepts: [], hashes: [firstHash], exitCode: 1, named: true })
 		})
 
 		it('a case proven red then green, its fixture edited after the green, then tdd red (guard) → the edited fixture is not frozen, green refuses naming it', async () => {
-			const root = createDataFixturePackage({
+			const { root } = await createDataFixturePackage({
 				committed: { [COUNTER]: COUNTER_TEXT },
 				written: { [COUNTER_TEST]: COUNTER_TEST_TEXT, [ONE_IED_FIXTURE]: ONE_IED_TEXT },
 			})
@@ -256,7 +283,7 @@ describe(
 		})
 
 		it('a committed test file and its committed fixture, the fixture edited in the working tree (guard) → red does not freeze the fixture', async () => {
-			const root = createDataFixturePackage({
+			const { root } = await createDataFixturePackage({
 				committed: {
 					[READER_TEST]: readerTestText(XML_RAW_READER),
 					[ONE_IED_FIXTURE]: ONE_IED_TEXT,

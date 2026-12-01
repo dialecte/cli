@@ -13,12 +13,31 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { pairRuns } from '../events/pair-runs.ts'
+import { readEvents } from '../events/read-events.ts'
+import { tryReadGit } from '../git.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { STORE_FILES } from '../store/store.constants.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
+import {
+	acceptEvidenceOf,
+	activeLinesOf,
+	appendAcceptLine,
+	appendStoreLine,
+	fileHashOf,
+	readAcceptLines,
+	readStoreLines,
+} from './accept-evidence.ts'
 import { matchesGlob } from './match-glob.ts'
 import { caseLabel } from './select-cases.ts'
-import { isTestFile } from './tdd-files.ts'
+import { isTestFile, readLedger } from './tdd-files.ts'
 import {
 	CASE_ARGUMENT_SEPARATOR,
+	PERSON_ACCEPT_FLAG,
+	REVISING_STATION,
+	UNVERIFIED_ACCEPT_LINE,
+	UNVERIFIED_REVISION_LINE,
+	UNVERIFIED_WHY,
 	CASE_ENTRY_KEYS,
 	CASE_LIST_SHAPE,
 	CURLY_QUOTE_PATTERN,
@@ -33,9 +52,13 @@ import {
 	TDD_EXEMPT_PATTERN,
 } from './tdd.constants.ts'
 
+import type { LotEvent } from '../events/event.types.ts'
+import type { AcceptCurrents, AcceptStoreLine } from './accept-evidence.types.ts'
 import type {
+	DeclaredCaseEntry,
 	LotCaseEntry,
 	LotCaseList,
+	RevisionStoreLine,
 	LotDeclaration,
 	LotGoneEntry,
 	LotMovedEntry,
@@ -60,14 +83,268 @@ export function readTddExemption(root: string): TddExemption {
 			}
 }
 
-/** The cases the lot accepts without a red, or why the declaration cannot be read. */
-export function readAcceptances(root: string): LotCaseEntry[] | { failure: string } {
-	return readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
+/**
+ * The cases the lot accepts without a red, each with the evidence the lot store holds for it now or `unverified` with
+ * why (design LEH-SKW 0.1, A1): an entry counts only when the store holds its accept line and the evidence reader
+ * (`acceptEvidenceOf`) still finds evidence at the case as it is now (`current`). A run that reaches no lot store
+ * (`lotFolder` undefined) verifies none. Or why the declaration or the ledger cannot be read.
+ */
+export function readAcceptances(params: {
+	root: string
+	/** The lot folder the run reaches (`ownLotFolderOf`); undefined when none. */
+	lotFolder: string | undefined
+	current: AcceptCurrents
+	/** The worktree's ledger, when the caller read it already. */
+	ledger?: TddLedger
+}): DeclaredCaseEntry[] | { failure: string } {
+	const { root, lotFolder } = params
+	const entries = readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
+	if ('failure' in entries || entries.length === 0) return entries
+	if (lotFolder === undefined)
+		return entries.map((entry) => ({ ...entry, unverified: UNVERIFIED_WHY.noLotStore }))
+	const storeLines = readAcceptLines({ lotFolder, package: packagePathOf({ root }) })
+	// a ledger that does not read is the run's failure, never an empty ledger (row 1 would see no red receipt)
+	const ledger = params.ledger ?? readLedger(root)
+	if ('failure' in ledger) return ledger
+	return entries.map(function verifiedOf(entry): DeclaredCaseEntry {
+		const lines = activeLinesOf({
+			storeLines: foldedLinesOf({ storeLines, entry }),
+			label: entry.case,
+		})
+		if (!lines.some((line) => line.kind === 'accept'))
+			return { ...entry, unverified: UNVERIFIED_WHY.noAcceptLine }
+		const named = namedByEntry({ named: params.current, entry: entry.case })
+		if (named === undefined) return { ...entry, unverified: UNVERIFIED_WHY.notRead }
+		const label = caseLabel(named.testCase)
+		const evidence = acceptEvidenceOf({
+			testCase: named.testCase,
+			current: named.current,
+			ledger,
+			storeLines: lines.map((line) => ({ ...line, case: label })),
+		})
+		if ('evidence' in evidence) return { ...entry, evidence: evidence.evidence }
+		const { current } = named
+		const changed =
+			'caseHash' in current &&
+			!lines.some((line) => line.kind === 'accept' && line.caseHash === current.caseHash)
+		return {
+			...entry,
+			unverified: changed ? UNVERIFIED_WHY.caseChanged : whyOf({ line: evidence.none, label }),
+		}
+	})
 }
 
-/** The cases the lot declares revised at review, or why the declaration cannot be read. */
-export function readRevisions(root: string): LotCaseEntry[] | { failure: string } {
-	return readDeclaredCases({ path: join(root, LOT_FILE), list: 'revised' })
+/**
+ * The cases the lot declares revised at review, each `unverified` with why when the lot store does not back it (design
+ * LEH-SKW A2): an entry counts only when `revisions.jsonl` holds its line and `events.jsonl` the `test-writer` start
+ * that line names, the line's time between that start and its end (or no end yet). A run that reaches no lot store
+ * verifies none. Or why the declaration cannot be read.
+ */
+export function readRevisions(params: {
+	root: string
+	lotFolder: string | undefined
+}): DeclaredCaseEntry[] | { failure: string } {
+	const { lotFolder } = params
+	const entries = readDeclaredCases({ path: join(params.root, LOT_FILE), list: 'revised' })
+	if ('failure' in entries || entries.length === 0) return entries
+	if (lotFolder === undefined)
+		return entries.map((entry) => ({ ...entry, unverified: UNVERIFIED_WHY.noLotStore }))
+	const lines = readStoreLines<RevisionStoreLine>({
+		file: join(lotFolder, STORE_FILES.revisions),
+	}).filter((line) => typeof line.entry === 'string')
+	const { runs } = pairRuns({
+		events: readEvents({ file: join(lotFolder, STORE_FILES.events) }).events,
+	})
+	const writerRuns = runs.filter(
+		(run) => run.start?.kind === 'station.start' && run.start.station === REVISING_STATION,
+	)
+	return entries.map(function verifiedOf(entry): DeclaredCaseEntry {
+		const why = revisionUnverifiedWhy({ entry, lines, writerRuns })
+		return why === undefined ? entry : { ...entry, unverified: why }
+	})
+}
+
+/** Why the store does not back a revision entry: no line, no such test-writer start, a line outside its run. */
+function revisionUnverifiedWhy(params: {
+	entry: LotCaseEntry
+	lines: readonly RevisionStoreLine[]
+	writerRuns: ReadonlyArray<{ start: LotEvent | undefined; end: LotEvent | undefined }>
+}): string | undefined {
+	const ofEntry = params.lines.filter((line) => line.entry === params.entry.case)
+	const removed = ofEntry.map((line) => 'kind' in line && line.kind === 'removed').lastIndexOf(true)
+	const line = ofEntry
+		.slice(removed + 1)
+		.filter(
+			(candidate): candidate is Exclude<RevisionStoreLine, { kind: 'removed' }> =>
+				!('kind' in candidate),
+		)
+		.at(-1)
+	if (line === undefined) return UNVERIFIED_WHY.noRevisionLine
+	const start = line.station?.start
+	const run = params.writerRuns.find((candidate) => candidate.start?.at === start)
+	if (run === undefined)
+		return fillMessage({
+			template: UNVERIFIED_WHY.startNotInEvents,
+			values: { start: String(start) },
+		})
+	if (line.at < start)
+		return fillMessage({ template: UNVERIFIED_WHY.beforeStart, values: { start, at: line.at } })
+	const end = run.end?.at
+	if (typeof end === 'string' && end < line.at)
+		return fillMessage({ template: UNVERIFIED_WHY.afterEnd, values: { start, end, at: line.at } })
+	return undefined
+}
+
+/** The store lines whose case is the entry's, curly and straight quotes compared alike, written as the entry. */
+export function foldedLinesOf(params: {
+	storeLines: readonly AcceptStoreLine[]
+	entry: LotCaseEntry
+}): AcceptStoreLine[] {
+	const folded = foldQuotes(params.entry.case)
+	return params.storeLines.flatMap((line) =>
+		foldQuotes(line.case) === folded ? [{ ...line, case: params.entry.case }] : [],
+	)
+}
+
+/** What a map by case label holds for the case an entry names: exactly, else curly and straight quotes compared alike. */
+export function namedByEntry<Value>(params: {
+	named: ReadonlyMap<string, Value>
+	entry: string
+}): Value | undefined {
+	const exact = params.named.get(params.entry)
+	if (exact !== undefined) return exact
+	const folded = foldQuotes(params.entry)
+	for (const [label, value] of params.named) if (foldQuotes(label) === folded) return value
+	return undefined
+}
+
+/** The reader's line without the case it starts with: the why a consumer shows on that case's line. */
+function whyOf(params: { line: string; label: string }): string {
+	const { line, label } = params
+	if (line.startsWith(`${label}: `)) return line.slice(label.length + 2)
+	if (line.startsWith(`${label} `)) return line.slice(label.length + 1)
+	return line
+}
+
+/** The package root relative to its repository's top (`''` at the top), as a store line's `package` records it. */
+export function packagePathOf(params: { root: string }): string {
+	const prefix = tryReadGit({ root: params.root, args: ['rev-parse', '--show-prefix'] })?.trim()
+	return (prefix ?? '').replace(/\/+$/, '')
+}
+
+/** The case an entry `<file>::<name>[ [project]]` names. */
+export function caseOfEntry(entry: string): TestCaseId {
+	const [file, ...rest] = entry.split(CASE_ARGUMENT_SEPARATOR)
+	const written = rest.join(CASE_ARGUMENT_SEPARATOR)
+	const project = PROJECT_SUFFIX_PATTERN.exec(written)?.[1]
+	return project === undefined
+		? { file, name: written, project: '' }
+		: { file, name: written.slice(0, -` [${project}]`.length), project }
+}
+
+/**
+ * The cases the accept entries name, each at its test file's bytes now (nit N6): what the readers that list no case
+ * (the commit hook's tdd step, the hand-over card) check the entries at; a file absent leaves its case out.
+ */
+export function fileHashCurrentsOf(params: {
+	root: string
+	entries: readonly LotCaseEntry[]
+}): AcceptCurrents {
+	const currents = new Map<string, { testCase: TestCaseId; current: { fileHash: string } }>()
+	for (const entry of params.entries) {
+		if (!namesOneCase(entry.case)) continue
+		const testCase = caseOfEntry(entry.case)
+		const fileHash = fileHashOf({ root: params.root, file: testCase.file })
+		if (fileHash !== undefined) currents.set(entry.case, { testCase, current: { fileHash } })
+	}
+	return currents
+}
+
+/**
+ * After a red or a green run: a `confirmed` line appended to the lot store for each counted accept whose case hash still
+ * stands but whose test file's bytes changed since its lines (another case of the file edited), so the readers that
+ * know only the file's bytes keep reading it (design LEH-SKW A1). Nothing outside a lot's own worktree.
+ */
+export function confirmAcceptances(params: {
+	root: string
+	lotFolder: string | undefined
+	/** The counted accept entries of the run. */
+	acceptances: readonly DeclaredCaseEntry[]
+	current: AcceptCurrents
+	now: Date
+}): void {
+	const { root, lotFolder } = params
+	if (lotFolder === undefined || params.acceptances.length === 0) return
+	const packagePath = packagePathOf({ root })
+	const storeLines = readAcceptLines({ lotFolder, package: packagePath })
+	for (const entry of params.acceptances) {
+		const named = namedByEntry({ named: params.current, entry: entry.case })
+		if (named === undefined || !('caseHash' in named.current)) continue
+		const { caseHash } = named.current
+		const fileHash = fileHashOf({ root, file: named.testCase.file })
+		const lines = activeLinesOf({
+			storeLines: foldedLinesOf({ storeLines, entry }),
+			label: entry.case,
+		})
+		const standing = lines.some(
+			(line) => line.kind !== 'removed' && line.caseHash === caseHash && line.fileHash === fileHash,
+		)
+		if (fileHash === undefined || standing) continue
+		appendAcceptLine({
+			lotFolder,
+			line: {
+				kind: 'confirmed',
+				package: packagePath,
+				case: entry.case,
+				caseHash,
+				fileHash,
+				at: params.now.toISOString(),
+			},
+		})
+	}
+}
+
+/** One line appended to the lot store's `revisions.jsonl`, in one write. */
+export function appendRevisionLine(params: { lotFolder: string; line: RevisionStoreLine }): void {
+	appendStoreLine({ file: join(params.lotFolder, STORE_FILES.revisions), line: params.line })
+}
+
+/** The entries the store backs now: those a reader counts. */
+export function verifiedEntriesOf<Entry extends DeclaredCaseEntry>(
+	entries: readonly Entry[],
+): Entry[] {
+	return entries.filter((entry) => entry.unverified === undefined)
+}
+
+/**
+ * The line a consumer adds to a case an unverified entry of `list` names: `accept without evidence: <why>` or
+ * `revised without its test station: <why>`; undefined when none names it.
+ */
+export function unverifiedNoteOf(params: {
+	entries: readonly DeclaredCaseEntry[]
+	testCase: TestCaseId
+	list: LotCaseList
+}): string | undefined {
+	const entry = params.entries.find(
+		(candidate) =>
+			candidate.unverified !== undefined &&
+			entryNamesCase({ entry: candidate.case, testCase: params.testCase, list: params.list }),
+	)
+	if (entry?.unverified === undefined) return undefined
+	return fillMessage({
+		template: params.list === 'accept' ? UNVERIFIED_ACCEPT_LINE : UNVERIFIED_REVISION_LINE,
+		values: { why: entry.unverified },
+	})
+}
+
+/** The flag of an accept a person signed (`accepted by <who> without evidence`); undefined for any other. */
+export function personFlagOf(entry: DeclaredCaseEntry | undefined): string | undefined {
+	const who = entry?.evidence?.startsWith('person ')
+		? entry.evidence.slice('person '.length)
+		: undefined
+	return who === undefined
+		? undefined
+		: fillMessage({ template: PERSON_ACCEPT_FLAG, values: { who } })
 }
 
 /** The test files (or globs) whose untitled test calls of the base the lot declares gone, or why the declaration cannot be read. */
@@ -141,11 +418,11 @@ export function findMovedFroms(params: {
  * first file or glob matching the case's file (`accept` is exact only: no acceptance without a red by
  * glob).
  */
-export function findCaseEntry(params: {
-	entries: readonly LotCaseEntry[]
+export function findCaseEntry<Entry extends LotCaseEntry>(params: {
+	entries: readonly Entry[]
 	testCase: TestCaseId
 	list: LotCaseList
-}): LotCaseEntry | undefined {
+}): Entry | undefined {
 	const label = caseLabel(params.testCase)
 	return (
 		params.entries.find((entry) => entry.case === label) ??

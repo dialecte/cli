@@ -50,6 +50,7 @@ export const RULE_NAMES = [
 	'duplicate-read',
 	'shared-export-changed',
 	'docs-not-updated',
+	'commit-identity',
 ] as const
 
 /** The quality rules a `dialecte-allow` comment may silence. */

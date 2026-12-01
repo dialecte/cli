@@ -7,19 +7,30 @@
  * now refused it, none ran it there, or it ran at another production. A commit of production alone can make an earlier
  * commit's proof stale.
  */
+import { join } from 'node:path'
+
+import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
 import { countingReceipts } from '../tdd/counting-receipts.ts'
-import { readAcceptances, readRevisions } from '../tdd/lot-declaration.ts'
+import {
+	fileHashCurrentsOf,
+	readAcceptances,
+	readDeclaredCases,
+	readRevisions,
+	verifiedEntriesOf,
+} from '../tdd/lot-declaration.ts'
 import {
 	hashProduction,
 	isPackageTestCode,
 	isProductionPath,
 	readLedger,
+	readSyncOutputs,
 } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
+import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	HOOK_TDD_FIRST_COMMIT_REASON,
 	HOOK_TDD_GREEN_AGAIN_LINE,
@@ -36,7 +47,7 @@ import {
 import { tddStepResultOf } from './tdd-step.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { JudgedCase, TddBase } from '../tdd/tdd.types.ts'
+import type { JudgedCase, SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { StaleCase } from './hook-tdd.types.ts'
 
@@ -55,7 +66,9 @@ export async function runHookTddStep(params: {
 	const { cwd, packageJson } = params
 	if (!hasHead(cwd)) return skipped(HOOK_TDD_FIRST_COMMIT_REASON)
 	if (isMergeInProgress(cwd)) return skipped(HOOK_TDD_MERGE_REASON)
-	const differing = listDifferingTddPaths(params)
+	// the sync outputs read once for the step: never production for any of its readers
+	const syncOutputs = readSyncOutputs(cwd)
+	const differing = listDifferingTddPaths({ ...params, syncOutputs })
 	if (differing.length > 0)
 		return failed({
 			reason: HOOK_TDD_NOT_THE_COMMIT_REASON.replace('{paths}', () =>
@@ -73,10 +86,13 @@ export async function runHookTddStep(params: {
 		packageJson,
 		base,
 		measureLot: true,
+		syncOutputs,
 	})
 	const result = tddStepResultOf(check)
 	if (result.status !== 'passed') return result
-	const unproven = listStaleCases({ cwd, packageJson, cases: check.cases ?? [] })
+	const unproven = listStaleCases({ cwd, packageJson, syncOutputs, cases: check.cases ?? [] })
+	// a folder among the production paths: no production hash, so no case is proven now
+	if ('refusal' in unproven) return failed({ reason: unproven.refusal })
 	if (unproven.length === 0) return result
 	// the passing count and its evidence no longer stand: the reason and the tail say what is not proven instead
 	const { note: _passedNote, details: _passedDetails, ...judged } = result
@@ -133,8 +149,9 @@ function listDifferingTddPaths(params: {
 	cwd: string
 	packageJson: PackageJson
 	tree: string
+	syncOutputs: SyncOutputs
 }): string[] {
-	const { cwd, packageJson } = params
+	const { cwd, packageJson, syncOutputs } = params
 	const working = computeStateTree(cwd)
 	return readGit({
 		root: cwd,
@@ -154,7 +171,7 @@ function listDifferingTddPaths(params: {
 			(file) =>
 				file !== '' &&
 				(isPackageTestCode({ root: cwd, file, packageJson }) ||
-					isProductionPath({ root: cwd, file, packageJson })),
+					isProductionPath({ root: cwd, file, packageJson, syncOutputs })),
 		)
 		.sort()
 }
@@ -162,24 +179,45 @@ function listDifferingTddPaths(params: {
 /**
  * The line of each closed case not proven passing at the production now (`isProvenNow`), in order: `unproven` when it
  * holds no proof receipt and its file is not moved with its bytes (a red gives it one), `refused` when its last run at
- * its test file now refused it, `stale` otherwise. A case skipped as written is never judged.
+ * its test file now refused it, `stale` otherwise. A case skipped as written is never judged. A folder among the
+ * production paths (`hashProduction`'s refusal) is that refusal.
  */
 function listStaleCases(params: {
 	cwd: string
 	packageJson: PackageJson
+	syncOutputs: SyncOutputs
 	cases: readonly JudgedCase[]
-}): StaleCase[] {
+}): StaleCase[] | { refusal: string } {
 	const closed = params.cases.filter(
 		(judged) => HOOK_TDD_PROVEN_STATUSES.includes(judged.status) && !judged.skippedAsWritten,
 	)
 	if (closed.length === 0) return []
 	const { cwd } = params
 	const ledger = readLedger(cwd)
-	const acceptances = readAcceptances(cwd)
-	const revisions = readRevisions(cwd)
+	// the hook lists no case: an accept is checked at its test file's bytes now (nit N6)
+	const declared = readDeclaredCases({ path: join(cwd, LOT_FILE), list: 'accept' })
+	const lotFolder = ownLotFolderOf({ cwd })
+	const read = {
+		acceptances:
+			'failure' in declared
+				? declared
+				: readAcceptances({
+						root: cwd,
+						lotFolder,
+						current: fileHashCurrentsOf({ root: cwd, entries: declared }),
+					}),
+		revisions: readRevisions({ root: cwd, lotFolder }),
+	}
 	// the step passed: its ledger and lot file were read
-	if ('failure' in ledger || 'failure' in acceptances || 'failure' in revisions) return []
-	const productionHash = hashProduction({ root: cwd, packageJson: params.packageJson })
+	if ('failure' in ledger || 'failure' in read.acceptances || 'failure' in read.revisions) return []
+	const acceptances = verifiedEntriesOf(read.acceptances)
+	const revisions = verifiedEntriesOf(read.revisions)
+	const productionHash = hashProduction({
+		root: cwd,
+		packageJson: params.packageJson,
+		syncOutputs: params.syncOutputs,
+	})
+	if (typeof productionHash !== 'string') return productionHash
 	return closed.flatMap(function staleCaseOf(judged): StaleCase[] {
 		const testCase = {
 			file: judged.file ?? '',

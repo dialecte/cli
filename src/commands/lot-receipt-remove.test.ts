@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lotCommand } from '../../test/lot-command.ts'
 import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { runLot } from './lot.ts'
@@ -48,20 +49,35 @@ function declarationOf(root: string): unknown {
 describe('dialecte lot <list> --remove', () => {
 	it.each([
 		{ verb: 'accept', entry: CASE_A, kept: { accept: [DECLARATION.accept[1]] } },
-		{ verb: 'revised', entry: 'src/a.test.ts', kept: { revised: [DECLARATION.revised[1]] } },
 		{ verb: 'gone', entry: 'src/b.test.ts', kept: { gone: [DECLARATION.gone[0]] } },
 	])(
 		'$verb --remove $entry → that entry dropped, the rest of the declaration kept',
-		({ verb, entry, kept }) => {
+		async ({ verb, entry, kept }) => {
 			const root = declaredPackage(DECLARATION)
 
-			const result = runLot({ cwd: root, argv: [verb, '--remove', entry] })
+			const result = await lotCommand({ cwd: root, argv: [verb, '--remove', entry] })
 
 			expect(result.exitCode).toBe(0)
 			expect(result.output).toContain(`removed ${verb} ${entry}`)
 			expect(declarationOf(root)).toEqual({ ...DECLARATION, ...kept })
 		},
 	)
+
+	// lot revised --remove follows lot revised's rule, a lot worktree only (its station case is in
+	// lot-revised-station)
+	it('revised --remove src/a.test.ts in a package outside any lot → refused (exit 2): run it in a lot worktree; the declaration untouched', async () => {
+		const root = declaredPackage(DECLARATION)
+
+		const result = await lotCommand({ cwd: root, argv: ['revised', '--remove', 'src/a.test.ts'] })
+
+		expect(result).toEqual({
+			exitCode: 2,
+			output: expect.stringContaining(
+				"lot revised changes a lot's tests: run it in a lot worktree",
+			),
+		})
+		expect(declarationOf(root)).toEqual(DECLARATION)
+	})
 
 	it('the last entry of a list removed → the list leaves the declaration', () => {
 		const root = declaredPackage({ tdd: 'exempt: a rename', gone: [DECLARATION.gone[0]] })
@@ -71,18 +87,21 @@ describe('dialecte lot <list> --remove', () => {
 		expect(declarationOf(root)).toEqual({ tdd: 'exempt: a rename' })
 	})
 
-	it('an entry written twice by hand → --remove drops both copies', () => {
+	it('an entry written twice by hand → --remove drops both copies', async () => {
 		const root = declaredPackage({ accept: [DECLARATION.accept[0], DECLARATION.accept[0]] })
 
-		runLot({ cwd: root, argv: ['accept', '--remove', CASE_A] })
+		await lotCommand({ cwd: root, argv: ['accept', '--remove', CASE_A] })
 
 		expect(declarationOf(root)).toEqual({})
 	})
 
-	it('--remove of an entry its list does not hold → refused naming the closest entries, nothing written', () => {
+	it('--remove of an entry its list does not hold → refused naming the closest entries, nothing written', async () => {
 		const root = declaredPackage(DECLARATION)
 
-		const result = runLot({ cwd: root, argv: ['accept', '--remove', 'src/a.test.ts::a > on'] })
+		const result = await lotCommand({
+			cwd: root,
+			argv: ['accept', '--remove', 'src/a.test.ts::a > on'],
+		})
 
 		expect(result).toEqual({
 			exitCode: 1,
@@ -94,10 +113,11 @@ describe('dialecte lot <list> --remove', () => {
 	it.each([
 		{ label: 'a reason after the entry', argv: ['accept', '--remove', CASE_A, 'a reason'] },
 		{ label: 'no entry', argv: ['revised', '--remove'] },
-	])('--remove with $label → usage, exit 2, nothing written', ({ argv }) => {
+	])('--remove with $label → usage, exit 2, nothing written', async ({ argv }) => {
 		const root = declaredPackage(DECLARATION)
+		const result = await lotCommand({ cwd: root, argv })
 
-		expect(runLot({ cwd: root, argv })).toEqual({ exitCode: 2, output: renderLotUsage() })
+		expect(result).toEqual({ exitCode: 2, output: renderLotUsage() })
 		expect(declarationOf(root)).toEqual(DECLARATION)
 	})
 })

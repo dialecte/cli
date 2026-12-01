@@ -1,3 +1,5 @@
+import type { LotCaseList } from '../lib/tdd/tdd.types.ts'
+
 /** `lot accept|revised|gone --remove <entry>`: the option that drops an entry of the list instead of writing one. */
 export const LOT_REMOVE_OPTION = '--remove'
 
@@ -27,3 +29,33 @@ export const LOT_REMOVE_LINES = {
 	absent: 'lot: {list} holds no {entry}{closest}; nothing written',
 	closest: ' (closest: {entries})',
 } as const
+
+/** `lot accept <case> <reason> --by <who> --lot <lot>`: the options of a person's accept (design LEH-SKW A1 row 4). */
+export const LOT_ACCEPT_SIGNATURE_OPTIONS = { by: '--by', lot: '--lot' } as const
+
+/** The lot verb a person-signature refusal of an accept names (`lot accept --by ...`). */
+export const LOT_ACCEPT_VERB = 'accept'
+
+/**
+ * The refusals of `lot revised` (design LEH-SKW A2): `{lot}` the lot's name, `{running}` its running station (or
+ * `none`), `{path}` the lot's worktree.
+ */
+export const LOT_REVISED_REFUSALS = {
+	station:
+		'lot revised: the running station of {lot} is {running}; tests are revised by the test station: lot station {lot} start test-writer, then lot revised',
+	worktree: "lot revised changes a lot's tests: run it in the lot's worktree {path}",
+	noLot: "lot revised changes a lot's tests: run it in a lot worktree",
+} as const
+
+/** The running station a `lot revised` refusal names when none runs. */
+export const NO_RUNNING_STATION = 'none'
+
+/** `lot accept` could not list the cases of the lot's worktree: `{failure}` why. */
+export const LOT_ACCEPT_LISTING_FAILURE = 'lot accept: {failure}'
+
+/** The verbs that read the cases in process (design LEH-SKW A1): only the async `runLotCommand` runs them. */
+export const LOT_CASE_LIST_VERBS: readonly LotCaseList[] = ['accept', 'revised']
+
+/** The sync `runLot`'s answer to a verb only `runLotCommand` runs: `{verb}` the verb. */
+export const LOT_NOT_RUN_BY_RUN_LOT =
+	'lot {verb}: it reads the cases in process; run it through runLotCommand, the async entry of dialecte lot'

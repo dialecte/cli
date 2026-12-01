@@ -8,15 +8,22 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { ownLotFolderOf } from '../design/design-gate.ts'
+import { readPackageJson } from '../package-json.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
 import {
 	entryNamesFile,
+	findCaseEntry,
+	personFlagOf,
 	readAcceptances,
 	readGoneEntries,
+	readMovedEntries,
 	readRevisions,
+	unverifiedNoteOf,
+	verifiedEntriesOf,
 } from './lot-declaration.ts'
 import { createModuleResolver } from './module-resolver.ts'
 import {
@@ -30,6 +37,7 @@ import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { caseLabel, readRunCases } from './select-cases.ts'
+import { resolveTddBase } from './tdd-base.ts'
 import {
 	hashChangedTestCode,
 	hashTestCodeText,
@@ -38,8 +46,11 @@ import {
 	listMovedTestFiles,
 	listTestFilesOfChange,
 	readAtBase,
+	readLedger,
+	readSyncOutputs,
 } from './tdd-files.ts'
 import { SKIPPED_RECEIPTS_LABEL, UNTITLED_CALL_GONE } from './tdd.constants.ts'
+import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
 import { listTestDependencies } from './test-dependencies.ts'
 import { listTestCalls } from './test-source.ts'
 import { readVitestConfigs } from './vitest-configs.ts'
@@ -47,11 +58,16 @@ import { createVitestSelectionReader } from './vitest-selection.ts'
 import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { AcceptCurrents } from './accept-evidence.types.ts'
 import type {
+	CaseHashes,
 	CaseStatusLine,
 	ChangedTestFile,
+	DeclaredCaseEntry,
 	LotGoneEntry,
 	ReportedModule,
+	SyncOutputs,
+	TddBase,
 	TddFinding,
 	TddLedger,
 	TddMoves,
@@ -67,6 +83,8 @@ export async function readTddState(params: {
 	base: string
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
+	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for the state. */
+	syncOutputs?: SyncOutputs
 }): Promise<TddState | TestRunFailure> {
 	const { root, ledger, base, presence } = params
 	const testCode = hashChangedTestCode({ root, base, presence, packageJson: params.packageJson })
@@ -76,22 +94,24 @@ export async function readTddState(params: {
 	const changed = listChangedTestFiles({ root, base, presence })
 	const gone = readGoneEntries(root)
 	if ('failure' in gone) return gone
-	const acceptances = readAcceptances(root)
-	if ('failure' in acceptances) return acceptances
-	const revisions = readRevisions(root)
-	if ('failure' in revisions) return revisions
+	// the lot store the entries of the lot file are checked against: none outside the lot's own worktree
+	const lotFolder = ownLotFolderOf({ cwd: root })
 	// a test file moved with its bytes: its cases listed, unchanged, with no receipt to hold
 	const moved = listMovedTestFiles({ root, base, presence })
 	// in path order, as the changed files are listed
 	const listed = listTestFilesOfChange({ changed, moved })
-	if (listed.length === 0)
+	if (listed.length === 0) {
+		const declared = readDeclared({ root, lotFolder, ledger, current: new Map() })
+		if ('failure' in declared) return declared
 		return {
 			cases: [],
 			duplicates: [],
 			unfrozen,
 			findings: findDeletedCases({ root, base, presence, ledger, changed, gone }),
 			unlisted: [],
+			...declared,
 		}
+	}
 	// the projects CI runs the files in: read once, on first use, every run of the state (the base collect too)
 	const vitestSelection = createVitestSelectionReader({
 		root,
@@ -114,7 +134,13 @@ export async function readTddState(params: {
 		packageJson: params.packageJson,
 		modules,
 		files: listed,
+		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
 	})
+	// the lot file's entries checked at the cases as they are now (nit N5): read once their hashes are known
+	const declared = readDeclared({ root, lotFolder, ledger, current: caseHashCurrentsOf(cases) })
+	if ('failure' in declared) return declared
+	const acceptances = verifiedEntriesOf(declared.acceptances)
+	const revisions = verifiedEntriesOf(declared.revisions)
 	// read once for the state: why a changed test file ran no case
 	const zeroCases = judgeZeroCaseFiles({
 		root,
@@ -180,7 +206,13 @@ export async function readTddState(params: {
 					...shown,
 					movedFile: true as const,
 				}
-			const { skipped } = countingReceipts({ ledger, testCase: id, acceptances, revisions })
+			// an entry the store does not back is shown by its note, never again as receipts it no longer declares
+			const { skipped } = countingReceipts({
+				ledger,
+				testCase: id,
+				acceptances: declared.acceptances,
+				revisions: declared.revisions,
+			})
 			const status = caseStatusOf({
 				root,
 				ledger,
@@ -191,6 +223,7 @@ export async function readTddState(params: {
 				acceptances,
 				revisions,
 			})
+			const notes = notesOf({ declared, testCase: id, status })
 			return {
 				...id,
 				// a moved case with no receipt yet is the base's case, as a file moved with its bytes
@@ -199,6 +232,8 @@ export async function readTddState(params: {
 				flags: flagsOf({ ledger, testCase: id }),
 				...(skipped.length && { skipped }),
 				...shown,
+				caseHash: testCase.caseHash,
+				...(notes.length && { notes }),
 			}
 		}),
 		duplicates,
@@ -212,7 +247,125 @@ export async function readTddState(params: {
 		...(zeroCases.notVitest.length && { notVitest: zeroCases.notVitest }),
 		...(zeroCases.pytestIgnored.length && { pytestIgnored: zeroCases.pytestIgnored }),
 		...(hasMoves(moves) && { moves }),
+		...declared,
 	}
+}
+
+/** The lot file's `accept` and `revised` entries, each checked against the lot store; or why they cannot be read. */
+function readDeclared(params: {
+	root: string
+	lotFolder: string | undefined
+	ledger: TddLedger
+	current: AcceptCurrents
+}): { acceptances: DeclaredCaseEntry[]; revisions: DeclaredCaseEntry[] } | { failure: string } {
+	const acceptances = readAcceptances(params)
+	if ('failure' in acceptances) return acceptances
+	const revisions = readRevisions(params)
+	if ('failure' in revisions) return revisions
+	return { acceptances, revisions }
+}
+
+/** Each case of a run at its case hash: what the readers of the lot file check its entries at. */
+export function caseHashCurrentsOf(
+	cases: ReadonlyArray<{ file: string; name: string; project: string; caseHash: string }>,
+): AcceptCurrents {
+	return new Map(
+		cases.map((testCase) => {
+			const id = { file: testCase.file, name: testCase.name, project: testCase.project }
+			return [caseLabel(id), { testCase: id, current: { caseHash: testCase.caseHash } }]
+		}),
+	)
+}
+
+/**
+ * What a case's line shows of the lot file's entries that name it: an unverified accept or revision (shown, never
+ * counted), and the flag of a person accept a counted `accepted` status rests on.
+ */
+export function notesOf(params: {
+	declared: { acceptances: readonly DeclaredCaseEntry[]; revisions: readonly DeclaredCaseEntry[] }
+	testCase: { file: string; name: string; project: string }
+	status: string
+}): string[] {
+	const { declared, testCase } = params
+	const person =
+		params.status === 'accepted'
+			? personFlagOf(
+					findCaseEntry({
+						entries: verifiedEntriesOf(declared.acceptances),
+						testCase,
+						list: 'accept',
+					}),
+				)
+			: undefined
+	return [
+		// a case its own red and green prove is judged by its receipts: its accept entry is not checked
+		params.status === 'green'
+			? undefined
+			: unverifiedNoteOf({ entries: declared.acceptances, testCase, list: 'accept' }),
+		unverifiedNoteOf({ entries: declared.revisions, testCase, list: 'revised' }),
+		person,
+	].filter((note): note is string => note !== undefined)
+}
+
+/**
+ * The change a run measures: its base (`resolveTddBase`: the lot base, or `--base <ref>`), whether that base is the
+ * lot base (`isLotBase`), and its presence map (`changedTestCodeOf`); or why there is none: no base, a lot file that cannot be read, or a `gone` or
+ * `moved` entry naming a path the presence map refuses (`declaredPathRefusalOf`), refused before anything is read.
+ */
+export function readChange(params: {
+	root: string
+	packageJson: PackageJson
+	ledger: TddLedger
+	ref: string | undefined
+}): { base: string; atLotBase: boolean; presence: TestCodePresence } | { failure: string } {
+	const { root, ledger } = params
+	const resolved = resolveTddBase(params)
+	if ('failure' in resolved) return resolved
+	const base = resolved.commit
+	const presence = changedTestCodeOf({ root, base })
+	const gone = readGoneEntries(root)
+	if ('failure' in gone) return gone
+	const moved = readMovedEntries(root)
+	if ('failure' in moved) return moved
+	const refusal = declaredPathRefusalOf({ root, presence, ledger, gone, moved })
+	return refusal === undefined
+		? { base, atLotBase: isLotBase({ ...params, resolved }), presence }
+		: { failure: refusal }
+}
+
+/**
+ * Whether a resolved base is the lot base: the lot base itself (kind `lot`), or a `--base <ref>` whose merge-base is
+ * the lot base's commit (`--base` of the base branch); never HEAD without a base branch, nor a lot base git cannot read.
+ */
+function isLotBase(params: { root: string; packageJson: PackageJson; resolved: TddBase }): boolean {
+	const { resolved } = params
+	if (resolved.kind !== 'flag') return resolved.kind === 'lot'
+	const lotBase = resolveTddBase({ root: params.root, packageJson: params.packageJson })
+	return !('failure' in lotBase) && lotBase.kind === 'lot' && lotBase.commit === resolved.commit
+}
+
+/**
+ * The case hash of every case of the change in the package at `root`, by its label: read in process by the reader
+ * `tdd status` uses (its ledger, its change at the lot base, `readTddState`); or why the cases cannot be listed.
+ */
+export async function readCaseHashes(params: {
+	root: string
+}): Promise<CaseHashes | TestRunFailure> {
+	const { root } = params
+	const packageJson = readPackageJson(root)
+	const ledger = readLedger(root)
+	if ('failure' in ledger) return ledger
+	const change = readChange({ root, packageJson, ledger, ref: undefined })
+	if ('failure' in change) return change
+	const state = await readTddState({ root, packageJson, ledger, ...change })
+	if ('failure' in state) return state
+	return new Map(
+		state.cases.flatMap(function hashed(line) {
+			if (line.caseHash === undefined) return []
+			const testCase = { file: line.file, name: line.name, project: line.project }
+			return [[caseLabel(testCase), { testCase, caseHash: line.caseHash }] as const]
+		}),
+	)
 }
 
 /** Something moved, something is ambiguous, or a base collect ran: the state carries the moves. */

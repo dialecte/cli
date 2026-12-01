@@ -4,13 +4,14 @@
  * the way it goes without a source. The combinations live in `lotCarryOf`'s table; these are the command's own cases.
  */
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { rebuiltLot, reviewThrowawayOf, tddIn } from '../../test/carry-tdd-workspace.ts'
-import { CARRY_DECLARATION_TEXT } from '../../test/carry-workspace.constants.ts'
+import { CARRY_DECLARATION_TEXT, TDD_NOW } from '../../test/carry-workspace.constants.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
 import { git } from '../../test/scratch-repository.ts'
-import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { personAcceptIn, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { FLAG_ORDER } from '../lib/handover/handover.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
@@ -26,9 +27,14 @@ import {
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { CHANGED_AND_PASSES, PROVES_NOTHING, RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TddEntry, TddLedger, TddReceipt } from '../lib/tdd/tdd.types.ts'
+
+// the lot workspaces stub XDG_STATE_HOME and git's config into the test's folder; restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 const SOURCE = '0005-repo-source'
 const FILE = 'src/dataflow/add.test.ts'
@@ -125,7 +131,7 @@ function notCarried(params: { why: string; file?: string }): string {
 
 describe(
 	'tdd red in a lot rebuilt from a canceled one',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('an identical case whose module the base does not hold → a red flagged carried, named from the source at its time; green proves it; the hook passes; edited after its green, it is judged as without a source', async () => {
 			const { worktree, source } = await rebuiltLot({
@@ -169,25 +175,31 @@ describe(
 			expect(edited.output).not.toContain(notCarried({ why: NOT_CARRIED_REASONS.callDiffers }))
 		})
 
-		it("a source red flagged rollback, the case red on the base production → the carried red keeps the source flags and adds carried; its time is the source red's", async () => {
+		it("a source red flagged red after green (its test edited after its green, at the green's production; a red at production put back is refused now), the case red on the base production → the carried red keeps the source flags and adds carried; its time is the source red's", async () => {
+			// the case's test edited after its green: failing on the green's code, passing on the code that follows
+			const editedTest = testOf([
+				{ ...SUM_CASE, expectation: `${SUM_CASE.expectation}; expect(add(-1, 0)).toBe(1)` },
+			])
+			const absolute =
+				'export function add(left: number, right: number): number {\n\treturn Math.abs(left) + right\n}\n'
 			const { worktree, source } = await rebuiltLot({
 				committed: { [PRODUCTION]: BROKEN },
 				source: {
 					steps: [
 						{ run: 'red', files: { [FILE]: ONE_CASE_TEST } },
 						{ run: 'green', files: { [PRODUCTION]: DONE } },
-						{ run: 'red', files: { [PRODUCTION]: BROKEN } },
-						{ run: 'green', files: { [PRODUCTION]: DONE } },
+						{ run: 'red', files: { [FILE]: editedTest } },
+						{ run: 'green', files: { [PRODUCTION]: absolute } },
 					],
 				},
-				rebuilt: { [PRODUCTION]: DONE, [FILE]: ONE_CASE_TEST },
+				rebuilt: { [PRODUCTION]: absolute, [FILE]: editedTest },
 			})
 			const sourceRed = lastRedOf(source.worktree)
 
 			const red = await tddIn({ cwd: worktree, argv: ['red'] })
 			const [carried] = redsOf(worktree)
 
-			expect(sourceRed.flags).toContain('rollback')
+			expect(sourceRed.flags).toContain('red after green')
 			expect({
 				redLine: lineOf({ output: red.output, label: SUM }),
 				flags: carried && 'flags' in carried ? carried.flags : undefined,
@@ -266,22 +278,27 @@ describe(
 			})
 		})
 
-		it('an accepted case, a revised case and a case of the base beside an identical one → only the identical one carried, the others judged as without a source', async () => {
+		it('an accepted case (a person accept), a revised case (in a test-writer station) and a case of the base beside an identical one → only the identical one carried, the others judged as without a source', async () => {
 			const twoCases = withBaseCase([SUM_CASE, PRODUCT_CASE, TWO_CASE])
-			const { worktree, source } = await rebuiltLot({
+			const { worktree, source, start, lotFolder } = await rebuiltLot({
 				committed: { 'src/dataflow/sub.ts': SUB, [FILE]: BASE_TEST, [PRODUCTION]: BROKEN },
 				source: {
 					red: { [PRODUCTION]: STUB, [FILE]: twoCases },
 					green: { [PRODUCTION]: DONE },
 				},
-				rebuilt: {
-					[PRODUCTION]: DONE,
-					[FILE]: twoCases,
-					'.dialecte/lot.json': JSON.stringify({
-						accept: [{ case: SUM, reason: 'accepted without a red' }],
-						revised: [{ case: PRODUCT, reason: 'edited at review' }],
-					}),
-				},
+				rebuilt: { [PRODUCTION]: DONE, [FILE]: twoCases },
+			})
+			// the accept signed by a person from the main checkout, the revision declared in a test-writer station
+			const acceptExit = await personAcceptIn({
+				lot: { start, lotFolder },
+				testCase: SUM,
+				reason: 'accepted without a red',
+				now: TDD_NOW,
+			})
+			await reviseInStation({
+				root: worktree,
+				lot: { name: basename(lotFolder) },
+				entries: [{ case: PRODUCT, reason: 'edited at review' }],
 			})
 
 			const sourceTwo = redsOf(source.worktree).find(
@@ -290,6 +307,7 @@ describe(
 			const red = await tddIn({ cwd: worktree, argv: ['red'] })
 
 			expect({
+				acceptExit,
 				accepted: lineOf({ output: red.output, label: SUM })?.startsWith('accepted'),
 				revised: lineOf({ output: red.output, label: PRODUCT })?.startsWith('red'),
 				revisedCarried: lineOf({ output: red.output, label: PRODUCT })?.includes('carried'),
@@ -302,6 +320,7 @@ describe(
 				),
 				reds: redsOf(worktree).length,
 			}).toEqual({
+				acceptExit: 0,
 				accepted: true,
 				revised: true,
 				revisedCarried: false,
@@ -366,7 +385,7 @@ function readFileOrNothing(file: string): string | undefined {
 
 describe(
 	'tdd red refuses the run when the carry records cannot be trusted',
-	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it.each([
 			{

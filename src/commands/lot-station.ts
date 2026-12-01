@@ -20,11 +20,13 @@ import {
 } from '../lib/events/write-event.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
 import { isPathArgument } from '../lib/handover/handover-store-read.ts'
+import { hashFile } from '../lib/handover/write-handover.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { REVIEW_STATIONS } from '../lib/review-rounds/review-record.constants.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
+import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
@@ -32,7 +34,6 @@ import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records
 import { lotState } from '../lib/store/lot-state.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
-import { hashFile } from '../lib/tdd/tdd-files.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
@@ -68,12 +69,15 @@ export function lotStation(params: LotStationParams): CommandResult {
 	const { state } = lotState(input)
 	const file = join(lotFolder, STORE_FILES.events)
 	try {
+		const events = needsEvents(request) ? readEvents({ file }).events : []
+		const roundLine = startRoundRefusal({ request, lotFolder, events })
+		if (roundLine !== undefined) return lotRefusalExit({ lines: [roundLine], json })
 		const decision = decide({
 			request,
 			identity,
 			state,
 			event: eventOf({ request, identity, cwd: params.cwd, now: params.now }),
-			events: needsEvents(request) ? readEvents({ file }).events : [],
+			events,
 		})
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
 		if ('write' in decision) {
@@ -96,6 +100,32 @@ export function lotStation(params: LotStationParams): CommandResult {
 			json,
 		})
 	}
+}
+
+/**
+ * The refusal of a round station's start taking a round it may not (LEH-SKW A4, `roundRefusal`); undefined for an end
+ * (a started station always ends), another station, or a repeated `--event` (it answers the first event).
+ */
+function startRoundRefusal(params: {
+	request: StationRequest
+	lotFolder: string
+	events: readonly LotEvent[]
+}): string | undefined {
+	const { request } = params
+	if (request.phase !== 'start') return undefined
+	const { station } = request
+	if (!isRoundStation(station)) return undefined
+	if (
+		request.hostEvent !== null &&
+		params.events.some((event) => event.hostEvent === request.hostEvent)
+	)
+		return undefined
+	const { round } = request.fields
+	return roundRefusal({
+		folder: params.lotFolder,
+		station,
+		round: typeof round === 'number' ? round : undefined,
+	})
 }
 
 /** True for the end of a review station: its verdict is a row of the lot's `review.jsonl`. */

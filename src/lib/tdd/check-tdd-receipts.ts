@@ -5,6 +5,7 @@ import { closestNames } from '../closest-names.ts'
 import { listRepositoryFiles, readHeadOrNone } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
+import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { shortMessage } from './classify-failure.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
 import {
@@ -14,12 +15,13 @@ import {
 	listRevisedHelpers,
 	namesOneCase,
 	namesRevisedHelper,
-	readAcceptances,
+	personFlagOf,
+	readDeclaredCases,
 	readGoneEntries,
 	readMovedEntries,
 	findMovedFroms,
-	readRevisions,
 	readTddExemption,
+	verifiedEntriesOf,
 } from './lot-declaration.ts'
 import { movedLines } from './moved-cases.ts'
 /**
@@ -38,6 +40,7 @@ import { caseLabel } from './select-cases.ts'
 import { resolveTddBase, shortCommitOf } from './tdd-base.ts'
 import {
 	countChangedFiles,
+	readSyncOutputs,
 	hashChangedTestCode,
 	isPackageTestCode,
 	isTestFile,
@@ -70,7 +73,14 @@ import { readVitestConfigs } from './vitest-configs.ts'
 import { zeroCaseLines } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { JudgedCase, TddBase, TddCheck, TddState, VitestConfigs } from './tdd.types.ts'
+import type {
+	JudgedCase,
+	SyncOutputs,
+	TddBase,
+	TddCheck,
+	TddState,
+	VitestConfigs,
+} from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 export async function checkTddReceipts(params: {
@@ -85,6 +95,8 @@ export async function checkTddReceipts(params: {
 	measureLot?: boolean
 	/** The lot base the caller already resolved (the gate's own): used as it is, nothing resolved again. */
 	base?: TddBase
+	/** The sync outputs the caller already read for its run (the hook's own): else read here, once for the check. */
+	syncOutputs?: SyncOutputs
 }): Promise<TddCheck> {
 	const { root, packageJson } = params
 	const head = params.measureLot || params.ref !== undefined ? undefined : readHeadOrNone(root)
@@ -93,7 +105,12 @@ export async function checkTddReceipts(params: {
 			? { commit: head }
 			: (params.base ?? resolveTddBase({ root, packageJson, ref: params.ref }))
 	if ('failure' in resolved) return { status: 'failed', reason: resolved.failure }
-	const check = await judgeTddReceipts({ root, packageJson, base: resolved.commit })
+	const check = await judgeTddReceipts({
+		root,
+		packageJson,
+		base: resolved.commit,
+		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
+	})
 	if (!params.measureLot || !('source' in resolved)) return check
 	return { ...check, baseNote: baseNoteOf({ root, base: resolved }) }
 }
@@ -110,12 +127,14 @@ async function judgeTddReceipts(params: {
 	root: string
 	packageJson: PackageJson
 	base: string
+	/** The check's sync outputs: never production. */
+	syncOutputs: SyncOutputs
 }): Promise<TddCheck> {
-	const { root, packageJson, base } = params
+	const { root, packageJson, base, syncOutputs } = params
 	const exemption = readTddExemption(root)
 	if (exemption.kind === 'invalid') return { status: 'failed', reason: exemption.reason }
 	if (exemption.kind === 'exempt') {
-		const changed = countChangedFiles({ root, base, packageJson })
+		const changed = countChangedFiles({ root, base, packageJson, syncOutputs })
 		return {
 			status: 'passed',
 			cases: [],
@@ -131,10 +150,11 @@ async function judgeTddReceipts(params: {
 		return { status: 'skipped', reason: 'the package does not test with vitest' }
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return { status: 'failed', reason: ledger.failure }
-	const acceptances = readAcceptances(root)
-	if ('failure' in acceptances) return { status: 'failed', reason: acceptances.failure }
-	const revisions = readRevisions(root)
-	if ('failure' in revisions) return { status: 'failed', reason: revisions.failure }
+	// the lists read for their shape here; their entries are checked against the lot store with the cases (readTddState)
+	for (const list of ['accept', 'revised'] as const) {
+		const entries = readDeclaredCases({ path: join(root, LOT_FILE), list })
+		if ('failure' in entries) return { status: 'failed', reason: entries.failure }
+	}
 	const gone = readGoneEntries(root)
 	if ('failure' in gone) return { status: 'failed', reason: gone.failure }
 	const moves = readMovedEntries(root)
@@ -148,13 +168,18 @@ async function judgeTddReceipts(params: {
 		listMovedTestFiles({ root, base, presence }).length === 0
 	)
 		return { status: 'passed', cases: [], note: 'no test code new or changed since the base' }
-	const state = await readTddState({ root, packageJson, ledger, base, presence })
+	const state = await readTddState({ root, packageJson, ledger, base, presence, syncOutputs })
 	if ('failure' in state)
 		return {
 			status: 'failed',
 			reason: state.failure,
 			...(state.tail && { lines: [...state.tail] }),
 		}
+	const { acceptances, revisions } = state
+	const counted = {
+		acceptances: verifiedEntriesOf(acceptances),
+		revisions: verifiedEntriesOf(revisions),
+	}
 	const cases = state.cases.map((line): JudgedCase => ({
 		label: caseLabel(line),
 		status: line.status,
@@ -174,21 +199,26 @@ async function judgeTddReceipts(params: {
 			line.status !== 'accepted' &&
 			line.status !== 'revised',
 	)
-	const revisedHelpers = listRevisedHelpers({ ledger, testCode, revisions })
+	const revisedHelpers = listRevisedHelpers({ ledger, testCode, revisions: counted.revisions })
 	const evidence = [
 		...revisedHelpers.map(({ file, entry }) => `revised  ${file}  ${entry.reason}`),
 		...state.cases
 			.filter((line) => line.status === 'revised')
 			.map(
 				(line) =>
-					`revised  ${caseLabel(line)}  ${findCaseEntry({ entries: revisions, testCase: line, list: 'revised' })?.reason ?? '(no longer in the lot file)'}`,
+					`revised  ${caseLabel(line)}  ${findCaseEntry({ entries: counted.revisions, testCase: line, list: 'revised' })?.reason ?? '(no longer in the lot file)'}`,
 			),
 		...state.cases
 			.filter((line) => line.status === 'accepted')
-			.map(
-				(line) =>
-					`accepted  ${caseLabel(line)}  ${findCaseEntry({ entries: acceptances, testCase: line, list: 'accept' })?.reason ?? '(no longer in the lot file)'}`,
-			),
+			.map(function acceptedLine(line) {
+				const entry = findCaseEntry({
+					entries: counted.acceptances,
+					testCase: line,
+					list: 'accept',
+				})
+				const flag = personFlagOf(entry)
+				return `accepted  ${caseLabel(line)}  ${entry?.reason ?? '(no longer in the lot file)'}${flag === undefined ? '' : `  ${flag}`}`
+			}),
 		...state.findings.map(findingLine),
 		...movesLines(state.moves),
 		...state.cases.flatMap((line) => skippedReceiptsLine(line) ?? []),
@@ -305,7 +335,10 @@ async function judgeTddReceipts(params: {
 			pytestIgnored: state.pytestIgnored ?? [],
 		}),
 	)
-	const caseLines = open.map((line) => `${line.status}  ${caseLabel(line)}`)
+	const caseLines = open.map(
+		(line) =>
+			`${line.status}  ${caseLabel(line)}${(line.notes ?? []).map((note) => `  ${note}`).join('')}`,
+	)
 	// a shared id names no single case: whatever else is wrong, the step says it first
 	if (state.duplicates.length) {
 		const files = [...new Set(state.duplicates.map((duplicate) => duplicate.file))]

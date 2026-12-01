@@ -24,3 +24,14 @@ export const WORKPLACE_SIGNER_REFUSAL =
 /** The refusal of `--by orchestrator` on a lot approval of another package than the cli: `{package}` its name. */
 export const APPROVAL_SIGNER_REFUSAL =
 	"lot approve: {package} lots are approved by a person: --by orchestrator is for the cli's own lots"
+
+/**
+ * The refusals of a person's signature (design LEH-SKW 0.1): `{verb}` the lot verb (`accept`), `{path}` the main
+ * checkout of the lot's repository, `{who}` the signer.
+ */
+export const PERSON_SIGNER_REFUSALS = {
+	place:
+		"lot {verb} --by is a person's signature: run it from the main checkout {path} of the lot's repository",
+	signer:
+		'lot {verb} --by {who}: a person signs here, not an orchestrator, a lot session or a station',
+} as const

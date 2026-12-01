@@ -27,12 +27,9 @@ import { recordVerbOfWord, verbPrefix } from '../lib/review-rounds/review-round-
 import {
 	BEYOND_CAP_DECISION,
 	BEYOND_CAP_FLAG,
-	BEYOND_CAP_REFUSAL,
-	CAP_SOURCE_EFFORT,
-	CAP_SOURCE_EFFORT_CLASS,
+	CHOICE_GO_AHEAD_REFUSAL,
 	CHOICE_OPTIONS,
 	DECISIONS_FILE,
-	NO_EFFORT_CAP_REFUSAL,
 	LEDGER_FILE,
 	LINE_BREAK_PATTERN,
 	CHOICE_USAGE,
@@ -47,15 +44,23 @@ import {
 	WITHIN_CAP_REFUSAL,
 } from '../lib/review-rounds/review-rounds.constants.ts'
 import { parseRound, readArguments } from '../lib/review-rounds/round-arguments.ts'
+import {
+	beyondCapRefusal,
+	fixedRoundRefusal,
+	hasGoAheadRow,
+	roundRefusal,
+} from '../lib/review-rounds/round-cap.ts'
 import { snapshotRefusal, takeSnapshot } from '../lib/review-rounds/snapshot-round.ts'
 import { handoverFolderRefusal, readWorktreeState } from '../lib/review-rounds/worktree-state.ts'
 import { appendDerivedRiskLine, tryDeriveLotRiskClass } from '../lib/risk/derive-lot-risk-class.ts'
 import { riskReasonText } from '../lib/risk/risk-reason.ts'
 import { isEffortBelow, riskCapOf } from '../lib/risk/risk-records.ts'
 import { recordStandard } from '../lib/standard/record-standard.ts'
+import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { replaceWhole } from '../lib/store/publish.ts'
-import { readBeyondCapRows } from '../lib/store/station-records.ts'
+import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { readsAsGoAhead } from '../lib/store/station-records.ts'
 
 import type { RecordVerb } from '../lib/command-map/command-map.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -131,6 +136,12 @@ function recordChoice(params: {
 	const folder = resolve(params.cwd, folderWord)
 	const refusal = handoverFolderRefusal(folder)
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('choice')}: ${refusal}` })
+	// one reader of go-ahead rows, one writer: lot snapshot --beyond-cap (LEH-SKW A4); judged as the reader reads it
+	if (readsAsGoAhead(decision))
+		return answerOf({
+			exitCode: 2,
+			line: fillMessage({ template: CHOICE_GO_AHEAD_REFUSAL, values: { folder } }),
+		})
 	mkdirSync(folder, { recursive: true })
 	const path = join(folder, DECISIONS_FILE)
 	appendDecision({
@@ -169,6 +180,8 @@ function recordFinding(params: {
 	const folder = resolve(params.cwd, words[0])
 	const refusal = handoverFolderRefusal(folder)
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('finding')}: ${refusal}` })
+	const roundLine = roundRefusal({ folder, station: 'finding', round })
+	if (roundLine) return answerOf({ exitCode: 2, line: roundLine })
 	mkdirSync(folder, { recursive: true })
 	const ledger = join(folder, LEDGER_FILE)
 	const id = appendFinding({
@@ -225,6 +238,11 @@ function recordDecision(params: {
 			exitCode: 2,
 			line: `${verbPrefix('decide')}: ${id} was raised in round ${row.round}: the round that verified its fix comes after it`,
 		})
+	const fixedLine =
+		decision.fixedRound === undefined
+			? undefined
+			: fixedRoundRefusal({ folder, round: decision.fixedRound })
+	if (fixedLine) return answerOf({ exitCode: 2, line: fixedLine })
 	lines[row.line] = replaceStateCell({ line: lines[row.line], written: decision.written })
 	replaceWhole({
 		path: ledger,
@@ -279,6 +297,8 @@ function recordSnapshot(params: {
 	const { cap, effort } = riskCap
 	const capRefusal = roundCapRefusal({ folder, round, riskCap, goAhead })
 	if (capRefusal) return answerOf({ exitCode: 2, line: capRefusal })
+	const signerRefusal = goAheadSignerRefusal({ folder, cwd: params.cwd, goAhead })
+	if (signerRefusal) return answerOf({ exitCode: 2, line: signerRefusal })
 	const wordRefusal = goAheadWordRefusal({ root, goAhead })
 	if (wordRefusal) return answerOf({ exitCode: 2, line: wordRefusal })
 	if (derivation !== undefined) appendDerivedRiskLine({ folder, derivation, now, from: 'snapshot' })
@@ -358,23 +378,43 @@ function roundCapRefusal(params: {
 	goAhead: SnapshotGoAhead | undefined
 }): string | undefined {
 	const { round, riskCap } = params
-	const { cap, effort } = riskCap
-	if (round > cap && !params.goAhead && !hasGoAheadRow({ folder: params.folder, round }))
-		return fillMessage({
-			template: effort === undefined ? NO_EFFORT_CAP_REFUSAL : BEYOND_CAP_REFUSAL,
-			values: {
-				round: String(round),
-				cap: String(cap),
-				capSource: capSourceOf({ riskCap }),
-				folder: params.folder,
-			},
+	const { cap } = riskCap
+	if (!params.goAhead) {
+		const beyond = beyondCapRefusal({
+			verb: verbPrefix('snapshot'),
+			folder: params.folder,
+			round,
+			riskCap,
 		})
+		if (beyond) return beyond
+	}
 	if (round <= cap && params.goAhead)
 		return fillMessage({
 			template: WITHIN_CAP_REFUSAL,
 			values: { round: String(round), cap: String(cap) },
 		})
 	return undefined
+}
+
+/**
+ * The refusal of a go-ahead's `--by` in a store lot's folder: a person's signature from the main checkout of the lot's
+ * repository (LEH-SKW A4, `personSignerRefusal`); a hand-over folder that is no store lot keeps the forbidden-word
+ * check alone (D2). Undefined without a go-ahead.
+ */
+function goAheadSignerRefusal(params: {
+	folder: string
+	cwd: string
+	goAhead: SnapshotGoAhead | undefined
+}): string | undefined {
+	const { goAhead } = params
+	const lotFolder = lotFolderOf({ folder: params.folder })
+	if (goAhead === undefined || lotFolder === undefined) return undefined
+	return personSignerRefusal({
+		by: goAhead.by,
+		cwd: params.cwd,
+		verb: 'snapshot',
+		lotFolder,
+	})
 }
 
 /** The refusal of a go-ahead whose `--by` or `--reason` holds a forbidden word; undefined without a go-ahead. */
@@ -391,19 +431,6 @@ function goAheadWordRefusal(params: {
 			{ option: '--by', text: goAhead.by },
 			{ option: '--reason', text: goAhead.reason },
 		],
-	})
-}
-
-/**
- * What set the cap a beyond-cap refusal names (D30): `effort <e>`, or `effort <e>, risk class <c>` when a class above
- * the effort's raised it; empty without an effort (its refusal names none).
- */
-function capSourceOf(params: { riskCap: RiskCap }): string {
-	const { effort, class: riskClass, raisedBy } = params.riskCap
-	if (effort === undefined) return ''
-	return fillMessage({
-		template: raisedBy === undefined ? CAP_SOURCE_EFFORT : CAP_SOURCE_EFFORT_CLASS,
-		values: { effort, class: riskClass ?? '' },
 	})
 }
 
@@ -432,9 +459,4 @@ function writeGoAhead(params: {
 		when: dayOf(params.now),
 		afterTemporaryWritten: params.afterTemporaryWritten,
 	})
-}
-
-/** Whether a go-ahead row of `round` stands in the folder's `decisions.md`. */
-function hasGoAheadRow(params: { folder: string; round: number }): boolean {
-	return readBeyondCapRows({ lotFolder: params.folder }).some((row) => row.round === params.round)
 }

@@ -3,15 +3,29 @@
  * base), then the declared steps; no test suite. Without a declared hook list, no tdd step.
  */
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
+import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
+import { lotCommand } from '../../test/lot-command.ts'
 import { createStartWorkspace, entriesOf } from '../../test/lot-start-workspace.ts'
 import { countRuns, countingStep, createCounter } from '../../test/scratch-checks.ts'
 import { cloneRepository, git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { VITEST_FOLDER } from '../../test/scratch-vitest-package.constants.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
+import {
+	SYNC_SKILLS_FOLDER,
+	SYNCED_SKILL,
+	SYNCED_SKILL_FILE,
+} from '../../test/sync-outputs-workspace.constants.ts'
+import { writeManifest } from '../../test/sync-outputs-workspace.ts'
+import {
+	REVISED_IN_STATION_AT,
+	TEST_WRITER_START,
+} from '../../test/tdd-store-lot-package.constants.ts'
+import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { runGate } from './gate.ts'
 import { runLot } from './lot.ts'
@@ -19,6 +33,7 @@ import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { RebuiltLot } from '../../test/carry-tdd-workspace.types.ts'
 import type { GateStep } from '../lib/gate/gate-config.types.ts'
 
 const STUB =
@@ -201,7 +216,7 @@ describe('gate --hook: the cases of the whole lot', { timeout: 240_000 }, () => 
 
 describe(
 	'gate --hook: what the tdd step leaves alone or refuses up front',
-	{ timeout: 240_000 },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('a commit with no test change (docs, changes/, config) → ok tdd, the declared step runs', async () => {
 			const { root, counter } = hookPackage({ declared: true })
@@ -254,6 +269,45 @@ describe(
 			expect(countRuns(counter)).toBe(0)
 		})
 
+		it("an untracked file of a skill its folder's sync manifest lists (a sync output) → not a working file the commit misses: ok tdd, the declared step runs", async () => {
+			const { root, counter } = hookPackage({ declared: true })
+			writeManifest({ root, folder: SYNC_SKILLS_FOLDER, installed: [SYNCED_SKILL] })
+			await redThenGreen(root)
+			writeFiles({ root, files: { [SYNCED_SKILL_FILE]: '# synced\n' } })
+
+			const result = await runHookIn({ cwd: root })
+
+			expect({
+				exitCode: result.exitCode,
+				first: result.output.split('\n')[0],
+				declared: countRuns(counter),
+			}).toEqual({
+				exitCode: 0,
+				first: 'ok    tdd  1 case(s) of the change: 1 red then green',
+				declared: 1,
+			})
+		})
+
+		it("a tracked file of a skill its folder's sync manifest lists, edited and not staged (control) → FAIL tdd naming it", async () => {
+			const { root, counter } = hookPackage({ declared: true })
+			writeManifest({ root, folder: SYNC_SKILLS_FOLDER, installed: [SYNCED_SKILL] })
+			writeFiles({ root, files: { [SYNCED_SKILL_FILE]: '# synced\n' } })
+			await redThenGreen(root)
+			writeFiles({ root, files: { [SYNCED_SKILL_FILE]: '# synced, edited\n' } })
+
+			const result = await runHookIn({ cwd: root })
+
+			expect({
+				exitCode: result.exitCode,
+				first: result.output.split('\n')[0],
+				declared: countRuns(counter),
+			}).toEqual({
+				exitCode: 1,
+				first: `FAIL  tdd  the working files are not the commit: ${SYNCED_SKILL_FILE}`,
+				declared: 0,
+			})
+		})
+
 		it('a first commit (no HEAD yet) → tdd skipped with its reason, the declared step runs', async () => {
 			const { root, counter } = hookPackage({ declared: true })
 			git({ root, args: ['update-ref', '-d', 'HEAD'] })
@@ -291,7 +345,7 @@ describe(
 
 describe(
 	'gate --hook: every closed case proven at the production committed',
-	{ timeout: 240_000 },
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		/** Fails the base's first case on its assertion, production untouched. */
 		const FAIL_VARIABLE = 'GATE_HOOK_TDD_FAIL'
@@ -340,79 +394,121 @@ describe(
 			})
 		}
 
-		/** A lot holding an unchanged, a revised and an accepted case of one project, proven by one red at the base's production. */
-		async function testOnlyLot(): Promise<string> {
-			const root = basePackage({ 'vitest.config.ts': ONE_PROJECT_CONFIG })
-			writeFiles({
-				root,
-				files: {
-					'src/add.test.ts': `${REVISED_TEST}${ACCEPTED_TEXT}`,
-					'.dialecte/lot.json': JSON.stringify({
-						revised: [{ case: REVISED, reason: 'the review asked for one more' }],
-						accept: [{ case: ACCEPTED, reason: 'add answers it already' }],
-					}),
-				},
+		/**
+		 * A real lot whose base holds `add`, its two cases and `files`, its scope `src/` (so the hook's scope step lets
+		 * them through); its worktree is where the cases run.
+		 */
+		function lotOfBase(files: Record<string, string> = {}): Promise<RebuiltLot> {
+			return rebuiltLot({
+				committed: { 'src/add.ts': IMPLEMENTED, 'src/add.test.ts': BASE_TEST, ...files },
+				source: { canned: true },
+				rebuilt: {},
+				from: false,
+				scope: ['src/'],
 			})
-			await tdd({ root, argv: ['red'] })
-			return root
 		}
+
+		/**
+		 * A lot holding an unchanged, a revised and an accepted case of one project, proven by one red at the base's
+		 * production; with the exit codes of its verbs (the station start, `lot revised`, the person's accept), each
+		 * case asserting them 0.
+		 */
+		async function testOnlyLot(): Promise<{ root: string; verbs: number[] }> {
+			const lot = await lotOfBase({ 'vitest.config.ts': ONE_PROJECT_CONFIG })
+			const root = lot.worktree
+			writeFiles({ root, files: { 'src/add.test.ts': `${REVISED_TEST}${ACCEPTED_TEXT}` } })
+			const started = runLot({
+				cwd: root,
+				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+				now: TEST_WRITER_START,
+			})
+			const revised = await lotCommand({
+				cwd: root,
+				argv: ['revised', REVISED, 'the review asked for one more'],
+				now: REVISED_IN_STATION_AT,
+			})
+			const accepted = await personAcceptIn({
+				lot,
+				testCase: ACCEPTED,
+				reason: 'add answers it already',
+			})
+			const verbs = [started.exitCode, revised.exitCode, accepted]
+			await tdd({ root, argv: ['red'] })
+			return { root, verbs }
+		}
+
+		/** The hook's lines from its tdd step on: in a lot, its scope and design steps run first. */
+		function fromTddStep(output: string): string[] {
+			const lines = output.split('\n')
+			return lines.slice(lines.findIndex((line) => /^(ok|FAIL) +tdd /.test(line)))
+		}
+
+		/** The verbs of `testOnlyLot`, each run through. */
+		const VERBS_RAN = [0, 0, 0]
 
 		afterEach(() => {
 			vi.unstubAllEnvs()
 		})
 
 		it('an unchanged, a revised and an accepted case proven before a production change → FAIL tdd naming each stale', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			writeFileSync(join(root, 'src/add.ts'), REFACTORED)
 			git({ root, args: ['add', '-A'] })
 
 			const result = await runHookIn({ cwd: root })
 
-			expect(result.output.split('\n')).toEqual([
-				staleReason(3),
-				'gate --hook: failed at tdd',
-				'--- last lines of tdd ---',
-				`stale  ${UNCHANGED}`,
-				`stale  ${REVISED}`,
-				`stale  ${ACCEPTED}`,
-				GREEN_AGAIN_LINE,
-			])
+			expect({ verbs, lines: fromTddStep(result.output) }).toEqual({
+				verbs: VERBS_RAN,
+				lines: [
+					staleReason(3),
+					'gate --hook: failed at tdd',
+					'--- last lines of tdd ---',
+					`stale  ${UNCHANGED}`,
+					`stale  ${REVISED}`,
+					`stale  ${ACCEPTED}`,
+					GREEN_AGAIN_LINE,
+				],
+			})
 		})
 
 		it('the same, tdd green run after the production change → the hook passes', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			writeFileSync(join(root, 'src/add.ts'), REFACTORED)
 			await tdd({ root, argv: ['green'] })
 			git({ root, args: ['add', '-A'] })
 
 			const result = await runHookIn({ cwd: root })
 
-			expect({ exitCode: result.exitCode, first: result.output.split('\n')[0] }).toEqual({
+			expect({ verbs, exitCode: result.exitCode, first: fromTddStep(result.output)[0] }).toEqual({
+				verbs: VERBS_RAN,
 				exitCode: 0,
 				first: 'ok    tdd  3 case(s) of the change: 1 unchanged, 1 accepted, 1 revised',
 			})
 		})
 
 		it('a green naming one case → the cases it did not name stay stale', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			writeFileSync(join(root, 'src/add.ts'), REFACTORED)
 			await tdd({ root, argv: ['green', 'src/add.test.ts::one plus two → three'] })
 			git({ root, args: ['add', '-A'] })
 
 			const result = await runHookIn({ cwd: root })
 
-			expect(result.output.split('\n')).toEqual([
-				staleReason(2),
-				'gate --hook: failed at tdd',
-				'--- last lines of tdd ---',
-				`stale  ${REVISED}`,
-				`stale  ${ACCEPTED}`,
-				GREEN_AGAIN_LINE,
-			])
+			expect({ verbs, lines: fromTddStep(result.output) }).toEqual({
+				verbs: VERBS_RAN,
+				lines: [
+					staleReason(2),
+					'gate --hook: failed at tdd',
+					'--- last lines of tdd ---',
+					`stale  ${REVISED}`,
+					`stale  ${ACCEPTED}`,
+					GREEN_AGAIN_LINE,
+				],
+			})
 		})
 
 		it('a case refused at green at the production committed → FAIL tdd: its last run refused; a passing green clears it', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			writeFileSync(join(root, 'src/add.ts'), REFACTORED)
 			vi.stubEnv(FAIL_VARIABLE, '1')
 			await tdd({ root, argv: ['green'] })
@@ -423,7 +519,8 @@ describe(
 			await tdd({ root, argv: ['green'] })
 			const cleared = await runHookIn({ cwd: root })
 
-			expect({ refused: refused.output.split('\n'), cleared: cleared.exitCode }).toEqual({
+			expect({ verbs, refused: fromTddStep(refused.output), cleared: cleared.exitCode }).toEqual({
+				verbs: VERBS_RAN,
 				refused: [
 					staleReason(1),
 					'gate --hook: failed at tdd',
@@ -436,7 +533,7 @@ describe(
 		})
 
 		it('a case red refused (an error of its own) while it keeps its unchanged proof → FAIL tdd: its last run refused', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			vi.stubEnv(THROW_VARIABLE, '1')
 			await tdd({ root, argv: ['red'] })
 			vi.unstubAllEnvs()
@@ -444,22 +541,25 @@ describe(
 
 			const result = await runHookIn({ cwd: root })
 
-			expect(result.output.split('\n')).toEqual([
-				staleReason(1),
-				'gate --hook: failed at tdd',
-				'--- last lines of tdd ---',
-				`refused  ${UNCHANGED}  its last run refused`,
-				GREEN_AGAIN_LINE,
-			])
+			expect({ verbs, lines: fromTddStep(result.output) }).toEqual({
+				verbs: VERBS_RAN,
+				lines: [
+					staleReason(1),
+					'gate --hook: failed at tdd',
+					'--- last lines of tdd ---',
+					`refused  ${UNCHANGED}  its last run refused`,
+					GREEN_AGAIN_LINE,
+				],
+			})
 		})
 
 		it('no production change since the red, no moved file → the hook passes without a green', async () => {
-			const root = await testOnlyLot()
+			const { root, verbs } = await testOnlyLot()
 			git({ root, args: ['add', '-A'] })
 
 			const result = await runHookIn({ cwd: root })
 
-			expect(result.exitCode).toBe(0)
+			expect({ verbs, exitCode: result.exitCode }).toEqual({ verbs: VERBS_RAN, exitCode: 0 })
 		})
 
 		it('a case copied to a new file (its red refused it: nothing moved yet), then moved by a later red of its source alone → FAIL tdd: unproven, naming tdd red; a plain green leaves it so; its red clears it', async () => {
@@ -568,29 +668,21 @@ describe(
 		})
 
 		it('a second step adding only an accepted case, no production change → the unchanged case of that file is stale; one green clears it', async () => {
-			const root = basePackage()
+			const lot = await lotOfBase()
+			const root = lot.worktree
 			const second = "it('three plus three → six', () => { expect(add(3, 3)).toBe(6) })\n"
-			writeFiles({
-				root,
-				files: {
-					'src/add.test.ts': `${BASE_TEST}${ACCEPTED_TEXT}`,
-					'.dialecte/lot.json': JSON.stringify({
-						accept: [{ case: 'src/add.test.ts::two plus two → four', reason: 'add answers it' }],
-					}),
-				},
+			writeFiles({ root, files: { 'src/add.test.ts': `${BASE_TEST}${ACCEPTED_TEXT}` } })
+			const firstAccept = await personAcceptIn({
+				lot,
+				testCase: 'src/add.test.ts::two plus two → four',
+				reason: 'add answers it',
 			})
 			await tdd({ root, argv: ['red'] })
-			writeFiles({
-				root,
-				files: {
-					'src/add.test.ts': `${BASE_TEST}${ACCEPTED_TEXT}${second}`,
-					'.dialecte/lot.json': JSON.stringify({
-						accept: [
-							{ case: 'src/add.test.ts::two plus two → four', reason: 'add answers it' },
-							{ case: 'src/add.test.ts::three plus three → six', reason: 'add answers it' },
-						],
-					}),
-				},
+			writeFiles({ root, files: { 'src/add.test.ts': `${BASE_TEST}${ACCEPTED_TEXT}${second}` } })
+			const secondAccept = await personAcceptIn({
+				lot,
+				testCase: 'src/add.test.ts::three plus three → six',
+				reason: 'add answers it',
 			})
 			await tdd({ root, argv: ['red'] })
 			git({ root, args: ['add', '-A'] })
@@ -599,7 +691,12 @@ describe(
 			await tdd({ root, argv: ['green'] })
 			const cleared = await runHookIn({ cwd: root })
 
-			expect({ stale: stale.output.split('\n'), cleared: cleared.exitCode }).toEqual({
+			expect({
+				accepts: [firstAccept, secondAccept],
+				stale: fromTddStep(stale.output),
+				cleared: cleared.exitCode,
+			}).toEqual({
+				accepts: [0, 0],
 				stale: [
 					staleReason(2),
 					'gate --hook: failed at tdd',
@@ -696,9 +793,10 @@ const CHILD_TEST = [
 /**
  * A vitest package on main whose hook runs the tdd step and one counting `check`, an open parent lot on its own branch
  * adding a test file of one case, then a child started on it (`lot start --on`), its worktree linked to the cli's
- * vitest: the child's worktree and the repository.
+ * vitest: the child's worktree, the repository and the start's exit code (the case asserts it 0). Throws with the
+ * start's output when it made no child worktree.
  */
-function stackedVitestChild(): { worktree: string; repository: string } {
+function stackedVitestChild(): { worktree: string; repository: string; startExit: number } {
 	const start = createStartWorkspace()
 	const { repository } = start
 	const check: GateStep = countingStep({ counter: createCounter(), name: 'check' })
@@ -728,18 +826,25 @@ function stackedVitestChild(): { worktree: string; repository: string } {
 		branch: PARENT_BRANCH,
 		repository,
 	})
-	runLot({
+	const started = runLot({
 		cwd: start.cwd,
 		argv: ['start', start.workspace.briefPath, '--on', PARENT, '--json'],
 		now: STACKED_NOW,
 	})
 	const [child] = entriesOf(start.store).filter((name) => name !== PARENT)
 	const worktree =
-		readIdentity({ lotFolder: join(start.store, child ?? 'none') })?.worktree ?? 'no-child-worktree'
+		child === undefined
+			? undefined
+			: (readIdentity({ lotFolder: join(start.store, child) })?.worktree ?? undefined)
+	// never a made-up folder: a relative one lands in the cwd's own repository and writes its tdd ledger
+	if (worktree === undefined)
+		throw new Error(
+			`lot start --on made no child worktree (${started.exitCode}): ${started.output}`,
+		)
 	mkdirSync(join(worktree, 'node_modules', '.bin'), { recursive: true })
 	symlinkSync(VITEST_FOLDER, join(worktree, 'node_modules', 'vitest'))
 	symlinkSync(join('..', 'vitest', 'vitest.mjs'), join(worktree, 'node_modules', '.bin', 'vitest'))
-	return { worktree, repository }
+	return { worktree, repository, startExit: started.exitCode }
 }
 
 /**
@@ -761,9 +866,9 @@ function moveOriginMain(params: { repository: string; files: Record<string, stri
 	git({ root: repository, args: ['fetch', '-q', 'origin'] })
 }
 
-describe('gate --hook: the cases of a stacked lot', { timeout: 240_000 }, () => {
+describe('gate --hook: the cases of a stacked lot', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	it("a child of an open parent that merged origin's main, main and the parent each adding a test file, then its own case red then green → the hook's tdd step counts its own case only", async () => {
-		const { worktree, repository } = stackedVitestChild()
+		const { worktree, repository, startExit } = stackedVitestChild()
 		moveOriginMain({ repository, files: { 'src/main.test.ts': passingTestOf('main case') } })
 		git({ root: worktree, args: ['fetch', '-q', 'origin'] })
 		git({ root: worktree, args: ['merge', '--no-edit', '-q', 'origin/main'] })
@@ -779,11 +884,13 @@ describe('gate --hook: the cases of a stacked lot', { timeout: 240_000 }, () => 
 		const result = await runHookIn({ cwd: worktree })
 
 		expect({
+			startExit,
 			tdd: result.output.split('\n').find((line) => /^(ok|FAIL|skip) +tdd /.test(line)),
 			otherFiles: ['src/main.test.ts', 'src/parent.test.ts'].filter((file) =>
 				result.output.includes(file),
 			),
 		}).toEqual({
+			startExit: 0,
 			tdd: 'ok    tdd  1 case(s) of the change: 1 red then green',
 			otherFiles: [],
 		})

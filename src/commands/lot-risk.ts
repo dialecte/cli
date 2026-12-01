@@ -20,6 +20,7 @@ import {
 	isEffortBelow,
 	isRiskClass,
 	readRiskRecords,
+	riskCapOf,
 	roundsOfClass,
 } from '../lib/risk/risk-records.ts'
 import {
@@ -32,6 +33,7 @@ import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { isTerminalState, lotState } from '../lib/store/lot-state.ts'
 import { UNKNOWN_EFFORT_CAP } from '../lib/store/next-station.constants.ts'
+import { personSignerRefusal } from '../lib/store/signer-rules.ts'
 import {
 	LOT_RISK_ALREADY,
 	LOT_RISK_BELOW_REFUSAL,
@@ -256,6 +258,8 @@ function writeRefusal(params: {
 		],
 	})
 	if (wordRefusal !== undefined) return wordRefusal
+	const raiseRefusal = capRaiseRefusal(params)
+	if (raiseRefusal !== undefined) return raiseRefusal
 	const derivation =
 		tryDeriveLotRiskClass({ folder, cwd: params.cwd }).derivation ??
 		readRiskRecords({ folder }).derived.at(-1)
@@ -269,6 +273,36 @@ function writeRefusal(params: {
 	return fillMessage({
 		template: LOT_RISK_BELOW_REFUSAL,
 		values: { effort: options.effort, class: comparedClass },
+	})
+}
+
+/**
+ * The refusal of an effort line that raises a store lot's cap of review rounds (LEH-SKW A4, N4): raising the cap is a
+ * person's signature from the main checkout of the lot's repository (`personSignerRefusal`); a line that keeps or lowers
+ * it, and a hand-over folder that is no store lot (D2), are not refused. The cap after the line is the one `riskCapOf`
+ * would read with it appended: its effort and class beside the last derived line's class.
+ */
+function capRaiseRefusal(params: {
+	cwd: string
+	folder: string
+	options: LotRiskEffortOptions
+}): string | undefined {
+	const { folder, options } = params
+	const lotFolder = lotFolderOf({ folder })
+	if (lotFolder === undefined) return undefined
+	const effortClass = CLASS_OF_EFFORT[options.effort]
+	const after = roundsOfClass({
+		riskClass:
+			highestRiskClass({
+				classes: [effortClass, readRiskRecords({ folder }).derived.at(-1)?.class, options.class],
+			}) ?? effortClass,
+	})
+	if (after <= riskCapOf({ folder }).cap) return undefined
+	return personSignerRefusal({
+		by: options.by,
+		cwd: params.cwd,
+		verb: LOT_RISK_VERB,
+		lotFolder,
 	})
 }
 

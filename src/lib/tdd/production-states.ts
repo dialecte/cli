@@ -4,19 +4,24 @@
  * newest content the lot reached to an earlier one (a file back at its content at the base, or at an
  * earlier receipt's) is flagged `rollback`.
  */
-import { join } from 'node:path'
-
 import { readGit } from '../git.ts'
-import { hashFile, hashProduction, isProductionPath, listChangedSince } from './tdd-files.ts'
+import {
+	hashEntry,
+	hashProduction,
+	isProductionPath,
+	listChangedSince,
+	readSyncOutputs,
+} from './tdd-files.ts'
 import { DELETED_PRODUCTION_FILE } from './tdd.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { HashedTestCase, ProductionState, TddLedger } from './tdd.types.ts'
+import type { HashedTestCase, ProductionState, SyncOutputs, TddLedger } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
  * The production state of the package now: its `hashProduction`, the base, its production files changed
- * since that base.
+ * since that base, each by its entry (`hashEntry`: a link by its target text); the refusal of a folder among them.
+ * The sync outputs are read once, for both.
  */
 export function readProductionState(params: {
 	root: string
@@ -24,18 +29,28 @@ export function readProductionState(params: {
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
 	packageJson: PackageJson
-}): ProductionState {
+	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for both. */
+	syncOutputs?: SyncOutputs
+}): ProductionState | { refusal: string } {
 	const { root, base, packageJson } = params
+	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
 	const files: Record<string, string> = {}
-	for (const file of listChangedSince(params))
-		if (isProductionPath({ root, file, packageJson })) files[file] = hashFile(join(root, file))
+	for (const file of listChangedSince(params)) {
+		if (!isProductionPath({ root, file, packageJson, syncOutputs })) continue
+		const entry = hashEntry({ root, file })
+		if ('refusal' in entry) return entry
+		files[file] = entry.hash
+	}
 	const deleted = readGit({
 		root,
 		args: ['diff', '--name-only', '--relative', '--no-renames', '--diff-filter=D', base],
 	})
 	for (const file of deleted.split('\n'))
-		if (file && isProductionPath({ root, file, packageJson })) files[file] = DELETED_PRODUCTION_FILE
-	return { hash: hashProduction({ root, packageJson }), base, files }
+		if (file && isProductionPath({ root, file, packageJson, syncOutputs }))
+			files[file] = DELETED_PRODUCTION_FILE
+	const hash = hashProduction({ root, packageJson, syncOutputs })
+	if (typeof hash !== 'string') return hash
+	return { hash, base, files }
 }
 
 /**

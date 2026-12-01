@@ -11,16 +11,21 @@ import { listedEntryOf } from '../command-map/render-help.ts'
 import { END_OF_OPTIONS } from '../command-map/verb-options.constants.ts'
 import { verbOptionsOf } from '../command-map/verb-options.ts'
 import { realPathOf, realPathThroughAncestors } from '../file-system.ts'
+import { tryReadGit } from '../git.ts'
 import { OPTION_PREFIX } from '../handover/store-lot-guard.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { THROWAWAY_WORKTREE_PATTERN } from '../plan/plan.constants.ts'
+import { storedLotByRefusal } from '../review-rounds/option-checks.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
+import { commonFolderOfLotFolder } from './lot-records.ts'
+import { STATION_NAMES } from './next-station.constants.ts'
 import { lotOfWorktree } from './resolve-lot.ts'
 import {
 	APPROVAL_SIGNER_REFUSAL,
 	LOT_SESSION_SIGNER,
 	ORCHESTRATOR_SIGNER,
 	OWN_WORKTREE_REFUSAL,
+	PERSON_SIGNER_REFUSALS,
 	WORKPLACE_SIGNER_REFUSAL,
 } from './signer-rules.constants.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from './store-folder.ts'
@@ -45,6 +50,52 @@ export function ownWorktreeRefusal(params: {
 	const workplace = lotWorkplaceOf({ cwd: params.cwd })
 	if (workplace === undefined || workplace !== realPathOf(params.lotFolder)) return undefined
 	return fillMessage({ template: OWN_WORKTREE_REFUSAL, values: { command: params.command } })
+}
+
+/**
+ * The refusal of a person's signature `by` on `verb` (design LEH-SKW 0.1, D10), or undefined when it stands: the verb
+ * runs in the main checkout of the repository whose git common folder holds the lot store (any linked worktree, the
+ * lot's own included, and any other repository are refused), and `by` is a person: not the orchestrator, a lot
+ * session or a station, and no forbidden word. Git only: the lot's identity is never read.
+ */
+export function personSignerRefusal(params: {
+	by: string
+	cwd: string
+	/** The lot verb signed (`accept`): the refusal starts with `lot <verb>`. */
+	verb: string
+	lotFolder: string
+}): string | undefined {
+	const { by, cwd, verb } = params
+	const common = commonFolderOfLotFolder(realPathOf(params.lotFolder))
+	const main = mainWorktreeOf({ common })
+	const cwdCommon = tryReadGit({
+		root: cwd,
+		args: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+	})?.trim()
+	const cwdTop = tryReadGit({ root: cwd, args: ['rev-parse', '--show-toplevel'] })?.trim()
+	const inMainCheckout =
+		main !== undefined &&
+		cwdCommon !== undefined &&
+		cwdTop !== undefined &&
+		realPathOf(cwdCommon) === realPathOf(common) &&
+		realPathOf(cwdTop) === realPathOf(main)
+	if (!inMainCheckout)
+		return fillMessage({
+			template: PERSON_SIGNER_REFUSALS.place,
+			values: { verb, path: main ?? common },
+		})
+	const signer = by.trim().toLowerCase()
+	const isStation = (STATION_NAMES as readonly string[]).includes(signer)
+	if (isOrchestratorSigner(by) || signer === LOT_SESSION_SIGNER || isStation)
+		return fillMessage({ template: PERSON_SIGNER_REFUSALS.signer, values: { verb, who: by } })
+	return storedLotByRefusal({ lotFolder: params.lotFolder, verb, by })
+}
+
+/** The main worktree of the repository whose git common folder is `common`: the first `git worktree list` names. */
+function mainWorktreeOf(params: { common: string }): string | undefined {
+	const listed = tryReadGit({ root: params.common, args: ['worktree', 'list', '--porcelain'] })
+	const first = listed?.split('\n').find((line) => line.startsWith('worktree '))
+	return first === undefined ? undefined : first.slice('worktree '.length)
 }
 
 /** Whether `by` signs as the orchestrator: trimmed and case-folded, it is `orchestrator`. */

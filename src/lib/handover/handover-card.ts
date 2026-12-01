@@ -10,6 +10,7 @@ import { basename, dirname, join, relative } from 'node:path'
  */
 import { forecastViewOf } from '../coordination/forecast-view.ts'
 import { counted } from '../counted.ts'
+import { ownLotFolderOf } from '../design/design-gate.ts'
 import { DEFAULT_EDITOR, EDITOR_CONFIG_KEY } from '../editor/editor.constants.ts'
 import { findExecutable } from '../editor/find-executable.ts'
 import { resolveEditor } from '../editor/resolve-editor.ts'
@@ -43,6 +44,7 @@ import {
 import { computeStateTree, hashStateTree } from '../gate-records/state-hash.ts'
 import { mainCheckoutOf } from '../git.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { readProfile } from '../profile/profile.ts'
@@ -59,28 +61,40 @@ import { readStack, stackTextOf } from '../store/stack.ts'
 import { countingReceipts, describeSkippedReceipts } from '../tdd/counting-receipts.ts'
 import { writtenLinesOf } from '../tdd/duplicate-case-ids.ts'
 import {
+	caseOfEntry,
 	entryNamesCase,
+	fileHashCurrentsOf,
 	findCaseEntry,
 	listRevisedHelpers,
 	namesRevisedHelper,
+	personFlagOf,
 	readAcceptances,
+	readDeclaredCases,
 	readGoneEntries,
 	readRevisions,
 	readTddExemption,
+	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
 import { caseLabel } from '../tdd/select-cases.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
 	countChangedFiles,
+	readSyncOutputs,
 	hashChangedTestCode,
 	readLedger,
 	resolveBase,
 } from '../tdd/tdd-files.ts'
-import { DUPLICATE_CARD_LABEL, DUPLICATE_LINES_DETAIL } from '../tdd/tdd.constants.ts'
+import {
+	DUPLICATE_CARD_LABEL,
+	DUPLICATE_LINES_DETAIL,
+	UNVERIFIED_ACCEPT_LINE,
+	UNVERIFIED_REVISION_LINE,
+} from '../tdd/tdd.constants.ts'
 import { changedTestCodeOf } from '../tdd/test-code-presence.ts'
 import { lotFilesOf } from '../worktree/lot-files.ts'
 import { isInside } from '../worktree/sibling-links.ts'
 import { worktreeIndexOf } from '../worktree/worktree-index.ts'
+import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { PACKAGE_LOT_FILE_LINE } from './archived-declarations.constants.ts'
 import { mergeTreeLineOf } from './check-handover-guards.ts'
 import { readHandoverRunRecord } from './handover-run-record.ts'
@@ -136,6 +150,7 @@ import type { CardLine, CardSection, SectionCard } from '../card/card.types.ts'
 import type { CardGateLine } from '../gate-records/gate-records.types.ts'
 import type {
 	CaseStatus,
+	DeclaredCaseEntry,
 	DuplicateCaseId,
 	LotCaseEntry,
 	LotCaseList,
@@ -510,7 +525,12 @@ function tddSection(params: {
 		if (typeof base !== 'string')
 			lines.push(plainLine(`exempt: ${exemption.reason} (${base.failure})`))
 		else {
-			const changed = countChangedFiles({ root, base, packageJson })
+			const changed = countChangedFiles({
+				root,
+				base,
+				packageJson,
+				syncOutputs: readSyncOutputs(root),
+			})
 			lines.push(
 				plainLine(
 					`exempt: ${exemption.reason} (${changed.production} production file(s), ${changed.test} test file(s) changed)`,
@@ -518,9 +538,8 @@ function tddSection(params: {
 			)
 		}
 	}
-	const acceptances = readAcceptances(root)
+	const { acceptances, revisions } = checkedDeclarationsOf({ root })
 	if ('failure' in acceptances) lines.push(plainLine(acceptances.failure))
-	const revisions = readRevisions(root)
 	if ('failure' in revisions) lines.push(plainLine(revisions.failure))
 	const goneEntries = readGoneEntries(root)
 	if ('failure' in goneEntries) lines.push(plainLine(goneEntries.failure))
@@ -528,13 +547,25 @@ function tddSection(params: {
 	const ledger = readLedger(root)
 	if ('failure' in ledger) {
 		lines.push(plainLine(ledger.failure))
-		lines.push(...toReadLines({ revised: [], revisedHelpers: [], gone, unused: [], skipped: [] }))
+		lines.push(
+			...toReadLines({
+				revised: [],
+				unverifiedRevised: [],
+				revisedHelpers: [],
+				gone,
+				unused: [],
+				skipped: [],
+			}),
+		)
 		return { lines, declarations: gone.length }
 	}
 	const receipts = ledger.entries.filter((entry): entry is TddReceipt => entry.kind !== 'freeze')
 	const ofChange = judged ? receipts.filter((receipt) => judged.has(caseLabel(receipt))) : []
 	const declaredAcceptances = 'failure' in acceptances ? [] : acceptances
 	const declaredRevisions = 'failure' in revisions ? [] : revisions
+	// the entries the lot store backs count; every entry is read for the unused ones (station decision D1)
+	const countedAcceptances = verifiedEntriesOf(declaredAcceptances)
+	const countedRevisions = verifiedEntriesOf(declaredRevisions)
 	const accepted = caseEntryLines({
 		receipts,
 		ofChange: ofChange.filter((receipt) => judged?.get(caseLabel(receipt)) === 'accepted'),
@@ -543,6 +574,7 @@ function tddSection(params: {
 		kind: 'accepted',
 		list: 'accept',
 	})
+	// an entry the store does not back is shown by its own line, never again as receipts it no longer declares
 	const skipped = skippedReceiptsOf({
 		ledger,
 		ofChange,
@@ -560,7 +592,7 @@ function tddSection(params: {
 						presence: changedTestCodeOf({ root, base }),
 						packageJson,
 					}),
-					revisions: declaredRevisions,
+					revisions: countedRevisions,
 				})
 			: []
 	const revised = caseEntryLines({
@@ -592,6 +624,27 @@ function tddSection(params: {
 	)
 	if (accepted.listed.length)
 		lines.push(...acceptedLines({ listed: accepted.listed, declared: declaredAcceptances }))
+	// an accept a person signed: counted, flagged
+	lines.push(
+		...accepted.listed.flatMap(({ entry }) => {
+			const flag = personFlagOf(
+				findCaseEntry({
+					entries: countedAcceptances,
+					testCase: caseOfEntry(entry.case),
+					list: 'accept',
+				}),
+			)
+			return flag === undefined ? [] : [plainLine(`${entry.case}  ${flag}`)]
+		}),
+	)
+	// an accept the lot store does not back: shown where its group would be, never counted
+	lines.push(
+		...accepted.unverified.map((entry) =>
+			plainLine(
+				`${entry.case}  ${fillMessage({ template: UNVERIFIED_ACCEPT_LINE, values: { why: entry.unverified ?? '' } })}`,
+			),
+		),
+	)
 	const earlier = [
 		accepted.earlier ? `${accepted.earlier} accepted` : '',
 		revised.earlier ? `${revised.earlier} revised` : '',
@@ -601,13 +654,44 @@ function tddSection(params: {
 	// without the gate's cases, no entry can be told unused
 	const unused = judged ? [...accepted.unused, ...revised.unused] : []
 	lines.push(
-		...toReadLines({ revised: revised.listed, revisedHelpers, gone, unused, skipped }),
+		...toReadLines({
+			revised: revised.listed,
+			unverifiedRevised: revised.unverified,
+			revisedHelpers,
+			gone,
+			unused,
+			skipped,
+		}),
 		...flagLines(ofChange),
 	)
 	return {
 		lines,
 		declarations:
-			revised.listed.length + revisedHelpers.length + gone.length + unused.length + skipped.length,
+			revised.listed.length +
+			revised.unverified.length +
+			revisedHelpers.length +
+			gone.length +
+			unused.length +
+			skipped.length,
+	}
+}
+
+/**
+ * The lot file's `accept` and `revised` entries of the package at `root`, each checked against the lot store of the lot
+ * whose own worktree holds it (design LEH-SKW A1, A2, N6): an accept at its test file's bytes now. Outside a lot's own
+ * worktree none is backed (fail closed). Or why a list cannot be read.
+ */
+function checkedDeclarationsOf(params: { root: string }): {
+	acceptances: DeclaredCaseEntry[] | { failure: string }
+	revisions: DeclaredCaseEntry[] | { failure: string }
+} {
+	const { root } = params
+	const lotFolder = ownLotFolderOf({ cwd: root })
+	const written = readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
+	const current = fileHashCurrentsOf({ root, entries: 'failure' in written ? [] : written })
+	return {
+		acceptances: readAcceptances({ root, lotFolder, current }),
+		revisions: readRevisions({ root, lotFolder }),
 	}
 }
 
@@ -623,9 +707,10 @@ function packageLotFileLines(params: { root: string }): CardLine[] {
 		})
 		.map(function packageLotFileLine(lotFile) {
 			const packageRoot = join(root, lotFile.packagePath)
-			const accepted = readAcceptances(packageRoot)
+			// another package's declarations are judged by that package's gate: counted as written, never verified here
+			const accepted = readDeclaredCases({ path: join(packageRoot, LOT_FILE), list: 'accept' })
 			if ('failure' in accepted) return plainLine(`${lotFile.packagePath}: ${accepted.failure}`)
-			const revised = readRevisions(packageRoot)
+			const revised = readDeclaredCases({ path: join(packageRoot, LOT_FILE), list: 'revised' })
 			if ('failure' in revised) return plainLine(`${lotFile.packagePath}: ${revised.failure}`)
 			const gone = readGoneEntries(packageRoot)
 			if ('failure' in gone) return plainLine(`${lotFile.packagePath}: ${gone.failure}`)
@@ -746,6 +831,8 @@ function acceptedLines(params: {
  */
 function toReadLines(params: {
 	revised: readonly DeclaredReceipt[]
+	/** The revised entries the lot store does not back that name a case a receipt names: in their row's place, to read. */
+	unverifiedRevised: readonly DeclaredCaseEntry[]
 	/** The helpers a red run froze for a `revised` entry: `revised <helper>`, no case title. */
 	revisedHelpers: readonly RevisedHelper[]
 	gone: readonly LotGoneEntry[]
@@ -753,8 +840,8 @@ function toReadLines(params: {
 	/** The cases of the change with receipts the read rule skips: `skipped <file> › <case title>: <receipts>`. */
 	skipped: readonly CaseSkippedReceipts[]
 }): CardLine[] {
-	const { revised, revisedHelpers, gone, unused, skipped } = params
-	const revisedCount = revised.length + revisedHelpers.length
+	const { revised, unverifiedRevised, revisedHelpers, gone, unused, skipped } = params
+	const revisedCount = revised.length + unverifiedRevised.length + revisedHelpers.length
 	const head = [
 		revisedCount ? `${revisedCount} ${TO_READ_LABELS.revised}` : '',
 		gone.length ? `${gone.length} ${TO_READ_LABELS.gone}` : '',
@@ -785,6 +872,10 @@ function toReadLines(params: {
 			}),
 			{ text: `${' '.repeat(hang)}${entry.reason}`, hang, plain: entry.reason },
 		]),
+		...unverifiedRevised.map((entry): CardLine => {
+			const text = `${entry.case}  ${fillMessage({ template: UNVERIFIED_REVISION_LINE, values: { why: entry.unverified ?? '' } })}`
+			return { text: `${' '.repeat(hang)}${text}`, hang, plain: text }
+		}),
 		...revisedHelpers.flatMap(({ file, entry }): CardLine[] => [
 			entryLine({ label: TO_READ_LABELS.revised, text: file, cut: true }),
 			{ text: `${' '.repeat(hang)}${entry.reason}`, hang, plain: entry.reason },
@@ -852,12 +943,19 @@ function caseEntryLines(params: {
 	ofChange: readonly TddReceipt[]
 	/** The cases of the change, by label, as the gate judged them: never counted among earlier lots'. */
 	judged: ReadonlyMap<string, CaseStatus> | undefined
-	declared: readonly LotCaseEntry[]
+	/** Every entry of the list, each with `unverified` when the lot store does not back it. */
+	declared: readonly DeclaredCaseEntry[]
 	/** An entry used otherwise than by a case (a helper a red run froze for it): never unused. */
 	used?: (entry: LotCaseEntry) => boolean
 	kind: 'accepted' | 'revised'
 	list: LotCaseList
-}): { listed: DeclaredReceipt[]; earlier: number; unused: string[] } {
+}): {
+	listed: DeclaredReceipt[]
+	/** The entries the lot store does not back that name a case a receipt names: shown, never counted. */
+	unverified: DeclaredCaseEntry[]
+	earlier: number
+	unused: string[]
+} {
 	const { list, ofChange } = params
 	// one per case, however many runs recorded it
 	function lastOfKind(receipts: readonly TddReceipt[]): TddReceipt[] {
@@ -868,10 +966,19 @@ function caseEntryLines(params: {
 	}
 	const recorded = lastOfKind(ofChange)
 	const listed: DeclaredReceipt[] = []
+	const counted = verifiedEntriesOf(params.declared)
 	for (const receipt of recorded) {
-		const entry = findCaseEntry({ entries: params.declared, testCase: receipt, list })
+		const entry = findCaseEntry({ entries: counted, testCase: receipt, list })
 		if (entry) listed.push({ receipt, entry })
 	}
+	// an entry the store does not back is shown once a receipt names its case (one no receipt names is only unused, D1)
+	const unverified = params.declared.filter(
+		(entry) =>
+			entry.unverified !== undefined &&
+			params.receipts.some((receipt) =>
+				entryNamesCase({ entry: entry.case, testCase: receipt, list }),
+			),
+	)
 	const earlier = lastOfKind(params.receipts).filter(
 		(receipt) =>
 			!params.judged?.has(caseLabel(receipt)) &&
@@ -892,7 +999,7 @@ function caseEntryLines(params: {
 						: 'no receipt of that case'
 				}`,
 		)
-	return { listed, earlier, unused }
+	return { listed, unverified, earlier, unused }
 }
 
 /**

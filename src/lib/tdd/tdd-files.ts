@@ -5,11 +5,18 @@
  * a file moved with its bytes is no change) and the ledger in the worktree's git folder.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { gitFolderOf, listRepositoryFiles, readGit, tryReadGit } from '../git.ts'
-import { gitBlobIds } from '../handover/committed-bytes.ts'
+import { gitBlobIds, readCommittedBytes } from '../handover/committed-bytes.ts'
+import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
+import { readSyncManifest } from '../skills/sync-skills.ts'
+import { CLAUDE_SETTINGS_FILE } from '../stations/session-check.constants.ts'
+import {
+	CLAUDE_AGENTS_FOLDER,
+	STATION_AGENT_FILE_PATTERN,
+} from '../stations/station-agents.constants.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
 import { listSuiteInfrastructure } from './suite-infrastructure.ts'
@@ -18,6 +25,7 @@ import {
 	CONFTEST_FILE_PATTERN,
 	DELETED_PRODUCTION_FILE,
 	FIXTURE_FOLDER_PATTERN,
+	FOLDER_ENTRY_REFUSAL,
 	GENERATED_FILE_PATTERN,
 	LEDGER_VERSION,
 	SCRIPT_FILE_PATTERN,
@@ -35,15 +43,35 @@ import { testCodeTokens } from './test-code-tokens.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type {
 	ChangedTestFile,
+	HashedEntry,
 	LedgerUnreadable,
 	ProductionState,
+	SyncOutputs,
 	TddEntry,
 	TddLedger,
 } from './tdd.types.ts'
 import type { ChangeQuery } from './test-code-presence.types.ts'
 
-export function hashFile(path: string): string {
-	return createHash('sha256').update(readFileSync(path)).digest('hex')
+/**
+ * sha256 of the bytes git commits for the entry `file` of `root`: a file's content, a link's target text (never
+ * followed); a folder git lists as one entry (a nested repository) is refused, naming its path.
+ */
+export function hashEntry(params: { root: string; file: string }): HashedEntry {
+	const file = params.file.replace(/\/+$/, '')
+	const path = join(params.root, file)
+	if (lstatSync(path).isDirectory())
+		return { refusal: FOLDER_ENTRY_REFUSAL.replace('{path}', () => file) }
+	return { hash: createHash('sha256').update(readCommittedBytes(path)).digest('hex') }
+}
+
+/** Whether the entry `path` is there: a file, a folder or a link (a link to nothing included). */
+function entryExists(path: string): boolean {
+	try {
+		lstatSync(path)
+		return true
+	} catch {
+		return false
+	}
 }
 
 export function hashText(text: string): string {
@@ -67,21 +95,59 @@ export function hashTestCodeText(params: { file: string; text: string }): string
 }
 
 /**
- * sha256 over the production files of the package: each path with the hash of its content, sorted. `files`: the
- * files of the tree, sorted (default: the repository's, tracked and untracked; a tree outside git names its own).
+ * sha256 over the production files of the package: each path with the hash of its entry (`hashEntry`), sorted; the
+ * refusal of the first folder among them. `files`: the files of the tree, sorted (default: the repository's, tracked
+ * and untracked; a tree outside git names its own). `syncOutputs`: the run's sync outputs (`readSyncOutputs`), read
+ * once per run by the entry point and passed here, never read here.
  */
 export function hashProduction(params: {
 	root: string
 	packageJson: PackageJson
 	files?: readonly string[]
-}): string {
+	syncOutputs: SyncOutputs
+}): string | { refusal: string } {
+	const { root, packageJson, syncOutputs } = params
 	const hash = createHash('sha256')
-	for (const file of params.files ?? listRepositoryFiles({ root: params.root, folder: '.' })) {
-		if (!isProductionPath({ root: params.root, file, packageJson: params.packageJson })) continue
-		const path = join(params.root, file)
-		hash.update(`${file}\0${existsSync(path) ? hashFile(path) : DELETED_PRODUCTION_FILE}\n`)
+	for (const file of params.files ?? listRepositoryFiles({ root, folder: '.' })) {
+		if (!isProductionPath({ root, file, packageJson, syncOutputs })) continue
+		const entry = entryExists(join(root, file))
+			? hashEntry({ root, file })
+			: { hash: DELETED_PRODUCTION_FILE }
+		if ('refusal' in entry) return entry
+		hash.update(`${file}\0${entry.hash}\n`)
 	}
 	return hash.digest('hex')
+}
+
+/**
+ * The outputs of a skills sync in the host folders of `root`, read once per run: what each skills folder's manifest
+ * lists (`installed` skills; beside the agents folder, its `dialecte-*` station agents and the settings file it
+ * created), and the paths git tracks there (one `git ls-files`). A manifest outside these folders is never read.
+ */
+export function readSyncOutputs(root: string): SyncOutputs {
+	const folders = Object.values(AGENT_SKILL_FOLDERS)
+	const owned: string[] = []
+	for (const folder of folders) {
+		const manifest = readSyncManifest(join(root, folder))
+		owned.push(...manifest.installed.map((name) => `${folder}/${name}`))
+		if (dirname(folder) !== dirname(CLAUDE_AGENTS_FOLDER)) continue
+		owned.push(
+			...(manifest.stationAgents ?? [])
+				.filter((name) => STATION_AGENT_FILE_PATTERN.test(name))
+				.map((name) => `${CLAUDE_AGENTS_FOLDER}/${name}`),
+		)
+		if (manifest.settingsCreated) owned.push(CLAUDE_SETTINGS_FILE)
+	}
+	if (owned.length === 0) return { owned, tracked: new Set() }
+	const tracked = readGit({ root, args: ['ls-files', '-z', '--', ...new Set(owned)] })
+	return { owned, tracked: new Set(tracked.split('\0').filter(Boolean)) }
+}
+
+/** A path a skills sync wrote and git does not track: an owned path itself, or a path under an owned folder. */
+function isSyncOutput(params: { file: string; syncOutputs: SyncOutputs }): boolean {
+	const { file, syncOutputs } = params
+	if (syncOutputs.tracked.has(file)) return false
+	return syncOutputs.owned.some((path) => file === path || file.startsWith(`${path}/`))
 }
 
 /**
@@ -152,15 +218,20 @@ export function productionFolderOf(params: {
 		.find((folder) => folder !== '' && params.file.startsWith(`${folder}/`))
 }
 
-/** A file of the package that is production: not test code, not generated, not the lot declaration. */
+/**
+ * A file of the package that is production: not test code, not generated, not the lot declaration, and not a sync
+ * output of `syncOutputs` (`readSyncOutputs`, read once per run by its entry point and passed to every judge).
+ */
 export function isProductionPath(params: {
 	root: string
 	file: string
 	packageJson: PackageJson
+	syncOutputs: SyncOutputs
 }): boolean {
-	const { file } = params
+	const { file, syncOutputs } = params
 	const generated = params.packageJson.dialecte?.generatedDocs ?? []
 	return (
+		!isSyncOutput({ file, syncOutputs }) &&
 		!isPackageTestCode(params) &&
 		!GENERATED_FILE_PATTERN.test(file) &&
 		!generated.includes(file) &&
@@ -443,11 +514,15 @@ export function readAtBase(params: {
 	return tryReadGit({ root: params.root, args: ['show', `${params.base}:./${params.file}`] })
 }
 
-/** How many production and test-code files the change touches since the base (deleted ones included). */
+/**
+ * How many production and test-code files the change touches since the base (deleted ones included); `syncOutputs`
+ * the run's sync outputs, never production.
+ */
 export function countChangedFiles(params: {
 	root: string
 	base: string
 	packageJson: PackageJson
+	syncOutputs: SyncOutputs
 }): { production: number; test: number } {
 	const changed = readGit({
 		root: params.root,
@@ -460,8 +535,10 @@ export function countChangedFiles(params: {
 	const files = [...new Set(`${changed}\n${untracked}`.split('\n').filter(Boolean))].filter(
 		(file) => !LOT_FILE_PATTERN.test(file),
 	)
-	const { root, packageJson } = params
+	const { root, packageJson, syncOutputs } = params
 	const test = files.filter((file) => isPackageTestCode({ root, file, packageJson })).length
-	const production = files.filter((file) => isProductionPath({ root, file, packageJson })).length
+	const production = files.filter((file) =>
+		isProductionPath({ root, file, packageJson, syncOutputs }),
+	).length
 	return { production, test }
 }

@@ -20,18 +20,28 @@ import {
 import { noRepositoryCli } from '../../test/repository-cli-probe.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
-import { HANDOVER_CASE_TIMEOUT, HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { createLotVitestPackage, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import {
+	HANDOVER_CASE_TIMEOUT,
+	HELPER_SCENARIO_TIMEOUT,
+	LOT_TDD_SCENARIO_TIMEOUT,
+} from '../../test/test-timing.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { runGate } from './gate.ts'
 import { runHandover } from './handover.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LotsFile } from '../lib/handover/handover.types.ts'
 
 const NOW = new Date('2026-11-09T12:00:00.000Z')
+
+// the lot package stubs XDG_STATE_HOME and git's config into the test's folder; restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 /** `tdd` in the package, its receipts dated NOW. */
 function tdd(params: { cwd: string; argv: string[] }) {
@@ -129,7 +139,7 @@ describe('cases moved out of a deleted test file', { timeout: HELPER_SCENARIO_TI
 		expect((check.details ?? []).join('\n')).not.toContain('the test file of the base is deleted')
 	})
 
-	it("the same split with one case's body edited → that case is not moved (a new passing case, refused at red as today); the other two are moved", async () => {
+	it("the same split with one case's body edited → that case is not moved (a new passing case, refused at red: it passes on the lot base, existing behaviour); the other two are moved", async () => {
 		const root = threeWaySplit({
 			edit: { DD_2: (text) => text.replace("toBe('DD_2')", "toBe('DD_2'.toString())") },
 		})
@@ -147,7 +157,9 @@ describe('cases moved out of a deleted test file', { timeout: HELPER_SCENARIO_TI
 			statuses: ['unchanged', 'missing receipt', 'unchanged'],
 			red: [
 				`unchanged  ${TARGETS[0]}::${suiteCaseName('DD_1')}`,
-				expect.stringMatching(/^refused {2}src\/dd-2\.test\.ts::.*proves nothing yet/),
+				expect.stringMatching(
+					/^refused {2}src\/dd-2\.test\.ts::.* {2}it ran green and passes on the lot base: existing behaviour$/,
+				),
 				`unchanged  ${TARGETS[2]}::${suiteCaseName('DD_3')}`,
 			],
 		})
@@ -394,7 +406,7 @@ describe('the hand-over card of a split test file', { timeout: HANDOVER_CASE_TIM
 	})
 })
 
-describe('a test file git reports as renamed', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
+describe('a test file git reports as renamed', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	const ADD =
 		'export function add(left: number, right: number): number {\n\treturn left + right\n}\n'
 	const SUB_STUB =
@@ -554,8 +566,8 @@ describe('a test file git reports as renamed', { timeout: HELPER_SCENARIO_TIMEOU
 		},
 	)
 
-	it('a moved entry on a rename a case carries its red through (red at the old path, then renamed, a case of the base edited) → used: no not-needed line', async () => {
-		const root = createVitestPackage({
+	it('a moved entry on a rename a case carries its red through (red at the old path, then renamed, a case of the base edited and revised in a test-writer station) → used: no not-needed line', async () => {
+		const { root, lot } = createLotVitestPackage({
 			dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
 			files: { 'src/add.ts': ADD, 'src/add.test.ts': BASE_TEST },
 		})
@@ -588,11 +600,13 @@ describe('a test file git reports as renamed', { timeout: HELPER_SCENARIO_TIMEOU
 					subCase,
 					'',
 				].join('\n'),
-				'.dialecte/lot.json': JSON.stringify({
-					moved: [RENAME],
-					revised: [{ case: `src/sum.test.ts::${NAMES[0]}`, reason: 'the sum written out' }],
-				}),
+				'.dialecte/lot.json': JSON.stringify({ moved: [RENAME] }),
 			},
+		})
+		await reviseInStation({
+			root,
+			lot,
+			entries: [{ case: `src/sum.test.ts::${NAMES[0]}`, reason: 'the sum written out' }],
 		})
 		await tdd({ cwd: root, argv: ['red'] })
 		await tdd({ cwd: root, argv: ['green'] })

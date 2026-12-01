@@ -28,12 +28,26 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           and is recorded again the same way, its line ending skipped at this run; a case skipped as
           written is not judged
   status - per case red, green, unchanged, missing receipt, test edited after red, flags
+  rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
+             production is back at a state the lot left after a green, or when a case whose last
+             receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,
+             the run goes on); the guard cases its own run does not cover run in one runner call of
+             their own, and production is read again after it: moved, the run is refused (run tdd
+             red again)
+  production - each file by its bytes, a link by its target text (never followed); a folder git
+               lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
+               standard error, nothing recorded); the untracked outputs of a skills sync its
+               manifests list in the host folders are not production
+  accept|revised - an entry of the lot file counts only with its lot store evidence (lot accept, lot
+                   revised); one without is shown on its case's line and never counted
   base - the change is measured from the lot base: HEAD's fork point from the base branch (the newer
          of the local branch and origin's), or from an open stack parent's line; a stacked lot that
          merged the base branch is measured from the join of both lines (the base line says joined
          with), so the base's commits are not its own; HEAD only when no base branch is found; a
          green taken before a rebase still counts after it
-  --base - measure from where HEAD left the ref given instead of the lot base
+  --base - measure from where HEAD left the ref given instead of the lot base; a base verdict
+           (passes on the lot base, written after the code, passes on the base too) is recorded only
+           when that merge-base is the lot base: elsewhere a case that passes proves nothing
   declarations - a gone or moved entry of the lot file naming a path the change leaves unchanged, or
                  one known nowhere (not at the base, not now, not in the receipts), is refused
                  before any run, naming its lot gone --remove or lot moved --remove; a test file
@@ -152,7 +166,12 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     no runner holds (a Playwright spec, a type test) is no test file: it leaves the selection with
     `outside  <file>  not a test file of a known runner (no vitest config includes it, no node:test import)`, is never
     refused nor frozen, and never fails the gate. A
-    case the same as at the base is marked unchanged; a case the lot accepts is marked accepted, unless
+    case the same as at the base is marked unchanged; a case the lot accepts is marked accepted (an `accept` entry
+    counts only with its evidence in the lot store, written by `lot accept`: a passing case `tdd red` judges on the
+    lot base records its verdict - existing behaviour (passes on the lot base), written after the code, or no
+    verdict - which `lot accept` reads; a run measured from another base (a `--base <ref>` off the lot base, HEAD
+    without a base branch) may already hold the code, so a case passing there records no base verdict: it proves nothing; an entry without its evidence is shown on its case's line and not counted),
+    unless
     it is proven red then green at its current test call (an acceptance never overrides a proof: it goes
     the normal path, no accepted receipt, and the line adds `acceptance not needed (proven red → green): it
     can be removed from the lot file`); a green
@@ -194,6 +213,24 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `red after green` when the case's own last receipt is a green at the same production state;
     `red on base` when a revised case earned it on the base's production (below), its production hash the
     base's. `tdd status`, the hand-over card and `tdd status --legend` show the flag.
+  - A rollback red is refused whole (exit 1, one `refused` entry at this production, no receipt and no freeze, then
+    the route: after its green a person accepts the case from the main checkout): a production back at a state the
+    lot left after a green (`red refused: production is back at a state the lot left at <at> after the green of
+    <case> (rollback)`), or a guard case failing at this production (`red refused: <case>, green at <at>, fails at
+    this production: production went back on a green`). A guard case is a case of a changed test file of the lot
+    whose last receipt (refusals left out) is a green or a kept one, at that receipt's test call, its dependent test
+    code as frozen. The guards the red's own run holds are read from it; the others run in one runner call of their
+    own inside the same `tdd red`, before any receipt is written; a guard that failed runs once more alone (passing
+    alone: `<case> failed once, passed alone (flaky?)`, the run goes on). After that call production is read again:
+    moved, the run is refused (`red refused: production changed while the guard cases ran; run tdd red again`).
+  - The production hash reads each production file by its bytes and a link by its target text, as git commits it
+    (never followed). A folder git lists as one entry (an untracked nested repository) refuses `tdd red` and `green`
+    before anything runs or is recorded (exit 2, on standard error: `<path> is a folder git lists as one entry (a
+    nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it`). An untracked
+    path a skills sync wrote in a host folder (a skill its folder's `.dialecte-skills.json` lists, a `dialecte-*`
+    station agent file and the settings file the manifest records as created) is not production; a tracked path
+    always is, and a manifest outside the host folders hides nothing. The manifests and the paths git tracks there
+    are read once per run.
   - The run freezes each test file without a refusal, and a changed helper, fixture or snapshot only when
     a case of a file depending on it went red, or was recorded revised, in that run: what it imports
     (relative, tsconfig `paths` or vite alias, barrels and re-exports followed through test code; a

@@ -1,17 +1,24 @@
 /**
  * An `accept` entry names one case in one project: a red run records that case x project accepted beside the other
- * projects' red and green receipts of the same case, and the gate reads it so.
+ * projects' red and green receipts of the same case, and the gate reads it so. The accept counts only through its verb
+ * (design LEH-SKW A1): the case is new, so the lot base cannot judge it and a person accepts it from the main checkout.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
-import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runGate } from './gate.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// a lot's workspace stubs XDG_STATE_HOME into the test's folder (createBriefWorkspace); restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 const NOW = new Date('2026-11-17T12:00:00.000Z')
 
@@ -37,35 +44,44 @@ const ADD_TEST = [
 	'',
 ].join('\n')
 const CASE_TWO = 'src/add.test.ts::one plus two → three [two]'
+/** The package's manifest: a vitest package whose fast gate runs one passing step. */
+const PACKAGE_JSON = `${JSON.stringify({
+	name: 'demo',
+	type: 'module',
+	devDependencies: { vitest: '^4.1.8' },
+	dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
+})}\n`
 
 function tdd(params: { cwd: string; argv: string[] }) {
 	return runTdd({ cwd: params.cwd, argv: params.argv, now: () => NOW })
 }
 
-describe('an accept entry of one case x project', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
+describe('an accept entry of one case x project', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	it('red on project one, passing on two; green; then two accepted and red again → the gate passes: 1 red then green, 1 accepted', async () => {
-		const root = createVitestPackage({
-			dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
-			files: { 'vitest.config.ts': TWO_SIDES_CONFIG },
+		const lot = await rebuiltLot({
+			committed: { 'package.json': PACKAGE_JSON, 'vitest.config.ts': TWO_SIDES_CONFIG },
+			source: { canned: true },
+			rebuilt: {},
+			from: false,
 		})
+		const root = lot.worktree
 		writeFiles({ root, files: { 'src/add.ts': HALF_DONE, 'src/add.test.ts': ADD_TEST } })
 		await tdd({ cwd: root, argv: ['red'] })
 		writeFileSync(join(root, 'src/add.ts'), DONE)
 		await tdd({ cwd: root, argv: ['green'] })
-		writeFiles({
-			root,
-			files: {
-				'.dialecte/lot.json': JSON.stringify({
-					accept: [{ case: CASE_TWO, reason: 'side two answered before the lot' }],
-				}),
-			},
+		const acceptExit = await personAcceptIn({
+			lot,
+			testCase: CASE_TWO,
+			reason: 'side two answered before the lot',
+			now: NOW,
 		})
 		await tdd({ cwd: root, argv: ['red'] })
 
 		const result = await runGate({ cwd: root, argv: ['--declare', 'src/'] })
 
-		expect(result.output.split('\n')[1]).toBe(
-			'ok    tdd  2 case(s) of the change: 1 red then green, 1 accepted',
-		)
+		expect({ accepted: acceptExit, tdd: result.output.split('\n')[1] }).toEqual({
+			accepted: 0,
+			tdd: 'ok    tdd  2 case(s) of the change: 1 red then green, 1 accepted',
+		})
 	})
 })

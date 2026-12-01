@@ -6,15 +6,29 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
+import {
+	acceptOnEvidence,
+	createLotVitestPackage,
+	personAcceptIn,
+	reviseInStation,
+} from '../../test/tdd-store-lot-package.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { PASSES_ON_BASE_TOO } from '../lib/tdd/tdd.constants.ts'
 import { runGate } from './gate.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { TddLedger, TddReceipt } from '../lib/tdd/tdd.types.ts'
+
+// the lot packages stub XDG_STATE_HOME and git's config into the test's folder; restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 const NOW = new Date('2026-10-30T12:00:00.000Z')
 
@@ -55,6 +69,28 @@ function caseLines(output: string): string[] {
 }
 
 const GATE_CONFIG = { gate: { fast: [{ name: 'check', run: 'true' }] } }
+
+type Entry = { case: string; reason: string }
+
+/**
+ * The lot's declarations: `accept` entries written in the lot file as is (none of them is meant to count: a glob or a
+ * file accepts nothing), then `revised` entries declared through a test-writer station of the lot, so the lot store
+ * holds their evidence (design LEH-SKW A2).
+ */
+async function declareInLot(params: {
+	root: string
+	lot: StationLot
+	accept?: Entry[]
+	revised?: Entry[]
+}): Promise<void> {
+	if (params.accept)
+		writeFiles({
+			root: params.root,
+			files: { '.dialecte/lot.json': JSON.stringify({ accept: params.accept }) },
+		})
+	if (params.revised)
+		await reviseInStation({ root: params.root, lot: params.lot, entries: params.revised })
+}
 
 const ADD_STUB =
 	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
@@ -110,14 +146,16 @@ describe('tdd on a branch holding an earlier committed lot', { timeout: 240_000 
 		])
 	})
 
-	it('red --base <ref> → the committed test files are run again, their passing cases refused as proving nothing', async () => {
+	it('red --base <ref> → the committed test files are run again, their passing cases refused as proving nothing: the base (no add there) cannot judge them', async () => {
 		const root = branchWithCommittedLot()
 
 		const whole = await tdd({ cwd: root, argv: ['red', '--base', 'main'] })
 
 		expect(whole.exitCode).toBe(1)
 		expect(caseLines(whole.output)).toEqual([
-			'refused  src/add.test.ts::add > one plus two → three  it ran green: this test proves nothing yet',
+			expect.stringMatching(
+				/^refused {2}src\/add\.test\.ts::add > one plus two → three {2}it ran green: this test proves nothing yet; the lot base cannot judge it: \S/,
+			),
 			'red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub',
 		])
 	})
@@ -390,8 +428,7 @@ describe('a test file with a refused case', { timeout: 240_000 }, () => {
 		).toEqual(['src/add.test.ts'])
 	})
 
-	it('one case refused (a missing export), another red, then the refused case accepted and red run again → the red case is kept (no re-red), the refused case accepted', async () => {
-		const root = createVitestPackage({})
+	it('one case refused (a missing export), another red, then the refused case accepted by a person (from the main checkout) and red run again → the red case is kept (no re-red), the refused case accepted', async () => {
 		const testFile = [
 			"import { add, multiply } from './add.ts'",
 			"import { describe, expect, it } from 'vitest'",
@@ -401,29 +438,36 @@ describe('a test file with a refused case', { timeout: 240_000 }, () => {
 			'})',
 			'',
 		].join('\n')
-		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': testFile } })
+		const lot = await rebuiltLot({
+			source: { canned: true },
+			rebuilt: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': testFile },
+			from: false,
+		})
+		const root = lot.worktree
 		await tdd({ cwd: root, argv: ['red'] })
 		writeFiles({
 			root,
 			files: {
 				'src/add.ts': `${ADD}export function multiply(left: number, right: number): number {\n\treturn left * right\n}\n`,
-				'.dialecte/lot.json': JSON.stringify({
-					accept: [
-						{
-							case: 'src/add.test.ts::add > calls a missing export',
-							reason: 'pins existing behaviour',
-						},
-					],
-				}),
 			},
+		})
+		// the base has no add: no tdd run can give the case evidence, a person signs for it
+		const acceptExit = await personAcceptIn({
+			lot,
+			testCase: 'src/add.test.ts::add > calls a missing export',
+			reason: 'pins existing behaviour',
+			now: NOW,
 		})
 
 		const again = await tdd({ cwd: root, argv: ['red'] })
 
-		expect(caseLines(again.output)).toEqual([
-			expect.stringMatching(/^kept +src\/add\.test\.ts::add > asserts\b/),
-			expect.stringMatching(/^accepted +src\/add\.test\.ts::add > calls a missing export\b/),
-		])
+		expect({ acceptExit, lines: caseLines(again.output) }).toEqual({
+			acceptExit: 0,
+			lines: [
+				expect.stringMatching(/^kept +src\/add\.test\.ts::add > asserts\b/),
+				expect.stringMatching(/^accepted +src\/add\.test\.ts::add > calls a missing export\b/),
+			],
+		})
 	})
 
 	it('green on that file → the recorded red goes green, the refused case stays refused, the gate fails on it', async () => {
@@ -466,20 +510,25 @@ describe('a case revised at review', { timeout: 240_000 }, () => {
 		'expect(add(1, 2)).toBe(3); expect(add(0, 0)).toBe(0)',
 	)
 
-	/** Red, implemented, green; then the test edited at review and the lot file declaring it. */
-	async function editedAtReview(params: { revised: unknown }): Promise<string> {
-		const root = createVitestPackage({ dialecte: GATE_CONFIG })
+	/**
+	 * Red, implemented, green in a lot's worktree; then the test edited at review and declared: through a test-writer
+	 * station of the lot (`lot revised`), or, for an entry no verb writes (`handWritten`), in the lot file by hand.
+	 */
+	async function editedAtReview(
+		params: { revised: Entry[] } | { handWritten: unknown },
+	): Promise<string> {
+		const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
 		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': ADD_TEST } })
 		await tdd({ cwd: root, argv: ['red'] })
 		writeFileSync(join(root, 'src/add.ts'), ADD)
 		await tdd({ cwd: root, argv: ['green'] })
-		writeFiles({
-			root,
-			files: {
-				'src/add.test.ts': REVISED_TEST,
-				'.dialecte/lot.json': JSON.stringify({ revised: params.revised }),
-			},
-		})
+		writeFiles({ root, files: { 'src/add.test.ts': REVISED_TEST } })
+		if ('handWritten' in params)
+			writeFiles({
+				root,
+				files: { '.dialecte/lot.json': JSON.stringify({ revised: params.handWritten }) },
+			})
+		else await declareInLot({ root, lot, revised: params.revised })
 		return root
 	}
 
@@ -500,7 +549,7 @@ describe('a case revised at review', { timeout: 240_000 }, () => {
 	})
 
 	it('an entry without a reason → refused by red and by the gate, naming the expected shape', async () => {
-		const root = await editedAtReview({ revised: [{ case: CASE }] })
+		const root = await editedAtReview({ handWritten: [{ case: CASE }] })
 
 		const red = await tdd({ cwd: root, argv: ['red'] })
 		const result = await gate({ cwd: root, argv: ['--declare', 'src/'] })
@@ -555,7 +604,7 @@ describe('a case revised at review', { timeout: 240_000 }, () => {
 	})
 
 	/** Red then green, the test never edited, the lot file holding the entries. */
-	async function provenCase(params: { revised: unknown }): Promise<string> {
+	async function provenCase(params: { revised: Entry[] }): Promise<string> {
 		const root = await editedAtReview({ revised: params.revised })
 		writeFileSync(join(root, 'src/add.test.ts'), ADD_TEST)
 		return root
@@ -811,159 +860,162 @@ describe('a green case after the next file is red', { timeout: 240_000 }, () => 
 	})
 })
 
-describe('a revised case freezes the test code it depends on', { timeout: 240_000 }, () => {
-	const CASE = 'src/add.test.ts::add > one plus two → three'
-	const REASON = 'the review asked for the zero case'
-	const FIXTURE = 'test/fixtures/expected.ts'
-	const FIXTURE_TEST = ADD_TEST.replace(
-		"import { add } from './add.ts'",
-		"import { add } from './add.ts'\nimport { EXPECTED } from '../test/fixtures/expected.ts'",
-	).replace('toBe(3)', 'toBe(EXPECTED)')
-	const REVISED_FIXTURE_TEST = FIXTURE_TEST.replace(
-		'expect(add(1, 2)).toBe(EXPECTED)',
-		'expect(add(1, 2)).toBe(EXPECTED); expect(add(0, 0)).toBe(0)',
-	)
-
-	it('a proven case and its fixture edited at review, declared revised → red records it revised and freezes both; the gate tdd step passes', async () => {
-		const root = createVitestPackage({ dialecte: GATE_CONFIG })
-		writeFiles({
-			root,
-			files: {
-				'src/add.ts': ADD_STUB,
-				'src/add.test.ts': FIXTURE_TEST,
-				[FIXTURE]: 'export const EXPECTED = 3\n',
-			},
-		})
-		await tdd({ cwd: root, argv: ['red'] })
-		writeFileSync(join(root, 'src/add.ts'), ADD)
-		await tdd({ cwd: root, argv: ['green'] })
-		writeFiles({
-			root,
-			files: {
-				'src/add.test.ts': REVISED_FIXTURE_TEST,
-				[FIXTURE]: 'export const EXPECTED = 1 + 2\n',
-				'.dialecte/lot.json': JSON.stringify({ revised: [{ case: CASE, reason: REASON }] }),
-			},
-		})
-
-		const red = await tdd({ cwd: root, argv: ['red'] })
-		const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
-
-		expect(red.exitCode).toBe(0)
-		expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
-		expect(red.output.split('\n').at(-1)).toMatch(
-			/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
-		)
-		expect(result.output.split('\n')[1]).toBe('ok    tdd  1 case(s) of the change: 1 revised')
-	})
-
-	it('a case of the base and its fixture edited, declared revised → red records it revised (no receipt needed) and freezes both; the gate tdd step passes', async () => {
-		const root = createVitestPackage({
-			dialecte: GATE_CONFIG,
-			files: {
-				'src/add.ts': ADD,
-				'src/add.test.ts': FIXTURE_TEST,
-				[FIXTURE]: 'export const EXPECTED = 3\n',
-			},
-		})
-		writeFiles({
-			root,
-			files: {
-				'src/add.test.ts': REVISED_FIXTURE_TEST,
-				[FIXTURE]: 'export const EXPECTED = 1 + 2\n',
-				'.dialecte/lot.json': JSON.stringify({ revised: [{ case: CASE, reason: REASON }] }),
-			},
-		})
-
-		const red = await tdd({ cwd: root, argv: ['red'] })
-		const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
-
-		expect(red.exitCode).toBe(0)
-		expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
-		expect(red.output.split('\n').at(-1)).toMatch(
-			/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
-		)
-		expect(result.output.split('\n').slice(1, 3)).toEqual([
-			'ok    tdd  1 case(s) of the change: 1 revised',
-			`        revised  ${CASE}  ${REASON}`,
-		])
-	})
-
-	it('a fixture edited for a file whose only case is accepted → not frozen, the gate fails naming it; a revised base case of another file is frozen; a glob accept entry is reported unused', async () => {
-		const SUB_CASE = 'src/sub.test.ts::sub > three minus one → two'
-		const root = createVitestPackage({
-			dialecte: GATE_CONFIG,
-			files: { 'src/add.ts': ADD, 'src/sub.ts': SUB, 'src/sub.test.ts': SUB_TEST },
-		})
-		writeFiles({
-			root,
-			files: {
-				'src/add.test.ts': FIXTURE_TEST,
-				[FIXTURE]: 'export const EXPECTED = 3\n',
-				'src/sub.test.ts': SUB_TEST.replace(
-					'expect(sub(3, 1)).toBe(2)',
-					'expect(sub(3, 1)).toBe(2); expect(sub(2, 0)).toBe(2)',
-				),
-				'.dialecte/lot.json': JSON.stringify({
-					accept: [
-						{ case: CASE, reason: 'pins existing behaviour' },
-						{ case: 'src/**/*.test.ts', reason: 'a glob is never accepted' },
-					],
-					revised: [{ case: SUB_CASE, reason: REASON }],
-				}),
-			},
-		})
-
-		const red = await tdd({ cwd: root, argv: ['red'] })
-		const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
-
-		expect(caseLines(red.output)).toEqual([
-			`accepted  ${CASE}  pins existing behaviour`,
-			`revised  ${SUB_CASE}  ${REASON}`,
-		])
-		expect(red.output.split('\n').at(-1)).toMatch(
-			/; frozen: src\/add\.test\.ts, src\/sub\.test\.ts$/,
-		)
-		expect(result.exitCode).toBe(1)
-		expect(result.output.split('\n')[1]).toBe(
-			'FAIL  tdd  test code changed outside tdd red: test/fixtures/expected.ts',
-		)
-		expect(result.output.split('\n')).toEqual(
-			expect.arrayContaining([
-				expect.stringMatching(
-					/^ *unused accept {2}src\/\*\*\/\*\.test\.ts {2}.*a glob is never accepted/,
-				),
-			]),
-		)
-	})
-})
-
 describe(
-	'revised for a case of the base: only what the base provably held',
-	{ timeout: 240_000 },
+	'a revised case freezes the test code it depends on',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
-		const REASON = 'a mechanical rename across the file'
+		const CASE = 'src/add.test.ts::add > one plus two → three'
+		const REASON = 'the review asked for the zero case'
+		const FIXTURE = 'test/fixtures/expected.ts'
+		const FIXTURE_TEST = ADD_TEST.replace(
+			"import { add } from './add.ts'",
+			"import { add } from './add.ts'\nimport { EXPECTED } from '../test/fixtures/expected.ts'",
+		).replace('toBe(3)', 'toBe(EXPECTED)')
+		const REVISED_FIXTURE_TEST = FIXTURE_TEST.replace(
+			'expect(add(1, 2)).toBe(EXPECTED)',
+			'expect(add(1, 2)).toBe(EXPECTED); expect(add(0, 0)).toBe(0)',
+		)
 
-		/** The base holds `add` and its test `base`; the lot rewrites the test as `now`, the lot file as `declaration`. */
-		function baseEditedAs(params: {
-			base: string
-			now: string
-			declaration: Record<string, unknown>
-			files?: Record<string, string>
-			baseFiles?: Record<string, string>
-		}): string {
-			const root = createVitestPackage({
+		it('a proven case and its fixture edited at review, declared revised → red records it revised and freezes both; the gate tdd step passes', async () => {
+			const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
+			writeFiles({
+				root,
+				files: {
+					'src/add.ts': ADD_STUB,
+					'src/add.test.ts': FIXTURE_TEST,
+					[FIXTURE]: 'export const EXPECTED = 3\n',
+				},
+			})
+			await tdd({ cwd: root, argv: ['red'] })
+			writeFileSync(join(root, 'src/add.ts'), ADD)
+			await tdd({ cwd: root, argv: ['green'] })
+			writeFiles({
+				root,
+				files: {
+					'src/add.test.ts': REVISED_FIXTURE_TEST,
+					[FIXTURE]: 'export const EXPECTED = 1 + 2\n',
+				},
+			})
+			await declareInLot({ root, lot, revised: [{ case: CASE, reason: REASON }] })
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+			const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
+
+			expect(red.exitCode).toBe(0)
+			expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
+			expect(red.output.split('\n').at(-1)).toMatch(
+				/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
+			)
+			expect(result.output.split('\n')[1]).toBe('ok    tdd  1 case(s) of the change: 1 revised')
+		})
+
+		it('a case of the base and its fixture edited, declared revised → red records it revised (no receipt needed) and freezes both; the gate tdd step passes', async () => {
+			const { root, lot } = createLotVitestPackage({
 				dialecte: GATE_CONFIG,
-				files: { 'src/add.ts': ADD, 'src/add.test.ts': params.base, ...params.baseFiles },
+				files: {
+					'src/add.ts': ADD,
+					'src/add.test.ts': FIXTURE_TEST,
+					[FIXTURE]: 'export const EXPECTED = 3\n',
+				},
 			})
 			writeFiles({
 				root,
 				files: {
-					'src/add.test.ts': params.now,
-					'.dialecte/lot.json': JSON.stringify(params.declaration),
-					...params.files,
+					'src/add.test.ts': REVISED_FIXTURE_TEST,
+					[FIXTURE]: 'export const EXPECTED = 1 + 2\n',
 				},
 			})
+			await declareInLot({ root, lot, revised: [{ case: CASE, reason: REASON }] })
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+			const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
+
+			expect(red.exitCode).toBe(0)
+			expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
+			expect(red.output.split('\n').at(-1)).toMatch(
+				/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
+			)
+			expect(result.output.split('\n').slice(1, 3)).toEqual([
+				'ok    tdd  1 case(s) of the change: 1 revised',
+				`        revised  ${CASE}  ${REASON}`,
+			])
+		})
+
+		it('a fixture edited for a file whose only case is accepted on the base verdict → not frozen, the gate fails naming it; a revised base case of another file is frozen; a glob accept entry is reported unused', async () => {
+			const SUB_CASE = 'src/sub.test.ts::sub > three minus one → two'
+			const { root, lot } = createLotVitestPackage({
+				dialecte: GATE_CONFIG,
+				files: { 'src/add.ts': ADD, 'src/sub.ts': SUB, 'src/sub.test.ts': SUB_TEST },
+			})
+			writeFiles({
+				root,
+				files: {
+					'src/add.test.ts': FIXTURE_TEST,
+					[FIXTURE]: 'export const EXPECTED = 3\n',
+					'src/sub.test.ts': SUB_TEST.replace(
+						'expect(sub(3, 1)).toBe(2)',
+						'expect(sub(3, 1)).toBe(2); expect(sub(2, 0)).toBe(2)',
+					),
+				},
+			})
+			await declareInLot({
+				root,
+				lot,
+				accept: [{ case: 'src/**/*.test.ts', reason: 'a glob is never accepted' }],
+			})
+			// a first red gives the add case its base verdict (it passes on the lot base), the evidence lot accept reads
+			await tdd({ cwd: root, argv: ['red'] })
+			await acceptOnEvidence({ root, testCase: CASE, reason: 'pins existing behaviour', now: NOW })
+			await declareInLot({ root, lot, revised: [{ case: SUB_CASE, reason: REASON }] })
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+			const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
+
+			expect(caseLines(red.output)).toEqual([
+				`accepted  ${CASE}  existing behaviour (passes on the lot base): pins existing behaviour`,
+				`revised  ${SUB_CASE}  ${REASON}`,
+			])
+			expect(red.output.split('\n').at(-1)).toMatch(
+				/; frozen: src\/add\.test\.ts, src\/sub\.test\.ts$/,
+			)
+			expect(result.exitCode).toBe(1)
+			expect(result.output.split('\n')[1]).toBe(
+				'FAIL  tdd  test code changed outside tdd red: test/fixtures/expected.ts',
+			)
+			expect(result.output.split('\n')).toEqual(
+				expect.arrayContaining([
+					expect.stringMatching(
+						/^ *unused accept {2}src\/\*\*\/\*\.test\.ts {2}.*a glob is never accepted/,
+					),
+				]),
+			)
+		})
+	},
+)
+
+describe(
+	'revised for a case of the base: only what the base provably held',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		const REASON = 'a mechanical rename across the file'
+
+		/**
+		 * The base holds `add` and its test `base`; the lot (a lot's worktree) rewrites the test as `now`, then declares
+		 * `declaration`: its accept entries in the lot file, its revised ones through a test-writer station.
+		 */
+		async function baseEditedAs(params: {
+			base: string
+			now: string
+			declaration: { accept?: Entry[]; revised?: Entry[] }
+			files?: Record<string, string>
+			baseFiles?: Record<string, string>
+		}): Promise<string> {
+			const { root, lot } = createLotVitestPackage({
+				dialecte: GATE_CONFIG,
+				files: { 'src/add.ts': ADD, 'src/add.test.ts': params.base, ...params.baseFiles },
+			})
+			writeFiles({ root, files: { 'src/add.test.ts': params.now, ...params.files } })
+			await declareInLot({ root, lot, ...params.declaration })
 			return root
 		}
 
@@ -982,8 +1034,11 @@ describe(
 
 		const UNTOUCHED = 'unchanged  src/add.test.ts::add > zero plus zero → zero'
 
+		// the accept entry naming the file is written by hand (no verb writes it: `lot accept` refuses a file, lot.test.ts):
+		// it accepts nothing twice over, as a file entry (an accept names a case) and as an entry no store line backs
+		// (LEH-SKW A1), so this case no longer tells the two rules apart
 		it('a file entry → the edited base case is revised with its reason, an untouched one stays unchanged; a new title in the same file is still refused; an accept entry naming the file accepts nothing', async () => {
-			const root = baseEditedAs({
+			const root = await baseEditedAs({
 				base: withZeroCase(ADD_TEST),
 				now: withZeroCase(EDITED_CALL).replace(
 					'toBe(0) })\n})',
@@ -1006,7 +1061,7 @@ describe(
 		})
 
 		it('a glob entry → the edited base case is revised, an untouched one stays unchanged; a case of a new file the glob matches is still refused', async () => {
-			const root = baseEditedAs({
+			const root = await baseEditedAs({
 				base: withZeroCase(ADD_TEST),
 				now: withZeroCase(EDITED_CALL),
 				declaration: { revised: [{ case: 'src/**/*.test.ts', reason: REASON }] },
@@ -1038,7 +1093,7 @@ describe(
 					'',
 				].join('\n')
 			}
-			const root = baseEditedAs({
+			const root = await baseEditedAs({
 				base: tableTest({
 					rows: ["\t'one plus two': [1, 2, 3],"],
 					call: 'expect(add(left, right)).toBe(total)',
@@ -1059,7 +1114,7 @@ describe(
 		})
 
 		it('a glob entry over a base case whose describe is renamed (same it title) and call edited → refused: a title of its name is not in the base; an edited base case of another file is revised', async () => {
-			const root = baseEditedAs({
+			const root = await baseEditedAs({
 				base: ADD_TEST,
 				now: EDITED_CALL.replace("describe('add'", "describe('sum'"),
 				declaration: { revised: [{ case: 'src/**/*.test.ts', reason: REASON }] },
@@ -1092,7 +1147,7 @@ describe(
 					'',
 				].join('\n')
 			}
-			const root = baseEditedAs({
+			const root = await baseEditedAs({
 				base: computedTitleTest('expect(add(1, 2)).toBe(total)'),
 				now: computedTitleTest('expect(add(1, 2)).toBe(total); expect(add(2, 1)).toBe(total)'),
 				declaration: {
@@ -1110,7 +1165,7 @@ describe(
 
 		it('a proven case revised by a file entry, a file entry over a file of red-then-green cases and a glob matching nothing → the gate lists the case with the reason and the other two as unused', async () => {
 			const CASE = 'src/add.test.ts::add > one plus two → three'
-			const root = createVitestPackage({ dialecte: GATE_CONFIG })
+			const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
 			writeFiles({
 				root,
 				files: {
@@ -1123,18 +1178,15 @@ describe(
 			await tdd({ cwd: root, argv: ['red'] })
 			writeFiles({ root, files: { 'src/add.ts': ADD, 'src/sub.ts': SUB } })
 			await tdd({ cwd: root, argv: ['green'] })
-			writeFiles({
+			writeFiles({ root, files: { 'src/add.test.ts': EDITED_CALL } })
+			await declareInLot({
 				root,
-				files: {
-					'src/add.test.ts': EDITED_CALL,
-					'.dialecte/lot.json': JSON.stringify({
-						revised: [
-							{ case: 'src/add.test.ts', reason: REASON },
-							{ case: 'src/sub.test.ts', reason: 'only red there' },
-							{ case: 'lib/**/*.test.ts', reason: 'nothing there' },
-						],
-					}),
-				},
+				lot,
+				revised: [
+					{ case: 'src/add.test.ts', reason: REASON },
+					{ case: 'src/sub.test.ts', reason: 'only red there' },
+					{ case: 'lib/**/*.test.ts', reason: 'nothing there' },
+				],
 			})
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
@@ -1260,9 +1312,12 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 		])
 	})
 
-	/** A case made red in this lot, then implemented (it passes) but never green; then its file edited outside its call. */
-	async function redThenFileEdited(declaration: Record<string, unknown>): Promise<string> {
-		const root = createVitestPackage({ dialecte: GATE_CONFIG })
+	/**
+	 * A case made red in this lot (a lot's worktree), then implemented (it passes) but never green; then its file edited
+	 * outside its call and `revised` declared through a test-writer station of the lot.
+	 */
+	async function redThenFileEdited(declaration: { revised: Entry[] }): Promise<string> {
+		const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
 		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': ADD_TEST } })
 		await tdd({ cwd: root, argv: ['red'] })
 		writeFiles({
@@ -1273,9 +1328,9 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 					"import { describe, expect, it } from 'vitest'",
 					"import { describe, expect, it } from 'vitest'\nconst UNUSED = 1",
 				),
-				'.dialecte/lot.json': JSON.stringify(declaration),
 			},
 		})
+		await declareInLot({ root, lot, ...declaration })
 		return root
 	}
 
@@ -1298,7 +1353,7 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 			'\n})',
 			"\n\tit('zero plus zero → zero', () => { expect(add(0, 0)).toBe(0) })\n})",
 		)
-		const root = createVitestPackage({ dialecte: GATE_CONFIG })
+		const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
 		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': TWO_CASES } })
 		await tdd({ cwd: root, argv: ['red'] })
 		writeFileSync(join(root, 'src/add.ts'), ADD)
@@ -1310,9 +1365,9 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 					'expect(add(1, 2)).toBe(3)',
 					'expect(add(1, 2)).toBe(3); expect(add(2, 1)).toBe(3)',
 				).replace('expect(add(0, 0)).toBe(0)', 'expect(add(0, 0)).toBe(1)'),
-				'.dialecte/lot.json': JSON.stringify(GLOB_ENTRY),
 			},
 		})
+		await declareInLot({ root, lot, ...GLOB_ENTRY })
 
 		const red = await tdd({ cwd: root, argv: ['red'] })
 

@@ -176,7 +176,9 @@ export type StoreFileNames = Readonly<
 		| 'carry'
 		| 'carryCopies'
 		| 'sentBody'
-		| 'keep',
+		| 'keep'
+		| 'accepts'
+		| 'revisions',
 		string
 	>
 >
