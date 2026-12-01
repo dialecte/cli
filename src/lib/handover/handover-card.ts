@@ -707,13 +707,11 @@ function packageLotFileLines(params: { root: string }): CardLine[] {
 		})
 		.map(function packageLotFileLine(lotFile) {
 			const packageRoot = join(root, lotFile.packagePath)
-			const checked = checkedDeclarationsOf({ root: packageRoot })
-			if ('failure' in checked.acceptances)
-				return plainLine(`${lotFile.packagePath}: ${checked.acceptances.failure}`)
-			if ('failure' in checked.revisions)
-				return plainLine(`${lotFile.packagePath}: ${checked.revisions.failure}`)
-			const accepted = verifiedEntriesOf(checked.acceptances)
-			const revised = verifiedEntriesOf(checked.revisions)
+			// another package's declarations are judged by that package's gate: counted as written, never verified here
+			const accepted = readDeclaredCases({ path: join(packageRoot, LOT_FILE), list: 'accept' })
+			if ('failure' in accepted) return plainLine(`${lotFile.packagePath}: ${accepted.failure}`)
+			const revised = readDeclaredCases({ path: join(packageRoot, LOT_FILE), list: 'revised' })
+			if ('failure' in revised) return plainLine(`${lotFile.packagePath}: ${revised.failure}`)
 			const gone = readGoneEntries(packageRoot)
 			if ('failure' in gone) return plainLine(`${lotFile.packagePath}: ${gone.failure}`)
 			return plainLine(

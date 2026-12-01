@@ -197,7 +197,6 @@ import { judgeZeroCaseFiles, zeroCaseLines } from '../lib/tdd/zero-case-verdict.
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { PackageJson } from '../lib/package-json.types.ts'
 import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
