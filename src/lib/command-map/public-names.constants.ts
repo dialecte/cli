@@ -10,6 +10,12 @@ export const GLUE_CHARACTERS = './<|,='
 /** An opening or closing fence line: indentation, then a run of three or more backticks or tildes, then the rest. */
 export const FENCE_LINE_PATTERN = /^\s*(`{3,}|~{3,})(.*)$/
 
+/**
+ * A blank line (a newline, optional spaces, tabs or carriage returns, a newline): it ends a paragraph, so no code
+ * span crosses it; LF and CRLF line ends alike.
+ */
+export const BLANK_LINE_PATTERN = /\n[ \t\r]*\n/g
+
 /** A run of backticks: the delimiter of a code span. */
 export const BACKTICK_RUN_PATTERN = /`+/g
 
