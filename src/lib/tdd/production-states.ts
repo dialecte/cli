@@ -69,7 +69,8 @@ export function readProductionState(params: {
  * advanced). A receipt advances, its state's contents becoming the newest and reached, when it is an advancing
  * green (`advancesState`: a green not flagged `rollback`) or its state moved nothing back: a put back that only
  * reds, refusals or unchanged receipts saw stays put back and adds no content, a step a green proved (an
- * experiment undone and kept) or a state moving nothing back becomes the newest. The current state's files moved back, sorted.
+ * experiment undone and kept) or a state moving nothing back becomes the newest. The current state's files moved
+ * back, sorted.
  */
 export function filesMovedBack(params: { ledger: TddLedger; current: ProductionState }): string[] {
 	const { current } = params

@@ -29,12 +29,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
-  not counted - a red, or a green run proving a case for the first time, taken while production is
-    back at an earlier content (a file put back) is written flagged rollback and never counted: its
-    line carries not counted (production rolled back), the summary says, the run exits 1, the
-    rollback line names the files and the route follows; the case reads as if the receipt were not
-    there (status, the gate, the hand-over card and the commit hook name it as skipped); a green of
-    cases already green is not flagged
+  uncounted - a red, or a green run proving a case for the first time, taken while production is
+              back at an earlier content (a file put back) is written flagged rollback and never
+              counted: its line carries not counted (production rolled back), the summary says, the
+              run exits 1, the rollback line names the files and the route follows; the case reads
+              as if the receipt were not there (status, the gate, the hand-over card and the commit
+              hook name it as skipped); a green of cases already green is not flagged
   paths - a test file or case named on red or green may be written from the package root, from the
           repository top or absolute: it is read as the package path, a leading ./ reads from the
           package root (the way out of ambiguous: a top-relative word whose first segment the
@@ -212,18 +212,26 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   - A red records the case (file, full name, project), the hashes of its test file, of its own test call
     and of the production files, the failing message and the time. It is flagged `rollback` at a
     production state the case, or the lot, had already left: a production file moved back from the
-    newest content the lot reached to its content at the base or at an earlier receipt (the run prints
-    one `rollback:` line naming the files). The ledger keeps, per base and per production state a receipt
+    newest content the lot reached to its content at the base or at an earlier receipt. A receipt flagged
+    `rollback` is written but never counted: its line carries `not counted (production rolled back)`, the
+    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the
+    run prints the `rollback:` line naming the files, then the route of its kind (a red: prove the code put
+    back first with `tdd green` of the cases already green, or once production moves forward, then `tdd red`,
+    then `tdd green` at production not moved back; a green: run `tdd green` again with the cases already
+    green, or alone once production moves forward), ending with the way out for a lot with no case green yet.
+    The ledger keeps, per base and per production state a receipt
     names, the content of each production file changed since that base. The receipts are walked in
-    order: a green, or a receipt at a state moving nothing back, makes its state's contents the newest; a
-    put back only reds, refusals or unchanged receipts saw stays put back and adds no content, so a
-    later red there is flagged again, a restore is not, and a step a green proved (an experiment undone
-    and kept) is the new newest. A green run taken at code put back still makes its state the newest;
-    its receipts are flagged `rollback`, with the same line, only when a case the run proves had no
-    green receipt before (of the same file, name, project and test call; a refused run is no green, an
-    earlier green counts whatever its flags): a refactor that keeps proven cases green (drops a file the
-    lot added, puts a file back to its content at the base) is not flagged, a green run proving a case
-    for the first time there is. Content the refactor
+    order: an advancing green (a green not flagged `rollback`), or a receipt at a state moving nothing
+    back, makes its state's contents the newest; a put back only reds, refusals, flagged greens or
+    unchanged receipts saw stays put back and adds no content, so a later red there is flagged again, a
+    restore is not, and a step an advancing green proved (an experiment undone and kept) is the new newest.
+    A green run taken at code put back does not advance the state while it is flagged: a flagged green
+    counts later only once production moves forward, or once a green of an already-green case, not flagged,
+    advances the state. The flag is per case: a green case is flagged `rollback`, with the same lines, only
+    when it has no unflagged green receipt before (of the same file, name, project and test call; a refused
+    run is no green, a flagged green is none either): a refactor that keeps proven cases green (drops a file
+    the lot added, puts a file back to its content at the base) is not flagged, and in a run mixing both only
+    the case never proven green is, a green run proving a case for the first time there is. Content the refactor
     moved away stays reached: bringing it back later flags the reds and the first greens taken there.
     A state read at another
     base, a lot committed since, is not compared;

@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest'
 
 import type {
 	CountingReceipts,
-	ReceiptFlag,
 	LotCaseEntry,
+	ReceiptFlag,
 	ReceiptKind,
 	SkippedReceiptReason,
 	TddEntry,

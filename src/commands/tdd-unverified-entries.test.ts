@@ -385,10 +385,13 @@ describe('an accept whose evidence names another version of the case', () => {
 	)
 })
 
-/** A lot whose double case was proven red then green, then edited at review: a revision is what lets it pass. */
+/**
+ * A lot whose double case was proven red then green, then edited at review: a revision is what lets it pass. The base
+ * holds the buggy code, so the green's code is new to the lot: a green at the base's own code would read as a rollback.
+ */
 async function editedAfterProofLot(): Promise<RebuiltLot> {
 	const lot = await rebuiltLot({
-		committed: { [FILE]: BASE_TEST, [PRODUCTION]: DONE },
+		committed: { [FILE]: BASE_TEST, [PRODUCTION]: BUGGY },
 		source: { canned: true },
 		rebuilt: { [FILE]: DOUBLE_TEST, [PRODUCTION]: STUB },
 		from: false,

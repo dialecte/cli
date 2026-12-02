@@ -258,9 +258,13 @@ describe(
 		it("a carried case that passes on the base's production → refused: the carry proves nothing", async () => {
 			const { worktree } = await rebuiltLot({
 				committed: { [PRODUCTION]: DONE },
+				// a green at another code first: the green at the base's code then is counted, not a rollback
 				source: {
-					red: { [PRODUCTION]: BROKEN, [FILE]: ONE_CASE_TEST },
-					green: { [PRODUCTION]: DONE },
+					steps: [
+						{ run: 'red', files: { [PRODUCTION]: BROKEN, [FILE]: ONE_CASE_TEST } },
+						{ run: 'green', files: { [PRODUCTION]: `${DONE}// advanced\n` } },
+						{ run: 'green', files: { [PRODUCTION]: DONE } },
+					],
 				},
 				rebuilt: { [FILE]: ONE_CASE_TEST },
 			})
