@@ -17,6 +17,7 @@ import {
 	REFERENCE_FORMAT_CONFIG,
 	REFERENCE_INDEX_FILE,
 	REFERENCE_INDEX_TITLE,
+	RENAMED_COLUMNS,
 	RENAMED_HEADING,
 	TEMPORARY_FOLDER_PREFIX,
 } from './command-reference.constants.ts'
@@ -71,7 +72,7 @@ export function renderIndexBlock(params: ReferenceSource): string {
 		...families,
 		RENAMED_HEADING,
 		'',
-		'| 1.0 | Before |',
+		RENAMED_COLUMNS,
 		'| --- | --- |',
 		...params.renamed.map(
 			(form) =>

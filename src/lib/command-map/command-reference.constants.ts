@@ -30,7 +30,10 @@ export const BLOCK_START =
 export const BLOCK_END = '<!-- /dialecte-reference -->'
 
 /** The heading of the renamed forms in the index. */
-export const RENAMED_HEADING = '## Renamed in 1.0'
+export const RENAMED_HEADING = '## Renamed commands'
+
+/** The header row of the renamed forms' table: the new form, then the old one. */
+export const RENAMED_COLUMNS = '| Now | Before |'
 
 /** What the check and the generator print: `{path}` a page, `{count}` a number of pages. */
 export const REFERENCE_LINES = {

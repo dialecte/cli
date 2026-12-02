@@ -75,9 +75,9 @@
 | [`dialecte audit`](audit.md)         | Render the public type surface and flag readability issues (C1-C6)                                                 |
 | [`dialecte text`](text.md)           | The human part of a host text, before it is posted                                                                 |
 
-## Renamed in 1.0
+## Renamed commands
 
-| 1.0                                                                                                                                 | Before                     |
+| Now                                                                                                                                 | Before                     |
 | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | `dialecte lot finding <id\|folder> --round <n> --severity <blocking\|should-fix\|nit> --at <file:line> <finding>`                   | `dialecte record review`   |
 | `dialecte lot decide <id\|folder> <finding> <open \| fix-to-verify \| fixed <round> [note] \| accepted <reason> \| logged <where>>` | `dialecte record decision` |

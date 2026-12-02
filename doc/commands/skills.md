@@ -100,8 +100,8 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   other tag - `text`, `mermaid`, a diagram, a sample - is never read; never prose; generated blocks left out): one starting with `dialecte` or `@dialecte/cli`, after `npx`, a
   `$ ` prompt or a shell operator. Its command, its verb and each `--flag` must be in the command map of the
   cli the package uses (the cli's own map in the cli itself, else what the installed `@dialecte/cli` answers to
-  `dialecte --help --json`); an unknown one, or an old form of a command renamed in 1.0 (see "Renamed in
-  1.0"), is an error at `page:line` naming the closest valid form, or the new form, on a workspace page too. A quoted word, a
+  `dialecte --help --json`); an unknown one, or an old form of a renamed command (see "Renamed
+  commands"), is an error at `page:line` naming the closest valid form, or the new form, on a workspace page too. A quoted word, a
   `<placeholder>` and what follows a bare `--` are not checked; `ignore:` takes the offending word (`record`,
   `--fats`). With no installed cli, or one before the map, the invocations are not checked: one warning says
   why and the summary line says so. Inside a `<placeholder>`, an option group `[...]` or a flag group

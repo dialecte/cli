@@ -1,4 +1,4 @@
-/** The commands renamed in 1.0 (`record`, `review`, `recap`): each answers with its new name, runs nothing, writes nothing. */
+/** The renamed commands (`record`, `review`, `recap`): each answers with its new name, runs nothing, writes nothing. */
 import { answerRenamed } from '../lib/command-map/renamed-answer.ts'
 import { RENAMED_EXIT_CODE } from '../lib/command-map/renamed.constants.ts'
 import { printOut } from '../lib/print/print.ts'
