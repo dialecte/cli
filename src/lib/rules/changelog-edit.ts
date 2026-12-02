@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { CHANGELOG_FILE, FRAGMENTS_FOLDER } from '../changelog/changelog.constants.ts'
 import { readFilesAtRevision } from '../git.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { versionOfText, versionReadsEqual } from '../package-json.ts'
 import { CHANGELOG_EDIT_MESSAGE } from './check-rules.constants.ts'
 
 import type { RuleFinding } from './check-code-rules.types.ts'
@@ -40,7 +41,13 @@ export function checkChangelogEdit(params: {
 		file: PACKAGE_MANIFEST_FILE,
 		...(params.tree !== undefined && { tree: params.tree }),
 	})
-	if (versionOf({ text: now }) !== versionOf({ text: before })) return []
+	if (
+		!versionReadsEqual({
+			left: versionOfText({ text: now }),
+			right: versionOfText({ text: before }),
+		})
+	)
+		return []
 	return [
 		{
 			file: CHANGELOG_FILE,
@@ -82,21 +89,4 @@ function textAtRevision(params: {
 		revision: params.revision,
 		files: [params.file],
 	}).get(params.file)
-}
-
-/** The `version` of a package.json's text; undefined when there is none or it cannot be read. */
-function versionOf(params: { text: string | undefined }): string | undefined {
-	const { text } = params
-	if (text === undefined) return undefined
-	try {
-		const parsed: unknown = JSON.parse(text)
-		return typeof parsed === 'object' &&
-			parsed !== null &&
-			'version' in parsed &&
-			typeof parsed.version === 'string'
-			? parsed.version
-			: undefined
-	} catch {
-		return undefined
-	}
 }

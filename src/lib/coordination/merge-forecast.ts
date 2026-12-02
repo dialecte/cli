@@ -21,7 +21,10 @@ import type {
 	ComparisonOutcome,
 	ConflictRange,
 	ForecastConflict,
+	MergedTree,
 	MergeParams,
+	MergeTreeOutput,
+	MergeTreeParams,
 } from './forecast.types.ts'
 
 /**
@@ -53,34 +56,19 @@ export function mergeConflictsOf(
 	params: MergeParams,
 ): { conflicts: ForecastConflict[] } | { reason: string } {
 	const { root, lot, limitMs } = params
-	const result = runBoundedGit({
-		root,
-		args: [
-			'merge-tree',
-			'--write-tree',
-			'-z',
-			'--name-only',
-			'--messages',
-			params.ours,
-			params.theirs,
-		],
-		limitMs,
-	})
-	if (result.timedOut) return { reason: overTimeReason({ lot, limitMs }) }
-	if (result.status !== 0 && result.status !== 1)
-		return { reason: mergeFailure(firstLineOf(result)) }
-	const parsed = parseMergeTree(result.stdout)
-	if (parsed === undefined) return { reason: mergeFailure(MERGE_TREE_UNPARSED) }
+	const merged = mergeTreeResultOf(params)
+	if ('timedOut' in merged) return { reason: overTimeReason({ lot, limitMs }) }
+	if ('failed' in merged) return { reason: mergeFailure(merged.failed) }
 	const conflicts: ForecastConflict[] = []
-	for (const path of parsed.paths) {
-		const kind = parsed.kinds.get(path) ?? CONTENT_CONFLICT_KIND
+	for (const path of merged.paths) {
+		const kind = merged.kinds.get(path) ?? CONTENT_CONFLICT_KIND
 		if (kind !== CONTENT_CONFLICT_KIND) {
 			conflicts.push({ path, kind, lines: [] })
 			continue
 		}
 		const blob = runBoundedGit({
 			root,
-			args: ['cat-file', '-p', `${parsed.tree}:${path}`],
+			args: ['cat-file', '-p', `${merged.tree}:${path}`],
 			limitMs,
 		})
 		if (blob.timedOut) return { reason: overTimeReason({ lot, limitMs }) }
@@ -90,14 +78,37 @@ export function mergeConflictsOf(
 	return { conflicts }
 }
 
+// dialecte-allow duplicate-read: the forecast's merge-tree reader; mergeTreeLineOf builds a guard card line and runs no git; the other merge-tree runs (lot-base joinOf, merge-lot trialMerge, contained isContainedIn) join it in a backlog lot
+/**
+ * The merged tree of `ours` and `theirs` read from git merge-tree (git choosing the merge base), with its conflicted
+ * paths and their kinds; `timedOut` when the step runs over its limit, `failed` with git's first line when merge-tree
+ * fails, or with the unparsed-output text when its output does not read.
+ */
+export function mergeTreeResultOf(params: MergeTreeParams): MergedTree {
+	const result = runBoundedGit({
+		root: params.root,
+		args: [
+			'merge-tree',
+			'--write-tree',
+			'-z',
+			'--name-only',
+			'--messages',
+			params.ours,
+			params.theirs,
+		],
+		limitMs: params.limitMs,
+	})
+	if (result.timedOut) return { timedOut: true }
+	if (result.status !== 0 && result.status !== 1) return { failed: firstLineOf(result) }
+	return parseMergeTree(result.stdout) ?? { failed: MERGE_TREE_UNPARSED }
+}
+
 /**
  * merge-tree's `-z --name-only --messages` output: the tree, the conflicted paths up to an empty field, then the
  * messages (`<count>`, the paths, the type, the text); the kind of each conflicted path from its `CONFLICT (<kind>)`
  * message. Undefined when it does not read so.
  */
-export function parseMergeTree(
-	output: string,
-): { tree: string; paths: string[]; kinds: Map<string, string> } | undefined {
+export function parseMergeTree(output: string): MergeTreeOutput | undefined {
 	const fields = output.split('\0')
 	const tree = fields[0] ?? ''
 	if (!TREE_ID_PATTERN.test(tree)) return undefined

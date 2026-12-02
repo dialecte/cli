@@ -6,7 +6,6 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { packageJsonOfText } from '../api/api-index-diff.ts'
 import { CHANGELOG_FILE, NO_ENTRY_EXTENSION } from '../changelog/changelog.constants.ts'
 import { readSections } from '../changelog/sections.ts'
 import { lotGitDeclaredHighOf } from '../design/base-declared.ts'
@@ -19,7 +18,9 @@ import { hostNounsOf, vendorOf } from '../host/select-host.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { lotBaseOf } from '../landing/lot-base.ts'
 import { readStackParent } from '../landing/read-stack-parent.ts'
+import { versionAtRevision } from '../package-json-revision.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { packageJsonOfText, versionReadsEqual } from '../package-json.ts'
 import { checkBaseAwareAt } from '../quality/check-base-aware.ts'
 import { applyQualityOptOuts } from '../quality/quality-pass.ts'
 import { isDocsFinding, qualityNotesOf } from '../quality/quality-wording.ts'
@@ -463,25 +464,10 @@ function docsPassedOn(params: { worktree: string; treeHash: string }): boolean |
 
 /** The head's version when it differs from the base's (a base reading none differs); nothing otherwise. */
 function bumpedToOf(params: { worktree: string; base: string }): { bumpedTo?: string } {
-	const head = versionAt({ worktree: params.worktree, commit: 'HEAD' })
-	if (head === undefined) return {}
-	return head === versionAt({ worktree: params.worktree, commit: params.base })
-		? {}
-		: { bumpedTo: head }
-}
-
-/** The `version` of the package.json `commit` holds; undefined without one. */
-function versionAt(params: { worktree: string; commit: string }): string | undefined {
-	const text = tryReadGit({
-		root: params.worktree,
-		args: ['show', `${params.commit}:package.json`],
-	})
-	try {
-		const version = (JSON.parse(text ?? '') as { version?: unknown }).version
-		return typeof version === 'string' ? version : undefined
-	} catch {
-		return undefined
-	}
+	const head = versionAtRevision({ root: params.worktree, revision: 'HEAD' })
+	if (!('version' in head)) return {}
+	const base = versionAtRevision({ root: params.worktree, revision: params.base })
+	return versionReadsEqual({ left: head, right: base }) ? {} : { bumpedTo: head.version }
 }
 
 /** The reference patterns of the repository's lists, or the refusal when one cannot be read. */
