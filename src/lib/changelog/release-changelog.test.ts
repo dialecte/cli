@@ -3,14 +3,17 @@ import { foldChangelog } from './release-changelog.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { Fragment } from './changelog.types.ts'
+import type { Fragment, NoEntryNote } from './changelog.types.ts'
 
 const HEAD = '# Changelog\n\nAll notable changes.\n'
 
 const OLD_RELEASE = '## [0.7.0] - 2026-11-14\n\n### Added\n\n- the old entry.\n'
 
 const FRAGMENTS = [
-	{ file: 'changes/a.md', sections: [{ section: 'Fixed' as const, text: '- fragment a.' }] },
+	{
+		file: 'changes/a.md',
+		sections: [{ section: 'Fixed' as const, text: '- fragment a.' }],
+	},
 	{
 		file: 'changes/b.md',
 		sections: [
@@ -78,7 +81,15 @@ describe('foldChangelog', () => {
 			folded: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n### Added\n\n- x.\n\n${OLD_RELEASE}`,
 		},
 	])('$label', ({ text, fragments, folded }) => {
-		expect(foldChangelog({ text, version: '0.8.0', date: '2026-11-16', fragments })).toEqual({
+		expect(
+			foldChangelog({
+				text,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments,
+				notes: [],
+			}),
+		).toEqual({
 			text: folded,
 		})
 	})
@@ -261,6 +272,7 @@ describe('foldChangelog', () => {
 				version: '0.8.0',
 				date: '2026-11-16',
 				fragments,
+				notes: [],
 			}),
 		).toEqual({
 			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n${added}### Changed\n\n${section}\n\n${OLD_RELEASE}`,
@@ -269,16 +281,11 @@ describe('foldChangelog', () => {
 
 	it.each([
 		{
-			label: 'the version is already released',
-			text: `${HEAD}\n## [Unreleased]\n\n### Added\n\n- x.\n\n${OLD_RELEASE}`,
-			version: '0.7.0',
-			refusal: 'CHANGELOG.md already holds version 0.7.0',
-		},
-		{
 			label: 'nothing to release',
 			text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
 			version: '0.8.0',
-			refusal: 'nothing to release: no fragment and no Unreleased entry',
+			refusal:
+				'nothing to release: no fragment, no no-entry note and no Unreleased entry: write changes/<lot>.md, a no-entry note changes/<lot>.none.md or an Unreleased entry, then run again',
 		},
 		{
 			label: 'the Unreleased part holding a heading that is no section',
@@ -306,7 +313,15 @@ describe('foldChangelog', () => {
 			refusal: 'the Unreleased part of CHANGELOG.md: an HTML block opens and never closes',
 		},
 	])('$label → refused, nothing folded', ({ text, version, refusal }) => {
-		expect(foldChangelog({ text, version, date: '2026-11-16', fragments: [] })).toEqual({ refusal })
+		expect(
+			foldChangelog({
+				text,
+				version,
+				date: '2026-11-16',
+				fragments: [],
+				notes: [],
+			}),
+		).toEqual({ refusal })
 	})
 
 	it.each([
@@ -318,7 +333,15 @@ describe('foldChangelog', () => {
 				'the Unreleased part of CHANGELOG.md: HTML `<script>` is not a whole comment or a balanced bare tag of its block or item (<b>, <i>, <u>, <s>, <em>, <strong>, <small>, <mark>, <del>, <ins>, <sub>, <sup>, <code>, <kbd>, <samp>, <var>, <details>, <summary>, <br>, <wbr>); put code in backticks',
 		},
 	])('$label → refused naming the open HTML, nothing folded', ({ text, version, refusal }) => {
-		expect(foldChangelog({ text, version, date: '2026-11-16', fragments: [] })).toEqual({ refusal })
+		expect(
+			foldChangelog({
+				text,
+				version,
+				date: '2026-11-16',
+				fragments: [],
+				notes: [],
+			}),
+		).toEqual({ refusal })
 	})
 
 	it.each([
@@ -343,7 +366,10 @@ describe('foldChangelog', () => {
 			label: 'two fragments joining an item and an indented comment, nothing breaking',
 			text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
 			fragments: [
-				{ file: 'changes/a.md', sections: [{ section: 'Added' as const, text: '- a' }] },
+				{
+					file: 'changes/a.md',
+					sections: [{ section: 'Added' as const, text: '- a' }],
+				},
 				{
 					file: 'changes/b.md',
 					sections: [{ section: 'Added' as const, text: '    <!-- shown -->' }],
@@ -361,7 +387,15 @@ describe('foldChangelog', () => {
 				'the Unreleased part of CHANGELOG.md: section Changed: joining its blocks (breaking items first) changes how `<!--` reads; fence that block or indent it less',
 		},
 	])('$label → refused, nothing folded', ({ text, fragments, refusal }) => {
-		expect(foldChangelog({ text, version: '0.8.0', date: '2026-11-16', fragments })).toEqual({
+		expect(
+			foldChangelog({
+				text,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments,
+				notes: [],
+			}),
+		).toEqual({
 			refusal,
 		})
 	})
@@ -378,8 +412,370 @@ describe('foldChangelog', () => {
 			folded: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n### Changed\n\n    code line\n\n- a.\n\n${OLD_RELEASE}`,
 		},
 	])('$label → its indentation kept', ({ text, folded }) => {
-		expect(foldChangelog({ text, version: '0.8.0', date: '2026-11-16', fragments: [] })).toEqual({
+		expect(
+			foldChangelog({
+				text,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: [],
+			}),
+		).toEqual({
 			text: folded,
+		})
+	})
+})
+
+const NO_NOTES: readonly NoEntryNote[] = []
+
+const NOTE: NoEntryNote = {
+	file: 'changes/n.none.md',
+	reason: 'a wording fix',
+}
+
+const SUMMARY_ENTRY = '## [0.8.0] - 2026-11-10\n\nSummary kept.\n\n### Added\n\n- existing.\n\n'
+
+/** A changelog whose newest section is [0.8.0], under the given Unreleased part. */
+function refoldable(unreleased: string): string {
+	return `${HEAD}\n## [Unreleased]\n\n${unreleased}${SUMMARY_ENTRY}${OLD_RELEASE}`
+}
+
+const SHIPPED_ITEM = [
+	'- **Already shipped in 0.33.0, missing from its notes: the commit prune report.**',
+	'  - the report is `pruneReport` and `commit` returns `{ reports: true }` when it runs.',
+	'  - nothing else changes.',
+].join('\n')
+
+const SHIPPED_FRAGMENT: Fragment = {
+	file: 'changes/a-shipped.md',
+	sections: [{ section: 'Added', text: SHIPPED_ITEM }],
+}
+
+describe('foldChangelog, a version the changelog already holds', () => {
+	it('without refold → the fact held, nothing written', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n### Added\n\n- x.\n\n${OLD_RELEASE}`,
+				version: '0.7.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: NO_NOTES,
+			}),
+		).toEqual({ held: true })
+	})
+
+	it('refold on a changelog without that version → refused, nothing folded again', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [changed('changes/a.md', '- a.')],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({ refusal: 'CHANGELOG.md holds no [0.8.0] to fold again' })
+	})
+
+	it('refold → existing entries, then the Unreleased ones, then the fragments, breaking first per section; both summaries; the section in place with the new date; Unreleased emptied', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(
+					'Unreleased summary.\n\n### Added\n\n- unreleased entry.\n\n### Fixed\n\n- unreleased fix.\n\n',
+				),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [
+					{
+						file: 'changes/a.md',
+						sections: [{ section: 'Added', text: '- fragment a.' }],
+					},
+					{
+						file: 'changes/b.md',
+						sections: [
+							{ section: 'Added', text: '- **Breaking:** fragment b.' },
+							{ section: 'Changed', text: '- fragment b, changed.' },
+						],
+					},
+				],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\nUnreleased summary.\n\n### Added\n\n- **Breaking:** fragment b.\n- existing.\n- unreleased entry.\n- fragment a.\n\n### Changed\n\n- fragment b, changed.\n\n### Fixed\n\n- unreleased fix.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('refold with no Unreleased summary → the existing summary alone', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [changed('changes/a.md', '- a.')],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n### Changed\n\n- a.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('refold of a version that is not the first version part → refused naming the newest', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.7.0',
+				date: '2026-11-16',
+				fragments: [changed('changes/a.md', '- a.')],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			refusal:
+				'[0.7.0] is not the newest section of CHANGELOG.md ([0.8.0] is): release a version newer than 0.8.0',
+		})
+	})
+
+	it('refold of a section that does not read → refused naming the problem, nothing written', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-10\n\n### Improved\n\n- x.\n\n${OLD_RELEASE}`,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [changed('changes/a.md', '- a.')],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			refusal:
+				'[0.8.0] of CHANGELOG.md does not read, fix it by hand: heading "### Improved" is no section: Added, Changed, Deprecated, Removed, Fixed, Security',
+		})
+	})
+
+	it('refold with no fragment, no note and an empty Unreleased part → refused, every entry already there', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			refusal:
+				'[0.8.0] holds every entry already: no fragment, no no-entry note and no Unreleased entry to fold again',
+		})
+	})
+
+	it('refold whose join reads otherwise → refused naming the file and the existing section as the one it follows', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [
+					{ file: 'changes/b.md', sections: [{ section: 'Added', text: '    <!-- shown -->' }] },
+				],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			refusal:
+				'section Added: joining its blocks (breaking items first) changes how `<!-- shown -->` reads; fence that block or indent it less (changes/b.md, after [0.8.0] of CHANGELOG.md)',
+		})
+	})
+
+	it('refold whose Unreleased part holds only a summary → a fold appending it after the existing one', () => {
+		expect(
+			foldChangelog({
+				text: refoldable('Unreleased summary.\n\n'),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\nUnreleased summary.\n\n### Added\n\n- existing.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('refold with a no-entry note alone → a fold: the section rewritten with its date', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: [NOTE],
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n${OLD_RELEASE}`,
+		})
+	})
+})
+
+describe('foldChangelog, a refold writes the version in place, once', () => {
+	const REFOLD = {
+		version: '0.8.0',
+		date: '2026-11-16',
+		fragments: [] as Fragment[],
+		notes: NO_NOTES,
+		refold: true as const,
+	}
+
+	it('the Unreleased heading below the version section → the section written under the emptied Unreleased heading, the old one gone', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				text: `${HEAD}\n## [0.8.0] - 2026-11-10\n\nSummary kept.\n\n### Added\n\n- existing.\n\n## [Unreleased]\n\n### Fixed\n\n- unreleased fix.\n\n${OLD_RELEASE}`,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n### Fixed\n\n- unreleased fix.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('no Unreleased heading, the version the newest section → an Unreleased heading above, the section once', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				fragments: [changed('changes/a.md', '- a.')],
+				text: `${HEAD}\n${SUMMARY_ENTRY}${OLD_RELEASE}`,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n### Changed\n\n- a.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('the version section followed by the link block → the block kept after the section', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				fragments: [changed('changes/a.md', '- a.')],
+				text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-10\n\nSummary kept.\n\n### Added\n\n- existing.\n\n[0.8.0]: https://example.test/v0.8.0\n[Unreleased]: https://example.test/compare\n`,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n### Changed\n\n- a.\n\n[0.8.0]: https://example.test/v0.8.0\n[Unreleased]: https://example.test/compare\n`,
+		})
+	})
+
+	it('a CRLF changelog → read alike, written with LF', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				fragments: [changed('changes/a.md', '- a.')],
+				text: refoldable('').replace(/\n/g, '\r\n'),
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n\n### Changed\n\n- a.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('a second bracketed Unreleased part between the first and the version → kept whole after the refolded section, as a first fold keeps it', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				text: `${HEAD}\n## [Unreleased]\n\n### Added\n\n- u.\n\n## [Unreleased]\n\n### Fixed\n\n- second.\n\n${SUMMARY_ENTRY}${OLD_RELEASE}`,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n- u.\n\n## [Unreleased]\n\n### Fixed\n\n- second.\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('a section whose problem quotes a heading holding $& → the refusal keeps it literally', () => {
+		expect(
+			foldChangelog({
+				...REFOLD,
+				fragments: [changed('changes/a.md', '- a.')],
+				text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-10\n\n### Imp$&oved\n\n- x.\n\n${OLD_RELEASE}`,
+			}),
+		).toEqual({
+			refusal:
+				'[0.8.0] of CHANGELOG.md does not read, fix it by hand: heading "### Imp$&oved" is no section: Added, Changed, Deprecated, Removed, Fixed, Security',
+		})
+	})
+})
+
+describe('foldChangelog, no-entry notes', () => {
+	it('a first fold with notes alone and no Unreleased summary → the bare version heading', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [],
+				notes: [NOTE],
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n${OLD_RELEASE}`,
+		})
+	})
+})
+
+const BREAKING_FRAGMENT: Fragment = {
+	file: 'changes/b-breaking.md',
+	sections: [{ section: 'Added', text: '- **Breaking:** the breaking line.' }],
+}
+
+describe('foldChangelog, an entry saying it shipped already', () => {
+	it('a first fold writes it unchanged, nested sub-items and braces included', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [SHIPPED_FRAGMENT],
+				notes: NO_NOTES,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n### Added\n\n${SHIPPED_ITEM}\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('a refold writes it unchanged after the existing entries', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [SHIPPED_FRAGMENT],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- existing.\n${SHIPPED_ITEM}\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('beside a fragment sorting after it with a breaking item → no reordered refusal, the breaking line first, then the whole shipped block, one tight list', () => {
+		expect(
+			foldChangelog({
+				text: `${HEAD}\n## [Unreleased]\n\n${OLD_RELEASE}`,
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [SHIPPED_FRAGMENT, BREAKING_FRAGMENT],
+				notes: NO_NOTES,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\n### Added\n\n- **Breaking:** the breaking line.\n${SHIPPED_ITEM}\n\n${OLD_RELEASE}`,
+		})
+	})
+
+	it('the same on a refold → the breaking line first, the existing entry, then the whole shipped block, one tight list', () => {
+		expect(
+			foldChangelog({
+				text: refoldable(''),
+				version: '0.8.0',
+				date: '2026-11-16',
+				fragments: [SHIPPED_FRAGMENT, BREAKING_FRAGMENT],
+				notes: NO_NOTES,
+				refold: true,
+			}),
+		).toEqual({
+			text: `${HEAD}\n## [Unreleased]\n\n## [0.8.0] - 2026-11-16\n\nSummary kept.\n\n### Added\n\n- **Breaking:** the breaking line.\n- existing.\n${SHIPPED_ITEM}\n\n${OLD_RELEASE}`,
 		})
 	})
 })

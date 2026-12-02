@@ -29,10 +29,13 @@ changelog - Changelog fragments (changes/<lot>.md): check them, or fold them int
             the blocks read as CommonMark reads them (each item of a - list a block, any other block
             whole and never reordered) and joined as oxfmt leaves them (a blank line after an item
             holding a second block and around any other block); deletes the fragments and the
-            no-entry notes; nothing written when a fragment or the Unreleased part cannot be read
+            no-entry notes; nothing written when a fragment or the Unreleased part cannot be read. A
+            version CHANGELOG.md already holds as its newest section, which the base branch has not
+            released, is folded again: its entries first, then the Unreleased ones and the
+            fragments, its summary kept; no-entry notes count as something to fold
 
 exit codes:
-  1  a fragment or the Unreleased part cannot be read, a released section is altered (check), the release is refused (no CHANGELOG.md, version already there, nothing to release), or a fragment could not be deleted
+  1  a fragment or the Unreleased part cannot be read, a released section is altered (check), the release is refused (no CHANGELOG.md, the version released on the base branch, no base branch to tell, the changelog of the base branch unreadable, not the newest section, nothing (new) to fold), or a fragment could not be deleted
   2  usage: no verb, a version that is no x.y.z, a date that is no YYYY-MM-DD; --base names no commit of the repository
 e.g. dialecte changelog release 0.8.0
 ```
