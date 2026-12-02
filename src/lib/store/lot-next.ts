@@ -2,8 +2,10 @@
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { landingFlow, landingFlowOf } from '../landing/flow.ts'
 import { shellQuote } from '../shell-quote.ts'
+import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
 import { CHECK_NEXT_COMMANDS, NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
 
+import type { LandedView } from '../landing/landed-view.types.ts'
 import type {
 	LotStateInput,
 	LotStateReport,
@@ -61,7 +63,8 @@ export function failedNextOf(name: string): string {
  * is given (`lot status`, 33L1 D14), else the manual line (the wait line when simulated); input-required -> the
  * answer line of the first open question; ready -> show and run the pending hand-over, or `lot result` without one;
  * failed -> the stop line; committed and canceled -> none. A ready landing lot kept on purpose (`kept`, KEEP 3.8) names
- * no `lot close` in `also`: that close would keep every item of it anyway.
+ * no `lot close` in `also`: that close would keep every item of it anyway. A ready lot landing through its change
+ * request follows its landed view (`landedNextOf`).
  */
 export function nextCommandsOf(params: {
 	input: LotStateInput
@@ -70,6 +73,8 @@ export function nextCommandsOf(params: {
 	station?: StationNext | null
 	/** The lot's keep text (`keptByDecision`); undefined when it is not kept. Required: every caller says. */
 	kept: string | undefined
+	/** What a lot that landed shows (its heads, CI evidence, worktree); undefined when it has none. Required: every caller says. */
+	landed: LandedView | undefined
 }): NextCommands {
 	const { input, report } = params
 	const name = input.identity.name
@@ -90,7 +95,7 @@ export function nextCommandsOf(params: {
 	// a lot landing through its change request: landing again says merged (committed) or queues it again
 	if (report.state === 'ready' && handover !== undefined && input.landing !== undefined)
 		return {
-			next: NEXT_COMMANDS.land.replace('{name}', name),
+			next: landedNextOf({ name, landed: params.landed }),
 			also: params.kept === undefined ? [NEXT_COMMANDS.close.replace('{handover}', handover)] : [],
 		}
 	if (report.state === 'ready' && handover !== undefined)
@@ -102,6 +107,38 @@ export function nextCommandsOf(params: {
 		return { next: NEXT_COMMANDS.result.replace('{name}', name), also: [] }
 	if (report.state === 'failed') return { next: failedNextOf(name), also: [] }
 	return { next: null, also: [] }
+}
+
+/**
+ * The next command of a lot ready through its change request, first match of its landed view: the worktree off the
+ * landed head -> land it; tracked changes -> commit, then land; the landed head's newest CI record failing -> fix the
+ * failing checks, commit, land (never a full gate); no record, or a pending or empty one -> review, which records the
+ * checks; green and not approved at that head -> a person approves; approved -> land (merged, or nothing new). No view,
+ * or no worktree in it: land again.
+ */
+function landedNextOf(params: { name: string; landed: LandedView | undefined }): string {
+	const { name, landed } = params
+	const land = fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
+	if (landed?.worktree === undefined || landed.worktree.head !== landed.head) return land
+	if (landed.worktree.dirty === true)
+		return fillMessage({ template: LANDED_NEXT_COMMANDS.commit, values: { name } })
+	const { ci } = landed
+	if (ci?.state === 'failing')
+		return fillMessage({
+			template: LANDED_NEXT_COMMANDS.fix,
+			values: {
+				name,
+				failing: ci.checks
+					.filter((check) => check.outcome === 'failing')
+					.map((check) => check.name)
+					.join(FAILING_NAMES_SEPARATOR),
+			},
+		})
+	if (ci === undefined || !ci.green)
+		return fillMessage({ template: LANDED_NEXT_COMMANDS.review, values: { name } })
+	if (!landed.approvedHeads.has(landed.head))
+		return fillMessage({ template: LANDED_NEXT_COMMANDS.approve, values: { name } })
+	return land
 }
 
 /**
@@ -122,6 +159,7 @@ function stationCommandOf(params: { name: string; station: StationNext }): strin
 			values: { name, station: next.station, run },
 		})
 	if (next.kind === 'check' && next.check !== null) return CHECK_NEXT_COMMANDS[next.check]
+	if (next.kind === 'land') return fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
 	if (next.kind === 'snapshot' && next.round !== null)
 		return fillMessage({ template: STATION_NEXT_COMMANDS.snapshot, values: { name, round } })
 	if (next.kind === 'question' && next.round !== null)

@@ -455,17 +455,48 @@ function roundFixNext(params: {
 // Rows 14-17: the closing rows
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Rows 16b, 14, 15, 16, 17: the independent review's fix, the full gate after the last edit, contrib, the hand-over. */
+/**
+ * The closing rows (CG-SK design, section 3): row 16b, the independent review's fix, first; then the rows of the lot's
+ * landing flow, from the last edit.
+ */
 function closingNext(walk: StationWalk): NextStation {
 	const fix = independentFixNext(walk)
 	if (fix !== null) return fix
 	const lastEdit = walk.index.editPositions.at(-1) ?? -1
+	return walk.records.flow === 'ci-first'
+		? ciFirstClosingNext({ walk, lastEdit })
+		: handoverClosingNext({ walk, lastEdit })
+}
+
+/** Rows 14, 15, 16, 17: the full gate after the last edit, contrib, the independent review, the hand-over. */
+function handoverClosingNext(params: { walk: StationWalk; lastEdit: number }): NextStation {
+	const { walk, lastEdit } = params
 	const fullGate = checkedAfter({ walk, check: 'gate-full', after: lastEdit })
 	if (fullGate === null)
 		return checkNext({ walk, check: 'gate-full', why: whyOf({ name: 'noFullGate' }) })
 	if (walk.records.producer && checkedAfter({ walk, check: 'contrib', after: fullGate }) === null)
 		return checkNext({ walk, check: 'contrib', why: whyOf({ name: 'noContrib' }) })
-	return independentReviewNext({ walk, after: fullGate }) ?? handoverNext(walk)
+	return (
+		independentReviewNext({ walk, after: fullGate, why: whyOf({ name: 'noIndependent' }) }) ??
+		handoverNext(walk)
+	)
+}
+
+/**
+ * The CI-first closing rows: a passing fast gate and an independent review, both after the last edit and in either
+ * order (the fast gate asked first), then `lot land`. Never the full gate nor contrib: CI runs the suite.
+ */
+function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): NextStation {
+	const { walk, lastEdit } = params
+	if (checkedAfter({ walk, check: 'gate-fast', after: lastEdit }) === null)
+		return checkNext({ walk, check: 'gate-fast', why: whyOf({ name: 'noFastGate' }) })
+	return (
+		independentReviewNext({
+			walk,
+			after: lastEdit,
+			why: whyOf({ name: 'noIndependentSinceEdit' }),
+		}) ?? nextOf({ walk, kind: 'land', why: whyOf({ name: 'notLanded' }) })
+	)
 }
 
 /** Row 16b: the last independent review asked for a fix: its fixer (no round), then the fast gate. */
@@ -485,9 +516,14 @@ function independentFixNext(walk: StationWalk): NextStation | null {
 	})
 }
 
-/** Row 16: an independent review ended after the full gate. */
-function independentReviewNext(params: { walk: StationWalk; after: number }): NextStation | null {
-	const { walk, after } = params
+/** Row 16: an independent review ended after `after` (the full gate, or the last edit of a CI-first lot). */
+function independentReviewNext(params: {
+	walk: StationWalk
+	after: number
+	/** The `why` when none ended after it. */
+	why: string
+}): NextStation | null {
+	const { walk, after, why } = params
 	const review = lastEndOf({
 		ends: walk.index.independentEnds,
 		station: 'independent-reviewer',
@@ -497,7 +533,7 @@ function independentReviewNext(params: { walk: StationWalk; after: number }): Ne
 		return stationNext({
 			walk,
 			station: 'independent-reviewer',
-			why: whyOf({ name: 'noIndependent' }),
+			why,
 		})
 	if (!isEnded(review)) return againNext({ walk, end: review })
 	// no verdict, or a word the row does not read, never reads as done (R2-3, R1-2's rule)

@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 const CLI_ROOT = join(import.meta.dirname, '..', '..', '..')
 
 const SCHEMA_NAMES = [
+	'ci-record.schema.json',
 	'config-list.schema.json',
 	'config-yml.schema.json',
 	'dialecterc.schema.json',
@@ -41,7 +42,7 @@ function escapedForRegExp(text: string): string {
 }
 
 describe('shippedSchemaFilesOf', () => {
-	it('the real src/ → the eleven schemas, sorted', () => {
+	it('the real src/ → the twelve schemas, sorted', () => {
 		expect(shippedNamesOf(CLI_ROOT)).toEqual(SCHEMA_NAMES)
 	})
 

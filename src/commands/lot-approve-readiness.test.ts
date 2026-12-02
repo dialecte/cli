@@ -72,7 +72,13 @@ function writeTestsRecord(params: { lot: LandedLot; failures: unknown[] }): void
 
 /** Green checks on `head`. */
 function greenOn(head: string): ChangeRequestChecks {
-	return { head, state: 'green', failing: [], pending: [] }
+	return {
+		head,
+		state: 'green',
+		failing: [],
+		pending: [],
+		checks: [{ name: 'ci-ok', outcome: 'passed' }],
+	}
 }
 
 /** A should-fix finding open in the lot's ledger. */

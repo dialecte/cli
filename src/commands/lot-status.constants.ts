@@ -36,6 +36,7 @@ export const STATION_WHAT: Readonly<Record<Exclude<NextStationKind, 'station'>, 
 	snapshot: 'lot snapshot round {round}',
 	question: 'question to the person ({why})',
 	'handover-write': 'handover write ({why})',
+	land: 'lot land ({why})',
 	answer: 'answer {question}',
 	none: '',
 }

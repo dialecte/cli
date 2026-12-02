@@ -3,6 +3,7 @@ import type { BaseBranchRef } from '../gate/gate-base.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { LotIdentity, LotStateName } from '../store/store.types.ts'
 import type { LandedFact } from './landed-record.types.ts'
+import type { LandedView } from './landed-view.types.ts'
 import type { LandingState } from './landing-state.types.ts'
 
 /**
@@ -29,6 +30,8 @@ export type LotLanding = {
 export type StatusLanding = {
 	mergedTipOf: (params: { lotFolder: string }) => string | undefined
 	stackLineOf: (params: { lotFolder: string }) => string | undefined
+	/** The lot's worktree as git reads it: its HEAD and whether tracked files changed; undefined when it does not read. */
+	worktreeAt: (params: { lotFolder: string }) => LandedView['worktree']
 }
 
 /**

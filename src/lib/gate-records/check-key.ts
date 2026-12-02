@@ -11,7 +11,8 @@ import {
 } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
-import { holdsScopedStep, resolveHookSteps } from '../gate/gate-config.ts'
+import { BASE_STEP_HASH_MARK } from '../gate/gate-config.constants.ts'
+import { needsBase, resolveHookSteps } from '../gate/gate-config.ts'
 import { readCommitHookFiles } from '../git-hooks.ts'
 import { readGit, readHeadOrNone } from '../git.ts'
 import { readPackageJson } from '../package-json.ts'
@@ -32,9 +33,8 @@ import {
 } from './gate-records.constants.ts'
 import { computeStateTree } from './state-hash.ts'
 
-import type { GateStep } from '../gate/gate-config.types.ts'
+import type { GateSourceInput, GateStep } from '../gate/gate-config.types.ts'
 import type { CommitHookFile } from '../git-hooks.types.ts'
-import type { PackageJson } from '../package-json.types.ts'
 import type { CheckKey } from './gate-records.types.ts'
 
 /**
@@ -105,9 +105,10 @@ export function foldMachineLists(params: { root: string; hash: string }): string
 }
 
 /**
- * sha256 (hex) of the steps' `name` and `run` in order, plus a commit when given. Without a scoped step the hash
- * is the same as before scoped steps existed, `gateBase` left out; with one, a scoped step hashes as
- * `[name, run, "scoped"]` and `gateBase` enters. An unwired step adds `"unwired"`, an opted-out one `"opted-out"`
+ * sha256 (hex) of the steps' `name` and `run` in order, plus a commit when given. Without a step reading the base
+ * (`needsBase`: scoped, or reading `BASE`) the hash is the same as before scoped steps existed, `gateBase` left out;
+ * with one, a scoped step hashes as `[name, run, "scoped"]`, a step reading `BASE` as `[name, run, "base"]`, and
+ * `gateBase` enters. An unwired step adds `"unwired"`, an opted-out one `"opted-out"`
  * (never its reason), so a list judged otherwise never answers from a record of the same list wired; a step with
  * neither keeps today's bytes. `heavy` and `isDefault` never enter.
  */
@@ -115,17 +116,20 @@ export function hashGateCommand(params: {
 	steps: readonly GateStep[]
 	/** HEAD, for a `changedOnly` step and contrib. */
 	base?: string
-	/** The resolved commit a scoped step selects against; it counts only when a step is scoped. */
+	/** The resolved commit a step reading the base reads; it counts only when a step reads it (`needsBase`). */
 	gateBase?: string
 }): string {
 	const base = params.base ?? null
 	const steps = params.steps.map(hashedStepOf)
 	// JSON keeps each value apart: `a` + `bc` and `ab` + `c` never hash alike
-	if (!holdsScopedStep(params.steps)) return sha256(JSON.stringify({ steps, base }))
+	if (!needsBase(params.steps)) return sha256(JSON.stringify({ steps, base }))
 	return sha256(JSON.stringify({ steps, base, gateBase: params.gateBase }))
 }
 
-/** A step as its gate command hash holds it: `[name, run]`, then its scoped mark, then its wiring mark. */
+/**
+ * A step as its gate command hash holds it: `[name, run]`, then its scoped mark (or its base mark when it reads
+ * `BASE`), then its wiring mark.
+ */
 export function hashedStepOf(step: GateStep): string[] {
 	const wiring =
 		step.optedOut !== undefined
@@ -137,6 +141,7 @@ export function hashedStepOf(step: GateStep): string[] {
 		step.name,
 		step.run,
 		...(step.scoped === true ? [SCOPED_STEP_HASH_MARK] : []),
+		...(step.scoped !== true && step.readsBase === true ? [BASE_STEP_HASH_MARK] : []),
 		...(wiring === undefined ? [] : [wiring]),
 	]
 }
@@ -158,17 +163,11 @@ export function hashHookFiles(files: readonly CommitHookFile[]): string {
 }
 
 /**
- * The command hash `gate --hook` keys its `hook-gate` record with: the hook steps of the package
- * (`resolveHookSteps`), with `gateBase` (the hook base, entering only when a hook step is scoped).
+ * The command hash `gate --hook` keys its `hook-gate` record with: the hook steps of the gate source
+ * (`resolveHookSteps`), with `gateBase` (the hook base, entering only when a hook step reads it).
  */
-export function hashHookGateCommand(params: {
-	packageJson: PackageJson
-	gateBase?: string
-}): string {
-	return hashGateCommand({
-		steps: resolveHookSteps({ packageJson: params.packageJson }),
-		gateBase: params.gateBase,
-	})
+export function hashHookGateCommand(params: GateSourceInput & { gateBase?: string }): string {
+	return hashGateCommand({ steps: resolveHookSteps(params), gateBase: params.gateBase })
 }
 
 /**

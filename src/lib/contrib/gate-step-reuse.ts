@@ -6,6 +6,7 @@
  * changed since its base); a release step does (it ran on everything).
  */
 
+import { readCiCheckJob } from '../ci/local-check-steps.ts'
 import { computeCheckKey } from '../gate-records/check-key.ts'
 import {
 	isGreenRecord,
@@ -47,10 +48,12 @@ export function readFullGateRecords(params: {
 	// a refused gate base (a set dialecte.baseBranch naming no branch): no record answers, the steps run
 	if (base !== undefined && 'refusal' in base) return { sources: [] }
 	const hashes = readModeCommandHashes({ root, packageJson, gateBase: base?.commit })
+	// the lists as the gate resolves them at the working files: its package.json and its CI check job
+	const source = { packageJson, checkJob: readCiCheckJob({ root }) }
 	// one key of the worktree now; the release lookup swaps in its command hash
 	const key = computeCheckKey({ root, commandHash: hashes.full })
 	const full: AnsweringGateRecords = {
-		steps: resolveGateSteps({ packageJson, mode: 'full' }),
+		steps: resolveGateSteps({ source, mode: 'full' }),
 		records: readCurrentGreenRecords({
 			root,
 			mode: 'full',
@@ -62,7 +65,7 @@ export function readFullGateRecords(params: {
 	if (!hashes.releaseCoversFull) return { sources: [full] }
 	const ownRelease = readReleaseRecord(root)
 	const release: AnsweringGateRecords = {
-		steps: resolveGateSteps({ packageJson, mode: 'release' }),
+		steps: resolveGateSteps({ source, mode: 'release' }),
 		records: readCurrentGreenRecords({
 			root,
 			mode: RELEASE_RECORD_MODE,

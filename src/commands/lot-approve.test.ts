@@ -37,6 +37,20 @@ function checksOn(params: {
 		state: params.state,
 		failing: params.state === 'failing' ? ['ci-ok'] : [],
 		pending: params.state === 'pending' ? ['ci-ok'] : [],
+		checks:
+			params.state === 'none'
+				? []
+				: [
+						{
+							name: 'ci-ok',
+							outcome:
+								params.state === 'green'
+									? 'passed'
+									: params.state === 'failing'
+										? 'failing'
+										: 'pending',
+						},
+					],
 	}
 }
 

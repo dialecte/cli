@@ -78,6 +78,9 @@ export const PENDING_STATUS_STATES: readonly string[] = ['PENDING', 'EXPECTED']
 /** The type a commit status has in the rollup; every other entry is a check run. */
 export const STATUS_CONTEXT_TYPE = 'StatusContext'
 
+/** The run a check run's page belongs to: the id of its `/actions/runs/<id>` segment. */
+export const CHECK_RUN_ID_PATTERN = /\/actions\/runs\/(\d+)(?:\/|$)/
+
 /** The gh-stack extension's command (`gh stack`). */
 export const GH_STACK = 'stack'
 

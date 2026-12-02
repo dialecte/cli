@@ -11,7 +11,7 @@ import { realPathOf } from '../file-system.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
-import { readCommitOrNone, readGit, tryReadGit } from '../git.ts'
+import { readCommitOrNone, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { readLanding } from '../handover/land-record.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
 import { hostNounsOf } from '../host/select-host.ts'
@@ -26,7 +26,7 @@ import {
 import { lotState } from '../store/lot-state.ts'
 import { STACK_CHANGE_REQUEST_STATES, STACK_TEXT } from '../store/stack.constants.ts'
 import { changeRequestStateOf, readStack, stackLineText, stackTextOf } from '../store/stack.ts'
-import { STORE_FILES } from '../store/store.constants.ts'
+import { GIT_ENTRY, STORE_FILES } from '../store/store.constants.ts'
 import { isContainedIn } from './contained.ts'
 import { LANDED_SCHEMA } from './landed-record.constants.ts'
 import { readLanded, writeLanded } from './landed-record.ts'
@@ -216,7 +216,8 @@ function workSinceLandingOf(landing: LotLanding): string[] | undefined {
 
 /**
  * What `lot status` reads beyond files, built by its caller: the merged tip git alone reads for a lot (never written,
- * never the host), and the stack line of a stacked lot, its parent read through the one lot reader with `host`.
+ * never the host), the stack line of a stacked lot, its parent read through the one lot reader with `host`, and the
+ * lot's worktree as git reads it (its HEAD, its tracked changes).
  *
  * @intent hand lot status its landing reads without making it start a process
  * @internal
@@ -230,7 +231,25 @@ export function statusLandingOf(host: HostAdapter): StatusLanding {
 		stackLineOf: function stackLineOf(params: { lotFolder: string }): string | undefined {
 			return stackLineFor({ lotFolder: params.lotFolder, host })
 		},
+		worktreeAt: worktreeAtOf,
 	}
+}
+
+/**
+ * The worktree of the lot in `lotFolder` as git reads it: its HEAD, and whether a tracked file changed (undefined when
+ * git cannot say); undefined when the lot has no worktree on disk or its HEAD does not read.
+ */
+function worktreeAtOf(params: { lotFolder: string }): ReturnType<StatusLanding['worktreeAt']> {
+	const worktree = readIdentity({ lotFolder: params.lotFolder })?.worktree ?? null
+	// a folder that is no checkout any more would read the head of a repository above it
+	if (worktree === null || !existsSync(join(worktree, GIT_ENTRY))) return undefined
+	const head = readHeadOrNone(worktree)
+	if (head === undefined) return undefined
+	const changes = tryReadGit({
+		root: worktree,
+		args: ['status', '--porcelain', '--untracked-files=no'],
+	})
+	return { head, dirty: changes === undefined ? undefined : changes.trim() !== '' }
 }
 
 /**

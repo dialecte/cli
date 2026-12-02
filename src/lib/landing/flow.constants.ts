@@ -10,6 +10,9 @@ export const MERGE_QUEUE_TRIGGER = 'merge_group'
 /** The job the queue's ruleset requires. */
 export const REQUIRED_CHECK_JOB = 'ci-ok'
 
+/** The job of `ci.yml` whose local steps the gate runs as its own (`readCiCheckJob`). */
+export const CI_CHECK_JOB = 'check'
+
 /**
  * Per flow, a working lot's manual next line (`{name}` the lot's full name) and the verbs it refuses (`<command>
  * <verb>`): a CI-first repository lands through `lot land`, never a hand-over; a hand-over repository the reverse.

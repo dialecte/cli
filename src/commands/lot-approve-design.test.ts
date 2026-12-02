@@ -35,7 +35,13 @@ function refusalsOf(lot: GatedLot): string[] {
 			queued: false,
 			head,
 		},
-		checks: { head, state: 'green', failing: [], pending: [] },
+		checks: {
+			head,
+			state: 'green',
+			failing: [],
+			pending: [],
+			checks: [{ name: 'ci-ok', outcome: 'passed' }],
+		},
 		landed: head,
 		queue: undefined,
 	})

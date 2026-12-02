@@ -48,7 +48,18 @@ describe('createGithubHost: checks', () => {
 				{ __typename: 'CheckRun', name: 'lint', status: 'COMPLETED', conclusion: 'NEUTRAL' },
 				{ __typename: 'StatusContext', context: 'legacy', state: 'SUCCESS' },
 			],
-			checks: { head: 'abc', state: 'green', failing: [], pending: [] },
+			checks: {
+				head: 'abc',
+				state: 'green',
+				failing: [],
+				pending: [],
+				checks: [
+					{ name: 'ci-ok', outcome: 'passed' },
+					{ name: 'docs', outcome: 'passed' },
+					{ name: 'lint', outcome: 'passed' },
+					{ name: 'legacy', outcome: 'passed' },
+				],
+			},
 		},
 		{
 			label: 'a failing check beside a pending one',
@@ -57,7 +68,17 @@ describe('createGithubHost: checks', () => {
 				{ __typename: 'CheckRun', name: 'shard 2', status: 'IN_PROGRESS', conclusion: '' },
 				{ __typename: 'StatusContext', context: 'legacy', state: 'ERROR' },
 			],
-			checks: { head: 'abc', state: 'failing', failing: ['ci-ok', 'legacy'], pending: ['shard 2'] },
+			checks: {
+				head: 'abc',
+				state: 'failing',
+				failing: ['ci-ok', 'legacy'],
+				pending: ['shard 2'],
+				checks: [
+					{ name: 'ci-ok', outcome: 'failing' },
+					{ name: 'shard 2', outcome: 'pending' },
+					{ name: 'legacy', outcome: 'failing' },
+				],
+			},
 		},
 		{
 			label: 'a pending check only',
@@ -65,12 +86,21 @@ describe('createGithubHost: checks', () => {
 				{ __typename: 'CheckRun', name: 'ci-ok', status: 'COMPLETED', conclusion: 'SUCCESS' },
 				{ __typename: 'StatusContext', context: 'legacy', state: 'PENDING' },
 			],
-			checks: { head: 'abc', state: 'pending', failing: [], pending: ['legacy'] },
+			checks: {
+				head: 'abc',
+				state: 'pending',
+				failing: [],
+				pending: ['legacy'],
+				checks: [
+					{ name: 'ci-ok', outcome: 'passed' },
+					{ name: 'legacy', outcome: 'pending' },
+				],
+			},
 		},
 		{
 			label: 'no check on the head',
 			entries: [],
-			checks: { head: 'abc', state: 'none', failing: [], pending: [] },
+			checks: { head: 'abc', state: 'none', failing: [], pending: [], checks: [] },
 		},
 	])('gh pr view of $label → read as such', ({ entries, checks }) => {
 		const root = fakeCommands({ names: ['gh'], stdout: rollupOf(entries) })
@@ -114,6 +144,7 @@ describe('createGithubHost: checks', () => {
 			state: 'green',
 			failing: [],
 			pending: [],
+			checks: [{ name: 'shard 2', outcome: 'passed' }],
 		})
 	})
 
@@ -145,6 +176,7 @@ describe('createGithubHost: checks', () => {
 			state: 'pending',
 			failing: [],
 			pending: ['shard 2'],
+			checks: [{ name: 'shard 2', outcome: 'pending' }],
 		})
 	})
 
