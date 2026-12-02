@@ -44,8 +44,8 @@ This page is written by hand and refreshed at each release. It says where the cl
 
 ### Documentation
 
-- Landed: the guide pages and the sources of a documentation site.
-- Next: publishing it.
+- Landed: the guide pages and the documentation site, deployed from main on every docs change.
+- Next: nothing planned.
 
 ## Releases
 

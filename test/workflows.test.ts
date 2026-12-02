@@ -2,10 +2,20 @@
  * The cli's workflows: `ci.yml` runs the checks of pull requests and the merge queue, `publish.yml` publishes on the
  * push to main (the workflow file npm trusted publishing names). Both call the same reusables.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+	chmodSync,
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 const WORKFLOWS = join(import.meta.dirname, '..', '.github', 'workflows')
@@ -24,6 +34,7 @@ function readWorkflow(file: string): {
 	jobs: Record<
 		string,
 		{
+			outputs?: Record<string, string>
 			uses?: string
 			'runs-on'?: string
 			needs?: string[]
@@ -31,6 +42,8 @@ function readWorkflow(file: string): {
 			with?: Record<string, string>
 			permissions?: Record<string, string>
 			steps?: {
+				id?: string
+				shell?: string
 				run?: string
 				uses?: string
 				with?: Record<string, string>
@@ -74,7 +87,7 @@ describe('the cli workflows', () => {
 		}).toEqual({ ciOkNeedsDocs: true, docsUses: './.github/workflows/_docs.yml' })
 	})
 
-	it('deploy-docs.yml → dispatch only, a job builds with npm run doc:build and uploads .vitepress/dist, the deploy job needs that build job', () => {
+	it('deploy-docs.yml → runs on a push to main touching the docs sources, the site config, the package manifest or lock, or itself, and by dispatch; the site job gates the build, the deploy needs the build with no condition of its own', () => {
 		const workflow = readWorkflow('deploy-docs.yml')
 		const jobs = Object.entries(workflow.jobs)
 		const build = jobs.find(([, job]) =>
@@ -86,17 +99,45 @@ describe('the cli workflows', () => {
 		const deploy = jobs.find(([, job]) =>
 			(job.steps ?? []).some((step) => step.uses?.startsWith('actions/deploy-pages')),
 		)
+		const probe = (workflow.jobs.site?.steps ?? []).find((step) => step.id === 'probe')
 
 		expect({
-			triggers: Object.keys(workflow.on),
-			buildFound: build !== undefined,
+			triggers: Object.keys(workflow.on).sort(),
+			push: workflow.on.push,
+			siteOutput: workflow.jobs.site?.outputs?.published,
+			siteProbe: {
+				shell: probe?.shell,
+				env: probe?.env,
+				expression: (probe?.run ?? '${{').includes('${{'),
+			},
+			buildNeeds: [build?.[1].needs ?? []].flat(),
+			buildIf: build?.[1].if ?? '',
 			uploadPath: upload?.with?.path,
-			deployNeedsBuild: build !== undefined && deploy?.[1].needs?.includes(build[0]) === true,
+			deployNeeds: [deploy?.[1].needs ?? []].flat(),
+			deployIf: deploy?.[1].if ?? 'none',
 		}).toEqual({
-			triggers: ['workflow_dispatch'],
-			buildFound: true,
+			triggers: ['push', 'workflow_dispatch'],
+			push: {
+				branches: ['main'],
+				paths: [
+					'doc/**',
+					'.vitepress/**',
+					'package.json',
+					'package-lock.json',
+					'.github/workflows/deploy-docs.yml',
+				],
+			},
+			siteOutput: '${{ steps.probe.outputs.published }}',
+			siteProbe: {
+				shell: 'bash',
+				env: { GH_TOKEN: '${{ github.token }}', REPOSITORY: '${{ github.repository }}' },
+				expression: false,
+			},
+			buildNeeds: ['site'],
+			buildIf: "needs.site.outputs.published == 'true'",
 			uploadPath: '.vitepress/dist',
-			deployNeedsBuild: true,
+			deployNeeds: [build?.[0] ?? 'the build job'],
+			deployIf: 'none',
 		})
 	})
 
@@ -216,5 +257,132 @@ describe('the cli workflows', () => {
 		)
 
 		expect({ files: files.length > 0, unpinned }).toEqual({ files: true, unpinned: [] })
+	})
+})
+
+/** The probe step of deploy-docs.yml's site job, as written in the file. */
+function probeScript(): string {
+	return (
+		(readWorkflow('deploy-docs.yml').jobs.site?.steps ?? []).find((step) => step.id === 'probe')
+			?.run ?? ''
+	)
+}
+
+describe("deploy-docs.yml's site probe, run as written with a stand-in gh", () => {
+	let folder = ''
+
+	afterEach(() => {
+		if (folder !== '') rmSync(folder, { recursive: true, force: true })
+		folder = ''
+	})
+
+	it.each([
+		{
+			answer: 'a site built by the workflow',
+			outcome: 'deploys',
+			stdout: 'workflow\n',
+			stderr: '',
+			code: 0,
+			expected: {
+				exit: 0,
+				output: 'published=true\n',
+				annotation: 'none',
+				summary: false,
+				errorShown: false,
+			},
+		},
+		{
+			answer: 'no site (404)',
+			outcome: 'skips with a notice',
+			stdout: '{"message":"Not Found","status":"404"}',
+			stderr: 'gh: Not Found (HTTP 404)\n',
+			code: 1,
+			expected: {
+				exit: 0,
+				output: 'published=false\n',
+				annotation: 'notice',
+				summary: true,
+				errorShown: false,
+			},
+		},
+		{
+			answer: 'a site built from a branch',
+			outcome: 'fails naming the fix',
+			stdout: 'legacy\n',
+			stderr: '',
+			code: 0,
+			expected: { exit: 1, output: '', annotation: 'error', summary: false, errorShown: false },
+		},
+		{
+			answer: 'a server error',
+			outcome: 'fails showing the error',
+			stdout: '',
+			stderr: 'gh: Server Error (HTTP 500)\n',
+			code: 1,
+			expected: { exit: 1, output: '', annotation: 'none', summary: false, errorShown: true },
+		},
+		{
+			answer: 'a refused read (403)',
+			outcome: 'fails showing the error',
+			stdout: '{"message":"Resource not accessible by integration","status":"403"}',
+			stderr: 'gh: Resource not accessible by integration (HTTP 403)\n',
+			code: 1,
+			expected: { exit: 1, output: '', annotation: 'none', summary: false, errorShown: true },
+		},
+		{
+			answer: 'no network',
+			outcome: 'fails showing the error',
+			stdout: '',
+			stderr: 'error connecting to api.example: no such host\n',
+			code: 1,
+			expected: { exit: 1, output: '', annotation: 'none', summary: false, errorShown: true },
+		},
+	])('$answer → $outcome', ({ stdout, stderr, code, expected }) => {
+		folder = mkdtempSync(join(tmpdir(), 'dialecte-cli-site-probe-'))
+		const gh = join(folder, 'gh')
+		writeFileSync(
+			gh,
+			'#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$STUB_ARGS"\nprintf \'%s\' "$STUB_STDOUT"\nprintf \'%s\' "$STUB_STDERR" >&2\nexit "$STUB_CODE"\n',
+		)
+		chmodSync(gh, 0o755)
+		const files = {
+			STUB_ARGS: join(folder, 'args'),
+			GITHUB_OUTPUT: join(folder, 'output'),
+			GITHUB_STEP_SUMMARY: join(folder, 'summary'),
+		}
+		for (const file of Object.values(files)) writeFileSync(file, '')
+		const run = spawnSync(
+			'bash',
+			['--noprofile', '--norc', '-eo', 'pipefail', '-c', probeScript()],
+			{
+				encoding: 'utf8',
+				timeout: 10_000,
+				env: {
+					...files,
+					PATH: `${folder}:${process.env.PATH ?? ''}`,
+					RUNNER_TEMP: folder,
+					REPOSITORY: 'owner/repository',
+					GH_TOKEN: 'token',
+					STUB_STDOUT: stdout,
+					STUB_STDERR: stderr,
+					STUB_CODE: String(code),
+				},
+			},
+		)
+		const annotation = run.stdout.match(/^::(notice|error)::/m)?.[1] ?? 'none'
+
+		expect({
+			exit: run.status,
+			output: readFileSync(files.GITHUB_OUTPUT, 'utf8'),
+			annotation,
+			summary: readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8') !== '',
+			errorShown: stderr !== '' && run.stderr.includes(stderr.trim()),
+			args: readFileSync(files.STUB_ARGS, 'utf8')
+				.split('\n')
+				.filter((line) => line !== ''),
+		}).toEqual({
+			...expected,
+			args: ['api', 'repos/owner/repository/pages', '--jq', '.build_type'],
+		})
 	})
 })

@@ -59,8 +59,8 @@ Tests first, red before green, co-located with the code.
   `doc/commands/<command>.md` (the block at its top regenerates from the map: `npm run doc:generate`; the text under
   it is written by hand; `npm run check` fails on a stale page) and adds a changelog fragment `changes/<lot>.md`
   (`### Added` / `Changed` / `Fixed` ... as in `CHANGELOG.md`), in the same change; a page under `doc/guide/` keeps
-  what is no one command's; the README is the npm page. Only a release edits `CHANGELOG.md` (`dialecte changelog
-  release <version>` folds the fragments).
+  what is no one command's; the README is the npm page and links to the site. Only a release edits `CHANGELOG.md`
+  (`dialecte changelog release <version>` folds the fragments).
 
 ## Stations
 
