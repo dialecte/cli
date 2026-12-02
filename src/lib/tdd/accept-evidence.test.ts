@@ -62,10 +62,12 @@ const PRODUCTION_HASH = 'e'.repeat(64)
 const RED_AT = '2026-11-20T10:00:00.000Z'
 const REFUSED_AT = '2026-11-21T10:00:00.000Z'
 const LATER_AT = '2026-11-22T10:00:00.000Z'
+const GREEN_REFUSED_AT = '2026-11-22T12:00:00.000Z'
 const ACCEPT_AT = '2026-11-23T10:00:00.000Z'
 const BASE_VERDICT = 'it ran green and passes on the lot base: existing behaviour'
 const AFTER_CODE_VERDICT = 'it ran green and fails on the lot base: written after the code'
-const PERSON = 'Ada Lovelace'
+const GREEN_REFUSAL = 'no red receipt: the test station runs tdd red first'
+const PERSON = 'person-a'
 
 /** A receipt of the case of `kind` at `caseHash`. */
 function receiptOf(params: {
@@ -73,6 +75,7 @@ function receiptOf(params: {
 	caseHash: string
 	at: string
 	reason?: string
+	onLotBase?: true
 }): TddReceipt {
 	return {
 		...TEST_CASE,
@@ -82,6 +85,7 @@ function receiptOf(params: {
 		productionHash: PRODUCTION_HASH,
 		at: params.at,
 		...(params.reason !== undefined && { reason: params.reason }),
+		...(params.onLotBase && { onLotBase: true as const }),
 		...(params.kind === 'red' && { message: 'expected 3, got 0' }),
 	}
 }
@@ -119,12 +123,14 @@ const BASE_NOW = receiptOf({
 	caseHash: NOW_HASH,
 	at: REFUSED_AT,
 	reason: BASE_VERDICT,
+	onLotBase: true,
 })
 const BASE_OTHER = receiptOf({
 	kind: 'refused',
 	caseHash: OTHER_HASH,
 	at: REFUSED_AT,
 	reason: BASE_VERDICT,
+	onLotBase: true,
 })
 /** The refusal of a revised case that passes on the base's production too: the same fact as `BASE_VERDICT`. */
 const BASE_TOO_NOW = receiptOf({
@@ -132,12 +138,35 @@ const BASE_TOO_NOW = receiptOf({
 	caseHash: NOW_HASH,
 	at: REFUSED_AT,
 	reason: PASSES_ON_BASE_TOO,
+	onLotBase: true,
 })
 const AFTER_CODE_LATER = receiptOf({
 	kind: 'refused',
 	caseHash: NOW_HASH,
 	at: LATER_AT,
 	reason: AFTER_CODE_VERDICT,
+	onLotBase: true,
+})
+/** A refusal of a `tdd green` after the base pass: no lot-base mark. */
+const GREEN_REFUSED_LATER = receiptOf({
+	kind: 'refused',
+	caseHash: NOW_HASH,
+	at: LATER_AT,
+	reason: GREEN_REFUSAL,
+})
+/** A refusal of a `tdd green` after a written-after-code verdict: no lot-base mark. */
+const AFTER_CODE_THEN_GREEN_REFUSED = receiptOf({
+	kind: 'refused',
+	caseHash: NOW_HASH,
+	at: GREEN_REFUSED_AT,
+	reason: GREEN_REFUSAL,
+})
+/** A base-pass refusal written before the mark existed: no lot-base mark. */
+const BASE_UNMARKED = receiptOf({
+	kind: 'refused',
+	caseHash: NOW_HASH,
+	at: REFUSED_AT,
+	reason: BASE_VERDICT,
 })
 const ROUND_NOW = acceptLineOf({ evidence: 'round-1', caseHash: NOW_HASH })
 const ROUND_OTHER = acceptLineOf({ evidence: 'round-1', caseHash: OTHER_HASH })
@@ -224,7 +253,7 @@ const READER_ROWS: ReaderRow[] = [
 		answer: NO_RUN,
 	},
 	{
-		row: '3: the last refusal at the case hash passes on the lot base',
+		row: '3: the last lot-base verdict at the case hash is a pass',
 		receipts: [BASE_NOW],
 		lines: [],
 		answer: { evidence: 'base' },
@@ -242,7 +271,7 @@ const READER_ROWS: ReaderRow[] = [
 		answer: NO_RUN,
 	},
 	{
-		row: '3: the last refusal at the case hash is a revised case passing on the base too',
+		row: '3: the last lot-base verdict at the case hash is a revised case passing on the base too',
 		receipts: [BASE_TOO_NOW],
 		lines: [],
 		answer: { evidence: 'base' },
@@ -252,6 +281,24 @@ const READER_ROWS: ReaderRow[] = [
 		receipts: [BASE_NOW, AFTER_CODE_LATER],
 		lines: [],
 		answer: lastRefusal({ reason: AFTER_CODE_VERDICT, at: LATER_AT }),
+	},
+	{
+		row: '3: a base pass followed by a later unmarked refusal of tdd green at the same case hash → base',
+		receipts: [BASE_NOW, GREEN_REFUSED_LATER],
+		lines: [],
+		answer: { evidence: 'base' },
+	},
+	{
+		row: '5: a written-after-code verdict, then a later unmarked tdd green refusal → the green refusal named',
+		receipts: [AFTER_CODE_LATER, AFTER_CODE_THEN_GREEN_REFUSED],
+		lines: [],
+		answer: lastRefusal({ reason: GREEN_REFUSAL, at: GREEN_REFUSED_AT }),
+	},
+	{
+		row: '5: an unmarked refusal whose reason is the lot-base pass verdict → the last refusal, not base',
+		receipts: [BASE_UNMARKED],
+		lines: [],
+		answer: lastRefusal({ reason: BASE_VERDICT, at: REFUSED_AT }),
 	},
 	{
 		row: '4: a person accept at the case hash',
@@ -711,10 +758,8 @@ describe(
 	'lot accept and a round red: an untracked sync output in the throwaway',
 	{ timeout: HELPER_SCENARIO_TIMEOUT },
 	() => {
-		// with its control: the same file tracked (committed before the snapshot) and edited in the throwaway is production,
-		// so that throwaway is not round 1's tree
 		it(
-			'an untracked file of a skill the manifest lists, beside the case red there → written: the round red store line',
+			'an untracked file of a skill the manifest lists, beside the case red there → written: the round red store line; the same file tracked and edited → no evidence: exit 2, nothing written',
 			async () => {
 				const untracked = await acceptBesideSyncedSkillFile({ skillTracked: false })
 				const tracked = await acceptBesideSyncedSkillFile({ skillTracked: true })

@@ -272,6 +272,8 @@ export type TddReceipt = TestCaseId & {
 	/** A refusal: why. */
 	reason?: string
 	flags?: ReceiptFlag[]
+	/** The verdict a run on the lot base gave; present only when true. */
+	onLotBase?: true
 	/** A carried red: the lot it was carried from and the time of the source's red. */
 	carriedFrom?: { lot: string; at: string }
 	/** ISO date. */
@@ -672,6 +674,8 @@ export type RedJudgement = {
 	carriedFrom?: { lot: string; at: string }
 	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
 	ranGreen?: true
+	/** The verdict is a run on the lot base's: the receipt carries the mark. */
+	onLotBase?: true
 	/** What its line shows of an entry of the lot file the store does not back (never counted). */
 	notes?: string[]
 }

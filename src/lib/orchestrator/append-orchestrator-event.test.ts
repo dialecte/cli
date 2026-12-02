@@ -290,6 +290,26 @@ describe('appendOrchestratorEvent, refusals in order, each writing nothing', fun
 					after: before,
 				})
 			},
+		'log.jsonl a directory and an event without id -> event-invalid before the log is read, nothing written':
+			function logJsonlADirectoryAndAnInvalidEvent() {
+				const { paths, stateHome } = storedCase({ render: 'old render\n' })
+				mkdirSync(paths.log)
+				const before = snapshotOf(stateHome)
+
+				expect({
+					refusal: refusalOf({ paths, event: INVALID_EVENT }),
+					after: snapshotOf(stateHome),
+				}).toEqual({
+					refusal: {
+						isError: true,
+						name: 'OrchestratorFault',
+						code: 'event-invalid',
+						field: 'id',
+						message: 'event: id: expected string',
+					},
+					after: before,
+				})
+			},
 		'the id of a logged event, other content and facts over the line limit -> event-id-conflict before the limit, nothing written':
 			function theIdOfALoggedEvent() {
 				const { paths, stateHome } = storedCase({
