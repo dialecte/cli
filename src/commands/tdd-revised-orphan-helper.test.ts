@@ -30,6 +30,9 @@ const NOW = new Date('2026-11-11T12:00:00.000Z')
 
 const REVISED_ENTRIES = [{ case: ORPHAN_HELPER, reason: ORPHAN_REVISION_REASON }]
 
+/** The committed dependent edited by a comment line, so the file counts as a changed test file whose only case is unchanged. */
+const EDITED_DEPENDENT_TEST_TEXT = `// edited\n${ORPHAN_DEPENDENT_TEST_TEXT}`
+
 const GREEN_REFUSAL = `tdd green: test code changed since the last red run: ${ORPHAN_HELPER} - tests are frozen after red; go back to the test station`
 
 /** `tdd` in the package, its receipts dated NOW. */
@@ -124,10 +127,13 @@ describe(
 
 		it('a changed test file outside the run depends on the helper, an entry naming it → today’s rule: not frozen, the `unfrozen` line names that file', async () => {
 			const root = await revisedOrphanHelperLot({
-				files: { [ORPHAN_SECOND_DEPENDENT_TEST]: ORPHAN_SECOND_DEPENDENT_TEST_TEXT },
+				files: {
+					[ORPHAN_DEPENDENT_TEST]: EDITED_DEPENDENT_TEST_TEXT,
+					[ORPHAN_SECOND_DEPENDENT_TEST]: ORPHAN_SECOND_DEPENDENT_TEST_TEXT,
+				},
 			})
 
-			const red = await tdd({ cwd: root, argv: ['red', 'src/add.test.ts'] })
+			const red = await tdd({ cwd: root, argv: ['red', ORPHAN_DEPENDENT_TEST] })
 
 			expect(red.output).not.toContain(`revised  ${ORPHAN_HELPER}`)
 			expect(frozenHashes({ root, file: ORPHAN_HELPER })).toEqual([])

@@ -29,12 +29,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
-  named path - a test file or case named on red or green may be written from the package root, from
-    the repository top or absolute: it is read as the package path, a leading ./ reads from the
-    package root (the way out of ambiguous: a top-relative word whose first segment the package root
-    also holds); a path outside the package, ambiguous, empty or the package itself is refused (exit
-    2, nothing run or recorded); a name matching no test file of the change is refused (exit 1,
-    naming the word, its read form and the closest changed test files)
+  paths - a test file or case named on red or green may be written from the package root, from the
+          repository top or absolute: it is read as the package path, a leading ./ reads from the
+          package root (the way out of ambiguous: a top-relative word whose first segment the
+          package root also holds); a path outside the package, ambiguous, empty or the package
+          itself is refused (exit 2, nothing run or recorded); a name matching no test file of the
+          change is refused (exit 1, naming the word, its read form and the closest changed test
+          files)
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,
