@@ -11,5 +11,9 @@ export const CHANGELOG_LINES = {
 	problem: 'changelog: {file}: {problem}',
 	refused: 'changelog: {problem}',
 	released: 'changelog: {version} - {date} written in CHANGELOG.md, {fragments} folded and deleted',
+	refolded:
+		'changelog: {version} - {date} folded again in CHANGELOG.md, {fragments} added and deleted',
+	refoldBreaking:
+		'changelog: a breaking entry joined [{version}]: its summary was kept as written, check it still reads true',
 	unknownBase: '--base {value} names no commit of this repository',
 } as const

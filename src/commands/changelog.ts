@@ -4,11 +4,13 @@
  * sections: against `--base` when given (CI hands the commit the change goes onto), else against the base branch and
  * where the change left it; `release` folds the fragments, after the Unreleased entries, into a new version section of
  * `CHANGELOG.md` and deletes them, with the no-entry notes (`changes/<name>.none.md`) - nothing written when a fragment
- * or the Unreleased part cannot be read.
+ * or the Unreleased part cannot be read. A version `CHANGELOG.md` already holds is folded again (its entries first, its
+ * summary kept) when the base branch has not released it; the base branch is asked, and a refusal says why and what to do.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { readChangelogParts } from '../lib/changelog/changelog-parts.ts'
 import {
 	CHANGELOG_FILE,
 	FOLD_REFUSALS,
@@ -18,9 +20,11 @@ import {
 import { readFragments } from '../lib/changelog/fragments.ts'
 import { foldChangelog, readUnreleasedOf } from '../lib/changelog/release-changelog.ts'
 import { releasedSectionChanges } from '../lib/changelog/released-sections.ts'
+import { sectionItemsOf } from '../lib/changelog/section-items.ts'
 import { getArg } from '../lib/config.ts'
 import { errorReasonOf } from '../lib/error-reason.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
+import { readFilesAtRevision } from '../lib/git.ts'
 import { printOut, textOf } from '../lib/print/print.ts'
 import {
 	baseBranchReleaseOf,
@@ -30,7 +34,14 @@ import {
 } from '../lib/rules/released-changelog.ts'
 import { CHANGELOG_LINES, CHANGELOG_USAGE, CHANGELOG_VERBS } from './changelog.constants.ts'
 
-import type { FragmentProblem, ReleaseBase } from '../lib/changelog/changelog.types.ts'
+import type {
+	Fragment,
+	FragmentProblem,
+	FragmentsRead,
+	NoEntryNote,
+	ReleaseBase,
+	ReleaseFold,
+} from '../lib/changelog/changelog.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
@@ -54,52 +65,140 @@ export function runChangelog(params: { cwd: string; argv: string[] }): CommandRe
 	if (read.problems.length > 0) return problemsOf({ problems: read.problems })
 	const file = join(params.cwd, CHANGELOG_FILE)
 	const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
-	if (verb === 'check') {
-		const unreleased = text === undefined ? undefined : readUnreleasedOf({ text })
-		if (unreleased && 'problem' in unreleased)
-			return refusedWith({
-				problem: FOLD_REFUSALS.unreleased.replace('{problem}', unreleased.problem),
-			})
-		const released = releasedProblemsOf({ cwd: params.cwd, base: getArg(params.argv, 'base') })
-		if ('unknownBase' in released)
-			return {
-				exitCode: 2,
-				output: textOf([
-					CHANGELOG_LINES.refused.replace('{problem}', () =>
-						CHANGELOG_LINES.unknownBase.replace('{value}', () => released.unknownBase),
-					),
-				]),
-			}
-		if (released.messages.length > 0)
-			return {
-				exitCode: 1,
-				output: textOf(
-					released.messages.map((message) =>
-						CHANGELOG_LINES.refused.replace('{problem}', () => message),
-					),
-				),
-			}
-		return {
-			exitCode: 0,
-			output: textOf([
-				CHANGELOG_LINES.readable.replace('{fragments}', countOf({ count: read.fragments.length })),
-			]),
-		}
-	}
+	if (verb === 'check') return checkChangelog({ cwd: params.cwd, argv: params.argv, text, read })
 	if (text === undefined || version === undefined)
 		return refusedWith({ problem: FOLD_REFUSALS.noChangelog })
-	const folded = foldChangelog({ text, version, date, fragments: read.fragments })
-	if ('refusal' in folded) return refusedWith({ problem: folded.refusal })
-	writeFileSync(file, folded.text)
+	const folded = releaseFold({
+		cwd: params.cwd,
+		text,
+		version,
+		date,
+		fragments: read.fragments,
+		notes: read.notes,
+	})
+	if (!('text' in folded.result)) return refusedWith({ problem: folded.result.refusal })
+	writeFileSync(file, folded.result.text)
 	const leftovers = deleteFragments({
 		cwd: params.cwd,
 		files: [...read.fragments, ...read.notes].map((entry) => entry.file),
 	})
-	const released = CHANGELOG_LINES.released
+	const counted = foldCountOf({ fragments: read.fragments.length, notes: read.notes.length })
+	const line = (folded.refolded ? CHANGELOG_LINES.refolded : CHANGELOG_LINES.released)
 		.replace('{version}', version)
 		.replace('{date}', date)
-		.replace('{fragments}', countOf({ count: read.fragments.length }))
-	return { exitCode: leftovers.length > 0 ? 1 : 0, output: textOf([released, ...leftovers]) }
+		.replace('{fragments}', counted)
+	const breaking =
+		folded.refolded && joinedBreaking({ text, fragments: read.fragments })
+			? [CHANGELOG_LINES.refoldBreaking.replace('{version}', version)]
+			: []
+	return {
+		exitCode: leftovers.length > 0 ? 1 : 0,
+		output: textOf([line, ...breaking, ...leftovers]),
+	}
+}
+
+/**
+ * The fold of the release: a version `text` already holds is folded again only when the base branch has not released
+ * it (no base branch, or one that holds it, refuses). `refolded` says which fold was written.
+ */
+function releaseFold(params: {
+	cwd: string
+	text: string
+	version: string
+	date: string
+	fragments: readonly Fragment[]
+	notes: readonly NoEntryNote[]
+}): ReleaseFold {
+	const { cwd, version } = params
+	const first = foldChangelog(params)
+	if (!('held' in first)) return { result: first, refolded: false }
+	const releaseBase = baseBranchReleaseOf({ root: cwd })
+	if (releaseBase === undefined)
+		return {
+			result: { refusal: FOLD_REFUSALS.noBaseBranch.replace('{version}', version) },
+			refolded: false,
+		}
+	if (baseHolds({ cwd, releaseBase, version }))
+		return {
+			result: {
+				refusal: FOLD_REFUSALS.releasedOnBase
+					.replace('{version}', version)
+					.replace('{branch}', () => releaseBase.name),
+			},
+			refolded: false,
+		}
+	// `held` cannot come back with `refold`; the mapping satisfies the type
+	const again = foldChangelog({ ...params, refold: true })
+	return {
+		result:
+			'held' in again ? { refusal: FOLD_REFUSALS.noSection.replace('{version}', version) } : again,
+		refolded: true,
+	}
+}
+
+/** Whether the `CHANGELOG.md` of the release base holds a section of `version`. */
+function baseHolds(params: { cwd: string; releaseBase: ReleaseBase; version: string }): boolean {
+	const baseText = readFilesAtRevision({
+		root: params.cwd,
+		revision: params.releaseBase.commit,
+		files: [CHANGELOG_FILE],
+	}).get(CHANGELOG_FILE)
+	if (baseText === undefined) return false
+	return readChangelogParts({ text: baseText }).parts.some(
+		(part) => part.kind === 'version' && part.version === params.version,
+	)
+}
+
+/** Whether an Unreleased entry or a fragment folded into a version again holds a breaking item. */
+function joinedBreaking(params: { text: string; fragments: readonly Fragment[] }): boolean {
+	const unreleased = readUnreleasedOf({ text: params.text })
+	const entries = [
+		...('sections' in unreleased ? unreleased.sections : []),
+		...params.fragments.flatMap((fragment) => fragment.sections),
+	]
+	return entries.some((entry) =>
+		sectionItemsOf({ text: entry.text }).some((block) => block.breaking),
+	)
+}
+
+/** `check`: the Unreleased part, then the released sections, then the count of fragments read. */
+function checkChangelog(params: {
+	cwd: string
+	argv: string[]
+	text: string | undefined
+	read: FragmentsRead
+}): CommandResult {
+	const { text, read } = params
+	const unreleased = text === undefined ? undefined : readUnreleasedOf({ text })
+	if (unreleased && 'problem' in unreleased)
+		return refusedWith({
+			problem: FOLD_REFUSALS.unreleased.replace('{problem}', () => unreleased.problem),
+		})
+	const released = releasedProblemsOf({ cwd: params.cwd, base: getArg(params.argv, 'base') })
+	if ('unknownBase' in released)
+		return {
+			exitCode: 2,
+			output: textOf([
+				CHANGELOG_LINES.refused.replace('{problem}', () =>
+					CHANGELOG_LINES.unknownBase.replace('{value}', () => released.unknownBase),
+				),
+			]),
+		}
+	if (released.messages.length > 0)
+		return {
+			exitCode: 1,
+			output: textOf(
+				released.messages.map((message) =>
+					CHANGELOG_LINES.refused.replace('{problem}', () => message),
+				),
+			),
+		}
+	return {
+		exitCode: 0,
+		output: textOf([
+			CHANGELOG_LINES.readable.replace('{fragments}', countOf({ count: read.fragments.length })),
+		]),
+	}
 }
 
 /** Deletes each fragment, every one tried; the line of each that could not be deleted. */
@@ -110,7 +209,7 @@ function deleteFragments(params: { cwd: string; files: readonly string[] }): str
 			return []
 		} catch (error) {
 			return [
-				`changelog: ${FOLD_REFUSALS.leftover.replace('{file}', file).replace('{reason}', errorReasonOf(error))}`,
+				`changelog: ${FOLD_REFUSALS.leftover.replace('{file}', () => file).replace('{reason}', () => errorReasonOf(error))}`,
 			]
 		}
 	})
@@ -133,7 +232,7 @@ function usageError(): CommandResult {
 function refusedWith(params: { problem: string }): CommandResult {
 	return {
 		exitCode: 1,
-		output: textOf([CHANGELOG_LINES.refused.replace('{problem}', params.problem)]),
+		output: textOf([CHANGELOG_LINES.refused.replace('{problem}', () => params.problem)]),
 	}
 }
 
@@ -142,7 +241,9 @@ function problemsOf(params: { problems: readonly FragmentProblem[] }): CommandRe
 		exitCode: 1,
 		output: textOf(
 			params.problems.map((entry) =>
-				CHANGELOG_LINES.problem.replace('{file}', entry.file).replace('{problem}', entry.problem),
+				CHANGELOG_LINES.problem
+					.replace('{file}', () => entry.file)
+					.replace('{problem}', () => entry.problem),
 			),
 		),
 	}
@@ -151,6 +252,14 @@ function problemsOf(params: { problems: readonly FragmentProblem[] }): CommandRe
 /** `1 fragment`, `2 fragments`. */
 function countOf(params: { count: number }): string {
 	return `${params.count} fragment${params.count === 1 ? '' : 's'}`
+}
+
+/** What a fold folded: `1 fragment`, then `, 2 no-entry notes` when there are notes (notes alone: `1 no-entry note`). */
+function foldCountOf(params: { fragments: number; notes: number }): string {
+	const notes = `${params.notes} no-entry note${params.notes === 1 ? '' : 's'}`
+	if (params.fragments === 0 && params.notes > 0) return notes
+	const fragments = countOf({ count: params.fragments })
+	return params.notes === 0 ? fragments : `${fragments}, ${notes}`
 }
 
 /**
