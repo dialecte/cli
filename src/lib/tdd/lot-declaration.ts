@@ -15,8 +15,8 @@ import { join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
 import { readEvents } from '../events/read-events.ts'
-import { tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readPackagePrefix } from '../package-path.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
@@ -102,7 +102,7 @@ export function readAcceptances(params: {
 	if ('failure' in entries || entries.length === 0) return entries
 	if (lotFolder === undefined)
 		return entries.map((entry) => ({ ...entry, unverified: UNVERIFIED_WHY.noLotStore }))
-	const storeLines = readAcceptLines({ lotFolder, package: packagePathOf({ root }) })
+	const storeLines = readAcceptLines({ lotFolder, package: readPackagePrefix({ root }) })
 	// a ledger that does not read is the run's failure, never an empty ledger (row 1 would see no red receipt)
 	const ledger = params.ledger ?? readLedger(root)
 	if ('failure' in ledger) return ledger
@@ -226,12 +226,6 @@ function whyOf(params: { line: string; label: string }): string {
 	return line
 }
 
-/** The package root relative to its repository's top (`''` at the top), as a store line's `package` records it. */
-export function packagePathOf(params: { root: string }): string {
-	const prefix = tryReadGit({ root: params.root, args: ['rev-parse', '--show-prefix'] })?.trim()
-	return (prefix ?? '').replace(/\/+$/, '')
-}
-
 /** The case an entry `<file>::<name>[ [project]]` names. */
 export function caseOfEntry(entry: string): TestCaseId {
 	const [file, ...rest] = entry.split(CASE_ARGUMENT_SEPARATOR)
@@ -275,7 +269,7 @@ export function confirmAcceptances(params: {
 }): void {
 	const { root, lotFolder } = params
 	if (lotFolder === undefined || params.acceptances.length === 0) return
-	const packagePath = packagePathOf({ root })
+	const packagePath = readPackagePrefix({ root })
 	const storeLines = readAcceptLines({ lotFolder, package: packagePath })
 	for (const entry of params.acceptances) {
 		const named = namedByEntry({ named: params.current, entry: entry.case })

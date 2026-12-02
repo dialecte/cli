@@ -154,7 +154,7 @@ describe(
 				green: green.output,
 				gate: result.output.split('\n')[1]?.startsWith('ok    tdd'),
 			}).toEqual({
-				green: 'tdd green: no test file new or changed since the base (or among the files named)',
+				green: 'tdd green: no test file new or changed since the base',
 				gate: true,
 			})
 		})

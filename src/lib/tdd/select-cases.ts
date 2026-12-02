@@ -7,6 +7,7 @@ import { realpathSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
+import { readWrittenCase, readWrittenPath } from '../package-path.ts'
 import { isCaseOfBase, isCaseOfChange } from './case-of-change.ts'
 import { classifyFailure } from './classify-failure.ts'
 import { isPythonCaseOfBase, isPythonCaseOfChange, pythonCaseBody } from './python-case.ts'
@@ -23,36 +24,67 @@ import type {
 	ReportedCase,
 	ReportedModule,
 	RunCase,
+	NamedPath,
+	ParsedTargets,
 	SyncOutputs,
+	TargetedFiles,
 	TddTargets,
 	TestCaseId,
 	UnlistedFile,
 } from './tdd.types.ts'
 
-/** `src/add.test.ts::add > one` → a named case; `src/add.test.ts` → a file. */
-export function parseTargets(words: readonly string[]): TddTargets {
+/**
+ * `src/add.test.ts::add > one` → a named case; `src/add.test.ts` → a file: each file part read as a package path
+ * (`readWrittenPath`, `readWrittenCase`), or the refusal of the first word that names none.
+ */
+export function parseTargets(params: {
+	words: readonly string[]
+	root: string
+	prefix: string
+}): ParsedTargets {
+	const { root, prefix } = params
 	const cases: TddTargets['cases'] = []
 	const files: string[] = []
-	for (const word of words) {
-		const separator = word.indexOf(CASE_ARGUMENT_SEPARATOR)
-		if (separator < 0) files.push(word)
-		else
-			cases.push({
-				file: word.slice(0, separator),
-				name: word.slice(separator + CASE_ARGUMENT_SEPARATOR.length),
-			})
+	const named: NamedPath[] = []
+	for (const written of params.words) {
+		const isCase = written.includes(CASE_ARGUMENT_SEPARATOR)
+		const answer = isCase
+			? readWrittenCase({ root, prefix, written })
+			: readWrittenPath({ root, prefix, written })
+		if ('refusal' in answer) return answer
+		if (!isCase) {
+			files.push(answer.path)
+			named.push({ written, path: answer.path })
+			continue
+		}
+		const separator = answer.path.indexOf(CASE_ARGUMENT_SEPARATOR)
+		const file = answer.path.slice(0, separator)
+		cases.push({ file, name: answer.path.slice(separator + CASE_ARGUMENT_SEPARATOR.length) })
+		named.push({ written, path: file })
 	}
-	return { cases, files }
+	return { cases, files, named }
 }
 
-/** The changed test files the command line points at (every changed one when it names none). */
+/**
+ * The changed test files the command line points at (every changed one when it names none), and the named files
+ * matching none of them, in the order named, each once.
+ */
 export function targetFiles(params: {
 	changed: readonly ChangedTestFile[]
 	targets: TddTargets
-}): ChangedTestFile[] {
+}): TargetedFiles {
 	const { targets } = params
 	const named = new Set([...targets.files, ...targets.cases.map((testCase) => testCase.file)])
-	return named.size ? params.changed.filter((file) => named.has(file.file)) : [...params.changed]
+	const present = new Set(params.changed.map((file) => file.file))
+	const seen = new Set<string>()
+	return {
+		files: named.size ? params.changed.filter((file) => named.has(file.file)) : [...params.changed],
+		unmatched: targets.named.filter(({ path }) => {
+			if (present.has(path) || seen.has(path)) return false
+			seen.add(path)
+			return true
+		}),
+	}
 }
 
 /** Each case of the run, per project, in the order of the files then of the run. */
