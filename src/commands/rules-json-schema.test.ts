@@ -3,12 +3,27 @@
  * adds that the schema lacks is a fault, so a drift of either side fails here.
  */
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
+import {
+	SIZE_FILE,
+	SIZE_RESIGNED_SOURCE,
+	SIZE_SOURCE,
+	TOTAL_FILE,
+	TOTAL_SOURCE,
+} from '../../test/quality-workspace.constants.ts'
+import { createQualityLot } from '../../test/quality-workspace.ts'
 import { TEST_FILE } from '../../test/rules-lot-worktree.constants.ts'
 import { createLotWorktree } from '../../test/rules-lot-worktree.ts'
-import { createScratchRepository, temporaryFolder } from '../../test/scratch-repository.ts'
+import {
+	createScratchRepository,
+	git,
+	temporaryFolder,
+	writeFiles,
+} from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { GATE_SCOPE_VARIABLES } from '../lib/gate/selection.constants.ts'
 import { runRules } from './rules.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -83,6 +98,8 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 				'files',
 				'findings',
 				'noForbiddenWordsList',
+				'quality',
+				'qualityLine',
 				'warnings',
 			],
 		},
@@ -99,6 +116,8 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 				'files',
 				'findings',
 				'noForbiddenWordsList',
+				'quality',
+				'qualityLine',
 				'queryInLoopNotRun',
 				'warnings',
 			],
@@ -109,7 +128,16 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 				'src/view/panel.ts': 'export const panel = 1\n',
 			},
 			argv: ['src/view/panel.ts'],
-			expectedKeys: ['dialecteChanges', 'errors', 'files', 'findings', 'notJudged', 'warnings'],
+			expectedKeys: [
+				'dialecteChanges',
+				'errors',
+				'files',
+				'findings',
+				'notJudged',
+				'quality',
+				'qualityLine',
+				'warnings',
+			],
 		},
 	}
 
@@ -155,6 +183,36 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 			faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
 			hasBaseLine: typeof (output as { baseLine?: unknown }).baseLine === 'string',
 		}).toEqual({ faults: [], hasBaseLine: true })
+	})
+
+	it('a scoped gate step outside a lot judged since an older gate base validates with its source, gate', () => {
+		const { root } = createQualityLot({
+			earlier: { 'notes.md': 'notes\n' },
+			base: { [SIZE_FILE]: SIZE_SOURCE, [TOTAL_FILE]: TOTAL_SOURCE },
+			uncommitted: { [SIZE_FILE]: SIZE_RESIGNED_SOURCE },
+			link: false,
+		})
+		const changedFolder = temporaryFolder('dialecte-changed-')
+		writeFiles({ root: changedFolder, files: { changed: `${SIZE_FILE}\0` } })
+		const environment = {
+			...machineOf(),
+			[GATE_SCOPE_VARIABLES.changed]: join(changedFolder, 'changed'),
+			[GATE_SCOPE_VARIABLES.tree]: 'b'.repeat(40),
+			[GATE_SCOPE_VARIABLES.selection]: join(
+				temporaryFolder('dialecte-selection-'),
+				'selection.json',
+			),
+			[GATE_SCOPE_VARIABLES.base]: git({ root, args: ['rev-parse', 'HEAD~1'] }).trim(),
+		}
+
+		const output = JSON.parse(runRules({ cwd: root, argv: ['--json'], environment }).output) as {
+			quality?: { base?: { source?: string } }
+		}
+
+		expect({
+			faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
+			source: output.quality?.base?.source,
+		}).toEqual({ faults: [], source: 'gate' })
 	})
 
 	it('a missing key, a stranger key, a wrong type and a severity out of the list are each a fault', () => {

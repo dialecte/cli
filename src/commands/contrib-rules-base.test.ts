@@ -71,7 +71,10 @@ function branchWithMutationLine(params: { workingText: string }): string {
 	return root
 }
 
-/** The scoped rules step as the gate runs it on `root` with `base` (the empty tree when left out): its exit code and printed findings. */
+/**
+ * The scoped rules step as the gate runs it on `root` with `base` (the empty tree when left out), with `--no-base`: its
+ * exit code and printed findings. The base-aware rules, which refuse a step with no base of theirs, are not compared.
+ */
 function gateRulesStep(params: { root: string; base?: string }): {
 	exitCode: number
 	output: string
@@ -81,7 +84,7 @@ function gateRulesStep(params: { root: string; base?: string }): {
 	writeFiles({ root: changedFolder, files: { changed: `${FILE}\0` } })
 	const result = runRules({
 		cwd: root,
-		argv: [],
+		argv: ['--no-base'],
 		environment: {
 			XDG_CONFIG_HOME: temporaryFolder('dialecte-config-'),
 			[GATE_SCOPE_VARIABLES.changed]: join(changedFolder, 'changed'),

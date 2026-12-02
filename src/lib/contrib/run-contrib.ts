@@ -90,6 +90,7 @@ import {
 	CONTRIB_NO_REPOSITORY,
 	NO_CHANGE_BASE_REASON,
 	NO_CHANGED_FILE_NOTE,
+	CONTRIB_BASE_AWARE_NOTE,
 	NO_LOCAL_DEPENDENCY_NOTE,
 	RULES_FIRST_ERROR,
 	RULES_MORE_ERRORS,
@@ -550,16 +551,17 @@ function rulesResult(params: {
 	}
 }
 
-/** The rules row's note: why there is no base, then that no changed file was checked; none when neither holds. */
-function noteOf(params: {
-	noBase: string | undefined
-	noFile: boolean
-}): { note: string } | undefined {
+/**
+ * The rules row's note: why there is no base, then that no changed file was checked, then that it runs no base-aware
+ * rule (always said: `dialecte rules` runs them).
+ */
+function noteOf(params: { noBase: string | undefined; noFile: boolean }): { note: string } {
 	const parts = [
 		...(params.noBase === undefined ? [] : [params.noBase]),
 		...(params.noFile ? [NO_CHANGED_FILE_NOTE] : []),
+		CONTRIB_BASE_AWARE_NOTE,
 	]
-	return parts.length ? { note: parts.join('; ') } : undefined
+	return { note: parts.join('; ') }
 }
 
 /**

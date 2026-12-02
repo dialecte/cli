@@ -27,6 +27,15 @@ import type { RuleFinding } from '../lib/rules/check-code-rules.types.ts'
 
 type SpliceVerdict = { line: number; severity: string; notAdded: boolean }
 
+/**
+ * The test file judged, with `--no-base` where the base-aware rules find no base of their own (no base branch and no
+ * lot base, an unreadable stack parent), which they refuse: these cases are about the base that softens an error on a line the
+ * change did not add; the base-aware rules are `rules-quality-base.test.ts`'s.
+ */
+function softeningArgvOf(params: { noQualityBase: boolean }): string[] {
+	return params.noQualityBase ? [TEST_FILE, '--no-base'] : [TEST_FILE]
+}
+
 const BASE_LINE_PREFIX = 'rules: base '
 
 const OLD_ERROR: SpliceVerdict = {
@@ -212,12 +221,19 @@ describe(
 
 				const text = runRules({
 					cwd: worktree.root,
-					argv: [TEST_FILE],
+					argv: softeningArgvOf({
+						noQualityBase: testCase.baseBranch === 'absent' && testCase.expectedLine !== 'lot',
+					}),
 					environment,
 				})
 				const json = runRules({
 					cwd: worktree.root,
-					argv: [TEST_FILE, '--json'],
+					argv: [
+						...softeningArgvOf({
+							noQualityBase: testCase.baseBranch === 'absent' && testCase.expectedLine !== 'lot',
+						}),
+						'--json',
+					],
 					environment,
 				})
 
@@ -291,8 +307,13 @@ describe(
 					stackFailure: expect.stringMatching(STACK_FAILURE_LINE),
 				}
 
-				const text = runRules({ cwd: worktree.root, argv: [TEST_FILE], environment })
-				const json = runRules({ cwd: worktree.root, argv: [TEST_FILE, '--json'], environment })
+				const argv = softeningArgvOf({ noQualityBase: testCase.expectedLine === 'stackFailure' })
+				const text = runRules({ cwd: worktree.root, argv, environment })
+				const json = runRules({
+					cwd: worktree.root,
+					argv: [...argv, '--json'],
+					environment,
+				})
 
 				const parsed = JSON.parse(json.output) as { findings: RuleFinding[]; baseLine?: string }
 				const expectedLine = expectedLines[testCase.expectedLine]
@@ -325,8 +346,13 @@ describe(
 			}).trim()
 			const environment = { ...machineOf(), [GATE_BASE_VARIABLE]: emptyTree }
 
-			const text = runRules({ cwd: worktree.root, argv: [TEST_FILE], environment })
-			const json = runRules({ cwd: worktree.root, argv: [TEST_FILE, '--json'], environment })
+			const argv = softeningArgvOf({ noQualityBase: true })
+			const text = runRules({ cwd: worktree.root, argv, environment })
+			const json = runRules({
+				cwd: worktree.root,
+				argv: [...argv, '--json'],
+				environment,
+			})
 
 			const parsed = JSON.parse(json.output) as { findings: RuleFinding[]; baseLine?: string }
 			expect({

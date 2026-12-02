@@ -7,6 +7,7 @@ import { computeStateHash } from '../gate-records/state-hash.ts'
  */
 import { isAncestorCommit, readGit } from '../git.ts'
 import { resolveRulesBaseSource } from '../rules-base.ts'
+import { resolveQualityBase } from './quality-base.ts'
 import { QUALITY_RECORD_FILE, QUALITY_RECORD_SCHEMA } from './quality.constants.ts'
 
 import type {
@@ -96,7 +97,6 @@ function lotDocsOf(previous: QualityRecord | undefined): LotDocs | undefined {
 	return { stateHash: previous.stateHash, base: previous.base, ...docsStandingOf(previous) }
 }
 
-// dialecte-allow duplicate-read: the quality record's docs row; readStoreLotStanding reads a store lot's state
 /** The docs row of a `flag` record: the carried one when it judged this tree, current when its base still holds. */
 function lotDocsStandingOf(params: {
 	lotDocs: LotDocs | undefined
@@ -124,11 +124,14 @@ function docsStandingOf(record: QualityRecord): QualityDocsStanding {
 	}
 }
 
-/** The lot or base-branch base the order answers now for `root`, as the run asked it; undefined for any other answer. */
+/**
+ * The base a bare `dialecte rules` would judge `root` against now (`resolveQualityBase`, the reader it shares with the
+ * run): the lot base, or the upstream merge-base outside a lot; undefined for any other answer.
+ */
 function orderedBaseOf(root: string): QualityBase | undefined {
 	const order = resolveRulesBaseSource({ root, emptyTreeRequest: true })
-	if (order === undefined || 'failure' in order || order.source === 'release-tag') return undefined
-	return { commit: order.commit, source: order.source }
+	const answer = resolveQualityBase({ root, order, scoped: false })
+	return 'base' in answer ? answer.base : undefined
 }
 
 /** Whether `base` is the base the order answers now: the same source and commit. */

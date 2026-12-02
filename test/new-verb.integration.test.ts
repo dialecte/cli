@@ -154,7 +154,7 @@ describe('dialecte new verb on a dialecte-shaped package', { timeout: 60_000 }, 
 			.map((line) => line.replace(/^(written|edited) +/, ''))
 		expect(runRules({ cwd: root, argv: touched })).toEqual({
 			exitCode: 0,
-			output: `rules: ${touched.length} file(s), 0 error(s), 0 warning(s)`,
+			output: `quality: not run (not a git repository)\nrules: ${touched.length} file(s), 0 error(s), 0 warning(s)`,
 		})
 	})
 })

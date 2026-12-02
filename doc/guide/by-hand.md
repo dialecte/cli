@@ -27,8 +27,9 @@ Checked at main `009a4e99`, after 0.13.0.
 - The design gate: a lot that needs a design cannot run `tdd red`, commit production code, land or be approved
   until a reviewed design is approved or the design is waived with a recorded reason. By hand there is no design
   gate ([lot](../commands/lot.md)).
-- The base-aware rules in a scoped gate step: in a lot they judge since the lot base. Outside a lot the scoped step
-  runs none and says `quality: not run (no lot)` ([rules](../commands/rules.md)).
+- The base-aware rules in a scoped gate step: in a lot they judge since the lot base. By hand they judge since the
+  gate's base, else the merge-base with the base branch; with no base found the step fails and names the fix
+  ([rules](../commands/rules.md)).
 - Stacked work: a lot started on another lot is measured from its parent's line. By hand a branch cut from another
   branch is measured from its fork point off the base branch, so it carries that branch's cases
   ([tdd](../commands/tdd.md)).

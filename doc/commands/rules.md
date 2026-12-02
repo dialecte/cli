@@ -7,7 +7,7 @@ Code-rules self-check of the changed files (syntax tree, not greps)
 ```text
 rules - Code-rules self-check of the changed files (syntax tree, not greps)
 
-  dialecte rules [<files...>] [--json]
+  dialecte rules [<files...>] [--no-base] [--json]
   dialecte rules --base <ref> [--json]
 
   types / constants in their files, named functions, no await in an argument, object parameters,
@@ -56,22 +56,32 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
   --base <ref>: the files changed from the merge-base of <ref> and HEAD to the worktree are judged
     (deletions left out; uncommitted ones in), that merge-base the base of the softening as a gate
     base would be; files given with it, or a ref naming no commit, exit 2
-  base-aware rules (warnings, against the base the run judges the change from: --base, else the lot
-    base, else, in a run that is no scoped gate step, the base branch merge-base; never a release
-    tag, an empty tree nor the gate base): duplicate-read, an added function reading the same
-    element and three or more attributes as an existing one (a named set counts three), or whose
-    name shares two words with an existing function it does not call (generic words such as read,
-    list, file, path or name left out); shared-export-changed, an export imported by a file of
-    another folder (a sub-folder included) newly shared, re-signed (its parameters, return type, or
-    a sibling .types.ts type they name), its body changed, or removed; docs-not-updated, in a
-    contributor library (no bin), a public api.json entry added, re-signed or removed whose doc page
-    (doc/ Markdown or README naming its last two route segments, or its whole route in a code span)
-    the change did not touch; one line names where they stand: quality: since <short> (lot |
-    base-branch | flag), quality: not run (no lot) in a scoped gate step outside any lot, no line
-    when there is no base or no package.json; notes under it: public API: <route> removed: still
-    named by <pages>, ! public API unknown (<why>), aliases changed, when a tsconfig or Vite config
-    changed (the base edges read with the aliases of the tree); a run that judged the whole change
-    writes dialecte-quality.json in the worktree git folder; contrib never runs them
+  base-aware rules (warnings, against the base the run judges the change from: --base; else in a
+    store lot its lot base, a lot with none refused; else outside a lot, in a scoped gate step, the
+    base the gate handed when it is no empty tree (source base-branch when it is the merge-base
+    below, else gate); else the merge-base of HEAD with the upstream base branch (origin/HEAD, main
+    or master, or dialecte.baseBranch, read at origin's copy when there is one), HEAD's own commit
+    included (the uncommitted change); never a release tag): duplicate-read, an added function
+    reading the same element and three or more attributes as an existing one (a named set counts
+    three), or whose name shares two words with an existing function it does not call (generic words
+    such as read, list, file, path or name left out); shared-export-changed, an export imported by a
+    file of another folder (a sub-folder included) newly shared, re-signed (its parameters, return
+    type, or a sibling .types.ts type they name), its body changed, or removed; docs-not-updated, in
+    a contributor library (no bin), a public api.json entry added, re-signed or removed whose doc
+    page (doc/ Markdown or README naming its last two route segments, or its whole route in a code
+    span) the change did not touch; one line names where they stand: quality: since <short> (lot |
+    base-branch | flag | gate), or quality: not run (--no-base | no commit yet | not a git
+    repository), no line without a package.json; no base found (no base branch, a base branch
+    sharing no commit with HEAD, a shallow history, a gate base naming no commit, a lot with no lot
+    base, its why naming a release tag found in its place: never the quality base) exits 2 with
+    rules: no base for the base-aware rules: <why>. Fix: <fix>, the fix fitting the run (a bare run,
+    a scoped gate step or hook, a lot, a shallow clone), nothing judged nor recorded; notes under
+    it: public API: <route> removed: still named by <pages>, ! public API unknown (<why>), aliases
+    changed, when a tsconfig or Vite config changed (the base edges read with the aliases of the
+    tree); a run that judged the whole change writes dialecte-quality.json in the worktree git
+    folder; contrib never runs them
+  --no-base: skips the base-aware rules and says so (quality: not run (--no-base)); every other rule
+    and the softening base unchanged; with --base, exit 2
   --json: dialecteChanges (the verdict of each file), notJudged, baseLine, qualityLine, quality (the
     base, the examined files, duplicates, sharedExports, publicApi, docs); described by
     rules.schema.json (schema 1)
@@ -94,10 +104,13 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     a *Query-named binding that is no query, or a run with no readable API index (no core groups),
     can make a unit of a call chain
 
+exit codes:
+  1  an error finding
+  2  --base with files, a --base naming no commit, --base with --no-base, no base for the base-aware rules
 e.g. dialecte rules src/commands/lot.ts
 ```
 
-Flags: `--json`, `--base`
+Flags: `--no-base`, `--json`, `--base`
 <!-- /dialecte-reference -->
 
 - `dialecte rules [<files...>] [--json]` checks the code rules on the syntax tree of the changed files

@@ -40,6 +40,9 @@ export const NO_CHANGE_BASE_REASON = 'no base to compare with'
 /** The rules row when nothing changed against HEAD. */
 export const NO_CHANGED_FILE_NOTE = 'no changed file to check'
 
+/** The rules row's note that it runs no base-aware rule: `dialecte rules` does, against its base. */
+export const CONTRIB_BASE_AWARE_NOTE = 'base-aware rules not run here (dialecte rules runs them)'
+
 /** The release row when no dependency is named by a local folder. */
 export const NO_LOCAL_DEPENDENCY_NOTE = 'no local dependency'
 

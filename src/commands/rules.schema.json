@@ -31,7 +31,7 @@
 					"required": ["commit", "source"],
 					"properties": {
 						"commit": { "type": "string" },
-						"source": { "enum": ["lot", "base-branch", "flag"] }
+						"source": { "enum": ["lot", "base-branch", "flag", "gate"] }
 					}
 				},
 				"examined": { "type": "array", "items": { "type": "string" } },
