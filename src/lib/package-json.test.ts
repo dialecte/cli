@@ -1,10 +1,6 @@
 import { createScratchRepository, git, writeFiles } from '../../test/scratch-repository.ts'
-import {
-	declaredSpecOf,
-	versionReadsEqual,
-	versionAtRevision,
-	versionOfText,
-} from './package-json.ts'
+import { versionAtRevision } from './package-json-revision.ts'
+import { declaredSpecOf, versionReadsEqual, versionOfText } from './package-json.ts'
 import { CLI_PACKAGE } from './skills/cli-invocations.constants.ts'
 
 import { describe, expect, it } from 'vitest'
