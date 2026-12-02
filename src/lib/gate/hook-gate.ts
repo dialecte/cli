@@ -3,28 +3,35 @@
  * with a declared `dialecte.gate.hook`, the tdd receipts of the lot first (`runHookTddStep`, run every
  * time, never recorded; a failure runs no step), then the declared steps; else every step of the full gate. For the
  * commit being made, each answered by the newest green record of the committed tree and install that ran it as it is
- * now (any mode), else run - every step not answered in one run, in list order. When the full steps hold a scoped step,
- * the hook base is resolved once (the hand-over base, else the base branch's merge-base, else the empty tree) and
- * enters a scoped step's hash; when a hook step is scoped, it also reaches the scoped steps, and the hook says the base
- * it used and what was selected on one line. Every run with a HEAD records itself (mode `hook-gate`), unless a step ran
- * while the working files were not the committed tree (before or after it): a step reads the working files.
+ * now (any mode), else run - every step not answered in one run, in list order. The lists hold the CI check job's
+ * steps too. When a full or hook step reads the base (scoped, or reading `BASE`), the hook base is resolved once (the
+ * hand-over base, else the base branch's merge-base, else the empty tree) and enters that step's hash; a step reading
+ * `BASE` gets it (no base commit: left to CI, said under the steps); when a hook step reads it, it also reaches the
+ * scoped steps, and the hook says the base it used and what was selected on one line. Every run with a HEAD records
+ * itself (mode `hook-gate`), unless a step ran while the working files were not the committed tree (before or after
+ * it): a step reads the working files.
  */
+import { resolve } from 'node:path'
+
 import { RELEASED_CHANGELOG_LINES } from '../changelog/changelog.constants.ts'
+import { readCiCheckJob } from '../ci/local-check-steps.ts'
 import { hasFlag } from '../config.ts'
 import { partsOf, reuseOf, startStep } from '../events/record-step.ts'
-import { hashHookGateCommand, readIndexTree, readTreeKey } from '../gate-records/check-key.ts'
+import { hashGateCommand, readIndexTree, readTreeKey } from '../gate-records/check-key.ts'
 import { HOOK_GATE_RECORD_MODE, SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { recordGate } from '../gate-records/gate-records.ts'
 import { readModeCommandHashes } from '../gate-records/mode-command-hashes.ts'
 import { GATE_NO_HEAD_LINE } from '../gate-records/no-head.constants.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { hashGateStep } from '../gate-records/step-reuse.ts'
-import { readHeadOrNone } from '../git.ts'
+import { readGit, readHeadOrNone } from '../git.ts'
+import { landingFlowOf } from '../landing/flow.ts'
 import { readPackageJson } from '../package-json.ts'
 import { joinedOf, textOf } from '../print/print.ts'
 import { childLinesOf, relayedTextOf } from '../print/relayed.ts'
 import { createStepProgress } from '../progress/step-progress.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
+import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { checkInstallMatchesTree } from '../worktree/tree-install.ts'
@@ -40,10 +47,16 @@ import {
 	GATE_HOOK_NO_STEP_LINE,
 	GATE_HOOK_RUNNING_LINE,
 	GATE_HOOK_SELECTION_WORDS,
+	GENERATED_PATH_SEPARATOR,
+	GENERATOR_COMMIT_REASON,
+	GENERATOR_REWROTE_LINE,
+	GENERATOR_RUN,
+	GENERATOR_UNSTAGED_LINE,
 } from './gate-config.constants.ts'
 import {
+	applyGateBase,
 	GateConfigError,
-	holdsScopedStep,
+	needsBase,
 	resolveGateSteps,
 	resolveHookSteps,
 } from './gate-config.ts'
@@ -52,7 +65,7 @@ import { runHookScopeStep } from './hook-scope.ts'
 import { answerHookSteps } from './hook-step-answers.ts'
 import { HOOK_TDD_STEP_DETAIL } from './hook-tdd.constants.ts'
 import { runHookTddStep } from './hook-tdd.ts'
-import { runGateSteps } from './run-gate.ts'
+import { runGateSteps, runStepGenerators } from './run-gate.ts'
 import { renderVitestTestsLine, sumStepCounts } from './step-counts.ts'
 import { renderStepLines } from './step-line.ts'
 import { readStepSource } from './step-source.ts'
@@ -65,7 +78,7 @@ import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { Refusal } from '../refusal.types.ts'
 import type { TddBase } from '../tdd/tdd.types.ts'
 import type { GateRunBase, HandoverBase, UsedGateBase } from './gate-base.types.ts'
-import type { GateStep } from './gate-config.types.ts'
+import type { BasedGateSteps, GateStep, GeneratorChange } from './gate-config.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { HookLot } from './hook-design.types.ts'
 import type {
@@ -128,7 +141,115 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
+	// the generators after the hook's own steps, before any step is answered or run: a failed one stops the commit
+	const generated = await runHookGenerators({
+		cwd: params.cwd,
+		prepared,
+		own,
+		indexFile: params.indexFile,
+		live: params.live,
+	})
+	if (generated !== undefined)
+		return endFailedOwnRun({ own: generated, recorder, live: params.live, notices })
 	return answerOrRunHookSteps({ params, prepared, recorder, own, notices })
+}
+
+/**
+ * The hook's generators (`runStepGenerators`), timed, a failure shown live: the own steps with the failed generator's
+ * step added when one fails, or when the commit does not hold what it must after them - in a CI-first repository
+ * (`landingFlowOf`) the whole working tree, against the index git hands the hook (`indexFile`, else the worktree's
+ * own: a tracked change not staged there, an untracked file not ignored); in a hand-over repository the files a
+ * generator changed now. Undefined when every generator passes, or there is none. The index is never written.
+ */
+async function runHookGenerators(params: {
+	cwd: string
+	prepared: PreparedHookRun
+	/** The hook's own steps that passed: the failed generator's step is added after them. */
+	own: OwnHookSteps
+	indexFile: string | undefined
+	live: LiveOutput | undefined
+}): Promise<OwnHookSteps | undefined> {
+	const { cwd, prepared } = params
+	const started = performance.now()
+	const generated = await runStepGenerators({
+		root: cwd,
+		steps: prepared.hookSteps,
+		packageJson: prepared.packageJson,
+	})
+	const failure =
+		generated === undefined
+			? undefined
+			: (generated.failed ??
+				commitHoldsFailure({ cwd, runs: generated.runs, indexFile: params.indexFile }))
+	if (failure === undefined) return undefined
+	if (params.live)
+		for (const line of renderStepLines(failure)) params.live.writeLine(textOf([line]))
+	return {
+		results: [...params.own.results, failure],
+		durations: new Map([...params.own.durations, [failure, performance.now() - started]]),
+	}
+}
+
+/**
+ * The failed step of the first generator when the commit does not hold what it must after the generators
+ * (`runHookGenerators`); undefined when it does.
+ */
+function commitHoldsFailure(params: {
+	cwd: string
+	runs: readonly GeneratorChange[]
+	indexFile: string | undefined
+}): StepResult | undefined {
+	const { cwd, runs } = params
+	if (landingFlowOf(cwd) === 'ci-first') {
+		const paths = listUncommittedPaths({ root: cwd, indexFile: params.indexFile })
+		if (paths.length === 0 || runs.length === 0) return undefined
+		return generatorFailureOf({
+			name: runs[0].name,
+			line: GENERATOR_UNSTAGED_LINE.replace('{generator}', () => runs[0].name).replace(
+				'{paths}',
+				() => paths.join(GENERATED_PATH_SEPARATOR),
+			),
+		})
+	}
+	const rewrote = runs.find((run) => run.changed.length > 0)
+	if (rewrote === undefined) return undefined
+	return generatorFailureOf({
+		name: rewrote.name,
+		line: GENERATOR_REWROTE_LINE.replace('{generator}', () => rewrote.name).replace('{files}', () =>
+			rewrote.changed.join(GENERATED_PATH_SEPARATOR),
+		),
+	})
+}
+
+/** A generator's failed step whose last lines are `line`: the commit lacks what it generated. */
+function generatorFailureOf(params: { name: string; line: string }): StepResult {
+	return {
+		step: { name: params.name, run: GENERATOR_RUN.replace('{script}', () => params.name) },
+		status: 'failed',
+		counts: {},
+		restored: [],
+		reason: GENERATOR_COMMIT_REASON,
+		tail: params.line,
+	}
+}
+
+/**
+ * The paths of the package at `root` whose working file differs from the index `indexFile` (relative: to the worktree
+ * top; default the worktree's own): tracked changes not staged there, then untracked files not ignored, sorted, each
+ * relative to the repository top. Read without the index's optional locks: nothing is written.
+ */
+function listUncommittedPaths(params: { root: string; indexFile: string | undefined }): string[] {
+	const { root, indexFile } = params
+	const environment = indexFile
+		? { GIT_INDEX_FILE: resolve(workTreeTopOf(root) ?? root, indexFile) }
+		: undefined
+	const tracked = readGit({ root, args: ['diff', '--name-only', '-z', '--', '.'], environment })
+	const untracked = readGit({
+		root,
+		args: ['ls-files', '--others', '--exclude-standard', '--full-name', '-z', '--', '.'],
+		environment,
+	})
+	return [...new Set(`${tracked}\0${untracked}`.split('\0').filter(Boolean))].sort()
 }
 
 /**
@@ -137,7 +258,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
  */
 async function answerOrRunHookSteps(args: {
 	params: HookGateParams
-	prepared: PreparedHookRun
+	prepared: PreparedHookRun & { checkJobLines: readonly string[] }
 	recorder: StepHandle
 	own: OwnHookSteps
 	notices: readonly string[]
@@ -155,7 +276,7 @@ async function answerOrRunHookSteps(args: {
 		cwd: params.cwd,
 		recorder,
 		hasHead: prepared.hasHead,
-		key: { tree, ...prepared.treeKey, commandHash: hashHookGateCommand(prepared) },
+		key: hookRecordKeyOf(prepared),
 		steps: hookSteps,
 		stepHashes: prepared.stepHashes,
 		answers,
@@ -163,8 +284,8 @@ async function answerOrRunHookSteps(args: {
 		checkStore: params.checkStore,
 	}
 	const baseLines = shown?.lines ?? []
-	const toRun = hookSteps.filter((step) => !answers.origins.has(step.name))
-	if (toRun.length === 0) {
+	const based = hookStepsToRun({ cwd: params.cwd, prepared, answers })
+	if (based.steps.length === 0) {
 		endHookRun({ ...recordOf, ran: [], durations: new Map(), ranOnTree: true })
 		return renderAnsweredOutput({
 			// live, the notices and the own steps' lines are printed already
@@ -172,6 +293,7 @@ async function answerOrRunHookSteps(args: {
 			baseLines,
 			answers,
 			base: shown?.base,
+			leftToCiLines: based.lines,
 		})
 	}
 	const { live } = params
@@ -181,13 +303,13 @@ async function answerOrRunHookSteps(args: {
 		baseLines,
 		answers,
 		tree,
-		steps: toRun,
+		steps: based.steps,
 		live,
 	})
 	const run = await runHookSteps({
 		cwd: params.cwd,
 		committedTree: prepared.hasHead ? tree : undefined,
-		steps: toRun,
+		steps: based.steps,
 		packageJson: prepared.packageJson,
 		live,
 		recorder,
@@ -201,8 +323,40 @@ async function answerOrRunHookSteps(args: {
 		live,
 		leading,
 		base: shown?.base,
-		headLines: prepared.hasHead ? [] : [GATE_NO_HEAD_LINE.replace('{command}', 'gate --hook')],
+		headLines: [...based.lines, ...(prepared.hasHead ? [] : [hookNoHeadLine()])],
 	})
+}
+
+/** The line of a hook with no HEAD: its run keys no record. */
+function hookNoHeadLine(): string {
+	return GATE_NO_HEAD_LINE.replace('{command}', 'gate --hook')
+}
+
+/**
+ * The key of the hook's record: the committed tree, what it locks, and the hook steps as resolved at the hook base -
+ * what `hashHookGateCommand` hashes for a reader of the same files.
+ */
+function hookRecordKeyOf(prepared: PreparedHookRun): CheckKey {
+	const commandHash = hashGateCommand({ steps: prepared.hookSteps, gateBase: prepared.gateBase })
+	return { tree: prepared.tree, ...prepared.treeKey, commandHash }
+}
+
+/**
+ * The hook steps no record answered, as the hook runs them: a step reading `BASE` gets the hook base, or is left to
+ * CI when there is no base commit; with the lines for what the CI check job leaves to CI.
+ */
+function hookStepsToRun(params: {
+	cwd: string
+	prepared: PreparedHookRun & { checkJobLines: readonly string[] }
+	answers: HookAnswers
+}): BasedGateSteps {
+	const { prepared } = params
+	const based = applyGateBase({
+		steps: prepared.hookSteps.filter((step) => !params.answers.origins.has(step.name)),
+		base: prepared.gateBase,
+		emptyTree: readEmptyTree(params.cwd),
+	})
+	return { steps: based.steps, lines: [...prepared.checkJobLines, ...based.lines] }
 }
 
 /**
@@ -266,10 +420,11 @@ function findHookAnswers(params: {
 }
 
 /**
- * What a hook run starts from: the hook steps of the full list, the hook base (resolved once when a full step is
- * scoped; shown when a hook step is), whether there is a HEAD, the committed tree, what it locks and each step's
- * hash at the hook base. A result instead when the hook ends before any step: no hook step, a refused base, or a
- * node_modules that does not install the committed tree's lock (`checkInstallMatchesTree`).
+ * What a hook run starts from: the hook steps of the full list (the package.json and the CI check job of the working
+ * files), the hook base (resolved once when a full or hook step reads it, `needsBase`; shown when a hook step does),
+ * whether there is a HEAD, the committed tree, what it locks, each step's hash at the hook base and the CI check job's
+ * lines. A result instead when the hook ends before any step: no hook step, a refused base, or a node_modules that
+ * does not install the committed tree's lock (`checkInstallMatchesTree`).
  */
 function prepareHookRun(params: {
 	cwd: string
@@ -279,18 +434,20 @@ function prepareHookRun(params: {
 	reusable: boolean
 	handoverBase: HandoverBase | undefined
 	handoverIgnored: string | undefined
-}): PreparedHookRun | { result: CommandResult } {
+}): (PreparedHookRun & { checkJobLines: readonly string[] }) | { result: CommandResult } {
 	const { cwd } = params
 	// nothing to run without a package.json stops the commit, as a broken gate config does
 	const source = readStepSource(cwd)
 	if ('refusal' in source) throw new GateConfigError(source.refusal)
 	const { packageJson } = source
-	const fullSteps = resolveGateSteps({ packageJson, mode: 'full' })
-	const hookSteps = resolveHookSteps({ packageJson })
+	const checkJob = readCiCheckJob({ root: cwd })
+	const gateSource = { packageJson, checkJob }
+	const fullSteps = resolveGateSteps({ source: gateSource, mode: 'full' })
+	const hookSteps = resolveHookSteps({ source: gateSource })
 	if (hookSteps.length === 0)
 		return { result: { exitCode: 0, output: textOf([GATE_HOOK_NO_STEP_LINE]) } }
-	// a scoped full or hook step's hash holds the base; the hook says it only when it runs a scoped step
-	const hookBase = holdsScopedStep([...fullSteps, ...hookSteps])
+	// the hash of a full or hook step reading the base holds it; the hook says it only when it runs such a step
+	const hookBase = needsBase([...fullSteps, ...hookSteps])
 		? resolveHookBase({
 				cwd,
 				handoverBase: params.handoverBase,
@@ -310,7 +467,7 @@ function prepareHookRun(params: {
 	return {
 		packageJson,
 		hookSteps,
-		shown: holdsScopedStep(hookSteps) ? hookBase : undefined,
+		shown: needsBase(hookSteps) ? hookBase : undefined,
 		gateBase,
 		// a record is keyed on HEAD: a repository with no commit yet has none to answer and keeps none
 		hasHead: readHeadOrNone(cwd) !== undefined,
@@ -319,6 +476,7 @@ function prepareHookRun(params: {
 		stepHashes: new Map(
 			hookSteps.map((step) => [step.name, hashGateStep({ root: cwd, step, gateBase })]),
 		),
+		checkJobLines: checkJob.lines,
 	}
 }
 
@@ -331,6 +489,8 @@ function renderAnsweredOutput(params: {
 	baseLines: readonly string[]
 	answers: HookAnswers
 	base: UsedGateBase | undefined
+	/** What the CI check job leaves to CI: said after the reused lines. */
+	leftToCiLines: readonly string[]
 }): CommandResult {
 	const { base } = params
 	const baseLine = base && renderHookBaseLine({ base, selection: GATE_HOOK_SELECTION_WORDS.reused })
@@ -340,6 +500,7 @@ function renderAnsweredOutput(params: {
 			...params.notices,
 			...params.baseLines,
 			...params.answers.lines,
+			...params.leftToCiLines,
 			...(baseLine ? [baseLine] : []),
 		]),
 	}

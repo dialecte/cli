@@ -54,6 +54,8 @@ export type LandingQuery = {
 	 * is read when left out.
 	 */
 	tip?: string
+	/** The lot's recorded own commits (`own-commits.log`); null: a legacy lot (no record). */
+	ownCommits?: ReadonlySet<string> | null
 }
 
 /** A branch reflog entry: the commit it names and the unix seconds it was written at. */

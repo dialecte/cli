@@ -24,7 +24,13 @@ describe('dialecte lot approve: refusals', { timeout: STORE_CASE_TIMEOUT }, () =
 			const lot = landedLot({ state })
 			const { host, calls } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotApprove({
@@ -46,7 +52,13 @@ describe('dialecte lot approve: refusals', { timeout: STORE_CASE_TIMEOUT }, () =
 		const lot = landedLot({ state: 'canceled' })
 		const { host } = recordingHost({
 			existing: lot.changeRequest,
-			checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+			checks: {
+				head: lot.head,
+				state: 'green',
+				failing: [],
+				pending: [],
+				checks: [{ name: 'ci-ok', outcome: 'passed' }],
+			},
 		})
 
 		const result = runLotReview({

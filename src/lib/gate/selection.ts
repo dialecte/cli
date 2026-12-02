@@ -3,11 +3,12 @@
  * read and checked (schema, ids, reasons, size), then held against the run's base, tree and count.
  */
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 
 import { counted } from '../counted.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { readGitBytes } from '../git.ts'
+import { cleanPackagePath, isPackagePath } from '../package-path.ts'
 import { onSignalExit } from '../progress/interrupt-forwarding.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import {
@@ -19,9 +20,6 @@ import {
 	NO_IDS,
 	NOTHING_SELECTED_NOTE,
 	NUL_BYTE,
-	LEADING_CURRENT_FOLDER_PATTERN,
-	PARENT_SEGMENT,
-	REPEATED_SLASHES_PATTERN,
 	OTHER_BASE_OR_TREE_REASON,
 	OTHER_CHANGED_COUNT_REASON,
 	RERUN_OTHER_IDS_REASON,
@@ -292,7 +290,7 @@ function readSelectionFile(path: string): { selection: ReadSelection } | { why: 
 }
 
 /**
- * The optional `failing` list of a selection, each path normalised (`normalizeDeclaredPath`) and once: relative to
+ * The optional `failing` list of a selection, each path normalised (`cleanPackagePath`) and once: relative to
  * the package root, non-empty, not absolute, no `..` segment, no backslash; undefined when it is no such list.
  */
 function readDeclaredFailing(value: unknown): string[] | undefined {
@@ -300,24 +298,9 @@ function readDeclaredFailing(value: unknown): string[] | undefined {
 	const list: unknown[] = value
 	const paths = list
 		.filter((path): path is string => typeof path === 'string')
-		.map(normalizeDeclaredPath)
+		.map(cleanPackagePath)
 	if (paths.length !== list.length || !paths.every(isPackagePath)) return undefined
 	return [...new Set(paths)]
-}
-
-/** A declared path as the output names it: repeated `/` collapsed, a leading `./` dropped (`./` alone: empty). */
-function normalizeDeclaredPath(path: string): string {
-	return path.replace(REPEATED_SLASHES_PATTERN, '/').replace(LEADING_CURRENT_FOLDER_PATTERN, '')
-}
-
-/** A path relative to the package root, as vitest names a test file: non-empty, not absolute, no `..`, no backslash. */
-function isPackagePath(path: string): boolean {
-	return (
-		path !== '' &&
-		!isAbsolute(path) &&
-		!path.includes('\\') &&
-		!path.split('/').includes(PARENT_SEGMENT)
-	)
 }
 
 /** The id of an entry, valid and not `seen` in either list yet (then added to it); or why not. */

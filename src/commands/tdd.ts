@@ -1,5 +1,5 @@
 /**
- * `dialecte tdd red|green|status [<test file> | <test file>::<case name>]... [--base <ref>] [--json]` - the
+ * `dialecte tdd red|green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json]` - the
  * receipts that make the order of a lot's work visible: each new or changed test case failed for a real
  * reason before the code (red), then passed with the test code untouched (green). Receipts live in the
  * worktree's git folder.
@@ -25,7 +25,7 @@
  *   file no longer declares stands for no proof.
  * - `green`: every case of the changed test files (or those named) must hold a red receipt, its file and
  *   its test call as frozen, the helpers untouched, production changed since its red, and pass.
- * - `status`: each case of the change, the test code changed since it was frozen, the deleted cases (and
+ * - `status` (takes no file): each case of the change, the test code changed since it was frozen, the deleted cases (and
  *   the test calls of the base the lot file declares gone); `status --legend`: the tdd terms of the
  *   hand-over card's legend.
  */
@@ -35,6 +35,7 @@ import { basename, join, posix, relative, sep } from 'node:path'
 import { DEFAULT_CARD_COLUMNS } from '../lib/card/card.constants.ts'
 import { resolveCardColumns } from '../lib/card/render-section-card.ts'
 import { floorRefusalResultOf } from '../lib/cli-floor/cli-floor.ts'
+import { closestNames } from '../lib/closest-names.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag, positionalArguments } from '../lib/config.ts'
 import { designGateOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
@@ -46,6 +47,7 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
 import { renderLegend } from '../lib/legend/render-legend.ts'
 import { readPackageJson } from '../lib/package-json.ts'
+import { filePartOf, readPackagePrefix } from '../lib/package-path.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
 import { joinedOf, jsonOf, textOf } from '../lib/print/print.ts'
 import { relayedTextOf } from '../lib/print/relayed.ts'
@@ -186,6 +188,10 @@ import {
 	UNRESOLVED_IMPORT_HINT,
 	TDD_SUBCOMMANDS,
 	WRITTEN_AFTER_CODE,
+	TDD_STATUS_TAKES_NO_WORD,
+	TDD_UNMATCHED_CLOSEST_LIMIT,
+	TDD_UNMATCHED_NAME,
+	TDD_UNMATCHED_NAME_NO_CHANGE,
 } from '../lib/tdd/tdd.constants.ts'
 import { listTestDependencies } from '../lib/tdd/test-dependencies.ts'
 import { findOnlyMarkers, isTableTitledAt, moduleMockCalls } from '../lib/tdd/test-source.ts'
@@ -219,6 +225,7 @@ import type {
 	DuplicateCaseId,
 	GuardCase,
 	HelperVerdict,
+	NamedPath,
 	ReceiptFlag,
 	RedJudgement,
 	ReportedModule,
@@ -284,7 +291,7 @@ export async function runTdd(params: {
 		return resultOf({
 			exitCode: 2,
 			lines: [
-				'tdd: red | green | status [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status --legend',
+				'tdd: red | green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json] [--flags] | status --legend',
 			],
 		})
 	// the legend needs no package: printed before any is looked up
@@ -296,6 +303,11 @@ export async function runTdd(params: {
 				width: params.columns ?? DEFAULT_CARD_COLUMNS,
 			}),
 		}
+	if (subcommand === 'status' && words.length > 0)
+		return resultOf({ exitCode: 2, lines: [TDD_STATUS_TAKES_NO_WORD] })
+	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })
+	if ('refusal' in targets)
+		return resultOf({ exitCode: 2, lines: [`tdd ${subcommand}: ${targets.refusal}`] })
 	const packageJson = readPackageJson(root)
 	const ledger = readLedger(root)
 	if ('failure' in ledger)
@@ -311,7 +323,7 @@ export async function runTdd(params: {
 		json: hasFlag(argv, 'json'),
 		flagsOnly: hasFlag(argv, 'flags'),
 		now: params.now,
-		targets: parseTargets(words),
+		targets,
 		ledger,
 		...(params.live && {
 			progress: createStepProgress({ live: params.live, clock: createSystemClock() }),
@@ -411,16 +423,26 @@ function admitRun(params: {
 	}
 	const changed = listChangedTestFiles(context)
 	const moved = subcommand === 'green' ? listMovedTestFiles(context) : []
-	const files = targetFiles({
-		changed: listTestFilesOfChange({ changed, moved }),
+	const testFilesOfChange = listTestFilesOfChange({ changed, moved })
+	const { files, unmatched } = targetFiles({
+		changed: testFilesOfChange,
 		targets: context.targets,
 	})
+	if (unmatched.length > 0)
+		return {
+			refusal: resultOf({
+				exitCode: 1,
+				lines: unmatchedLinesOf({
+					subcommand,
+					unmatched,
+					candidates: testFilesOfChange.map((file) => file.file),
+				}),
+			}),
+		}
 	const noFileRefusal = {
 		refusal: resultOf({
 			exitCode: 1,
-			lines: [
-				`tdd ${subcommand}: no test file new or changed since the base (or among the files named)`,
-			],
+			lines: [`tdd ${subcommand}: no test file new or changed since the base`],
 		}),
 	}
 	if (files.length === 0 && subcommand === 'green') return noFileRefusal
@@ -436,7 +458,9 @@ function admitRun(params: {
 	if ('failure' in moves)
 		return { refusal: resultOf({ exitCode: 1, lines: [`tdd ${subcommand}: ${moves.failure}`] }) }
 	// a red run with no test file still runs for a changed helper differing from its last freeze: it may freeze it
-	if (files.length === 0 && !hasHelperToFreeze({ root, ledger, testCode })) return noFileRefusal
+	const namesNothing = context.targets.files.length === 0 && context.targets.cases.length === 0
+	if (files.length === 0 && !(namesNothing && hasHelperToFreeze({ root, ledger, testCode })))
+		return noFileRefusal
 	return {
 		testCode,
 		changed,
@@ -473,6 +497,35 @@ function readRunDeclarations(params: {
 		acceptances: verifiedEntriesOf(acceptances),
 		revisions: verifiedEntriesOf(revisions),
 	}
+}
+
+/**
+ * One refusal line per named file matching no test file of the change, in the order named: the word as written (the
+ * first word that reads to it), its read form when it differs, and the changed test files closest to it.
+ */
+function unmatchedLinesOf(params: {
+	subcommand: 'red' | 'green'
+	unmatched: readonly NamedPath[]
+	candidates: readonly string[]
+}): string[] {
+	const { subcommand, candidates } = params
+	return params.unmatched.map(({ written, path }) => {
+		const values = {
+			subcommand,
+			written,
+			readAs: filePartOf(written) === path ? '' : ` (read as ${path})`,
+			closest: closestNames({
+				name: path,
+				candidates,
+				limit: TDD_UNMATCHED_CLOSEST_LIMIT,
+			}).join(', '),
+			count: String(candidates.length),
+		}
+		return fillMessage({
+			template: candidates.length === 0 ? TDD_UNMATCHED_NAME_NO_CHANGE : TDD_UNMATCHED_NAME,
+			values,
+		})
+	})
 }
 
 /** A changed helper differs from its last freeze: a red run may freeze it (a `revised` entry, or its dependents). */
@@ -702,7 +755,7 @@ async function runRed(params: {
 		production,
 	})
 	// every file judged first, its lines and receipts written after: the cases that ran green are judged on the lot base
-	// in one run for all of them (design LEH-SKW A1)
+	// in one run for all of them
 	const judgedRuns: Array<
 		| { file: ChangedTestFile; unresolved: string }
 		| {
@@ -783,6 +836,7 @@ async function runRed(params: {
 						...(judgement.reason && { reason: judgement.reason }),
 						...(judgement.flags.length && { flags: judgement.flags }),
 						...(judgement.carriedFrom && { carriedFrom: judgement.carriedFrom }),
+						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
 						at,
 					}
 				: undefined
@@ -1301,7 +1355,7 @@ function unverifiedNotesOf(params: {
 }
 
 /**
- * The cases of a red run that ran green, judged on the lot base in one run for all of them (design LEH-SKW A1): the
+ * The cases of a red run that ran green, judged on the lot base in one run for all of them: the
  * head's test code laid over the base's production. Each refusal records the verdict: passes there (existing
  * behaviour), fails there on an assertion or a stub's error (written after the code), or fails before its assertion
  * (the base cannot judge it, with how). Only at the lot base: a run measured from another base (`--base <ref>` off
@@ -1335,7 +1389,7 @@ async function judgeRanGreenOnBase(params: {
 					: verdict?.kind === 'red'
 						? WRITTEN_AFTER_CODE
 						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
-			return [judgement, { ...withoutRanGreen(judgement), reason, detail: reason }]
+			return [judgement, { ...withoutRanGreen(judgement), reason, detail: reason, onLotBase: true }]
 		}),
 	)
 }
@@ -1922,16 +1976,30 @@ async function judgeOnBase(params: {
 	})
 	if (verdict.kind === 'passes') {
 		// a base other than the lot's may already hold the code: passing there is no base verdict, it proves nothing
-		// a red receipt at any case hash leaves an accept no evidence (A1 row 1): only a new red proves it then
+		// a red receipt of the case, at any case hash, leaves an accept no evidence: only a new red proves it then
 		const reason = !context.atLotBase
 			? PROVES_NOTHING
 			: lastRedReceiptOf({ ledger: context.ledger, testCase: idOf(testCase) }) === undefined
 				? PASSES_ON_BASE_TOO
 				: PASSES_ON_BASE_TOO_AFTER_RED
-		return { testCase, kind: 'refused', detail: reason, reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: reason,
+			reason,
+			flags: [],
+			...(context.atLotBase && { onLotBase: true as const }),
+		}
 	}
 	if (verdict.kind === 'refused')
-		return { testCase, kind: 'refused', detail: verdict.reason, reason: verdict.reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: verdict.reason,
+			reason: verdict.reason,
+			flags: [],
+			...(context.atLotBase && { onLotBase: true as const }),
+		}
 	return {
 		testCase,
 		kind: 'red',

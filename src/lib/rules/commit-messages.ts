@@ -1,18 +1,17 @@
 /**
  * The faults of a lot's commits: a coding-agent host signature in a trailer, the author or the committer, and a
  * forbidden word or reference pattern anywhere in the message. The signatures live in the host table only
- * (`VENDOR_HOSTS`); the trailers are the message's last trailer block, never its body.
+ * (`VENDOR_HOSTS`); the trailers are the ones git reads (`%(trailers)`, git's default rules), never the body.
  */
 import { readGit } from '../git.ts'
 import { VENDOR_HOSTS } from '../models/model-tiers.constants.ts'
 import {
 	COMMIT_FAULT_FIELDS,
-	GIT_GENERATED_TRAILER_PREFIXES,
+	GIT_TRAILER_PINS,
 	LOT_COMMIT_FIELD_COUNT,
 	LOT_COMMITS_FORMAT,
-	TRAILER_CONTINUATION_PATTERN,
-	TRAILER_LINE_PATTERN,
-	TRAILER_SHARE_WITH_GIT_LINE,
+	TRAILER_FIELD_SEPARATOR,
+	TRAILER_KEY_VALUE_SEPARATOR,
 } from './commit-messages.constants.ts'
 import { findReferences, readReferencePatterns } from './committed-text.ts'
 import { wholeWordsPatternOf } from './forbidden-words.ts'
@@ -42,7 +41,7 @@ export function commitFaults(params: {
 		function named(text: string): boolean {
 			return signature?.test(text) ?? false
 		}
-		const trailers = trailersOf(commit.message)
+		const trailers = commit.trailers
 			.filter((trailer) => named(trailer.value))
 			.map((trailer) => ({
 				sha,
@@ -73,12 +72,20 @@ export function hostSignatures(): string[] {
 }
 
 /**
- * The commits of `base..HEAD` in `root`, oldest first, as `git log -z` gives them: sha, author, committer, message.
+ * The commits of `base..HEAD` in `root`, oldest first, as `git log -z` gives them: sha, author, committer, trailers,
+ * message.
  */
 export function readLotCommits(params: { root: string; base: string }): LotCommit[] {
 	const output = readGit({
 		root: params.root,
-		args: ['log', '-z', '--reverse', LOT_COMMITS_FORMAT, `${params.base}..HEAD`],
+		args: [
+			...GIT_TRAILER_PINS,
+			'log',
+			'-z',
+			'--reverse',
+			LOT_COMMITS_FORMAT,
+			`${params.base}..HEAD`,
+		],
 	})
 	const fields = output.split('\0')
 	const commits: LotCommit[] = []
@@ -93,6 +100,7 @@ export function readLotCommits(params: { root: string; base: string }): LotCommi
 			authorMail = '',
 			committerName = '',
 			committerMail = '',
+			trailerField = '',
 			message = '',
 		] = fields.slice(start, start + LOT_COMMIT_FIELD_COUNT)
 		const trimmedSha = sha.trim()
@@ -102,6 +110,7 @@ export function readLotCommits(params: { root: string; base: string }): LotCommi
 			author: { name: authorName, mail: authorMail },
 			committer: { name: committerName, mail: committerMail },
 			message,
+			trailers: trailersOfField({ field: trailerField }),
 		})
 	}
 	return commits
@@ -119,6 +128,25 @@ export function lotCommitFaults(params: { root: string; base: string }): CommitF
 	})
 }
 
+/**
+ * The trailers of git's trailer field of one commit: pieces split on `\x1f`, each on its first `\x1e` into key and
+ * value (trimmed). A piece without `\x1e` (a trailer value holding a `\x1f` byte) joins the previous trailer's value
+ * with one space, so a signature in it still faults under that key; with no previous trailer, which git never gives,
+ * it becomes a trailer with an empty key.
+ */
+function trailersOfField(params: { field: string }): CommitTrailer[] {
+	if (params.field === '') return []
+	const trailers: CommitTrailer[] = []
+	for (const piece of params.field.split(TRAILER_FIELD_SEPARATOR)) {
+		const at = piece.indexOf(TRAILER_KEY_VALUE_SEPARATOR)
+		const previous = trailers.at(-1)
+		if (at >= 0) trailers.push({ key: piece.slice(0, at), value: piece.slice(at + 1).trim() })
+		else if (previous !== undefined) previous.value = `${previous.value} ${piece.trim()}`
+		else trailers.push({ key: '', value: piece.trim() })
+	}
+	return trailers
+}
+
 /** One expression finding any of `signatures` whole, whatever the case; undefined without a signature. */
 function signatureExpressionOf(signatures: readonly string[]): RegExp | undefined {
 	if (signatures.length === 0) return undefined
@@ -129,35 +157,4 @@ function signatureExpressionOf(signatures: readonly string[]): RegExp | undefine
 /** An identity as a trailer value and a fault show it: `<name> <<mail>>`. */
 function shownIdentity(identity: CommitIdentity): string {
 	return `${identity.name} <${identity.mail}>`
-}
-
-/**
- * The trailers of a message's last paragraph when it is a trailer block, as `git interpret-trailers` reads one: never
- * the subject's paragraph; every line a trailer (or a continuation of one), or a quarter of them trailers with one
- * git itself writes. A continuation line joins its trailer's value with one space.
- */
-function trailersOf(message: string): CommitTrailer[] {
-	const paragraphs = message
-		.replace(/\s+$/, '')
-		.split(/\r?\n[ \t]*\r?\n/)
-		.map((paragraph) => paragraph.split(/\r?\n/))
-	const last = paragraphs.at(-1)
-	if (paragraphs.length < 2 || last === undefined) return []
-	const trailers: CommitTrailer[] = []
-	let other = 0
-	for (const line of last) {
-		const matched = TRAILER_LINE_PATTERN.exec(line)
-		const previous = trailers.at(-1)
-		if (matched !== null) trailers.push({ key: matched[1] ?? '', value: (matched[2] ?? '').trim() })
-		else if (previous !== undefined && TRAILER_CONTINUATION_PATTERN.test(line))
-			previous.value = `${previous.value} ${line.trim()}`
-		else other += 1
-	}
-	if (other === 0) return trailers
-	const gitLine = last.some((line) =>
-		GIT_GENERATED_TRAILER_PREFIXES.some((prefix) => line.startsWith(prefix)),
-	)
-	return gitLine && trailers.length >= (trailers.length + other) * TRAILER_SHARE_WITH_GIT_LINE
-		? trailers
-		: []
 }

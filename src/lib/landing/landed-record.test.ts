@@ -5,8 +5,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { writeOwnCommits } from '../../../test/landing-repository.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
-import { readLanded, writeLanded } from './landed-record.ts'
+import { readLanded, readLiveLanded, writeLanded } from './landed-record.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -79,5 +80,65 @@ describe('landed.json', () => {
 
 	it('no landed.json -> no fact', () => {
 		expect(readLanded({ lotFolder: temporaryFolder('dialecte-landed-') })).toBeUndefined()
+	})
+})
+
+/** The lot's own commit and a commit of main it never made. */
+const OWN = 'b'.repeat(40)
+const MAIN = 'c'.repeat(40)
+
+type LiveRow = {
+	title: string
+	/** The lot's record. */
+	record: string[]
+	fact: LandedFact
+	expected: unknown
+}
+
+const LIVE_ROWS: LiveRow[] = [
+	{
+		title:
+			'H1: a recorded lot, an ancestor fact whose tip is not in its record -> stale, naming the tip',
+		record: [OWN],
+		fact: { ...FACT, how: 'ancestor', tip: MAIN },
+		expected: { stale: { tip: MAIN } },
+	},
+	{
+		title: 'a recorded lot, a tree fact whose tip is not in its record -> stale, naming the tip',
+		record: [OWN],
+		fact: { ...FACT, how: 'tree', tip: MAIN },
+		expected: { stale: { tip: MAIN } },
+	},
+	{
+		title: 'H2: a recorded lot, a fact whose tip is in its record -> the fact',
+		record: [OWN],
+		fact: { ...FACT, how: 'ancestor', tip: OWN },
+		expected: { ...FACT, how: 'ancestor', tip: OWN },
+	},
+	{
+		title:
+			'H3: a recorded lot, a host fact whose tip is not in its record -> the fact (never stale)',
+		record: [OWN],
+		fact: { ...FACT, how: 'host', tip: MAIN },
+		expected: { ...FACT, how: 'host', tip: MAIN },
+	},
+]
+
+describe('readLiveLanded: a stale fact, read from files only', () => {
+	for (const { title, record, fact, expected } of LIVE_ROWS)
+		it(title, () => {
+			const lotFolder = temporaryFolder('dialecte-landed-')
+			writeLanded({ lotFolder, fact })
+			writeOwnCommits({ lotFolder, commits: record })
+
+			expect(readLiveLanded({ lotFolder })).toEqual(expected)
+		})
+
+	it('H4: a legacy lot (no record), an ancestor fact -> the fact (no record to judge by)', () => {
+		const lotFolder = temporaryFolder('dialecte-landed-')
+		const fact: LandedFact = { ...FACT, how: 'ancestor', tip: MAIN }
+		writeLanded({ lotFolder, fact })
+
+		expect(readLiveLanded({ lotFolder })).toEqual(fact)
 	})
 })

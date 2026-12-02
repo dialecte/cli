@@ -8,7 +8,12 @@ import { forbiddenWordPatterns } from './forbidden-words.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { VendorHost } from '../models/model-tiers.types.ts'
-import type { CommitFault, CommitIdentity, LotCommit } from './commit-messages.types.ts'
+import type {
+	CommitFault,
+	CommitIdentity,
+	CommitTrailer,
+	LotCommit,
+} from './commit-messages.types.ts'
 
 /** The author and committer of a commit that names no host. */
 const PERSON: CommitIdentity = { name: 'Lot Person', mail: 'lot@example.test' }
@@ -56,12 +61,12 @@ function nearMissesOf(signature: string): { trailers: string[]; mails: string[] 
 }
 
 /** Ordinary people's trailers and identities: no host signature may fault any of them. */
-const ORDINARY_TRAILERS = [
-	'Reviewed-by: Jane Doe <jane@example.org>',
-	'Signed-off-by: Sam Lee <sam@example.com>',
-	'Co-authored-by: Pat Code <pat.code@mail.example.net>',
-	'Helped-by: Robin Pilot <robin@example.org>',
-	'Acked-by: Agent Smith <agent.smith@example.org>',
+const ORDINARY_TRAILERS: CommitTrailer[] = [
+	{ key: 'Reviewed-by', value: 'Jane Doe <jane@example.org>' },
+	{ key: 'Signed-off-by', value: 'Sam Lee <sam@example.com>' },
+	{ key: 'Co-authored-by', value: 'Pat Code <pat.code@mail.example.net>' },
+	{ key: 'Helped-by', value: 'Robin Pilot <robin@example.org>' },
+	{ key: 'Acked-by', value: 'Agent Smith <agent.smith@example.org>' },
 ]
 const ORDINARY_IDENTITIES: CommitIdentity[] = [
 	{ name: 'Jane Doe', mail: 'jane@example.org' },
@@ -76,18 +81,30 @@ function commitOf(params: {
 	author?: CommitIdentity
 	committer?: CommitIdentity
 	sha?: string
+	/** The trailers as git reads them from the message; none unless the row gives them. */
+	trailers?: CommitTrailer[]
 }): LotCommit {
 	return {
 		sha: params.sha ?? SHA,
 		author: params.author ?? PERSON,
 		committer: params.committer ?? PERSON,
 		message: params.message,
+		trailers: params.trailers ?? [],
 	}
 }
 
 /** A message whose trailer block holds `trailer`. */
-function messageWithTrailer(trailer: string): string {
-	return `feat(x): x answers one\n\nThe change itself.\n\n${trailer}\n`
+function messageWithTrailer(trailer: CommitTrailer): string {
+	return `feat(x): x answers one\n\nThe change itself.\n\n${trailer.key}: ${trailer.value}\n`
+}
+
+/** A commit whose last trailer block holds `trailer`: its message and its trailers say so. */
+function commitWithTrailer(params: { trailer: CommitTrailer; sha?: string }): LotCommit {
+	return commitOf({
+		sha: params.sha,
+		message: messageWithTrailer(params.trailer),
+		trailers: [params.trailer],
+	})
 }
 
 const PLAIN_MESSAGE = 'feat(x): x answers one\n\nThe change itself.\n'
@@ -100,10 +117,11 @@ describe('commitFaults', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 		'a host signature as a Co-authored-by trailer → a fault of field trailer Co-authored-by, its value':
 			{
 				commits: () => [
-					commitOf({
-						message: messageWithTrailer(
-							`Co-authored-by: ${shownIdentity(identityNaming(firstSignature()))}`,
-						),
+					commitWithTrailer({
+						trailer: {
+							key: 'Co-authored-by',
+							value: shownIdentity(identityNaming(firstSignature())),
+						},
 					}),
 				],
 				expected: (signature) => [
@@ -146,23 +164,48 @@ describe('commitFaults', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 					},
 				],
 			},
-		'a host signature in the message body only, and a trailer-shaped line of it in a middle paragraph → no fault: only the last trailer block is read':
+		'a host signature in the message body only, no trailers → no fault: the body is the forbidden-words rule, not a trailer one':
 			{
 				commits: () => [
 					commitOf({
-						message: [
-							'feat(x): x answers one',
-							'',
-							`The ${firstSignature()} sync target is left as it is.`,
-							'',
-							`Co-authored-by: ${shownIdentity(identityNaming(firstSignature()))}`,
-							'',
-							'More prose after it, so that paragraph is no trailer block.',
-							'',
-						].join('\n'),
+						message: `feat(x): x answers one\n\nThe ${firstSignature()} sync target is left as it is.\n`,
 					}),
 				],
 				expected: () => [],
+			},
+		'a message holding a host signature trailer, no trailers → no fault: the message is not parsed for trailers':
+			{
+				commits: () => [
+					commitOf({
+						message: messageWithTrailer({
+							key: 'Co-authored-by',
+							value: shownIdentity(identityNaming(firstSignature())),
+						}),
+						trailers: [],
+					}),
+				],
+				expected: () => [],
+			},
+		'trailers holding a host signature, a message that does not → a fault of field trailer Co-authored-by: the trailers are read, not the message':
+			{
+				commits: () => [
+					commitOf({
+						message: PLAIN_MESSAGE,
+						trailers: [
+							{
+								key: 'Co-authored-by',
+								value: shownIdentity(identityNaming(firstSignature())),
+							},
+						],
+					}),
+				],
+				expected: (signature) => [
+					{
+						sha: SHA,
+						field: 'trailer Co-authored-by',
+						value: shownIdentity(identityNaming(signature)),
+					},
+				],
 			},
 		'a host signature in the subject line → no fault: the whole message is read for forbidden words only':
 			{
@@ -196,9 +239,9 @@ describe('commitFaults', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 		const signatures = VENDOR_HOSTS.flatMap(signaturesOf)
 		const named = signatures.length ? signatures : [MISSING_SIGNATURE]
 		const commits = named.map((signature, index) =>
-			commitOf({
+			commitWithTrailer({
 				sha: String(index).padStart(40, '0'),
-				message: messageWithTrailer(`Co-authored-by: ${shownIdentity(identityNaming(signature))}`),
+				trailer: { key: 'Co-authored-by', value: shownIdentity(identityNaming(signature)) },
 			}),
 		)
 
@@ -223,7 +266,8 @@ describe('commitFaults', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 					commits: [
 						...trailers.map((word) =>
 							commitOf({
-								message: messageWithTrailer(`Reviewed-by: ${word}`),
+								message: messageWithTrailer({ key: 'Reviewed-by', value: word }),
+								trailers: [{ key: 'Reviewed-by', value: word }],
 								author: { name: word, mail: 'person@example.test' },
 							}),
 						),
@@ -252,7 +296,7 @@ describe('the host table', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 		expect(
 			commitFaults({
 				commits: [
-					...ORDINARY_TRAILERS.map((trailer) => commitOf({ message: messageWithTrailer(trailer) })),
+					...ORDINARY_TRAILERS.map((trailer) => commitWithTrailer({ trailer })),
 					...ORDINARY_IDENTITIES.map((identity) =>
 						commitOf({ message: PLAIN_MESSAGE, author: identity, committer: identity }),
 					),

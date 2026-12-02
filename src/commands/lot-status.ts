@@ -14,6 +14,7 @@ import { isFolder, realPathOf } from '../lib/file-system.ts'
 import { readStoreEntries } from '../lib/handover/handover-store-read.ts'
 import { GENERIC_NOUNS } from '../lib/host/host.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { landedViewOf } from '../lib/landing/landed-view.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { independentLedgerRounds, readReviewLedger } from '../lib/review-rounds/ledger-rounds.ts'
@@ -131,8 +132,9 @@ export function lotStatusOf(params: {
 
 /**
  * The status JSON of a lot (33S section 7, D17) from its records already read, with the registry's entries they
- * were read with: the next station from the lot folder's and the worktree's records (33L1 section 4). Reads files
- * only.
+ * were read with: the next station from the lot folder's and the worktree's records (33L1 section 4), a lot ready
+ * through its change request led by its landed view (`landedViewOf`: its worktree read by `landing` when handed, else
+ * from git's files). Reads files only.
  */
 export function lotStatusOfInput(params: {
 	input: LotStateInput
@@ -140,7 +142,7 @@ export function lotStatusOfInput(params: {
 	keep: KeepDecision | undefined
 	lotFolder: string
 	entries: readonly StoreEntry[]
-	/** The landing reads beyond the files (the stack line through the one lot reader); files only when left out. */
+	/** The landing reads beyond the files (the stack line, the worktree as git reads it); files only when left out. */
 	landing?: StatusLanding
 }): LotStatusJson {
 	const { input, lotFolder } = params
@@ -153,6 +155,7 @@ export function lotStatusOfInput(params: {
 		report,
 		station,
 		kept: keptByDecision({ keep: params.keep }),
+		landed: landedViewOf({ input, report, lotFolder, worktreeAt: params.landing?.worktreeAt }),
 	})
 	return {
 		lot: identity.name,

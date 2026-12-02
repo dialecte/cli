@@ -1,7 +1,7 @@
 import { readStepSource } from './gate/step-source.ts'
 import { DECLARING_FIELDS } from './package-json.constants.ts'
 
-import type { DeclaredSpec, PackageJson } from './package-json.types.ts'
+import type { DeclaredSpec, PackageJson, VersionRead } from './package-json.types.ts'
 
 /**
  * The package.json at `root`; without one, what the gate's step source puts together (`readStepSource`: the root
@@ -27,4 +27,49 @@ export function declaredSpecOf(params: {
 	)
 	const spec: unknown = field === undefined ? undefined : params.manifest[field]?.[params.name]
 	return field === undefined || typeof spec !== 'string' ? undefined : { field, spec }
+}
+
+/**
+ * The package.json a text holds; undefined when it does not parse (never guessed empty).
+ *
+ * @intent read a package.json another commit holds
+ * @internal
+ */
+export function packageJsonOfText(text: string): PackageJson | undefined {
+	try {
+		return JSON.parse(text) as PackageJson
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * A package.json's version: absent (no text or no version field), or unreadable (it does not parse, the parse gives
+ * no object, or the field is no string).
+ *
+ * @intent read the version a package.json text says, telling a missing one from one that cannot be read
+ * @internal
+ */
+export function versionOfText(params: { text: string | undefined }): VersionRead {
+	if (params.text === undefined) return { absent: true }
+	const parsed: unknown = packageJsonOfText(params.text)
+	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+		return { unreadable: true }
+	if (!('version' in parsed)) return { absent: true }
+	return typeof parsed.version === 'string' ? { version: parsed.version } : { unreadable: true }
+}
+
+/**
+ * Whether two reads give the same version: compares `'version' in read ? read.version : undefined`.
+ *
+ * @intent tell whether a version changed between two reads, an absent and an unreadable one alike
+ * @internal
+ */
+export function versionReadsEqual(params: { left: VersionRead; right: VersionRead }): boolean {
+	return versionStringOf(params.left) === versionStringOf(params.right)
+}
+
+/** The version a read gives; undefined when it gives none. */
+function versionStringOf(read: VersionRead): string | undefined {
+	return 'version' in read ? read.version : undefined
 }

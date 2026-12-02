@@ -1,4 +1,5 @@
-/** The base a scoped step selects against: one answer per run. */
+/** The base a scoped step selects against, and a step of the CI check job reads: one answer per run. */
+import { readCiCheckJob } from '../ci/local-check-steps.ts'
 import { realPathOf } from '../file-system.ts'
 import { isAncestorCommit, readGit, tryReadGit } from '../git.ts'
 import { readLiveHandoverRun } from '../handover/live-handover-run.ts'
@@ -23,8 +24,9 @@ import {
 	SECOND_DEFAULT_BASE_BRANCH,
 } from './gate-base.constants.ts'
 import { GATE_LIST_NAMES } from './gate-config.constants.ts'
-import { holdsScopedStep, resolveGateSteps, resolveHookSteps } from './gate-config.ts'
+import { gateSourceOf, needsBase, resolveGateSteps, resolveHookSteps } from './gate-config.ts'
 
+import type { GateSource } from '../ci/local-check-steps.types.ts'
 import type { CommitHookFile } from '../git-hooks.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { Refusal } from '../refusal.types.ts'
@@ -118,27 +120,33 @@ export function readEmptyTree(root: string): string {
 	return readGit({ root, args: ['hash-object', '-t', 'tree', '/dev/null'] }).trim()
 }
 
-/** True when any resolved gate list (fast, full, release, the hook list) holds a scoped step. */
-export function hasScopedStep(packageJson: PackageJson): boolean {
+/**
+ * True when any resolved gate list (fast, full, release, the hook list) holds a step reading the base (`needsBase`:
+ * scoped, or reading `BASE`), resolved from the gate source given, or from a package.json alone (no CI check job).
+ */
+export function hasScopedStep(input: GateSource | PackageJson): boolean {
+	const source = sourceOfInput(input)
 	return (
-		GATE_LIST_NAMES.some(function listHasScopedStep(mode) {
-			return holdsScopedStep(resolveGateSteps({ packageJson, mode }))
-		}) || holdsScopedStep(resolveHookSteps({ packageJson }))
+		GATE_LIST_NAMES.some(function listNeedsBase(mode) {
+			return needsBase(resolveGateSteps({ source, mode }))
+		}) || needsBase(resolveHookSteps({ source }))
 	)
 }
 
 /**
  * The base records of the package at `root` are read against, resolved once on `head` (default HEAD) by rules 3
- * and 4 (the base branch's merge-base, else the empty tree); undefined when no gate list holds a scoped step (no
- * base is read then); the refusal of a set `dialecte.baseBranch` naming no branch, never read as no base. The card,
- * the recap, the rehearsal plan, contrib's lookup and a hand-over run use it.
+ * and 4 (the base branch's merge-base, else the empty tree); undefined when no gate list reads a base
+ * (`hasScopedStep`, the CI check job read at `root`'s working files; no base is read then); the refusal of a set
+ * `dialecte.baseBranch` naming no branch, never read as no base. The card, the recap, the rehearsal plan, contrib's
+ * lookup and a hand-over run use it.
  */
 export function resolveConfiguredBase(params: {
 	root: string
 	packageJson: PackageJson
 	head?: string
 }): UsedGateBase | Refusal | undefined {
-	if (!hasScopedStep(params.packageJson)) return undefined
+	const checkJob = readCiCheckJob({ root: params.root })
+	if (!hasScopedStep({ packageJson: params.packageJson, checkJob })) return undefined
 	const resolved = resolveGateBase({
 		root: params.root,
 		...(params.head !== undefined && { head: params.head }),
@@ -148,22 +156,32 @@ export function resolveConfiguredBase(params: {
 }
 
 /**
- * True when a step `gate --hook` runs (`resolveHookSteps`) is scoped: the hook then prints the base it used, and a
- * hand-over keys its hook records with that base.
+ * True when a step `gate --hook` runs (`resolveHookSteps`) reads the base (`needsBase`): the hook then prints the base
+ * it used, and a hand-over keys its hook records with that base. Resolved from the gate source given, or from a
+ * package.json alone (no CI check job).
  */
-export function hasScopedHookStep(packageJson: PackageJson): boolean {
-	return holdsScopedStep(resolveHookSteps({ packageJson }))
+export function hasScopedHookStep(input: GateSource | PackageJson): boolean {
+	return needsBase(resolveHookSteps({ source: sourceOfInput(input) }))
 }
 
 /**
  * True when a hook record folds the base its hook printed: the hook runs `gate --hook` (`runsGateHook`) and a step it
- * runs is scoped (`hasScopedHookStep`). Another hook (`npm run check`) prints no base: its record keys on its files.
+ * runs reads the base (`hasScopedHookStep`). Another hook (`npm run check`) prints no base: its record keys on its
+ * files.
  */
 export function foldsHookBase(params: {
-	packageJson: PackageJson
+	source: GateSource
 	hookFiles: readonly CommitHookFile[]
 }): boolean {
-	return runsGateHook(params) && hasScopedHookStep(params.packageJson)
+	return (
+		runsGateHook({ packageJson: params.source.packageJson, hookFiles: params.hookFiles }) &&
+		hasScopedHookStep(params.source)
+	)
+}
+
+/** A gate source, or a package.json alone read as one with no CI check job. */
+function sourceOfInput(input: GateSource | PackageJson): GateSource {
+	return 'checkJob' in input ? input : gateSourceOf({ packageJson: input })
 }
 
 /**

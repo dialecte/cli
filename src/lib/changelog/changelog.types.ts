@@ -28,7 +28,13 @@ export type FragmentCheck =
 	| { status: 'failed'; reason: string }
 
 /** The changelog after a release fold, or why the fold is refused. */
-export type FoldResult = { text: string } | { refusal: string }
+export type FoldResult = { text: string } | { refusal: string } | { held: true }
+
+/** What the release command wrote: the fold (a refusal, or the text) and whether it folded the version again. */
+export type ReleaseFold = { result: Exclude<FoldResult, { held: true }>; refolded: boolean }
+
+/** Whether the base branch's changelog holds the version being released, or why it cannot be read. */
+export type BaseHolds = { holds: boolean } | { unreadable: string }
 
 /** How `readSections` treats what a fragment refuses: a repeated section, text before the first heading. */
 export type SectionsMode = 'fragment' | 'unreleased'
@@ -55,7 +61,10 @@ export type OrderedSection = {
 export type SourcedEntry = SectionEntry & { source: string }
 
 /** The sections of a text, and the text before the first heading (`unreleased` mode only; empty otherwise). */
-export type SectionsRead = { sections: SectionEntry[]; leading: string } | { problem: string }
+export type SectionsContent = { sections: SectionEntry[]; leading: string }
+
+/** The sections of a text, or the problem that refuses reading them. */
+export type SectionsRead = SectionsContent | { problem: string }
 
 /** A part of a changelog: the Unreleased part or a version's section, from its heading line to its end (excluded). */
 export type ChangelogPart =

@@ -1310,3 +1310,21 @@ export const REVISING_STATION = 'test-writer'
 
 /** The prefix of an evidence of a round red: `round-<k>`. */
 export const ROUND_EVIDENCE_PREFIX = 'round-'
+
+/**
+ * The refusal of a named file matching no test file of the change; `{written}` the word as written, `{readAs}` empty
+ * or ` (read as <path>)`, `{closest}` the closest changed test files and `{count}` how many changed.
+ */
+export const TDD_UNMATCHED_NAME =
+	'tdd {subcommand}: {written}{readAs} is no test file new or changed since the base - closest: {closest} (of {count} changed)'
+
+/** The same when the change holds no test file. */
+export const TDD_UNMATCHED_NAME_NO_CHANGE =
+	'tdd {subcommand}: {written}{readAs} is no test file new or changed since the base - no test file changed since the base'
+
+/** The most changed test files an unmatched-name refusal offers. */
+export const TDD_UNMATCHED_CLOSEST_LIMIT = 3
+
+/** The refusal of `tdd status` given a test file or a case. */
+export const TDD_STATUS_TAKES_NO_WORD =
+	'tdd status: takes no test file or case - run tdd status for every case of the change'

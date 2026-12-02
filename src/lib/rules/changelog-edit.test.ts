@@ -68,6 +68,42 @@ describe('the changelog-edit rule', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () 
 		])
 	})
 
+	it.each<{ label: string; before: object; after: object }>([
+		{
+			label: 'no string before and after',
+			before: { name: 'demo', version: 1 },
+			after: { name: 'demo', version: 1 },
+		},
+		{
+			label: 'absent before, a number now',
+			before: { name: 'demo' },
+			after: { name: 'demo', version: 1 },
+		},
+		{
+			label: 'a number before, absent now',
+			before: { name: 'demo', version: 1 },
+			after: { name: 'demo' },
+		},
+	])(
+		'a package.json whose version is $label, CHANGELOG.md edited → an error on CHANGELOG.md: absent and unreadable are no bump',
+		({ before, after }) => {
+			const root = createScratchRepository({
+				'package.json': `${JSON.stringify(before)}\n`,
+				'CHANGELOG.md': CHANGELOG,
+				'changes/.gitkeep': '',
+			})
+			writeFiles({
+				root,
+				files: {
+					'package.json': `${JSON.stringify(after)}\n`,
+					'CHANGELOG.md': `${CHANGELOG}\n### Added\n\n- x.\n`,
+				},
+			})
+
+			expect(changelogFindings(root).map((finding) => finding.file)).toEqual(['CHANGELOG.md'])
+		},
+	)
+
 	it.each<{ label: string; fragments: boolean; files: Record<string, string> }>([
 		{
 			label: 'the same change bumps the package version (a release)',

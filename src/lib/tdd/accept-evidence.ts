@@ -1,8 +1,8 @@
 /**
- * The one evidence reader of an accept (design LEH-SKW A1): the first match of a red receipt in the worktree's ledger
- * (no evidence: the case can be proven), a round red recorded in the store, the case's last refusal passing on the lot
- * base (`BASE_PASS_REFUSALS`), a person accept in the store; else none. Every row holds only at the case as it is now. The lot store's
- * `accepts.jsonl` is read and appended here, never rewritten.
+ * The one evidence reader of an accept: a red receipt of the case in the worktree's ledger (no evidence: the case can
+ * be proven), a round red recorded in the store, the case's last verdict of a run on the lot base when it is a pass
+ * (`BASE_PASS_REFUSALS`), a person accept in the store; else none. Every row holds only at the case as it is now. The
+ * lot store's `accepts.jsonl` is read and appended here, never rewritten.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -66,7 +66,13 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 	const lastRefusal = receipts
 		.filter((receipt) => receipt.kind === 'refused' && receipt.caseHash === caseHash)
 		.at(-1)
-	if (BASE_PASS_REFUSALS.includes(lastRefusal?.reason ?? '')) return { evidence: 'base' }
+	const lastBaseVerdict = receipts
+		.filter(
+			(receipt) =>
+				receipt.kind === 'refused' && receipt.caseHash === caseHash && receipt.onLotBase === true,
+		)
+		.at(-1)
+	if (BASE_PASS_REFUSALS.includes(lastBaseVerdict?.reason ?? '')) return { evidence: 'base' }
 	const person = accepts.filter((line) => line.evidence === 'person').at(-1)
 	if (person !== undefined) return { evidence: `person ${person.by ?? ''}` }
 	if (lastRefusal !== undefined)
@@ -80,8 +86,8 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 }
 
 /**
- * The case's last red receipt in the ledger, at any case hash: the one red check of an accept (A1 row 1, a red leaves
- * it no evidence) and of the refusal `tdd red` gives a revised case passing on the base too. Undefined without one.
+ * The case's last red receipt in the ledger, at any case hash: the one red check of an accept (a red leaves an accept
+ * no evidence) and of the refusal `tdd red` gives a revised case passing on the base too. Undefined without one.
  */
 export function lastRedReceiptOf(params: {
 	ledger: TddLedger
@@ -111,7 +117,7 @@ export function activeLinesOf(params: {
 }
 
 /**
- * The case hash a reader that knows only the test file's bytes reads an accept at (nit N6): that of the newest accept
+ * The case hash a reader that knows only the test file's bytes reads an accept at: that of the newest accept
  * line written at those bytes, or confirmed at them by a later `confirmed` line of the same case hash; undefined when
  * no line stands at them.
  */

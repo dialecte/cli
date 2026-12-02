@@ -19,7 +19,13 @@ describe(
 			const lot = landedLot()
 			const { host } = recordingHost({
 				existing: { ...lot.changeRequest, state: 'closed' },
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotReview({
@@ -38,7 +44,13 @@ describe(
 			writeFileSync(join(lot.lotFolder, 'stack.json'), '{"schema":1,"parent":')
 			const { host } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotReview({
@@ -71,7 +83,13 @@ describe(
 				const lot = landedLot()
 				const { host } = recordingHost({
 					existing: lot.changeRequest,
-					checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+					checks: {
+						head: lot.head,
+						state: 'green',
+						failing: [],
+						pending: [],
+						checks: [{ name: 'ci-ok', outcome: 'passed' }],
+					},
 					queueKind,
 				})
 

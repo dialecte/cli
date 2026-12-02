@@ -3,6 +3,9 @@
 /** The flags `lot review` takes, without the dashes. */
 export const LOT_REVIEW_FLAGS = ['no-open', 'comments'] as const
 
+/** How the ci line joins the names of checks and the ids of runs. */
+export const LOT_REVIEW_LIST_SEPARATOR = ', '
+
 /** The options `lot review` takes followed by a value, without the dashes: `--comments`' round. */
 export const LOT_REVIEW_OPTIONS = ['round'] as const
 
@@ -18,6 +21,10 @@ export const LOT_REVIEW_LINES = {
 	checks: 'checks: {state}',
 	checksNamed: 'checks: {state} ({names})',
 	checksUnread: 'checks: not read ({refusal})',
+	ci: 'ci {state} on {head}: run {runs} · {count} checks{failing}{pending}',
+	ciFailing: ' · failing {names}',
+	ciPending: ' · pending {names}',
+	ciNoRun: 'none',
 	goal: 'goal: {goal}',
 	noGoal: 'goal: not recorded',
 	step: 'step {number}: {title}',

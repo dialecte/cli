@@ -27,7 +27,8 @@ import {
 import type { LostCommit, Removal } from './lost-work.types.ts'
 
 /**
- * The commits (full ids) a lot's branch tip holds beyond its landed tip and beyond its cut: work since its landing.
+ * The commits (full ids) a lot's branch tip holds beyond its landed tip, its cut and its base: work since its landing
+ * (a branch synced with its base after the landing holds no work of the base's).
  *
  * @intent tell whether a merged lot holds work its landing did not carry
  * @internal
@@ -41,6 +42,8 @@ export function workSinceLanding(params: {
 	cut: string
 	/** The tip that landed. */
 	landedTip: string
+	/** The ref the lot lands on (`refs/remotes/origin/<base>`): commits it holds are no work since the landing. */
+	baseRef: string
 }): string[] {
 	const { root } = params
 	const tip = readCommitOrNone({ root, ref: `${BRANCH_REF_PREFIX}${params.branch}` })
@@ -49,7 +52,7 @@ export function workSinceLanding(params: {
 		readGit({
 			root,
 			args: ['rev-list', '--ignore-missing', '--stdin'],
-			input: `${tip}\n--not\n${params.landedTip}\n${params.cut}\n`,
+			input: `${tip}\n--not\n${params.landedTip}\n${params.cut}\n${params.baseRef}\n`,
 		}),
 	)
 }

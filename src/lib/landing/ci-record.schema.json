@@ -1,0 +1,53 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "ci-record.schema.json",
+	"title": "A line of ci.jsonl",
+	"type": "object",
+	"required": ["schema", "at", "by", "number", "head", "state", "checks"],
+	"additionalProperties": false,
+	"properties": {
+		"schema": {
+			"const": 1
+		},
+		"at": {
+			"type": "string"
+		},
+		"by": {
+			"type": "string",
+			"enum": ["review", "approve"]
+		},
+		"number": {
+			"type": "integer"
+		},
+		"head": {
+			"type": "string"
+		},
+		"state": {
+			"type": "string",
+			"enum": ["green", "failing", "pending", "none"]
+		},
+		"checks": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["name", "outcome"],
+				"additionalProperties": false,
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"outcome": {
+						"type": "string",
+						"enum": ["passed", "failing", "pending"]
+					},
+					"run": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					}
+				}
+			}
+		}
+	}
+}

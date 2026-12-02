@@ -78,15 +78,6 @@ export const OTHER_CHANGED_COUNT_REASON =
 /** The note of a scoped step that selected nothing. */
 export const NOTHING_SELECTED_NOTE = 'nothing selected since {base} ({paths} changed)'
 
-/** The path segment a declared failing file may not hold: it would leave the package. */
-export const PARENT_SEGMENT = '..'
-
-/** Two or more `/` in a row in a declared failing file: one `/`. */
-export const REPEATED_SLASHES_PATTERN = /\/{2,}/g
-
-/** A leading `./` of a declared failing file (after the slashes collapsed): dropped. */
-export const LEADING_CURRENT_FOLDER_PATTERN = /^\.\//
-
 /** Between two paths of the changed file, and after the last. */
 export const NUL_BYTE = 0
 

@@ -50,6 +50,33 @@ describe('belowGitFloor', () => {
 	})
 })
 
+describe('belowGitFloor with a floor of its own', () => {
+	it('F7: floor 2.54 → 2.53 below, 2.54 and 2.56 not; without a floor the cli-wide one still holds', () => {
+		const floor = [2, 54] as const
+		function below(params: {
+			text: string
+			floor?: readonly [number, number]
+		}): boolean | undefined {
+			const version = gitVersionOf({ text: params.text })
+			return version === undefined ? undefined : belowGitFloor({ version, floor: params.floor })
+		}
+
+		expect({
+			'2.53.0': below({ text: 'git version 2.53.0', floor }),
+			'2.54.0': below({ text: 'git version 2.54.0 (Apple Git-157)', floor }),
+			'2.56.1': below({ text: 'git version 2.56.1', floor }),
+			'2.37.9 default': below({ text: 'git version 2.37.9' }),
+			'2.38.0 default': below({ text: 'git version 2.38.0' }),
+		}).toEqual({
+			'2.53.0': true,
+			'2.54.0': false,
+			'2.56.1': false,
+			'2.37.9 default': true,
+			'2.38.0 default': false,
+		})
+	})
+})
+
 describe('readGitVersion', () => {
 	it('real git in a repository → its --version line, which gitVersionOf reads', () => {
 		const root = createScratchRepository()

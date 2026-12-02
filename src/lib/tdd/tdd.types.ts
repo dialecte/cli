@@ -272,6 +272,8 @@ export type TddReceipt = TestCaseId & {
 	/** A refusal: why. */
 	reason?: string
 	flags?: ReceiptFlag[]
+	/** The verdict a run on the lot base gave; present only when true. */
+	onLotBase?: true
 	/** A carried red: the lot it was carried from and the time of the source's red. */
 	carriedFrom?: { lot: string; at: string }
 	/** ISO date. */
@@ -472,7 +474,21 @@ export type LotGoneEntry = { file: string; reason: string }
 export type LotCaseList = 'accept' | 'revised'
 
 /** What the command line names: cases (`<file>::<name>`) and files. */
-export type TddTargets = { cases: Array<{ file: string; name: string }>; files: string[] }
+export type TddTargets = {
+	cases: Array<{ file: string; name: string }>
+	files: string[]
+	/** One entry per word, in the order named: the word as written and the package path read from it. */
+	named: NamedPath[]
+}
+
+/** A named word as written and the package path read from it (a case word: the path of its file part). */
+export type NamedPath = { written: string; path: string }
+
+/** What `parseTargets` answers: the targets with every file part read, or the refusal of the first word that names no package path. */
+export type ParsedTargets = TddTargets | { refusal: string }
+
+/** The changed test files the command line points at, and the named files matching none of them (in the order named). */
+export type TargetedFiles = { files: ChangedTestFile[]; unmatched: NamedPath[] }
 
 /** A changed test file whose cases cannot be listed: it fails while loading. */
 export type UnlistedFile = { file: string; failure: CaseFailure }
@@ -672,6 +688,8 @@ export type RedJudgement = {
 	carriedFrom?: { lot: string; at: string }
 	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
 	ranGreen?: true
+	/** The verdict is a run on the lot base's: the receipt carries the mark. */
+	onLotBase?: true
 	/** What its line shows of an entry of the lot file the store does not back (never counted). */
 	notes?: string[]
 }

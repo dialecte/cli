@@ -759,6 +759,7 @@ describe(
 
 		it.each([
 			{ label: 'a package.json with no version', main: '{ "name": "x" }\n', bumpedTo: '0.1.0' },
+			{ label: 'a version that is a number', main: '{ "version": 1 }\n', bumpedTo: '0.1.0' },
 			{ label: 'the same version', main: '{ "version": "0.1.0" }\n', bumpedTo: undefined },
 		])('a base holding $label, a head at 0.1.0 → it sets $bumpedTo', ({ main, bumpedTo }) => {
 			const lot = changeRequestLot({

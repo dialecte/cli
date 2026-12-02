@@ -5,18 +5,44 @@ import { join } from 'node:path'
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
 import { FIXTURE_TEMPLATE_PATH } from '../../test/change-request-template.constants.ts'
 import { recordingHost } from '../../test/land-lot.ts'
+import { LANDING_NOW } from '../../test/landing-lot.constants.ts'
+import {
+	commitOwn,
+	lotStateNameOf,
+	registerLotEntry,
+	startedLotOf,
+} from '../../test/landing-lot.ts'
+import {
+	editOnOrigin,
+	fastForwardTo,
+	mergeCommitIn,
+	ownCommitLinesFor,
+	ownCommitLinesOf,
+} from '../../test/landing-repository.ts'
 import { cliTemplate } from '../../test/lot-describe.ts'
 import { cloneRepository, git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { createRecordingSpawner } from '../../test/worktree-pool.ts'
+import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { registeredEntryOf } from '../lib/handover/handover-store-read.ts'
 import { handoverStoreOf } from '../lib/handover/handover-store.ts'
+import { NOTHING_BEYOND_BASE_LINE } from '../lib/handover/land-push.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import {
+	LANDED_FILE,
+	LANDED_SCHEMA,
+	LANDED_STALE_FILE,
+} from '../lib/landing/landed-record.constants.ts'
+import { writeLanded } from '../lib/landing/landed-record.ts'
 import { runLotClose } from './lot-close.ts'
+import { LOT_LAND_LINES } from './lot-land.constants.ts'
 import { runLotLand } from './lot-land.ts'
 import { lotStop } from './lot-stop.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { LandingLot } from '../../test/landing-lot.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -77,6 +103,163 @@ function landableLot(
 	})
 	return { workspace, lotFolder, worktree }
 }
+
+/** What origin's main commits when it moves on, inside the default brief's scope. */
+const MAIN_IN_SCOPE = { 'src/dataflow/main.ts': 'export const main = 1\n' }
+
+/** The lot's own work, inside the default brief's scope. */
+const OWN_FILE = 'src/dataflow/own.ts'
+
+/** The 0454 sequence: a lot started (recorded, no commit), origin's main moved on, the branch fast-forwarded to it: main's commit. */
+function broughtMainOf(lot: LandingLot): string {
+	const main = editOnOrigin({ repository: lot.repository, files: MAIN_IN_SCOPE })
+	fastForwardTo({ worktree: lot.worktree, ref: 'origin/main' })
+	return main
+}
+
+/** The commit origin's copy of the lot's branch names; empty when origin has none. */
+function originBranchOf(lot: LandingLot): string {
+	return git({
+		root: lot.workspace.repository,
+		args: ['ls-remote', lot.repository.origin, `refs/heads/${lot.branch}`],
+	})
+		.split('\t')[0]
+		.trim()
+}
+
+/** The text of `name` in the lot's folder read as JSON; undefined when absent. */
+function lotRecordOf(params: { lot: LandingLot; name: string }): unknown {
+	const path = join(params.lot.lotFolder, params.name)
+	return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as unknown) : undefined
+}
+
+/** `lot land <lot>` from the main checkout through a recording host: the result and the host's calls. */
+function landStarted(lot: LandingLot) {
+	const { host, calls } = recordingHost()
+	return { result: runLotLand({ cwd: lot.workspace.repository, argv: [lot.name], host }), calls }
+}
+
+/** A fact by ancestry naming `tip`, as the cli before the record wrote it. */
+function writeAncestorFact(params: { lot: LandingLot; tip: string }): void {
+	writeLanded({
+		lotFolder: params.lot.lotFolder,
+		fact: {
+			schema: LANDED_SCHEMA,
+			how: 'ancestor',
+			tip: params.tip,
+			base: 'main',
+			at: LANDING_NOW.toISOString(),
+		},
+	})
+}
+
+describe('dialecte lot land: a recorded lot', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it("R1: the 0454 sequence (started, origin's main moved, the branch fast-forwarded to it, no commit) → refused, nothing beyond the base naming main's commit; no landed.json; still working", () => {
+		const lot = startedLotOf()
+		const main = broughtMainOf(lot)
+
+		const { result } = landStarted(lot)
+
+		expect({
+			exitCode: result.exitCode,
+			output: result.output,
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+			state: lotStateNameOf(lot),
+			record: ownCommitLinesOf({ lotFolder: lot.lotFolder }),
+		}).toEqual({
+			record: [],
+			exitCode: 1,
+			output: expect.stringContaining(
+				fillMessage({
+					template: NOTHING_BEYOND_BASE_LINE,
+					values: { branch: lot.branch, base: 'main', head: main.slice(0, SHORT_SHA_LENGTH) },
+				}),
+			),
+			landed: false,
+			state: 'working',
+		})
+	})
+
+	it('R1b: the 0454 sequence, then a commit X of its own → X pushed, its change request opened', () => {
+		const lot = startedLotOf()
+		broughtMainOf(lot)
+		landStarted(lot)
+		const own = commitOwn({ lot, file: OWN_FILE })
+
+		const { result, calls } = landStarted(lot)
+
+		expect({
+			exitCode: result.exitCode,
+			opened: calls.filter((call) => call.startsWith(`open ${lot.branch} -> main `)).length,
+			pushed: originBranchOf(lot),
+			record: ownCommitLinesOf({ lotFolder: lot.lotFolder }),
+		}).toEqual({ exitCode: 0, opened: 1, pushed: own, record: ownCommitLinesFor([own]) })
+	})
+
+	it('R2: the 0454 branch holding a landed.json naming main s commit as the old cli wrote it, then a commit X → X lands; the fact moved aside to landed.stale.json', () => {
+		const lot = startedLotOf()
+		const main = broughtMainOf(lot)
+		writeAncestorFact({ lot, tip: main })
+		const own = commitOwn({ lot, file: OWN_FILE })
+
+		const { result } = landStarted(lot)
+
+		expect({
+			exitCode: result.exitCode,
+			pushed: originBranchOf(lot),
+			aside: lotRecordOf({ lot, name: LANDED_STALE_FILE }),
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+		}).toEqual({
+			exitCode: 0,
+			pushed: own,
+			aside: expect.objectContaining({ how: 'ancestor', tip: main }),
+			landed: false,
+		})
+	})
+
+	it('R3: the same with its registry entry committed → refused as committed, the refusal unchanged, the fact left in place', () => {
+		const lot = startedLotOf()
+		const main = broughtMainOf(lot)
+		writeAncestorFact({ lot, tip: main })
+		commitOwn({ lot, file: OWN_FILE })
+		registerLotEntry({ lot, state: 'committed' })
+
+		const { result, calls } = landStarted(lot)
+
+		expect({
+			result,
+			calls,
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+			aside: existsSync(join(lot.lotFolder, LANDED_STALE_FILE)),
+		}).toEqual({
+			result: {
+				exitCode: 1,
+				output: LOT_LAND_LINES.notLandable
+					.replace('{lot}', lot.name)
+					.replace('{state}', 'committed'),
+			},
+			calls: [],
+			landed: true,
+			aside: false,
+		})
+	})
+
+	it("R4: an empty lot that merged origin's moved main --no-ff (a clean merge G) → no landed.json, no committed refusal: G pushed", () => {
+		const lot = startedLotOf()
+		editOnOrigin({ repository: lot.repository, files: MAIN_IN_SCOPE })
+		const merge = mergeCommitIn({ root: lot.worktree, topic: 'origin/main' })
+		const record = ownCommitLinesOf({ lotFolder: lot.lotFolder })
+
+		const { result } = landStarted(lot)
+
+		expect({
+			record,
+			exitCode: result.exitCode,
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+			pushed: originBranchOf(lot),
+		}).toEqual({ record: ownCommitLinesFor([merge]), exitCode: 0, landed: false, pushed: merge })
+	})
+})
 
 describe('dialecte lot land', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('a store lot → its branch landed into main through the host, the landing recorded in its folder, exit 0', () => {
@@ -698,13 +881,13 @@ describe(
 )
 
 describe('a landing lot, as the other lot verbs read it', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('lot status → next: lot land <lot>, also: lot close <entry>', () => {
+	it('lot status → next: lot review <lot> --no-open (no CI record of the landed head yet), also: lot close <entry>', () => {
 		const { workspace } = landableLot()
 		runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host: recordingHost().host })
 
 		const status = runLot({ cwd: workspace.repository, argv: ['status', '0001-repo-x'] })
 
-		expect(status.output).toContain('dialecte lot land 0001-repo-x')
+		expect(status.output).toContain('dialecte lot review 0001-repo-x --no-open')
 		expect(status.output).toContain('dialecte lot close ')
 	})
 

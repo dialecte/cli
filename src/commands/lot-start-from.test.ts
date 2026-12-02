@@ -31,6 +31,7 @@ import { transitionOf } from '../../test/store-records.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { writeAbandonedMarker } from '../lib/handover/handover-abandoned-marker.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { OWN_COMMIT_NOTES, OWN_COMMITS_FILE } from '../lib/landing/own-commits.constants.ts'
 import {
 	CARRY_DRY_RUN_LINE,
 	CARRY_REFUSALS,
@@ -349,6 +350,38 @@ describe('lot start --from', { timeout: STORE_CASE_TIMEOUT }, () => {
 			worktrees: entriesOf(start.worktreesFolder),
 		}).toEqual({ exitCode: 2, lots: [source.name], worktrees })
 		expect(started.output).toContain('branch-exists')
+	})
+
+	it('F3: git 2.53.0 with --from a canceled lot → started unrecorded, with the older-git note (every start path)', () => {
+		const { start, source } = rebuiltWorkspace()
+
+		const started = withJson(
+			startLot({
+				cwd: start.cwd,
+				argv: [start.workspace.briefPath, '--from', source.name, '--json'],
+				now: CARRY_NOW,
+				seams: {
+					readGitVersion: function olderGit() {
+						return 'git version 2.53.0\n'
+					},
+				},
+			}),
+		)
+
+		expect({
+			started,
+			record: existsSync(join(newLotOf({ start, source }), OWN_COMMITS_FILE)),
+		}).toEqual({
+			started: {
+				exitCode: 0,
+				json: expect.objectContaining({
+					notes: expect.arrayContaining([
+						fillMessage({ template: OWN_COMMIT_NOTES.olderGit, values: { version: '2.53.0' } }),
+					]),
+				}),
+			},
+			record: false,
+		})
 	})
 
 	it('the copies are written before the publish: a lot failed at its worktree already holds carry.json and both copies', () => {

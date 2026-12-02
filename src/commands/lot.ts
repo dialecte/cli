@@ -30,6 +30,7 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { statusLandingOf } from '../lib/landing/lot-landing.ts'
 import { withSettledLines } from '../lib/landing/met-lots.ts'
 import { MUTATION_MODES } from '../lib/mutation/mutation.constants.ts'
+import { readPackagePrefix } from '../lib/package-path.ts'
 import { packageRootOf } from '../lib/package-root.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
 import { linesOf, textOf } from '../lib/print/print.ts'
@@ -56,7 +57,6 @@ import {
 	foldedLinesOf,
 	namedByEntry,
 	namesOneCase,
-	packagePathOf,
 } from '../lib/tdd/lot-declaration.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
 import { caseLabel } from '../lib/tdd/select-cases.ts'
@@ -439,7 +439,7 @@ async function runCaseListVerb(params: {
 				lotFolder,
 				line: {
 					kind: 'removed',
-					package: packagePathOf({ root: read.root }),
+					package: readPackagePrefix({ root: read.root }),
 					case: named[0],
 					at: now.toISOString(),
 				},
@@ -548,7 +548,7 @@ async function writeAccept(params: {
 	const named = namedByEntry({ named: hashes, entry: params.testCase })
 	if (named === undefined) return noRun
 	const { testCase, caseHash } = named
-	const packagePath = packagePathOf({ root })
+	const packagePath = readPackagePrefix({ root })
 	const fileHash = fileHashOf({ root, file: testCase.file }) ?? ''
 	const storeLines = foldedLinesOf({
 		storeLines: readAcceptLines({ lotFolder, package: packagePath }),

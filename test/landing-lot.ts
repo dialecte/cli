@@ -27,22 +27,30 @@ import {
 } from '../src/lib/handover/handover-store.ts'
 import { LANDED_SCHEMA } from '../src/lib/landing/landed-record.constants.ts'
 import { writeLanded } from '../src/lib/landing/landed-record.ts'
+import { OWN_COMMITS_FILE } from '../src/lib/landing/own-commits.constants.ts'
 import { readIdentity } from '../src/lib/store/identity.ts'
+import { readCheckedLotState, registryOfLotFolder } from '../src/lib/store/lot-records.ts'
+import { lotState } from '../src/lib/store/lot-state.ts'
 import { STACK_SCHEMA } from '../src/lib/store/stack.constants.ts'
 import { writeStack } from '../src/lib/store/stack.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
+import { FIXTURE_TEMPLATE_PATH } from './change-request-template.constants.ts'
 import {
 	LANDING_LOT,
 	LANDING_LOT_BRANCH,
 	LANDING_LOT_FILE,
 	LANDING_LOT_TEXT,
 	LANDING_NOW,
+	MAIN_MOVES_ON,
 	MISSING_BASE_BRANCH,
 	OWN_DECLARATION,
 } from './landing-lot.constants.ts'
-import { commitIn, headOf } from './landing-repository.ts'
+import { commitIn, editOnOrigin, headOf, writeOwnCommits } from './landing-repository.ts'
 import { writeHookRecordAtHead } from './lot-close-final-record.ts'
+import { cliTemplate } from './lot-describe.ts'
 import { REMOVABLE } from './lot-keep-workspace.constants.ts'
+import { createStartWorkspace } from './lot-start-workspace.ts'
+import { BRIEF_BRANCH, LOT_NAME, START_NOW } from './lot-start.constants.ts'
 import { git, temporaryFolder } from './scratch-repository.ts'
 import { createRecordingSpawner } from './worktree-pool.ts'
 
@@ -51,7 +59,7 @@ import type { runWorktreePrune } from '../src/commands/worktree.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { HostAdapter } from '../src/lib/host/host.types.ts'
 import type { Transition } from '../src/lib/store/store.types.ts'
-import type { LandingLot } from './landing-lot.types.ts'
+import type { LandingLot, StaleLandedLot } from './landing-lot.types.ts'
 
 /**
  * A brief workspace whose repository's main is pushed to a bare origin, and the store lot `name` (`0001-repo-x` by
@@ -433,6 +441,77 @@ export function lotEntryStateOf(lot: LandingLot): string | undefined {
 		store: handoverStoreOf(lot.workspace.repository),
 		folder: lot.lotFolder,
 	})?.state
+}
+
+/**
+ * A recorded lot (`landingLotOf`, its one commit in its record) whose folder holds a landed fact by ancestry naming a
+ * commit of origin's main it never made, as the cli before the record wrote it: the lot and that commit.
+ */
+export function staleLandedLotOf(): StaleLandedLot {
+	const lot = landingLotOf()
+	const staleTip = editOnOrigin({ repository: lot.repository, files: MAIN_MOVES_ON })
+	writeOwnCommits({ lotFolder: lot.lotFolder, commits: [lot.tip] })
+	writeLandedFact({ lot, tip: staleTip })
+	return { lot, staleTip }
+}
+
+/**
+ * A lot started by a real `lot start` of the default brief, main (with the change request template) pushed to a bare
+ * origin first; recorded by the start itself (its hook installed, its record empty); no commit of its own yet: its tip
+ * is its cut. The caller restores the environment (`vi.unstubAllEnvs`).
+ */
+export function startedLotOf(): LandingLot {
+	const start = createStartWorkspace()
+	const root = start.repository
+	commitIn({
+		root,
+		files: { [FIXTURE_TEMPLATE_PATH]: cliTemplate() },
+		message: 'chore: the template',
+	})
+	const origin = join(temporaryFolder('dialecte-started-origin-'), 'origin.git')
+	git({ root, args: ['init', '-q', '--bare', '-b', 'main', origin] })
+	git({ root, args: ['remote', 'add', 'origin', origin] })
+	git({ root, args: ['push', '-q', '-u', 'origin', 'main'] })
+	const cut = headOf(root)
+	const started = runLot({
+		cwd: start.cwd,
+		argv: ['start', start.workspace.briefPath],
+		now: START_NOW,
+	})
+	if (started.exitCode !== 0) throw new Error(started.output)
+	const lotFolder = join(start.store, LOT_NAME)
+	const worktree = join(start.worktreesFolder, LOT_NAME)
+	if (!existsSync(join(lotFolder, OWN_COMMITS_FILE)))
+		throw new Error(`lot start made no ${OWN_COMMITS_FILE} in ${lotFolder}`)
+	return {
+		workspace: start.workspace,
+		name: LOT_NAME,
+		lotFolder,
+		branch: BRIEF_BRANCH,
+		worktree,
+		tip: cut,
+		repository: { root, origin, worktree, branch: BRIEF_BRANCH, cut, tip: cut },
+	}
+}
+
+/** A commit made in the lot's worktree (`<file>`), recorded by the hook `lot start` installed: the commit. */
+export function commitOwn(params: { lot: LandingLot; file: string }): string {
+	const commit = commitIn({
+		root: params.lot.worktree,
+		files: { [params.file]: 'export const own = 1\n' },
+		message: 'feat: own work',
+	})
+	return commit
+}
+
+/** The lot's state as `lotState` reads its records; the damage when they do not read. */
+export function lotStateNameOf(lot: LandingLot): string | undefined {
+	const checked = readCheckedLotState({
+		lotFolder: lot.lotFolder,
+		registry: registryOfLotFolder(lot.lotFolder),
+	})
+	if (checked === undefined) return undefined
+	return 'input' in checked ? lotState(checked.input).state : checked.damage
 }
 
 /** The commit the lot's branch names; undefined once the branch is gone. */

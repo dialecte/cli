@@ -66,11 +66,17 @@ function folderState(folder: string): string[] {
 }
 
 describe('dialecte lot review', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('a lot with a pull request → its private half printed, then the changed files opened, nothing written', () => {
+	it('a lot with a pull request → its private half printed, then the changed files opened, only ci.jsonl written', () => {
 		const lot = reviewedLot()
 		const { host, calls } = recordingHost({
 			existing: lot.changeRequest,
-			checks: { head: lot.head, state: 'pending', failing: [], pending: ['ci-ok'] },
+			checks: {
+				head: lot.head,
+				state: 'pending',
+				failing: [],
+				pending: ['ci-ok'],
+				checks: [{ name: 'ci-ok', outcome: 'pending' }],
+			},
 		})
 		const before = folderState(lot.lotFolder)
 		const brief = JSON.parse(readFileSync(join(lot.lotFolder, STORE_FILES.brief), 'utf8')) as {
@@ -108,14 +114,22 @@ describe('dialecte lot review', { timeout: STORE_CASE_TIMEOUT }, () => {
 			`checks ${REVIEW_CHANGE_REQUEST_NUMBER}`,
 			`files ${REVIEW_CHANGE_REQUEST_URL}`,
 		])
-		expect(folderState(lot.lotFolder)).toEqual(before)
+		const after = folderState(lot.lotFolder)
+		expect(after.filter((entry) => entry.startsWith('ci.jsonl '))).toHaveLength(1)
+		expect(after.filter((entry) => !entry.startsWith('ci.jsonl '))).toEqual(before)
 	})
 
 	it('green checks on the landed head and no open blocking finding → approve ready, the command named', () => {
 		const lot = landedLot()
 		const { host } = recordingHost({
 			existing: lot.changeRequest,
-			checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+			checks: {
+				head: lot.head,
+				state: 'green',
+				failing: [],
+				pending: [],
+				checks: [{ name: 'ci-ok', outcome: 'passed' }],
+			},
 		})
 
 		const result = runLotReview({ cwd: lot.workspace.repository, argv: [LOT_NAME], host })

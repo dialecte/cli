@@ -57,6 +57,8 @@ export type StationRecords = {
 	 * effort line's class); undefined: the cap of the effort.
 	 */
 	raisedCap?: number
+	/** How the repository lands its lots: a CI-first lot closes on the fast gate and `lot land`, a hand-over lot on the full gate. */
+	flow: 'ci-first' | 'hand-over'
 	/** The package is a producer (a contrib check is needed). */
 	producer: boolean
 	/** A registry entry holds the lot folder. */
@@ -79,6 +81,7 @@ export type NextStationKind =
 	| 'snapshot'
 	| 'question'
 	| 'handover-write'
+	| 'land'
 	| 'unknown'
 
 /** The check a `check` position asks for; `tdd-green-and-gate-fast` needs both. */

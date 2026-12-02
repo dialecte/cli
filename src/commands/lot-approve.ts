@@ -1,7 +1,8 @@
 /**
  * `dialecte lot approve <id> --by <who> [--reason <text>]`: a person's approval of the lot's change request (33CI CI7).
- * Refused, nothing recorded and nothing queued, on every reason `approvalReadinessOf` gives (the reader `lot review`'s
- * approve line prints too). Then the approval is appended to the lot folder's `approvals.jsonl`
+ * Its read of the checks is appended to the lot folder's `ci.jsonl` first, refused or not (a refused host read writes
+ * nothing). Refused, nothing approved and nothing queued, on every reason `approvalReadinessOf` gives (the reader `lot
+ * review`'s approve line prints too). Then the approval is appended to the lot folder's `approvals.jsonl`
  * (a person's verdict row of `review.jsonl`), the change request's text rendered again from the records and the change
  * request queued (made ready when a draft): the only verb that queues, `lot land` never does. A lot started on another
  * whose change request still merges into its parent's branch queues as a native stack. `--by orchestrator` approves the
@@ -20,6 +21,7 @@ import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { readLanding } from '../lib/handover/land-record.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { recordChecksRead } from '../lib/landing/ci-record.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { forbiddenWordRefusal, isOneLine } from '../lib/review-rounds/option-checks.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
@@ -83,14 +85,24 @@ export function runLotApprove(params: {
 	const host = params.host ?? createHost()
 	const changeRequest = openChangeRequestOf({ host, place, number: landing.number })
 	if ('exitCode' in changeRequest) return changeRequest
+	const now = params.now ?? new Date()
+	const checks = host.readChecks({ root: place.worktree, number: changeRequest.number })
+	// the read is evidence either way: kept before the approval line, and on a refusal too
+	const unrecorded = recordChecksRead({
+		lotFolder: place.lotFolder,
+		by: 'approve',
+		number: changeRequest.number,
+		checks,
+		now,
+	})
 	const readiness = approvalReadinessOf({
 		host,
 		place,
 		changeRequest,
-		checks: host.readChecks({ root: place.worktree, number: changeRequest.number }),
+		checks,
 		landed: landing.head,
 	})
-	if ('reasons' in readiness) return refusedLine({ place, reasons: readiness.reasons })
+	if ('reasons' in readiness) return refusedLine({ place, reasons: readiness.reasons, unrecorded })
 	return recordAndQueue({
 		host,
 		place,
@@ -99,25 +111,34 @@ export function runLotApprove(params: {
 		queue: readiness.queue,
 		approval: {
 			schema: APPROVAL_LINE_SCHEMA,
-			at: (params.now ?? new Date()).toISOString(),
+			at: now.toISOString(),
 			// the orchestrator in any casing is recorded as the one word the body names
 			by: recordedByOf({ by }),
 			...(reason !== undefined && { reason }),
 			number: changeRequest.number,
 			head: landing.head,
 		},
+		unrecorded,
 	})
 }
 
-/** The refused line of `lot approve`: the lot and every reason, nothing recorded. */
-function refusedLine(params: { place: LotPlace; reasons: readonly string[] }): CommandResult {
-	return lineOf({
-		exitCode: 1,
-		line: fillMessage({
-			template: LOT_APPROVE_LINES.refused,
-			values: { lot: params.place.lot, reasons: params.reasons.join('; ') },
-		}),
+/** The refused line of `lot approve`: the lot and every reason, nothing approved; then why the read was not kept. */
+function refusedLine(params: {
+	place: LotPlace
+	reasons: readonly string[]
+	/** Why the read of the checks was not appended to `ci.jsonl`; undefined when it was (or nothing was read). */
+	unrecorded: string | undefined
+}): CommandResult {
+	const line = fillMessage({
+		template: LOT_APPROVE_LINES.refused,
+		values: { lot: params.place.lot, reasons: params.reasons.join('; ') },
 	})
+	return resultOf({ exitCode: 1, lines: [line, ...optionalLine(params.unrecorded)] })
+}
+
+/** The line when there is one; none otherwise. */
+function optionalLine(line: string | undefined): string[] {
+	return line === undefined ? [] : [line]
 }
 
 /**
@@ -194,6 +215,8 @@ function recordAndQueue(params: {
 	/** The queue the host offers, read once (`approvalReadinessOf`); undefined for a stacked lot. */
 	queue: QueueRead
 	approval: ApprovalLine
+	/** Why the read of the checks was not appended to `ci.jsonl`; undefined when it was. */
+	unrecorded: string | undefined
 }): CommandResult {
 	const { host, place, changeRequest, approval, route } = params
 	const stacked = route.route === 'stacked'
@@ -241,7 +264,7 @@ function recordAndQueue(params: {
 	const line = queuedLineOf({ queued, already, values, via: viaOf({ queue: params.queue }) })
 	return resultOf({
 		exitCode: queued === undefined ? 0 : 1,
-		lines: warning === undefined ? [line] : [line, warning],
+		lines: [line, ...optionalLine(warning), ...optionalLine(params.unrecorded)],
 	})
 }
 

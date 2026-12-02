@@ -1,3 +1,7 @@
+import type { GateSource } from '../ci/local-check-steps.types.ts'
+import type { PackageJson } from '../package-json.types.ts'
+import type { StepResult } from './gate.types.ts'
+
 /** One command of the gate. */
 export type GateStep = {
 	/** Shown on the step's line: `check`, `tests`. */
@@ -23,7 +27,34 @@ export type GateStep = {
 	optedOut?: string
 	/** Set by the cli's resolution only: the step runs an npm script the package lacks. */
 	unwired?: true
+	/**
+	 * Set by the cli's resolution only, never read from package.json: the command that regenerates what this step
+	 * checks (`npm run <ns>:generate` for a step running `npm run <ns>:check`, when the package has that script); the
+	 * gate runs it before reading its key.
+	 */
+	generator?: string
+	/** Set by the cli's resolution only: the step comes from the repository's CI check job, not from a list. */
+	fromCi?: true
+	/** Set by the cli's resolution only: the step reads the gate's base commit (`BASE`). */
+	readsBase?: true
+	/** Set by the cli's resolution only: environment variables for this step alone, over the fixed environment. */
+	environment?: Readonly<Record<string, string>>
 }
+
+/**
+ * What a resolution of the gate lists reads: a gate source (the package.json and the CI check job read together), or
+ * a package.json alone, which holds no CI check job.
+ */
+export type GateSourceInput = { source: GateSource } | { packageJson: PackageJson }
+
+/** A run's steps once its base is known (`applyGateBase`), and the lines for the steps left to CI. */
+export type BasedGateSteps = { steps: GateStep[]; lines: string[] }
+
+/** What one generator of a run changed: the paths whose content it changed (new files included), sorted. */
+export type GeneratorChange = { name: string; changed: string[] }
+
+/** The generators a run ran, in order, and the result of the one that failed (the later ones not run). */
+export type GeneratorRuns = { runs: GeneratorChange[]; failed?: StepResult }
 
 /** The lists of `dialecte.gate`, by name. */
 export type GateListName = 'fast' | 'full' | 'release'

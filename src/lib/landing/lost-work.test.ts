@@ -15,6 +15,7 @@ import {
 	editOnOrigin,
 	emptyCommitIn,
 	expireHeadReflog,
+	fastForwardTo,
 	headOf,
 	landingRepositoryOf,
 	mergeCommitIn,
@@ -476,6 +477,55 @@ const SINCE_ROWS: SinceRow[] = [
 	},
 ]
 
+/** A lot whose tip X landed on origin's main by a fast-forward, main then moving on and the branch fast-forwarded to it. */
+function landedThenBrought(repository: LandingRepository): void {
+	mergeOnOrigin({ repository, how: 'fast-forward' })
+	editOnOrigin({ repository, files: MAIN_ONLY })
+	fastForwardTo({ worktree: repository.worktree, ref: 'origin/main' })
+}
+
+const SINCE_BASE_ROWS: SinceRow[] = [
+	{
+		title:
+			"W1: the fact's tip X, the branch fast-forwarded to origin's main past X -> no work since its landing (main's commits are not the lot's)",
+		arrange: (repository) => {
+			landedThenBrought(repository)
+			return { landedTip: repository.tip, expected: [] }
+		},
+	},
+	{
+		title:
+			"W2: the fact's tip X, the branch on origin's main past X, then a commit Y of its own -> only Y",
+		arrange: (repository) => {
+			landedThenBrought(repository)
+			const own = commitIn({
+				root: repository.worktree,
+				files: { 'src/after.ts': 'export const after = 1\n' },
+				message: 'feat(x): after',
+			})
+			return { landedTip: repository.tip, expected: [own] }
+		},
+	},
+]
+
+describe('workSinceLanding: the base ref', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
+	for (const row of SINCE_BASE_ROWS)
+		it(row.title, () => {
+			const repository = landingRepositoryOf()
+			const { landedTip, expected } = row.arrange(repository)
+
+			expect(
+				workSinceLanding({
+					root: repository.root,
+					branch: repository.branch,
+					cut: repository.cut,
+					landedTip,
+					baseRef: ORIGIN_MAIN,
+				}),
+			).toEqual(expected)
+		})
+})
+
 describe('workSinceLanding', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 	for (const row of SINCE_ROWS)
 		it(row.title, () => {
@@ -488,6 +538,7 @@ describe('workSinceLanding', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 					branch: repository.branch,
 					cut: repository.cut,
 					landedTip,
+					baseRef: ORIGIN_MAIN,
 				}),
 			).toEqual(expected)
 		})

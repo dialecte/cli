@@ -116,13 +116,27 @@ export const FRAGMENT_PROBLEMS = {
 /** Where an Unreleased entry of a release comes from, as a refusal names it. */
 export const UNRELEASED_SOURCE = `the Unreleased part of ${CHANGELOG_FILE}`
 
-/** Why a release fold is refused; `{version}`, `{problem}` and `{sources}` filled. */
+/** Where an entry of a version's own section comes from when it is folded again; `{version}` filled. */
+export const REFOLD_SOURCE = `[{version}] of ${CHANGELOG_FILE}`
+
+/** Why a release fold is refused, and what to do; `{version}`, `{newest}`, `{branch}` and `{problem}` filled. */
 export const FOLD_REFUSALS = {
-	released: `${CHANGELOG_FILE} already holds version {version}`,
-	nothing: 'nothing to release: no fragment and no Unreleased entry',
+	releasedOnBase: '{version} is released on {branch}: release the next version',
+	noBaseBranch:
+		'CHANGELOG.md holds [{version}] and no base branch tells whether it is released: fetch origin or set dialecte.baseBranch in package.json, then run again',
+	notFirst:
+		'[{version}] is not the newest section of CHANGELOG.md ([{newest}] is): release a version newer than {newest}',
+	noSection: 'CHANGELOG.md holds no [{version}] to fold again',
+	releaseSection: '[{version}] of CHANGELOG.md does not read, fix it by hand: {problem}',
+	baseUnreadable:
+		'CHANGELOG.md on {branch} could not be read ({reason}): fetch origin or check the repository, then run again',
+	nothingNew:
+		'[{version}] holds every entry already: no fragment, no no-entry note and no Unreleased entry to fold again',
+	nothing:
+		'nothing to release: no fragment, no no-entry note and no Unreleased entry: write changes/<lot>.md, a no-entry note changes/<lot>.none.md or an Unreleased entry, then run again',
 	unreleased: 'the Unreleased part of CHANGELOG.md: {problem}',
 	reorderedFrom: '{problem} ({sources})',
-	noChangelog: `no ${CHANGELOG_FILE} in the package`,
+	noChangelog: `no ${CHANGELOG_FILE} in the package: write one holding ## [Unreleased], then run again`,
 	leftover:
 		'{file} could not be deleted ({reason}): delete it before the next release, its entries are released',
 } as const

@@ -62,15 +62,15 @@ const EDITED_NEGATIVE_CALL =
 const NEGATIVE = `${FILE}::add > minus one plus two → one`
 const DOUBLE = `${FILE}::add > two plus two → four`
 const REASON = 'negatives were already summed right'
-const PERSON = 'Ada Lovelace'
+const PERSON = 'person-a'
 const AFTER_CODE_VERDICT = 'it ran green and fails on the lot base: written after the code'
 const REVISION_REASON = 'the double case was rewritten at review'
 /** Why the edited double case is accepted: the base summed it right already. */
 const DOUBLE_REASON = 'two plus two was already four on the lot base'
 const BASE_VERDICT = 'it ran green and passes on the lot base: existing behaviour'
 /**
- * The base-too refusal of a revised case that already holds a red receipt (design A1 row 1: a red at any caseHash
- * leaves the accept no evidence): it offers no `lot accept`, only the route that works, a new red.
+ * The base-too refusal of a revised case that already holds a red receipt (a red at any caseHash leaves the accept no
+ * evidence): it offers no `lot accept`, only the route that works, a new red.
  */
 const BASE_TOO_AFTER_RED =
 	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: an edit that makes the case fail, then tdd red'
@@ -197,6 +197,28 @@ describe(
 			})
 		})
 
+		it('a case that passes on the lot base, then a tdd green refused at the same case hash → exit 0, a base store line', async () => {
+			const lot = await existingBehaviourLot()
+			await tddIn({ cwd: lot.worktree, argv: ['red'] })
+			const baseRefusal = lastReceiptOf({ worktree: lot.worktree, label: DOUBLE, kind: 'refused' })
+			await tddIn({ cwd: lot.worktree, argv: ['green'] })
+			const greenRefusal = lastReceiptOf({ worktree: lot.worktree, label: DOUBLE, kind: 'refused' })
+
+			const result = await accept({ cwd: lot.worktree, words: [DOUBLE, REASON] })
+
+			expect({
+				greenRefusalIsOther: greenRefusal?.reason !== BASE_VERDICT,
+				sameCaseHash: greenRefusal?.caseHash === baseRefusal?.caseHash,
+				exitCode: result.exitCode,
+				store: acceptLinesOf(lot.lotFolder).map((line) => line.evidence),
+			}).toEqual({
+				greenRefusalIsOther: true,
+				sameCaseHash: true,
+				exitCode: 0,
+				store: ['base'],
+			})
+		})
+
 		it('a revised case that passes on the base too (tdd red said so in a test station) → exit 0, the entry prefixed existing behaviour, a base store line at its hashes', async () => {
 			// the lot's new double case refused on the base verdict, then edited at review and revised in the test station
 			const lot = await existingBehaviourLot()
@@ -277,6 +299,7 @@ describe(
 			expect({
 				setup: [red?.at, started.exitCode, revised.exitCode],
 				refusedFor: refusal?.reason,
+				marked: refusal?.onLotBase,
 				offersAccept: result.output
 					.split('\n')
 					.some((line) => line.includes(NEGATIVE) && line.includes('lot accept')),
@@ -284,6 +307,7 @@ describe(
 			}).toEqual({
 				setup: [FIRST_RED_AT.toISOString(), 0, 0],
 				refusedFor: BASE_TOO_AFTER_RED,
+				marked: true,
 				offersAccept: false,
 				acceptExitCode: 2,
 			})
@@ -307,9 +331,10 @@ describe(
 							line.includes(refusal?.at ?? 'no refusal') &&
 							line.endsWith('; an accept records what tdd saw'),
 					),
+				marked: refusal?.onLotBase,
 				accepts: acceptsOf(lot.worktree),
 				store: acceptLinesOf(lot.lotFolder),
-			}).toEqual(REFUSED)
+			}).toEqual({ ...REFUSED, marked: true })
 		})
 
 		it('a case with a red receipt (red then green) → exit 2: it can be proven, the test station named, nothing written', async () => {
@@ -387,11 +412,12 @@ describe(
 
 			expect({
 				refusedFor: refusal?.reason,
+				marked: refusal?.onLotBase,
 				exitCode: result.exitCode,
 				line: result.output.includes(noEvidenceLine(refusal)),
 				accepts: acceptsOf(lot.worktree),
 				store: acceptLinesOf(lot.lotFolder),
-			}).toEqual({ refusedFor: PROVES_NOTHING, ...REFUSED })
+			}).toEqual({ refusedFor: PROVES_NOTHING, marked: undefined, ...REFUSED })
 		})
 
 		it('the fix committed on the lot branch, a revised case passing on HEAD, tdd red --base HEAD → refused as proving nothing (no base verdict); lot accept → exit 2, nothing written', async () => {
@@ -423,6 +449,7 @@ describe(
 				setup: [first?.reason, started.exitCode, revised.exitCode],
 				refusedAgain: refusal !== undefined && refusal.at !== first?.at,
 				refusedFor: refusal?.reason,
+				marked: refusal?.onLotBase,
 				exitCode: result.exitCode,
 				line: result.output.includes(noEvidenceLine(refusal)),
 				accepts: acceptsOf(lot.worktree),
@@ -431,6 +458,7 @@ describe(
 				setup: [AFTER_CODE_VERDICT, 0, 0],
 				refusedAgain: true,
 				refusedFor: PROVES_NOTHING,
+				marked: undefined,
 				...REFUSED,
 			})
 		})

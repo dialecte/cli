@@ -203,17 +203,19 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              lot land again sends it; one refused after lot approve recorded its approval says it is
              not queued, and lot approve again queues it; the second read refuses a change request
              no longer open; describe resolves its lot as a writing verb, as a reader with --print
-  review - the private half of the lot's review, read-only (nothing written): the lot's state and
-           branch, its change request (landing.json's) with the head it is at, the head the lot
-           landed and the worktree's HEAD, its checks, the brief's goal and steps (title, spec,
-           behaviours), tests.json's tdd counts and gate run (a tests.json that does not read, or
-           holds a field no writer writes, prints tests: tests.json cannot be read: <why>),
-           decisions.md, every finding of the ledger with its text and state, the standard line, and
-           what lot approve would refuse, every reason it gives, read by the same reader (or the
-           approve command when it would approve); then opens the change request's changed files in
-           the browser (--no-open names the page only; an opener that fails is named, never an
-           exit); a lot without a landing prints its private half and names lot land <id>, the host
-           never asked
+  review - the private half of the lot's review: the lot's state and branch, its change request
+           (landing.json's) with the head it is at, the head the lot landed and the worktree's HEAD,
+           its checks (one line, ci <state> on <head12>: run <ids> · <n> checks[ · failing <names>][
+           · pending <names>]), the brief's goal and steps (title, spec, behaviours), tests.json's
+           tdd counts and gate run (a tests.json that does not read, or holds a field no writer
+           writes, prints tests: tests.json cannot be read: <why>), decisions.md, every finding of
+           the ledger with its text and state, the standard line, and what lot approve would refuse,
+           every reason it gives, read by the same reader (or the approve command when it would
+           approve); it writes only the checks it reads, to the lot folder's ci.jsonl (one line per
+           read, pending and failing reads too; a refused host read writes nothing); then opens the
+           change request's changed files in the browser (--no-open names the page only; an opener
+           that fails is named, never an exit); a lot without a landing prints its private half and
+           names lot land <id>, the host never asked
   review --comments - the change request's line comments come back as findings of round <n> in the
     lot's findings ledger: a thread's first comment only (replies discuss it), each once
     (pulled-comments.jsonl records the comment and its finding; a second pull answers already), its
@@ -221,37 +223,43 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     all the comment says), else should-fix, at its path:line (the path alone for a comment on the
     file), its lines joined into one; review.jsonl written again; private points stay off the change
     request: lot finding records them
-  approve - a person's approval of the lot's change request: refused (exit 1, nothing recorded,
+  approve - a person's approval of the lot's change request: refused (exit 1, nothing approved,
             nothing queued) unless the lot is at work, the change request landing.json names is open
             at the head the lot landed and the worktree is at that head too (an unpushed commit
             refuses), its checks ran on that head and are green (a check run again counts by its
             newest run; a failing or pending check, or none yet, refuses), the lot's tests.json
             holds no failing test and reads (as lot land holds it) and no finding but a nit is open
-            (open, or a fix still to verify), and its text renders over the live body; every reason
-            is named at once (the text checked once a stacked lot's route stands; a checks read the
-            host refuses named alone), for a lot at work the same reasons lot review's approve line
-            prints; then appends { schema, at, by, reason?, number, head } to the lot folder's
-            approvals.jsonl, which review.jsonl shows as a person's approve verdict with that head
-            (a change request text rendered on another head, after a later commit or a rebase,
-            leaves it out; the body names it by kind only, never the name; the orchestrator in any
-            casing and spacing is recorded as orchestrator), renders the change request's text again
-            from the records, makes a draft ready and queues it (the host's auto-merge or queue; a
-            lot started with --on whose change request still merges into its parent's branch queues
-            as a stack up to it through the host's stack merge, and only on a host with stacks once
-            the parent's change request, read by the parent's branch, is queued (auto-merge on or in
-            the host's queue), refused otherwise before anything is recorded: approve the parent
-            first, or land it again once the parent merged); the only verb that queues, lot land
-            never does; a queue the host refuses after the up-front queue-kind check keeps the
-            approval (exit 1) and the same approval run again answers already approved, writing
-            nothing, and queues; --by orchestrator (in any casing and spacing) approves the cli's
-            own lots only (the package named @dialecte/cli), every other package waits for a person
-            (exit 2); a forbidden word in --by or --reason, or a --by holding what a public record
-            never holds, refused (exit 2) before the host is asked; a lot without a landing names
-            lot land <id>; the queued line names the queue the host answers for the change request's
-            base (queued (<the host's word for its queue>)), nothing when the read is refused or the
-            lot is stacked; a lot queued alone whose host offers neither auto-merge nor a queue is
-            refused before anything is recorded or sent, naming what to turn on (the queue kind read
-            once, before the approval; a refused read refuses nothing)
+            (open, or a fix still to verify), and its text renders over the live body; the checks it
+            reads are written to the lot folder's ci.jsonl first, before its approval line and on a
+            refusal too (a refused host read writes nothing), so a refusal after the read keeps that
+            ci.jsonl line and approves nothing; a lot not at work, without a landing, or whose
+            change request the host cannot find (or refuses to read) is refused before the read,
+            nothing written; a closed change request is read, its checks kept in ci.jsonl, then
+            refused; every reason is named at once (the text checked once a stacked lot's route
+            stands; a checks read the host refuses named alone), for a lot at work the same reasons
+            lot review's approve line prints; then appends { schema, at, by, reason?, number, head }
+            to the lot folder's approvals.jsonl, which review.jsonl shows as a person's approve
+            verdict with that head (a change request text rendered on another head, after a later
+            commit or a rebase, leaves it out; the body names it by kind only, never the name; the
+            orchestrator in any casing and spacing is recorded as orchestrator), renders the change
+            request's text again from the records, makes a draft ready and queues it (the host's
+            auto-merge or queue; a lot started with --on whose change request still merges into its
+            parent's branch queues as a stack up to it through the host's stack merge, and only on a
+            host with stacks once the parent's change request, read by the parent's branch, is
+            queued (auto-merge on or in the host's queue), refused otherwise, nothing approved or
+            queued (the checks read kept in ci.jsonl): approve the parent first, or land it again
+            once the parent merged); the only verb that queues, lot land never does; a queue the
+            host refuses after the up-front queue-kind check keeps the approval (exit 1) and the
+            same approval run again answers already approved, writing nothing, and queues; --by
+            orchestrator (in any casing and spacing) approves the cli's own lots only (the package
+            named @dialecte/cli), every other package waits for a person (exit 2); a forbidden word
+            in --by or --reason, or a --by holding what a public record never holds, refused (exit
+            2) before the host is asked; a lot without a landing names lot land <id>; the queued
+            line names the queue the host answers for the change request's base (queued (<the host's
+            word for its queue>)), nothing when the read is refused or the lot is stacked; a lot
+            queued alone whose host offers neither auto-merge nor a queue is refused, nothing
+            approved, sent or queued (the checks read kept in ci.jsonl), naming what to turn on (the
+            queue kind read once, before the approval; a refused read refuses nothing)
   design - a lot's design (design before code): --from <file> records it by the sha256 of its bytes,
            appending { schema, at, kind: recorded, file, hash, from } to the lot folder's
            design.jsonl and keeping its copy as design/<hash>.md (the copy rules once the source is
@@ -399,19 +407,26 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            checks (step events, else the worktree's tdd ledger and gate records), its next is that
            station's command and also keeps the manual line, which lot start prints as its next too;
            the manual line depends on the repository's landing flow: lot land <name> in a CI-first
-           repository, handover write in any other; --json adds station and rounds (review, cap,
-           beyondCap, independent) and effort { level, source, riskClass, below } (source risk-line
-           for an effort recorded by lot risk; an effort below its risk class adds a ! effort <e>
-           below risk class <c> line, ending (by <who>: <reason>) or (no go-ahead recorded)); --json
-           adds forecast { main, pairs }: the newest main line of forecast.jsonl and, per other open
-           lot, the newer of its own line against that lot and that lot's line against it (files
-           only); a lot whose records do not hold reads damaged with its reason and next: lot stop
-           (exit 6); a lot git reads merged (its tip or its work in origin/<base>, a squash
-           included) shows committed, nothing written; --json adds kept: { reason, by, at } for a
-           lot kept on purpose ({ unreadable: <n> } or { unreadableFile: <code> } for a keep.jsonl
-           that cannot be trusted, read kept), else null, the text unchanged; a ready landing lot
-           kept on purpose names no lot close in also; writes nothing; exit 2 for an unknown or
-           ambiguous id
+           repository, handover write in any other; a CI-first lot's stations close with gate --fast
+           and an independent review, both after the last edit and in either order, then lot land
+           <name> (station lot land (<why>)), never gate --full nor contrib; a ready lot landed
+           through its change request then names, first match: lot land <name> when the worktree is
+           off the landed head, commit through the hook then land on tracked changes, fix the
+           failing checks then land on a failing ci.jsonl read of that head, lot review <name>
+           --no-open when none is green or failing yet, lot approve <name> --by <who> when green and
+           not approved at that head, else lot land <name>; --json adds station and rounds (review,
+           cap, beyondCap, independent) and effort { level, source, riskClass, below } (source
+           risk-line for an effort recorded by lot risk; an effort below its risk class adds a !
+           effort <e> below risk class <c> line, ending (by <who>: <reason>) or (no go-ahead
+           recorded)); --json adds forecast { main, pairs }: the newest main line of forecast.jsonl
+           and, per other open lot, the newer of its own line against that lot and that lot's line
+           against it (files only); a lot whose records do not hold reads damaged with its reason
+           and next: lot stop (exit 6); a lot git reads merged (its tip or its work in
+           origin/<base>, a squash included) shows committed, nothing written; --json adds kept: {
+           reason, by, at } for a lot kept on purpose ({ unreadable: <n> } or { unreadableFile:
+           <code> } for a keep.jsonl that cannot be trusted, read kept), else null, the text
+           unchanged; a ready landing lot kept on purpose names no lot close in also; writes
+           nothing; exit 2 for an unknown or ambiguous id
   forecast - the conflict forecast of a lot's work (its worktree's HEAD plus its uncommitted work,
              as one snapshot commit made on a copy of its index with a fixed identity and date; the
              worktree's index, refs and files never written, ignored files left out) against main
@@ -1488,3 +1503,30 @@ nothing, `lot approve` names it among its reasons, and the hand-over card fails 
 areas of the lot base its run resolved, through git, over the scope and every path the change touches. `lot design`
 accepts a design file outside any git work tree, where plans live, and refuses one in a scratch or temporary folder,
 `/tmp` included.
+
+## A lot's own commits
+
+A lot reads landed only by a commit of its own. `lot start` writes `own-commit-hook.sh` and an empty
+`own-commits.log` into the lot folder, then three hooks into the repository's git configuration
+(`hook.dialecte-own-post-commit`, `-post-merge` and `-post-rewrite`, each with its `.command` and `.event`). They run
+in every worktree of the repository and act only in a lot worktree, through its `.dialecte/lot` link: a commit, an
+amend, a cherry-pick, a revert or a true merge made there appends `created <sha>` to the log, and a rebase keeps the
+ownership of the commits it replays. A fast-forward, a reset, or a rebase copy of a commit the branch only brought is
+never recorded.
+
+The landing state reads a lot's branch against its record: a branch moved forward onto its base with no commit of its
+own reads empty (`lot land` then refuses it as holding nothing beyond the base), a lot that landed names its newest
+own commit, and the commits past it are its work since the landing. A merge commit of the lot's whose tree is the clean
+merge of its two parents (a sync with the base) holds no work of its own; a merge git cannot recompute (a missing
+object, more than two parents) counts as no work either, the side that never reads a lot merged. A landed fact that names a commit the lot never
+made is stale: every reader takes it as no fact, and `lot land`, `lot close` and `lot prune` move it aside to
+`landed.stale.json`. A fact the host proved (`host`) is never stale.
+
+Recording needs git 2.54 or later (hooks in git's configuration). On an older git, or one whose version does not
+read, `lot start` starts the lot unrecorded with one note; a configuration that cannot be written does the same, with
+git's reason. An unrecorded lot, like a lot started before the record existed, reads landed as before: its tip on the
+base, or its work contained in it. The hook entries stay in the configuration after the last lot; `git config
+--remove-section hook.dialecte-own-<event>` removes each one.
+
+Contributors: the cli's tests of the real hooks need git 2.54 on the machine that runs them; on an older git their
+guard fails naming the floor.

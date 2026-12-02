@@ -1,6 +1,10 @@
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { MetLotsSettled } from '../lib/landing/met-lots.types.ts'
+import type {
+	OwnCommitHookSeams,
+	WriteGitConfigFunction,
+} from '../lib/landing/own-commits.types.ts'
 import type { RiskDerivation } from '../lib/risk/risk.types.ts'
 import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type { CarrySource } from '../lib/store/carry-source.types.ts'
@@ -47,15 +51,20 @@ export type StartSeams = {
 	pause?: SynchronousPause
 	/** Where a met lot's landing is asked when git cannot tell; the repository's host, made only then, when left out. */
 	host?: HostAdapter
+	/** The `git --version` line the own-commit recording reads; real git when left out. */
+	readGitVersion?: OwnCommitHookSeams['readGitVersion']
+	/** The git config writer of the own-commit recording; real git when left out. */
+	writeGitConfig?: WriteGitConfigFunction
 }
 
 /**
  * The worktree and its link made; the worktree made and why its link was not (the lot goes on, `status` reports the
- * link missing); or why the worktree was not made (the lot then holds a `failed` transition).
+ * link missing); both with the note of a lot whose own commits are not recorded (an older git, a configuration that
+ * cannot be written); or why the worktree was not made (the lot then holds a `failed` transition).
  */
 export type LotWorktreeResult =
-	| { worktree: string; link: string }
-	| { worktree: string; linkRefused: string }
+	| { worktree: string; link: string; recordingNote?: string }
+	| { worktree: string; linkRefused: string; recordingNote?: string }
 	| { failed: string }
 
 /** Where a lot's effort came from: `--effort`, the brief, the terminal's answer, or the scope's risk class. */
