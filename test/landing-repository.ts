@@ -4,10 +4,28 @@
  * would; a fake host answering pull request reads from memory.
  */
 import { spawnSync } from 'node:child_process'
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
+import {
+	OWN_COMMIT_HOOK_COMMAND,
+	OWN_COMMIT_HOOK_EVENTS,
+	OWN_COMMIT_HOOK_PREFIX,
+	OWN_COMMITS_FILE,
+} from '../src/lib/landing/own-commits.constants.ts'
 import { recordingHost } from './land-lot.ts'
 import {
+	LOT_DECLARATION_FOLDER,
+	OWN_COMMIT_LINE_PREFIX,
 	CHILD_BRANCH,
 	CHILD_FILE,
 	CHILD_TEXT,
@@ -28,10 +46,12 @@ import {
 } from './scratch-repository.ts'
 
 import type { ChangeRequest } from '../src/lib/host/host.types.ts'
+import type { WriteGitConfigFunction } from '../src/lib/landing/own-commits.types.ts'
 import type {
 	LandingHost,
 	LandingHostAnswers,
 	LandingRepository,
+	LinkedLotRepository,
 	OriginMerge,
 } from './landing-repository.types.ts'
 
@@ -403,6 +423,145 @@ function gitWithEnvironment(params: {
 	if (result.status !== 0)
 		throw new Error(`git ${params.args.join(' ')} failed: ${result.stderr}${result.stdout}`)
 	return result.stdout
+}
+
+/**
+ * A landing repository whose lot worktree links `.dialecte/lot` to a lot folder of its own (a temporary folder), the
+ * link ignored as a lot worktree's declaration is: what the hook of a started lot reaches its record through.
+ */
+export function linkedLotRepositoryOf(): LinkedLotRepository {
+	const repository = landingRepositoryOf()
+	const lotFolder = realpathSync(temporaryFolder('dialecte-own-lot-'))
+	appendFileSync(join(repository.root, '.git', 'info', 'exclude'), `${LOT_DECLARATION_FOLDER}/\n`)
+	mkdirSync(join(repository.worktree, LOT_DECLARATION_FOLDER), { recursive: true })
+	symlinkSync(lotFolder, join(repository.worktree, LOT_DECLARATION_FOLDER, 'lot'))
+	return { repository, lotFolder }
+}
+
+/** The lot's record written whole: one `created <sha>` line per commit, in order (an empty record for none). */
+export function writeOwnCommits(params: { lotFolder: string; commits: readonly string[] }): void {
+	writeFileSync(
+		join(params.lotFolder, OWN_COMMITS_FILE),
+		params.commits.map((commit) => `${OWN_COMMIT_LINE_PREFIX}${commit}\n`).join(''),
+	)
+}
+
+/** The lines of the lot's record, in order; undefined when it has none. */
+export function ownCommitLinesOf(params: { lotFolder: string }): string[] | undefined {
+	const path = join(params.lotFolder, OWN_COMMITS_FILE)
+	if (!existsSync(path)) return undefined
+	return readFileSync(path, 'utf8').split('\n').filter(Boolean)
+}
+
+/** The record lines of `commits`, as the hook writes them. */
+export function ownCommitLinesFor(commits: readonly string[]): string[] {
+	return commits.map((commit) => `${OWN_COMMIT_LINE_PREFIX}${commit}`)
+}
+
+/** The repository's own-commit hook entries (`git config --get-regexp`), sorted; none when git finds none. */
+export function ownHookEntriesOf(params: { root: string }): string[] {
+	const read = spawnSync('git', ['config', '--get-regexp', `^hook\\.${OWN_COMMIT_HOOK_PREFIX}`], {
+		cwd: params.root,
+		encoding: 'utf8',
+	})
+	if (read.status === 1 && read.stdout === '') return []
+	if (read.status !== 0) throw new Error(`git config --get-regexp failed: ${read.stderr}`)
+	return read.stdout.split('\n').filter(Boolean).sort()
+}
+
+/** The six entries a recorded repository holds, as `git config --get-regexp` lists them, sorted. */
+export function expectedOwnHookEntries(): string[] {
+	return OWN_COMMIT_HOOK_EVENTS.flatMap((event) => [
+		`hook.${OWN_COMMIT_HOOK_PREFIX}${event}.command ${OWN_COMMIT_HOOK_COMMAND.replace('{event}', event)}`,
+		`hook.${OWN_COMMIT_HOOK_PREFIX}${event}.event ${event}`,
+	]).sort()
+}
+
+/** The six entries written in the repository's config by real git, but `except` (`<event>.command` or `<event>.event`). */
+export function writeOwnHookEntries(params: { root: string; except?: string }): void {
+	for (const event of OWN_COMMIT_HOOK_EVENTS)
+		for (const [field, value] of [
+			['command', OWN_COMMIT_HOOK_COMMAND.replace('{event}', event)],
+			['event', event],
+		])
+			if (params.except !== `${event}.${field}`)
+				realGitConfigWrite({
+					root: params.root,
+					key: `hook.${OWN_COMMIT_HOOK_PREFIX}${event}.${field}`,
+					value,
+				})
+}
+
+/** A config write by real git (`--replace-all`, or `--unset-all` for no value); throws with git's message. */
+export function realGitConfigWrite(params: {
+	root: string
+	key: string
+	value: string | undefined
+}): void {
+	const args =
+		params.value === undefined
+			? ['config', '--unset-all', params.key]
+			: ['config', '--replace-all', params.key, params.value]
+	const written = spawnSync('git', args, { cwd: params.root, encoding: 'utf8' })
+	if (written.status !== 0)
+		throw new Error(written.stderr.trim() || `git config exit ${written.status}`)
+}
+
+/** A config writer that refuses the second `.command` it is asked to write with `reason`, and writes the rest by real git. */
+export function refusingSecondCommand(reason: string): WriteGitConfigFunction {
+	const commands: string[] = []
+	return function refuseSecondCommand(call) {
+		if (call.key.endsWith('.command') && call.value !== undefined) commands.push(call.key)
+		if (commands.length >= 2 && call.key === commands[1] && call.value !== undefined)
+			throw new Error(reason)
+		realGitConfigWrite(call)
+	}
+}
+
+/** The worktree's branch fast-forwarded to `ref` (`merge --ff-only`): its new head. */
+export function fastForwardTo(params: { worktree: string; ref: string }): string {
+	git({ root: params.worktree, args: ['merge', '-q', '--ff-only', params.ref] })
+	return headOf(params.worktree)
+}
+
+/**
+ * `topic` merged into the worktree's branch, its conflict resolved by hand: `files` written over the conflicted ones,
+ * then the merge committed; the merge commit. Throws when the merge did not stop on a conflict.
+ */
+export function mergeResolving(params: {
+	worktree: string
+	topic: string
+	files: Record<string, string>
+}): string {
+	const merged = spawnSync('git', ['merge', '-q', '--no-ff', '-m', 'sync', params.topic], {
+		cwd: params.worktree,
+		encoding: 'utf8',
+	})
+	if (merged.status === 0) throw new Error(`git merge ${params.topic} met no conflict`)
+	writeFiles({ root: params.worktree, files: params.files })
+	git({ root: params.worktree, args: ['add', '-A'] })
+	gitWithEnvironment({
+		root: params.worktree,
+		args: ['commit', '-q', '--no-edit'],
+		environment: NO_EDITOR,
+	})
+	return headOf(params.worktree)
+}
+
+/**
+ * The loose object `object` removed from the repository's object folder, as a damaged clone lacks it; throws when the
+ * object is not loose there (packed, or absent).
+ */
+export function dropLooseObject(params: { root: string; object: string }): void {
+	const path = join(
+		params.root,
+		'.git',
+		'objects',
+		params.object.slice(0, 2),
+		params.object.slice(2),
+	)
+	if (!existsSync(path)) throw new Error(`${params.object} is no loose object of ${params.root}`)
+	rmSync(path)
 }
 
 /** The worktree's HEAD reflog expired now (as git's expiry or a prune leaves it): it names no commit any more. */

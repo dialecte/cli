@@ -3,10 +3,14 @@
  * evidence (empty, ancestor, host, tree), the pull requests that are not the lot's, closed ones, and the squashes git
  * alone cannot prove (later local work, main editing the same lines). Each row builds its own repository.
  */
-import { LOT_FILE, ORIGIN_MAIN } from '../../../test/landing-repository.constants.ts'
+import { CHILD_BRANCH, LOT_FILE, ORIGIN_MAIN } from '../../../test/landing-repository.constants.ts'
 import {
 	commitIn,
 	editOnOrigin,
+	fastForwardTo,
+	headOf,
+	mergeCommitIn,
+	writeOwnCommits,
 	landingHostOf,
 	landingRepositoryOf,
 	mergeOnOrigin,
@@ -17,14 +21,18 @@ import {
 	strayCommitOf,
 	amendLot,
 } from '../../../test/landing-repository.ts'
-import { git } from '../../../test/scratch-repository.ts'
+import { git, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { LANDED_SCHEMA } from './landed-record.constants.ts'
+import { readLiveLanded, writeLanded } from './landed-record.ts'
 import { readLandingState } from './landing-state.ts'
+import { workSinceLanding } from './lost-work.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { LandingRepository } from '../../../test/landing-repository.types.ts'
 import type { HostAdapter } from '../host/host.types.ts'
+import type { LandedFact } from './landed-record.types.ts'
 import type { LandingQuery, LandingState } from './landing-state.types.ts'
 
 /** What a row arranges beyond the repository: the host, the pull request the landing recorded, the branch's tip. */
@@ -37,6 +45,8 @@ type Arranged = {
 	baseRef?: string
 	/** When the lot was created (its identity's `created`), when the row gives it. */
 	since?: string
+	/** The lot's recorded own commits, when the row gives a record (a recorded lot). */
+	ownCommits?: ReadonlySet<string> | null
 }
 
 type Row = {
@@ -360,6 +370,106 @@ const HOST_ROWS: Row[] = [
 	},
 ]
 
+/** A file only main writes: main moving on without touching the lot's lines. */
+const MAIN_ONLY = { 'src/main.ts': 'export const main = 1\n' }
+
+/** The lot's branch reset to its cut: a lot with no commit of its own yet. */
+function resetToCut(repository: LandingRepository): void {
+	git({ root: repository.worktree, args: ['reset', '-q', '--hard', repository.cut] })
+}
+
+/** Rows of a recorded lot: its own commits given, only they decide a merge by ancestry or by tree. */
+const RECORDED_ROWS: Row[] = [
+	{
+		title:
+			"S1: a recorded lot with no commit of its own, its branch fast-forwarded to origin's moved main -> empty, never merged on main's commit",
+		arrange: (repository) => {
+			resetToCut(repository)
+			editOnOrigin({ repository, files: MAIN_ONLY })
+			fastForwardTo({ worktree: repository.worktree, ref: 'origin/main' })
+			return { ownCommits: new Set<string>() }
+		},
+		expected: () => ({ kind: 'empty' }),
+	},
+	{
+		title:
+			"S2: record [X], X fast-forwarded into origin's main, main moved on, the branch fast-forwarded to it -> merged by ancestor at X",
+		arrange: (repository) => {
+			mergeOnOrigin({ repository, how: 'fast-forward' })
+			editOnOrigin({ repository, files: MAIN_ONLY })
+			fastForwardTo({ worktree: repository.worktree, ref: 'origin/main' })
+			return { ownCommits: new Set([repository.tip]) }
+		},
+		expected: ({ repository }) => ({ kind: 'merged', how: 'ancestor', tip: repository.tip }),
+	},
+	{
+		title: "S3: record [X], X squash-merged, the branch reset to origin's main, no host -> empty",
+		arrange: (repository) => {
+			mergeOnOrigin({ repository, how: 'squash' })
+			git({ root: repository.worktree, args: ['reset', '-q', '--hard', 'origin/main'] })
+			return { ownCommits: new Set([repository.tip]) }
+		},
+		expected: () => ({ kind: 'empty' }),
+	},
+	{
+		title:
+			'S4: a stacked child with no commit of its own fast-forwarded to its parent, the parent squash-merged -> empty',
+		arrange: (repository) => {
+			mergeOnOrigin({ repository, how: 'squash' })
+			git({ root: repository.root, args: ['branch', CHILD_BRANCH, repository.tip] })
+			return { branch: CHILD_BRANCH, ownCommits: new Set<string>() }
+		},
+		expected: () => ({ kind: 'empty' }),
+	},
+	{
+		title:
+			"S5: an empty lot that merged origin's main --no-ff (record [G], a clean merge), origin unchanged -> empty",
+		arrange: (repository) => {
+			resetToCut(repository)
+			editOnOrigin({ repository, files: MAIN_ONLY })
+			const merge = mergeCommitIn({ root: repository.worktree, topic: 'origin/main' })
+			return { ownCommits: new Set([merge]) }
+		},
+		expected: () => ({ kind: 'empty' }),
+	},
+	{
+		title:
+			"X1: record [S], S a squash of origin's main committed in the lot, origin unchanged -> merged by tree at S (residual R3)",
+		arrange: (repository) => {
+			resetToCut(repository)
+			editOnOrigin({ repository, files: MAIN_ONLY })
+			git({ root: repository.worktree, args: ['merge', '-q', '--squash', 'origin/main'] })
+			git({ root: repository.worktree, args: ['commit', '-qm', 'chore: main squashed in'] })
+			return { ownCommits: new Set([headOf(repository.worktree)]) }
+		},
+		expected: ({ tip }) => ({ kind: 'merged', how: 'tree', tip }),
+	},
+]
+
+const RECORDED_HOST_ROWS: Row[] = [
+	{
+		title:
+			"S3: record [X], X squash-merged by the host (head X), the branch reset to origin's main -> merged by host at X",
+		arrange: (repository) => {
+			mergeOnOrigin({ repository, how: 'squash' })
+			git({ root: repository.worktree, args: ['reset', '-q', '--hard', 'origin/main'] })
+			return {
+				ownCommits: new Set([repository.tip]),
+				changeRequestNumber: 7,
+				host: landingHostOf({
+					byNumber: { 7: changeRequestOf({ number: 7, state: 'merged', head: repository.tip }) },
+				}).host,
+			}
+		},
+		expected: ({ repository }) => ({
+			kind: 'merged',
+			how: 'host',
+			tip: repository.tip,
+			changeRequest: changeRequestOf({ number: 7, state: 'merged', head: repository.tip }),
+		}),
+	},
+]
+
 /** The row's repository arranged, the query of its lot, and the state the row expects. */
 function arrangeRow(row: Row): { query: LandingQuery; expected: LandingState } {
 	const repository = landingRepositoryOf()
@@ -373,6 +483,7 @@ function arrangeRow(row: Row): { query: LandingQuery; expected: LandingState } {
 			changeRequestNumber: arranged.changeRequestNumber,
 			host: arranged.host,
 			...(arranged.since !== undefined && { since: arranged.since }),
+			...(arranged.ownCommits !== undefined && { ownCommits: arranged.ownCommits }),
 		},
 		expected: row.expected({ repository, tip: arranged.tip ?? tipOf(repository) }),
 	}
@@ -394,4 +505,56 @@ describe('readLandingState: host evidence', { timeout: SCRATCH_GIT_CASE_TIMEOUT 
 
 			expect(readLandingState(query)).toEqual(expected)
 		})
+})
+
+describe('readLandingState: a recorded lot', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
+	for (const row of [...RECORDED_ROWS, ...RECORDED_HOST_ROWS])
+		it(row.title, () => {
+			const { query, expected } = arrangeRow(row)
+
+			expect(readLandingState(query)).toEqual(expected)
+		})
+
+	it('H5: record [X], an unrecorded commit E on top, X s work squash-merged -> merged by tree at X; that fact holds (not stale) and E reads as work since its landing', () => {
+		const repository = landingRepositoryOf()
+		mergeOnOrigin({ repository, how: 'squash' })
+		const after = commitIn({
+			root: repository.worktree,
+			files: { 'src/exec.ts': 'export const exec = 1\n' },
+			message: 'chore: an exec step',
+		})
+		const lotFolder = temporaryFolder('dialecte-own-lot-')
+		writeOwnCommits({ lotFolder, commits: [repository.tip] })
+		const state = readLandingState({
+			root: repository.root,
+			branch: repository.branch,
+			baseRef: ORIGIN_MAIN,
+			cut: repository.cut,
+			ownCommits: new Set([repository.tip]),
+		})
+		const fact: LandedFact = {
+			schema: LANDED_SCHEMA,
+			how: 'tree',
+			tip: state.kind === 'merged' ? state.tip : repository.cut,
+			base: 'main',
+			at: '2026-12-01T00:00:00.000Z',
+		}
+		writeLanded({ lotFolder, fact })
+
+		expect({
+			state,
+			live: readLiveLanded({ lotFolder }),
+			since: workSinceLanding({
+				root: repository.root,
+				branch: repository.branch,
+				cut: repository.cut,
+				landedTip: fact.tip,
+				baseRef: ORIGIN_MAIN,
+			}),
+		}).toEqual({
+			state: { kind: 'merged', how: 'tree', tip: repository.tip },
+			live: fact,
+			since: [after],
+		})
+	})
 })

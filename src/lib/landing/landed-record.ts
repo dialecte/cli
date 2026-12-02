@@ -1,5 +1,5 @@
 /** `landed.json`: the fact that a lot merged, written once by a verb that acts, read by every reader of lot state. */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -9,10 +9,12 @@ import {
 	LANDED_DAMAGE,
 	LANDED_FILE,
 	LANDED_SCHEMA,
+	LANDED_STALE_FILE,
 } from './landed-record.constants.ts'
 import { LANDING_EVIDENCES } from './landing-state.constants.ts'
+import { readOwnCommits } from './own-commits.ts'
 
-import type { LandedDamage, LandedFact } from './landed-record.types.ts'
+import type { LandedDamage, LandedFact, StaleLanded } from './landed-record.types.ts'
 import type { LandingEvidence } from './landing-state.types.ts'
 
 /**
@@ -45,6 +47,39 @@ export function readLanded(params: { lotFolder: string }): LandedFact | LandedDa
 	}
 	const reason = faultOf(value)
 	return reason === undefined ? (value as LandedFact) : damaged(reason)
+}
+
+/**
+ * The lot's landed fact as every reader takes it: `readLanded`, but a recorded lot's `ancestor` or `tree` fact whose
+ * tip is none of its own commits reads stale (no fact).
+ *
+ * @intent read a lot's landed fact, a stale one set aside
+ * @internal
+ */
+export function readLiveLanded(params: {
+	lotFolder: string
+}): LandedFact | LandedDamage | StaleLanded | undefined {
+	const read = readLanded(params)
+	// a host fact names the host's head, which the lot brings; a legacy lot has no record to judge by
+	if (read === undefined || 'damage' in read || read.how === 'host') return read
+	const own = readOwnCommits(params)
+	return own === undefined || own.has(read.tip) ? read : { stale: { tip: read.tip } }
+}
+
+/**
+ * Moves a stale landed fact aside to `landed.stale.json` (written whole, then `landed.json` removed).
+ *
+ * @intent set aside a landed fact that names no commit of the lot
+ * @internal
+ */
+export function moveStaleLanded(params: { lotFolder: string }): void {
+	const path = join(params.lotFolder, LANDED_FILE)
+	// a crash between the two steps leaves both files: the fact is still read stale
+	replaceWhole({
+		path: join(params.lotFolder, LANDED_STALE_FILE),
+		text: readFileSync(path, 'utf8'),
+	})
+	rmSync(path, { force: true })
 }
 
 /** Why `value` is no landed fact; undefined when it is one. */

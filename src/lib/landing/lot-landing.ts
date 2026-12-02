@@ -29,7 +29,7 @@ import { changeRequestStateOf, readStack, stackLineText, stackTextOf } from '../
 import { GIT_ENTRY, STORE_FILES } from '../store/store.constants.ts'
 import { isContainedIn } from './contained.ts'
 import { LANDED_SCHEMA } from './landed-record.constants.ts'
-import { readLanded, writeLanded } from './landed-record.ts'
+import { moveStaleLanded, readLiveLanded, writeLanded } from './landed-record.ts'
 import { readLandingState } from './landing-state.ts'
 import { workSinceLanding, workSinceLandingText } from './lost-work.ts'
 import {
@@ -42,6 +42,7 @@ import {
 	SETTLE_NOT_A_LOT,
 	STACK_UNREADABLE,
 } from './lot-landing.constants.ts'
+import { readOwnCommits } from './own-commits.ts'
 
 import type { HostAdapter, HostNouns } from '../host/host.types.ts'
 import type { LotIdentity } from '../store/store.types.ts'
@@ -82,7 +83,8 @@ export function readLotLanding(params: {
 				values: { reason: base.refusal },
 			}),
 		}
-	const recorded = readLanded({ lotFolder })
+	// a stale fact is no fact: git reads the landing again (reading never moves it aside)
+	const recorded = readLiveLanded({ lotFolder })
 	if (recorded !== undefined && 'tip' in recorded)
 		return {
 			lot,
@@ -109,6 +111,7 @@ export function readLotLanding(params: {
 		baseRef: base.ref,
 		cut: identity.base.commit,
 		since: identity.created,
+		ownCommits: readOwnCommits({ lotFolder }) ?? null,
 		changeRequestNumber,
 		...(asked && params.host !== undefined && { host: params.host }),
 	})
@@ -210,6 +213,7 @@ function workSinceLandingOf(landing: LotLanding): string[] | undefined {
 		branch: identity.branch,
 		cut: identity.base.commit,
 		landedTip,
+		baseRef: base.ref,
 	})
 	return since.length === 0 ? undefined : since
 }
@@ -351,8 +355,10 @@ export function settleLotLanding(params: {
 	const checked = readCheckedLotState({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 	if (checked === undefined) return { notRead: SETTLE_NOT_A_LOT }
 	if ('damage' in checked) return { notRead: checked.damage }
-	const fact = readLanded({ lotFolder })
+	const fact = readLiveLanded({ lotFolder })
 	if (fact !== undefined && 'tip' in fact) return { landed: fact }
+	// a stale fact named a commit the lot never made: set aside, the landing read again below
+	if (fact !== undefined && 'stale' in fact) moveStaleLanded({ lotFolder })
 	const { state } = lotState(checked.input)
 	// nothing of a canceled lot lands: its landing is not read (its branch is decided by the commits it would lose)
 	if (state === 'canceled') return { canceled: true }

@@ -11,6 +11,15 @@ import { createBriefWorkspace } from '../../test/brief-workspace.ts'
 import { recordingHost } from '../../test/land-lot.ts'
 import { NEAR_MISS_LOT } from '../../test/landed-store-lot-workspace.constants.ts'
 import { addLandedLot, addLotSharingWorktree } from '../../test/landed-store-lot-workspace.ts'
+import { MAIN_MOVES_ON } from '../../test/landing-lot.constants.ts'
+import { closeArgumentsOf, closeOutcomesOf, landingLotOf } from '../../test/landing-lot.ts'
+import {
+	editOnOrigin,
+	fastForwardTo,
+	landingHostOf,
+	mergeOnOrigin,
+	writeOwnCommits,
+} from '../../test/landing-repository.ts'
 import { KEEP_NOW } from '../../test/lot-keep-workspace.constants.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -55,6 +64,28 @@ function landedLineText(params: {
 function trashExists(workspace: BriefWorkspace): boolean {
 	return existsSync(join(workspace.workspace, '.worktrees', '_trash'))
 }
+
+describe('lot close: a recorded lot', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it("C1: record [X], X fast-forwarded into origin's main, main moved on, the branch fast-forwarded to it → closes, no work named since its landing", () => {
+		const lot = landingLotOf()
+		writeOwnCommits({ lotFolder: lot.lotFolder, commits: [lot.tip] })
+		mergeOnOrigin({ repository: lot.repository, how: 'fast-forward' })
+		editOnOrigin({ repository: lot.repository, files: MAIN_MOVES_ON })
+		fastForwardTo({ worktree: lot.worktree, ref: 'origin/main' })
+
+		const result = runLotClose(
+			closeArgumentsOf({ lot, names: [lot.name], host: landingHostOf({}).host }),
+		)
+
+		expect({
+			outcomes: closeOutcomesOf(result),
+			namesWorkSince: result.output.includes('made since its landing'),
+		}).toEqual({
+			outcomes: [{ closed: true, landed: expect.stringContaining('landed on main') }],
+			namesWorkSince: false,
+		})
+	})
+})
 
 describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 	const LANDED_ROWS: { title: string; merge: LandedMerge }[] = [

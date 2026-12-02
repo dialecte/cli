@@ -36,6 +36,7 @@ import { writeLanded } from '../landing/landed-record.ts'
 import { readLandingState } from '../landing/landing-state.ts'
 import { workSinceLanding, workSinceLandingText } from '../landing/lost-work.ts'
 import { landedLineOf } from '../landing/lot-landing.ts'
+import { readOwnCommits } from '../landing/own-commits.ts'
 import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { COMMIT_FAULT_LANDING_LINE } from '../rules/commit-messages.constants.ts'
@@ -582,7 +583,13 @@ function mergedFactOf(params: {
 		}
 	const baseRef = `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`
 	const cut = cutOf({ worktree, lotFolder: params.lotFolder, baseRef })
-	const state = readLandingState({ root: worktree, branch: params.branch, baseRef, cut })
+	const state = readLandingState({
+		root: worktree,
+		branch: params.branch,
+		baseRef,
+		cut,
+		ownCommits: readOwnCommits({ lotFolder: params.lotFolder }) ?? null,
+	})
 	if (state.kind !== 'merged') return undefined
 	return { schema: LANDED_SCHEMA, how: state.how, tip: state.tip, base: params.base, at }
 }
@@ -616,15 +623,13 @@ function landedLot(params: {
 		folder: params.lotFolder,
 		state: 'committed',
 	})
+	const baseRef = `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`
 	const since = workSinceLanding({
 		root: worktree,
 		branch: params.branch,
-		cut: cutOf({
-			worktree,
-			lotFolder: params.lotFolder,
-			baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`,
-		}),
+		cut: cutOf({ worktree, lotFolder: params.lotFolder, baseRef }),
 		landedTip: fact.tip,
+		baseRef,
 	})
 	return {
 		exitCode: 0,

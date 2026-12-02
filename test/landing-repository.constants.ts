@@ -20,5 +20,11 @@ export const CHILD_TEXT = 'export const y = 1\n'
 export const EARLIER_LOT_FILE = 'src/earlier.ts'
 export const EARLIER_LOT_TEXT = 'export const earlier = 1\n'
 
+/** The start of a line of a lot's `own-commits.log`: `created <40-hex sha>`. */
+export const OWN_COMMIT_LINE_PREFIX = 'created '
+
+/** The folder a lot worktree's `.dialecte/lot` link sits in, ignored as a lot worktree's own declaration is. */
+export const LOT_DECLARATION_FOLDER = '.dialecte'
+
 /** The environment of a git command that would open an editor (a rebase continued): none opened. */
 export const NO_EDITOR = { GIT_EDITOR: 'true' } as const
