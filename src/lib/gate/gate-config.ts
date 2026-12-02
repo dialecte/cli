@@ -309,13 +309,15 @@ export function resolveGateSteps(params: GateSourceInput & { mode: GateListName 
 
 /**
  * The steps with their generator, set by the resolution only: a step running `npm run <ns>:check` of a package
- * that has the script `<ns>:generate` gets `npm run <ns>:generate`; every other step as it is.
+ * that has the script `<ns>:generate` gets `npm run <ns>:generate`; a step opted out or unwired (it never runs) and
+ * every other step as it is.
  */
 function withGenerators(params: {
 	steps: readonly GateStep[]
 	packageJson: PackageJson
 }): GateStep[] {
 	return params.steps.map(function withGenerator(step) {
+		if (step.optedOut !== undefined || step.unwired === true) return step
 		const namespace = CHECK_SCRIPT_PATTERN.exec(npmScriptOf(step.run) ?? '')?.[1]
 		if (namespace === undefined) return step
 		const script = GENERATE_SCRIPT.replace('{namespace}', () => namespace)

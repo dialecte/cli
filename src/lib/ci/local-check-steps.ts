@@ -51,22 +51,13 @@ export function readCiCheckJob(params: { root: string; tree?: string }): CiCheck
 	const leftWhy = typeof condition === 'string' ? conditionReason(condition) : undefined
 	const { uses } = job
 	if (typeof uses !== 'string') return translateSteps({ steps: job.steps, leftWhy })
-	if (!uses.startsWith(LOCAL_WORKFLOW_PREFIX))
-		return {
-			steps: [],
-			lines: [
-				leftToCiLine({
-					name: typeof job.name === 'string' ? job.name : CI_CHECK_JOB,
-					why: LEFT_TO_CI_REASONS.otherWorkflow.replace('{uses}', () => uses),
-				}),
-			],
-		}
+	if (!uses.startsWith(LOCAL_WORKFLOW_PREFIX)) return callingJob({ job, key: CI_CHECK_JOB, uses })
 	const path = uses.slice(LOCAL_WORKFLOW_PREFIX.length)
 	const called = readWorkflow({ ...params, path })
 	if (called === 'unreadable') return unreadableJob(path)
 	return joinJobs(
-		Object.values(recordOf(called?.jobs) ?? {}).map(function calledJob(value) {
-			return translateJob({ job: recordOf(value), leftWhy })
+		Object.entries(recordOf(called?.jobs) ?? {}).map(function calledJob([key, value]) {
+			return translateJob({ job: recordOf(value), key, leftWhy })
 		}),
 	)
 }
@@ -121,18 +112,41 @@ export function cliWordsOf(run: string): string | undefined {
 	return (end === -1 ? words : words.slice(0, end)).join(' ')
 }
 
-/** The steps of one job of the called workflow: none when its `if` is false, left to CI when it is not read here. */
+/**
+ * The steps of one job of the called workflow, keyed `key`: none when its `if` is false, left to CI when it is not
+ * read here or when it calls a workflow itself.
+ */
 function translateJob(params: {
 	job: Record<string, unknown> | undefined
+	key: string
 	leftWhy: string | undefined
 }): CiCheckJob {
-	const { job } = params
+	const { job, key } = params
 	if (job === undefined) return { steps: [], lines: [] }
 	const condition = conditionOf(job.if)
 	if (condition === false) return { steps: [], lines: [] }
+	if (typeof job.uses === 'string') return callingJob({ job, key, uses: job.uses })
 	const leftWhy =
 		params.leftWhy ?? (typeof condition === 'string' ? conditionReason(condition) : undefined)
 	return translateSteps({ steps: job.steps, leftWhy })
+}
+
+/** A job that calls the workflow `uses`: no step, its line `left to CI: <job name, else key> (it calls <uses>)`. */
+function callingJob(params: {
+	job: Record<string, unknown>
+	key: string
+	uses: string
+}): CiCheckJob {
+	const { job, key, uses } = params
+	return {
+		steps: [],
+		lines: [
+			leftToCiLine({
+				name: typeof job.name === 'string' ? job.name : key,
+				why: LEFT_TO_CI_REASONS.otherWorkflow.replace('{uses}', () => uses),
+			}),
+		],
+	}
 }
 
 /** The jobs' steps and lines, in order. */
@@ -162,8 +176,8 @@ function translateSteps(params: { steps: unknown; leftWhy: string | undefined })
 
 /**
  * One step for a local run of a change request: a `uses` step and a step whose `if` is false skipped (undefined);
- * a step the gate cannot run (another `if`, no one-line run, an expression in an env value other than `BASE`) left
- * to CI with its line; else the step, its cli invocation rewritten, its plain env values kept, `BASE` read.
+ * a step the gate cannot run (another `if`, no one-line run, an expression in its run or in an env value other than
+ * `BASE`) left to CI with its line; else the step, its cli invocation rewritten, its plain env values kept, `BASE` read.
  */
 function translateStep(params: {
 	step: Record<string, unknown>
@@ -202,10 +216,11 @@ function translateStep(params: {
 	}
 }
 
-/** Why a step's `run` cannot run here (none, or several lines); undefined for one line. */
+/** Why a step's `run` cannot run here (none, several lines, an expression); undefined for one plain line. */
 function runProblemOf(run: unknown): string | undefined {
 	if (typeof run !== 'string' || run.trim() === '') return LEFT_TO_CI_REASONS.noRun
-	return run.trim().includes('\n') ? LEFT_TO_CI_REASONS.multiLine : undefined
+	if (run.trim().includes('\n')) return LEFT_TO_CI_REASONS.multiLine
+	return run.includes(EXPRESSION_START) ? LEFT_TO_CI_REASONS.runExpression : undefined
 }
 
 /**

@@ -263,3 +263,100 @@ describe(
 		})
 	},
 )
+
+describe(
+	'a damaged ci.jsonl line of a landed lot is skipped, never thrown on',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		/** The damaged line of the landed head's read: `checks` is what makes it damaged. */
+		function damage(params: { lot: ReadyLot; state: CiRecord['state']; checks: unknown }): void {
+			appendFileSync(
+				join(params.lot.lotFolder, CI_RECORD_FILE),
+				`${JSON.stringify({
+					schema: 1,
+					at: '2026-11-27T12:00:00.000Z',
+					by: 'review',
+					number: 7,
+					head: params.lot.head,
+					state: params.state,
+					checks: params.checks,
+				})}\n`,
+			)
+		}
+
+		const DAMAGED: { name: string; prepare: (lot: ReadyLot) => void; next: string }[] = [
+			{
+				name: 'a null check item, no other line',
+				prepare: (lot) => damage({ lot, state: 'green', checks: [null] }),
+				next: REVIEW,
+			},
+			{
+				name: 'a check with no name, after a green line',
+				prepare: (lot) => {
+					recordCi({ lot, state: 'green' })
+					damage({ lot, state: 'failing', checks: [{ outcome: 'failing' }] })
+				},
+				next: APPROVE,
+			},
+			{
+				name: 'a check of another outcome, after a green line',
+				prepare: (lot) => {
+					recordCi({ lot, state: 'green' })
+					damage({ lot, state: 'failing', checks: [{ name: 'x', outcome: 'skipped' }] })
+				},
+				next: APPROVE,
+			},
+			{
+				name: 'a failing line with a null check, after a green line',
+				prepare: (lot) => {
+					recordCi({ lot, state: 'green' })
+					damage({ lot, state: 'failing', checks: [null] })
+				},
+				next: APPROVE,
+			},
+			{
+				name: 'a failing line with a string check, after a green line',
+				prepare: (lot) => {
+					recordCi({ lot, state: 'green' })
+					damage({ lot, state: 'failing', checks: ['ci-ok'] })
+				},
+				next: APPROVE,
+			},
+			{
+				name: 'a failing line naming no failing check, after a green line',
+				prepare: (lot) => {
+					recordCi({ lot, state: 'green' })
+					damage({ lot, state: 'failing', checks: [{ name: 'ci-ok', outcome: 'passed' }] })
+				},
+				next: APPROVE,
+			},
+		]
+
+		/** The answers of the four readers, or what they threw. */
+		function answersOf(params: { lot: ReadyLot; next: string }): unknown {
+			const { lot, next } = params
+			try {
+				return {
+					status: statusNextOf(lot),
+					files: lotStatusOf({ lotFolder: lot.lotFolder })?.next,
+					report: readLotReport({ lotFolder: lot.lotFolder, now: new Date() })?.next,
+					inbox: inboxIn({ cwd: lot.workspace.repository }).output.includes(next),
+				}
+			} catch (error) {
+				return String(error)
+			}
+		}
+
+		it.each(DAMAGED)('$name -> every reader answers as if the line were absent', (row) => {
+			const lot = readyLot()
+			row.prepare(lot)
+
+			expect(answersOf({ lot, next: row.next })).toEqual({
+				status: row.next,
+				files: row.next,
+				report: row.next,
+				inbox: true,
+			})
+		})
+	},
+)

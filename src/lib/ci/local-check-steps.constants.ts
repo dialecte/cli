@@ -30,6 +30,7 @@ export const LEFT_TO_CI_REASONS = {
 	condition: 'its if is read on CI: {expression}',
 	multiLine: 'a run of several lines',
 	expression: 'its env {key} is an expression',
+	runExpression: 'its run holds an expression',
 	noRun: 'no run',
 	otherWorkflow: 'it calls {uses}',
 	noBase: 'no base commit',

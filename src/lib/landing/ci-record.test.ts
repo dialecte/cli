@@ -174,3 +174,256 @@ describe('ciEvidenceOf', () => {
 		expect(ciEvidenceOf({ lotFolder, number: 7, head: HEAD })?.checks).toEqual(FAILING.checks)
 	})
 })
+
+/** Lines whose `checks` the reader leaves out. */
+const MALFORMED_CHECKS: { title: string; line: Record<string, unknown> }[] = [
+	{ title: 'a null item', line: { ...recordOf(), checks: [null] } },
+	{ title: 'a string item', line: { ...recordOf(), checks: ['ci-ok'] } },
+	{
+		title: 'a failing line with a null item',
+		line: { ...recordOf(), state: 'failing', checks: [null] },
+	},
+	{
+		title: 'an item with a key the schema does not name',
+		line: { ...recordOf(), checks: [{ name: 'ci-ok', outcome: 'passed', extra: 1 }] },
+	},
+	{ title: 'an item with no name', line: { ...recordOf(), checks: [{ outcome: 'passed' }] } },
+	{
+		title: 'an item with a number name',
+		line: { ...recordOf(), checks: [{ name: 7, outcome: 'passed' }] },
+	},
+	{
+		title: 'an item of another outcome',
+		line: { ...recordOf(), checks: [{ name: 'ci-ok', outcome: 'skipped' }] },
+	},
+	{
+		title: 'a failing line whose checks name no failing check',
+		line: { ...recordOf(), state: 'failing', checks: [{ name: 'ci-ok', outcome: 'passed' }] },
+	},
+	{
+		title: 'a failing line with no check at all',
+		line: { ...recordOf(), state: 'failing', checks: [] },
+	},
+]
+
+/** The rows above that only the reader refuses; the schema accepts them. */
+const READER_ONLY_TITLES = [
+	'a failing line whose checks name no failing check',
+	'a failing line with no check at all',
+]
+const READER_ONLY_ROWS = MALFORMED_CHECKS.filter((row) => READER_ONLY_TITLES.includes(row.title))
+
+describe('a malformed line is not evidence', () => {
+	const NEWER = { ...recordOf(), at: '2026-11-27T12:00:00.000Z' }
+
+	it.each(MALFORMED_CHECKS)(
+		'$title -> left out of the read, the older well-formed line is the evidence',
+		({ line }) => {
+			const lotFolder = temporaryFolder('dialecte-ci-malformed-')
+			const good = recordOf()
+			appendFileSync(
+				join(lotFolder, CI_RECORD_FILE),
+				`${JSON.stringify(good)}\n${JSON.stringify({ ...line, at: NEWER.at })}\n`,
+			)
+
+			expect({
+				read: readCiRecords({ lotFolder }),
+				evidence: ciEvidenceOf({ lotFolder, number: 7, head: HEAD })?.at,
+			}).toEqual({ read: [good], evidence: good.at })
+		},
+	)
+
+	it.each(MALFORMED_CHECKS)('$title alone -> no evidence for its head', ({ line }) => {
+		const lotFolder = temporaryFolder('dialecte-ci-malformed-')
+		appendFileSync(join(lotFolder, CI_RECORD_FILE), `${JSON.stringify(line)}\n`)
+
+		expect(ciEvidenceOf({ lotFolder, number: 7, head: HEAD })).toBeUndefined()
+	})
+})
+
+describe('ci-record.schema.json and the reader agree on every line', () => {
+	type CheckSchema = {
+		type?: string
+		required?: string[]
+		additionalProperties?: boolean
+		properties?: Record<string, { type?: string; enum?: unknown[] }>
+	}
+	type LineSchema = {
+		type?: string
+		required?: string[]
+		additionalProperties?: boolean
+		properties?: Record<
+			string,
+			{ type?: string; const?: unknown; enum?: unknown[]; items?: CheckSchema }
+		>
+	}
+
+	const LINE_KEYS = ['schema', 'at', 'by', 'number', 'head', 'state', 'checks']
+	const LINE_TYPES: Record<string, string> = {
+		at: 'string',
+		by: 'string',
+		number: 'integer',
+		head: 'string',
+		state: 'string',
+		checks: 'array',
+	}
+
+	/** What `input` breaks of ci-record.schema.json; throws when the file does not read. */
+	function schemaViolationsOf(input: Record<string, unknown>): string[] {
+		const line = JSON.parse(JSON.stringify(input)) as Record<string, unknown>
+		const schema = JSON.parse(
+			readFileSync(join(import.meta.dirname, 'ci-record.schema.json'), 'utf8'),
+		) as LineSchema
+		const properties = schema.properties ?? {}
+		const keys = Object.keys(line)
+		const item = properties.checks?.items
+		const named = item?.properties ?? {}
+		return [
+			...(schema.type === 'object' ? [] : ['not an object schema']),
+			...(schema.additionalProperties === false ? [] : ['additional properties allowed']),
+			...LINE_KEYS.filter((key) => !(schema.required ?? []).includes(key)).map(
+				(key) => `schema does not require ${key}`,
+			),
+			...Object.entries(LINE_TYPES)
+				.filter(([key, type]) => properties[key]?.type !== type)
+				.map(([key]) => `schema does not type ${key}`),
+			...(item?.type === 'object' ? [] : ['items not typed object']),
+			...(item?.additionalProperties === false ? [] : ['check additional properties allowed']),
+			...['name', 'outcome']
+				.filter((key) => !(item?.required ?? []).includes(key))
+				.map((key) => `schema does not require check ${key}`),
+			...['name', 'outcome']
+				.filter((key) => named[key]?.type !== 'string')
+				.map((key) => `schema does not type check ${key}`),
+			...(schema.required ?? [])
+				.filter((key) => !keys.includes(key))
+				.map((key) => `missing ${key}`),
+			...keys.filter((key) => !(key in properties)).map((key) => `unnamed ${key}`),
+			...keys.flatMap(function valueViolations(key): string[] {
+				const property = properties[key]
+				const value = line[key]
+				if (property === undefined || key === 'checks') return []
+				if (property.type === 'integer' && !Number.isInteger(value)) return [`${key} type`]
+				if (property.type === 'string' && typeof value !== 'string') return [`${key} type`]
+				if ('const' in property && value !== property.const) return [`${key} const`]
+				if (property.enum !== undefined && !property.enum.includes(value)) return [`${key} enum`]
+				return []
+			}),
+			...(Array.isArray(line.checks)
+				? (line.checks as unknown[]).flatMap(function checkViolations(check) {
+						if (typeof check !== 'object' || check === null) return ['check type']
+						const fields = check as Record<string, unknown>
+						return [
+							...(item?.required ?? [])
+								.filter((key) => !(key in fields))
+								.map((key) => `check missing ${key}`),
+							...Object.keys(fields)
+								.filter((key) => !(key in named))
+								.map((key) => `check unnamed ${key}`),
+							...Object.entries(named).flatMap(([key, property]) =>
+								key in fields && property.type === 'string' && typeof fields[key] !== 'string'
+									? [`check ${key} type`]
+									: [],
+							),
+							...(named.outcome?.enum?.includes(fields.outcome) === false
+								? ['check outcome enum']
+								: []),
+						]
+					})
+				: ['checks type']),
+		]
+	}
+
+	/** Whether the schema accepts the line; what its read threw when the file does not read. */
+	function schemaVerdictOf(line: Record<string, unknown>): boolean | string {
+		try {
+			return schemaViolationsOf(line).length === 0
+		} catch (error) {
+			return String(error)
+		}
+	}
+
+	/** Whether the reader keeps the line; what it threw when it throws. */
+	function readerVerdictOf(line: Record<string, unknown>): boolean | string {
+		const lotFolder = temporaryFolder('dialecte-ci-schema-')
+		writeFileSync(join(lotFolder, CI_RECORD_FILE), `${JSON.stringify(line)}\n`)
+		try {
+			return readCiRecords({ lotFolder }).length === 1
+		} catch (error) {
+			return String(error)
+		}
+	}
+
+	/** The line without `key`. */
+	function without(key: string): Record<string, unknown> {
+		const { [key]: _dropped, ...rest } = recordOf() as unknown as Record<string, unknown>
+		return rest
+	}
+
+	const PARITY_ROWS: { title: string; line: Record<string, unknown>; accepted: boolean }[] = [
+		{ title: 'a review line', line: recordOf(), accepted: true },
+		{
+			title: 'an approve line of a pending read',
+			line: recordOf({
+				by: 'approve',
+				state: 'pending',
+				checks: [{ name: 'ci-ok', outcome: 'pending' }],
+			}),
+			accepted: true,
+		},
+		{
+			title: 'a line of a read that found no check',
+			line: recordOf({ state: 'none', checks: [] }),
+			accepted: true,
+		},
+		{ title: 'a line of another schema', line: { ...recordOf(), schema: 2 }, accepted: false },
+		{
+			title: 'a line of a fractional number',
+			line: { ...recordOf(), number: 7.5 },
+			accepted: false,
+		},
+		{
+			title: 'a line with a key the schema does not name',
+			line: { ...recordOf(), until: 'x' },
+			accepted: false,
+		},
+		{ title: 'a line of another verb', line: { ...recordOf(), by: 'merge' }, accepted: false },
+		{ title: 'a line without its head', line: without('head'), accepted: false },
+		{ title: 'a line without its at', line: without('at'), accepted: false },
+		{ title: 'a line without its by', line: without('by'), accepted: false },
+		{ title: 'a state outside the enum', line: { ...recordOf(), state: 'red' }, accepted: false },
+		{ title: 'a number given as a string', line: { ...recordOf(), number: '7' }, accepted: false },
+		{ title: 'a checks that is no array', line: { ...recordOf(), checks: {} }, accepted: false },
+		{
+			title: 'a line with a bad outcome',
+			line: { ...recordOf(), checks: [{ name: 'ci-ok', outcome: 'skipped' }] },
+			accepted: false,
+		},
+		...MALFORMED_CHECKS.filter((row) => !READER_ONLY_TITLES.includes(row.title)).map((row) => ({
+			title: row.title,
+			line: row.line,
+			accepted: false,
+		})),
+	]
+
+	it.each(PARITY_ROWS)('$title', ({ line, accepted }) => {
+		expect({
+			schema: schemaVerdictOf(line),
+			reader: readerVerdictOf(line),
+		}).toEqual({ schema: accepted, reader: accepted })
+	})
+
+	/**
+	 * A failing line that names no failing check: a JSON schema expresses "at least one item of outcome failing when
+	 * the state is failing" poorly, so the schema accepts it and the reader, the authority, refuses it.
+	 */
+	it.each(READER_ONLY_ROWS)(
+		'$title -> the schema accepts it, the reader leaves it out',
+		({ line }) => {
+			expect({ schema: schemaVerdictOf(line), reader: readerVerdictOf(line) }).toEqual({
+				schema: true,
+				reader: false,
+			})
+		},
+	)
+})

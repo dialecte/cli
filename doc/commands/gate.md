@@ -37,12 +37,13 @@ gate - The package's Definition of Done with the real counts
   the --fast, --full and --hook lists gain, after their own steps and in workflow order, each step
     of the repository's CI check job no listed step already runs (the same npm run <script>, or the
     same cli words); such a step's line ends (from CI check), and --release never adds them; a step
-    the gate cannot run (an if on anything but the event, a run of several lines, no run, an
-    expression in an env value other than BASE, a check job that calls another repository's
-    workflow: it calls <uses>) is said under the steps as left to CI: <step> (<why>), a workflow
-    file that is no YAML as CI check job unreadable: <file>; a step whose BASE env is an expression
-    gets the gate's base commit in BASE, for that step alone, and without one (no base branch, no
-    commit yet) is left to CI: <step> (no base commit), never run with an empty BASE
+    the gate cannot run (an if on anything but the event, a run of several lines, no run, a run
+    holding an expression, an expression in an env value other than BASE, a check job that calls
+    another repository's workflow or a job of the called workflow that calls a workflow: it calls
+    <uses>) is said under the steps as left to CI: <step> (<why>), a workflow file that is no YAML
+    as CI check job unreadable: <file>; a step whose BASE env is an expression gets the gate's base
+    commit in BASE, for that step alone, and without one (no base branch, no commit yet) is left to
+    CI: <step> (no base commit), never run with an empty BASE
   a step running npm run <ns>:check of a package that also has <ns>:generate gets that generator:
     --fast and --full run the generators after the hygiene and the tdd step, before reading what the
     run is keyed on, and say generated: <files> (each file whose content they changed, a new one

@@ -288,6 +288,36 @@ describe('readCiCheckJob: a step the gate cannot run is left to CI with a line',
 	})
 })
 
+describe('readCiCheckJob: a job of the called workflow that itself calls a workflow is left to CI', () => {
+	it('a called job with uses: → no step, the line `left to CI: <job> (it calls <uses>)`, its sibling job kept', () => {
+		const root = folderWith({
+			[CI_PATH]: CALLING_CI,
+			[CHECK_PATH]:
+				'name: _check\non: [workflow_call]\njobs:\n  a:\n    uses: ./.github/workflows/_inner.yml\n  b:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Kept\n        run: npm run kept\n',
+		})
+
+		expect(namesAndLines(readCiCheckJob({ root }))).toEqual({
+			names: ['kept'],
+			lines: ['left to CI: a (it calls ./.github/workflows/_inner.yml)'],
+		})
+	})
+})
+
+describe('readCiCheckJob: a one-line run holding an expression is left to CI', () => {
+	it('a run with ${{ }} → no step, the line `left to CI: <step> (its run holds an expression)`', () => {
+		const root = folderWith({
+			[CI_PATH]: inlineCi(
+				'      - name: Before\n        run: npm run before\n      - name: Shard\n        run: npm test -- --shard=${{ matrix.shard }}/2\n      - name: After\n        run: npm run after',
+			),
+		})
+
+		expect(namesAndLines(readCiCheckJob({ root }))).toEqual({
+			names: ['before', 'after'],
+			lines: ['left to CI: Shard (its run holds an expression)'],
+		})
+	})
+})
+
 describe('readCiCheckJob: no job, no file, unreadable YAML', () => {
 	it.each<{ label: string; files: Record<string, string>; job: CiCheckJob }>([
 		{ label: 'no ci.yml → no step, no line', files: {}, job: { steps: [], lines: [] } },

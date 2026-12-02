@@ -197,6 +197,42 @@ describe('the resolution attaches the generator', () => {
 		).toEqual(generators)
 	})
 
+	it.each<{
+		label: string
+		source: GateSource
+		marks: { optedOut: string | undefined; unwired: boolean | undefined; generator: undefined }
+	}>([
+		{
+			label: 'a default step opted out by dialecte.gate.skip',
+			source: sourceOf({
+				scripts: { 'skills:generate': 'true', check: 'true', build: 'true' },
+				gate: { skip: { skills: 'not for this package' } },
+			}),
+			marks: { optedOut: 'not for this package', unwired: undefined, generator: undefined },
+		},
+		{
+			label: 'a step whose npm script the package lacks (unwired) though it has the generator',
+			source: sourceOf({
+				scripts: { 'skills:generate': 'true' },
+				gate: { fast: [SKILLS_STEP] },
+			}),
+			marks: { optedOut: undefined, unwired: true, generator: undefined },
+		},
+	])(
+		'gate --fast: $label → no generator, so <ns>:generate runs for no check the list skips',
+		({ source, marks }) => {
+			expect(
+				resolveGateSteps({ source, mode: 'fast' })
+					.filter((step) => step.name === 'skills')
+					.map((step) => ({
+						optedOut: step.optedOut,
+						unwired: step.unwired,
+						generator: step.generator,
+					})),
+			).toEqual([marks])
+		},
+	)
+
 	it.each<{ label: string; gate: NonNullable<PackageJson['dialecte']>['gate'] }>([
 		{ label: 'a declared hook list', gate: { hook: [SKILLS_STEP] } },
 		{ label: 'no hook list (the full list)', gate: { full: [SKILLS_STEP] } },
