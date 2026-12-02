@@ -451,6 +451,23 @@ describe('dialecte changelog', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		expect(existsSync(join(root, 'changes/a.md'))).toBe(true)
 	})
 
+	it('release 0.8.0 when the base branch holds no CHANGELOG.md → the refold goes ahead', () => {
+		const root = createScratchRepository({})
+		git({ root, args: ['checkout', '-q', '-b', 'feature'] })
+		writeFiles({ root, files: { 'CHANGELOG.md': CHANGELOG_REFOLDABLE } })
+		git({ root, args: ['add', '-A'] })
+		git({ root, args: ['commit', '-q', '-m', 'feat: the release section'] })
+		writeFiles({ root, files: { 'changes/a.md': '### Added\n\n- a.\n' } })
+
+		expect(runChangelog({ cwd: root, argv: RELEASE_ARGV })).toEqual({
+			exitCode: 0,
+			output:
+				'changelog: 0.8.0 - 2026-11-16 folded again in CHANGELOG.md, 1 fragment added and deleted',
+		})
+		expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf8')).toBe(CHANGELOG_REFOLDED)
+		expect(existsSync(join(root, 'changes/a.md'))).toBe(false)
+	})
+
 	it('release with nothing to release → exit 1 naming the three ways to write something', () => {
 		expect(runChangelog({ cwd: packageWith({}), argv: RELEASE_ARGV })).toEqual({
 			exitCode: 1,
