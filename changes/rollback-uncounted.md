@@ -1,0 +1,3 @@
+### Changed
+
+- **Breaking:** a `tdd red` or a `tdd green` receipt flagged `rollback` (taken while a production file was put back to an earlier content) is no longer counted as proof. Its line carries `not counted (production rolled back)`, the summary counts it, the run exits 1 (`--json` runs carry a `notCounted` count) and prints the rollback line then the route for its kind. Status, the gate's tdd step, the commit hook and the hand-over card read the case as if the receipt were not there, and name it as skipped; the gate's reason adds how many cases rest on a rollback. A green flagged `rollback` no longer advances the production states, and a green flags only the cases it proves for the first time.

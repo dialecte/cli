@@ -427,7 +427,7 @@ describe(
 			})
 		})
 
-		it('a test-only case recorded again at a production, production put back, then failing at red → flagged rollback', async () => {
+		it('a test-only case recorded again at a production, production put back, then failing at red → flagged rollback, not counted, exit 1', async () => {
 			const root = basePackage()
 			writeFiles({
 				root,
@@ -446,8 +446,9 @@ describe(
 
 			const red = await tdd({ root, argv: ['red'] })
 
+			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)[0]).toMatch(
-				/^red {6}src\/add\.test\.ts::one plus two → three {2}assertion: .*flags: rollback$/,
+				/^red {6}src\/add\.test\.ts::one plus two → three {2}assertion: .*flags: rollback · not counted \(production rolled back\)$/,
 			)
 		})
 	},
@@ -715,7 +716,11 @@ describe(
 
 		it('a node:test todo case of a touched file (reported pending) with its unchanged proof → not refused: green passes', async () => {
 			const root = createNodePackage({
-				committed: { 'src/add.ts': ADD, 'src/sub.ts': SUB, 'src/add.test.ts': nodeTestText('') },
+				committed: {
+					'src/add.ts': ADD,
+					'src/sub.ts': SUB_STUB,
+					'src/add.test.ts': nodeTestText(''),
+				},
 			})
 			writeFiles({
 				root,
@@ -723,7 +728,6 @@ describe(
 					'src/add.test.ts': nodeTestText(
 						"\tit('two', () => {\n\t\tassert.equal(sub(3, 1), 2)\n\t})",
 					),
-					'src/sub.ts': SUB_STUB,
 				},
 			})
 			await tdd({ root, argv: ['red'] })

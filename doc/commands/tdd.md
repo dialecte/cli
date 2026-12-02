@@ -28,6 +28,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           and is recorded again the same way, its line ending skipped at this run; a case skipped as
           written is not judged
   status - per case red, green, unchanged, missing receipt, test edited after red, flags
+  not counted - a red, or a green run proving a case for the first time, taken while production is
+    back at an earlier content (a file put back) is written flagged rollback and never counted: its
+    line carries not counted (production rolled back), the summary says, the run exits 1, the
+    rollback line names the files and the route follows; the case reads as if the receipt were not
+    there (status, the gate, the hand-over card and the commit hook name it as skipped); a green of
+    cases already green is not flagged
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,

@@ -5,6 +5,7 @@
  * earlier receipt's) is flagged `rollback`.
  */
 import { readGit } from '../git.ts'
+import { isRollbackReceipt } from './counting-receipts.ts'
 import {
 	hashEntry,
 	hashProduction,
@@ -15,7 +16,14 @@ import {
 import { DELETED_PRODUCTION_FILE } from './tdd.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { HashedTestCase, ProductionState, SyncOutputs, TddLedger } from './tdd.types.ts'
+import type {
+	HashedTestCase,
+	ProductionState,
+	SyncOutputs,
+	TddEntry,
+	TddLedger,
+	TddReceipt,
+} from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
@@ -58,10 +66,10 @@ export function readProductionState(params: {
  * current base only, a receipt whose state is unrecorded skipped), holding each file's newest content (at
  * first its content at the base) and every content it reached. A state moves a file back when the file's
  * content there differs from its newest and is one it reached before (at the base or at a state that
- * advanced). A receipt advances, its state's contents becoming the newest and reached, when it is a green
- * or its state moved nothing back: a put back that only reds, refusals or unchanged receipts saw stays put
- * back and adds no content, a step a green proved (an experiment undone and kept) or a state moving
- * nothing back becomes the newest. The current state's files moved back, sorted.
+ * advanced). A receipt advances, its state's contents becoming the newest and reached, when it is an advancing
+ * green (`advancesState`: a green not flagged `rollback`) or its state moved nothing back: a put back that only
+ * reds, refusals or unchanged receipts saw stays put back and adds no content, a step a green proved (an
+ * experiment undone and kept) or a state moving nothing back becomes the newest. The current state's files moved back, sorted.
  */
 export function filesMovedBack(params: { ledger: TddLedger; current: ProductionState }): string[] {
 	const { current } = params
@@ -72,7 +80,7 @@ export function filesMovedBack(params: { ledger: TddLedger; current: ProductionS
 		if (entry.kind === 'freeze' || !Object.hasOwn(states, entry.productionHash)) continue
 		const files = states[entry.productionHash]
 		// a state put back adds no content: a file moved forward there is not back when it comes again
-		if (entry.kind !== 'green' && movedBackFrom({ files, newest, had }).length > 0) continue
+		if (!advancesState(entry) && movedBackFrom({ files, newest, had }).length > 0) continue
 		newest = files
 		for (const [file, content] of Object.entries(files))
 			had.set(file, (had.get(file) ?? new Set<string>()).add(content))
@@ -80,23 +88,28 @@ export function filesMovedBack(params: { ledger: TddLedger; current: ProductionS
 	return movedBackFrom({ files: current.files, newest, had }).sort()
 }
 
+/** A green that is not flagged `rollback`: it leaves the state it was taken at as the newest. */
+export function advancesState(entry: TddEntry): entry is TddReceipt & { kind: 'green' } {
+	return entry.kind === 'green' && !isRollbackReceipt(entry)
+}
+
 /**
- * Whether a green run at the current production state is flagged `rollback`: a production file moved back
- * (`movedBack` not empty) and a case it proves has no green receipt in the ledger before, of its own test call
- * (`caseHash`), whatever that green's flags (a refactor that keeps every proven case green is not flagged).
+ * The cases of a green run flagged `rollback`: with a production file moved back (`movedBack` not empty), those
+ * with no unflagged green of their own test call (`caseHash`) in the ledger before (a refactor that keeps a proven
+ * case green is not flagged).
  */
-export function isRollbackGreen(params: {
+export function rollbackCasesOf(params: {
 	ledger: TddLedger
 	cases: readonly HashedTestCase[]
 	movedBack: readonly string[]
-}): boolean {
+}): HashedTestCase[] {
 	const { ledger, cases, movedBack } = params
-	if (movedBack.length === 0) return false
-	return cases.some(
+	if (movedBack.length === 0) return []
+	return cases.filter(
 		(testCase) =>
 			!ledger.entries.some(
 				(entry) =>
-					entry.kind === 'green' &&
+					advancesState(entry) &&
 					entry.file === testCase.file &&
 					entry.name === testCase.name &&
 					entry.project === testCase.project &&

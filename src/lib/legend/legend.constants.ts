@@ -208,13 +208,13 @@ export const TDD_LEGEND_TERMS: LegendGroup = [
 	{
 		term: 'skipped',
 		meaning:
-			'a case of the change with a receipt the read rule no longer counts: its acceptance or revision is no longer declared, or an acceptance came after a red → green proof',
+			'a case of the change with a receipt the read rule no longer counts: its acceptance or revision is no longer declared, an acceptance came after a red → green proof, or a red or a green was taken while production code was put back (production rolled back)',
 		look: 'look: the to-read entry; nothing to remove: the ledger keeps the receipt, the card names it',
 	},
 	{
 		term: 'rollback',
 		meaning:
-			'a red, or a green run proving a case for the first time, taken while the lot moved production code back (a refactor green of cases already green is not flagged)',
+			'a red, or a green run proving a case for the first time, taken while the lot moved production code back: written but not counted, the case reads as if it were not there (a refactor green of cases already green is not flagged)',
 		look: 'look: always; ask why the code went back',
 	},
 	{

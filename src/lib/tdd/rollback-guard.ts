@@ -3,6 +3,7 @@
  * the whole production state is one the lot left after a green, and the cases whose green guards the red. Pure: the
  * runs of the guard cases are the red's.
  */
+import { advancesState } from './production-states.ts'
 import { caseLabel } from './select-cases.ts'
 import { GUARD_RECEIPT_KINDS } from './tdd.constants.ts'
 
@@ -43,7 +44,7 @@ export function wholeStateReturnOf(params: {
 	if (lastHere < 0 && !atBase) return undefined
 	const green = receipts
 		.slice(lastHere + 1)
-		.find((receipt) => receipt.kind === 'green' && receipt.productionHash !== production.hash)
+		.find((receipt) => advancesState(receipt) && receipt.productionHash !== production.hash)
 	return green === undefined ? undefined : { green }
 }
 

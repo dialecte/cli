@@ -37,7 +37,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RebuiltLot } from '../../../test/carry-tdd-workspace.types.ts'
 import type { AcceptCurrent, AcceptEvidence, AcceptStoreLine } from './accept-evidence.types.ts'
-import type { TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
+import type { ReceiptFlag, TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -73,6 +73,7 @@ function receiptOf(params: {
 	caseHash: string
 	at: string
 	reason?: string
+	flags?: ReceiptFlag[]
 }): TddReceipt {
 	return {
 		...TEST_CASE,
@@ -82,6 +83,7 @@ function receiptOf(params: {
 		productionHash: PRODUCTION_HASH,
 		at: params.at,
 		...(params.reason !== undefined && { reason: params.reason }),
+		...(params.flags && { flags: params.flags }),
 		...(params.kind === 'red' && { message: 'expected 3, got 0' }),
 	}
 }
@@ -187,6 +189,12 @@ type ReaderRow = {
 }
 
 const READER_ROWS: ReaderRow[] = [
+	{
+		row: '1: a red receipt at the case hash now, flagged rollback (still a red: the raw red check stays) → refused',
+		receipts: [receiptOf({ kind: 'red', caseHash: NOW_HASH, at: RED_AT, flags: ['rollback'] })],
+		lines: [],
+		answer: hasRed(RED_AT),
+	},
 	{
 		row: '1: a red receipt at the case hash now',
 		receipts: [RED_NOW],
@@ -559,6 +567,47 @@ function acceptsOf(worktree: string): unknown {
 		: undefined
 }
 
+/**
+ * The reds of the negative case at its current case hash (the one of its newest red, taken last) in a worktree's
+ * ledger, oldest first: the reds of the case's other versions are left out, as the round red reader leaves them.
+ */
+function negativeRedsOf(worktree: string): TddReceipt[] {
+	const ledger = readLedger(worktree)
+	if ('failure' in ledger) return []
+	const reds = ledger.entries.filter(
+		(entry): entry is TddReceipt =>
+			entry.kind === 'red' && `${entry.file}::${entry.name}` === NEGATIVE,
+	)
+	const current = reds.at(-1)?.caseHash
+	return reds.filter((red) => red.caseHash === current)
+}
+
+/**
+ * In a delta throwaway holding round 1's tree: a red of the negative case at round 1's production (when
+ * `earlierRed`, the case at its current hash), a red of the case at another hash on another production content, then
+ * production back at round 1's content and the case at its current hash: that red is flagged `rollback`.
+ */
+async function throwawayWithFlaggedRed(params: {
+	lot: RebuiltLot
+	earlierRed: boolean
+}): Promise<string> {
+	const { lot } = params
+	const throwaway = deltaThrowaway(lot)
+	writeFiles({
+		root: throwaway,
+		files: { [FILE]: params.earlierRed ? NEGATIVE_TEST : OTHER_NEGATIVE_TEST },
+	})
+	await tddIn({ cwd: throwaway, argv: ['red'], now: new Date('2026-11-24T10:00:00.000Z') })
+	writeFiles({
+		root: throwaway,
+		files: { [FILE]: OTHER_NEGATIVE_TEST, [PRODUCTION]: `${ROUND_ONE}// another content\n` },
+	})
+	await tddIn({ cwd: throwaway, argv: ['red'], now: new Date('2026-11-24T10:01:00.000Z') })
+	writeFiles({ root: throwaway, files: { [FILE]: NEGATIVE_TEST, [PRODUCTION]: ROUND_ONE } })
+	await tddIn({ cwd: throwaway, argv: ['red'], now: new Date('2026-11-24T10:02:00.000Z') })
+	return throwaway
+}
+
 /** `lot accept <negative case> <reason>` from the lot's worktree. */
 function acceptNegative(lot: RebuiltLot) {
 	return lotCommand({ cwd: lot.worktree, argv: ['accept', NEGATIVE, ROUND_REASON], now: TDD_NOW })
@@ -596,6 +645,56 @@ describe('lot accept and a round red (row 2)', { timeout: HELPER_SCENARIO_TIMEOU
 						base: lot.start.workspace.commit,
 					},
 				}),
+			],
+		})
+	})
+
+	it('a delta throwaway whose only red of the case at its current hash is flagged rollback → no evidence: exit 2 with the reader line, nothing written', async () => {
+		const lot = await lotAfterRoundOne()
+		const throwaway = await throwawayWithFlaggedRed({ lot, earlierRed: false })
+		const reds = negativeRedsOf(throwaway)
+
+		const result = await acceptNegative(lot)
+
+		expect({
+			reds: reds.map((red) => red.flags ?? []),
+			exitCode: result.exitCode,
+			line: result.output.includes(
+				`${NEGATIVE}: no tdd red run at this version; run tdd red first`,
+			),
+			accepts: acceptsOf(lot.worktree),
+			store: acceptLinesOf(lot.lotFolder),
+		}).toEqual({
+			reds: [['rollback']],
+			exitCode: 2,
+			line: true,
+			accepts: undefined,
+			store: [],
+		})
+	})
+
+	it('a delta throwaway with an unflagged red at the production now, then a red flagged rollback after it → written: the round red and its store line carry the earlier red’s time', async () => {
+		const lot = await lotAfterRoundOne()
+		const throwaway = await throwawayWithFlaggedRed({ lot, earlierRed: true })
+		const [unflagged, flagged] = negativeRedsOf(throwaway)
+
+		const result = await acceptNegative(lot)
+
+		expect({
+			flags: [unflagged?.flags ?? [], flagged?.flags ?? []],
+			exitCode: result.exitCode,
+			accepts: acceptsOf(lot.worktree),
+			store: acceptLinesOf(lot.lotFolder).map((line) => line.red),
+		}).toEqual({
+			flags: [[], ['rollback']],
+			exitCode: 0,
+			accepts: [{ case: NEGATIVE, reason: `red on round-1 (${unflagged?.at}): ${ROUND_REASON}` }],
+			store: [
+				{
+					at: unflagged?.at,
+					productionHash: unflagged?.productionHash,
+					base: lot.start.workspace.commit,
+				},
 			],
 		})
 	})

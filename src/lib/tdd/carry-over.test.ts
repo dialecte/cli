@@ -315,7 +315,7 @@ describe('lotCarryOf: what the source proved', () => {
 		)
 	})
 
-	it('17 · the source red flagged rollback and red on base → carried, its flags kept', () => {
+	it('17 · the source red flagged rollback (and red on base) → not carried: a receipt flagged rollback is no proof', () => {
 		const flagged = receiptOf({
 			kind: 'red',
 			at: FIRST_TIME,
@@ -323,10 +323,9 @@ describe('lotCarryOf: what the source proved', () => {
 			flags: ['rollback', 'red on base'],
 		})
 
-		expect(lotCarryOf(paramsOf({ entries: [flagged, PROVEN[1], PROVEN[2]] }))).toMatchObject({
-			kind: 'carry',
-			red: { flags: ['rollback', 'red on base'] },
-		})
+		expect(lotCarryOf(paramsOf({ entries: [flagged, PROVEN[1], PROVEN[2]] }))).toEqual(
+			refusedFor({ reason: NOT_CARRIED_REASONS.noGreen }),
+		)
 	})
 })
 

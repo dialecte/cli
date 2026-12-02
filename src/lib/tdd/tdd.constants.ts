@@ -493,6 +493,7 @@ export const TEST_CODE_CHANGED_SINCE_RED = 'test code changed since its red and 
 export const SKIPPED_RECEIPT_REASONS = {
 	undeclared: 'no longer declared',
 	proven: 'proven red → green before it',
+	rollback: 'production rolled back',
 } as const
 
 /** What a red run adds to a proven case's line when an `accept` entry still names it: no receipt is recorded. */
@@ -707,11 +708,31 @@ export const FOLDER_ENTRY_REFUSAL =
 	'{path} is a folder git lists as one entry (a nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it'
 
 /**
- * The line `tdd red` and `tdd green` print before their summary when production moved back to an earlier
- * content, `{files}` the files moved back.
+ * The line `tdd red` and `tdd green` print after their case lines when a receipt of the run is flagged `rollback`,
+ * followed by the route of its kind; `{files}` the files moved back.
  */
 export const ROLLBACK_LINE =
-	"rollback: production moved back to an earlier content: {files} - a red or a green at code put back proves nothing about the order the code and its test came in; run a fix's test on the previous round's snapshot (dialecte lot delta --worktree)"
+	'rollback: production moved back to an earlier content: {files} - a red or a green at code put back proves nothing about the order the code and its test came in'
+
+/** What the line of a receipt flagged `rollback` carries: it is written and never counted. */
+export const ROLLBACK_NOT_COUNTED_END = ` · not counted (${SKIPPED_RECEIPT_REASONS.rollback})`
+
+/**
+ * The route `tdd red` and `tdd green` print after `ROLLBACK_LINE` when a receipt of the run is flagged `rollback` and
+ * so not counted, one per kind of receipt.
+ */
+export const ROLLBACK_UNCOUNTED_ROUTES = {
+	red: 'not counted: prove the code put back first with tdd green of the cases already green (or once production moves forward), then tdd red, then tdd green at production not moved back',
+	green:
+		'not counted: run tdd green again with the cases already green (or alone once production moves forward); a green counts once taken at production not moved back',
+} as const
+
+/**
+ * The clause both routes end with, for a lot with no case green yet: how to leave the put-back state when nothing
+ * already green can prove it.
+ */
+export const ROLLBACK_NO_GREEN_ROUTE =
+	'with no case green yet that passes here: give each file moved back a new content, run tdd green of a case whose red counts and that passes without those files (tdd red, then make it pass, if none has), then put the files back as they are now and run that tdd green again'
 
 /** What every rollback refusal line starts with; the `refused` entry's reason is the line without it. */
 export const ROLLBACK_REFUSAL_PREFIX = 'red refused: '

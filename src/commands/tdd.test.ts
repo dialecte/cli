@@ -36,7 +36,11 @@ import { readPackageJson } from '../lib/package-json.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { hashTestCode, hashText } from '../lib/tdd/tdd-files.ts'
-import { ROLLBACK_LINE } from '../lib/tdd/tdd.constants.ts'
+import {
+	ROLLBACK_LINE,
+	ROLLBACK_NO_GREEN_ROUTE,
+	ROLLBACK_UNCOUNTED_ROUTES,
+} from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -169,6 +173,20 @@ function guardRefusal(label: string): RegExp {
 /** The route every rollback refusal ends with (design LEH-SKW A3). */
 const ROLLBACK_ROUTE =
 	/if the revert is honest, the case goes on without a red: after its green a person accepts it \(lot accept .+ --by .+ --lot .+, from the main checkout\)$/m
+
+/** What the line of a receipt flagged rollback ends with: it is written but not counted. */
+const NOT_COUNTED_END = 'flags: rollback · not counted (production rolled back)'
+
+/** The rollback line of a run, the route lines after it (one text) and the summary line. */
+function tailOf(output: string): { rollback?: string; route: string; summary?: string } {
+	const lines = output.split('\n').filter((line) => line !== '')
+	const at = lines.findIndex((line) => line.startsWith('rollback: production moved back'))
+	return {
+		rollback: at < 0 ? undefined : lines[at],
+		route: at < 0 ? '' : lines.slice(at + 1, -1).join(' '),
+		summary: lines.at(-1),
+	}
+}
 
 /** The kinds of the ledger's entries written after the first `before` ones: a refused red writes its one refusal only. */
 function kindsSince(params: { root: string; before: number }): string[] {
@@ -497,7 +515,7 @@ describe(
 			})
 		})
 
-		it('status --flags → only the flagged cases, one line each with their flags (a red at code put back on a file, a flag a red still takes)', async () => {
+		it('status --flags → only the flagged cases, one line each with their flags (a red at code put back on a file is not counted: the case reads missing receipt, the flag stays)', async () => {
 			const root = createVitestPackage({})
 			await proveAddWithHelper(root)
 			unlinkSync(join(root, 'src/helper.ts'))
@@ -510,7 +528,7 @@ describe(
 			const flagged = await tdd({ cwd: root, argv: ['status', '--flags'] })
 
 			expect(flagged.output.split('\n')).toEqual([
-				'red  src/sub.test.ts::sub > three minus one → two  flags: rollback',
+				'missing receipt  src/sub.test.ts::sub > three minus one → two  flags: rollback',
 			])
 		})
 
@@ -1093,7 +1111,7 @@ describe(
 			})
 		})
 
-		it('an experiment undone and kept (a file added at a green, then removed): the next step red flagged rollback naming it, green; the step after red without a flag', async () => {
+		it('an experiment undone and kept (a file added at a green, then removed): the next step red flagged rollback and not counted, its green refused for want of a red; a green of add advancing, the step after red without a flag', async () => {
 			const root = createVitestPackage({})
 			writeFiles({ root, files: { 'src/add.ts': STUB, 'src/add.test.ts': ADD_TEST } })
 			await tdd({ cwd: root, argv: ['red'] })
@@ -1104,26 +1122,35 @@ describe(
 
 			const undone = await tdd({ cwd: root, argv: ['red', 'src/sub.test.ts'] })
 			writeFiles({ root, files: { 'src/sub.ts': SUB_IMPLEMENTED } })
-			await tdd({ cwd: root, argv: ['green', 'src/sub.test.ts'] })
+			const refused = await tdd({ cwd: root, argv: ['green', 'src/sub.test.ts'] })
+			await tdd({ cwd: root, argv: ['green', 'src/add.test.ts'] })
 			writeFiles({
 				root,
 				files: { 'src/mul.ts': MUL_STUB, 'src/mul.test.ts': mulTest([MUL_ROWS[0]]) },
 			})
 			const next = await tdd({ cwd: root, argv: ['red', 'src/mul.test.ts'] })
+			const tail = tailOf(undone.output)
 
 			expect({
 				undone: caseLines(undone.output),
-				undoneEnd: undone.output.split('\n').slice(-2),
+				undoneExit: undone.exitCode,
+				undoneRollback: tail.rollback,
+				undoneRoute: tail.route.includes(ROLLBACK_UNCOUNTED_ROUTES.red),
+				undoneClause: tail.route.includes(ROLLBACK_NO_GREEN_ROUTE),
+				undoneSummary: tail.summary,
+				refused: caseLines(refused.output).map((line) => line.startsWith('refused  ')),
 				next: caseLines(next.output),
 				nextFlagged: next.output.includes('rollback'),
 			}).toEqual({
 				undone: [
-					'red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub  flags: rollback',
+					`red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub  ${NOT_COUNTED_END}`,
 				],
-				undoneEnd: [
-					ROLLBACK_LINE.replace('{files}', 'src/extra.ts'),
-					expect.stringMatching(/^tdd red: 1 red, /),
-				],
+				undoneExit: 1,
+				undoneRollback: ROLLBACK_LINE.replace('{files}', 'src/extra.ts'),
+				undoneRoute: true,
+				undoneClause: true,
+				undoneSummary: expect.stringMatching(/^tdd red: 1 red, .*, 1 not counted \(rollback\)/),
+				refused: [true],
 				next: [
 					'red      src/mul.test.ts::mul > two by three  not-implemented: not implemented: mul',
 				],
@@ -1131,7 +1158,7 @@ describe(
 			})
 		})
 
-		it("a green taken at production put back (add.ts back to the stub, sub implemented) → the green flagged rollback with the line; the next red at that code refused: add's green case fails there", async () => {
+		it("a green taken at production put back (add.ts back to the stub, sub implemented) → the green flagged rollback, not counted, exit 1, the line and the green route; the next red at that code refused: add's green case fails there", async () => {
 			const root = createVitestPackage({})
 			await proveAdd(root)
 			writeFiles({ root, files: { 'src/sub.ts': SUB_STUB, 'src/sub.test.ts': SUB_TEST } })
@@ -1145,7 +1172,12 @@ describe(
 
 			expect({
 				green: caseLines(green.output),
-				greenEnd: green.output.split('\n').slice(-2),
+				greenExit: green.exitCode,
+				greenEnd: {
+					rollback: tailOf(green.output).rollback,
+					route: tailOf(green.output).route.includes(ROLLBACK_UNCOUNTED_ROUTES.green),
+					summary: tailOf(green.output).summary,
+				},
 				next: {
 					exitCode: next.exitCode,
 					refusal: guardRefusal('src/add.test.ts::add > one plus two → three').test(next.output),
@@ -1153,11 +1185,13 @@ describe(
 					recorded: kindsSince({ root, before: beforeNext }),
 				},
 			}).toEqual({
-				green: ['green    src/sub.test.ts::sub > three minus one → two  flags: rollback'],
-				greenEnd: [
-					ROLLBACK_LINE.replace('{files}', 'src/add.ts'),
-					expect.stringMatching(/^tdd green: 1 green, /),
-				],
+				green: [`green    src/sub.test.ts::sub > three minus one → two  ${NOT_COUNTED_END}`],
+				greenExit: 1,
+				greenEnd: {
+					rollback: ROLLBACK_LINE.replace('{files}', 'src/add.ts'),
+					route: true,
+					summary: expect.stringMatching(/^tdd green: 1 green, .*, 1 not counted \(rollback\)/),
+				},
 				next: { exitCode: 1, refusal: true, receipts: [], recorded: ['refused'] },
 			})
 		})
@@ -1266,7 +1300,7 @@ describe(
 			})
 		})
 
-		it('a green at code put back (src/helper.ts dropped) proving a case for the first time → flagged rollback, the line naming src/helper.ts before the summary', async () => {
+		it('a green at code put back (src/helper.ts dropped) proving a case for the first time → flagged rollback and not counted, exit 1, the line naming src/helper.ts, the green route, then the summary', async () => {
 			const root = createVitestPackage({})
 			await proveAddWithHelper(root)
 			writeFiles({ root, files: { 'src/sub.ts': SUB_STUB, 'src/sub.test.ts': SUB_TEST } })
@@ -1276,19 +1310,24 @@ describe(
 
 			const green = await tdd({ cwd: root, argv: ['green', 'src/sub.test.ts'] })
 
+			const tail = tailOf(green.output)
+
 			expect({
+				exitCode: green.exitCode,
 				cases: caseLines(green.output),
-				end: green.output.split('\n').slice(-2),
+				rollback: tail.rollback,
+				route: tail.route.includes(ROLLBACK_UNCOUNTED_ROUTES.green),
+				summary: tail.summary,
 			}).toEqual({
-				cases: ['green    src/sub.test.ts::sub > three minus one → two  flags: rollback'],
-				end: [
-					ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
-					expect.stringMatching(/^tdd green: 1 green, /),
-				],
+				exitCode: 1,
+				cases: [`green    src/sub.test.ts::sub > three minus one → two  ${NOT_COUNTED_END}`],
+				rollback: ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
+				route: true,
+				summary: expect.stringMatching(/^tdd green: 1 green, .*, 1 not counted \(rollback\)/),
 			})
 		})
 
-		it('a red at code put back after a green (src/helper.ts dropped) → flagged rollback, the line naming src/helper.ts before the summary', async () => {
+		it('a red at code put back after a green (src/helper.ts dropped) → flagged rollback and not counted, exit 1, the line naming src/helper.ts, the red route, then the summary', async () => {
 			const root = createVitestPackage({})
 			await proveAddWithHelper(root)
 			unlinkSync(join(root, 'src/helper.ts'))
@@ -1299,21 +1338,26 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red', 'src/sub.test.ts'] })
 
+			const tail = tailOf(red.output)
+
 			expect({
+				exitCode: red.exitCode,
 				cases: caseLines(red.output),
-				end: red.output.split('\n').slice(-2),
+				rollback: tail.rollback,
+				route: tail.route.includes(ROLLBACK_UNCOUNTED_ROUTES.red),
+				summary: tail.summary,
 			}).toEqual({
+				exitCode: 1,
 				cases: [
-					'red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub  flags: rollback',
+					`red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub  ${NOT_COUNTED_END}`,
 				],
-				end: [
-					ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
-					expect.stringMatching(/^tdd red: 1 red, /),
-				],
+				rollback: ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
+				route: true,
+				summary: expect.stringMatching(/^tdd red: 1 red, .*, 1 not counted \(rollback\)/),
 			})
 		})
 
-		it('green A with src/helper.ts, a refactor dropping it green A again (no flag), red B there (no flag), then src/helper.ts back at its content before the refactor and green B → B flagged rollback, the line naming src/helper.ts', async () => {
+		it('green A with src/helper.ts, a refactor dropping it green A again (no flag), red B there (no flag), then src/helper.ts back at its content before the refactor and green B → B flagged rollback and not counted, exit 1, the line naming src/helper.ts', async () => {
 			const root = createVitestPackage({})
 			await proveAddWithHelper(root)
 			unlinkSync(join(root, 'src/helper.ts'))
@@ -1331,7 +1375,10 @@ describe(
 				red: caseLines(red.output),
 				redFlagged: red.output.includes('rollback'),
 				green: caseLines(green.output),
-				greenEnd: green.output.split('\n').slice(-2),
+				greenExit: green.exitCode,
+				greenRollback: tailOf(green.output).rollback,
+				greenRoute: tailOf(green.output).route.includes(ROLLBACK_UNCOUNTED_ROUTES.green),
+				greenSummary: tailOf(green.output).summary,
 			}).toEqual({
 				refactored: ['green    src/add.test.ts::add > one plus two → three'],
 				refactoredFlagged: false,
@@ -1339,11 +1386,11 @@ describe(
 					'red      src/sub.test.ts::sub > three minus one → two  not-implemented: not implemented: sub',
 				],
 				redFlagged: false,
-				green: ['green    src/sub.test.ts::sub > three minus one → two  flags: rollback'],
-				greenEnd: [
-					ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
-					expect.stringMatching(/^tdd green: 1 green, /),
-				],
+				green: [`green    src/sub.test.ts::sub > three minus one → two  ${NOT_COUNTED_END}`],
+				greenExit: 1,
+				greenRollback: ROLLBACK_LINE.replace('{files}', 'src/helper.ts'),
+				greenRoute: true,
+				greenSummary: expect.stringMatching(/^tdd green: 1 green, .*, 1 not counted \(rollback\)/),
 			})
 		})
 

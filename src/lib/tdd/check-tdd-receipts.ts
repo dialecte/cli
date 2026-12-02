@@ -7,6 +7,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { shortMessage } from './classify-failure.ts'
+import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
 import {
 	entryNamesCase,
@@ -199,6 +200,9 @@ async function judgeTddReceipts(params: {
 			line.status !== 'accepted' &&
 			line.status !== 'revised',
 	)
+	const restingOnRollback = open.filter((line) =>
+		restsOnRollback({ receipts: receiptsOf({ ledger, testCase: line }) }),
+	)
 	const revisedHelpers = listRevisedHelpers({ ledger, testCode, revisions: counted.revisions })
 	const evidence = [
 		...revisedHelpers.map(({ file, entry }) => `revised  ${file}  ${entry.reason}`),
@@ -373,7 +377,7 @@ async function judgeTddReceipts(params: {
 		return {
 			status: 'failed',
 			cases,
-			reason: `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}`,
+			reason: `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}${restingOnRollback.length ? `; ${restingOnRollback.length} of ${state.cases.length} rest on a rollback (receipts not counted)` : ''}`,
 			lines: [...caseLines, ...unlisted, ...evidence, TDD_NEXT_STEPS],
 		}
 	const counts = [

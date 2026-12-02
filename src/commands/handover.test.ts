@@ -1042,7 +1042,7 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		expect(lines.filter((line) => line.includes('flag: src/'))).toEqual([])
 	})
 
-	it('flags of two kinds on cases still red → one line per kind with its count, nothing counted above them, no line per case', () => {
+	it('flags of two kinds on cases whose red is flagged rollback (not counted) → one line per kind with its count, no line per case flag; each case a skipped to-read row', () => {
 		const { root, lotsPath } = prepare()
 		writeFileSync(
 			join(root, '.git', 'dialecte-tdd.json'),
@@ -1050,10 +1050,19 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		)
 		recordJudgedCases(root)
 
-		expect(tddRowLines(writeHandover({ lotsPath, columns: 80 }).output)).toEqual([
-			'3 flags: rollback',
-			'3 flags: red after green',
-		])
+		const rows = tddRowLines(writeHandover({ lotsPath, columns: 200 }).output)
+
+		expect({
+			flags: rows.filter((row) => /^\d+ flags?: /.test(row)),
+			skipped: rows.filter((row) => row.includes('1 red receipt (production rolled back)')).length,
+			perCaseFlagLines: rows.filter((row) => row.includes('flag: src/')),
+			counted: rows.filter((row) => /^\d+ (proven|unchanged|kept|accepted)/.test(row)),
+		}).toEqual({
+			flags: ['3 flags: rollback', '3 flags: red after green'],
+			skipped: 3,
+			perCaseFlagLines: [],
+			counted: [],
+		})
 	})
 
 	it('a case the lot accepts and a red run accepted, no store line behind the entry → not counted (no accepted line, no reason row), shown as accept without evidence', () => {
@@ -4294,7 +4303,7 @@ describe('handover: the tdd section', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 		})
 	})
 
-	it('flags → one line per kind with its count of cases (rollback, red after green, test code changed around it); a case only ever unchanged flagged test code changed around it → counted as noise; rollback and red after green never noise', () => {
+	it('flags → one line per kind with its count of cases (rollback, red after green, test code changed around it); a case only ever unchanged flagged test code changed around it → counted as noise; rollback and red after green never noise; the red flagged rollback is a skipped to-read row', () => {
 		const flag = 'test code changed around it'
 		const { root, lotsPath } = prepare()
 		writeLedger({
@@ -4315,7 +4324,7 @@ describe('handover: the tdd section', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 			],
 		})
 
-		const rows = tddRowLines(writeHandover({ lotsPath, columns: 80 }).output)
+		const rows = tddRowLines(writeHandover({ lotsPath, columns: 200 }).output)
 
 		expect(rows.filter((row) => /^\d+ flags?: /.test(row))).toEqual([
 			'1 flag: rollback',
@@ -4323,7 +4332,9 @@ describe('handover: the tdd section', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 			'1 flag: test code changed around it',
 			'2 flags: helper code changed near unchanged cases (noise)',
 		])
-		expect(rows.filter((row) => row.includes('read >'))).toEqual([])
+		expect(rows.filter((row) => row.includes('read >'))).toEqual([
+			expect.stringMatching(/read > rolled back: 1 red receipt \(production rolled back\)$/),
+		])
 	})
 })
 
@@ -4594,13 +4605,13 @@ const LEGEND: Array<Array<{ term: string; meaning: string; look: string }>> = [
 		{
 			term: 'skipped',
 			meaning:
-				'a case of the change with a receipt the read rule no longer counts: its acceptance or revision is no longer declared, or an acceptance came after a red → green proof',
+				'a case of the change with a receipt the read rule no longer counts: its acceptance or revision is no longer declared, an acceptance came after a red → green proof, or a red or a green was taken while production code was put back (production rolled back)',
 			look: 'look: the to-read entry; nothing to remove: the ledger keeps the receipt, the card names it',
 		},
 		{
 			term: 'rollback',
 			meaning:
-				'a red, or a green run proving a case for the first time, taken while the lot moved production code back (a refactor green of cases already green is not flagged)',
+				'a red, or a green run proving a case for the first time, taken while the lot moved production code back: written but not counted, the case reads as if it were not there (a refactor green of cases already green is not flagged)',
 			look: 'look: always; ask why the code went back',
 		},
 		{

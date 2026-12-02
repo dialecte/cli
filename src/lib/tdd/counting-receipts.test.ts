@@ -1,9 +1,15 @@
-import { countingReceipts, isProvenRedThenGreen } from './counting-receipts.ts'
+import {
+	countingReceipts,
+	isProvenRedThenGreen,
+	isRollbackReceipt,
+	restsOnRollback,
+} from './counting-receipts.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type {
 	CountingReceipts,
+	ReceiptFlag,
 	LotCaseEntry,
 	ReceiptKind,
 	SkippedReceiptReason,
@@ -15,7 +21,7 @@ const FILE = 'src/add.test.ts'
 const LABEL = `${FILE}::A`
 
 /** A receipt of case A in FILE at case text `text`. */
-function receipt(params: { kind: ReceiptKind; text: string }): TddReceipt {
+function receipt(params: { kind: ReceiptKind; text: string; flags?: ReceiptFlag[] }): TddReceipt {
 	return {
 		kind: params.kind,
 		file: FILE,
@@ -25,6 +31,7 @@ function receipt(params: { kind: ReceiptKind; text: string }): TddReceipt {
 		caseHash: params.text,
 		productionHash: 'p',
 		at: '2026-10-29T00:00:00.000Z',
+		...(params.flags && { flags: params.flags }),
 	}
 }
 
@@ -32,6 +39,8 @@ const RED = receipt({ kind: 'red', text: 'a1' })
 const GREEN = receipt({ kind: 'green', text: 'a1' })
 const ACCEPTED = receipt({ kind: 'accepted', text: 'a1' })
 const REVISED = receipt({ kind: 'revised', text: 'a2' })
+const ROLLBACK_RED = receipt({ kind: 'red', text: 'a1', flags: ['rollback'] })
+const ROLLBACK_GREEN = receipt({ kind: 'green', text: 'a1', flags: ['rollback'] })
 
 const ACCEPT_ENTRY: LotCaseEntry = { case: LABEL, reason: 'pins behaviour that already exists' }
 const REVISED_ENTRY: LotCaseEntry = { case: LABEL, reason: 'the review asked for it' }
@@ -163,6 +172,60 @@ const ROWS: Record<string, Row> = {
 			counting: ['revised'],
 			skipped: [['accepted', 'no longer declared']],
 		},
+	'a red flagged rollback → skipped as production rolled back, nothing counts': {
+		entries: [ROLLBACK_RED],
+		acceptances: [],
+		revisions: [],
+		counting: [],
+		skipped: [['red', 'production rolled back']],
+	},
+	'a red flagged rollback among other flags → skipped as production rolled back': {
+		entries: [receipt({ kind: 'red', text: 'a1', flags: ['red after green', 'rollback'] })],
+		acceptances: [],
+		revisions: [],
+		counting: [],
+		skipped: [['red', 'production rolled back']],
+	},
+	'a red, then a green flagged rollback → the green skipped as production rolled back, the red counts':
+		{
+			entries: [RED, ROLLBACK_GREEN],
+			acceptances: [],
+			revisions: [],
+			counting: ['red'],
+			skipped: [['green', 'production rolled back']],
+		},
+	'a red flagged rollback, then a counted red and a green → only the flagged red skipped': {
+		entries: [ROLLBACK_RED, RED, GREEN],
+		acceptances: [],
+		revisions: [],
+		counting: ['red', 'green'],
+		skipped: [['red', 'production rolled back']],
+	},
+	'a kept receipt flagged rollback → it counts (only a red or a green is classified)': {
+		entries: [receipt({ kind: 'kept', text: 'a1', flags: ['rollback'] })],
+		acceptances: [],
+		revisions: [],
+		counting: ['kept'],
+		skipped: [],
+	},
+	'an unchanged receipt flagged rollback → it counts (only a red or a green is classified)': {
+		entries: [receipt({ kind: 'unchanged', text: 'a1', flags: ['rollback'] })],
+		acceptances: [],
+		revisions: [],
+		counting: ['unchanged'],
+		skipped: [],
+	},
+	'a red and a green both flagged rollback, then an accepted receipt, its entry declared → the accepted one counts, not skipped as proven':
+		{
+			entries: [ROLLBACK_RED, ROLLBACK_GREEN, ACCEPTED],
+			acceptances: [ACCEPT_ENTRY],
+			revisions: [],
+			counting: ['accepted'],
+			skipped: [
+				['red', 'production rolled back'],
+				['green', 'production rolled back'],
+			],
+		},
 }
 
 /** The kinds of the receipts that count, and the kind and reason of each skipped one. */
@@ -212,5 +275,57 @@ describe('isProvenRedThenGreen', () => {
 				caseHash: 'a1',
 			}),
 		}).toEqual({ redGreen: true, redGreenRed: false, otherHash: false })
+	})
+})
+
+describe('isRollbackReceipt', () => {
+	it('a red or a green flagged rollback → true; one without the flag, or flagged otherwise → false; an unchanged or a kept one flagged rollback → false', () => {
+		expect({
+			flaggedRed: isRollbackReceipt(ROLLBACK_RED),
+			flaggedGreen: isRollbackReceipt(ROLLBACK_GREEN),
+			otherFlag: isRollbackReceipt(
+				receipt({ kind: 'red', text: 'a1', flags: ['red after green'] }),
+			),
+			noFlag: isRollbackReceipt(RED),
+			unchanged: isRollbackReceipt(receipt({ kind: 'unchanged', text: 'a1', flags: ['rollback'] })),
+			kept: isRollbackReceipt(receipt({ kind: 'kept', text: 'a1', flags: ['rollback'] })),
+		}).toEqual({
+			flaggedRed: true,
+			flaggedGreen: true,
+			otherFlag: false,
+			noFlag: false,
+			unchanged: false,
+			kept: false,
+		})
+	})
+})
+
+describe('restsOnRollback', () => {
+	it.each<{ row: string; receipts: TddReceipt[]; rests: boolean }>([
+		{ row: 'the last red flagged rollback → true', receipts: [ROLLBACK_RED], rests: true },
+		{
+			row: 'a red, then a green flagged rollback (the last green flagged) → true',
+			receipts: [RED, ROLLBACK_GREEN],
+			rests: true,
+		},
+		{
+			row: 'a flagged red followed by a counted red → false',
+			receipts: [ROLLBACK_RED, RED],
+			rests: false,
+		},
+		{ row: 'a red then a green, none flagged → false', receipts: [RED, GREEN], rests: false },
+		{
+			row: 'a flagged red, then a refused receipt (the last receipt is no red nor green) → true',
+			receipts: [ROLLBACK_RED, receipt({ kind: 'refused', text: 'a1' })],
+			rests: true,
+		},
+		{
+			row: 'a red, a flagged green, then a kept receipt → true',
+			receipts: [RED, ROLLBACK_GREEN, receipt({ kind: 'kept', text: 'a1' })],
+			rests: true,
+		},
+		{ row: 'no red nor green → false', receipts: [], rests: false },
+	])('$row', ({ receipts, rests }) => {
+		expect(restsOnRollback({ receipts })).toBe(rests)
 	})
 })
