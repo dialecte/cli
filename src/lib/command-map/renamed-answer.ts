@@ -1,4 +1,4 @@
-/** What a command renamed in 1.0 answers: its new name and the full new command, or every form that replaced it. */
+/** What a renamed command answers: its new name and the full new command, or every form that replaced it. */
 import { jsonOf, textOf } from '../print/print.ts'
 import { LOT_COMMAND } from '../review-rounds/review-rounds.constants.ts'
 import { shellQuote } from '../shell-quote.ts'
@@ -76,7 +76,7 @@ function renamedWordsOf(form: DeclaredRenamedForm): RenamedWords {
 	return { old: oldWordsOf(form), new: newWordsOf(form) }
 }
 
-/** Whether a registered name is one of the commands renamed in 1.0. */
+/** Whether a registered name is one of the renamed commands. */
 export function isRenamedCommand(name: string): name is RenamedCommandName {
 	return RENAMED_FORMS.some((form) => form.command === name)
 }

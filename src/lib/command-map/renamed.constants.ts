@@ -1,5 +1,5 @@
 /**
- * The commands renamed in 1.0: the one place that cites their old forms, and the one table of the review
+ * The renamed commands: the one place that cites their old forms, and the one table of the review
  * rounds' verbs. Each old form answers with its new name (exit 2, nothing run) until 2.0.
  */
 import type { RenamedForm } from './command-map.types.ts'

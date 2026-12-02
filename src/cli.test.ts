@@ -4,13 +4,14 @@ import { join, relative } from 'node:path'
 
 import { changelogSection } from '../test/newest-changelog-section.ts'
 import { temporaryFolder } from '../test/scratch-repository.ts'
+import { RENAMED_HEADING } from './lib/command-map/command-reference.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
 /** The cli's entry in the sources: Node runs it with its type stripping. */
 const CLI_SOURCE = join(import.meta.dirname, 'cli.ts')
 
-/** The forms of the commands renamed in 1.0, as a line would cite them. */
+/** The forms of the renamed commands, as a line would cite them. */
 const OLD_FORM_PATTERN = /dialecte (?:record |review delta|recap)/
 
 /** The bare forms and the old message prefixes, as a hint or a message would cite them without `dialecte`. */
@@ -151,10 +152,10 @@ describe('the cli', { timeout: 30_000 }, () => {
 		expect(citations).toEqual([])
 	})
 
-	it('the command index has a "Renamed in 1.0" table; the README and the command pages cite the old forms nowhere else', () => {
+	it('the command index has the renamed table under its heading; the README and the command pages cite the old forms nowhere else', () => {
 		const pages = documentationPages()
 		const lines = (pages.find((page) => page.path === COMMAND_INDEX)?.text ?? '').split('\n')
-		const heading = lines.findIndex((line) => /^#{1,6} .*Renamed in 1\.0/.test(line))
+		const heading = lines.indexOf(RENAMED_HEADING)
 		const level = heading < 0 ? 0 : (lines[heading].match(/^#+/)?.[0].length ?? 0)
 		const next = lines.findIndex(
 			(line, index) => index > heading && new RegExp(`^#{1,${Math.max(level, 1)}} `).test(line),
@@ -183,6 +184,14 @@ describe('the cli', { timeout: 30_000 }, () => {
 		])
 			expect(section.join('\n')).toContain(renamed)
 		expect(outside).toEqual([])
+	})
+
+	it('the README and every page under doc/ → never say a command was renamed in 1.0, a release the package never had', () => {
+		expect(
+			documentationPages()
+				.filter((page) => /\bin\s+1\.0\b/.test(page.text.replace(/\s+/g, ' ')))
+				.map((page) => page.path),
+		).toEqual([])
 	})
 
 	it('the 0.4.0 CHANGELOG section has Breaking bullets naming the renames and the per-command help', () => {

@@ -84,7 +84,7 @@ describe('the command reference blocks', () => {
 	it('the index -> families in help order, each command linked with its summary, the renamed table', () => {
 		const block = renderIndexBlock(SOURCE)
 
-		expect(block.match(/^##+ .+$/gm)).toEqual(['## Discover', '## Check', '## Renamed in 1.0'])
+		expect(block.match(/^##+ .+$/gm)).toEqual(['## Discover', '## Check', '## Renamed commands'])
 		expect(block).toContain('| [`dialecte api`](api.md) | Find a method |')
 		expect(block).toContain(
 			'| [`dialecte gate`](gate.md) | The Definition of Done &lt;with counts&gt; for \\*.ts files |',
@@ -93,6 +93,20 @@ describe('the command reference blocks', () => {
 			'| `dialecte lot finding` | `dialecte record review` |',
 			'| `dialecte lot recap` | `dialecte recap` |',
 		])
+	})
+
+	it('the renamed table of the index -> its heading and its header row name no release, the columns read Now and Before', () => {
+		const lines = renderIndexBlock({ commands: [], renamed: renamedRowsOf() }).split('\n')
+		const heading = lines.findIndex((line) => /^##+ .*Renamed/.test(line))
+		const header = lines.slice(heading + 1).find((line) => line.startsWith('|')) ?? ''
+
+		expect({
+			versions: [lines[heading] ?? '', header].filter((line) => /\d+\.\d+/.test(line)),
+			columns: header
+				.split('|')
+				.map((cell) => cell.trim())
+				.filter((cell) => cell !== ''),
+		}).toEqual({ versions: [], columns: ['Now', 'Before'] })
 	})
 
 	it('the renamed forms of the map -> each new form with its usage line, its pipes escaped in the index', () => {
