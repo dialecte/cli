@@ -9,6 +9,7 @@ import { FIXTURE_TEMPLATE_PATH } from '../../../test/change-request-template.con
 import { FIRST_WORD } from '../../../test/forbidden-words-workspace.constants.ts'
 import { configureMachine } from '../../../test/forbidden-words-workspace.ts'
 import { landingRepository, landOnOrigin, recordingHost } from '../../../test/land-lot.ts'
+import { writeOwnCommits } from '../../../test/landing-repository.ts'
 import { cliTemplate } from '../../../test/lot-describe.ts'
 import {
 	cloneRepository,
@@ -90,6 +91,43 @@ function changeRequestOf(params: {
 		head: params.head,
 	}
 }
+
+describe('landLot: a recorded lot', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
+	it("L1: record [X], X fast-forwarded into origin's main, main moved on, the branch fast-forwarded to it → its landed fact names X, never main's commit", () => {
+		const repository = landingRepository()
+		const own = tipOf(repository)
+		const cut = git({ root: repository.root, args: ['rev-parse', 'main'] }).trim()
+		writeFiles({
+			root: repository.lotFolder,
+			files: {
+				'identity.json': JSON.stringify({
+					name: '0001-repo-x',
+					branch: 'feat/x',
+					repository: repository.root,
+					worktree: repository.worktree,
+					base: { ref: 'main', commit: cut },
+				}),
+			},
+		})
+		writeOwnCommits({ lotFolder: repository.lotFolder, commits: [own] })
+		git({ root: repository.worktree, args: ['push', '-q', 'origin', 'feat/x:main'] })
+		landOnOrigin({ origin: repository.origin })
+		git({ root: repository.worktree, args: ['fetch', '-q', 'origin'] })
+		git({ root: repository.worktree, args: ['merge', '-q', '--ff-only', 'origin/main'] })
+
+		const landed = land({ repository, host: recordingHost().host })
+
+		expect({
+			exitCode: landed.exitCode,
+			fact: existsSync(join(repository.lotFolder, 'landed.json'))
+				? (JSON.parse(readFileSync(join(repository.lotFolder, 'landed.json'), 'utf8')) as unknown)
+				: undefined,
+		}).toEqual({
+			exitCode: 0,
+			fact: expect.objectContaining({ how: 'ancestor', tip: own }),
+		})
+	})
+})
 
 describe('landLot', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 	it('a lot with no pull request → pushed, opened as a draft with its commit message as title, never queued, the landing and a pending hand-over entry recorded', () => {

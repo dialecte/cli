@@ -1,10 +1,16 @@
 /** `lot start <brief.json>` on a real temporary repository: the lot folder, the worktree, the link, the output, the options. */
 import { createHash } from 'node:crypto'
-import { readFileSync, readlinkSync } from 'node:fs'
+import { existsSync, readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { PLAN_TEXT } from '../../test/brief-workspace.constants.ts'
 import { briefWith } from '../../test/brief-workspace.ts'
+import {
+	expectedOwnHookEntries,
+	ownCommitLinesOf,
+	ownHookEntriesOf,
+	refusingSecondCommand,
+} from '../../test/landing-repository.ts'
 import {
 	createdBy,
 	createStartWorkspace,
@@ -16,6 +22,7 @@ import {
 import {
 	BRIEF_BRANCH,
 	BRIEF_BASE,
+	INJECTED_SYMLINK_MESSAGE,
 	LOT_NAME,
 	START_NOW,
 	START_USAGE,
@@ -23,13 +30,21 @@ import {
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import {
+	OWN_COMMIT_HOOK_FILE,
+	OWN_COMMIT_HOOK_SCRIPT,
+	OWN_COMMIT_NOTES,
+} from '../lib/landing/own-commits.constants.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { SCENARIOS } from '../lib/store/scenarios.constants.ts'
+import { startLot } from './lot-start.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StartWorkspace } from '../../test/lot-start-workspace.types.ts'
+import type { StartSeams } from './lot-start.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -189,6 +204,166 @@ describe('lot start, a real start', { timeout: STORE_CASE_TIMEOUT }, () => {
 				'runner: manual',
 				`next: ${manualLineOf(LOT_NAME)}`,
 			]),
+		})
+	})
+})
+
+/** A refusal of a config write that is no lock. */
+const CONFIG_REFUSAL = 'error: the configuration refused this write'
+
+/** What a recorded start leaves of its own-commit record: the record, the script, the repository's hook entries. */
+function recordingOf(start: StartWorkspace): {
+	record: string[] | undefined
+	script: string | undefined
+	entries: string[]
+} {
+	const lotFolder = join(start.store, LOT_NAME)
+	const script = join(lotFolder, OWN_COMMIT_HOOK_FILE)
+	return {
+		record: ownCommitLinesOf({ lotFolder }),
+		script: existsSync(script) ? readFileSync(script, 'utf8') : undefined,
+		entries: ownHookEntriesOf({ root: start.repository }),
+	}
+}
+
+/** `lot start <brief> --json` with `seams`: the exit code and the JSON. */
+function startJson(params: { start: StartWorkspace; seams?: StartSeams }) {
+	return withJson(
+		startLot({
+			cwd: params.start.cwd,
+			argv: [params.start.workspace.briefPath, '--json'],
+			now: START_NOW,
+			...(params.seams !== undefined && { seams: params.seams }),
+		}),
+	)
+}
+
+/** The note of a start on a git older than the floor of hooks in git's configuration. */
+const OLDER_GIT_NOTE = fillMessage({
+	template: OWN_COMMIT_NOTES.olderGit,
+	values: { version: '2.53.0' },
+})
+
+/** A version line git never prints. */
+const UNREADABLE_LINE = 'git: no version here'
+
+describe('lot start, its own commits recorded', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('T1: a start → the record, the hook script and the three config hooks exist', () => {
+		const start = createStartWorkspace()
+
+		expect(
+			runLot({ cwd: start.cwd, argv: ['start', start.workspace.briefPath], now: START_NOW }),
+		).toMatchObject({ exitCode: 0 })
+		expect(recordingOf(start)).toEqual({
+			record: [],
+			script: OWN_COMMIT_HOOK_SCRIPT,
+			entries: expectedOwnHookEntries(),
+		})
+	})
+
+	it('F1: git 2.53.0 → started, exit 0, one note naming 2.53.0 and 2.54.0; no record, no script, no hook entry', () => {
+		const start = createStartWorkspace()
+		const started = startJson({
+			start,
+			seams: {
+				readGitVersion: function olderGit() {
+					return 'git version 2.53.0\n'
+				},
+			},
+		})
+
+		expect({ started, recording: recordingOf(start) }).toEqual({
+			started: { exitCode: 0, json: expect.objectContaining({ notes: [OLDER_GIT_NOTE] }) },
+			recording: { record: undefined, script: undefined, entries: [] },
+		})
+	})
+
+	it('F2: git 2.54.0 → recorded, no note', () => {
+		const start = createStartWorkspace()
+		const started = startJson({
+			start,
+			seams: {
+				readGitVersion: function floorGit() {
+					return 'git version 2.54.0\n'
+				},
+			},
+		})
+
+		expect({ started, recording: recordingOf(start) }).toEqual({
+			started: { exitCode: 0, json: expect.objectContaining({ notes: [] }) },
+			recording: {
+				record: [],
+				script: OWN_COMMIT_HOOK_SCRIPT,
+				entries: expectedOwnHookEntries(),
+			},
+		})
+	})
+
+	it('F2: a version line that does not read → unrecorded, the note naming the line', () => {
+		const start = createStartWorkspace()
+		const started = startJson({
+			start,
+			seams: {
+				readGitVersion: function unreadable() {
+					return `${UNREADABLE_LINE}\n`
+				},
+			},
+		})
+
+		expect({ started, recording: recordingOf(start) }).toEqual({
+			started: {
+				exitCode: 0,
+				json: expect.objectContaining({
+					notes: [
+						fillMessage({
+							template: OWN_COMMIT_NOTES.unreadableVersion,
+							values: { line: UNREADABLE_LINE },
+						}),
+					],
+				}),
+			},
+			recording: { record: undefined, script: undefined, entries: [] },
+		})
+	})
+
+	it('K12b: the config refusing the second .command → started, exit 0, the config note in its notes', () => {
+		const start = createStartWorkspace()
+
+		expect(
+			startJson({ start, seams: { writeGitConfig: refusingSecondCommand(CONFIG_REFUSAL) } }),
+		).toEqual({
+			exitCode: 0,
+			json: expect.objectContaining({
+				notes: [
+					fillMessage({
+						template: OWN_COMMIT_NOTES.configFailed,
+						values: { reason: CONFIG_REFUSAL },
+					}),
+				],
+			}),
+		})
+	})
+
+	it('a refused link and git 2.53.0 → the link note first, then the recording note', () => {
+		const start = createStartWorkspace()
+
+		expect(
+			startJson({
+				start,
+				seams: {
+					symlink: function refuseLink() {
+						throw new Error(INJECTED_SYMLINK_MESSAGE)
+					},
+					readGitVersion: function olderGit() {
+						return 'git version 2.53.0\n'
+					},
+				},
+			}),
+		).toEqual({
+			exitCode: 0,
+			json: expect.objectContaining({
+				notes: [expect.stringContaining(INJECTED_SYMLINK_MESSAGE), OLDER_GIT_NOTE],
+			}),
 		})
 	})
 })

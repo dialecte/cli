@@ -16,7 +16,7 @@ import {
 } from '../handover/handover-store-read.ts'
 import { HANDOVER_FILES } from '../handover/handover.constants.ts'
 import { readLanding } from '../handover/land-record.ts'
-import { readLanded } from '../landing/landed-record.ts'
+import { readLiveLanded } from '../landing/landed-record.ts'
 import { readAnswerFiles } from './answer-files.ts'
 import { normaliseScopeEntry, overlaps } from './brief-scope.ts'
 import { readIdentity } from './identity.ts'
@@ -100,7 +100,7 @@ export function readCheckedLotState(params: LotStateReadParams): CheckedLotState
 	// the reader leaves out a marker whose process is gone: row 2 counts only a live run
 	const runMarker = readRunMarker(lotFolder)
 	const registryEntry = entryOfFolder({ entries, folder: lotFolder })
-	const landed = readLanded({ lotFolder })
+	const landed = readLiveLanded({ lotFolder })
 	const damage =
 		identityDamageOf(identity) ??
 		firstDamageOf(transitions.map(transitionDamageOf)) ??
@@ -168,7 +168,7 @@ export function settledLotStateInput(params: {
 }
 
 /** Blocks this thread for `milliseconds` (the overlap check is synchronous). */
-function pauseThisThread(milliseconds: number): void {
+export function pauseThisThread(milliseconds: number): void {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
 }
 

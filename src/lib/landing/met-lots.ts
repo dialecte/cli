@@ -234,6 +234,7 @@ function heldWorkOf(params: {
 		branch: landing.identity.branch,
 		cut: landing.identity.base.commit,
 		landedTip: params.tip,
+		baseRef: landing.base.ref,
 	})
 	if (since.length > 0)
 		return fillMessage({

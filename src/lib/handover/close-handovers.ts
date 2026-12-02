@@ -25,9 +25,10 @@ import { registeredArchivesOf, removableIgnored } from '../cleanup/removable-ign
 import { CARDS_LOG_FILE } from '../events/cards-log.constants.ts'
 import { readCardsLog } from '../events/cards-log.ts'
 import { isAtOrInsideReal, realPathOf, realPathThroughAncestors } from '../file-system.ts'
+import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { isAncestorCommit, mainCheckoutOf, readCommitOrNone, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { readLanded } from '../landing/landed-record.ts'
+import { readLiveLanded } from '../landing/landed-record.ts'
 import {
 	droppedHeldText,
 	lostWork,
@@ -508,18 +509,21 @@ export function whyKeep(params: {
 		return { kept: `dirty: ${status.length} path(s) git status lists in ${worktree.path}` }
 	// the landing a target closes by: its lot's folder (a hand-over's lot keeps its fact there), else the entry's
 	const landedFolder = target.lotFolder ?? entry?.folder ?? worktreePath
-	const landedFact = readLanded({ lotFolder: landedFolder })
+	const landedFact = readLiveLanded({ lotFolder: landedFolder })
 	const landedBase = readIdentity({ lotFolder: landedFolder })?.base.commit
-	const landedTips = landedFact !== undefined && 'tip' in landedFact ? [landedFact.tip] : []
+	const landed = landedFact !== undefined && 'tip' in landedFact ? landedFact : undefined
+	const landedTips = landed === undefined ? [] : [landed.tip]
 	// a landed lot: is its current work landed (Q1); then, landed or not, would the removal lose a commit (Q2)
-	const since = landedTips.flatMap((landedTip) =>
-		workSinceLanding({
-			root: worktree.path,
-			branch,
-			cut: landedBase ?? landedTip,
-			landedTip,
-		}),
-	)
+	const since =
+		landed === undefined
+			? []
+			: workSinceLanding({
+					root: worktree.path,
+					branch,
+					cut: landedBase ?? landed.tip,
+					landedTip: landed.tip,
+					baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${landed.base}`,
+				})
 	if (since.length > 0)
 		return {
 			kept: fillMessage({

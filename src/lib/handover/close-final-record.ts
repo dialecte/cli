@@ -12,7 +12,7 @@ import { warnOnStandardError } from '../events/record-step.ts'
 import { freezeRecordTimes, readHookHead } from '../events/record-times.ts'
 import { realPathOf } from '../file-system.ts'
 import { readGit } from '../git.ts'
-import { readLanded } from '../landing/landed-record.ts'
+import { readLiveLanded } from '../landing/landed-record.ts'
 import { findCommittedLots } from './find-committed-lots.ts'
 import { buildHandoverCard } from './handover-card.ts'
 import {
@@ -366,6 +366,6 @@ function headOf(params: { worktree: string }): string {
 
 /** The tip a lot's landed fact records (`landed.json`); undefined without one, or a damaged one. */
 function landedTipOf(params: { lotFolder: string }): string | undefined {
-	const landed = readLanded(params)
+	const landed = readLiveLanded(params)
 	return landed !== undefined && 'tip' in landed ? landed.tip : undefined
 }

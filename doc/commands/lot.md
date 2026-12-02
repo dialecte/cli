@@ -1503,3 +1503,30 @@ nothing, `lot approve` names it among its reasons, and the hand-over card fails 
 areas of the lot base its run resolved, through git, over the scope and every path the change touches. `lot design`
 accepts a design file outside any git work tree, where plans live, and refuses one in a scratch or temporary folder,
 `/tmp` included.
+
+## A lot's own commits
+
+A lot reads landed only by a commit of its own. `lot start` writes `own-commit-hook.sh` and an empty
+`own-commits.log` into the lot folder, then three hooks into the repository's git configuration
+(`hook.dialecte-own-post-commit`, `-post-merge` and `-post-rewrite`, each with its `.command` and `.event`). They run
+in every worktree of the repository and act only in a lot worktree, through its `.dialecte/lot` link: a commit, an
+amend, a cherry-pick, a revert or a true merge made there appends `created <sha>` to the log, and a rebase keeps the
+ownership of the commits it replays. A fast-forward, a reset, or a rebase copy of a commit the branch only brought is
+never recorded.
+
+The landing state reads a lot's branch against its record: a branch moved forward onto its base with no commit of its
+own reads empty (`lot land` then refuses it as holding nothing beyond the base), a lot that landed names its newest
+own commit, and the commits past it are its work since the landing. A merge commit of the lot's whose tree is the clean
+merge of its two parents (a sync with the base) holds no work of its own; a merge git cannot recompute (a missing
+object, more than two parents) counts as no work either, the side that never reads a lot merged. A landed fact that names a commit the lot never
+made is stale: every reader takes it as no fact, and `lot land`, `lot close` and `lot prune` move it aside to
+`landed.stale.json`. A fact the host proved (`host`) is never stale.
+
+Recording needs git 2.54 or later (hooks in git's configuration). On an older git, or one whose version does not
+read, `lot start` starts the lot unrecorded with one note; a configuration that cannot be written does the same, with
+git's reason. An unrecorded lot, like a lot started before the record existed, reads landed as before: its tip on the
+base, or its work contained in it. The hook entries stay in the configuration after the last lot; `git config
+--remove-section hook.dialecte-own-<event>` removes each one.
+
+Contributors: the cli's tests of the real hooks need git 2.54 on the machine that runs them; on an older git their
+guard fails naming the floor.

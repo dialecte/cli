@@ -24,6 +24,7 @@ import { registryOfCommonFolder } from '../lib/handover/handover-store-read.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { lazyHostOf, settleMetLots, withSettledLines } from '../lib/landing/met-lots.ts'
+import { installOwnCommitHook } from '../lib/landing/own-commit-hook.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
@@ -705,10 +706,28 @@ function recheckedFailure(params: {
 export function makeLotWorktree(params: {
 	lotFolder: string
 	now: Date
-	seams?: Pick<StartSeams, 'addWorktree' | 'symlink'>
+	seams?: Pick<
+		StartSeams,
+		'addWorktree' | 'symlink' | 'readGitVersion' | 'writeGitConfig' | 'pause'
+	>
 }): LotWorktreeResult {
 	const identity = readIdentity({ lotFolder: params.lotFolder })
 	if (identity === undefined) throw new Error(`${params.lotFolder} holds no readable identity.json`)
+	// before the worktree: every commit made in it is recorded as the lot's own (an older git: a note, never a refusal)
+	const recording = installOwnCommitHook({
+		root: identity.repository,
+		lotFolder: params.lotFolder,
+		seams: {
+			...(params.seams?.readGitVersion !== undefined && {
+				readGitVersion: params.seams.readGitVersion,
+			}),
+			...(params.seams?.writeGitConfig !== undefined && {
+				writeGitConfig: params.seams.writeGitConfig,
+			}),
+			...(params.seams?.pause !== undefined && { pause: params.seams.pause }),
+		},
+	})
+	const recordingNote = recording.note
 	const make = params.seams?.addWorktree ?? addWorktree
 	let failure: string
 	// the step's events: in the lot being started (passed in, never found from a folder), once the path is decided
@@ -742,11 +761,14 @@ export function makeLotWorktree(params: {
 			stateHash: null,
 		})
 		if (typeof made !== 'string')
-			return linkLotFolder({
-				worktree: made.worktree,
-				lotFolder: params.lotFolder,
-				symlink: params.seams?.symlink ?? symlinkSync,
-			})
+			return {
+				...linkLotFolder({
+					worktree: made.worktree,
+					lotFolder: params.lotFolder,
+					symlink: params.seams?.symlink ?? symlinkSync,
+				}),
+				...(recordingNote !== undefined && { recordingNote }),
+			}
 		failure = made
 	} catch (error) {
 		recorder?.end({ exit: 1, stateHash: null })
@@ -916,6 +938,7 @@ function startPublished(params: {
 		worktree: made.worktree,
 		notes: [
 			...('linkRefused' in made ? [made.linkRefused] : []),
+			...('recordingNote' in made && made.recordingNote !== undefined ? [made.recordingNote] : []),
 			...recordStartForecast({ lotFolder, now }),
 		],
 		risk,

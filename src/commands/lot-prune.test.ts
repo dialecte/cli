@@ -24,6 +24,7 @@ import {
 	lotBranchTipOf,
 	registerLotEntry,
 	removeLotWorktree,
+	staleLandedLotOf,
 	writeLandedFact,
 } from '../../test/landing-lot.ts'
 import {
@@ -245,6 +246,19 @@ describe('lot prune: the plan over a mixed workspace', { timeout: STORE_CASE_TIM
 })
 
 describe('lot prune: a lot’s branch and its landing', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('P2: a recorded lot whose landed fact names a commit of main it never made → listed open (working), its branch kept', () => {
+		const { lot } = staleLandedLotOf()
+		const result = runLotPrune(lotPruneArgumentsOf({ lot, argv: [lot.name] }))
+
+		expect({
+			state: prunedLotOf({ result, lot: lot.name })?.state,
+			branch: Object.keys(
+				prunedItemsOf({ result, lot: lot.name })[`branch ${lot.branch}`]?.decision ?? {},
+			),
+			tip: lotBranchTipOf(lot),
+		}).toEqual({ state: 'working', branch: ['kept'], tip: lot.tip })
+	})
+
 	it('squash-merged, then one more commit another branch also holds, its worktree gone → the branch kept naming the work since its landing', () => {
 		const lot = landingLotOf()
 		mergeOnOrigin({ repository: lot.repository, how: 'squash' })

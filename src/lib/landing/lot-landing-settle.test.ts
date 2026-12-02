@@ -4,7 +4,7 @@
  * read by git or the host is recorded once; a committed lot not merged says why (the host's reason, or not provable
  * offline without a host); an open one gives its state.
  */
-import { chmodSync, mkdirSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { replaceRecord } from '../../../test/damaged-lot-workspace.ts'
@@ -19,6 +19,7 @@ import {
 	configureMissingBase,
 	landingLotOf,
 	registerLotEntry,
+	staleLandedLotOf,
 	writeLandedFact,
 } from '../../../test/landing-lot.ts'
 import {
@@ -32,13 +33,14 @@ import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runLot } from '../../commands/lot.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { LANDED_FILE, LANDED_STALE_FILE } from './landed-record.constants.ts'
 import { readLanded } from './landed-record.ts'
 import {
 	NOT_LANDED_TEXTS,
 	NOT_PROVABLE_OFFLINE,
 	SETTLE_NOT_A_LOT,
 } from './lot-landing.constants.ts'
-import { settleLotLanding } from './lot-landing.ts'
+import { readLotLanding, settleLotLanding } from './lot-landing.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -198,6 +200,34 @@ describe('settleLotLanding: one settle per lot', { timeout: STORE_CASE_TIMEOUT }
 			settled: { notRead: expect.stringMatching(/\S/) },
 			recorded: undefined,
 		})
+	})
+
+	it('G1: a recorded lot whose landed fact names a commit of main it never made → open working, the fact moved aside to landed.stale.json, no landed.json', () => {
+		const { lot, staleTip } = staleLandedLotOf()
+
+		expect({
+			settled: settleLotLanding({ lotFolder: lot.lotFolder, now: LANDING_NOW }),
+			aside: existsSync(join(lot.lotFolder, LANDED_STALE_FILE))
+				? (JSON.parse(readFileSync(join(lot.lotFolder, LANDED_STALE_FILE), 'utf8')) as unknown)
+				: undefined,
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+		}).toEqual({
+			settled: expect.objectContaining({ open: 'working' }),
+			aside: expect.objectContaining({ how: 'ancestor', tip: staleTip }),
+			landed: false,
+		})
+	})
+
+	it('G2: the same lot read by readLotLanding → no recorded fact, landed.json left in place (reading never writes)', () => {
+		const { lot } = staleLandedLotOf()
+		const landing = readLotLanding({ lotFolder: lot.lotFolder })
+
+		expect({
+			refusal: 'refusal' in landing ? landing.refusal : undefined,
+			recorded: 'recorded' in landing ? landing.recorded : undefined,
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+			aside: existsSync(join(lot.lotFolder, LANDED_STALE_FILE)),
+		}).toEqual({ refusal: undefined, recorded: undefined, landed: true, aside: false })
 	})
 
 	it('a merged lot settled twice → its landed fact recorded once, the second settle leaving its bytes as they are', () => {

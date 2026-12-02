@@ -11,6 +11,7 @@ import { CARDS_LOG_FILE } from '../events/cards-log.constants.ts'
 import { readCardsLog } from '../events/cards-log.ts'
 import { readEvents } from '../events/read-events.ts'
 import { isAtOrInsideReal, realPathOf } from '../file-system.ts'
+import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
 import { readCommitOrNone, tryReadGit } from '../git.ts'
 import { decideCloseTargets } from '../handover/close-handovers.ts'
@@ -612,12 +613,16 @@ function lotFactsOf(params: {
 				lost: loss?.lost ?? [],
 				...(loss?.unread !== undefined && { unread: loss.unread }),
 				sinceLanding:
-					candidate.own && lot.landedTip !== undefined && lot.identity !== undefined
+					candidate.own &&
+					lot.landedTip !== undefined &&
+					lot.identity !== undefined &&
+					'landed' in lot.settled
 						? workSinceLanding({
 								root: reads.main,
 								branch: candidate.branch,
 								cut: lot.identity.base.commit,
 								landedTip: lot.landedTip,
+								baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${lot.settled.landed.base}`,
 							})
 						: [],
 				...(candidate.notMatched !== undefined && { notMatched: candidate.notMatched }),

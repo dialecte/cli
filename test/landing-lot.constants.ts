@@ -7,6 +7,11 @@ export const LANDING_LOT_TEXT = 'export const x = 1\n'
 /** What main writes over the lot's line once the lot squash-merged: the same lines edited again. */
 export const MAIN_EDIT_TEXT = 'export const x = 2\n'
 
+/** What main commits when it moves on without the lot: a file only main writes. */
+export const MAIN_MOVES_ON: Readonly<Record<string, string>> = {
+	'src/main.ts': 'export const main = 1\n',
+}
+
 /** A file the lot commits after its landing: work of its own the base does not hold. */
 export const AFTER_LANDING_FILE = 'src/after.ts'
 

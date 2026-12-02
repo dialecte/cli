@@ -291,11 +291,13 @@ export function gitVersionOf(params: {
 	return { major: Number(groups.major), minor: Number(groups.minor), version: groups.version, line }
 }
 
-/** Whether the version is older than `GIT_FLOOR`. */
+/** Whether the version is older than `floor` (`GIT_FLOOR` when left out). */
 export function belowGitFloor(params: {
 	version: NonNullable<ReturnType<typeof gitVersionOf>>
+	/** The floor (major, minor); `GIT_FLOOR` when left out. */
+	floor?: readonly [number, number]
 }): boolean {
-	const [floorMajor, floorMinor] = GIT_FLOOR
+	const [floorMajor, floorMinor] = params.floor ?? GIT_FLOOR
 	const { major, minor } = params.version
 	return major < floorMajor || (major === floorMajor && minor < floorMinor)
 }

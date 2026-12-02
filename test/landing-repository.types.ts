@@ -16,6 +16,13 @@ export type LandingRepository = {
 	tip: string
 }
 
+/** A landing repository whose lot worktree links (`.dialecte/lot`) to a lot folder of its own, as a started lot's does. */
+export type LinkedLotRepository = {
+	repository: LandingRepository
+	/** The lot folder the worktree's link names. */
+	lotFolder: string
+}
+
 /** How a branch reaches origin's main: a fast-forward, a merge commit, or a squash. */
 export type OriginMerge = 'fast-forward' | 'merge-commit' | 'squash'
 
