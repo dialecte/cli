@@ -84,7 +84,7 @@ describe('the cli', { timeout: 30_000 }, () => {
 			.join('\n')
 
 		expect(usage.status).toBe(2)
-		expect(`${usage.stdout}${usage.stderr}`).toContain('tdd: red | green | status')
+		expect(`${usage.stdout}${usage.stderr}`).toContain('tdd: red | green [<test file>')
 		expect(`${usage.stdout}${usage.stderr}`).not.toContain('--no-wait')
 		expect(docs).not.toContain('--no-wait')
 		expect(docs).not.toContain('lock run')

@@ -384,6 +384,17 @@ describe(
 			expect(result.failing).toEqual(union)
 			expect(recordedStepOf({ root: given.root, result })?.failing).toEqual(union)
 		})
+		it('a declared failing entry with a . segment is cleaned → src/./a.test.ts and src/a.test.ts are one entry', async () => {
+			const given = packageFolder({ selection: { failing: ['src/./a.test.ts'] } })
+			serialFails({ root: given.root, files: FIRST_FAILING })
+
+			const result = await runOne({ given, step: THROUGH_NPM })
+
+			const union = ['src/a.test.ts', 'src/z.test.ts']
+			expect(result.status).toBe('failed')
+			expect(result.failing).toEqual(union)
+			expect(recordedStepOf({ root: given.root, result })?.failing).toEqual(union)
+		})
 	},
 )
 

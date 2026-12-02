@@ -27,7 +27,15 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           moved file's skipIf skipped only at this run, a node:test todo reported pending) passes
           and is recorded again the same way, its line ending skipped at this run; a case skipped as
           written is not judged
-  status - per case red, green, unchanged, missing receipt, test edited after red, flags
+  status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
+           test file or case (exit 2)
+  paths - a test file or case named on red or green may be written from the package root, from the
+          repository top or absolute: it is read as the package path, a leading ./ reads from the
+          package root (the way out of ambiguous: a top-relative word whose first segment the
+          package root also holds); a path outside the package, ambiguous, empty or the package
+          itself is refused (exit 2, nothing run or recorded); a name matching no test file of the
+          change is refused (exit 1, naming the word, its read form and the closest changed test
+          files)
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,
@@ -74,7 +82,7 @@ Verbs: `red`, `green`, `status`
 Flags: `--base`, `--json`, `--flags`, `--legend`
 <!-- /dialecte-reference -->
 
-- `dialecte tdd red|green|status [<test file> | <test file>::<case name>]... [--base <ref>] [--json]` makes
+- `dialecte tdd red|green [<test file> | <test file>::<case name>]... [--base <ref>] [--json]` and `dialecte tdd status [--base <ref>] [--json]` make
   the order of the work visible: tests written from the spec before any code, red for a real reason, then
   made green by an implementation that did not touch them. The ledger lives in the worktree's git folder,
   never in the tree. Each test file runs under its own runner, inferred from the file (no setting): a Python
@@ -83,6 +91,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   of a case is a case of its own), with snapshots never written
   (`--update=none`, CI): a snapshot test's snapshot is written by the test station before the red. One progress
   step per runner, in that order: vitest, `node --test`, pytest; a run that fails stops the later ones.
+  - A named test file or case is written from the package root, from the repository top or absolute (a leading
+    `./` reads from the package root); a name matching no test file of the change is refused. `status` takes
+    no test file or case.
   - node --test: the cli's own reporter reads node's events. A case's name joins its describe titles with `>`;
     `tdd red <file>::<case>` runs it alone (`--test-name-pattern`). A failure inside a `node:assert` call
     (`assert.equal(...)`, `t.assert.equal(...)`, a named import from `node:assert/strict`) is inside an
