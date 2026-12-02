@@ -2,14 +2,15 @@
  * The commands this package's fast gate declares for its scoped steps, run as the gate runs them (a shell, from the
  * package root, the scoped variables set): with only a file no test relates to listed as changed, the tests step
  * runs no test and selects nothing, and the rules step passes. A step that ran every test, or ignored the
- * changed list, fails here.
+ * changed list, fails here. The rules step is handed the package's HEAD as the gate's base, because a gate always
+ * hands a commit and rules refuses a base that names none.
  */
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
 import { scopeRunOf } from '../../../test/scope-run.ts'
-import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
+import { git, temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import {
 	BASE,
 	CHANGED_VARIABLE,
@@ -37,8 +38,17 @@ function commandOf(name: string): string {
 	return step?.scoped === true ? step.run : 'echo no scoped step; exit 99'
 }
 
-/** Runs `command` from the package root with the scoped variables of a gate whose only changed path is `changed`. */
-function runScoped(params: { command: string; changed?: string }) {
+/** The full HEAD commit of the package root: a real commit, as a gate always hands one as its base. */
+function headOfPackage(): string {
+	return git({ root: PACKAGE_ROOT, args: ['rev-parse', 'HEAD'] }).trim()
+}
+
+/**
+ * Runs `command` from the package root with the scoped variables of a gate whose only changed path is `changed`, and
+ * whose base is `base` (default BASE).
+ */
+function runScoped(params: { command: string; changed?: string; base?: string }) {
+	const base = params.base ?? BASE
 	const folder = temporaryFolder('dialecte-own-scoped-')
 	writeFiles({ root: folder, files: { changed: `${params.changed ?? ONLY_CHANGED_FILE}\0` } })
 	const selection = join(folder, 'selection.json')
@@ -48,7 +58,7 @@ function runScoped(params: { command: string; changed?: string }) {
 		timeout: OWN_SCOPED_STEP_KILL_BOUND_MS,
 		env: {
 			...process.env,
-			DIALECTE_GATE_BASE: BASE,
+			DIALECTE_GATE_BASE: base,
 			DIALECTE_GATE_TREE: TREE,
 			[CHANGED_VARIABLE]: join(folder, 'changed'),
 			DIALECTE_GATE_SELECTION: selection,
@@ -58,7 +68,7 @@ function runScoped(params: { command: string; changed?: string }) {
 		status: run.status,
 		output: `${run.stdout}${run.stderr}`,
 		selection,
-		scopeRun: scopeRunOf({ base: BASE, tree: TREE, changedCount: 1, folder }),
+		scopeRun: scopeRunOf({ base, tree: TREE, changedCount: 1, folder }),
 	}
 }
 
@@ -100,7 +110,7 @@ describe('the own package’s scoped fast steps, run as the gate runs them', () 
 		'the same changed list → the rules step reads it and exits 0',
 		{ timeout: HELPER_SCENARIO_TIMEOUT },
 		() => {
-			const ran = runScoped({ command: commandOf('rules') })
+			const ran = runScoped({ command: commandOf('rules'), base: headOfPackage() })
 
 			expect({ status: ran.status, output: ran.output }).toMatchObject({ status: 0 })
 		},
