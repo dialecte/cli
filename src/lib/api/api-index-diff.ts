@@ -9,14 +9,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { readFilesAtRevision, tryReadGit } from '../git.ts'
-import { readPackageJson } from '../package-json.ts'
+import { packageJsonOfText, readPackageJson } from '../package-json.ts'
 import { RISK_PACKAGE_FILE } from '../risk/risk.constants.ts'
 import { readExportEntries } from '../skills/export-entries.ts'
 import { SKILLS_FOLDER } from '../skills/skill-file.constants.ts'
 import { API_DIFF_UNKNOWN, API_JSON_FILE, API_JSON_FOLDER } from './api-json.constants.ts'
 import { ownIndexPathsIn, parseApiJsonText } from './read-api-indexes.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
 import type { QualityTree } from '../quality/quality.types.ts'
 import type {
 	ApiChange,
@@ -149,20 +148,6 @@ function readPackageTree(params: { root: string; revision: string }): PackageTre
 	return {
 		packageJson: text === undefined ? undefined : packageJsonOfText(text),
 		files: new Set(files),
-	}
-}
-
-/**
- * The package.json a text holds; undefined when it does not parse (never guessed empty).
- *
- * @intent read a package.json another commit holds
- * @internal
- */
-export function packageJsonOfText(text: string): PackageJson | undefined {
-	try {
-		return JSON.parse(text) as PackageJson
-	} catch {
-		return undefined
 	}
 }
 

@@ -74,3 +74,9 @@ export type DeclaredSpec = {
 	field: 'dependencies' | 'devDependencies' | 'optionalDependencies' | 'peerDependencies'
 	spec: string
 }
+
+/**
+ * A package.json's version as a reader finds it: the version, absent (no file or no version field), or unreadable (it
+ * does not parse or the field is no string).
+ */
+export type VersionRead = { version: string } | { absent: true } | { unreadable: true }

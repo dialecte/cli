@@ -137,14 +137,17 @@ export type Comparison = {
 	outcome: ComparisonOutcome
 }
 
-/** What one merge runs on: the repository, the two commits, the lot named in an over-time reason, the limit. */
-export type MergeParams = {
-	root: string
-	ours: string
-	theirs: string
-	lot: string
-	limitMs: number
-}
+/** What one merge-tree read runs on: the repository, the two commits and the limit of the step. */
+export type MergeTreeParams = { root: string; ours: string; theirs: string; limitMs: number }
+
+/** merge-tree's output as read: the merged tree, its conflicted paths, and the kind of each conflicted path. */
+export type MergeTreeOutput = { tree: string; paths: string[]; kinds: Map<string, string> }
+
+/** What one merge-tree read gave: the merged tree with its conflicted paths and kinds, or why it gave none. */
+export type MergedTree = MergeTreeOutput | { timedOut: true } | { failed: string }
+
+/** What one merge runs on: a merge-tree read's params, and the lot named in an over-time reason. */
+export type MergeParams = MergeTreeParams & { lot: string }
 
 /** The gate's forecast of its lot: the run's verdict and lines, and the text it prints. */
 export type GateForecast = { verdict: ForecastVerdict; lines: ForecastLine[]; text: string[] }
