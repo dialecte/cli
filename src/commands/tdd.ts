@@ -698,7 +698,7 @@ async function runRed(params: {
 		production,
 	})
 	// every file judged first, its lines and receipts written after: the cases that ran green are judged on the lot base
-	// in one run for all of them (design LEH-SKW A1)
+	// in one run for all of them
 	const judgedRuns: Array<
 		| { file: ChangedTestFile; unresolved: string }
 		| {
@@ -777,6 +777,7 @@ async function runRed(params: {
 						...(judgement.reason && { reason: judgement.reason }),
 						...(judgement.flags.length && { flags: judgement.flags }),
 						...(judgement.carriedFrom && { carriedFrom: judgement.carriedFrom }),
+						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
 						at,
 					}
 				: undefined
@@ -1291,7 +1292,7 @@ function unverifiedNotesOf(params: {
 }
 
 /**
- * The cases of a red run that ran green, judged on the lot base in one run for all of them (design LEH-SKW A1): the
+ * The cases of a red run that ran green, judged on the lot base in one run for all of them: the
  * head's test code laid over the base's production. Each refusal records the verdict: passes there (existing
  * behaviour), fails there on an assertion or a stub's error (written after the code), or fails before its assertion
  * (the base cannot judge it, with how). Only at the lot base: a run measured from another base (`--base <ref>` off
@@ -1325,7 +1326,7 @@ async function judgeRanGreenOnBase(params: {
 					: verdict?.kind === 'red'
 						? WRITTEN_AFTER_CODE
 						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
-			return [judgement, { ...withoutRanGreen(judgement), reason, detail: reason }]
+			return [judgement, { ...withoutRanGreen(judgement), reason, detail: reason, onLotBase: true }]
 		}),
 	)
 }
@@ -1912,16 +1913,30 @@ async function judgeOnBase(params: {
 	})
 	if (verdict.kind === 'passes') {
 		// a base other than the lot's may already hold the code: passing there is no base verdict, it proves nothing
-		// a red receipt at any case hash leaves an accept no evidence (A1 row 1): only a new red proves it then
+		// a red receipt of the case, at any case hash, leaves an accept no evidence: only a new red proves it then
 		const reason = !context.atLotBase
 			? PROVES_NOTHING
 			: lastRedReceiptOf({ ledger: context.ledger, testCase: idOf(testCase) }) === undefined
 				? PASSES_ON_BASE_TOO
 				: PASSES_ON_BASE_TOO_AFTER_RED
-		return { testCase, kind: 'refused', detail: reason, reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: reason,
+			reason,
+			flags: [],
+			...(context.atLotBase && { onLotBase: true as const }),
+		}
 	}
 	if (verdict.kind === 'refused')
-		return { testCase, kind: 'refused', detail: verdict.reason, reason: verdict.reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: verdict.reason,
+			reason: verdict.reason,
+			flags: [],
+			...(context.atLotBase && { onLotBase: true as const }),
+		}
 	return {
 		testCase,
 		kind: 'red',

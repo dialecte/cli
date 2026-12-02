@@ -4,13 +4,15 @@ export type CommitIdentity = {
 	mail: string
 }
 
-/** A commit of a lot, as `git log -z --format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B` gives it. */
+/** A commit of a lot, as `git log -z --format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%(trailers...)%x00%B` gives it. */
 export type LotCommit = {
 	sha: string
 	author: CommitIdentity
 	committer: CommitIdentity
 	/** The whole message, its subject on line 1. */
 	message: string
+	/** The trailers git reads in the message (its last trailer block, folded values unfolded). */
+	trailers: CommitTrailer[]
 }
 
 /** A commit naming a coding-agent host or holding a forbidden word: where, and the value that names it. */
