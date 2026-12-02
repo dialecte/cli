@@ -33,6 +33,9 @@ export type FoldResult = { text: string } | { refusal: string } | { held: true }
 /** What the release command wrote: the fold (a refusal, or the text) and whether it folded the version again. */
 export type ReleaseFold = { result: Exclude<FoldResult, { held: true }>; refolded: boolean }
 
+/** Whether the base branch's changelog holds the version being released, or why it cannot be read. */
+export type BaseHolds = { holds: boolean } | { unreadable: string }
+
 /** How `readSections` treats what a fragment refuses: a repeated section, text before the first heading. */
 export type SectionsMode = 'fragment' | 'unreleased'
 

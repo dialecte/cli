@@ -24,7 +24,7 @@ import { sectionItemsOf } from '../lib/changelog/section-items.ts'
 import { getArg } from '../lib/config.ts'
 import { errorReasonOf } from '../lib/error-reason.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
-import { readFilesAtRevision } from '../lib/git.ts'
+import { readFilesAtRevision, readGit } from '../lib/git.ts'
 import { printOut, textOf } from '../lib/print/print.ts'
 import {
 	baseBranchReleaseOf,
@@ -32,9 +32,15 @@ import {
 	releasedTextsOf,
 	verifiedCommitOf,
 } from '../lib/rules/released-changelog.ts'
-import { CHANGELOG_LINES, CHANGELOG_USAGE, CHANGELOG_VERBS } from './changelog.constants.ts'
+import {
+	BASE_ENTRY_REASONS,
+	CHANGELOG_LINES,
+	CHANGELOG_USAGE,
+	CHANGELOG_VERBS,
+} from './changelog.constants.ts'
 
 import type {
+	BaseHolds,
 	Fragment,
 	FragmentProblem,
 	FragmentsRead,
@@ -118,7 +124,17 @@ function releaseFold(params: {
 			result: { refusal: FOLD_REFUSALS.noBaseBranch.replace('{version}', version) },
 			refolded: false,
 		}
-	if (baseHolds({ cwd, releaseBase, version }))
+	const onBase = baseHolds({ cwd, releaseBase, version })
+	if ('unreadable' in onBase)
+		return {
+			result: {
+				refusal: FOLD_REFUSALS.baseUnreadable
+					.replace('{branch}', () => releaseBase.name)
+					.replace('{reason}', () => onBase.unreadable),
+			},
+			refolded: false,
+		}
+	if (onBase.holds)
 		return {
 			result: {
 				refusal: FOLD_REFUSALS.releasedOnBase
@@ -136,17 +152,43 @@ function releaseFold(params: {
 	}
 }
 
-/** Whether the `CHANGELOG.md` of the release base holds a section of `version`. */
-function baseHolds(params: { cwd: string; releaseBase: ReleaseBase; version: string }): boolean {
+/**
+ * Whether the `CHANGELOG.md` of the release base holds a section of `version`. A changelog the base does not have holds
+ * none; one git cannot read, or that is not a file there, is unreadable (the fold then refuses rather than guess).
+ */
+function baseHolds(params: { cwd: string; releaseBase: ReleaseBase; version: string }): BaseHolds {
+	const { cwd, releaseBase } = params
+	const entry = baseEntryOf({ cwd, commit: releaseBase.commit })
+	if ('unreadable' in entry) return entry
+	if (entry.type === undefined) return { holds: false }
+	if (entry.type !== 'blob') return { unreadable: BASE_ENTRY_REASONS[entry.type] ?? entry.type }
 	const baseText = readFilesAtRevision({
-		root: params.cwd,
-		revision: params.releaseBase.commit,
+		root: cwd,
+		revision: releaseBase.commit,
 		files: [CHANGELOG_FILE],
 	}).get(CHANGELOG_FILE)
-	if (baseText === undefined) return false
-	return readChangelogParts({ text: baseText }).parts.some(
-		(part) => part.kind === 'version' && part.version === params.version,
-	)
+	if (baseText === undefined) return { unreadable: BASE_ENTRY_REASONS.unread }
+	return {
+		holds: readChangelogParts({ text: baseText }).parts.some(
+			(part) => part.kind === 'version' && part.version === params.version,
+		),
+	}
+}
+
+/** The git object type of `CHANGELOG.md` at `commit` (undefined when the commit has no such path), or why git failed. */
+function baseEntryOf(params: {
+	cwd: string
+	commit: string
+}): { type: string | undefined } | { unreadable: string } {
+	try {
+		const line = readGit({
+			root: params.cwd,
+			args: ['ls-tree', params.commit, '--', CHANGELOG_FILE],
+		}).trim()
+		return { type: line === '' ? undefined : line.split(/\s+/)[1] }
+	} catch (error) {
+		return { unreadable: errorReasonOf(error).trim() }
+	}
 }
 
 /** Whether an Unreleased entry or a fragment folded into a version again holds a breaking item. */

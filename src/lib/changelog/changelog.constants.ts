@@ -128,6 +128,8 @@ export const FOLD_REFUSALS = {
 		'[{version}] is not the newest section of CHANGELOG.md ([{newest}] is): release a version newer than {newest}',
 	noSection: 'CHANGELOG.md holds no [{version}] to fold again',
 	releaseSection: '[{version}] of CHANGELOG.md does not read, fix it by hand: {problem}',
+	baseUnreadable:
+		'CHANGELOG.md on {branch} could not be read ({reason}): fetch origin or check the repository, then run again',
 	nothingNew:
 		'[{version}] holds every entry already: no fragment, no no-entry note and no Unreleased entry to fold again',
 	nothing:
