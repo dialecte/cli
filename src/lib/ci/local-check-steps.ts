@@ -1,0 +1,303 @@
+/**
+ * The local steps of the repository's own CI check job: `ci.yml`'s job keyed `check`, its steps inline or every job
+ * of the local workflow it calls, read at the working files or at a tree, each step translated for a local run of a
+ * change request - the runner's environment skipped, what a change request never runs skipped, what the gate cannot
+ * run left to CI with a line.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { NPM_RUN_PATTERN, SELF_STEP_PATTERN } from '../gate/gate-config.constants.ts'
+import { readFilesAtRevision } from '../git.ts'
+import { CI_CHECK_JOB, CI_WORKFLOW_PATH } from '../landing/flow.constants.ts'
+import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { readPackageJson } from '../package-json.ts'
+import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
+import { CLI_INVOCATIONS } from './ci-template.constants.ts'
+import {
+	CHECK_JOB_UNREADABLE_LINE,
+	CI_BASE_VARIABLE,
+	EVENT_CONDITION_PATTERN,
+	EXPRESSION_START,
+	LEFT_TO_CI_LINE,
+	LEFT_TO_CI_REASONS,
+	LOCAL_EVENT,
+	LOCAL_WORKFLOW_PREFIX,
+	OPTION_PREFIX,
+	WRAPPED_EXPRESSION_PATTERN,
+} from './local-check-steps.constants.ts'
+
+import { parse } from 'yaml'
+
+import type { PackageJson } from '../package-json.types.ts'
+import type { CiCheckJob, CiCheckStep, GateSource } from './local-check-steps.types.ts'
+
+/**
+ * The local steps of the repository's CI check job, at the working files or at `tree` (`git show`), paths read under
+ * the package root: no `ci.yml` or no `check` job gives no step; a workflow file that is no YAML gives no step and
+ * its unreadable line. A job-level `if` is read as a step's: false skips the job, another expression leaves its steps
+ * to CI.
+ *
+ * @intent run locally what the repository's CI check job runs
+ * @internal
+ */
+export function readCiCheckJob(params: { root: string; tree?: string }): CiCheckJob {
+	const workflow = readWorkflow({ ...params, path: CI_WORKFLOW_PATH })
+	if (workflow === 'unreadable') return unreadableJob(CI_WORKFLOW_PATH)
+	const job = recordOf(recordOf(workflow?.jobs)?.[CI_CHECK_JOB])
+	if (job === undefined) return { steps: [], lines: [] }
+	const condition = conditionOf(job.if)
+	if (condition === false) return { steps: [], lines: [] }
+	const leftWhy = typeof condition === 'string' ? conditionReason(condition) : undefined
+	const { uses } = job
+	if (typeof uses !== 'string') return translateSteps({ steps: job.steps, leftWhy })
+	if (!uses.startsWith(LOCAL_WORKFLOW_PREFIX))
+		return {
+			steps: [],
+			lines: [
+				leftToCiLine({
+					name: typeof job.name === 'string' ? job.name : CI_CHECK_JOB,
+					why: LEFT_TO_CI_REASONS.otherWorkflow.replace('{uses}', () => uses),
+				}),
+			],
+		}
+	const path = uses.slice(LOCAL_WORKFLOW_PREFIX.length)
+	const called = readWorkflow({ ...params, path })
+	if (called === 'unreadable') return unreadableJob(path)
+	return joinJobs(
+		Object.values(recordOf(called?.jobs) ?? {}).map(function calledJob(value) {
+			return translateJob({ job: recordOf(value), leftWhy })
+		}),
+	)
+}
+
+/**
+ * The package.json and the CI check job, read together at the working files or at `tree`: at a tree its package.json
+ * (else `packageJson`, else the working files'), at the working files `packageJson` when given, else the package's.
+ *
+ * @intent read once what every resolution of the gate lists reads
+ * @internal
+ */
+export function readGateSource(params: {
+	root: string
+	tree?: string
+	/** The package.json the caller read already: used at the working files, and at a tree that holds none. */
+	packageJson?: PackageJson
+}): GateSource {
+	const { root, tree } = params
+	const atTree = tree === undefined ? undefined : readPackageJsonAt({ root, tree })
+	return {
+		packageJson: atTree ?? params.packageJson ?? readPackageJson(root),
+		checkJob: readCiCheckJob({ root, ...(tree !== undefined && { tree }) }),
+	}
+}
+
+/**
+ * A step's command with the cli invocation at its start (`node src/cli.ts`, `npx --no-install dialecte`) rewritten as
+ * `dialecte`: the gate runs such a step as itself.
+ *
+ * @intent compare and run a workflow's cli invocation as the gate's own
+ * @internal
+ */
+export function normalizedCliRun(run: string): string {
+	for (const invocation of Object.values(CLI_INVOCATIONS))
+		if (run === invocation || run.startsWith(`${invocation} `))
+			return `${CLI_BIN}${run.slice(invocation.length)}`
+	return run
+}
+
+/**
+ * The cli words of a command (`changelog check` of `dialecte changelog check --base "$BASE"`): its words after
+ * `dialecte` up to the first option, the invocation normalized first; undefined when it runs no cli.
+ *
+ * @intent tell two invocations of the same cli command apart from their options
+ * @internal
+ */
+export function cliWordsOf(run: string): string | undefined {
+	const normalized = normalizedCliRun(run.trim())
+	if (!SELF_STEP_PATTERN.test(normalized)) return undefined
+	const words = normalized.split(/\s+/).slice(1)
+	const end = words.findIndex((word) => word.startsWith(OPTION_PREFIX))
+	return (end === -1 ? words : words.slice(0, end)).join(' ')
+}
+
+/** The steps of one job of the called workflow: none when its `if` is false, left to CI when it is not read here. */
+function translateJob(params: {
+	job: Record<string, unknown> | undefined
+	leftWhy: string | undefined
+}): CiCheckJob {
+	const { job } = params
+	if (job === undefined) return { steps: [], lines: [] }
+	const condition = conditionOf(job.if)
+	if (condition === false) return { steps: [], lines: [] }
+	const leftWhy =
+		params.leftWhy ?? (typeof condition === 'string' ? conditionReason(condition) : undefined)
+	return translateSteps({ steps: job.steps, leftWhy })
+}
+
+/** The jobs' steps and lines, in order. */
+function joinJobs(jobs: readonly CiCheckJob[]): CiCheckJob {
+	return {
+		steps: jobs.flatMap((job) => job.steps),
+		lines: jobs.flatMap((job) => job.lines),
+	}
+}
+
+/**
+ * Each step of a job translated (`translateStep`): kept, skipped without a line, or left to CI with its line; a
+ * step no skip drops is left to CI with `leftWhy` when the job's own `if` is not read here.
+ */
+function translateSteps(params: { steps: unknown; leftWhy: string | undefined }): CiCheckJob {
+	const steps = Array.isArray(params.steps) ? params.steps : []
+	return joinJobs(
+		steps.map(function eachStep(value) {
+			const translated = translateStep({ step: recordOf(value) ?? {}, leftWhy: params.leftWhy })
+			if (translated === undefined) return { steps: [], lines: [] }
+			return 'line' in translated
+				? { steps: [], lines: [translated.line] }
+				: { steps: [translated], lines: [] }
+		}),
+	)
+}
+
+/**
+ * One step for a local run of a change request: a `uses` step and a step whose `if` is false skipped (undefined);
+ * a step the gate cannot run (another `if`, no one-line run, an expression in an env value other than `BASE`) left
+ * to CI with its line; else the step, its cli invocation rewritten, its plain env values kept, `BASE` read.
+ */
+function translateStep(params: {
+	step: Record<string, unknown>
+	leftWhy: string | undefined
+}): CiCheckStep | { line: string } | undefined {
+	const { step } = params
+	if (step.uses !== undefined) return undefined
+	const condition = conditionOf(step.if)
+	if (condition === false) return undefined
+	const name = displayNameOf(step)
+	const why =
+		params.leftWhy ??
+		(typeof condition === 'string' ? conditionReason(condition) : undefined) ??
+		runProblemOf(step.run)
+	if (why !== undefined) return { line: leftToCiLine({ name, why }) }
+	const run = normalizedCliRun(String(step.run).trim())
+	const environment: Record<string, string> = {}
+	let readsBase = false
+	for (const [key, value] of Object.entries(recordOf(step.env) ?? {})) {
+		const text = String(value)
+		if (!text.includes(EXPRESSION_START)) environment[key] = text
+		else if (key === CI_BASE_VARIABLE) readsBase = true
+		else
+			return {
+				line: leftToCiLine({
+					name,
+					why: LEFT_TO_CI_REASONS.expression.replace('{key}', () => key),
+				}),
+			}
+	}
+	return {
+		name: stepNameOf({ run, name }),
+		run,
+		...(Object.keys(environment).length > 0 && { environment }),
+		...(readsBase && { readsBase: true as const }),
+	}
+}
+
+/** Why a step's `run` cannot run here (none, or several lines); undefined for one line. */
+function runProblemOf(run: unknown): string | undefined {
+	if (typeof run !== 'string' || run.trim() === '') return LEFT_TO_CI_REASONS.noRun
+	return run.trim().includes('\n') ? LEFT_TO_CI_REASONS.multiLine : undefined
+}
+
+/**
+ * An `if:` for a change request: true when absent, the value of `github.event_name == '<e>'` or `!= '<e>'` for the
+ * change request's event, else the expression itself (CI's to compute).
+ */
+function conditionOf(value: unknown): boolean | string {
+	if (value === undefined || value === null) return true
+	if (typeof value === 'boolean') return value
+	const text = String(value).trim()
+	const expression = (WRAPPED_EXPRESSION_PATTERN.exec(text)?.[1] ?? text).trim()
+	const matched = EVENT_CONDITION_PATTERN.exec(expression)
+	if (matched === null) return expression
+	const [, operator, event] = matched
+	return operator === '==' ? event === LOCAL_EVENT : event !== LOCAL_EVENT
+}
+
+/** Why a step under an `if` not read here is left to CI. */
+function conditionReason(expression: string): string {
+	return LEFT_TO_CI_REASONS.condition.replace('{expression}', () => expression)
+}
+
+/** The name of a kept step: its npm script, else its cli words, else the workflow's name of it. */
+function stepNameOf(params: { run: string; name: string }): string {
+	return NPM_RUN_PATTERN.exec(params.run)?.[1] ?? cliWordsOf(params.run) ?? params.name
+}
+
+/** A step as a line names it: its `name`, else its `run`, else its `uses`. */
+function displayNameOf(step: Record<string, unknown>): string {
+	for (const value of [step.name, step.run, step.uses])
+		if (typeof value === 'string' && value.trim() !== '') return value.trim()
+	return CI_CHECK_JOB
+}
+
+/**
+ * `left to CI: <name> (<why>)`: a step of the CI check job the gate does not run, said under its steps.
+ *
+ * @intent say which CI check step a local run leaves to CI, and why
+ * @internal
+ */
+export function leftToCiLine(params: { name: string; why: string }): string {
+	return LEFT_TO_CI_LINE.replace('{name}', () => params.name).replace('{why}', () => params.why)
+}
+
+/** No step, and the line naming the workflow file that is no YAML. */
+function unreadableJob(file: string): CiCheckJob {
+	return { steps: [], lines: [CHECK_JOB_UNREADABLE_LINE.replace('{file}', () => file)] }
+}
+
+/**
+ * The workflow at `path` (under the package root) at the working files or at `tree`: undefined when there is no such
+ * file, `unreadable` when it is no YAML.
+ */
+function readWorkflow(params: {
+	root: string
+	tree?: string
+	path: string
+}): Record<string, unknown> | 'unreadable' | undefined {
+	const text = readText(params)
+	if (text === undefined) return undefined
+	try {
+		return recordOf(parse(text))
+	} catch {
+		// no YAML: said on its line, never a step
+		return 'unreadable'
+	}
+}
+
+/** The text of `path` under the package root, at the working files or at `tree`; undefined when absent. */
+function readText(params: { root: string; tree?: string; path: string }): string | undefined {
+	const { root, tree, path } = params
+	if (tree !== undefined)
+		return readFilesAtRevision({ root, revision: tree, files: [path] }).get(path)
+	const file = join(root, path)
+	return existsSync(file) ? readFileSync(file, 'utf8') : undefined
+}
+
+/** The package.json of the package at `root` as `tree` holds it; undefined when it holds none, or no JSON object. */
+function readPackageJsonAt(params: { root: string; tree: string }): PackageJson | undefined {
+	const text = readText({ ...params, path: PACKAGE_MANIFEST_FILE })
+	if (text === undefined) return undefined
+	try {
+		return recordOf(JSON.parse(text)) as PackageJson | undefined
+	} catch {
+		// a package.json that is no JSON: the reader keeps the caller's
+		return undefined
+	}
+}
+
+/** A value as a plain object, or undefined. */
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: undefined
+}

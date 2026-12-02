@@ -37,7 +37,13 @@ describe(
 			const lot = landedLot()
 			const { host, calls } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: OTHER_HEAD, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: OTHER_HEAD,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotApprove({
@@ -58,7 +64,13 @@ describe(
 			const lot = landedLot()
 			const { host, calls } = recordingHost({
 				existing: { ...lot.changeRequest, body: 'notes of my own' },
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotApprove({
@@ -75,7 +87,13 @@ describe(
 
 		it('the host refusing the queue → approved, not queued, exit 1; run again → already approved, queued, one approval', () => {
 			const lot = landedLot()
-			const checks = { head: lot.head, state: 'green' as const, failing: [], pending: [] }
+			const checks = {
+				head: lot.head,
+				state: 'green' as const,
+				failing: [],
+				pending: [],
+				checks: [{ name: 'ci-ok', outcome: 'passed' as const }],
+			}
 			const refusing = recordingHost({
 				existing: lot.changeRequest,
 				checks,
@@ -114,7 +132,13 @@ describe(
 			const lot = landedLot()
 			const { host } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 			const approved = runLotApprove({
 				cwd: lot.workspace.repository,
@@ -141,7 +165,13 @@ describe(
 			const local = git({ root: lot.worktree, args: ['rev-parse', 'HEAD'] }).trim()
 			const { host, calls } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotApprove({
@@ -162,7 +192,13 @@ describe(
 			const lot = landedLot()
 			const { host, bodies } = recordingHost({
 				existing: lot.changeRequest,
-				checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+				checks: {
+					head: lot.head,
+					state: 'green',
+					failing: [],
+					pending: [],
+					checks: [{ name: 'ci-ok', outcome: 'passed' }],
+				},
 			})
 
 			const result = runLotApprove({

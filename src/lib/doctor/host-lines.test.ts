@@ -100,7 +100,13 @@ function fakeHost(overrides: Partial<HostAdapter> = {}): HostAdapter {
 				: { refusal: `gh api graphql: no pull request ${number}` },
 		readChecks: ({ number }) =>
 			number === 73
-				? { head: 'abc', state: 'green', failing: [], pending: [] }
+				? {
+						head: 'abc',
+						state: 'green',
+						failing: [],
+						pending: [],
+						checks: [{ name: 'ci-ok', outcome: 'passed' }],
+					}
 				: { refusal: `gh pr view: no pull request ${number}` },
 		readReviewComments: refuse,
 		probeStacks: () => ({ stacks: true }),

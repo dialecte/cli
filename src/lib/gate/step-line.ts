@@ -1,4 +1,5 @@
 /** A gate step's line as `dialecte gate` and `dialecte contrib` print it: its mark, its name, then what it said. */
+import { FROM_CI_MARK } from '../ci/local-check-steps.constants.ts'
 import {
 	NOT_RUN_STEP_DETAIL,
 	STEP_DETAIL_INDENT,
@@ -8,9 +9,17 @@ import { renderStepCounts } from './step-counts.ts'
 
 import type { StepRerun, StepResult } from './gate.types.ts'
 
-/** `ok    tests  exit 0  tests 3 passed / 3`, `skip  docs  no npm script "doc:build"`, `FAIL  check  exit 1`. */
+/**
+ * `ok    tests  exit 0  tests 3 passed / 3`, `skip  docs  no npm script "doc:build"`, `FAIL  check  exit 1`; a step of
+ * the CI check job ends `(from CI check)`.
+ */
 export function renderStepLine(result: StepResult): string {
-	return [STEP_LINE_MARKS[result.status], result.step.name, renderStepDetail(result)]
+	return [
+		STEP_LINE_MARKS[result.status],
+		result.step.name,
+		renderStepDetail(result),
+		result.step.fromCi === true ? FROM_CI_MARK : '',
+	]
 		.filter(Boolean)
 		.join('  ')
 }

@@ -3,9 +3,10 @@
  * lot folder and its worktree, on hand-written files (events at named seconds of one day, snapshots, a worktree's
  * ledger and gate records). Every case asserts the whole `StationRecords`; the walk's rows are in `next-station.test.ts`.
  */
-import { realpathSync as realPathOf, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync as realPathOf, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { clearIdentityWorktree } from '../../../test/landed-store-lot-workspace.ts'
 import {
 	appendLotEvents,
 	appendRawEventLines,
@@ -66,6 +67,7 @@ const BASE: StationRecords = {
 	openQuestion: null,
 	steps: 1,
 	effort: 'medium',
+	flow: 'hand-over',
 	producer: false,
 	registered: false,
 	checks: 'events',
@@ -729,7 +731,69 @@ const STATE_CASES: Case[] = [
 	},
 ]
 
+const CI_FIRST_WORKFLOW = [
+	'name: ci',
+	'on: [pull_request, merge_group]',
+	'jobs:',
+	'  ci-ok:',
+	'    name: ci-ok',
+	'',
+].join('\n')
+
+/** The queue's workflow in the folder: what makes a repository (or a worktree) CI-first. */
+function writeCiWorkflow(root: string): void {
+	mkdirSync(join(root, '.github', 'workflows'), { recursive: true })
+	writeFileSync(join(root, '.github', 'workflows', 'ci.yml'), CI_FIRST_WORKFLOW)
+}
+
+const FLOW_CASES: Case[] = [
+	{
+		title: 'flow: the worktree holds the queue workflow -> ci-first',
+		build: (lot) => {
+			makeWorktree(lot)
+			writeCiWorkflow(lot.worktree)
+		},
+		expected: { flow: 'ci-first' },
+	},
+	{
+		title:
+			'flow: the identity names no worktree, the repository holds the queue workflow -> ci-first',
+		build: (lot) => {
+			clearIdentityWorktree(lot.lotFolder)
+			writeCiWorkflow(lot.workspace.repository)
+		},
+		expected: { flow: 'ci-first' },
+	},
+	{
+		title: 'flow: the worktree holds no workflow -> hand-over',
+		build: (lot) => makeWorktree(lot),
+		expected: { flow: 'hand-over' },
+	},
+	{
+		title: 'flow: the worktree holds a workflow without the queue trigger -> hand-over',
+		build: (lot) => {
+			makeWorktree(lot)
+			mkdirSync(join(lot.worktree, '.github', 'workflows'), { recursive: true })
+			writeFileSync(
+				join(lot.worktree, '.github', 'workflows', 'ci.yml'),
+				'name: ci\non: [pull_request]\njobs:\n  ci-ok:\n    name: ci-ok\n',
+			)
+		},
+		expected: { flow: 'hand-over' },
+	},
+	{
+		title:
+			'flow: the worktree is read before the repository: a plain worktree beside a CI-first repository -> hand-over',
+		build: (lot) => {
+			makeWorktree(lot)
+			writeCiWorkflow(lot.workspace.repository)
+		},
+		expected: { flow: 'hand-over' },
+	},
+]
+
 const GROUPS: { name: string; cases: Case[] }[] = [
+	{ name: 'landing flow', cases: FLOW_CASES },
 	{ name: 'events', cases: EVENT_CASES },
 	{ name: 'snapshots', cases: SNAPSHOT_CASES },
 	{ name: 'worktree records and checks', cases: RECORD_CASES },

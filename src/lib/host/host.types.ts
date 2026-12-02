@@ -25,13 +25,27 @@ export type StackSupport = { stacks: true } | { stacks: false; why: string }
 /** How the checks on a change request's head stand: all passed, one failed, one still running, or none at all. */
 export type ChecksState = 'green' | 'failing' | 'pending' | 'none'
 
-/** The checks on a change request's head: their state and the names of the failing and the pending ones. */
+/** One check on a change request's head: how it ended, the run it belongs to and where to read it. */
+export type CheckRead = {
+	name: string
+	outcome: 'passed' | 'failing' | 'pending'
+	/** The run's id on the host, when the host names one. */
+	run?: string
+	/** The page of the check's run, when the host gives one. */
+	url?: string
+}
+
+/**
+ * The checks on a change request's head: their state, each check (the newest run of each, in the order first met),
+ * and the names of the failing and the pending ones, derived from them.
+ */
 export type ChangeRequestChecks = {
 	/** The commit the checks ran on (the change request's head). */
 	head: string
 	state: ChecksState
 	failing: string[]
 	pending: string[]
+	checks: CheckRead[]
 }
 
 /** A line comment of a change request's review: on a file, at a line when it has one; a reply names what it answers. */

@@ -698,13 +698,13 @@ describe(
 )
 
 describe('a landing lot, as the other lot verbs read it', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('lot status → next: lot land <lot>, also: lot close <entry>', () => {
+	it('lot status → next: lot review <lot> --no-open (no CI record of the landed head yet), also: lot close <entry>', () => {
 		const { workspace } = landableLot()
 		runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host: recordingHost().host })
 
 		const status = runLot({ cwd: workspace.repository, argv: ['status', '0001-repo-x'] })
 
-		expect(status.output).toContain('dialecte lot land 0001-repo-x')
+		expect(status.output).toContain('dialecte lot review 0001-repo-x --no-open')
 		expect(status.output).toContain('dialecte lot close ')
 	})
 

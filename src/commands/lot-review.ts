@@ -1,9 +1,10 @@
 /**
- * `dialecte lot review <id> [--no-open]`: the private half of a lot's review (33CI CI7), read-only. Prints what never
- * goes on the change request page - the lot's state and heads, its checks, the brief's goal and steps, its tests record,
- * `decisions.md`, every finding with its text and state, the standard note, and what `lot approve` would refuse - then
- * opens the change request's changed files in the browser, where the code is reviewed (`--no-open` names the page only).
- * `--comments --round <n>` brings the change request's line comments back as findings of round n instead.
+ * `dialecte lot review <id> [--no-open]`: the private half of a lot's review (33CI CI7). Prints what never goes on the
+ * change request page - the lot's state and heads, its checks and their `ci` line, the brief's goal and steps, its tests
+ * record, `decisions.md`, every finding with its text and state, the standard note, and what `lot approve` would refuse
+ * - then opens the change request's changed files in the browser, where the code is reviewed (`--no-open` names the page
+ * only). It writes `ci.jsonl` only: one line per read of the checks (a refused read writes nothing), the lot resolved
+ * in write mode. `--comments --round <n>` brings the change request's line comments back as findings of round n instead.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import { readGit } from '../lib/git.ts'
 import { readLanding } from '../lib/handover/land-record.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { recordChecksRead } from '../lib/landing/ci-record.ts'
 import { readDecisions } from '../lib/review-rounds/decisions-file.ts'
 import { findLedgerTable, tableCells, unescapeCell } from '../lib/review-rounds/findings-ledger.ts'
 import { newCommentFindings, recordCommentFindings } from '../lib/review-rounds/review-comments.ts'
@@ -28,7 +30,12 @@ import { unknownFailuresText } from '../lib/tdd/tests-record-rules.ts'
 import { readTestsRecord } from '../lib/tdd/tests-record.ts'
 import { approvalReadinessOf } from './lot-approve-readiness.ts'
 import { resolveLotPlace } from './lot-describe.ts'
-import { LOT_REVIEW_FLAGS, LOT_REVIEW_LINES, LOT_REVIEW_OPTIONS } from './lot-review.constants.ts'
+import {
+	LOT_REVIEW_FLAGS,
+	LOT_REVIEW_LINES,
+	LOT_REVIEW_LIST_SEPARATOR,
+	LOT_REVIEW_OPTIONS,
+} from './lot-review.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type {
@@ -61,7 +68,8 @@ export function runLotReview(params: {
 		cwd: params.cwd,
 		id: read.words[0],
 		verb: 'review',
-		mode: takesComments ? 'write' : 'read',
+		// it writes ci.jsonl: an id two stores hold names both, nothing recorded
+		mode: 'write',
 	})
 	if ('exitCode' in place) return place
 	const nouns = hostNounsOf({ root: place.worktree })
@@ -95,11 +103,19 @@ export function runLotReview(params: {
 			],
 		})
 	const checks = host.readChecks({ root: place.worktree, number: changeRequest.number })
+	const unrecorded = recordChecksRead({
+		lotFolder: place.lotFolder,
+		by: 'review',
+		number: changeRequest.number,
+		checks,
+		now: params.now ?? new Date(),
+	})
 	return resultOf({
 		exitCode: 0,
 		lines: [
 			header,
 			...changeRequestLines({ place, nouns, changeRequest, landed: landing.head, checks }),
+			...(unrecorded === undefined ? [] : [unrecorded]),
 			...privateLines(place),
 			'',
 			approveLine({ host, place, changeRequest, landed: landing.head, checks }),
@@ -247,7 +263,39 @@ function changeRequestLines(params: {
 			},
 		}),
 		checksLine(checks),
+		...('refusal' in checks ? [] : [ciLine(checks)]),
 	]
+}
+
+/**
+ * The `ci` line of a read of the checks: its state, the head they ran on, the runs they belong to, how many, and the
+ * failing and pending ones named.
+ */
+function ciLine(checks: ChangeRequestChecks): string {
+	const runs = [
+		...new Set(checks.checks.flatMap((check) => (check.run === undefined ? [] : [check.run]))),
+	]
+	return fillMessage({
+		template: LOT_REVIEW_LINES.ci,
+		values: {
+			state: checks.state,
+			head: checks.head.slice(0, SHORT_SHA_LENGTH),
+			runs: runs.length === 0 ? LOT_REVIEW_LINES.ciNoRun : runs.join(LOT_REVIEW_LIST_SEPARATOR),
+			count: String(checks.checks.length),
+			failing: namedPart({ template: LOT_REVIEW_LINES.ciFailing, names: checks.failing }),
+			pending: namedPart({ template: LOT_REVIEW_LINES.ciPending, names: checks.pending }),
+		},
+	})
+}
+
+/** A part of the `ci` line naming checks; empty when none is named. */
+function namedPart(params: { template: string; names: readonly string[] }): string {
+	return params.names.length === 0
+		? ''
+		: fillMessage({
+				template: params.template,
+				values: { names: params.names.join(LOT_REVIEW_LIST_SEPARATOR) },
+			})
 }
 
 /** The checks' state, with the failing and pending checks named. */

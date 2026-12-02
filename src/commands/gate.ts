@@ -50,6 +50,7 @@
  */
 import { join } from 'node:path'
 
+import { readCiCheckJob } from '../lib/ci/local-check-steps.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag } from '../lib/config.ts'
@@ -77,18 +78,22 @@ import {
 	GATE_RELEASE_MODE_REFUSAL,
 	GATE_REUSED_VERDICT,
 	GATE_STATE_CHANGED_LINE,
+	GENERATED_LINE,
+	GENERATED_NOTHING_LINE,
+	GENERATED_PATH_SEPARATOR,
 	RELEASE_NOT_COVERING_LINE,
 } from '../lib/gate/gate-config.constants.ts'
 import {
+	applyGateBase,
 	GateConfigError,
-	holdsScopedStep,
 	listUncoveredFullSteps,
+	needsBase,
 	renderAbsentDerivedLines,
 	resolveGateSteps,
 } from '../lib/gate/gate-config.ts'
 import { readGivenCheckStore } from '../lib/gate/given-check-store.ts'
 import { runHookGate } from '../lib/gate/hook-gate.ts'
-import { runGateSteps } from '../lib/gate/run-gate.ts'
+import { runGateSteps, runStepGenerators } from '../lib/gate/run-gate.ts'
 import { RELEASE_BASE_VARIABLE } from '../lib/gate/selection.constants.ts'
 import { renderStepLines } from '../lib/gate/step-line.ts'
 import { readStepSource } from '../lib/gate/step-source.ts'
@@ -113,14 +118,14 @@ import { refreshGatePart } from '../lib/tdd/tests-record.ts'
 import { checkHygiene } from '../lib/worktree/hygiene.ts'
 import { checkInstallMatchesTree } from '../lib/worktree/tree-install.ts'
 
+import type { GateSource } from '../lib/ci/local-check-steps.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { GateForecast } from '../lib/coordination/forecast.types.ts'
 import type { StepHandle } from '../lib/events/record-step.types.ts'
 import type { CheckKey, GateRecord, RecordedRun } from '../lib/gate-records/gate-records.types.ts'
 import type { GateRunBase, UsedGateBase } from '../lib/gate/gate-base.types.ts'
-import type { GateStep } from '../lib/gate/gate-config.types.ts'
+import type { GateStep, GeneratorChange } from '../lib/gate/gate-config.types.ts'
 import type { GateMode, StepResult } from '../lib/gate/gate.types.ts'
-import type { PackageJson } from '../lib/package-json.types.ts'
 import type { LiveOutput, RunningStep } from '../lib/progress/step-progress.types.ts'
 import type { Refusal } from '../lib/refusal.types.ts'
 import type { TddBase } from '../lib/tdd/tdd.types.ts'
@@ -252,12 +257,11 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		heavy: HEAVY_STEP_KINDS.includes(kind),
 		warn: params.warn,
 	})
-	const { packageJson } = setup.source
 	const worktree = await runWorktreeSteps({
 		cwd,
 		argv,
 		mode,
-		packageJson,
+		setup,
 		recorder,
 		view,
 		tddBase: sharedTddBaseOf({ cwd, gateBase: setup.gateBase }),
@@ -274,7 +278,7 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		failed: worktreeFailed,
 	})
 	const results = [...worktree.results, ...checked.results]
-	const absentLines = absentDerivedLines({ setup, mode })
+	const absentLines = [...absentDerivedLines({ setup, mode }), ...setup.leftToCiLines]
 	if (view.progress) for (const line of absentLines) view.live?.writeLine(textOf([line]))
 	const sleptMs = sleptSinceStart?.()
 	const recorded = recordGateRun({ cwd, mode, setup, results, reuse, sleptMs })
@@ -289,6 +293,7 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		setup,
 		results,
 		shown: new Set([...worktree.shown, ...checked.shown]),
+		generatedLine: worktree.generatedLine,
 		absentLines,
 		notStored: recorded.notStored,
 		stored: recorded.stored,
@@ -297,15 +302,16 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 }
 
 /**
- * What a run reads before any step: the hand-over hold, the install of the lock being checked, the step source, the
- * steps of `mode` and - only for a list holding a scoped step - the gate base, once per run; a refusal of any of them
- * is the run's answer.
+ * What a run reads before any step: the hand-over hold, the install of the lock being checked, the step source and
+ * the CI check job, the steps of `mode` and - only for a list holding a step that reads the base (`needsBase`) - the
+ * gate base, once per run; a refusal of any of them is the run's answer. A step reading `BASE` gets the base commit,
+ * or is left to CI with a line when there is none; the command hash holds the list as resolved.
  */
 function readGateSetup(
 	params: Pick<GateRunParams, 'cwd' | 'argv' | 'checkStore' | 'checkStoreIgnored'> & {
 		mode: GateMode
 	},
-): GateSetup | { refused: CommandResult } {
+): (GateSetup & { leftToCiLines: string[] }) | { refused: CommandResult } {
 	const { cwd, mode } = params
 	const hold = readHandoverHold(cwd)
 	if ('refusal' in hold)
@@ -322,12 +328,16 @@ function readGateSetup(
 		const line = GATE_CONFIG_REFUSAL.replace('{message}', () => source.refusal)
 		return { refused: resultOf({ exitCode: 2, lines: [line] }) }
 	}
-	const resolved = resolveStepsOf({ packageJson: source.packageJson, mode })
+	const checkJob = readCiCheckJob({ root: cwd })
+	const resolved = resolveStepsOf({
+		source: { packageJson: source.packageJson, checkJob },
+		mode,
+	})
 	if ('refusal' in resolved)
 		return { refused: resultOf({ exitCode: 2, lines: [resolved.refusal] }) }
-	const { steps } = resolved
-	// without a scoped step `--base` reads the tdd step only, which runs every time: no part of what the steps check
-	const scope = holdsScopedStep(steps)
+	// without a step reading the base `--base` reads the tdd step only, which runs every time: no part of what the
+	// steps check
+	const scope = needsBase(resolved.steps)
 		? resolveScopeOf({ cwd, mode, ref: getArg(params.argv, 'base') })
 		: undefined
 	if (scope && 'refusal' in scope) {
@@ -335,6 +345,12 @@ function readGateSetup(
 		return { refused: resultOf({ exitCode: 2, lines: [line] }) }
 	}
 	const gateBase = scope?.base
+	const based = applyGateBase({
+		steps: resolved.steps,
+		base: gateBase?.commit,
+		emptyTree: readEmptyTree(cwd),
+	})
+	const { steps } = based
 	return {
 		underHandover:
 			'folder' in hold
@@ -349,12 +365,16 @@ function readGateSetup(
 		steps,
 		...(gateBase && { gateBase }),
 		...(params.checkStore && { checkStore: params.checkStore }),
-		commandHash: gateCommandHash({ root: cwd, steps, gateBase: gateBase?.commit }),
+		// the list as resolved: a reader resolving the same files hashes the same, whatever the base left to CI
+		commandHash: gateCommandHash({ root: cwd, steps: resolved.steps, gateBase: gateBase?.commit }),
 		noticeLines: [
 			...(params.checkStoreIgnored ? [params.checkStoreIgnored] : []),
 			...(scope?.lines ?? []),
-			...(mode === 'release' ? notCoveringLines(source.packageJson) : []),
+			...(mode === 'release'
+				? notCoveringLines({ packageJson: source.packageJson, checkJob })
+				: []),
 		],
+		leftToCiLines: [...checkJob.lines, ...based.lines],
 	}
 }
 
@@ -365,17 +385,22 @@ function showStepLive(params: { view: GateView; result: StepResult; running?: Ru
 	else for (const line of lines) params.view.live?.writeLine(line)
 }
 
-/** The worktree's own steps, run every time: the hygiene (`--fast` only), then the tdd step unless it failed. */
+/**
+ * The worktree's own steps, run every time: the hygiene (`--fast` only), then the tdd step unless it failed, then -
+ * `--fast` and `--full`, after a passing tdd step - the generators of the list's steps (`runStepGenerators`), before
+ * any key is read: their `generated:` line, or the failed generator as a failed step.
+ */
 async function runWorktreeSteps(params: {
 	cwd: string
 	argv: string[]
 	mode: GateMode
-	packageJson: PackageJson
+	/** The run's setup: its package.json for the tdd step, its steps' generators. */
+	setup: GateSetup
 	recorder: StepHandle
 	view: GateView
 	/** The gate's base when it is the lot base: the tdd step measures from it (one resolution per run). */
 	tddBase: TddBase | undefined
-}): Promise<GatePhase> {
+}): Promise<GatePhase & { generatedLine?: string }> {
 	const { cwd, argv, mode, recorder, view } = params
 	const phase: GatePhase = { results: [], durations: new Map(), shown: new Set() }
 	if (mode === 'fast') {
@@ -399,7 +424,7 @@ async function runWorktreeSteps(params: {
 	const finishTdd = recorder.startPart({ name: TDD_STEP.name, heavy: false })
 	const tdd = await runTddStep({
 		cwd,
-		packageJson: params.packageJson,
+		packageJson: params.setup.source.packageJson,
 		ref: getArg(argv, 'base'),
 		measureLot: mode !== 'fast',
 		...(params.tddBase && { base: params.tddBase }),
@@ -410,7 +435,29 @@ async function runWorktreeSteps(params: {
 		showStepLive({ view, result: tdd, running })
 		phase.shown.add(tdd)
 	}
-	return phase
+	if (tdd.status === 'failed' || mode === 'release') return phase
+	const generated = await runStepGenerators({
+		root: cwd,
+		steps: params.setup.steps,
+		packageJson: params.setup.source.packageJson,
+	})
+	if (generated?.failed) {
+		phase.results.push(generated.failed)
+		if (view.progress) showStepLive({ view, result: generated.failed })
+		if (view.progress) phase.shown.add(generated.failed)
+		return phase
+	}
+	const generatedLine = generated && renderGeneratedLine(generated.runs)
+	if (generatedLine && view.progress) view.live?.writeLine(textOf([generatedLine]))
+	return { ...phase, ...(generatedLine && { generatedLine }) }
+}
+
+/** `generated: <files>` naming every path the generators changed, or `generated: nothing changed`. */
+function renderGeneratedLine(runs: readonly GeneratorChange[]): string {
+	const files = [...new Set(runs.flatMap((run) => run.changed))].sort()
+	return files.length === 0
+		? GENERATED_NOTHING_LINE
+		: GENERATED_LINE.replace('{files}', () => files.join(GENERATED_PATH_SEPARATOR))
 }
 
 /**
@@ -613,6 +660,8 @@ function renderGateResult(params: {
 	setup: GateSetup
 	results: StepResult[]
 	shown: ReadonlySet<StepResult>
+	/** The generators' line, said after the tdd step's. */
+	generatedLine?: string
 	absentLines: string[]
 	notStored: string[]
 	stored: boolean
@@ -648,6 +697,10 @@ function renderGateResult(params: {
 			.filter((result) => !(tty && params.shown.has(result)))
 			.flatMap((result) => [
 				...renderStepLines(result),
+				// the generators ran after the tdd step, before the key: their line comes first
+				...(params.generatedLine && !tty && result.step.name === TDD_STEP.name
+					? [params.generatedLine]
+					: []),
 				// the steps after the tdd step are the record's: said once, before them
 				...(reuseLine && result.step.name === TDD_STEP.name ? [reuseLine] : []),
 			]),
@@ -671,7 +724,7 @@ function renderGateResult(params: {
 
 /** The steps of `mode`, or the refusal of a config the cli cannot run (`GateConfigError`). */
 function resolveStepsOf(params: {
-	packageJson: PackageJson
+	source: GateSource
 	mode: GateMode
 }): { steps: GateStep[] } | Refusal {
 	try {
@@ -684,7 +737,7 @@ function resolveStepsOf(params: {
 }
 
 /**
- * The gate base of a run whose list holds a scoped step: `--release` the empty tree (everything changed, the
+ * The gate base of a run whose list holds a step reading the base: `--release` the empty tree (everything changed, the
  * `--base` ref left to the tdd step); else `resolveGateBase` once, without a hand-over base (that is `--hook`'s),
  * with the line its note or a `--base` ref adds; a ref naming no commit answers its refusal.
  */
@@ -725,8 +778,8 @@ export function sharedTddBaseOf(params: {
 }
 
 /** The line of a declared release list that does not cover `full`, naming the full steps it misses; none when it covers. */
-function notCoveringLines(packageJson: PackageJson): string[] {
-	const missing = listUncoveredFullSteps({ packageJson })
+function notCoveringLines(source: GateSource): string[] {
+	const missing = listUncoveredFullSteps({ source })
 	return missing.length
 		? [RELEASE_NOT_COVERING_LINE.replace('{steps}', missing.map((step) => step.name).join(', '))]
 		: []

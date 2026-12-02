@@ -4,6 +4,7 @@
  * read that writes nothing. Lots are built by hand in a scratch store (events at named seconds, snapshots, a worktree's
  * ledger and gate records); the walk's own rows are in `next-station.test.ts`.
  */
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appendLotEvents, writeLedger } from '../../test/lot-report-workspace.ts'
@@ -119,10 +120,25 @@ type SetupParams = {
 	moves: Move[]
 	/** The identity names the repository as the lot's worktree: a real folder its verbs read. */
 	ownWorktree?: boolean
+	/** The worktree holds the queue's workflow: the lot lands through its change request. */
+	ciFirst?: boolean
 }
+
+const CI_FIRST_WORKFLOW = [
+	'name: ci',
+	'on: [pull_request, merge_group]',
+	'jobs:',
+	'  ci-ok:',
+	'    name: ci-ok',
+	'',
+].join('\n')
 
 function build(params: SetupParams): StationLot {
 	const lot = createStationLot({ repositoryIsWorktree: params.ownWorktree })
+	if (params.ciFirst) {
+		mkdirSync(join(lot.worktree, '.github', 'workflows'), { recursive: true })
+		writeFileSync(join(lot.worktree, '.github', 'workflows', 'ci.yml'), CI_FIRST_WORKFLOW)
+	}
 	if (params.steps !== undefined || params.noEffort)
 		writeLotBrief({ lot, stepCount: params.steps ?? 1 })
 	if (params.noEffort) setIdentityEffort({ lot, level: undefined })
@@ -843,6 +859,19 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 			position: [],
 		},
 		{
+			title:
+				'a CI-first lot, review approved, fast gate green, independent review approved: "lot land (<why>)"',
+			build: () =>
+				build({
+					effort: 'low',
+					ciFirst: true,
+					moves: [...APPROVED, { station: 'independent-reviewer', verdict: 'approve' }],
+				}),
+			line: 'station lot land (review approved, fast gate green: land the lot) · round -/1 · effort low',
+			jsonKind: 'land',
+			position: [],
+		},
+		{
 			title: 'no effort, no round: "round -/-"',
 			build: () => build({ noEffort: true, moves: [] }),
 			line: 'station test-writer step 1 of 1 · round -/- · effort -',
@@ -918,6 +947,70 @@ describe(
 				}),
 			})
 		})
+	},
+)
+
+describe(
+	'lot status of a CI-first lot at its closing (design 3)',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		type ClosingCase = {
+			title: string
+			moves: Move[]
+			producer?: boolean
+			station: StationBlock
+			next: string
+		}
+		const CLOSING_CASES: ClosingCase[] = [
+			{
+				title:
+					'review approved, the fast gate of the step stands, no independent review: the independent review, never gate --full',
+				moves: APPROVED,
+				station: stationBlock({
+					kind: 'station',
+					station: 'independent-reviewer',
+					why: 'no independent review after the last edit',
+				}),
+				next: `dialecte lot station ${NAME} start independent-reviewer`,
+			},
+			{
+				title: 'the independent review approved: lot land, the lot named',
+				moves: [...APPROVED, { station: 'independent-reviewer', verdict: 'approve' }],
+				station: stationBlock({
+					kind: 'land',
+					why: 'review approved, fast gate green: land the lot',
+				}),
+				next: `dialecte lot land ${NAME}`,
+			},
+			{
+				title: 'a producer, the independent review approved: lot land, never contrib',
+				moves: [...APPROVED, { station: 'independent-reviewer', verdict: 'approve' }],
+				producer: true,
+				station: stationBlock({
+					kind: 'land',
+					why: 'review approved, fast gate green: land the lot',
+				}),
+				next: `dialecte lot land ${NAME}`,
+			},
+		]
+
+		for (const row of CLOSING_CASES)
+			it(row.title, () => {
+				const lot = build({
+					effort: 'low',
+					ciFirst: true,
+					producer: row.producer,
+					moves: row.moves,
+				})
+				const status = statusOf(lot)
+
+				expect({ station: status.station, next: status.next, also: status.also }).toEqual({
+					station: row.station,
+					next: row.next,
+					// the manual line of a CI-first repository names lot land, kept in also beside the station command
+					also: [`run the stations, then dialecte lot land ${NAME}`],
+				})
+			})
 	},
 )
 

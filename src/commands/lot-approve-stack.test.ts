@@ -26,7 +26,13 @@ function approveOnParent(params: { parent: ChangeRequest; queueKind?: QueueSuppo
 	const lot = stackedLandedLot()
 	const recording = recordingHost({
 		existing: { ...lot.changeRequest, base: 'feat/p' },
-		checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+		checks: {
+			head: lot.head,
+			state: 'green',
+			failing: [],
+			pending: [],
+			checks: [{ name: 'ci-ok', outcome: 'passed' }],
+		},
 		stacks: true,
 		parent: params.parent,
 		parentBranch: 'feat/p',

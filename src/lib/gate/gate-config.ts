@@ -1,7 +1,14 @@
 /**
  * The steps of `dialecte gate`: the package's `"dialecte": { "gate" }`, or the defaults; `--full` adds the
- * steps derived from the package's scripts (`DERIVED_STEPS`) that no step runs already.
+ * steps derived from the package's scripts (`DERIVED_STEPS`) that no step runs already; `fast`, `full` and the hook
+ * list then add the local steps of the repository's CI check job that no step runs already.
  */
+import {
+	CI_BASE_VARIABLE,
+	FROM_CI_NAME_SUFFIX,
+	LEFT_TO_CI_REASONS,
+} from '../ci/local-check-steps.constants.ts'
+import { cliWordsOf, leftToCiLine } from '../ci/local-check-steps.ts'
 import {
 	BOOLEAN_STEP_FIELDS,
 	DEFAULT_GATE_STEPS,
@@ -13,7 +20,11 @@ import {
 	INVALID_SKIP,
 	INVALID_STEP_PROBLEMS,
 	GATE_SKIP_LABEL,
+	CHECK_SCRIPT_PATTERN,
+	GENERATE_SCRIPT,
+	GENERATOR_RUN,
 	LINE_BREAK_PATTERN,
+	NO_CHECK_JOB,
 	NO_NPM_SCRIPT_REASON,
 	NPM_RUN_PATTERN,
 	SKIP_PROBLEMS,
@@ -21,8 +32,14 @@ import {
 } from './gate-config.constants.ts'
 import { renderStepLine } from './step-line.ts'
 
+import type { CiCheckJob, GateSource } from '../ci/local-check-steps.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
-import type { GateListName, GateStep } from './gate-config.types.ts'
+import type {
+	BasedGateSteps,
+	GateListName,
+	GateSourceInput,
+	GateStep,
+} from './gate-config.types.ts'
 
 /** A gate config the cli cannot run: the message names the list and the step. */
 export class GateConfigError extends Error {
@@ -128,7 +145,16 @@ export function markResolvedSteps(params: {
 }): GateStep[] {
 	const { packageJson, skip } = params
 	return params.steps.map(function markedStep(written) {
-		const { isDefault: _isDefault, optedOut: _optedOut, unwired: _unwired, ...step } = written
+		const {
+			isDefault: _isDefault,
+			optedOut: _optedOut,
+			unwired: _unwired,
+			fromCi: _fromCi,
+			readsBase: _readsBase,
+			environment: _environment,
+			generator: _generator,
+			...step
+		} = written
 		const reason =
 			params.isDefault && skip !== undefined && Object.hasOwn(skip, step.name)
 				? skip[step.name]
@@ -178,11 +204,11 @@ export function validateStepList(params: {
 }
 
 /**
- * True when the release list covers `full`: every resolved `full` step (derived ones included) has a resolved
- * release step with the same `name`, `run`, `counts` and `changedOnly` (`scoped` may differ). No declared
- * release is `full` itself, so it covers.
+ * True when the release list covers `full`: every resolved `full` step (derived ones included, the CI check job's
+ * left out: CI runs them on every change) has a resolved release step with the same `name`, `run`, `counts` and
+ * `changedOnly` (`scoped` may differ). No declared release is `full` itself, so it covers.
  */
-export function releaseCoversFull(params: { packageJson: PackageJson }): boolean {
+export function releaseCoversFull(params: GateSourceInput): boolean {
 	return listUncoveredFullSteps(params).length === 0
 }
 
@@ -193,17 +219,40 @@ export function listHookTestSteps(steps: readonly GateStep[]): GateStep[] {
 
 /**
  * The steps `gate --hook` runs or answers: the declared `dialecte.gate.hook` list (a package whose full suite runs on
- * CI commits on its fast tier), else every resolved full step; a scoped one runs against the hook base.
+ * CI commits on its fast tier) with the CI check job's steps it does not run, else every resolved full step; a scoped
+ * one runs against the hook base.
  *
  * @intent tell which steps a commit hook checks
  * @internal
  */
-export function resolveHookSteps(params: { packageJson: PackageJson }): GateStep[] {
-	const { packageJson } = params
+export function resolveHookSteps(params: GateSourceInput): GateStep[] {
+	const source = gateSourceOf(params)
+	const { packageJson } = source
 	validateGateConfig(packageJson)
 	const declared = packageJson.dialecte?.gate?.hook
-	if (declared === undefined) return resolveGateSteps({ packageJson, mode: 'full' })
-	return markResolvedSteps({ steps: declared, packageJson, isDefault: false, skip: undefined })
+	if (declared === undefined) return resolveGateSteps({ source, mode: 'full' })
+	const steps = markResolvedSteps({
+		steps: declared,
+		packageJson,
+		isDefault: false,
+		skip: undefined,
+	})
+	return withGenerators({
+		steps: [...steps, ...mergedCiSteps({ listed: steps, checkJob: source.checkJob })],
+		packageJson,
+	})
+}
+
+/**
+ * The gate source a resolution reads: the one given, or a package.json alone with no CI check job.
+ *
+ * @intent read a resolution's input as one gate source
+ * @internal
+ */
+export function gateSourceOf(input: GateSourceInput): GateSource {
+	return 'source' in input
+		? input.source
+		: { packageJson: input.packageJson, checkJob: NO_CHECK_JOB }
 }
 
 /** True when one of `steps` is scoped (`"scoped": true`). */
@@ -212,37 +261,37 @@ export function holdsScopedStep(steps: readonly GateStep[]): boolean {
 }
 
 /**
- * The resolved `full` steps (derived ones included) that no resolved release step runs with the same `name`,
- * `run`, `counts` and `changedOnly`, in `full`'s order; none when the release covers `full` (`releaseCoversFull`).
+ * The resolved `full` steps (derived ones included, the CI check job's left out) that no resolved release step runs
+ * with the same `name`, `run`, `counts` and `changedOnly`, in `full`'s order; none when the release covers `full`
+ * (`releaseCoversFull`).
  */
-export function listUncoveredFullSteps(params: { packageJson: PackageJson }): GateStep[] {
-	const releaseSteps = resolveGateSteps({ packageJson: params.packageJson, mode: 'release' })
-	return resolveGateSteps({ packageJson: params.packageJson, mode: 'full' }).filter(
-		function isUncovered(fullStep) {
-			return !releaseSteps.some((releaseStep) =>
-				isSameCommand({ first: fullStep, second: releaseStep }),
-			)
-		},
-	)
+export function listUncoveredFullSteps(params: GateSourceInput): GateStep[] {
+	const source = gateSourceOf(params)
+	const releaseSteps = resolveGateSteps({ source, mode: 'release' })
+	return resolveGateSteps({ source, mode: 'full' }).filter(function isUncovered(fullStep) {
+		return (
+			fullStep.fromCi !== true &&
+			!releaseSteps.some((releaseStep) => isSameCommand({ first: fullStep, second: releaseStep }))
+		)
+	})
 }
 
 /**
  * The steps of a gate list, the config validated first (`validateGateConfig`, every list): the declared list or
- * the default one; `full` adds the derived steps no step runs; `release` is the declared list, else the
- * resolved `full` steps. Each step is marked (`markResolvedSteps`): a default one `isDefault`, opted out by
- * `dialecte.gate.skip` or unwired; a declared one unwired only. A derived step carries no mark.
+ * the default one; `full` adds the derived steps no step runs; `fast` and `full` then add the CI check job's steps no
+ * step runs (`mergedCiSteps`); `release` is the declared list, else the resolved `full` steps without the CI check
+ * job's. Each listed step is marked (`markResolvedSteps`): a default one `isDefault`, opted out by
+ * `dialecte.gate.skip` or unwired; a declared one unwired only. A step derived from the scripts carries no mark.
  */
-export function resolveGateSteps(params: {
-	packageJson: PackageJson
-	mode: GateListName
-}): GateStep[] {
-	const { packageJson } = params
+export function resolveGateSteps(params: GateSourceInput & { mode: GateListName }): GateStep[] {
+	const source = gateSourceOf(params)
+	const { packageJson } = source
 	validateGateConfig(packageJson)
 	const gate = packageJson.dialecte?.gate
 	if (params.mode === 'release')
 		return gate?.release
 			? markResolvedSteps({ steps: gate.release, packageJson, isDefault: false, skip: undefined })
-			: resolveGateSteps({ packageJson, mode: 'full' })
+			: resolveGateSteps({ source, mode: 'full' }).filter((step) => step.fromCi !== true)
 	const declared = gate?.[params.mode]
 	const steps = markResolvedSteps({
 		steps: declared ?? DEFAULT_GATE_STEPS[params.mode],
@@ -250,7 +299,86 @@ export function resolveGateSteps(params: {
 		isDefault: declared === undefined,
 		skip: gate?.skip,
 	})
-	return params.mode === 'full' ? [...steps, ...derivedSteps({ packageJson, steps }).added] : steps
+	const listed =
+		params.mode === 'full' ? [...steps, ...derivedSteps({ packageJson, steps }).added] : steps
+	return withGenerators({
+		steps: [...listed, ...mergedCiSteps({ listed, checkJob: source.checkJob })],
+		packageJson,
+	})
+}
+
+/**
+ * The steps with their generator, set by the resolution only: a step running `npm run <ns>:check` of a package
+ * that has the script `<ns>:generate` gets `npm run <ns>:generate`; every other step as it is.
+ */
+function withGenerators(params: {
+	steps: readonly GateStep[]
+	packageJson: PackageJson
+}): GateStep[] {
+	return params.steps.map(function withGenerator(step) {
+		const namespace = CHECK_SCRIPT_PATTERN.exec(npmScriptOf(step.run) ?? '')?.[1]
+		if (namespace === undefined) return step
+		const script = GENERATE_SCRIPT.replace('{namespace}', () => namespace)
+		return params.packageJson.scripts?.[script]
+			? { ...step, generator: GENERATOR_RUN.replace('{script}', () => script) }
+			: step
+	})
+}
+
+/**
+ * The CI check job's steps that no step of `listed` runs, in workflow order, marked `fromCi` (and `readsBase`, with
+ * their plain environment): the same `npm run <script>`, or the same cli words (the cli invocation normalized on both
+ * sides), is already run. A name a step already uses takes the suffix ` (CI)`.
+ */
+function mergedCiSteps(params: { listed: readonly GateStep[]; checkJob: CiCheckJob }): GateStep[] {
+	const added: GateStep[] = []
+	for (const derived of params.checkJob.steps) {
+		const running = [...params.listed, ...added]
+		if (running.some((step) => runsSameCommand({ first: step.run, second: derived.run }))) continue
+		const taken = running.some((step) => step.name === derived.name)
+		added.push({
+			name: taken ? `${derived.name}${FROM_CI_NAME_SUFFIX}` : derived.name,
+			run: derived.run,
+			fromCi: true,
+			...(derived.readsBase && { readsBase: true }),
+			...(derived.environment && { environment: derived.environment }),
+		})
+	}
+	return added
+}
+
+/** Two commands that run the same check: the same npm script, or the same cli words. */
+function runsSameCommand(params: { first: string; second: string }): boolean {
+	const script = npmScriptOf(params.first)
+	if (script !== undefined) return script === npmScriptOf(params.second)
+	const words = cliWordsOf(params.first)
+	return words !== undefined && words === cliWordsOf(params.second)
+}
+
+/**
+ * The steps a run with the base commit `base` runs: a step reading `BASE` (`readsBase` marked) gets the commit in
+ * its environment, for it alone; with no base commit (none resolved, or the empty tree) it is left to CI, said on its
+ * line, never run with an empty `BASE`. Every other step as it is.
+ *
+ * @intent hand a base-reading step the gate's base commit
+ * @internal
+ */
+export function applyGateBase(params: {
+	steps: readonly GateStep[]
+	base: string | undefined
+	emptyTree: string
+}): BasedGateSteps {
+	const { base } = params
+	const hasCommit = base !== undefined && base !== params.emptyTree
+	const steps: GateStep[] = []
+	const lines: string[] = []
+	for (const step of params.steps) {
+		if (step.readsBase !== true) steps.push(step)
+		else if (hasCommit)
+			steps.push({ ...step, environment: { ...step.environment, [CI_BASE_VARIABLE]: base } })
+		else lines.push(leftToCiLine({ name: step.name, why: LEFT_TO_CI_REASONS.noBase }))
+	}
+	return { steps, lines }
 }
 
 /** Two steps that run the same command as a covering list reads it: same name, run, counts and changedOnly. */
@@ -338,4 +466,14 @@ export function renderAbsentDerivedLines(params: {
 /** The npm script a step's command runs (`npm run <script>` at its start), or undefined. */
 function npmScriptOf(run: string | undefined): string | undefined {
 	return run === undefined ? undefined : NPM_RUN_PATTERN.exec(run)?.[1]
+}
+
+/** True when the step reads the gate's base: scoped, or reading `BASE` (a derived step of the CI check job). */
+export function readsBase(step: GateStep): boolean {
+	return step.scoped === true || step.readsBase === true
+}
+
+/** True when one of `steps` reads the gate's base (`readsBase`). */
+export function needsBase(steps: readonly GateStep[]): boolean {
+	return steps.some(readsBase)
 }

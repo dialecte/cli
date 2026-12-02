@@ -27,6 +27,7 @@ const BASE_RECORDS: StationRecords = {
 	openQuestion: null,
 	steps: 1,
 	effort: 'high',
+	flow: 'hand-over',
 	producer: true,
 	registered: false,
 	checks: 'events',

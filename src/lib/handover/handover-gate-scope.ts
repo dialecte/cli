@@ -1,13 +1,14 @@
 /**
  * What `handover run` (real and rehearsal) reads of the package's gate once, before its guards: the config is one
- * the cli can run (else a refusal, nothing staged), and when the hook runs a scoped step, the hand-over base its
- * hooks are handed.
+ * the cli can run (else a refusal, nothing staged), and when the hook runs a step reading the base, the hand-over base
+ * its hooks are handed.
  */
+import { readCiCheckJob } from '../ci/local-check-steps.ts'
 import { realPathOf } from '../file-system.ts'
 import { foldsHookBase, resolveConfiguredBase } from '../gate/gate-base.ts'
 import {
 	GateConfigError,
-	holdsScopedStep,
+	needsBase,
 	resolveGateSteps,
 	resolveHookSteps,
 	validateGateConfig,
@@ -47,13 +48,14 @@ export function resolveHandoverGateScope(params: {
 	const base = resolveConfiguredBase({ root, packageJson, head: lotsFile.head })
 	// a set dialecte.baseBranch naming no branch: refused before any guard, nothing staged
 	if (base !== undefined && 'refusal' in base) return base
-	// the hook keys its records with a base whenever a full or hook step is scoped: it gets the hand-over's then
-	const handsDown = holdsScopedStep([
-		...resolveGateSteps({ packageJson, mode: 'full' }),
-		...resolveHookSteps({ packageJson }),
+	// the hook keys its records with a base whenever a full or hook step reads it: it gets the hand-over's then
+	const source = { packageJson, checkJob: readCiCheckJob({ root }) }
+	const handsDown = needsBase([
+		...resolveGateSteps({ source, mode: 'full' }),
+		...resolveHookSteps({ source }),
 	])
 	return {
-		scoped: foldsHookBase({ packageJson, hookFiles: readCommitHookFiles({ root }) }),
+		scoped: foldsHookBase({ source, hookFiles: readCommitHookFiles({ root }) }),
 		...(base && { base }),
 		// the empty tree is no commit a hook could check: a hook without a base branch finds it by itself
 		...(handsDown &&

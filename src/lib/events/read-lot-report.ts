@@ -10,6 +10,7 @@ import { realPathOf } from '../file-system.ts'
 import { registryOfCommonFolder } from '../handover/handover-store-read.ts'
 import { readStoreEntries } from '../handover/handover-store-read.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { landedViewOf, packedRefSha } from '../landing/landed-view.ts'
 import { BRANCH_REF_PREFIX } from '../landing/lost-work.constants.ts'
 import { findLedgerTable, tableCells } from '../review-rounds/findings-ledger.ts'
 import { LEDGER_FILE } from '../review-rounds/review-rounds.constants.ts'
@@ -25,12 +26,7 @@ import {
 import { isClosedState, lotState } from '../store/lot-state.ts'
 import { readStationNext } from '../store/station-records.ts'
 import { listLotFolderNames } from '../store/store-folder.ts'
-import {
-	DAMAGED_STATE,
-	NEXT_COMMANDS,
-	PACKED_REFS_FILE,
-	STORE_FILES,
-} from '../store/store.constants.ts'
+import { DAMAGED_STATE, NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
 import { CARDS_LOG_FILE } from './cards-log.constants.ts'
 import { finalCardOf, linesOfLot, readCardsLog } from './cards-log.ts'
 import {
@@ -368,9 +364,9 @@ function folderNamesOf(params: { folder: string }): string[] {
 }
 
 /**
- * The lot's next command: the state's (`nextCommandsOf`, with the next station as `lot status` reads it); for a
- * committed or canceled lot whose worktree is on disk or whose branch is still there, `lot prune` of the lot (dry: it
- * prints what would go), or for a kept one its `lot unkeep` (KEEP 3.6); none once nothing remains.
+ * The lot's next command: the state's (`nextCommandsOf`, with the next station and the landed view as `lot status`
+ * reads them); for a committed or canceled lot whose worktree is on disk or whose branch is still there, `lot prune` of
+ * the lot (dry: it prints what would go), or for a kept one its `lot unkeep` (KEEP 3.6); none once nothing remains.
  */
 function nextOf(params: {
 	input: LotStateInput
@@ -380,13 +376,18 @@ function nextOf(params: {
 	worktree: string | null
 }): string | null {
 	const { input, keep, state, worktree } = params
-	if (!isClosedState(state))
+	if (!isClosedState(state)) {
+		const report = lotState(input)
+		const { lotFolder } = params
 		return nextCommandsOf({
 			input,
-			report: lotState(input),
-			station: readStationNext({ input, lotFolder: params.lotFolder }),
+			report,
+			station: readStationNext({ input, lotFolder }),
 			kept: keptByDecision({ keep }),
+			// the worktree's HEAD from git's files: the report starts no process, so no dirty row
+			landed: landedViewOf({ input, report, lotFolder }),
 		}).next
+	}
 	const { identity } = input
 	const left = lotItemsLeftOf({ lotFolder: params.lotFolder, worktree, branch: identity.branch })
 	if (!left.worktree && !left.branch) return null
@@ -420,12 +421,10 @@ export function lotItemsLeftOf(params: {
  */
 function branchRefExists(params: { commonFolder: string; branch: string }): boolean {
 	const ref = `${BRANCH_REF_PREFIX}${params.branch}`
-	if (existsSync(join(params.commonFolder, ref))) return true
-	const packed = join(params.commonFolder, PACKED_REFS_FILE)
-	if (!existsSync(packed)) return false
-	return readFileSync(packed, 'utf8')
-		.split('\n')
-		.some((line) => line.endsWith(` ${ref}`))
+	return (
+		existsSync(join(params.commonFolder, ref)) ||
+		packedRefSha({ commonFolder: params.commonFolder, ref }) !== undefined
+	)
 }
 
 /** The final cards of the lots of the feature whose folder is gone from the store, from its registry's `cards.log`. */

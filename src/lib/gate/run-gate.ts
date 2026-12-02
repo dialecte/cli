@@ -18,6 +18,7 @@
  * A step whose command starts with the word `dialecte` runs as the cli running the gate (`ownCliCommand`), never as
  * the one a package installed; its line and record note that cli's version.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -27,6 +28,7 @@ import {
 	TYPE_BENCH_STEP_PATTERN,
 } from '../gate-records/gate-records.constants.ts'
 import { GIT_READ_ENVIRONMENT } from '../git.constants.ts'
+import { readGit, readGitBytes } from '../git.ts'
 import { ownCliCommand } from '../own-cli-command.ts'
 import { runChild } from '../progress/run-child.ts'
 import { stallReason } from '../progress/stall-reason.ts'
@@ -79,7 +81,7 @@ import {
 import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
-import type { GateStep } from './gate-config.types.ts'
+import type { GateStep, GeneratorChange, GeneratorRuns } from './gate-config.types.ts'
 import type {
 	GateScope,
 	ScopeRun,
@@ -394,7 +396,8 @@ function rerunSelectionFailure(params: { first: StepRun; rerun: StepResult }): s
 /**
  * One run of a step. Every step loses the hand-over's variables and the gate's own (a stray value never reaches
  * it); a scoped step then gets the run's base, tree, changed file and a new selection path, and its result is
- * judged on its selection after its exit code (`judgeScopedRun`).
+ * judged on its selection after its exit code (`judgeScopedRun`); a step's own `environment` (a CI check job's plain
+ * env, the base commit it reads) comes last, for that step alone.
  */
 async function runStep(params: {
 	root: string
@@ -440,6 +443,8 @@ async function runStep(params: {
 				RULES_STEP_PATTERN.test(step.run) && { [RELEASE_BASE_VARIABLE]: params.releaseBase }),
 			// the change base reaches the type-bench step alone: every other step has it unset
 			...(handsChangeBase && { [CHANGE_BASE_VARIABLES.handed]: params.changeBase }),
+			// the step's own variables (a CI check job's plain env, the base it reads), for it alone
+			...step.environment,
 		},
 		unset: [
 			...HANDOVER_VARIABLES,
@@ -646,4 +651,78 @@ function restoreFiles(params: {
 		restored.push(file)
 	}
 	return restored
+}
+
+/**
+ * Runs the generators of `steps` (each distinct `generator`, in list order) as steps of their own, each followed by
+ * what it changed: the paths `git status --porcelain -z --untracked-files=all` lists before or after it whose content
+ * differs (a new file included, a file dirty before and left as it was not named). The first that fails stops the
+ * others and is answered as `failed`, with its output tail. Undefined when no step has a generator. The index is
+ * never written: git reads it without its optional locks.
+ *
+ * @intent regenerate what a check reads before the check, and say what was rewritten
+ * @internal
+ */
+export async function runStepGenerators(params: {
+	root: string
+	steps: readonly GateStep[]
+	packageJson: PackageJson
+}): Promise<GeneratorRuns | undefined> {
+	const { root } = params
+	const generators = [
+		...new Set(params.steps.flatMap((step) => (step.generator ? [step.generator] : []))),
+	]
+	if (generators.length === 0) return undefined
+	const runs: GeneratorChange[] = []
+	for (const run of generators) {
+		const name = NPM_RUN_PATTERN.exec(run)?.[1] ?? run
+		const before = readChangedFileHashes(root)
+		const [result] = await runGateSteps({
+			root,
+			steps: [{ name, run }],
+			packageJson: params.packageJson,
+		})
+		if (result.status === 'failed') return { runs, failed: result }
+		runs.push({ name, changed: changedPathsSince({ before, now: readChangedFileHashes(root) }) })
+	}
+	return { runs }
+}
+
+/** The paths of `before` and `now` whose content hash differs, sorted: one side alone is a change too. */
+function changedPathsSince(params: {
+	before: ReadonlyMap<string, string>
+	now: ReadonlyMap<string, string>
+}): string[] {
+	const paths = new Set([...params.before.keys(), ...params.now.keys()])
+	return [...paths].filter((path) => params.before.get(path) !== params.now.get(path)).sort()
+}
+
+/**
+ * Each path `git status` lists as changed or untracked (ignored files left out), relative to the repository top, with
+ * the sha256 of its content now (`missing` for a deleted one).
+ */
+function readChangedFileHashes(root: string): Map<string, string> {
+	const top = readGit({ root, args: ['rev-parse', '--show-toplevel'] }).trim()
+	const entries = readGitBytes({
+		root,
+		args: ['status', '--porcelain', '-z', '--untracked-files=all'],
+	})
+		.toString('utf8')
+		.split('\0')
+	const hashes = new Map<string, string>()
+	for (let index = 0; index < entries.length; index++) {
+		const entry = entries[index]
+		if (entry.length < 4) continue
+		hashes.set(entry.slice(3), contentHashOf(join(top, entry.slice(3))))
+		// a rename or a copy is followed by the path it came from: not a path of the working files
+		if (/[RC]/.test(entry.slice(0, 2))) index++
+	}
+	return hashes
+}
+
+/** sha256 (hex) of a file's bytes; `missing` when there is no such file. */
+function contentHashOf(file: string): string {
+	return existsSync(file)
+		? createHash('sha256').update(readFileSync(file)).digest('hex')
+		: 'missing'
 }

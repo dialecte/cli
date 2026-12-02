@@ -1,6 +1,7 @@
 import { CHECK_STORE_VARIABLE } from '../gate-records/gate-records.constants.ts'
 import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
 
+import type { CiCheckJob } from '../ci/local-check-steps.types.ts'
 import type { GateListName, GateStep } from './gate-config.types.ts'
 
 /**
@@ -127,6 +128,43 @@ export const INVALID_SKIP = '{key}: {problem}'
 
 /** A line break in an opt-out's reason: a reason is one line. */
 export const LINE_BREAK_PATTERN = /[\r\n]/
+
+/**
+ * The entry a step reading the gate's base through `BASE` (not scoped) adds in a gate command hash:
+ * `[name, run, "base"]`, so it never answers for the same command run without the base.
+ */
+export const BASE_STEP_HASH_MARK = 'base'
+
+/** An npm script that checks generated files: `<ns>:check`, whose generator is `<ns>:generate`. */
+export const CHECK_SCRIPT_PATTERN = /^(.+):check$/
+
+/** The generator script of a namespace: `{namespace}:generate`. */
+export const GENERATE_SCRIPT = '{namespace}:generate'
+
+/** How the gate runs a generator script. */
+export const GENERATOR_RUN = 'npm run {script}'
+
+/** The gate's line once its generators ran: `{files}` the paths whose content they changed. */
+export const GENERATED_LINE = 'generated: {files}'
+
+/** The gate's line when its generators changed no file. */
+export const GENERATED_NOTHING_LINE = 'generated: nothing changed'
+
+/** A CI-first hook whose commit does not hold the working tree after the generators: `{paths}` what is not staged. */
+export const GENERATOR_UNSTAGED_LINE =
+	'{generator}: the commit must hold the working tree: stage {paths}'
+
+/** A hand-over hook whose generator rewrote files the commit does not hold. */
+export const GENERATOR_REWROTE_LINE = '{generator} rewrote {files}: add them to the commit'
+
+/** The reason on the generator's line when the commit does not hold what it must. */
+export const GENERATOR_COMMIT_REASON = 'the commit does not hold the generated files'
+
+/** The separator between the paths a generator line names. */
+export const GENERATED_PATH_SEPARATOR = ', '
+
+/** No CI check job: what a resolution given a package.json alone reads. */
+export const NO_CHECK_JOB: CiCheckJob = { steps: [], lines: [] }
 
 /** `npm run <script>` at the start of a step: a package without that script skips the step. */
 export const NPM_RUN_PATTERN = /^npm run ([^\s;&|]+)/

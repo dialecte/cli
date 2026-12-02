@@ -328,7 +328,13 @@ function approveAs(params: { by: string; packageName?: string }) {
 	const lot = landedLot({ packageName: params.packageName })
 	const { host } = recordingHost({
 		existing: lot.changeRequest,
-		checks: { head: lot.head, state: 'green', failing: [], pending: [] },
+		checks: {
+			head: lot.head,
+			state: 'green',
+			failing: [],
+			pending: [],
+			checks: [{ name: 'ci-ok', outcome: 'passed' }],
+		},
 	})
 	const result = runLotApprove({
 		cwd: lot.workspace.repository,

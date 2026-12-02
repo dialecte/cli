@@ -1,5 +1,6 @@
 /** What `gh` writes for a pull request's checks, its line comments and its queue, read into the host's types. */
 import {
+	CHECK_RUN_ID_PATTERN,
 	COMPLETED_STATUS,
 	GITHUB_QUEUE_NOUNS,
 	PASSING_CONCLUSIONS,
@@ -9,6 +10,7 @@ import {
 } from './github.constants.ts'
 
 import type {
+	CheckRead,
 	HostRefusal,
 	ChangeRequestChecks,
 	QueueKind,
@@ -19,7 +21,7 @@ import type {
 /**
  * The checks of `gh pr view --json headRefOid,statusCheckRollup`: failing when one failed, else pending when one runs,
  * else green; none when the head has no check (never read as green). A check run again counts by its newest run only
- * (the rollup keeps the runs it superseded).
+ * (the rollup keeps the runs it superseded). Each check carries its outcome, its page and the run of that page.
  *
  * @intent tell whether a pull request's head passed its checks
  * @internal
@@ -28,24 +30,46 @@ export function checksOf(params: { text: string }): ChangeRequestChecks | HostRe
 	const parsed = objectOf(params.text)
 	if (parsed === undefined || typeof parsed.headRefOid !== 'string')
 		return { refusal: `gh pr view: no head in ${params.text.slice(0, 80)}` }
-	const rollup = newestRuns(Array.isArray(parsed.statusCheckRollup) ? parsed.statusCheckRollup : [])
-	const failing: string[] = []
-	const pending: string[] = []
-	for (const check of rollup) {
-		const outcome = outcomeOf(check)
-		const name = String(check.name ?? check.context ?? '')
-		if (outcome === 'failing') failing.push(name)
-		else if (outcome === 'pending') pending.push(name)
-	}
+	const checks = newestRuns(
+		Array.isArray(parsed.statusCheckRollup) ? parsed.statusCheckRollup : [],
+	).map(checkReadOf)
+	const failing = namesOf({ checks, outcome: 'failing' })
+	const pending = namesOf({ checks, outcome: 'pending' })
 	const state =
 		failing.length > 0
 			? 'failing'
 			: pending.length > 0
 				? 'pending'
-				: rollup.length === 0
+				: checks.length === 0
 					? 'none'
 					: 'green'
-	return { head: parsed.headRefOid, state, failing, pending }
+	return { head: parsed.headRefOid, state, failing, pending, checks }
+}
+
+/**
+ * A rollup entry as one check: its name (a commit status's context), its outcome, its page (a check run's details, a
+ * commit status's target) and the run of that page when it names one.
+ */
+function checkReadOf(check: Record<string, unknown>): CheckRead {
+	const page = check.detailsUrl ?? check.targetUrl
+	const url = typeof page === 'string' && page !== '' ? page : undefined
+	const run = url === undefined ? undefined : CHECK_RUN_ID_PATTERN.exec(url)?.[1]
+	return {
+		name: String(check.name ?? check.context ?? ''),
+		outcome: outcomeOf(check),
+		...(run !== undefined && { run }),
+		...(url !== undefined && { url }),
+	}
+}
+
+/** The names of the checks that ended with `outcome`, in their order. */
+function namesOf(params: {
+	checks: readonly CheckRead[]
+	outcome: CheckRead['outcome']
+}): string[] {
+	return params.checks
+		.filter((check) => check.outcome === params.outcome)
+		.map((check) => check.name)
 }
 
 /**

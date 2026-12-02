@@ -262,6 +262,7 @@ export function recordingHost(
 					state: 'none',
 					failing: [],
 					pending: [],
+					checks: [],
 				}
 			)
 		},

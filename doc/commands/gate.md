@@ -34,6 +34,27 @@ gate - The package's Definition of Done with the real counts
   the default lists end with a scoped rules step (dialecte rules); a step whose run starts with the
     word dialecte runs as the gate's own cli (its node and entry file, never node_modules/.bin), its
     line ending (dialecte <version>); a missing dialecte bin fails that step, never the gate
+  the --fast, --full and --hook lists gain, after their own steps and in workflow order, each step
+    of the repository's CI check job no listed step already runs (the same npm run <script>, or the
+    same cli words); such a step's line ends (from CI check), and --release never adds them; a step
+    the gate cannot run (an if on anything but the event, a run of several lines, no run, an
+    expression in an env value other than BASE, a check job that calls another repository's
+    workflow: it calls <uses>) is said under the steps as left to CI: <step> (<why>), a workflow
+    file that is no YAML as CI check job unreadable: <file>; a step whose BASE env is an expression
+    gets the gate's base commit in BASE, for that step alone, and without one (no base branch, no
+    commit yet) is left to CI: <step> (no base commit), never run with an empty BASE
+  a step running npm run <ns>:check of a package that also has <ns>:generate gets that generator:
+    --fast and --full run the generators after the hygiene and the tdd step, before reading what the
+    run is keyed on, and say generated: <files> (each file whose content they changed, a new one
+    included) or generated: nothing changed; a failing generator fails the gate with its output, no
+    step run; the run is checked and recorded on the regenerated files
+  --hook runs the generators after its scope, design and tdd steps, before any step is answered or
+    run, and stages nothing; a failing generator fails the commit with its output, no step run; in a
+    CI-first repository the commit must hold the whole working tree, else (a change not staged, an
+    untracked file not ignored) the generator's step fails with <ns>:generate: the commit must hold
+    the working tree: stage <paths>, its check not run; in a repository that lands through a
+    hand-over only the files the generator rewrote fail it: <ns>:generate rewrote <files>: add them
+    to the commit
   a green record of the same tree, install and steps answers the steps after a fresh tdd step;
     --no-reuse runs them
   --full and --release hold the machine awake while they run (macOS: caffeinate -i -w <pid>;

@@ -11,6 +11,7 @@ import { readGateRecordResult, readRecordTimes } from '../events/record-times.ts
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { GATE_RECORD_FAMILIES } from '../events/unrecorded-steps.constants.ts'
 import { realPathOf } from '../file-system.ts'
+import { landingFlowOf } from '../landing/flow.ts'
 import { readProfile } from '../profile/profile.ts'
 import { readDecisions } from '../review-rounds/decisions-file.ts'
 import { escapeCell, tableCells, unescapeCell } from '../review-rounds/findings-ledger.ts'
@@ -32,6 +33,7 @@ import { STORE_FILES } from './store.constants.ts'
 import type { EventRun, LotEvent } from '../events/event.types.ts'
 import type { RecordTimesRead } from '../events/record-times.types.ts'
 import type { TddEntryTime } from '../events/unrecorded-steps.types.ts'
+import type { LandingFlowName } from '../landing/flow.types.ts'
 import type { CheckName, StationRecords, TimelineEntry } from './next-station.types.ts'
 import type { BeyondCapRow, RunPosition, TimedEntry } from './station-records.types.ts'
 import type { LotStateInput, StationNext } from './store.types.ts'
@@ -64,6 +66,7 @@ export function readStationRecords(params: {
 		effort: risk.effort,
 		// only when the risk records raise the cap above the effort's: the walk's cap is then this one (33L1 D2)
 		...(risk.raisedBy === undefined ? {} : { raisedCap: risk.cap }),
+		flow: readLandingFlow({ root: identity.worktree ?? identity.repository }),
 		producer: isProducer({ worktree: identity.worktree }),
 		registered: input.registryEntry !== undefined && input.registryEntry !== null,
 		checks,
@@ -77,6 +80,18 @@ export function readStationRecords(params: {
 			records,
 			checks,
 		}),
+	}
+}
+
+/**
+ * The landing flow of the tree the lot works in: a missing folder reads as a hand-over, and so does an unreadable
+ * workflow file (a read error never throws here).
+ */
+function readLandingFlow(params: { root: string }): LandingFlowName {
+	try {
+		return landingFlowOf(params.root)
+	} catch {
+		return 'hand-over'
 	}
 }
 
