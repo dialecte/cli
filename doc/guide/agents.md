@@ -30,6 +30,10 @@ Every command shares one line of exit codes:
 > Exit codes: 0 an answer or green, 1 nothing found or a failed check, 2 usage or refused; a command says when it
 > differs.
 
+The published site also serves the whole documentation for agents in two files at its root:
+[llms.txt](https://dialecte.github.io/cli/llms.txt), an index of the pages, and
+[llms-full.txt](https://dialecte.github.io/cli/llms-full.txt), every page in one file.
+
 ## MCP
 
 An MCP server of the lookups `api`, `schema`, `members`, `doctor` and `models`, `@dialecte/mcp`, is built and not

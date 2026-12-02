@@ -1,8 +1,16 @@
 name: Deploy Documentation
 
-# run by hand only until the site is published: the push trigger on main comes with the site's publication, since the
-# pages configuration step fails while the repository has no site
+# deploys the site on every docs change on main; while the repository has no hosted site, the site job says so and
+# nothing else runs (a maintainer sets the repository's site source to this workflow once)
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'doc/**'
+      - '.vitepress/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-docs.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +23,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # reads the repository's site: built by this workflow -> published; none (404) -> a notice and nothing deployed;
+  # built from a branch, or any other answer -> the run fails, so a deploy is never skipped silently
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      published: ${{ steps.probe.outputs.published }}
+    steps:
+      - name: Read the site state
+        id: probe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -u
+          errors="$RUNNER_TEMP/site-probe.err"
+          if answer=$(gh api "repos/$REPOSITORY/pages" --jq .build_type 2>"$errors"); then
+            if [ "$answer" = workflow ]; then
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::the site is built from '$answer', not this workflow: set the repository's site source to the workflow"
+              exit 1
+            fi
+          elif grep -q '(HTTP 404)' "$errors"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no hosted site: nothing deployed; a maintainer sets the repository's site source to this workflow"
+            echo "No hosted site: nothing deployed. Set the repository's site source to this workflow." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$errors" >&2
+            exit 1
+          fi
+
   build:
+    needs: [site]
+    if: needs.site.outputs.published == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -43,7 +86,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    needs: build
+    needs: [build]
     runs-on: ubuntu-24.04
     steps:
       - name: Deploy

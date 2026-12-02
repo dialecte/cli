@@ -11,6 +11,10 @@ npm i -D @dialecte/cli   # provides the `dialecte` binary
 
 `typescript` is a peer dependency: `bench` and `audit` use the package's own compiler.
 
+## Documentation
+
+The guide, a page per command and the roadmap are on [the documentation site](https://dialecte.github.io/cli/).
+
 ## Commands
 
 `dialecte --help` lists the commands by family, and `dialecte <command> --help` prints that command only.
@@ -32,6 +36,8 @@ One field of package.json, `dialecte.profile`, says what the package is to the c
 
 Any other value is refused: `dialecte.profile: <value> is not a profile; profiles: contributor, consumer`.
 
+More in [the guide's profiles section](https://dialecte.github.io/cli/guide/getting-started#profiles).
+
 ## The base branch
 
 Every command that reads the base branch finds it the same way, the first rule that answers winning:
@@ -43,6 +49,8 @@ Every command that reads the base branch finds it the same way, the first rule t
 5. Nothing found: refused, naming the fix.
 
 Each rule reads the branch where it is newest, the local branch or origin's, and origin's when they diverged.
+
+More in [the guide's base branch section](https://dialecte.github.io/cli/guide/concepts#the-base-branch).
 
 ## MCP server
 
