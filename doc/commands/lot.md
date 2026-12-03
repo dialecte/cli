@@ -203,8 +203,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              lot land again sends it; one refused after lot approve recorded its approval says it is
              not queued, and lot approve again queues it; the second read refuses a change request
              no longer open; describe resolves its lot as a writing verb, as a reader with --print
-  describe - a title or body naming a tier-map model or a recorded vendor or model is refused,
-             nothing sent
+  describe - a title or body above the kept part naming a tier-map model or a recorded vendor or
+             model is refused, as is an events file that cannot be read, nothing sent
   review - the private half of the lot's review: the lot's state and branch, its change request
            (landing.json's) with the head it is at, the head the lot landed and the worktree's HEAD,
            its checks (one line, ci <state> on <head12>: run <ids> · <n> checks[ · failing <names>][
@@ -262,8 +262,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             queued alone whose host offers neither auto-merge nor a queue is refused, nothing
             approved, sent or queued (the checks read kept in ci.jsonl), naming what to turn on (the
             queue kind read once, before the approval; a refused read refuses nothing)
-  approve - a title or body naming a tier-map model or a recorded vendor or model is refused,
-            nothing sent
+  approve - a title or body above the kept part naming a tier-map model or a recorded vendor or
+            model is refused, as is an events file that cannot be read, nothing sent
   design - a lot's design (design before code): --from <file> records it by the sha256 of its bytes,
            appending { schema, at, kind: recorded, file, hash, from } to the lot folder's
            design.jsonl and keeping its copy as design/<hash>.md (the copy rules once the source is
@@ -403,9 +403,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no
          rebase, nothing pushed) naming the commit, the field and the value, with the way to reword
          it
-  land - after those holds, the lot's commit messages and `changes/` entries, then the rendered
-         title and body above the kept part: a tier-map model or a vendor or model recorded on the
-         lot's stations refuses (exit 1, nothing pushed), naming where and the name
+  land - the lot's commit messages, then its `changes/` entries, are held before the tests.json hold
+         (after the commit-trailer hold), and the rendered title and body above the kept part after
+         the entry and the rebase, before the push: a tier-map model or a vendor or model recorded
+         on the lot's stations refuses (exit 1, nothing pushed), naming where and the name; an
+         events file that cannot be read refuses the same way
   status - the state derived from the lot records (working, input-required, ready, committed,
            canceled, failed), the worktree and link checks (a closed lot whose worktree is gone
            reads removed, no warning; an open one's reads worktree missing), and the exact next

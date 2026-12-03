@@ -49,6 +49,7 @@ export function landingNamesOf(params: { lotFolder: string }): LandingNames {
 	return { names }
 }
 
+// dialecte-allow duplicate-read: it holds commit messages to model names; the commit-message rules hold them to the forbidden words and trailers
 /** The first name a commit message line holds: the oldest commit, its first line, its first match. */
 export function commitNameFault(params: {
 	names: readonly string[]
@@ -75,12 +76,13 @@ export function changesNameFault(params: {
 	return undefined
 }
 
+// dialecte-allow duplicate-read: it holds the rendered title to model names; the version fault checks the title carries its version
 /** The first name the rendered title holds. */
 export function titleNameFault(params: {
 	names: readonly string[]
 	title: string
 }): LandingNameFault | undefined {
-	const name = nameIn({ names: params.names, text: params.title })
+	const name = nameIn({ pattern: namePatternOf({ names: params.names }), text: params.title })
 	return name === undefined ? undefined : { where: 'title', name }
 }
 
@@ -96,6 +98,7 @@ export function bodyNameFault(params: {
 	return { where: 'body', line: lines[found.line - 1].line, name: found.name }
 }
 
+// dialecte-allow duplicate-read: it holds a rendered title and body to model names; the option refusal checks a command option text
 /**
  * The refusal of a rendered title or body that names a model or a vendor, or of a record of names that cannot be read;
  * undefined when the text names none. The title is read first.
@@ -151,17 +154,22 @@ function firstNameInLines(params: {
 	names: readonly string[]
 	lines: readonly string[]
 }): { line: number; name: string } | undefined {
+	const pattern = namePatternOf({ names: params.names })
 	for (const [index, text] of params.lines.entries()) {
-		const name = nameIn({ names: params.names, text })
+		const name = nameIn({ pattern, text })
 		if (name !== undefined) return { line: index + 1, name }
 	}
 	return undefined
 }
 
-/** The first name `text` holds, whole and whatever the case, as it spells it; the longest of the names that match. */
-function nameIn(params: { names: readonly string[]; text: string }): string | undefined {
+/** The pattern of `names`: whole, whatever the case, the longest first; undefined for no name. Built once per call. */
+function namePatternOf(params: { names: readonly string[] }): RegExp | undefined {
 	if (params.names.length === 0) return undefined
 	const longestFirst = [...params.names].sort((left, right) => right.length - left.length)
-	const { source } = wholeWordsPatternOf({ words: longestFirst })
-	return new RegExp(source, 'iu').exec(params.text)?.[1]
+	return new RegExp(wholeWordsPatternOf({ words: longestFirst }).source, 'iu')
+}
+
+/** The first name `text` holds, as it spells it: the longest of the names that match. */
+function nameIn(params: { pattern: RegExp | undefined; text: string }): string | undefined {
+	return params.pattern?.exec(params.text)?.[1]
 }

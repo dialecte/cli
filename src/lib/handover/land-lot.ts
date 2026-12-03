@@ -1038,6 +1038,7 @@ function landingHoldRefusalOf(params: {
 	return named === undefined ? undefined : [named]
 }
 
+// dialecte-allow duplicate-read: it holds texts to model names; the hold and scope refusals read the commits and the scope
 /**
  * The model-name holds of a store lot's committed texts since `base`: its commit messages, then its `changes/` entries
  * added or edited, each held to the tier map's names and the names its stations recorded; the first refusal, or

@@ -33,14 +33,15 @@ import type { ChangeRequestSources, ChangeRequestText, SentRow } from './change-
 
 /** The lines of `body` a render owns: above its kept heading, ends trimmed, blank and renderer lines out, boxes unticked. */
 export function aboveKeptLines(params: { template: string; body: string }): string[] {
-	return regionAboveKept(params)
-		.map((line) => line.trimEnd())
+	return linesAboveKept(params)
+		.map((entry) => entry.text.trimEnd())
 		.filter((line) => line.trim() !== '' && !RENDERER_COMMENT_PATTERN.test(line.trim()))
 		.map((line) =>
 			line.replace(TASK_MARKER_PATTERN, (_box, quote: string) => `${quote}${UNTICKED_TASK_MARKER}`),
 		)
 }
 
+// dialecte-allow duplicate-read: it is the region `aboveKeptLines` maps, numbered and unfiltered, for the model-name hold
 /** The lines of `body` above its kept heading (the region `aboveKeptLines` reads), each with its 1-based number in the body. */
 export function linesAboveKept(params: {
 	template: string
