@@ -84,8 +84,26 @@ export type SharedExportSides = {
 	changedTypes: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-/** The base the base-aware rules judged against, and where the run took it. */
-export type QualityBase = { commit: string; source: 'lot' | 'base-branch' | 'flag' }
+/**
+ * The base the base-aware rules judged against, and where the run took it: the lot base, the merge-base with the
+ * upstream base branch, `--base`, or the base a gate handed its scoped step (a hand-over base, `gate --base`).
+ */
+export type QualityBase = { commit: string; source: 'lot' | 'base-branch' | 'flag' | 'gate' }
+
+/**
+ * What `resolveQualityBase` answers: the base to judge against; no base-aware rule, with the line saying why when
+ * there is one to say; or the refusal of a run that found no base.
+ */
+export type QualityBaseAnswer = { base: QualityBase } | { line?: string } | { refusal: string }
+
+/**
+ * The upstream base branch of a run outside a lot, read once: its name and the ref read (origin's copy when there is
+ * one), HEAD's merge-base with it, and whether the repository is shallow when there is none; or why no base branch
+ * was found.
+ */
+export type UpstreamBase =
+	| { branch: string; ref: string; mergeBase?: string; shallow?: boolean }
+	| { refusal: string }
 
 /** What the base-aware rules found on a change: each rule's findings and the public API diff, against `base`. */
 export type QualityResult = {

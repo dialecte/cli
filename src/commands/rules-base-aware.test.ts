@@ -1,7 +1,7 @@
 /**
- * `dialecte rules` and the base-aware rules: the base they judge against (the lot base, `--base`, never the gate
- * base), the record they leave, the lines they print, and the runs that never judge (a clone outside any lot, no lot
- * base, contrib).
+ * `dialecte rules` and the base-aware rules: the base they judge against (the lot base, `--base`, outside a lot the
+ * gate's base or the base branch's merge-base), the record they leave, the lines they print, the runs that refuse (no
+ * base found) and the runs that never judge (no package.json, contrib).
  */
 import { join } from 'node:path'
 
@@ -389,7 +389,7 @@ describe(
 						recordBase: { commit: lot.cut, source: 'lot' },
 					}),
 				},
-			'the scoped gate step in a clone outside any lot → quality: not run (no lot), nothing recorded':
+			"the scoped gate step in a clone outside any lot, its gate base main's merge-base → judged and recorded on it (base-branch)":
 				{
 					make: () =>
 						createQualityLot({
@@ -398,9 +398,13 @@ describe(
 							link: false,
 						}),
 					environment: (lot) => gateStepOf({ root: lot.root, files: [SIZE_FILE], base: lot.cut }),
-					expected: () => ({ qualityLines: ['quality: not run (no lot)'], recordBase: undefined }),
+					expected: (lot) => ({
+						qualityLines: [`quality: since ${lot.shortCut} (base-branch)`],
+						sharedExports: [{ name: RESIGNED.name, changes: RESIGNED.changes }],
+						recordBase: { commit: lot.cut, source: 'base-branch' },
+					}),
 				},
-			'a bare run outside any lot, no base branch, no release tag → no quality line, nothing recorded, a base-aware opt-out never judged unused':
+			'a bare run outside any lot, no base branch, no release tag → exit 2 naming the fix, no quality line, nothing recorded':
 				{
 					make: () =>
 						createQualityLot({
@@ -410,9 +414,10 @@ describe(
 							baseBranch: 'absent',
 						}),
 					expected: () => ({
+						exitCode: 2,
+						output: expect.stringContaining('Fix: fetch the base branch'),
 						qualityLines: [],
 						recordBase: undefined,
-						findingsByRule: expect.not.objectContaining({ 'unused-allow': expect.anything() }),
 					}),
 				},
 			'a repository without package.json, rules --base main → no base-aware part, no quality line, nothing recorded':

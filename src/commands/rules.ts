@@ -1,5 +1,5 @@
 /**
- * `dialecte rules [<files...>] [--json]` - the code-rules self-check before a hand-over, on the syntax
+ * `dialecte rules [<files...>] [--no-base] [--json]` - the code-rules self-check before a hand-over, on the syntax
  * tree of each file: types and constants in their own files, named functions, no `await` inside an
  * argument, object parameters, full words, no plan tag or standard citation, and in a contributor package no
  * consumer name nor word of the machine's forbidden list. Without files, the changed list a scoped gate step hands
@@ -13,7 +13,9 @@
  * run takes the order every caller shares (the store lot's base read from git, else the base branch's merge-base with HEAD,
  * skipped when it is HEAD's commit, else the last release tag `<name>@v<version>` reachable from HEAD, else no base and
  * every error kept: a run on the base branch itself takes that tag, else keeps every error) and names it in one line
- * (`baseLine`).
+ * (`baseLine`). The base-aware rules judge against their own base (`resolveQualityBase`): `--base`, the lot base, the
+ * gate's base in a scoped step outside a lot, else the merge-base with the upstream base branch; with none found the
+ * run exits 2 naming why and the fix, and only `--no-base` skips them, saying so.
  * Not judged: act-repeats-call counts a call after an early-return arm that makes the same call as two; a
  * `*Query`-named binding that is no query, or a run with no readable API index (no core groups), can make a unit of a
  * call chain.
@@ -21,7 +23,6 @@
  * it checked.
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 
 import { resolveChangeBase } from '../lib/change-base.ts'
 import { resultOf } from '../lib/command-result.ts'
@@ -33,8 +34,9 @@ import {
 	readGateScopeEnvironment,
 	writeSelectionFile,
 } from '../lib/gate/selection.ts'
-import { PACKAGE_MANIFEST_FILE } from '../lib/package-json.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf, printOut } from '../lib/print/print.ts'
+import { resolveQualityBase } from '../lib/quality/quality-base.ts'
 import { QUALITY_LINES } from '../lib/quality/quality.constants.ts'
 import { resolveRulesBaseSource } from '../lib/rules-base.ts'
 import {
@@ -50,7 +52,12 @@ import { NO_FORBIDDEN_WORDS_LINE } from '../lib/rules/forbidden-words.constants.
 import { RULES_BASE_LINE_PREFIX } from '../lib/rules/lot-base.constants.ts'
 import { readBaseWithLine } from '../lib/rules/lot-base.ts'
 import { shortCommitOf } from '../lib/tdd/tdd-base.ts'
-import { BASE_OPTION, RULES_BASE_WITH_FILES } from './rules.constants.ts'
+import {
+	BASE_OPTION,
+	NO_BASE_OPTION,
+	RULES_BASE_AND_NO_BASE,
+	RULES_BASE_WITH_FILES,
+} from './rules.constants.ts'
 
 import type { ChangeBaseAnswer } from '../lib/change-base.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -97,6 +104,8 @@ function checkOfRun(params: {
 	const flagRef = getArg([...argv], BASE_OPTION)
 	// `--base <ref>` judges the change since the merge-base of ref and HEAD: never a list of files given with it
 	if (flagRef !== undefined && givenFiles.length) return { refusal: RULES_BASE_WITH_FILES }
+	const noBase = hasFlag(argv, NO_BASE_OPTION)
+	if (flagRef !== undefined && noBase) return { refusal: RULES_BASE_AND_NO_BASE }
 	// the flag, else the gate's base, wins; without either, the base of the order every caller shares, with its line
 	const changeBase = resolveChangeBase({
 		root: cwd,
@@ -113,12 +122,17 @@ function checkOfRun(params: {
 		givenFiles.length || flag !== undefined ? undefined : environment[GATE_SCOPE_VARIABLES.changed]
 	const base = found?.id
 	const order = resolveRulesBaseSource({ root: cwd, emptyTreeRequest: true })
+	const scoped = changedList !== undefined
+	const handed = scoped ? environment[GATE_SCOPE_VARIABLES.base] : undefined
 	const quality = qualityBaseOf({
 		root: cwd,
-		flag,
-		scoped: changedList !== undefined,
 		order,
+		scoped,
+		noBase,
+		...(flag !== undefined && { flag }),
+		...(handed !== undefined && { handed }),
 	})
+	if ('refusal' in quality) return { refusal: quality.refusal }
 	const runBaseLine = runBaseLineOf({ root: cwd, changeBase })
 	const checked = checkRules({
 		root: cwd,
@@ -180,33 +194,21 @@ function textOf(check: RulesCheck): CommandResult {
 }
 
 /**
- * The base the base-aware rules judge the change against, with the line naming it: `--base`, else the order's lot base,
- * else (a bare run only) its base-branch merge-base; a scoped gate step outside any lot (a hand-over or rehearsal clone)
- * runs none and says so; a run the order gives no lot base (a release tag, nothing, a lot base it cannot read) runs
- * none and adds no line, as the base line says nothing when there is no base.
+ * The base the base-aware rules judge the change against, with the line naming it (`resolveQualityBase`, the reader
+ * the card shares): a base and its `quality: since` line, no base-aware rule with the line saying why, or the refusal
+ * of a run that found no base.
  */
 function qualityBaseOf(params: {
 	root: string
-	flag: string | undefined
-	scoped: boolean
 	/** The base of the order every caller shares (`resolveRulesBaseSource`), read once per run. */
 	order: RulesBaseSource | { failure: string } | undefined
-}): { base: QualityBase; line: string } | { line?: string } {
-	const { root } = params
-	// no package to judge: no base-aware part, so no line and no record, the flag included
-	if (!existsSync(join(root, PACKAGE_MANIFEST_FILE))) return {}
-	if (params.flag !== undefined)
-		return withLine({ root, base: { commit: params.flag, source: 'flag' } })
-	const { order } = params
-	if (order !== undefined && !('failure' in order)) {
-		if (order.source === 'lot')
-			return withLine({ root, base: { commit: order.commit, source: 'lot' } })
-		if (order.source === 'base-branch' && !params.scoped)
-			return withLine({ root, base: { commit: order.commit, source: 'base-branch' } })
-	}
-	// a lot whose base cannot be read is no clone: its base line says why, nothing more is added
-	const unreadable = order !== undefined && 'failure' in order
-	return params.scoped && !unreadable ? { line: QUALITY_LINES.noLot } : {}
+	scoped: boolean
+	noBase: boolean
+	flag?: string
+	handed?: string
+}): { base: QualityBase; line: string } | { line?: string } | { refusal: string } {
+	const answer = resolveQualityBase(params)
+	return 'base' in answer ? withLine({ root: params.root, base: answer.base }) : answer
 }
 
 /**
@@ -240,9 +242,10 @@ function withLine(params: { root: string; base: QualityBase }): {
 	const short = shortCommitOf({ root: params.root, commit: params.base.commit })
 	return {
 		base: params.base,
-		line: QUALITY_LINES.since
-			.replace('{short}', () => short)
-			.replace('{source}', () => params.base.source),
+		line: fillMessage({
+			template: QUALITY_LINES.since,
+			values: { short, source: params.base.source },
+		}),
 	}
 }
 

@@ -92,7 +92,35 @@ export const QUALITY_NOTES = {
 
 export const QUALITY_LINES = {
 	since: 'quality: since {short} ({source})',
-	noLot: 'quality: not run (no lot)',
+	noBaseFlag: 'quality: not run (--no-base)',
+	noCommit: 'quality: not run (no commit yet)',
+	noRepository: 'quality: not run (not a git repository)',
+} as const
+
+/**
+ * Why the base-aware rules found no base, and the fix that works where the run is; the line goes after the rules
+ * prefix (`RULES_BASE_LINE_PREFIX`). A `findBaseBranchRef` refusal is its own why.
+ */
+export const QUALITY_BASE_REFUSAL = {
+	line: 'no base for the base-aware rules: {why}. Fix: {fix} (exit 2)',
+	why: {
+		unrelated: 'HEAD shares no commit with {ref}',
+		shallow: 'a shallow clone: no merge-base with {ref} in its history',
+		gateBase: "the gate's base {base} names no commit",
+		lot: 'the lot {lot}: {failure}',
+		noLotBase:
+			'the lot {lot} has no lot base: no base branch found, and HEAD does not hold the commit it was started at',
+		releaseTag:
+			'the lot {lot} has no lot base: no base branch found, and its release tag {tag} is never the quality base',
+	},
+	fix: {
+		bare: 'fetch the base branch (git fetch origin, then git remote set-head origin --auto), or give one with --base <ref>; --no-base skips them',
+		step: 'fetch the base branch (git fetch origin, then git remote set-head origin --auto), or name it as dialecte.baseBranch in package.json',
+		shallow: 'git fetch --unshallow',
+		lot: 'give one with --base <ref>; --no-base skips them',
+		lotStep:
+			'the lot base must read again (its stack parent in the store, or its base branch back); dialecte rules --base <ref> judges it by hand meanwhile',
+	},
 } as const
 
 /** The name of the card's `quality` row and section. */

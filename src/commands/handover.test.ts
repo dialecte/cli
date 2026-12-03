@@ -1538,6 +1538,7 @@ describe('commit.sh', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const result = spawnSync('sh', [join(out, 'commit.sh'), '--rehearse'], {
 			cwd: out,
 			encoding: 'utf8',
+			env: { ...process.env, npm_config_cache: temporaryFolder('dialecte-npm-cache-') },
 		})
 
 		expect(result.stdout.trim().split('\n').at(-1)).toBe(`ARGS handover run ${out} --rehearse`)
@@ -1562,7 +1563,11 @@ describe('commit.sh', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const { root, lotsPath, out } = prepare()
 		expect(writeHandover({ lotsPath }).exitCode).toBe(0)
 
-		const result = spawnSync('sh', [join(out, 'commit.sh')], { cwd: out, encoding: 'utf8' })
+		const result = spawnSync('sh', [join(out, 'commit.sh')], {
+			cwd: out,
+			encoding: 'utf8',
+			env: { ...process.env, npm_config_cache: temporaryFolder('dialecte-npm-cache-') },
+		})
 
 		expect(result.status).toBe(1)
 		expect(result.stderr.trim().split('\n')).toEqual([
@@ -3370,7 +3375,7 @@ describe('handover: the gates from records', { timeout: SCRATCH_REPOSITORY_TIMEO
 				'✓ tests 397/397',
 				'✓ build',
 				'✓ skills',
-				'! quality never run on this tree',
+				'✓ quality nothing found',
 				'! review no findings ledger',
 				'✓ effort medium · risk class light at handover write (4 lines in 1 files) · 0 review rounds of 2',
 				'! standard not consulted: none configured (DIALECTE_STANDARD)',
@@ -3733,7 +3738,7 @@ describe('handover: the card layout', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 			'│ ! tdd       not run here (the package does not test with vitest)             │',
 			'│ ! check     4/4 (the tree changed since)                                     │',
 			'│ ✗ build     exit 1 (the tree changed since)                                  │',
-			'│ ! quality   never run on this tree                                           │',
+			'│ ✓ quality   nothing found                                                    │',
 			'│ ! review    no findings ledger                                               │',
 			'│ ✓ effort    medium · risk class light at handover write (4 lines in 1 files) │',
 			'│             · 0 review rounds of 2                                           │',
