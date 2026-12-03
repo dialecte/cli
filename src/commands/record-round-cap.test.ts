@@ -310,7 +310,7 @@ describe(
 		})
 
 		for (const by of ['orchestrator', 'lot-session', 'reviewer', 'independent-reviewer'])
-			it(`from the main checkout --by ${by} -> exit 2, a person signs here, nothing written`, () => {
+			it(`from the main checkout --by ${by} -> exit 2, a person signs here (the line names the main checkout), nothing written`, () => {
 				const lot = landingLotWithEffort('low')
 				expect(
 					lotVerb({ lot, cwd: lot.worktree, verb: 'snapshot', words: ['--round', '1'] }).exitCode,
@@ -326,7 +326,7 @@ describe(
 				expect({ result, traces: goAheadTraces(lot) }).toEqual({
 					result: {
 						exitCode: 2,
-						output: `lot snapshot --by ${by}: a person signs here, not an orchestrator, a lot session or a station`,
+						output: `lot snapshot --by ${by}: a person signs here, not an orchestrator, a lot session or a station, from the main checkout ${mainCheckoutOf(lot)}`,
 					},
 					traces: { names: [], decisions: undefined },
 				})
@@ -395,8 +395,7 @@ describe(
 			expect({ byOrchestrator, unchanged: unchanged === before }).toEqual({
 				byOrchestrator: {
 					exitCode: 2,
-					output:
-						'lot risk --by orchestrator: a person signs here, not an orchestrator, a lot session or a station',
+					output: `lot risk --by orchestrator: a person signs here, not an orchestrator, a lot session or a station, from the main checkout ${mainCheckoutOf(lot)}`,
 				},
 				unchanged: true,
 			})

@@ -38,12 +38,18 @@ import { linesOf, textOf } from '../lib/print/print.ts'
 import { formOfLotVerb } from '../lib/review-rounds/review-round-verbs.ts'
 import { REVIEW_ROUND_VALUE_OPTIONS } from '../lib/review-rounds/review-rounds.constants.ts'
 import { effortOfClass, isEffort } from '../lib/risk/risk-records.ts'
+import { shellWord } from '../lib/shell-quote.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { requireLot, resolveLot } from '../lib/store/resolve-lot.ts'
-import { lotWorkplaceOf, personSignerRefusal } from '../lib/store/signer-rules.ts'
+import {
+	lotWorkplaceOf,
+	mainCheckoutPlaceOf,
+	personSignerRefusal,
+	signerKindOf,
+} from '../lib/store/signer-rules.ts'
 import { readStationNext } from '../lib/store/station-records.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from '../lib/store/store-folder.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
@@ -104,6 +110,7 @@ import { waitLot } from './lot-wait.ts'
 import {
 	LOT_ACCEPT_LISTING_FAILURE,
 	LOT_ACCEPT_SIGNATURE_OPTIONS,
+	ACCEPT_SIGNER_ROUTES,
 	LOT_ACCEPT_VERB,
 	LOT_CASE_LIST_VERBS,
 	LOT_MOVED_GLOB_FROM,
@@ -612,6 +619,41 @@ async function writeAccept(params: {
 }
 
 /**
+ * The route `lot accept --by` names for a signer that is no person (design B1.3), before the place is judged: a lot
+ * session or a station accepts without `--by` in the lot's worktree, an orchestrator hands the case to a person in the
+ * main checkout; undefined for a person.
+ */
+function acceptSignerRouteOf(params: {
+	by: string
+	cwd: string
+	lotFolder: string
+	testCase: string
+	reason: string
+}): string | undefined {
+	const { by, cwd, lotFolder } = params
+	const kind = signerKindOf({ by })
+	if (kind === 'person') return undefined
+	const values = { who: by, case: shellWord(params.testCase), reason: shellWord(params.reason) }
+	if (kind === 'orchestrator')
+		return fillMessage({
+			template: ACCEPT_SIGNER_ROUTES.orchestrator,
+			values: {
+				...values,
+				main: shellWord(mainCheckoutPlaceOf({ cwd, lotFolder })?.main ?? ''),
+				lot: shellWord(basename(lotFolder)),
+			},
+		})
+	const identity = readIdentity({ lotFolder })
+	if (ownLotFolderOf({ cwd }) === realPathOf(lotFolder))
+		return fillMessage({ template: ACCEPT_SIGNER_ROUTES.sessionHere, values })
+	const hasWorktree = typeof identity?.worktree === 'string'
+	return fillMessage({
+		template: hasWorktree ? ACCEPT_SIGNER_ROUTES.session : ACCEPT_SIGNER_ROUTES.sessionRepository,
+		values: { ...values, worktree: shellWord(identity?.worktree ?? identity?.repository ?? '') },
+	})
+}
+
+/**
  * `lot accept <case> <reason> --by <who> --lot <lot>` (design LEH-SKW A1 row 4, 0.1): a person's signature, taken only
  * in the main checkout of the lot's repository and from a person; the case's hashes read in the lot's worktree, a
  * `person` line appended to the lot store and the entry written into the worktree's lot file.
@@ -628,6 +670,14 @@ async function writePersonAccept(params: {
 	const required = requireLot({ argument: params.lot, cwd, mode: 'write' })
 	if ('exitCode' in required) return required
 	const lotFolder = required.lot
+	const route = acceptSignerRouteOf({
+		by,
+		cwd,
+		lotFolder,
+		testCase: params.testCase,
+		reason: params.reason,
+	})
+	if (route !== undefined) return resultOf({ exitCode: 2, lines: [route] })
 	const refusal = personSignerRefusal({ by, cwd, verb: LOT_ACCEPT_VERB, lotFolder })
 	if (refusal !== undefined) return resultOf({ exitCode: 2, lines: [refusal] })
 	const worktree = readIdentity({ lotFolder })?.worktree

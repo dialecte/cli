@@ -70,16 +70,22 @@ export function personSignerRefusal(params: {
 }): string | undefined {
 	const { by, cwd, verb } = params
 	const place = mainCheckoutPlaceOf({ cwd, lotFolder: params.lotFolder })
+	const main = place?.main ?? commonFolderOfLotFolder(realPathOf(params.lotFolder))
+	// the signer first: a signer that is no person is told where a person signs, from wherever it asks
+	if (signerKindOf({ by }) !== 'person')
+		return fillMessage({ template: PERSON_SIGNER_REFUSALS.signer, values: { verb, who: by, main } })
 	if (place === undefined || !place.here)
-		return fillMessage({
-			template: PERSON_SIGNER_REFUSALS.place,
-			values: { verb, path: place?.main ?? commonFolderOfLotFolder(realPathOf(params.lotFolder)) },
-		})
+		return fillMessage({ template: PERSON_SIGNER_REFUSALS.place, values: { verb, path: main } })
+	return storedLotByRefusal({ lotFolder: params.lotFolder, verb, by })
+}
+
+/** What `by` signs as: the orchestrator, the lot's own session or a station (a `session`), or a person. */
+export function signerKindOf(params: { by: string }): 'orchestrator' | 'session' | 'person' {
+	const { by } = params
+	if (isOrchestratorSigner(by)) return 'orchestrator'
 	const signer = by.trim().toLowerCase()
 	const isStation = (STATION_NAMES as readonly string[]).includes(signer)
-	if (isOrchestratorSigner(by) || signer === LOT_SESSION_SIGNER || isStation)
-		return fillMessage({ template: PERSON_SIGNER_REFUSALS.signer, values: { verb, who: by } })
-	return storedLotByRefusal({ lotFolder: params.lotFolder, verb, by })
+	return signer === LOT_SESSION_SIGNER || isStation ? 'session' : 'person'
 }
 
 /** The main worktree of the repository whose git common folder is `common`: the first `git worktree list` names. */

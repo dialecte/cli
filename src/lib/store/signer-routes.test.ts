@@ -10,7 +10,7 @@ import { createStationLot } from '../../../test/lot-station-workspace.ts'
 import { addVerifyThrowaway, rehearsalCloneOf } from '../../../test/scope-guard-lot.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { isLotWorkplace, mainCheckoutPlaceOf } from './signer-rules.ts'
+import { isLotWorkplace, mainCheckoutPlaceOf, personSignerRefusal } from './signer-rules.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -122,3 +122,86 @@ describe('mainCheckoutPlaceOf', { timeout: STORE_CASE_TIMEOUT }, () => {
 		})
 	})
 })
+
+describe(
+	'personSignerRefusal: the signer first, then the place',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		/** The line of a signer that is no person, whatever the place: it names the main checkout the person signs from. */
+		function signerLine(params: { verb: string; who: string; main: string }): string {
+			return `lot ${params.verb} --by ${params.who}: a person signs here, not an orchestrator, a lot session or a station, from the main checkout ${params.main}`
+		}
+
+		const SIGNERS = ['orchestrator', 'Orchestrator', 'lot-session', 'test-writer', 'reviewer']
+		const PLACES: Place[] = [
+			'worktree',
+			'round',
+			'verify',
+			'other-worktree',
+			'clone',
+			'outside',
+			'main',
+		]
+
+		for (const who of SIGNERS)
+			for (const place of PLACES)
+				it(`--by ${who} from the ${place} -> the signer line naming the main checkout, never the place line`, () => {
+					const lot = landingLotOf()
+					const cwd = placeOf({ lot, place })
+
+					expect(
+						personSignerRefusal({ by: who, cwd, verb: 'accept', lotFolder: lot.lotFolder }),
+					).toBe(signerLine({ verb: 'accept', who, main: realpathSync(lot.repository.root) }))
+				})
+
+		it('--by person-a from the lot worktree -> the place line, as before', () => {
+			const lot = landingLotOf()
+			const main = realpathSync(lot.repository.root)
+
+			expect(
+				personSignerRefusal({
+					by: 'person-a',
+					cwd: lot.worktree,
+					verb: 'accept',
+					lotFolder: lot.lotFolder,
+				}),
+			).toBe(
+				`lot accept --by is a person's signature: run it from the main checkout ${main} of the lot's repository`,
+			)
+		})
+
+		it('--by person-a from a clone and from a folder outside git -> the place line, as before', () => {
+			const lot = landingLotOf()
+			const main = realpathSync(lot.repository.root)
+			const place = `lot accept --by is a person's signature: run it from the main checkout ${main} of the lot's repository`
+
+			expect([
+				personSignerRefusal({
+					by: 'person-a',
+					cwd: placeOf({ lot, place: 'clone' }),
+					verb: 'accept',
+					lotFolder: lot.lotFolder,
+				}),
+				personSignerRefusal({
+					by: 'person-a',
+					cwd: placeOf({ lot, place: 'outside' }),
+					verb: 'accept',
+					lotFolder: lot.lotFolder,
+				}),
+			]).toEqual([place, place])
+		})
+
+		it('--by person-a from the main checkout -> no refusal', () => {
+			const lot = landingLotOf()
+
+			expect(
+				personSignerRefusal({
+					by: 'person-a',
+					cwd: placeOf({ lot, place: 'main' }),
+					verb: 'accept',
+					lotFolder: lot.lotFolder,
+				}),
+			).toBeUndefined()
+		})
+	},
+)
