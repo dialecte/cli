@@ -203,6 +203,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              lot land again sends it; one refused after lot approve recorded its approval says it is
              not queued, and lot approve again queues it; the second read refuses a change request
              no longer open; describe resolves its lot as a writing verb, as a reader with --print
+  describe - a title or body naming a tier-map model or a recorded vendor or model is refused,
+             nothing sent
   review - the private half of the lot's review: the lot's state and branch, its change request
            (landing.json's) with the head it is at, the head the lot landed and the worktree's HEAD,
            its checks (one line, ci <state> on <head12>: run <ids> · <n> checks[ · failing <names>][
@@ -260,6 +262,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             queued alone whose host offers neither auto-merge nor a queue is refused, nothing
             approved, sent or queued (the checks read kept in ci.jsonl), naming what to turn on (the
             queue kind read once, before the approval; a refused read refuses nothing)
+  approve - a title or body naming a tier-map model or a recorded vendor or model is refused,
+            nothing sent
   design - a lot's design (design before code): --from <file> records it by the sha256 of its bytes,
            appending { schema, at, kind: recorded, file, hash, from } to the lot folder's
            design.jsonl and keeping its copy as design/<hash>.md (the copy rules once the source is
@@ -399,6 +403,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no
          rebase, nothing pushed) naming the commit, the field and the value, with the way to reword
          it
+  land - after those holds, the lot's commit messages and `changes/` entries, then the rendered
+         title and body above the kept part: a tier-map model or a vendor or model recorded on the
+         lot's stations refuses (exit 1, nothing pushed), naming where and the name
   status - the state derived from the lot records (working, input-required, ready, committed,
            canceled, failed), the worktree and link checks (a closed lot whose worktree is gone
            reads removed, no warning; an open one's reads worktree missing), and the exact next
@@ -1402,6 +1409,15 @@ are read: a trailer (the last trailer block of a message, never its body), an au
 coding-agent host (the signatures of the host table), or a forbidden word or reference anywhere in a message, refuses
 (exit 1, nothing pushed, no rebase, no change request) naming the commit, the field and the value, with the way to
 reword it; `dialecte rules` reports the same faults as `commit-identity` errors in the lot's worktree.
+
+Right after those, the lot's commit messages (every line, the subject included) and the `changes/` entries it adds or
+edits are held to the model names: every model of the tier map (and the first word of each that holds a space) and every
+`vendor` and `model` its stations recorded in `events.jsonl`, whole words with the case ignored. A match refuses (exit 1,
+no entry, no rebase, nothing pushed) naming the commit or file, the line and the name; an events file that cannot be
+read refuses too. The rendered title and the body's lines above the kept part are held the same way after the rebase and
+before the push, with the body line number counted in the body itself (`lot describe --print` shows the title and a blank
+line first); `lot describe` and `lot approve` refuse such a title or body before sending it. Reword the commit or the
+entry, or change the brief, and run the verb again.
 
 ## Reviewer sections and what a render keeps
 

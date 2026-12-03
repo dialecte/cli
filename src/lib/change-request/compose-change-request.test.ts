@@ -125,8 +125,8 @@ const FULL: ChangeRequestSources = {
 				kind: 'verdict',
 				at: '2026-11-17T01:00:00Z',
 				by: { kind: 'station', station: 'reviewer', round: 2 },
-				vendor: 'anthropic',
-				model: 'claude-opus-5-5',
+				vendor: 'vendor-a',
+				model: 'model-b',
 				verdict: 'approve',
 			},
 			{
@@ -224,7 +224,7 @@ Also in this commit:
 | R1-2 | 1 | nit | - | accepted |
 
 Verdicts:
-- reviewer round 2 (anthropic claude-opus-5-5): approve
+- reviewer round 2: approve
 - verify: verified
 
 ### Risk and effort
@@ -499,6 +499,37 @@ describe('composeChangeRequest names no reviewer', () => {
 		const body = bodyOf({ sources: { ...FULL, review } })
 
 		expect(partOf({ body, heading: 'Review' }).split('\n').at(-1)).toBe(line)
+	})
+})
+
+describe('composeChangeRequest names a review station only', () => {
+	const STATION = { kind: 'station' as const, station: 'reviewer', round: 2 }
+
+	it.each([
+		['a vendor only', { vendor: 'vendor-x' }],
+		['a model only', { model: 'model-y' }],
+		['a vendor and a model', { vendor: 'vendor-x', model: 'model-y' }],
+		['neither', {}],
+	])('a verdict recorded with %s → the station and its round', (_name, recorded) => {
+		const review = {
+			findings: [],
+			verdicts: [
+				{
+					schema: 1 as const,
+					kind: 'verdict' as const,
+					at: '2026-11-17T00:00:00Z',
+					by: STATION,
+					...recorded,
+					verdict: 'approve',
+				},
+			],
+		}
+
+		const body = bodyOf({ sources: { ...FULL, review } })
+
+		expect(partOf({ body, heading: 'Review' }).split('\n').at(-1)).toBe(
+			'- reviewer round 2: approve',
+		)
 	})
 })
 

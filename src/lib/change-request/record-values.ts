@@ -1,14 +1,10 @@
 /**
  * The review and tests rows checked against what their writers write, before the body shows them: a severity, a state,
- * a review station, a verdict, a model word, a gate mode or a case status outside its list, or a tests.json field of the wrong shape (`testsRecordFault`, the one
+ * a review station, a verdict, a gate mode or a case status outside its list, or a tests.json field of the wrong shape (`testsRecordFault`, the one
  * rule per field), is a forged row, refused
  * with its record and field, never shown.
  */
-import {
-	REVIEW_STATIONS,
-	ROW_STATE_WORDS,
-	VERDICT_WORD_PATTERN,
-} from '../review-rounds/review-record.constants.ts'
+import { REVIEW_STATIONS, ROW_STATE_WORDS } from '../review-rounds/review-record.constants.ts'
 import { FINDING_ID_PATTERN } from '../review-rounds/review-rounds.constants.ts'
 import { testsRecordFault } from '../tdd/tests-record-rules.ts'
 import { PIECE_RECORDS, ROW_SEVERITIES, ROW_VERDICTS } from './change-request.constants.ts'
@@ -41,7 +37,5 @@ function findingFault(row: FindingRow): string | undefined {
 function verdictFault(row: VerdictRow): string | undefined {
 	if (row.by.kind === 'station' && !REVIEW_STATIONS.includes(row.by.station)) return 'station'
 	if (!ROW_VERDICTS.includes(row.verdict)) return 'verdict'
-	if (row.vendor !== undefined && !VERDICT_WORD_PATTERN.test(row.vendor)) return 'vendor'
-	if (row.model !== undefined && !VERDICT_WORD_PATTERN.test(row.model)) return 'model'
 	return undefined
 }

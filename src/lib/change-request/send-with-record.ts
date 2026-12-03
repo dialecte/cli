@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { EVENT_LINE_LIMIT } from '../events/events.constants.ts'
 import { appendLine } from '../events/write-event.ts'
+import { textNameRefusalOf } from '../handover/landing-names.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { CHANGE_REQUEST_LINES, SENT_HASH_PATTERN } from './change-request.constants.ts'
@@ -134,6 +135,13 @@ export function sendWithRecord(params: {
 	if ('refusal' in record) return record
 	const text = renderChangeRequest({ ...prepared, current: now.body, sent: record.sent })
 	if ('refusal' in text) return text
+	const named = textNameRefusalOf({
+		lotFolder: params.lotFolder,
+		template: prepared.template,
+		text,
+		nouns: prepared.nouns,
+	})
+	if (named !== undefined) return { refusal: named }
 	const unwritten = recordSent({
 		lotFolder: params.lotFolder,
 		template: prepared.template,

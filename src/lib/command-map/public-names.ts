@@ -1,5 +1,6 @@
 import { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
-import { MODEL_TIERS, VENDOR_HOSTS, VENDOR_IDS } from '../models/model-tiers.constants.ts'
+import { tierModelNames } from '../models/model-names.ts'
+import { VENDOR_HOSTS, VENDOR_IDS } from '../models/model-tiers.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { CLAUDE_MODEL_ALIASES } from '../stations/station-agents.constants.ts'
 import {
@@ -9,7 +10,6 @@ import {
 	FLAG_LEADING_PATTERN,
 	FLAG_PATTERN,
 	GLUE_CHARACTERS,
-	NO_NAME_MODEL,
 	SHARED_SKILLS_KEY,
 } from './public-names.constants.ts'
 
@@ -17,14 +17,9 @@ import type { NameContext, PageNameFinding, TextRange } from './public-names.typ
 
 /** The names the public text must not hold, read from the registries: lowercase, without duplicates. */
 export function registryNames(): string[] {
-	const models = Object.values(MODEL_TIERS.vendors)
-		.flatMap((vendor) => Object.values(vendor.tiers))
-		.map((tier) => tier.model)
-		.filter((model) => model !== NO_NAME_MODEL)
 	const names = [
 		...VENDOR_IDS,
-		...models,
-		...models.filter((model) => model.includes(' ')).map((model) => model.split(' ')[0]),
+		...tierModelNames(),
 		...CLAUDE_MODEL_ALIASES,
 		...VENDOR_HOSTS.map((host) => host.agent),
 		...VENDOR_HOSTS.filter((host) => host.agent.includes('-')).map(

@@ -400,8 +400,7 @@ function findingLine(row: FindingRow): string {
 }
 
 function verdictLine(row: VerdictRow): string {
-	const model = [row.vendor, row.model].filter((word) => word !== undefined).join(' ')
-	return `- ${reviewerName(row.by)}${model === '' ? '' : ` (${model})`}: ${row.verdict}`
+	return `- ${reviewerName(row.by)}: ${row.verdict}`
 }
 
 /**

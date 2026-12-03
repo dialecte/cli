@@ -41,6 +41,14 @@ export function aboveKeptLines(params: { template: string; body: string }): stri
 		)
 }
 
+/** The lines of `body` above its kept heading (the region `aboveKeptLines` reads), each with its 1-based number in the body. */
+export function linesAboveKept(params: {
+	template: string
+	body: string
+}): { line: number; text: string }[] {
+	return regionAboveKept(params).map((text, index) => ({ line: index + 1, text }))
+}
+
 // dialecte-allow duplicate-read: the mutation judge's hashLine trims both ends; a sent line keeps its indentation
 /** The hash a sent line is recorded by: sha256, its first 16 hex characters. */
 export function lineHashOf(line: string): string {

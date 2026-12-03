@@ -60,16 +60,10 @@ export function publicPiecesOf(sources: ChangeRequestSources): PublicPiece[] {
 		record: PIECE_RECORDS.overlap,
 		text: overlap.reason,
 	}))
-	// the review's free cells: a finding's id and file, a verdict's vendor and model (the others are listed values)
-	const review = [
-		...(sources.review?.findings ?? []).flatMap((row) => [
-			row.id,
-			...(row.file === undefined ? [] : [row.file]),
-		]),
-		...(sources.review?.verdicts ?? []).flatMap((row) =>
-			[row.vendor, row.model].filter((word): word is string => word !== undefined),
-		),
-	].map((text) => ({ record: PIECE_RECORDS.review, text }))
+	// the review's free cells: a finding's id and file (a verdict's cells are listed values)
+	const review = (sources.review?.findings ?? [])
+		.flatMap((row) => [row.id, ...(row.file === undefined ? [] : [row.file])])
+		.map((text) => ({ record: PIECE_RECORDS.review, text }))
 	// the quality lines name what the committed head and its base hold: a path of the tree passes, as committed text
 	const quality =
 		sources.quality === undefined
