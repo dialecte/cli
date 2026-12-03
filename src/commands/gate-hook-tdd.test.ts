@@ -2,7 +2,7 @@
  * `gate --hook` of a package declaring `dialecte.gate.hook`: the tdd receipts of the lot first (measured from the lot
  * base), then the declared steps; no test suite. Without a declared hook list, no tdd step.
  */
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
@@ -166,6 +166,33 @@ describe('gate --hook: the tdd receipts of the commit', { timeout: 240_000 }, ()
 		expect(result.exitCode).toBe(0)
 		expect(result.output).not.toContain('tdd')
 		expect(countRuns(counter)).toBe(1)
+	})
+})
+
+describe('gate --hook: a case resting on a rollback receipt', { timeout: 240_000 }, () => {
+	it('a case whose red was taken with a file put back (flagged rollback, not counted) → FAIL tdd, its tail naming 1 red receipt (production rolled back), no declared step', async () => {
+		const { root, counter } = hookPackage({ declared: true })
+		writeFiles({
+			root,
+			files: {
+				'src/add.ts': STUB,
+				'src/extra.ts': 'export const EXTRA = 1\n',
+				'src/add.test.ts': ADD_TEST,
+			},
+		})
+		await tdd({ root, argv: ['red'] })
+		unlinkSync(join(root, 'src/extra.ts'))
+		writeFileSync(join(root, 'src/add.test.ts'), ADD_TEST.replace('toBe(3)', 'toEqual(3)'))
+		await tdd({ root, argv: ['red'] })
+		git({ root, args: ['add', '-A'] })
+
+		const result = await runHookIn({ cwd: root })
+
+		expect(result.exitCode).toBe(1)
+		expect(result.output.split('\n')).toContain(
+			`skipped  ${CASE}  1 red receipt (production rolled back)`,
+		)
+		expect(countRuns(counter)).toBe(0)
 	})
 })
 

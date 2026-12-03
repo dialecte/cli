@@ -96,8 +96,8 @@ import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
 import { listOwnCode, targetResolverOf } from '../lib/tdd/own-code.ts'
 import {
 	filesMovedBack,
-	isRollbackGreen,
 	readProductionState,
+	rollbackCasesOf,
 } from '../lib/tdd/production-states.ts'
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
@@ -177,8 +177,12 @@ import {
 	RED_ON_BASE_FLAG,
 	REVISION_NOT_NEEDED,
 	ROLLBACK_LINE,
+	ROLLBACK_NO_GREEN_ROUTE,
+	ROLLBACK_NOT_COUNTED_END,
+	ROLLBACK_UNCOUNTED_ROUTES,
 	RUNNER_DISPLAY_NAMES,
 	SKIPPED_AT_THIS_RUN,
+	SKIPPED_RECEIPT_REASONS,
 	TEST_CODE_CHANGED_SINCE_RED,
 	UNREAD_SETUP_LINE,
 	UNRESOLVED_IMPORT_HINT,
@@ -806,6 +810,7 @@ async function runRed(params: {
 		context,
 		judgements: judgedRuns.flatMap((judgedRun) => ('judged' in judgedRun ? judgedRun.judged : [])),
 	})
+	let notCounted = 0
 	for (const judgedRun of judgedRuns) {
 		const { file } = judgedRun
 		if ('unresolved' in judgedRun) {
@@ -817,6 +822,7 @@ async function runRed(params: {
 		const { dependencies, unjudged } = judgedRun
 		const judged = judgedRun.judged.map((judgement) => onBase.get(judgement) ?? judgement)
 		const refused = judged.some((judgement) => judgement.kind === 'refused')
+		notCounted += judged.filter((judgement) => judgement.flags.includes('rollback')).length
 		for (const judgement of judged) {
 			const recordable = judgement.kind !== 'kept' || judgement.flags.length > 0
 			const receipt: TddReceipt | undefined = recordable
@@ -840,11 +846,7 @@ async function runRed(params: {
 				statusLine({
 					label: judgement.kind,
 					id: caseLabel(judgement.testCase),
-					detail: [
-						judgement.detail,
-						judgement.flags.length ? `flags: ${judgement.flags.join(', ')}` : '',
-						...(judgement.notes ?? []),
-					]
+					detail: [judgement.detail, flagsDetailOf(judgement.flags), ...(judgement.notes ?? [])]
 						.filter(Boolean)
 						.join('  '),
 				}),
@@ -933,14 +935,13 @@ async function runRed(params: {
 		current: caseHashCurrentsOf(run.cases),
 		now: context.now(),
 	})
-	const summary = `tdd red: ${countLines({ lines, label: 'red' })} red, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'kept' })} kept, ${countLines({ lines, label: 'accepted' })} accepted, ${countLines({ lines, label: 'revised' })} revised, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}; ${
+	const summary = `tdd red: ${countLines({ lines, label: 'red' })} red, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'kept' })} kept, ${countLines({ lines, label: 'accepted' })} accepted, ${countLines({ lines, label: 'revised' })} revised, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(notCounted)}; ${
 		Object.keys(frozen).length ? `frozen: ${Object.keys(frozen).join(', ')}` : 'nothing frozen'
 	}`
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
-	if (movedBack.length && countLines({ lines, label: 'red' }) > 0)
-		lines.push(ROLLBACK_LINE.replace('{files}', movedBack.join(', ')))
+	lines.push(...rollbackLinesOf({ notCounted, movedBack, kind: 'red' }))
 	// the projects the run selected, said before its lines; a file refused before the run is named by no note
 	// read only when a probe ran for this red: a red whose vitest files were all refused before the run probes nothing
 	const notes = selectionNotes({
@@ -957,6 +958,7 @@ async function runRed(params: {
 		],
 		summary,
 		refused,
+		notCounted,
 		unjudgedMembers,
 		duplicates,
 	})
@@ -1263,14 +1265,22 @@ async function judgeRed(params: {
 	const receipts = receiptsOf({ ledger, testCase: idOf(testCase) }).filter(
 		(receipt) => receipt.kind !== 'refused',
 	)
-	// the receipts the read rule counts: a stale acceptance or revision is no prior proof
-	const counted = countingReceipts({
+	// the receipts the read rule counts: a stale acceptance or revision is no prior proof, a flagged receipt no proof
+	const reading = countingReceipts({
 		ledger,
 		testCase: idOf(testCase),
 		acceptances,
 		revisions,
-	}).counting.filter((receipt) => receipt.kind !== 'refused')
-	const prior = counted.at(-1)
+	})
+	const counted = reading.counting.filter((receipt) => receipt.kind !== 'refused')
+	// the green a bent test follows: the last receipt that counts or is skipped only as a rollback (a flagged green
+	// is still a green taken at that production)
+	const skippedOtherwise = new Set(
+		reading.skipped
+			.filter(({ reason }) => reason !== SKIPPED_RECEIPT_REASONS.rollback)
+			.map(({ receipt }) => receipt),
+	)
+	const prior = receipts.filter((receipt) => !skippedOtherwise.has(receipt)).at(-1)
 	if (testCase.state === 'failed' && testCase.failure) {
 		const { failure } = testCase
 		if (!RED_KINDS.includes(failure.kind)) {
@@ -1278,7 +1288,7 @@ async function judgeRed(params: {
 			return { testCase, kind: 'refused', detail: reason, reason, flags: [] }
 		}
 		const flags: ReceiptFlag[] = []
-		if (params.movedBack || isRolledBack({ receipts, productionHash })) flags.push('rollback')
+		if (params.movedBack) flags.push('rollback')
 		// a case the lot names revised at review is made red again on purpose; a file or glob entry
 		// records only passing cases revised, so it never excuses a red
 		const revised = findCaseEntry({ entries: revisions, testCase, list: 'revised' })
@@ -2015,19 +2025,6 @@ function lastIndexOfKind(params: {
 	return params.receipts.map((receipt) => receipt.kind).lastIndexOf(params.kind)
 }
 
-/** The production state equals an earlier receipt's of the case that a later receipt with another state superseded. */
-function isRolledBack(params: {
-	receipts: readonly TddReceipt[]
-	productionHash: string
-}): boolean {
-	const { receipts, productionHash } = params
-	return receipts.some(
-		(receipt, index) =>
-			receipt.productionHash === productionHash &&
-			receipts.slice(index + 1).some((later) => later.productionHash !== productionHash),
-	)
-}
-
 async function runGreen(params: {
 	context: TddContext
 	admission: TddRunAdmission
@@ -2138,10 +2135,10 @@ async function runGreen(params: {
 	const proven = verdicts
 		.filter(({ proof, refusal }) => refusal === undefined && !isTestOnlyProof(proof))
 		.map(({ testCase }) => ({ ...idOf(testCase), caseHash: testCase.caseHash }))
-	// a green at code put back still advances; flagged when it proves a case never green before
-	const flags: ReceiptFlag[] = isRollbackGreen({ ledger, cases: proven, movedBack })
-		? ['rollback']
-		: []
+	// a green at code put back is flagged for each case it proves with no advancing green before
+	const rollbackLabels = new Set(
+		rollbackCasesOf({ ledger, cases: proven, movedBack }).map(caseLabel),
+	)
 	for (const { testCase, proof, refusal } of verdicts) {
 		const base = {
 			...idOf(testCase),
@@ -2189,12 +2186,13 @@ async function runGreen(params: {
 				}),
 			)
 		} else {
+			const flags: ReceiptFlag[] = rollbackLabels.has(caseLabel(testCase)) ? ['rollback'] : []
 			entries.push({ ...base, kind: 'green', ...(flags.length && { flags }) })
 			lines.push(
 				statusLine({
 					label: 'green',
 					id: caseLabel(testCase),
-					detail: joinParts([flags.length ? `flags: ${flags.join(', ')}` : '', ...notes]),
+					detail: joinParts([flagsDetailOf(flags), ...notes]),
 				}),
 			)
 		}
@@ -2213,12 +2211,11 @@ async function runGreen(params: {
 		current: caseHashCurrentsOf(cases),
 		now: context.now(),
 	})
-	const summary = `tdd green: ${countLines({ lines, label: 'green' })} green, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}`
+	const summary = `tdd green: ${countLines({ lines, label: 'green' })} green, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(rollbackLabels.size)}`
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
-	if (flags.length && countLines({ lines, label: 'green' }) > 0)
-		lines.push(ROLLBACK_LINE.replace('{files}', movedBack.join(', ')))
+	lines.push(...rollbackLinesOf({ notCounted: rollbackLabels.size, movedBack, kind: 'green' }))
 	// counted before: the module mock's line names the cause of its cases' refusals, once per file
 	lines.push(...mocking.map(moduleMockLine))
 	const warning = await recordTddPart({ context, at })
@@ -2229,6 +2226,7 @@ async function runGreen(params: {
 		lines: [...notes, ...lines],
 		summary,
 		refused,
+		notCounted: rollbackLabels.size,
 		unjudgedMembers,
 		duplicates,
 		warning,
@@ -2614,12 +2612,17 @@ function fileRefusal(params: {
 	}
 }
 
-/** A red or green run's result: exit 1 on a refusal or a duplicate member left unjudged; `--json` with the groups. */
+/**
+ * A red or green run's result: exit 1 on a refusal, a duplicate member left unjudged or a receipt flagged `rollback`
+ * (not counted); `--json` with the groups and the number not counted.
+ */
 function finish(params: {
 	context: TddContext
 	lines: string[]
 	summary: string
 	refused: number
+	/** The receipts of the run flagged `rollback`: written, never counted. */
+	notCounted: number
 	/** The duplicate members the run listed without judging them. */
 	unjudgedMembers: number
 	duplicates: readonly DuplicateCaseId[]
@@ -2627,7 +2630,7 @@ function finish(params: {
 	warning?: string
 }): CommandResult {
 	const { warning } = params
-	const exitCode = params.refused + params.unjudgedMembers > 0 ? 1 : 0
+	const exitCode = params.refused + params.unjudgedMembers + params.notCounted > 0 ? 1 : 0
 	if (params.context.json)
 		return {
 			exitCode,
@@ -2635,6 +2638,7 @@ function finish(params: {
 				{
 					lines: params.lines,
 					refused: params.refused,
+					notCounted: params.notCounted,
 					duplicates: params.duplicates,
 					...(warning !== undefined && { warning }),
 				},
@@ -2650,6 +2654,33 @@ function finish(params: {
 /** How many output lines report `label` (red, green, refused...). */
 function countLines(params: { lines: readonly string[]; label: string }): number {
 	return params.lines.filter((line) => line.startsWith(`${params.label} `)).length
+}
+
+/** The `flags:` part of a receipt line; a receipt flagged `rollback` says it is not counted (display only). */
+function flagsDetailOf(flags: readonly ReceiptFlag[]): string {
+	if (flags.length === 0) return ''
+	return `flags: ${flags.join(', ')}${flags.includes('rollback') ? ROLLBACK_NOT_COUNTED_END : ''}`
+}
+
+/** `, <n> not counted (rollback)` for the summary when receipts of the run are not counted; nothing otherwise. */
+function notCountedOf(notCounted: number): string {
+	return notCounted ? `, ${notCounted} not counted (rollback)` : ''
+}
+
+/**
+ * After the case lines, when a receipt of the run is flagged `rollback` (`notCounted` > 0): the rollback line then
+ * the route of the run's kind (the no-green clause ends it).
+ */
+function rollbackLinesOf(params: {
+	notCounted: number
+	movedBack: readonly string[]
+	kind: 'red' | 'green'
+}): string[] {
+	if (params.notCounted === 0) return []
+	return [
+		ROLLBACK_LINE.replace('{files}', params.movedBack.join(', ')),
+		`${ROLLBACK_UNCOUNTED_ROUTES[params.kind]}; ${ROLLBACK_NO_GREEN_ROUTE}`,
+	]
 }
 
 function statusLine(params: { label: string; id: string; detail: string }): string {

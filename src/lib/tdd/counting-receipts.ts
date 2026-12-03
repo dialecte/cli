@@ -1,7 +1,8 @@
 /**
  * The receipts of a case that count, and the ones the read rule skips: an `accepted` receipt whose `accept`
  * entry the lot file no longer holds, or that a red then a green of the same case hash precede (an acceptance
- * never overrides a proof); a `revised` receipt whose `revised` entry the lot file no longer holds. Every other
+ * never overrides a proof, the receipts counted before it deciding); a `red` or `green` flagged `rollback` (production
+ * rolled back: it proves nothing); a `revised` receipt whose `revised` entry the lot file no longer holds. Every other
  * receipt counts. Nothing of the ledger is rewritten.
  */
 import { counted } from '../counted.ts'
@@ -31,8 +32,8 @@ export function countingReceipts(params: {
 	const receipts = receiptsOf(params)
 	const counting: TddReceipt[] = []
 	const skipped: SkippedReceipt[] = []
-	for (const [index, receipt] of receipts.entries()) {
-		const reason = skipReasonOf({ ...params, receipt, earlier: receipts.slice(0, index) })
+	for (const receipt of receipts) {
+		const reason = skipReasonOf({ ...params, receipt, earlier: counting })
 		if (reason) skipped.push({ receipt, reason })
 		else counting.push(receipt)
 	}
@@ -42,13 +43,14 @@ export function countingReceipts(params: {
 /** Why the read rule skips the receipt, or undefined when it counts. */
 function skipReasonOf(params: {
 	receipt: TddReceipt
-	/** The receipts of the case before it. */
+	/** The receipts of the case before it that count. */
 	earlier: readonly TddReceipt[]
 	testCase: TestCaseId
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
 }): SkippedReceiptReason | undefined {
 	const { receipt, testCase } = params
+	if (isRollbackReceipt(receipt)) return SKIPPED_RECEIPT_REASONS.rollback
 	if (receipt.kind === 'accepted') {
 		if (!findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' }))
 			return SKIPPED_RECEIPT_REASONS.undeclared
@@ -119,4 +121,20 @@ export function isReceiptOf(params: { entry: TddEntry; testCase: TestCaseId }): 
 		entry.name === testCase.name &&
 		entry.project === testCase.project
 	)
+}
+
+/** A `red` or a `green` receipt whose flags hold `rollback`: the one predicate every reader of the flag uses. */
+export function isRollbackReceipt(receipt: TddReceipt): boolean {
+	return (
+		(receipt.kind === 'red' || receipt.kind === 'green') &&
+		(receipt.flags?.includes('rollback') ?? false)
+	)
+}
+
+/** The last red or green receipt of the case (the receipts of `receiptsOf`) is a rollback receipt. */
+export function restsOnRollback(params: { receipts: readonly TddReceipt[] }): boolean {
+	const last = params.receipts
+		.filter((receipt) => receipt.kind === 'red' || receipt.kind === 'green')
+		.at(-1)
+	return last !== undefined && isRollbackReceipt(last)
 }

@@ -13,7 +13,7 @@ import { readPackageJson } from '../package-json.ts'
 import { currentBranchOf } from '../review-rounds/review-delta.ts'
 import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { listTreeFiles } from '../review-rounds/worktree-state.ts'
-import { receiptsOf } from './counting-receipts.ts'
+import { isRollbackReceipt, receiptsOf } from './counting-receipts.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import { hashProduction, isProductionPath, readLedger, readSyncOutputs } from './tdd-files.ts'
 
@@ -64,7 +64,12 @@ function redInThrowaway(params: {
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return undefined
 	const red = receiptsOf({ ledger, testCase: params.testCase })
-		.filter((receipt) => receipt.kind === 'red' && receipt.caseHash === params.caseHash)
+		.filter(
+			(receipt) =>
+				receipt.kind === 'red' &&
+				receipt.caseHash === params.caseHash &&
+				!isRollbackReceipt(receipt),
+		)
 		.at(-1)
 	if (red === undefined) return undefined
 	const packageJson = readPackageJson(root)

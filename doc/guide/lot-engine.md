@@ -57,7 +57,14 @@ change, and `lot close` settles the lot ([lot](../commands/lot.md)).
 
 ## Why refusals
 
-The steps above are refusals, so they hold whichever agent drives the lot.
+The steps above are refusals, so they hold whichever agent drives the lot. So does this rule of `tdd`:
+
+- a red or a green taken while production code is put back is written flagged `rollback` and never counted: the run
+  exits 1, the case reads as if the receipt were not there, and the gate's tdd step fails until a receipt taken at
+  production not moved back proves it ([tdd](../commands/tdd.md)).
+
+For a next fix case, run its test on the previous round's snapshot (`dialecte lot delta --worktree`) before its red is
+taken.
 
 Some rules only warn:
 
@@ -68,6 +75,5 @@ Some steps a lot still only records:
 
 - the reviewer's independence and the model tier a station was served are recorded, not yet refused;
 - `lot accept` and `lot revised` are recorded with a reason, and no evidence is checked yet;
-- rollback reds are flagged, not yet refused;
 - the stations' role rule is taught by the skills; the cli holds it only where tests freeze after their red and
   where the commit hook's scope step holds the lot's paths.

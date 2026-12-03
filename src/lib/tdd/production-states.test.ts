@@ -16,7 +16,12 @@ import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.consta
 import { writeSyncManifest } from '../skills/sync-skills.ts'
 import * as sessionCheckConstants from '../stations/session-check.constants.ts'
 import * as stationAgentConstants from '../stations/station-agents.constants.ts'
-import { filesMovedBack, isRollbackGreen, readProductionState } from './production-states.ts'
+import {
+	advancesState,
+	filesMovedBack,
+	rollbackCasesOf,
+	readProductionState,
+} from './production-states.ts'
 import { hashProduction, hashText, readSyncOutputs } from './tdd-files.ts'
 import { changedTestCodeOf } from './test-code-presence.ts'
 
@@ -27,6 +32,7 @@ import type {
 	ProductionState,
 	ReceiptFlag,
 	ReceiptKind,
+	TddEntry,
 	TddLedger,
 	TddReceipt,
 	TestCaseId,
@@ -106,7 +112,7 @@ function ledgerOf(params: {
 }
 
 /** A receipt step: the state it was taken at, a red unless `kind` says otherwise. */
-type Step = string | { state: string; kind: ReceiptKind }
+type Step = string | { state: string; kind: ReceiptKind; flags?: ReceiptFlag[] }
 
 /** A ledger of one receipt per step, in order, its states read with `BASE`. */
 function walkLedgerOf(params: {
@@ -116,7 +122,13 @@ function walkLedgerOf(params: {
 	return {
 		version: 3,
 		entries: params.steps.map((step) =>
-			typeof step === 'string' ? receiptAt(step) : { ...receiptAt(step.state), kind: step.kind },
+			typeof step === 'string'
+				? receiptAt(step)
+				: {
+						...receiptAt(step.state),
+						kind: step.kind,
+						...(step.flags && { flags: step.flags }),
+					},
 		),
 		production: statesOf({ production: params.production }),
 	}
@@ -354,6 +366,45 @@ const WALK_CASES: Record<
 			current: { hash: 'back', files: { 'src/add.ts': 'add-2', 'src/helper.ts': 'helper-1' } },
 			moved: ['src/helper.ts'],
 		},
+	'a red, a green, then a green flagged rollback at the put-back state (it does not advance) → the file put back is still named':
+		{
+			ledger: walkLedgerOf({
+				steps: [
+					'one',
+					{ state: 'two', kind: 'green' },
+					{ state: 'one', kind: 'green', flags: ['rollback'] },
+				],
+				production: PROVEN,
+			}),
+			current: { hash: 'one', files: { 'src/add.ts': 'add-1' } },
+			moved: ['src/add.ts'],
+		},
+	'a green not flagged at the put-back state (it advances: the control of the row above) → nothing moved back':
+		{
+			ledger: walkLedgerOf({
+				steps: ['one', { state: 'two', kind: 'green' }, { state: 'one', kind: 'green' }],
+				production: PROVEN,
+			}),
+			current: { hash: 'one', files: { 'src/add.ts': 'add-1' } },
+			moved: [],
+		},
+	'a green flagged rollback at a state putting a file back and moving another forward → the file put back is still named (the state adds no content)':
+		{
+			ledger: walkLedgerOf({
+				steps: [
+					'one',
+					{ state: 'two', kind: 'green' },
+					{ state: 'mixed', kind: 'green', flags: ['rollback'] },
+				],
+				production: {
+					one: { 'src/add.ts': 'add-1' },
+					two: { 'src/add.ts': 'add-2', 'src/sub.ts': 'sub-1' },
+					mixed: { 'src/add.ts': 'add-1', 'src/sub.ts': 'sub-2' },
+				},
+			}),
+			current: { hash: 'mixed', files: { 'src/add.ts': 'add-1', 'src/sub.ts': 'sub-2' } },
+			moved: ['src/add.ts'],
+		},
 	'two files put back after a green, one restored → only the file still back': {
 		ledger: walkLedgerOf({
 			steps: ['one', { state: 'two', kind: 'green' }, 'one'],
@@ -415,8 +466,8 @@ function receiptsLedger(receipts: TddReceipt[]): TddLedger {
 }
 
 /**
- * A green run at the current state: flagged `rollback` when a file moved back and a case it proves was
- * never green before; a refactor keeping proven cases green is not.
+ * The cases of a green run at the current state that are flagged `rollback`: when a file moved back, each case it
+ * proves with no unflagged green of its own test call before; a refactor keeping proven cases green flags none.
  */
 const ROLLBACK_GREEN_CASES: Record<
 	string,
@@ -424,14 +475,15 @@ const ROLLBACK_GREEN_CASES: Record<
 		ledger: TddLedger
 		cases: (TestCaseId & { caseHash: string })[]
 		movedBack: string[]
-		flagged: boolean
+		/** The names of the cases flagged. */
+		flagged: string[]
 	}
 > = {
 	'nothing moved back, a case green for the first time → not flagged': {
 		ledger: receiptsLedger([receiptOf({ name: 'A', kind: 'red' })]),
 		cases: [caseOf('A')],
 		movedBack: [],
-		flagged: false,
+		flagged: [],
 	},
 	'a file moved back, the case green before (a refactor dropping a file) → not flagged': {
 		ledger: receiptsLedger([
@@ -440,7 +492,7 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('A')],
 		movedBack: ['src/helper.ts'],
-		flagged: false,
+		flagged: [],
 	},
 	'a file moved back, two cases both green before → not flagged': {
 		ledger: receiptsLedger([
@@ -451,17 +503,18 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('A'), caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: false,
+		flagged: [],
 	},
-	'a file moved back, the case green before at a green itself flagged rollback → not flagged': {
-		ledger: receiptsLedger([
-			receiptOf({ name: 'A', kind: 'red' }),
-			receiptOf({ name: 'A', kind: 'green', state: 'two', flags: ['rollback'] }),
-		]),
-		cases: [caseOf('A')],
-		movedBack: ['src/helper.ts'],
-		flagged: false,
-	},
+	'a file moved back, the case green before only at a green itself flagged rollback (that green proves nothing) → flagged':
+		{
+			ledger: receiptsLedger([
+				receiptOf({ name: 'A', kind: 'red' }),
+				receiptOf({ name: 'A', kind: 'green', state: 'two', flags: ['rollback'] }),
+			]),
+			cases: [caseOf('A')],
+			movedBack: ['src/helper.ts'],
+			flagged: ['A'],
+		},
 	'a file moved back, the case green before only at an older test call (another caseHash) → flagged':
 		{
 			ledger: receiptsLedger([
@@ -471,13 +524,35 @@ const ROLLBACK_GREEN_CASES: Record<
 			]),
 			cases: [caseOf('A')],
 			movedBack: ['src/helper.ts'],
-			flagged: true,
+			flagged: ['A'],
+		},
+	'a file moved back, case A never green and case B green before → only A flagged (per case)': {
+		ledger: receiptsLedger([
+			receiptOf({ name: 'A', kind: 'red' }),
+			receiptOf({ name: 'B', kind: 'red' }),
+			receiptOf({ name: 'B', kind: 'green', state: 'two' }),
+		]),
+		cases: [caseOf('A'), caseOf('B')],
+		movedBack: ['src/helper.ts'],
+		flagged: ['A'],
+	},
+	'a file moved back, case A green before only at a flagged green and case B green before unflagged → only A flagged':
+		{
+			ledger: receiptsLedger([
+				receiptOf({ name: 'A', kind: 'red' }),
+				receiptOf({ name: 'B', kind: 'red' }),
+				receiptOf({ name: 'A', kind: 'green', state: 'two', flags: ['rollback'] }),
+				receiptOf({ name: 'B', kind: 'green', state: 'two' }),
+			]),
+			cases: [caseOf('A'), caseOf('B')],
+			movedBack: ['src/helper.ts'],
+			flagged: ['A'],
 		},
 	'a file moved back, the case proven green for the first time → flagged': {
 		ledger: receiptsLedger([receiptOf({ name: 'B', kind: 'red' })]),
 		cases: [caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: true,
+		flagged: ['B'],
 	},
 	'a file moved back, one case green before and one green for the first time → flagged': {
 		ledger: receiptsLedger([
@@ -487,7 +562,7 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('A'), caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: true,
+		flagged: ['B'],
 	},
 	'a file moved back, only another case green before → flagged': {
 		ledger: receiptsLedger([
@@ -497,7 +572,7 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: true,
+		flagged: ['B'],
 	},
 	'a file moved back, the case only refused at an earlier green → flagged': {
 		ledger: receiptsLedger([
@@ -506,7 +581,7 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: true,
+		flagged: ['B'],
 	},
 	'a file moved back, the same case name green before in another project → flagged': {
 		ledger: receiptsLedger([
@@ -516,17 +591,52 @@ const ROLLBACK_GREEN_CASES: Record<
 		]),
 		cases: [caseOf('B')],
 		movedBack: ['src/helper.ts'],
-		flagged: true,
+		flagged: ['B'],
 	},
 }
 
-describe('isRollbackGreen', () => {
+describe('rollbackCasesOf', () => {
 	for (const [name, row] of Object.entries(ROLLBACK_GREEN_CASES))
 		it(name, () => {
 			expect(
-				isRollbackGreen({ ledger: row.ledger, cases: row.cases, movedBack: row.movedBack }),
-			).toBe(row.flagged)
+				rollbackCasesOf({ ledger: row.ledger, cases: row.cases, movedBack: row.movedBack }).map(
+					(testCase) => testCase.name,
+				),
+			).toEqual(row.flagged)
 		})
+})
+
+describe('advancesState', () => {
+	it.each<{ row: string; entry: TddEntry; advances: boolean }>([
+		{ row: 'a green → advances', entry: receiptOf({ name: 'A', kind: 'green' }), advances: true },
+		{
+			row: 'a green flagged rollback → does not advance',
+			entry: receiptOf({ name: 'A', kind: 'green', flags: ['rollback'] }),
+			advances: false,
+		},
+		{
+			row: 'a green flagged otherwise (red after green) → advances',
+			entry: receiptOf({ name: 'A', kind: 'green', flags: ['red after green'] }),
+			advances: true,
+		},
+		{
+			row: 'a red → does not advance',
+			entry: receiptOf({ name: 'A', kind: 'red' }),
+			advances: false,
+		},
+		{
+			row: 'a refused entry → does not advance',
+			entry: receiptOf({ name: 'A', kind: 'refused' }),
+			advances: false,
+		},
+		{
+			row: 'a freeze → does not advance',
+			entry: { kind: 'freeze', files: {}, at: '2026-11-01T12:00:00.000Z' },
+			advances: false,
+		},
+	])('$row', ({ entry, advances }) => {
+		expect(advancesState(entry)).toBe(advances)
+	})
 })
 
 describe('readProductionState', () => {
