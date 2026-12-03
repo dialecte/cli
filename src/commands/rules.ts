@@ -1,5 +1,5 @@
 /**
- * `dialecte rules [<files...>] [--json]` - the code-rules self-check before a hand-over, on the syntax
+ * `dialecte rules [<files...>] [--no-base] [--json]` - the code-rules self-check before a hand-over, on the syntax
  * tree of each file: types and constants in their own files, named functions, no `await` inside an
  * argument, object parameters, full words, no plan tag or standard citation, and in a contributor package no
  * consumer name nor word of the machine's forbidden list. Without files, the changed list a scoped gate step hands

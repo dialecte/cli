@@ -1538,6 +1538,7 @@ describe('commit.sh', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const result = spawnSync('sh', [join(out, 'commit.sh'), '--rehearse'], {
 			cwd: out,
 			encoding: 'utf8',
+			env: { ...process.env, npm_config_cache: temporaryFolder('dialecte-npm-cache-') },
 		})
 
 		expect(result.stdout.trim().split('\n').at(-1)).toBe(`ARGS handover run ${out} --rehearse`)
@@ -1562,7 +1563,11 @@ describe('commit.sh', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const { root, lotsPath, out } = prepare()
 		expect(writeHandover({ lotsPath }).exitCode).toBe(0)
 
-		const result = spawnSync('sh', [join(out, 'commit.sh')], { cwd: out, encoding: 'utf8' })
+		const result = spawnSync('sh', [join(out, 'commit.sh')], {
+			cwd: out,
+			encoding: 'utf8',
+			env: { ...process.env, npm_config_cache: temporaryFolder('dialecte-npm-cache-') },
+		})
 
 		expect(result.status).toBe(1)
 		expect(result.stderr.trim().split('\n')).toEqual([

@@ -4,6 +4,7 @@
  */
 import { join } from 'node:path'
 
+import { createStackedLotWorktree } from '../../test/rules-lot-worktree.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { createContribPackage } from '../../test/scratch-contrib.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
@@ -11,7 +12,7 @@ import { GATE_SCOPE_VARIABLES } from '../lib/gate/selection.constants.ts'
 import { runContrib } from './contrib.ts'
 import { runRules } from './rules.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const FILE = 'src/lib/a.ts'
 const CLEAN_TEXT = [
@@ -98,6 +99,73 @@ function gateRulesStep(params: { root: string; base?: string }): {
 		},
 	})
 	return { exitCode: result.exitCode, output: result.output }
+}
+
+const BASE_AWARE_NOTE = 'base-aware rules not run here (dialecte rules runs them)'
+
+/** A contributor package that is a lot whose stack parent the store does not hold: no lot base, so contrib says why. */
+function lotWithUnreadableParent(): string {
+	const { root } = createStackedLotWorktree({ parent: 'unreadable' })
+	writeFiles({
+		root,
+		files: {
+			'package.json': `${JSON.stringify({
+				name: '@dialecte/demo',
+				dialecte: { profile: 'contributor', contrib: { steps: [{ name: 'docs', run: 'true' }] } },
+			})}\n`,
+		},
+	})
+	return root
+}
+
+describe(
+	'contrib: the rules row says it runs no base-aware rule',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		const cases: Record<
+			string,
+			{ make: () => { root: string; rulesBase?: string }; expectedDetail: RegExp }
+		> = {
+			'a base given by the rehearsal → the rules row note is the base-aware sentence alone': {
+				make: () => {
+					const { root, mainTip } = rehearsalClone({ workingText: MAIN_TEXT })
+					return { root, rulesBase: mainTip }
+				},
+				expectedDetail: new RegExp(
+					`^\\d+ error\\(s\\), \\d+ warning\\(s\\)  (first: .*  )?${escapeRegExp(BASE_AWARE_NOTE)}$`,
+				),
+			},
+			'a lot whose stack parent the store does not hold → the rules row note says no base, then the base-aware sentence':
+				{
+					make: () => ({ root: lotWithUnreadableParent() }),
+					expectedDetail: new RegExp(`  rules: no base .*; ${escapeRegExp(BASE_AWARE_NOTE)}$`),
+				},
+		}
+
+		for (const [title, testCase] of Object.entries(cases))
+			it(title, async () => {
+				const suiteState = process.env.XDG_STATE_HOME ?? ''
+				const { root, rulesBase } = testCase.make()
+				// the fixture stubs its own state folder: the heavy marker contrib writes goes to the suite's, which it clears
+				vi.stubEnv('XDG_STATE_HOME', suiteState)
+
+				const result = await runContrib({
+					cwd: root,
+					argv: ['--no-reuse', '--json'],
+					rulesBase,
+				})
+
+				const rules = (
+					JSON.parse(result.output) as { rows: { name: string; detail: string }[] }
+				).rows.find((row) => row.name === 'rules')
+				expect(rules?.detail).toMatch(testCase.expectedDetail)
+			})
+	},
+)
+
+/** `text` with every regular-expression character escaped. */
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 describe('contrib: the rules row against a base', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
