@@ -19,6 +19,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 
 import { floorRefusalResultOf } from '../lib/cli-floor/cli-floor.ts'
+import { placeRefusalOf } from '../lib/cli-floor/verb-places.ts'
 import { closestNames } from '../lib/closest-names.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
@@ -259,6 +260,8 @@ export function runLot(params: {
 	/** The shared temporary folders `lot design` refuses a design in; default `/tmp` and `/private/tmp`. */
 	sharedTemporaryRoots?: readonly string[]
 }): CommandResult {
+	const refusal = placeRefusalOf({ cwd: params.cwd, argv: params.argv })
+	if (refusal !== undefined) return refusal
 	const [verb, ...words] = params.argv
 	// accept and revised read the cases in process: a sync caller cannot wait on them
 	if (isCaseListVerb(verb))

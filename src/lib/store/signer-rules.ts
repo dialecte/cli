@@ -17,6 +17,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { THROWAWAY_WORKTREE_PATTERN } from '../plan/plan.constants.ts'
 import { storedLotByRefusal } from '../review-rounds/option-checks.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
+import { readIdentity } from './identity.ts'
 import { commonFolderOfLotFolder } from './lot-records.ts'
 import { STATION_NAMES } from './next-station.constants.ts'
 import { lotOfWorktree } from './resolve-lot.ts'
@@ -30,6 +31,8 @@ import {
 } from './signer-rules.constants.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from './store-folder.ts'
 import { BY_OPTION } from './store.constants.ts'
+
+import type { MainCheckoutPlace } from './signer-rules.types.ts'
 
 /** The orchestrator in any casing and spacing is recorded as the one word every view names. */
 export function recordedByOf(params: { by: string }): string {
@@ -66,23 +69,11 @@ export function personSignerRefusal(params: {
 	lotFolder: string
 }): string | undefined {
 	const { by, cwd, verb } = params
-	const common = commonFolderOfLotFolder(realPathOf(params.lotFolder))
-	const main = mainWorktreeOf({ common })
-	const cwdCommon = tryReadGit({
-		root: cwd,
-		args: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-	})?.trim()
-	const cwdTop = tryReadGit({ root: cwd, args: ['rev-parse', '--show-toplevel'] })?.trim()
-	const inMainCheckout =
-		main !== undefined &&
-		cwdCommon !== undefined &&
-		cwdTop !== undefined &&
-		realPathOf(cwdCommon) === realPathOf(common) &&
-		realPathOf(cwdTop) === realPathOf(main)
-	if (!inMainCheckout)
+	const place = mainCheckoutPlaceOf({ cwd, lotFolder: params.lotFolder })
+	if (place === undefined || !place.here)
 		return fillMessage({
 			template: PERSON_SIGNER_REFUSALS.place,
-			values: { verb, path: main ?? common },
+			values: { verb, path: place?.main ?? commonFolderOfLotFolder(realPathOf(params.lotFolder)) },
 		})
 	const signer = by.trim().toLowerCase()
 	const isStation = (STATION_NAMES as readonly string[]).includes(signer)
@@ -202,4 +193,49 @@ function signingOptionsOf(params: {
 	if (![...options.valueOptions, ...options.flags].includes(BY_OPTION.slice(OPTION_PREFIX.length)))
 		return undefined
 	return { words: verb === undefined ? argv : argv.slice(1), valueOptions: options.valueOptions }
+}
+
+/**
+ * Whether `cwd` is the workplace of the lot in `lotFolder`: its worktree or a review throwaway of it (`lotWorkplaceOf`),
+ * or the work tree its identity names as its worktree (the shape where the identity names the repository). A simulated
+ * lot, whose identity names no worktree, has no workplace.
+ */
+export function isLotWorkplace(params: { cwd: string; lotFolder: string }): boolean {
+	const { cwd, lotFolder } = params
+	if (lotWorkplaceOf({ cwd }) === realPathOf(lotFolder)) return true
+	const worktree = readIdentity({ lotFolder })?.worktree
+	const workTree = workTreeHolding({ from: cwd })
+	if (typeof worktree !== 'string' || workTree === undefined) return false
+	return realPathThroughAncestors(worktree) === realPathOf(workTree)
+}
+
+/**
+ * The main checkout of the repository whose git common folder holds the lot store of `lotFolder` (the cwd's own
+ * repository with no lot), and whether `cwd` is it: git only, the lot's identity is never read. Undefined with no lot
+ * when `cwd` is outside git.
+ */
+export function mainCheckoutPlaceOf(params: {
+	cwd: string
+	lotFolder?: string
+}): MainCheckoutPlace | undefined {
+	const { cwd } = params
+	const cwdCommon = tryReadGit({
+		root: cwd,
+		args: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+	})?.trim()
+	const common =
+		params.lotFolder === undefined
+			? cwdCommon
+			: commonFolderOfLotFolder(realPathOf(params.lotFolder))
+	if (common === undefined) return undefined
+	const main = mainWorktreeOf({ common })
+	if (main === undefined && params.lotFolder === undefined) return undefined
+	const cwdTop = tryReadGit({ root: cwd, args: ['rev-parse', '--show-toplevel'] })?.trim()
+	const here =
+		main !== undefined &&
+		cwdCommon !== undefined &&
+		cwdTop !== undefined &&
+		realPathOf(cwdCommon) === realPathOf(common) &&
+		realPathOf(cwdTop) === realPathOf(main)
+	return { main: main ?? common, here }
 }

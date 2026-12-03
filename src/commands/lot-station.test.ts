@@ -14,6 +14,7 @@ import {
 	createStationLot,
 	recordedAfter,
 	station,
+	stationOfGoneWorktree,
 } from '../../test/lot-station-workspace.ts'
 import { initializeRepository, writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -370,12 +371,12 @@ describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT 
 		})
 	})
 
-	it('D29: the worktree cannot be read (no folder) → the end is recorded without a stateHash, exit 0', () => {
+	it('D29: the worktree cannot be read (no folder), the verb run alone → the end is recorded without a stateHash, exit 0', () => {
 		const lot = createStationLot()
 
 		const recording = recordedAfter(lot, [
-			() => station(lot, ['start', STATION]),
-			() => station(lot, ['end', STATION]),
+			() => stationOfGoneWorktree({ lot, words: ['start', STATION] }),
+			() => stationOfGoneWorktree({ lot, words: ['end', STATION] }),
 		])
 
 		expect({
@@ -1240,14 +1241,14 @@ describe('lot station: the worktree', { timeout: STORE_CASE_TIMEOUT }, () => {
 		).toEqual([{ worktreeCli: null }])
 	})
 
-	it('a worktree folder that is gone → worktreeCli omitted', () => {
+	it('a worktree folder that is gone, the verb run alone → worktreeCli omitted', () => {
 		const lot = createStationLot()
 
 		expect(
 			((recording) => [
 				recording.answers[0].exitCode,
 				'worktreeCli' in (recording.events[0] ?? {}),
-			])(recordedAfter(lot, [() => station(lot, ['start', STATION])])),
+			])(recordedAfter(lot, [() => stationOfGoneWorktree({ lot, words: ['start', STATION] })])),
 		).toEqual([0, false])
 	})
 

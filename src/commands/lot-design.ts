@@ -50,7 +50,7 @@ import { lotState } from '../lib/store/lot-state.ts'
 import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { ownWorktreeRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
+import { recordedByOf } from '../lib/store/signer-rules.ts'
 import { APPROVABLE_STATES } from './lot-approve.constants.ts'
 import {
 	DESIGN_FILE_REFUSAL_LINES,
@@ -122,16 +122,7 @@ export function runLotDesign(params: {
 		})
 	const at = (params.now ?? new Date()).toISOString()
 	if (request.kind === 'record') return recordDesign({ place, roots, file: request.file, at })
-	const refusal =
-		byRefusal({ place, by: request.by, reason: request.reason }) ??
-		ownWorktreeRefusal({
-			lotFolder: place.lotFolder,
-			cwd: params.cwd,
-			command: fillMessage({
-				template: LOT_DESIGN_LINES.ownWorktreeCommand,
-				values: { verb: request.kind },
-			}),
-		})
+	const refusal = byRefusal({ place, by: request.by, reason: request.reason })
 	if (refusal !== undefined) return lineOf({ exitCode: 2, line: refusal })
 	return request.kind === 'approve'
 		? approveDesign({

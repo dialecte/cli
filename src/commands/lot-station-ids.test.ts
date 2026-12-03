@@ -6,7 +6,11 @@ import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { STATION } from '../../test/lot-station-workspace.constants.ts'
-import { createWorkspaceWithLots, writeStoreListFile } from '../../test/lot-stores.ts'
+import {
+	addWorktreeFolder,
+	createWorkspaceWithLots,
+	writeStoreListFile,
+} from '../../test/lot-stores.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
@@ -19,6 +23,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
+
+const FIVE_C = '0005-repo-c'
 
 /** Two stores each holding the index 0005, and a folder that belongs to neither. */
 function twoStoresWithTheSameIndex() {
@@ -33,6 +39,11 @@ function twoStoresWithTheSameIndex() {
 		),
 		third: realpathSync(temporaryFolder('third-')),
 		firstRepository: first.workspace.repository,
+		/** The worktree of the lot `0005-repo-c`, which its identity names and no setup makes: made when asked. */
+		worktreeOfC: () =>
+			addWorktreeFolder({ workspace: second.workspace, folderName: '0005-repo-c' }),
+		/** The path the identity of `0005-repo-c` names as its worktree, as written. */
+		namedWorktreeOfC: join(second.workspace.workspace, '.worktrees', '0005-repo-c'),
 	}
 }
 
@@ -74,15 +85,35 @@ describe(
 			).toEqual({ exitCode: 2, namesBoth: true, written: [false, false] })
 		})
 
-		it('the full name 0005-repo-c from the third folder → recorded in that lot only', () => {
-			const { eventFiles, third } = twoStoresWithTheSameIndex()
+		it("the full name 0005-repo-c from the lot's worktree → recorded in that lot only", () => {
+			const { eventFiles, worktreeOfC } = twoStoresWithTheSameIndex()
+			const worktree = worktreeOfC()
 
 			expect(
 				((result) => ({
 					exitCode: result.exitCode,
 					written: eventFiles.map((file) => existsSync(file)),
-				}))(runLot({ cwd: third, argv: ['station', '0005-repo-c', 'start', STATION, '--json'] })),
+				}))(
+					runLot({ cwd: worktree, argv: ['station', '0005-repo-c', 'start', STATION, '--json'] }),
+				),
 			).toEqual({ exitCode: 0, written: [false, true] })
+		})
+
+		it('the full name 0005-repo-c from the third folder → refused, naming the lot worktree to run it in, nothing written in either', () => {
+			const { eventFiles, third, namedWorktreeOfC, worktreeOfC } = twoStoresWithTheSameIndex()
+			worktreeOfC()
+
+			expect(
+				((result) => ({
+					exitCode: result.exitCode,
+					error: JSON.parse(result.output).error,
+					written: eventFiles.map((file) => existsSync(file)),
+				}))(runLot({ cwd: third, argv: ['station', '0005-repo-c', 'start', STATION, '--json'] })),
+			).toEqual({
+				exitCode: 2,
+				error: `lot station writes into lot ${FIVE_C}: run it in its worktree: cd ${namedWorktreeOfC} && npx --no-install dialecte lot station ${FIVE_C} start ${STATION} --json`,
+				written: [false, false],
+			})
 		})
 	},
 )

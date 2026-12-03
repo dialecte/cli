@@ -12,6 +12,8 @@ export type StationLot = {
 	eventsFile: string
 	/** The path the lot's identity names as its worktree (it does not exist unless a test makes it). */
 	worktree: string
+	/** The verbs run from the lot's worktree, made on first use: false for a simulated lot and the repository-is-worktree shape. */
+	inWorktree: boolean
 }
 
 /** What one call answered: its exit, its output and the output read as JSON (undefined when it is not). */

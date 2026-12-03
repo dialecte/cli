@@ -27,7 +27,7 @@ import {
 import { isClosedState, lotState } from '../lib/store/lot-state.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { ownWorktreeRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
+import { recordedByOf } from '../lib/store/signer-rules.ts'
 import { NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	KEEP_CHANGED_KIND,
@@ -57,15 +57,7 @@ export function runLotKeepDecision(params: {
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const target = targetOf({ lotFolder: required.lot })
 	if (target === undefined) return lotRefusalExit({ lines: [noLotRefusal(request.id)], json })
-	const refusal =
-		textRefusal({ request, target }) ??
-		(op === 'unkeep'
-			? ownWorktreeRefusal({
-					lotFolder: target.lotFolder,
-					cwd: params.cwd,
-					command: fillMessage({ template: KEEP_VERB_TEXTS.command, values: { verb: op } }),
-				})
-			: undefined)
+	const refusal = textRefusal({ request, target })
 	if (refusal !== undefined) return lotRefusalExit({ lines: [refusal], json })
 	// the keep as the one lot reader read it, checked before any append: a line that does not read, or a file that
 	// cannot be read, is refused for a person to repair

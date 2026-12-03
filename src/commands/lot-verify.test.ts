@@ -5,7 +5,7 @@
  * exit 2 for a usage fault, a forbidden word, or a lot with no snapshot, nothing written. Each case runs on a scratch
  * store lot.
  */
-import { readdirSync } from 'node:fs'
+import { readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { FIRST_WORD } from '../../test/forbidden-words-workspace.constants.ts'
@@ -44,6 +44,12 @@ afterEach(function restoreEnvironment() {
 
 /** The one usage line of `lot verify`, for every usage fault. */
 const USAGE = 'lot verify: expected <id|folder> --by <who> --note <text>'
+
+/** The refusal of `lot verify` run from a folder that is not the main checkout of the lot's repository (the lot's own: its identity names it as the worktree). */
+function mainCheckoutLine(params: { lot: StationLot }): string {
+	const { lot } = params
+	return `lot verify runs from the main checkout of lot ${lot.name}'s repository: cd ${realpathSync(lot.cwd)} && npx --no-install dialecte lot verify ${lot.name} --by ${FIRST_VERIFIER} --note 'one-line fix'`
+}
 
 /** A fix after the first snapshot. */
 const SNAPSHOT_THEN_FIX: LateFixesStep[] = [
@@ -203,10 +209,10 @@ describe('lot verify - refused, nothing written', { timeout: STORE_CASE_TIMEOUT 
 		expect(verifyTextOf(lot)).toBeUndefined()
 	})
 
-	it("run outside any git work tree, the lot named by its folder -> exit 0, the lot's own worktree hashed", () => {
+	it('run outside any git work tree, the lot named by its folder -> exit 2, the main checkout line, nothing written', () => {
 		const lot = lotWithStory(SNAPSHOT_THEN_FIX)
 		const cwd = temporaryFolder('dialecte-no-work-tree-')
-		const state = computeStateHash(lot.cwd)
+		const before = verifyTextOf(lot)
 
 		expect(
 			runLot({
@@ -214,10 +220,8 @@ describe('lot verify - refused, nothing written', { timeout: STORE_CASE_TIMEOUT 
 				argv: ['verify', lot.lotFolder, '--by', FIRST_VERIFIER, '--note', 'one-line fix'],
 				now: SNAPSHOT_TIME,
 			}),
-		).toEqual({ exitCode: 0, output: successLine({ lot, by: FIRST_VERIFIER, state }) })
-		expect(verifyTextOf(lot)).toBe(
-			verifyLineOf({ by: FIRST_VERIFIER, note: 'one-line fix', state }),
-		)
+		).toEqual({ exitCode: 2, output: mainCheckoutLine({ lot }) })
+		expect(verifyTextOf(lot)).toBe(before)
 	})
 })
 
@@ -225,10 +229,10 @@ describe(
 	'lot verify - the work tree and the line limit (R1-8, R1-12)',
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
-		it("run inside another git work tree than the lot worktree -> exit 0, the lot's own worktree hashed, not the cwd's", () => {
+		it("run inside another git work tree than the lot's repository -> exit 2, the main checkout line, nothing written", () => {
 			const lot = lotWithStory(SNAPSHOT_THEN_FIX)
 			const other = createScratchRepository()
-			const state = computeStateHash(lot.cwd)
+			const before = verifyTextOf(lot)
 
 			expect(
 				runLot({
@@ -236,10 +240,8 @@ describe(
 					argv: ['verify', lot.lotFolder, '--by', FIRST_VERIFIER, '--note', 'one-line fix'],
 					now: SNAPSHOT_TIME,
 				}),
-			).toEqual({ exitCode: 0, output: successLine({ lot, by: FIRST_VERIFIER, state }) })
-			expect(verifyTextOf(lot)).toBe(
-				verifyLineOf({ by: FIRST_VERIFIER, note: 'one-line fix', state }),
-			)
+			).toEqual({ exitCode: 2, output: mainCheckoutLine({ lot }) })
+			expect(verifyTextOf(lot)).toBe(before)
 		})
 
 		it('R1-12: a --note over the event line limit -> exit 1 with the over-limit message, nothing written', () => {

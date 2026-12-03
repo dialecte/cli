@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { appendLotEvents, writeLedger } from '../../test/lot-report-workspace.ts'
 import { snapshotOf, withLines } from '../../test/lot-start-workspace.ts'
 import { STATION_LOT } from '../../test/lot-station-workspace.constants.ts'
-import { createStationLot } from '../../test/lot-station-workspace.ts'
+import { createStationLot, workplaceOf } from '../../test/lot-station-workspace.ts'
 import { DECISION_DAY, PRODUCER_PACKAGE } from '../../test/station-records-workspace.constants.ts'
 import {
 	playMoves,
@@ -928,12 +928,12 @@ describe(
 			const lot = build({ effort: 'low', moves: [] })
 			const started = JSON.parse(
 				runLot({
-					cwd: lot.cwd,
+					cwd: workplaceOf({ lot }),
 					argv: ['station', lot.name, 'start', 'test-writer', '--step', '1', '--json'],
 				}).output,
 			) as { run: string }
 			const ended = runLot({
-				cwd: lot.cwd,
+				cwd: workplaceOf({ lot }),
 				argv: ['station', lot.name, 'end', 'test-writer', '--run', started.run],
 			})
 
