@@ -120,9 +120,14 @@ export function readLotCommits(params: { root: string; base: string }): LotCommi
  * The faults of the lot's commits `base..HEAD` in `root`: the host table's signatures, the package's reference
  * patterns and, for a contributor, its machine's forbidden words (`readReferencePatterns`).
  */
-export function lotCommitFaults(params: { root: string; base: string }): CommitFault[] {
+export function lotCommitFaults(params: {
+	root: string
+	base: string
+	/** The commits of `base..HEAD` when the caller read them already; read here when absent. */
+	commits?: readonly LotCommit[]
+}): CommitFault[] {
 	return commitFaults({
-		commits: readLotCommits(params),
+		commits: params.commits ?? readLotCommits(params),
 		signatures: hostSignatures(),
 		patterns: readReferencePatterns(params.root),
 	})

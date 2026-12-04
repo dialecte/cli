@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { prepareChangeRequest } from '../change-request/change-request-sources.ts'
+import { FRAGMENT_PATTERN } from '../change-request/change-request.constants.ts'
 import { readSentBody, recordSent, sendWithRecord } from '../change-request/send-with-record.ts'
 import { renderChangeRequest } from '../change-request/sent-body.ts'
 import { recordForecastRun } from '../coordination/forecast-record.ts'
@@ -40,7 +41,7 @@ import { readOwnCommits } from '../landing/own-commits.ts'
 import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { COMMIT_FAULT_LANDING_LINE } from '../rules/commit-messages.constants.ts'
-import { lotCommitFaults } from '../rules/commit-messages.ts'
+import { lotCommitFaults, readLotCommits } from '../rules/commit-messages.ts'
 import { readIdentity } from '../store/identity.ts'
 import { keepNextOf, keptByDecision } from '../store/lot-keep.ts'
 import { replaceWhole } from '../store/publish.ts'
@@ -65,6 +66,13 @@ import {
 import { NOTHING_BEYOND_BASE_LINE } from './land-push.constants.ts'
 import { readLanding, readRawLanding } from './land-record.ts'
 import { prepareStackLanding, settleStackedChangeRequest } from './land-stack.ts'
+import {
+	changesNameFault,
+	commitNameFault,
+	landingNamesOf,
+	nameRefusalOf,
+	textNameRefusalOf,
+} from './landing-names.ts'
 
 import type {
 	ChangeRequestText,
@@ -72,9 +80,11 @@ import type {
 } from '../change-request/change-request.types.ts'
 import type { HostAdapter, HostRefusal, ChangeRequest } from '../host/host.types.ts'
 import type { LandedFact } from '../landing/landed-record.types.ts'
+import type { LotCommit } from '../rules/commit-messages.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
 import type { LandingRecord, LandingResult } from './land-lot.types.ts'
 import type { StackLanding } from './land-stack.types.ts'
+import type { LandingChangeEntry } from './landing-names.types.ts'
 
 /**
  * Lands the lot on `branch` checked out in `worktree` into `base` through `host` as a draft, never queued (CI runs on
@@ -160,6 +170,18 @@ export function landLot(params: {
 		return {
 			exitCode: 1,
 			lines: [...lines, LANDING_LINES.unrendered.replace('{reason}', () => rendered.refusal)],
+		}
+	// the rendered title and body held to the model names too: after the entry and the rebase, before any push
+	const named = textNameRefusalOf({
+		lotFolder: params.lotFolder,
+		template: rendered.prepared.template,
+		text: rendered.text,
+		nouns: rendered.prepared.nouns,
+	})
+	if (named !== undefined)
+		return {
+			exitCode: 1,
+			lines: [...lines, LANDING_LINES.unrendered.replace('{reason}', () => named)],
 		}
 	const pushed = dequeueAndPush({
 		...params,
@@ -1009,8 +1031,44 @@ function landingHoldRefusalOf(params: {
 	if (base.kind === 'head') return [SCOPE_REFUSAL_LINES.noBase]
 	const scope = landingScopeRefusalOf({ lotFolder, worktree, base: base.commit })
 	if (scope !== undefined) return scope
-	const commits = commitFaultRefusalOf({ worktree, base: base.commit })
-	return commits === undefined ? undefined : [commits]
+	const commits = readLotCommits({ root: worktree, base: base.commit })
+	const faulty = commitFaultRefusalOf({ worktree, base: base.commit, commits })
+	if (faulty !== undefined) return [faulty]
+	const named = landingNameRefusalOf({ lotFolder, worktree, base: base.commit, commits })
+	return named === undefined ? undefined : [named]
+}
+
+// dialecte-allow duplicate-read: it holds texts to model names; the hold and scope refusals read the commits and the scope
+/**
+ * The model-name holds of a store lot's committed texts since `base`: its commit messages, then its `changes/` entries
+ * added or edited, each held to the tier map's names and the names its stations recorded; the first refusal, or
+ * undefined when none names one. A record of names that cannot be read refuses, nothing pushed.
+ */
+function landingNameRefusalOf(params: {
+	lotFolder: string
+	worktree: string
+	base: string
+	commits: readonly LotCommit[]
+}): string | undefined {
+	const { lotFolder, worktree } = params
+	const known = landingNamesOf({ lotFolder })
+	if ('refusal' in known) return LANDING_LINES.unrendered.replace('{reason}', () => known.refusal)
+	const { names } = known
+	const nouns = hostNounsOf({ root: worktree })
+	const fault =
+		commitNameFault({ names, commits: params.commits }) ??
+		changesNameFault({ names, entries: changeEntriesOf({ worktree, base: params.base }) })
+	return fault === undefined ? undefined : nameRefusalOf({ fault, nouns, lotFolder })
+}
+
+/** The `changes/` entries the lot adds or edits since `base`, read at HEAD in path order (a deleted one is not read). */
+function changeEntriesOf(params: { worktree: string; base: string }): LandingChangeEntry[] {
+	return listLotChangePaths({ root: params.worktree, from: params.base, to: 'HEAD' })
+		.filter((file) => FRAGMENT_PATTERN.test(file))
+		.flatMap(function entryAtHead(file) {
+			const text = tryReadGit({ root: params.worktree, args: ['show', `HEAD:${file}`] })
+			return text === undefined ? [] : [{ file, text }]
+		})
 }
 
 /**
@@ -1033,8 +1091,16 @@ function landingScopeRefusalOf(params: {
  * The refusal of a landing whose commits since `base` name a coding-agent host or hold a forbidden word: the first
  * fault (`lotCommitFaults`), its commit, field and value; undefined when none does.
  */
-function commitFaultRefusalOf(params: { worktree: string; base: string }): string | undefined {
-	const [fault] = lotCommitFaults({ root: params.worktree, base: params.base })
+function commitFaultRefusalOf(params: {
+	worktree: string
+	base: string
+	commits: readonly LotCommit[]
+}): string | undefined {
+	const [fault] = lotCommitFaults({
+		root: params.worktree,
+		base: params.base,
+		commits: params.commits,
+	})
 	if (fault === undefined) return undefined
 	return fillMessage({
 		template: COMMIT_FAULT_LANDING_LINE,

@@ -3,12 +3,15 @@
  * the host call, renders over that body (the person's part carried, a line the render would drop refused), adds the new
  * body's lines to the lot's append-only sent record before the host call, and sends only when the text reads otherwise.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
 import { changeRequestUrlOf, recordingHost } from '../../../test/land-lot.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { NO_NAME_MODEL } from '../command-map/public-names.constants.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { MODEL_TIERS } from '../models/model-tiers.constants.ts'
 import { FILLED_PARTS } from './change-request.constants.ts'
 import { composeChangeRequest } from './compose-change-request.ts'
 import { readSentBody, sendWithRecord } from './send-with-record.ts'
@@ -69,6 +72,27 @@ function changeRequestWith(body: string): ChangeRequest {
 /** A lot folder, empty. */
 function lotFolderOf(): string {
 	return temporaryFolder('dialecte-sent-body-')
+}
+
+/** The first word of the first tier model that holds a space: a tier name a text must not hold. */
+function tierWord(): string {
+	const model = Object.values(MODEL_TIERS.vendors)
+		.flatMap((vendor) => Object.values(vendor.tiers))
+		.map((tier) => tier.model)
+		.filter((name) => name !== NO_NAME_MODEL)
+		.find((name) => name.includes(' '))
+	if (model === undefined) throw new Error('no spaced model in the tier map')
+	return model.split(' ')[0]
+}
+
+/** A lot folder whose station events record a made-up vendor and model. */
+function recordedLotFolder(): string {
+	const lotFolder = lotFolderOf()
+	writeFileSync(
+		join(lotFolder, 'events.jsonl'),
+		`${JSON.stringify({ at: '2026-11-01T10:00:00.000Z', kind: 'station.start', station: 'implementer', vendor: 'vendor-x', model: 'model-y' })}\n`,
+	)
+	return lotFolder
 }
 
 /** The recorded set of change request 7 in `lotFolder`, or the refusal of its record. */
@@ -283,6 +307,88 @@ describe('sendWithRecord', () => {
 			{ refusal: 'the change request #7 cannot be read again before the send: nothing sent' },
 			['read 7'],
 		])
+	})
+})
+
+describe('sendWithRecord: the model names', () => {
+	it('a title naming a recorded model → the title refusal; no record row, no host edit', async () => {
+		const { LANDING_NAME_LINES } = await import('../handover/landing-names.constants.ts')
+		const lotFolder = recordedLotFolder()
+		const body = bodyOf()
+		const { host, calls } = recordingHost({ existing: changeRequestWith(body) })
+
+		const result = sendWithRecord({
+			host,
+			worktree: lotFolder,
+			lotFolder,
+			prepared: preparedOf({ ...SOURCES, messages: ['fix(x): model-y answers'] }),
+			changeRequest: changeRequestWith(body),
+		})
+
+		expect({
+			result,
+			recorded: existsSync(join(lotFolder, 'sent-body.jsonl')),
+			edits: calls.filter((call) => call.startsWith('edit')),
+		}).toEqual({
+			result: {
+				refusal: fillMessage({
+					template: LANDING_NAME_LINES.title,
+					values: { ...GENERIC_NOUNS, name: 'model-y', lot: basename(lotFolder) },
+				}),
+			},
+			recorded: false,
+			edits: [],
+		})
+	})
+
+	it('a body line naming a tier model → the body refusal with its line; no record row, no host edit', async () => {
+		const { LANDING_NAME_LINES } = await import('../handover/landing-names.constants.ts')
+		const lotFolder = recordedLotFolder()
+		const body = bodyOf()
+		const word = tierWord()
+		const { host, calls } = recordingHost({ existing: changeRequestWith(body) })
+
+		const result = sendWithRecord({
+			host,
+			worktree: lotFolder,
+			lotFolder,
+			prepared: preparedOf({ ...SOURCES, summary: `X lands with ${word}.` }),
+			changeRequest: changeRequestWith(body),
+		})
+
+		expect({
+			result,
+			recorded: existsSync(join(lotFolder, 'sent-body.jsonl')),
+			edits: calls.filter((call) => call.startsWith('edit')),
+		}).toEqual({
+			result: {
+				refusal: fillMessage({
+					template: LANDING_NAME_LINES.body,
+					values: { ...GENERIC_NOUNS, line: '3', name: word, lot: basename(lotFolder) },
+				}),
+			},
+			recorded: false,
+			edits: [],
+		})
+	})
+
+	it('a title and a body naming nothing, a model recorded on the lot → sent as before', () => {
+		const lotFolder = recordedLotFolder()
+		const old = bodyOf()
+		const { host, calls } = recordingHost({ existing: changeRequestWith(old) })
+
+		const result = sendWithRecord({
+			host,
+			worktree: lotFolder,
+			lotFolder,
+			prepared: preparedOf({ ...SOURCES, summary: 'X lands once.' }),
+			changeRequest: changeRequestWith(old),
+		})
+
+		expect({
+			sent: 'refusal' in result ? result.refusal : result.sent,
+			edits: calls.filter((call) => call.startsWith('edit')),
+		}).toEqual({ sent: true, edits: ['edit 7 "fix(x): x"'] })
 	})
 })
 

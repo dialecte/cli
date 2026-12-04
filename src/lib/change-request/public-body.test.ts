@@ -244,7 +244,7 @@ describe('publicRefusalOf leaves a committed fragment its paths', () => {
 })
 
 describe('publicPiecesOf lists the free cells of the review', () => {
-	it("a finding's file, a verdict's vendor and model → pieces of review.jsonl, checked like any text", () => {
+	it("a finding's file → a piece of review.jsonl; a verdict's vendor and model → no piece", () => {
 		const sources: ChangeRequestSources = {
 			messages: ['feat(x): x'],
 			review: {
@@ -255,8 +255,8 @@ describe('publicPiecesOf lists the free cells of the review', () => {
 						kind: 'verdict',
 						at: '2026-11-17T00:00:00Z',
 						by: { kind: 'station', station: 'reviewer' },
-						vendor: 'anthropic',
-						model: 'claude-opus-5-5',
+						vendor: 'vendor-x',
+						model: 'model-y',
 						verdict: 'approve',
 					},
 				],
@@ -270,8 +270,6 @@ describe('publicPiecesOf lists the free cells of the review', () => {
 		expect(pieces.filter((piece) => piece.record === 'review.jsonl')).toEqual([
 			{ record: 'review.jsonl', text: 'R1-1' },
 			{ record: 'review.jsonl', text: 'notes/a/plan.md' },
-			{ record: 'review.jsonl', text: 'anthropic' },
-			{ record: 'review.jsonl', text: 'claude-opus-5-5' },
 		])
 		expect(
 			publicRefusalOf({ pieces, patterns: PATTERNS, ids: new Set(), treeFiles: new Set() }),

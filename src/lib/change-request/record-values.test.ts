@@ -34,8 +34,8 @@ const VERDICT = {
 	kind: 'verdict' as const,
 	at: '2026-11-17T00:00:00Z',
 	by: { kind: 'station' as const, station: 'reviewer', round: 1 },
-	vendor: 'anthropic',
-	model: 'claude-opus-5-5',
+	vendor: 'vendor-x',
+	model: 'model-y',
 	verdict: 'approve',
 }
 
@@ -78,18 +78,8 @@ describe('recordValueFault', () => {
 			{ verdict: 'great' },
 			{ record: 'review.jsonl', field: 'verdict' },
 		],
-		[
-			'a vendor that is no word',
-			{},
-			{ vendor: 'a vendor' },
-			{ record: 'review.jsonl', field: 'vendor' },
-		],
-		[
-			'a model that is no word',
-			{},
-			{ model: 'see /x' },
-			{ record: 'review.jsonl', field: 'model' },
-		],
+		['a vendor that is no word', {}, { vendor: 'a vendor' }, undefined],
+		['a model that is no word', {}, { model: 'see /x' }, undefined],
 	])('%s → %j', (_name, finding, verdict, expected) => {
 		const sources = sourcesWith({
 			review: {
