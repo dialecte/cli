@@ -14,6 +14,7 @@ import {
 	FROM_KEYS,
 	FROM_SKILL_KEYS,
 	MONEY_KEYS,
+	MONEY_ARITY,
 	MONEY_OPTION,
 	ONE_WORD_PATTERN,
 	OPTION_PREFIX,
@@ -119,11 +120,12 @@ function takeMoney(params: {
 			argv.push(word)
 			continue
 		}
-		if (index + 2 >= params.argv.length) return `${MONEY_OPTION} needs <amount> <currency>`
-		if (params.argv[index + 2].startsWith(OPTION_PREFIX))
-			return `${MONEY_OPTION} needs <amount> <currency>: ${params.argv[index + 2]} is an option`
-		money = [params.argv[index + 1], params.argv[index + 2]]
-		index += 2
+		if (index + MONEY_ARITY >= params.argv.length)
+			return `${MONEY_OPTION} needs <amount> <currency>`
+		if (params.argv[index + MONEY_ARITY].startsWith(OPTION_PREFIX))
+			return `${MONEY_OPTION} needs <amount> <currency>: ${params.argv[index + MONEY_ARITY]} is an option`
+		money = [params.argv[index + 1], params.argv[index + MONEY_ARITY]]
+		index += MONEY_ARITY
 	}
 	return { argv, money }
 }

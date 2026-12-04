@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 import { COMMAND_MAP } from '../command-map/command-map.constants.ts'
 import { END_OF_OPTIONS } from '../command-map/verb-options.constants.ts'
 import { verbOptionsOf } from '../command-map/verb-options.ts'
+import { MONEY_ARITY, MONEY_OPTION } from '../events/station-event.constants.ts'
 import { isPresent } from '../file-system.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
@@ -50,7 +51,7 @@ export function placeRefusalOf(params: {
 	if (row === undefined || row.checkedBy === 'verb') return undefined
 	const line = refusalLineOf({ cwd, argv, row })
 	if (line === undefined) return undefined
-	return lotRefusalExit({ lines: [line], json: argv.includes(JSON_FLAG) })
+	return lotRefusalExit({ lines: [line], json: wordsOf({ argv }).options.includes(JSON_FLAG) })
 }
 
 /**
@@ -77,6 +78,8 @@ function formMatches(params: { row: VerbPlaceRow; argv: readonly string[] }): bo
 	const { form } = row
 	if (form === undefined) return true
 	const read = wordsOf({ argv })
+	// `close --feature` is the verb's own run wherever the flag sits, `--` included
+	if (form === FEATURE_FLAG) return argv.some(isFeatureWord)
 	if (form.startsWith(FLAG_PREFIX)) return read.options.includes(form)
 	const position = FORM_WORD_POSITIONS[row.verb]
 	return position !== undefined && read.positionals[position]?.word === form
@@ -112,6 +115,7 @@ function lotOf(params: {
 }): string | undefined {
 	const word = lotWordOf({ argv: params.argv })?.word
 	if (word === undefined || NAMELESS_VERBS.includes(params.row.verb)) return undefined
+	if (params.row.form === FEATURE_FLAG) return undefined
 	const resolved = resolveLot({ argument: word, cwd: params.cwd, mode: 'write' })
 	return 'lot' in resolved ? resolved.lot : undefined
 }
@@ -151,7 +155,8 @@ function wordsOf(params: { argv: readonly string[] }): VerbWords {
 		read.options.push(word)
 		if (!valueOptions.includes(word.slice(FLAG_PREFIX.length))) continue
 		if (word === BY_OPTION) read.by = argv[index + 1]
-		index++
+		// `--money` takes two words (amount, currency), as the verb reads it
+		index += word === MONEY_OPTION ? MONEY_ARITY : 1
 	}
 	return read
 }
@@ -242,12 +247,22 @@ function namelessMainPlaceOf(params: {
 	if (row.verb !== 'close') return mainCheckoutPlaceOf({ cwd })
 	const inGit = mainCheckoutPlaceOf({ cwd })
 	if (inGit !== undefined) return inGit
-	const feature = argv[argv.indexOf(FEATURE_FLAG) + 1]
+	const feature = featureOf({ argv })
 	if (feature === undefined) return undefined
 	const lots = lotsOfFeature({ feature, cwd })
 	const repositories = new Set(lots.map((lotFolder) => readIdentity({ lotFolder })?.repository))
 	if (lots.length === 0 || repositories.size !== 1 || repositories.has(undefined)) return undefined
 	return mainCheckoutPlaceOf({ cwd, lotFolder: lots[0] })
+}
+
+/** Whether a word is the feature flag, alone or with its value (`--feature=f`), as `lot close` reads it. */
+function isFeatureWord(word: string): boolean {
+	return word === FEATURE_FLAG || word.startsWith(`${FEATURE_FLAG}=`)
+}
+
+/** The feature `lot close --feature` names: the word after the flag, anywhere on the line; undefined for none. */
+function featureOf(params: { argv: readonly string[] }): string | undefined {
+	return params.argv[params.argv.indexOf(FEATURE_FLAG) + 1]
 }
 
 /** The refusal of a verb that releases what a person decided, run from the lot's own workplace: today's text. */

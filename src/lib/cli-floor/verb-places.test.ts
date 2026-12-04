@@ -463,6 +463,21 @@ describe('placeRefusalOf: main verbs that name no lot', { timeout: STORE_CASE_TI
 		)
 	})
 
+	it('lot close -- --feature f from a linked worktree -> judged as the close --feature row: the cd line to the main checkout', () => {
+		const lot = landingLotOf()
+		const argv = ['close', '--', '--feature', 'f']
+
+		expect(placeRefusalOf({ cwd: lot.worktree, argv })).toEqual(
+			refused({
+				line: noLotLine({
+					main: realpathSync(lot.repository.root),
+					verb: 'close --feature',
+					argv,
+				}),
+			}),
+		)
+	})
+
 	it('lot prune from a linked worktree -> refused with the cd line to the main checkout', () => {
 		const lot = landingLotOf()
 
@@ -771,6 +786,41 @@ describe(
 					refused({
 						line: workplaceLine({ lot, verb: row.verb, argv: row.argv }),
 						json: row.argv.includes('--json'),
+					}),
+				)
+			})
+
+		const WORDS_AFTER_OPTIONS: {
+			title: string
+			verb: string
+			argv: string[]
+		}[] = [
+			{
+				title: 'lot station <lot> --money 1 EUR end implementer, --money takes two words',
+				verb: 'station',
+				argv: ['station', LOT_WORD, '--money', '1', 'EUR', 'end', 'implementer'],
+			},
+			{
+				title: 'lot station --money 1 EUR <lot> start x, --money takes two words',
+				verb: 'station',
+				argv: ['station', '--money', '1', 'EUR', LOT_WORD, 'start', 'x'],
+			},
+			{
+				title:
+					'lot decide <lot> R1-1 fixed 2 -- --json, --json after the end of the options is a word',
+				verb: 'decide fixed',
+				argv: ['decide', LOT_WORD, 'R1-1', 'fixed', '2', '--', '--json'],
+			},
+		]
+
+		for (const row of WORDS_AFTER_OPTIONS)
+			it(`${row.title} from the main checkout -> the workplace line, read as the verb reads the words`, () => {
+				const lot = landingLotOf()
+				const cwd = placeOf({ lot, place: 'main' })
+
+				expect(placeRefusalOf({ cwd, argv: argvOf({ argv: row.argv, lot: lot.name }) })).toEqual(
+					refused({
+						line: workplaceLine({ lot, verb: row.verb, argv: row.argv }),
 					}),
 				)
 			})
