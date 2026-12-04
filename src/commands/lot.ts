@@ -619,7 +619,7 @@ async function writeAccept(params: {
 }
 
 /**
- * The route `lot accept --by` names for a signer that is no person (design B1.3), before the place is judged: a lot
+ * The route `lot accept --by` names for a signer that is no person, before the place is judged: a lot
  * session or a station accepts without `--by` in the lot's worktree, an orchestrator hands the case to a person in the
  * main checkout; undefined for a person.
  */

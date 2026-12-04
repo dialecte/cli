@@ -1,5 +1,5 @@
 /**
- * The routes `lot accept --by` names for a signer that is no person (design B1.3): a lot session or a station signs
+ * The routes `lot accept --by` names for a signer that is no person: a lot session or a station signs
  * without `--by`, in the lot's worktree; an orchestrator hands a case with no engine evidence to a person, from the main
  * checkout. Each line carries the case and the reason shell-quoted and writes nothing.
  */

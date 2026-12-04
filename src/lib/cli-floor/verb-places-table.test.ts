@@ -1,5 +1,5 @@
 /**
- * The completeness of `VERB_PLACES` (design B1.1): every verb of the command map's `lot` usage has a row, a row names
+ * The completeness of `VERB_PLACES`: every verb of the command map's `lot` usage has a row, a row names
  * only a verb the map lists, no verb form is listed twice, and a row the guard enforces names a verb `runLot`
  * dispatches (the guard runs there: `accept`, `revised` and `wait` take other paths and stay `anywhere`).
  */

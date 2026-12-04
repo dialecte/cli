@@ -1,5 +1,5 @@
 /**
- * The place of every lot verb form and the guard that refuses a verb run from the wrong place (design B1.1, B1.2): the
+ * The place of every lot verb form and the guard that refuses a verb run from the wrong place: the
  * row the words select, and for each place the refusal or its absence, from the lot's worktree, a review throwaway, the
  * main checkout, a clone, another lot's worktree and a folder outside git.
  */

@@ -1,5 +1,5 @@
 /**
- * The two place predicates the verb guard and the signer rules read (design B1.3): `isLotWorkplace`, the lot's
+ * The two place predicates the verb guard and the signer rules read: `isLotWorkplace`, the lot's
  * worktree-bound workplace, and `mainCheckoutPlaceOf`, the main checkout of the lot's repository (or of the cwd's own
  * repository when no lot is named), judged by git and the lot store alone.
  */

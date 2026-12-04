@@ -1,5 +1,5 @@
 /**
- * The agent hosts the running process says it runs inside (design B1.4): each host names the environment variables it
+ * The agent hosts the running process says it runs inside: each host names the environment variables it
  * sets in the processes it runs, `detectAgentHosts` reads them from an environment it is given, and the suite clears
  * them from its own so no test depends on the host the suite happens to run in.
  */

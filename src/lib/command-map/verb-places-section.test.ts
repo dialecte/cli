@@ -1,5 +1,5 @@
 /**
- * Where each lot verb runs, as the cli says it (design B1.8 step 4): one `places - ` line of the lot help names the
+ * Where each lot verb runs, as the cli says it: one `places - ` line of the lot help names the
  * place of every verb, and the lot page of the command reference carries a "Where each verb runs" section generated
  * from `VERB_PLACES`, never restated: a table handed to the renderer is the table it prints.
  */

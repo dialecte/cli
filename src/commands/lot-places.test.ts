@@ -1,5 +1,5 @@
 /**
- * The place a lot verb runs from (design B1.2), through `runLot` and the cli spawned: a verb run from the wrong place is
+ * The place a lot verb runs from, through `runLot` and the cli spawned: a verb run from the wrong place is
  * refused before it writes, the refusal names the line for the right place, and the cli's global orchestrator check
  * steps aside only for the rows whose guard answers with a line that works.
  */
@@ -115,51 +115,47 @@ describe('lot verbs through runLot, from the wrong place', { timeout: STORE_CASE
 	})
 })
 
-describe(
-	'lot close and lot prune from the main checkout (B1.5)',
-	{ timeout: STORE_CASE_TIMEOUT },
-	() => {
-		it('lot close of a word naming no lot, from the lot worktree and from the main checkout -> the same answer as today: the target is unknown, nothing closed', () => {
-			const lot = landingLotOf()
-			const main = realpathSync(lot.repository.root)
-			const unknown = {
-				exitCode: 2,
-				output:
-					'kept    no-such-lot  (no hand-over nor lot named or indexed no-such-lot: nothing closed for it)',
-			}
+describe('lot close and lot prune from the main checkout', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('lot close of a word naming no lot, from the lot worktree and from the main checkout -> the same answer as today: the target is unknown, nothing closed', () => {
+		const lot = landingLotOf()
+		const main = realpathSync(lot.repository.root)
+		const unknown = {
+			exitCode: 2,
+			output:
+				'kept    no-such-lot  (no hand-over nor lot named or indexed no-such-lot: nothing closed for it)',
+		}
 
-			expect([
-				runLot({ cwd: lot.worktree, argv: ['close', 'no-such-lot'] }),
-				runLot({ cwd: main, argv: ['close', 'no-such-lot'] }),
-			]).toEqual([unknown, unknown])
+		expect([
+			runLot({ cwd: lot.worktree, argv: ['close', 'no-such-lot'] }),
+			runLot({ cwd: main, argv: ['close', 'no-such-lot'] }),
+		]).toEqual([unknown, unknown])
+	})
+
+	it('lot close of a word naming no lot, from a folder outside git -> the same answer as today: the folder is in no git repository', () => {
+		const cwd = realpathSync(temporaryFolder('dialecte-close-unknown-outside-'))
+
+		expect(runLot({ cwd, argv: ['close', 'no-such-lot'] })).toEqual({
+			exitCode: 2,
+			output: `lot close: ${cwd} is in no git repository`,
 		})
+	})
 
-		it('lot close of a word naming no lot, from a folder outside git -> the same answer as today: the folder is in no git repository', () => {
-			const cwd = realpathSync(temporaryFolder('dialecte-close-unknown-outside-'))
+	it("lot close <lot> <a lot of another repository> from the first lot's main checkout -> the guard judges the first word alone: the second keeps today's resolution, nothing refused", () => {
+		const lot = landingLotOf()
+		const other = landingLotOf()
+		const main = realpathSync(lot.repository.root)
 
-			expect(runLot({ cwd, argv: ['close', 'no-such-lot'] })).toEqual({
-				exitCode: 2,
-				output: `lot close: ${cwd} is in no git repository`,
-			})
-		})
+		const result = runLot({ cwd: main, argv: ['close', lot.name, other.lotFolder] })
 
-		it("lot close <lot> <a lot of another repository> from the first lot's main checkout -> the guard judges the first word alone: the second keeps today's resolution, nothing refused", () => {
-			const lot = landingLotOf()
-			const other = landingLotOf()
-			const main = realpathSync(lot.repository.root)
-
-			const result = runLot({ cwd: main, argv: ['close', lot.name, other.lotFolder] })
-
-			expect({
-				exitCode: result.exitCode,
-				refused: String(result.output).includes('runs from the main checkout'),
-				kept: String(result.output).includes(
-					`kept    ${other.lotFolder}  (lot ${other.name} working`,
-				),
-			}).toEqual({ exitCode: 1, refused: false, kept: true })
-		})
-	},
-)
+		expect({
+			exitCode: result.exitCode,
+			refused: String(result.output).includes('runs from the main checkout'),
+			kept: String(result.output).includes(
+				`kept    ${other.lotFolder}  (lot ${other.name} working`,
+			),
+		}).toEqual({ exitCode: 1, refused: false, kept: true })
+	})
+})
 
 describe('the cli global signer check and the verb places', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it("lot approve --by orchestrator from the lot's worktree -> the guard's main line, not the --by lot-session line", async () => {
