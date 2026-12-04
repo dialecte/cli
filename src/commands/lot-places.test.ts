@@ -80,6 +80,24 @@ describe('lot verbs through runLot, from the wrong place', { timeout: STORE_CASE
 		})
 	})
 
+	it("lot answer --by person-a <lot> q1 fix, the option before the id, from the lot's worktree -> today's text: the lot is found past the option", () => {
+		const lot = landingLotOf()
+
+		expect({
+			result: runLot({
+				cwd: lot.worktree,
+				argv: ['answer', '--by', 'person-a', lot.name, 'q1', 'fix'],
+			}),
+			answers: existsSync(join(lot.lotFolder, 'answers')),
+		}).toEqual({
+			result: {
+				exitCode: 2,
+				output: "lot answer from the main checkout, not the lot's worktree; nothing written",
+			},
+			answers: false,
+		})
+	})
+
 	it('lot review --comments from the main checkout -> refused before ci.jsonl is written', () => {
 		const lot = landingLotOf()
 		const main = realpathSync(lot.repository.root)

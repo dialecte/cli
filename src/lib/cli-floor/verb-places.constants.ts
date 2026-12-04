@@ -72,8 +72,11 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'mutation', place: 'anywhere', checkedBy: 'verb' },
 ] as const satisfies readonly VerbPlaceRow[]
 
-/** The verbs whose form is a positional word, and where it sits in the words after `lot`. */
-export const FORM_WORD_POSITIONS: Readonly<Record<string, number>> = { station: 2, decide: 3 }
+/** The verbs whose form is a positional word, and which positional it is (the lot word is the first, 0). */
+export const FORM_WORD_POSITIONS: Readonly<Record<string, number | undefined>> = {
+	station: 1,
+	decide: 2,
+}
 
 /** The verbs whose refusals name the verb alone, never its form (the form is a step of the verb's own walk). */
 export const BARE_VERB_TEXTS: readonly string[] = ['station']

@@ -197,6 +197,11 @@ function refused(params: { line: string; json?: boolean }) {
 	}
 }
 
+/** Today's refusal of a verb that releases what a person decided, run from the lot's own workplace. */
+function outsideLine(params: { command: string }): string {
+	return `${params.command} from the main checkout, not the lot's worktree; nothing written`
+}
+
 describe('placeRefusalOf: workplace verbs', { timeout: STORE_CASE_TIMEOUT }, () => {
 	const ARGV = ['station', LOT_WORD, 'start', 'test-writer', '--step', '1']
 
@@ -525,11 +530,6 @@ describe('placeRefusalOf: main verbs that name no lot', { timeout: STORE_CASE_TI
 })
 
 describe('placeRefusalOf: outside and signer verbs', { timeout: STORE_CASE_TIMEOUT }, () => {
-	/** Today's refusal of a verb that releases what a person decided, run from the lot's own workplace. */
-	function outsideLine(params: { command: string }): string {
-		return `${params.command} from the main checkout, not the lot's worktree; nothing written`
-	}
-
 	const OUTSIDE_ROWS: { command: string; argv: string[] }[] = [
 		{ command: 'lot design: approve', argv: ['design', LOT_WORD, '--approve', '--by', 'person-a'] },
 		{
@@ -680,5 +680,237 @@ describe('placeRefusalOf: no lot to judge', { timeout: STORE_CASE_TIMEOUT }, () 
 		expect(
 			placeRefusalOf({ cwd, argv: ['station', '0001', 'start', 'test-writer'] }),
 		).toBeUndefined()
+	})
+})
+
+describe(
+	'placeRefusalOf: the words in any order (options before the lot id)',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		/** The workplace line of a verb run from where it does not write. */
+		function workplaceLine(params: {
+			lot: LandingLot
+			verb: string
+			argv: readonly string[]
+		}): string {
+			return `lot ${params.verb} writes into lot ${params.lot.name}: run it in its worktree: cd ${params.lot.worktree} && npx --no-install dialecte lot ${wordsOf({ argv: params.argv, name: params.lot.name })}`
+		}
+
+		/** The main-checkout line of a verb run from elsewhere. */
+		function mainLine(params: { lot: LandingLot; verb: string; argv: readonly string[] }): string {
+			return `lot ${params.verb} runs from the main checkout of lot ${params.lot.name}'s repository: cd ${realpathSync(params.lot.repository.root)} && npx --no-install dialecte lot ${wordsOf({ argv: params.argv, name: params.lot.name })}`
+		}
+
+		const OUTSIDE_FIRST: { title: string; command: string; argv: string[] }[] = [
+			{
+				title: 'lot design --approve --by person-a <lot>',
+				command: 'lot design: approve',
+				argv: ['design', '--approve', '--by', 'person-a', LOT_WORD],
+			},
+			{
+				title: 'lot design --waive --by person-a --reason r <lot>',
+				command: 'lot design: waive',
+				argv: ['design', '--waive', '--by', 'person-a', '--reason', 'r', LOT_WORD],
+			},
+			{
+				title: 'lot unkeep --by person-a --reason r <lot>',
+				command: 'lot unkeep',
+				argv: ['unkeep', '--by', 'person-a', '--reason', 'r', LOT_WORD],
+			},
+			{
+				title: 'lot answer --by person-a <lot> q1 fix',
+				command: 'lot answer',
+				argv: ['answer', '--by', 'person-a', LOT_WORD, 'q1', 'fix'],
+			},
+		]
+
+		for (const row of OUTSIDE_FIRST)
+			it(`${row.title} from the lot's own worktree -> today's text: an option before the id does not hide the lot`, () => {
+				const lot = landingLotOf()
+
+				expect(
+					placeRefusalOf({ cwd: lot.worktree, argv: argvOf({ argv: row.argv, lot: lot.name }) }),
+				).toEqual(refused({ line: outsideLine({ command: row.command }) }))
+			})
+
+		const WORKPLACE_ROWS: { title: string; verb: string; argv: string[] }[] = [
+			{
+				title: 'lot station --step 1 <lot> start test-writer',
+				verb: 'station',
+				argv: ['station', '--step', '1', LOT_WORD, 'start', 'test-writer'],
+			},
+			{
+				title: 'lot station <lot> --step 1 start test-writer',
+				verb: 'station',
+				argv: ['station', LOT_WORD, '--step', '1', 'start', 'test-writer'],
+			},
+			{
+				title: 'lot station --json <lot> start test-writer',
+				verb: 'station',
+				argv: ['station', '--json', LOT_WORD, 'start', 'test-writer'],
+			},
+			{
+				title: 'lot decide <lot> R1-1 -- open, the state after the end of the options',
+				verb: 'decide open',
+				argv: ['decide', LOT_WORD, 'R1-1', '--', 'open'],
+			},
+			{
+				title:
+					'lot scope --by lot-session <lot> --add src/y.ts --reason r, the signer before the id',
+				verb: 'scope',
+				argv: ['scope', '--by', 'lot-session', LOT_WORD, '--add', 'src/y.ts', '--reason', 'r'],
+			},
+		]
+
+		for (const row of WORKPLACE_ROWS)
+			it(`${row.title} from the main checkout -> the workplace line, the lot word wherever it sits`, () => {
+				const lot = landingLotOf()
+				const cwd = placeOf({ lot, place: 'main' })
+
+				expect(placeRefusalOf({ cwd, argv: argvOf({ argv: row.argv, lot: lot.name }) })).toEqual(
+					refused({
+						line: workplaceLine({ lot, verb: row.verb, argv: row.argv }),
+						json: row.argv.includes('--json'),
+					}),
+				)
+			})
+
+		it('lot approve --by person-a <lot> from the lot worktree -> the main line naming the lot, not the no-lot line', () => {
+			const lot = landingLotOf()
+			const argv = ['approve', '--by', 'person-a', LOT_WORD]
+
+			expect(placeRefusalOf({ cwd: lot.worktree, argv: argvOf({ argv, lot: lot.name }) })).toEqual(
+				refused({ line: mainLine({ lot, verb: 'approve', argv }) }),
+			)
+		})
+
+		it('lot approve --by person-a <lot folder> from a folder outside git -> the main line', () => {
+			const lot = landingLotOf()
+			const argv = ['approve', '--by', 'person-a', LOT_WORD]
+			const cwd = placeOf({ lot, place: 'outside' })
+
+			expect(placeRefusalOf({ cwd, argv: argvOf({ argv, lot: lot.lotFolder }) })).toEqual(
+				refused({ line: mainLine({ lot, verb: 'approve', argv }) }),
+			)
+		})
+	},
+)
+
+describe(
+	'placeRefusalOf: a main verb whose word names no store lot',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		const VERBS: { title: string; argv: (word: string) => string[] }[] = [
+			{ title: 'lot approve', argv: (word) => ['approve', word, '--by', 'person-a'] },
+			{
+				title: 'lot verify',
+				argv: (word) => ['verify', word, '--by', 'person-a', '--note', 'n'],
+			},
+			{
+				title: 'lot decide accepted',
+				argv: (word) => ['decide', word, 'R1-1', 'accepted', 'reason'],
+			},
+			{ title: 'lot decide logged', argv: (word) => ['decide', word, 'R1-1', 'logged', 'where'] },
+		]
+
+		type Word = 'unknown' | 'ambiguous' | 'hand-over'
+
+		/** The lot word of a kind: an unknown id, an index two lots hold, or a hand-over folder no store holds. */
+		function wordOf(params: { lot: LandingLot; kind: Word }): string {
+			const { lot, kind } = params
+			if (kind === 'unknown') return 'no-such-lot'
+			if (kind === 'ambiguous') {
+				addLandingLot({ lot, name: '0001-repo-twin', branch: 'feat/twin' })
+				return '0001'
+			}
+			return handoverFolderOf({ lot })
+		}
+
+		for (const row of VERBS)
+			for (const kind of ['unknown', 'ambiguous', 'hand-over'] as const)
+				it(`${row.title}, the word ${kind === 'hand-over' ? 'a hand-over folder' : kind === 'unknown' ? 'an unknown id' : 'an ambiguous index'}, from a linked worktree -> no refusal: the verb answers as today`, () => {
+					const lot = landingLotOf()
+					const word = wordOf({ lot, kind })
+
+					expect(placeRefusalOf({ cwd: lot.worktree, argv: row.argv(word) })).toBeUndefined()
+				})
+
+		it('lot approve, a hand-over folder given by a relative path, from a linked worktree -> no refusal: no cd line sends the reader where the path names another folder', () => {
+			const lot = landingLotOf()
+			const word = relative(lot.worktree, handoverFolderOf({ lot }))
+
+			expect(
+				placeRefusalOf({ cwd: lot.worktree, argv: ['approve', word, '--by', 'person-a'] }),
+			).toBeUndefined()
+		})
+	},
+)
+
+describe('placeRefusalOf: a signer row names --by twice', { timeout: STORE_CASE_TIMEOUT }, () => {
+	// the verbs record the LAST --by (scope, brief and choice read it as a plain value option): the last --by decides the place
+	// (a lot session or none means the workplace rule, any other signer the outside rule)
+
+	it('lot scope <lot> --by person-a --by lot-session from the main checkout -> the workplace line: the last signer is the lot session', () => {
+		const lot = landingLotOf()
+		const argv = [
+			'scope',
+			LOT_WORD,
+			'--add',
+			'src/y.ts',
+			'--by',
+			'person-a',
+			'--by',
+			'lot-session',
+			'--reason',
+			'r',
+		]
+		const cwd = placeOf({ lot, place: 'main' })
+
+		expect(placeRefusalOf({ cwd, argv: argvOf({ argv, lot: lot.name }) })).toEqual(
+			refused({
+				line: `lot scope writes into lot ${lot.name}: run it in its worktree: cd ${lot.worktree} && npx --no-install dialecte lot ${wordsOf({ argv, name: lot.name })}`,
+			}),
+		)
+	})
+
+	it("lot scope <lot> --by lot-session --by person-a from the lot's worktree -> the outside text: the last signer is a person", () => {
+		const lot = landingLotOf()
+		const argv = [
+			'scope',
+			LOT_WORD,
+			'--add',
+			'src/y.ts',
+			'--by',
+			'lot-session',
+			'--by',
+			'person-a',
+			'--reason',
+			'r',
+		]
+
+		expect(placeRefusalOf({ cwd: lot.worktree, argv: argvOf({ argv, lot: lot.name }) })).toEqual(
+			refused({
+				line: "lot scope from the main checkout, not the lot's worktree; nothing written",
+			}),
+		)
+	})
+
+	it('lot scope <lot> --by lot-session --by person-a from the main checkout -> no refusal: the last signer is a person, and a person signs from the main checkout', () => {
+		const lot = landingLotOf()
+		const argv = [
+			'scope',
+			LOT_WORD,
+			'--add',
+			'src/y.ts',
+			'--by',
+			'lot-session',
+			'--by',
+			'person-a',
+			'--reason',
+			'r',
+		]
+		const cwd = placeOf({ lot, place: 'main' })
+
+		expect(placeRefusalOf({ cwd, argv: argvOf({ argv, lot: lot.name }) })).toBeUndefined()
 	})
 })

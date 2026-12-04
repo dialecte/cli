@@ -13,3 +13,13 @@ export type VerbPlaceRow = {
 	/** The verb answers a wrong signer with its own route (`lot accept --by`, `lot snapshot --beyond-cap`). */
 	signerRoute?: true
 }
+
+/** The words after `lot` as the verb reads them (the guard's own parse). */
+export type VerbWords = {
+	/** The words that are no option nor an option's value, with their place in the words after `lot`. */
+	positionals: { index: number; word: string }[]
+	/** The options written before any `--`, as written. */
+	options: string[]
+	/** The value of the last `--by`; undefined when there is none or it has no value. */
+	by: string | undefined
+}

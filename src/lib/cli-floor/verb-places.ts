@@ -1,5 +1,8 @@
 import { basename, join } from 'node:path'
 
+import { COMMAND_MAP } from '../command-map/command-map.constants.ts'
+import { END_OF_OPTIONS } from '../command-map/verb-options.constants.ts'
+import { verbOptionsOf } from '../command-map/verb-options.ts'
 import { isPresent } from '../file-system.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
@@ -24,7 +27,7 @@ import {
 } from './verb-places.constants.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
-import type { VerbPlaceRow } from './verb-places.types.ts'
+import type { VerbPlaceRow, VerbWords } from './verb-places.types.ts'
 
 /** The row of `VERB_PLACES` the words after `lot` select; undefined for no verb or an unknown one. */
 export function verbPlaceOf(params: { argv: readonly string[] }): VerbPlaceRow | undefined {
@@ -68,13 +71,15 @@ export function globalSignerCheckSkipped(params: {
 	return placeRefusalOf({ cwd, argv }) !== undefined
 }
 
-/** Whether the row's form is in the words: a flag as a word, a decide state or station step at its position. */
+/** Whether the row's form is in the words: a flag among the options, a decide state or station step as a positional. */
 function formMatches(params: { row: VerbPlaceRow; argv: readonly string[] }): boolean {
 	const { row, argv } = params
 	const { form } = row
 	if (form === undefined) return true
-	if (form.startsWith(FLAG_PREFIX)) return argv.slice(1).includes(form)
-	return argv[FORM_WORD_POSITIONS[row.verb]] === form
+	const read = wordsOf({ argv })
+	if (form.startsWith(FLAG_PREFIX)) return read.options.includes(form)
+	const position = FORM_WORD_POSITIONS[row.verb]
+	return position !== undefined && read.positionals[position]?.word === form
 }
 
 /** The one line a wrong place is refused with; undefined when the verb may run. */
@@ -86,22 +91,16 @@ function refusalLineOf(params: {
 	const { row, argv } = params
 	if (row.place === 'main') return mainLineOf(params)
 	// a signer row's verb requires --by: with none it is a usage error the verb answers, never a place refusal
-	if (row.place === 'signer' && signerOf({ argv }) === undefined) return undefined
+	if (row.place === 'signer' && wordsOf({ argv }).by === undefined) return undefined
 	if (row.place === 'workplace' || (row.place === 'signer' && !isPersonSigner({ argv })))
 		return workplaceLineOf(params)
 	if (row.place === 'outside' || row.place === 'signer') return outsideLineOf(params)
 	return undefined
 }
 
-/** The value of `--by` in the words; undefined when it is absent or has no value. */
-function signerOf(params: { argv: readonly string[] }): string | undefined {
-	const index = params.argv.indexOf(BY_OPTION)
-	return index < 0 ? undefined : params.argv[index + 1]
-}
-
 /** Whether `--by` names someone other than the lot's own session: the signer rows then run outside the workplace. */
 function isPersonSigner(params: { argv: readonly string[] }): boolean {
-	const by = signerOf(params)
+	const { by } = wordsOf(params)
 	return by !== undefined && by.trim().toLowerCase() !== LOT_SESSION_SIGNER
 }
 
@@ -111,11 +110,50 @@ function lotOf(params: {
 	argv: readonly string[]
 	row: VerbPlaceRow
 }): string | undefined {
-	const word = params.argv[1]
-	if (word === undefined || word.startsWith(FLAG_PREFIX)) return undefined
-	if (NAMELESS_VERBS.includes(params.row.verb)) return undefined
+	const word = lotWordOf({ argv: params.argv })?.word
+	if (word === undefined || NAMELESS_VERBS.includes(params.row.verb)) return undefined
 	const resolved = resolveLot({ argument: word, cwd: params.cwd, mode: 'write' })
 	return 'lot' in resolved ? resolved.lot : undefined
+}
+
+/** The lot word: the first positional of the verb's words, wherever it sits among the options. */
+function lotWordOf(params: {
+	argv: readonly string[]
+}): { index: number; word: string } | undefined {
+	return wordsOf(params).positionals[0]
+}
+
+/**
+ * The words after `lot` as the verb reads them: its positionals (their place in `argv` and the word) past the options
+ * and the values of its value options, `--` ending the options (every word after it positional), the options before
+ * it, and the value of the last `--by` (what the verb records).
+ */
+function wordsOf(params: { argv: readonly string[] }): VerbWords {
+	const { argv } = params
+	const [verb] = argv
+	const valueOptions = verbOptionsOf({
+		name: 'lot',
+		usage: COMMAND_MAP.lot.usage,
+		accepted: [verb],
+	}).valueOptions
+	const read: VerbWords = { positionals: [], options: [], by: undefined }
+	for (let index = 1; index < argv.length; index++) {
+		const word = argv[index]
+		if (word === END_OF_OPTIONS) {
+			for (let rest = index + 1; rest < argv.length; rest++)
+				read.positionals.push({ index: rest, word: argv[rest] })
+			break
+		}
+		if (!word.startsWith(FLAG_PREFIX)) {
+			read.positionals.push({ index, word })
+			continue
+		}
+		read.options.push(word)
+		if (!valueOptions.includes(word.slice(FLAG_PREFIX.length))) continue
+		if (word === BY_OPTION) read.by = argv[index + 1]
+		index++
+	}
+	return read
 }
 
 /** The verb as a refusal names it: its form too, but for the verbs whose form is a step of their own walk. */
@@ -125,10 +163,13 @@ function verbTextOf(params: { row: VerbPlaceRow }): string {
 }
 
 /** The words after `lot` as the line to run reads them: the lot word by the lot's full name, each as a shell takes it. */
-function wordsOf(params: { argv: readonly string[]; lotFolder?: string }): string {
+function lineWordsOf(params: { argv: readonly string[]; lotFolder?: string }): string {
+	const lotIndex = lotWordOf({ argv: params.argv })?.index
 	return params.argv
 		.map((word, index) =>
-			shellWord(params.lotFolder !== undefined && index === 1 ? basename(params.lotFolder) : word),
+			shellWord(
+				params.lotFolder !== undefined && index === lotIndex ? basename(params.lotFolder) : word,
+			),
 		)
 		.join(' ')
 }
@@ -155,7 +196,7 @@ function workplaceLineOf(params: {
 		return fillMessage({ template: PLACE_REFUSALS.gone, values })
 	return fillMessage({
 		template: PLACE_REFUSALS.workplace,
-		values: { ...values, words: wordsOf({ argv, lotFolder }) },
+		values: { ...values, words: lineWordsOf({ argv, lotFolder }) },
 	})
 }
 
@@ -177,21 +218,22 @@ function mainLineOf(params: {
 				verb,
 				lot: basename(lotFolder),
 				main: shellWord(place.main),
-				words: wordsOf({ argv, lotFolder }),
+				words: lineWordsOf({ argv, lotFolder }),
 			},
 		})
 	}
-	if (row.verb === 'close' && row.form !== FEATURE_FLAG) return undefined
-	const place = nameless({ cwd, argv, row })
+	// only the verbs that name no lot are judged on the cwd's own repository: an unresolved lot word is the verb's to answer
+	if (!NAMELESS_VERBS.includes(row.verb) && row.form !== FEATURE_FLAG) return undefined
+	const place = namelessMainPlaceOf({ cwd, argv, row })
 	if (place === undefined || place.here) return undefined
 	return fillMessage({
 		template: PLACE_REFUSALS.mainNoLot,
-		values: { verb, main: shellWord(place.main), words: wordsOf({ argv }) },
+		values: { verb, main: shellWord(place.main), words: lineWordsOf({ argv }) },
 	})
 }
 
 /** The main checkout a verb that names no lot is judged against: its own repository's, or the feature's repository's. */
-function nameless(params: {
+function namelessMainPlaceOf(params: {
 	cwd: string
 	argv: readonly string[]
 	row: VerbPlaceRow
