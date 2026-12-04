@@ -4,7 +4,8 @@
  * bin fails the step without a throw. A listed step of the same text still runs as written. A fake npx first on
  * the PATH records any npx call.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { installFakeDialecte, putFakeNpxFirstOnPath } from '../../../test/installed-cli-fixture.ts'
 import { createCounter, countRuns } from '../../../test/scratch-checks.ts'
@@ -154,6 +155,49 @@ describe('runGateSteps with the installed dialecte', { timeout: STORE_CASE_TIMEO
 			status: 'failed',
 			npxRecord: ['npx --no-install dialecte ci check'],
 			installedRecord: [],
+		})
+	})
+
+	it('a fromCi step npx --no-install dialecte ci check, installed cli whose package.json is not JSON → no throw, it passes, only the installed bin ran, the line carries (dialecte unknown, installed) before (from CI check)', async () => {
+		const root = temporaryFolder('dialecte-installed-step-')
+		const installed = installFakeDialecte({ root, manifest: true })
+		writeFileSync(join(root, 'node_modules', '@dialecte', 'cli', 'package.json'), '{ "version": \n')
+		putFakeNpxFirstOnPath()
+
+		await expect(
+			runGateSteps({
+				root,
+				steps: [CI_CHECK_STEP],
+				packageJson: NO_SCRIPTS,
+				resolveOwnCommand: resolveNothing,
+			}).then(function lineOf(results) {
+				return { status: results[0].status, line: renderStepLine(results[0]) }
+			}),
+		).resolves.toEqual({
+			status: 'passed',
+			line: expect.stringMatching(/\(dialecte unknown, installed\)\s+\(from CI check\)$/),
+		})
+		expect(recordOf(installed)).toEqual(['ci check'])
+	})
+
+	it('a fromCi step npx --no-install dialecte ci check, installed cli whose package.json is null → no throw, it passes, the line carries (dialecte unknown, installed) before (from CI check)', async () => {
+		const root = temporaryFolder('dialecte-installed-step-')
+		installFakeDialecte({ root, manifest: true })
+		writeFileSync(join(root, 'node_modules', '@dialecte', 'cli', 'package.json'), 'null\n')
+		putFakeNpxFirstOnPath()
+
+		await expect(
+			runGateSteps({
+				root,
+				steps: [CI_CHECK_STEP],
+				packageJson: NO_SCRIPTS,
+				resolveOwnCommand: resolveNothing,
+			}).then(function lineOf(results) {
+				return { status: results[0].status, line: renderStepLine(results[0]) }
+			}),
+		).resolves.toEqual({
+			status: 'passed',
+			line: expect.stringMatching(/\(dialecte unknown, installed\)\s+\(from CI check\)$/),
 		})
 	})
 })

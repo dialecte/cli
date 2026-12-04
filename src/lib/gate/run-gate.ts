@@ -22,7 +22,7 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import { CHANGE_BASE_VARIABLES } from '../change-base.constants.ts'
 import { CLI_INVOCATIONS } from '../ci/ci-template.constants.ts'
@@ -34,7 +34,7 @@ import {
 import { GIT_READ_ENVIRONMENT } from '../git.constants.ts'
 import { readGit, readGitBytes } from '../git.ts'
 import { ownCliCommand } from '../own-cli-command.ts'
-import { readPackageJson } from '../package-json.ts'
+import { versionOfText } from '../package-json.ts'
 import { runChild } from '../progress/run-child.ts'
 import { stallReason } from '../progress/stall-reason.ts'
 import { tailOf } from '../progress/tail-of.ts'
@@ -572,13 +572,22 @@ function withCliNote(params: { result: StepResult; root: string }): StepResult {
 function cliNoteOf(params: { step: GateStep; root: string }): string | undefined {
 	const { step, root } = params
 	if (step.fromCi === true && runsInstalledCli(step.run)) {
-		const { version } = readPackageJson(join(root, dirname(INSTALLED_CLI_MANIFEST_PATH)))
-		return INSTALLED_STEP_NOTE.replace('{version}', () =>
-			typeof version === 'string' ? version : UNKNOWN_INSTALLED_VERSION,
-		)
+		return INSTALLED_STEP_NOTE.replace('{version}', () => installedVersionOf({ root }))
 	}
 	if (!SELF_STEP_PATTERN.test(step.run)) return undefined
 	return SELF_STEP_NOTE.replace('{version}', () => readCliVersion())
+}
+
+/**
+ * The version the installed cli's manifest (`INSTALLED_CLI_MANIFEST_PATH`) says; `UNKNOWN_INSTALLED_VERSION` when the
+ * manifest is missing, is no JSON object or gives no string version. Never throws, unlike the hand-over's
+ * `installedVersion`, which parses without a catch.
+ */
+function installedVersionOf(params: { root: string }): string {
+	const manifestPath = join(params.root, INSTALLED_CLI_MANIFEST_PATH)
+	const text = existsSync(manifestPath) ? readFileSync(manifestPath, 'utf8') : undefined
+	const read = versionOfText({ text })
+	return 'version' in read ? read.version : UNKNOWN_INSTALLED_VERSION
 }
 
 /** The variables a scoped step gets: the run's base and tree, its changed file, its own selection path. */
