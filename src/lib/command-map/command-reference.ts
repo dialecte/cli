@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { VERB_PLACES } from '../cli-floor/verb-places.constants.ts'
 import { formatFiles } from '../format.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { COMMAND_FAMILIES, USAGE_PREFIX } from './command-map.constants.ts'
@@ -24,6 +25,7 @@ import {
 import { commandSurfaceOf } from './command-surface.ts'
 import { allRenamedWords, newFormUsageOf } from './renamed-answer.ts'
 import { listedCommands, renderCommandSection } from './render-help.ts'
+import { renderVerbPlacesSection } from './verb-places-section.ts'
 
 import type { RenamedWords } from './command-map.types.ts'
 import type {
@@ -48,6 +50,7 @@ export function renderCommandBlock(params: ReferenceCommand): string {
 		fence,
 		...(verbs.length ? ['', `Verbs: ${verbs.map(codeSpanOf).join(', ')}`] : []),
 		...(flags.length ? ['', `Flags: ${flags.map(codeSpanOf).join(', ')}`] : []),
+		...(params.name === 'lot' ? ['', renderVerbPlacesSection({ rows: VERB_PLACES })] : []),
 	].join('\n')
 }
 
