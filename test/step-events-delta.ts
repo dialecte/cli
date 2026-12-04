@@ -1,4 +1,4 @@
-/** Two lots of one repository, for case 13 of the step events: the review of one is asked from the worktree of the other. */
+/** Two lots of one repository, for case 13 of the step events: the review of one is asked from its own worktree, the other lot must stay untouched. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -24,11 +24,16 @@ export function createDeltaScene(): DeltaScene {
 		repository: inLot.workspace.repository,
 	})
 	// the lot the id names has a worktree of its own (the path its identity names): lot delta reads that tree
-	addWorktreeFolder({ workspace: inLot.workspace, folderName: OTHER_LOT })
+	const worktree = addWorktreeFolder({ workspace: inLot.workspace, folderName: OTHER_LOT })
 	mkdirSync(join(lotFolder, 'round-1'), { recursive: true })
 	writeFileSync(join(lotFolder, 'round-1.deleted'), '')
 	return {
 		inLot,
-		named: { name: OTHER_LOT, lotFolder, eventsFile: join(lotFolder, STORE_FILES.events) },
+		named: {
+			name: OTHER_LOT,
+			lotFolder,
+			eventsFile: join(lotFolder, STORE_FILES.events),
+			worktree,
+		},
 	}
 }

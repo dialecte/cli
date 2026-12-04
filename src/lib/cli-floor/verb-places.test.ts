@@ -599,20 +599,26 @@ describe('placeRefusalOf: outside and signer verbs', { timeout: STORE_CASE_TIMEO
 		expect(placeRefusalOf({ cwd, argv: argvOf({ argv, lot: lot.lotFolder }) })).toBeUndefined()
 	})
 
-	it('lot scope with no --by from the main checkout -> the workplace rule: the workplace line; from the worktree -> no refusal', () => {
+	it('scope, brief and choice with no --by, from the main checkout, the worktree and a folder outside git -> no refusal: the verb requires --by and answers its usage first', () => {
 		const lot = landingLotOf()
-		const argv = ['scope', LOT_WORD, '--add', 'src/y.ts', '--reason', 'r']
-		const main = placeOf({ lot, place: 'main' })
+		const rows = [
+			['scope', LOT_WORD, '--add', 'src/y.ts', '--reason', 'r'],
+			['brief', LOT_WORD, '--from', 'brief.json', '--reason', 'r'],
+			['choice', LOT_WORD, 'decision'],
+		]
+		const places: Place[] = ['main', 'worktree', 'outside']
 
-		expect([
-			placeRefusalOf({ cwd: main, argv: argvOf({ argv, lot: lot.name }) }),
-			placeRefusalOf({ cwd: lot.worktree, argv: argvOf({ argv, lot: lot.name }) }),
-		]).toEqual([
-			refused({
-				line: `lot scope writes into lot ${lot.name}: run it in its worktree: cd ${lot.worktree} && npx --no-install dialecte lot ${wordsOf({ argv, name: lot.name })}`,
-			}),
-			undefined,
-		])
+		expect(
+			rows.flatMap((argv) =>
+				places.map((place) =>
+					placeRefusalOf({
+						cwd: placeOf({ lot, place }),
+						// outside git no store holds the lot: it is named by its folder, so the guard can resolve it
+						argv: argvOf({ argv, lot: place === 'outside' ? lot.lotFolder : lot.name }),
+					}),
+				),
+			),
+		).toEqual(rows.flatMap(() => places.map(() => undefined)))
 	})
 
 	it("lot choice --by person-a, the identity naming the repository as the lot's worktree, run from that repository -> no refusal", () => {

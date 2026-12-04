@@ -85,16 +85,23 @@ function refusalLineOf(params: {
 }): string | undefined {
 	const { row, argv } = params
 	if (row.place === 'main') return mainLineOf(params)
+	// a signer row's verb requires --by: with none it is a usage error the verb answers, never a place refusal
+	if (row.place === 'signer' && signerOf({ argv }) === undefined) return undefined
 	if (row.place === 'workplace' || (row.place === 'signer' && !isPersonSigner({ argv })))
 		return workplaceLineOf(params)
 	if (row.place === 'outside' || row.place === 'signer') return outsideLineOf(params)
 	return undefined
 }
 
+/** The value of `--by` in the words; undefined when it is absent or has no value. */
+function signerOf(params: { argv: readonly string[] }): string | undefined {
+	const index = params.argv.indexOf(BY_OPTION)
+	return index < 0 ? undefined : params.argv[index + 1]
+}
+
 /** Whether `--by` names someone other than the lot's own session: the signer rows then run outside the workplace. */
 function isPersonSigner(params: { argv: readonly string[] }): boolean {
-	const index = params.argv.indexOf(BY_OPTION)
-	const by = index < 0 ? undefined : params.argv[index + 1]
+	const by = signerOf(params)
 	return by !== undefined && by.trim().toLowerCase() !== LOT_SESSION_SIGNER
 }
 
