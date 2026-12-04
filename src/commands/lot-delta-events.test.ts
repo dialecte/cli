@@ -1,7 +1,7 @@
 /**
  * Step events of `dialecte lot delta <id> --round <n> --worktree` (33L0 section 4 "Which lot", case 13): a
- * `throwaway-add` in the lot `<id>` names, even when the command runs from another lot's worktree, its worktree the
- * new throwaway's real path, `throwaway: true`; the end after the throwaway exists; nothing without `--worktree`.
+ * `throwaway-add` in the lot `<id>` names, never in another lot of the store, its worktree the new throwaway's real
+ * path, `throwaway: true`; the end after the throwaway exists; nothing without `--worktree`.
  */
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 
@@ -71,13 +71,13 @@ function throwawayOf(output: string): string {
 }
 
 describe(
-	'lot delta --worktree from another lot worktree (case 13)',
+	'lot delta --worktree from the worktree of the lot the id names (case 13)',
 	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
 	() => {
-		it('the events go to the lot the id names, as one throwaway-add pair, never to the lot found from the folder', async () => {
+		it('the events go to the lot the id names, as one throwaway-add pair, never to another lot of the store', async () => {
 			const { inLot, named } = createDeltaScene()
 
-			const result = delta({ cwd: inLot.worktree, name: named.name, worktree: true })
+			const result = delta({ cwd: named.worktree, name: named.name, worktree: true })
 			const inNamed = stepEventsOf({ eventsFile: named.eventsFile })
 			const inFound = stepEventsOf(inLot)
 
@@ -101,9 +101,9 @@ describe(
 		})
 
 		it('the end → the worktree is the real path of the new throwaway, throwaway true, not heavy; exit 0, a duration, no state hash', async () => {
-			const { inLot, named } = createDeltaScene()
+			const { named } = createDeltaScene()
 
-			const result = delta({ cwd: inLot.worktree, name: named.name, worktree: true })
+			const result = delta({ cwd: named.worktree, name: named.name, worktree: true })
 			const [start, end] = stepEventsOf({ eventsFile: named.eventsFile })
 
 			expect({
@@ -128,9 +128,9 @@ describe(
 		})
 
 		it('the end is appended after the throwaway exists', async () => {
-			const { inLot, named } = createDeltaScene()
+			const { named } = createDeltaScene()
 
-			delta({ cwd: inLot.worktree, name: named.name, worktree: true })
+			delta({ cwd: named.worktree, name: named.name, worktree: true })
 
 			expect(endsSeen).toEqual([{ step: 'throwaway-add', worktreeExists: true }])
 		})
@@ -140,7 +140,7 @@ describe(
 
 			vi.mocked(writeEvent).mockClear()
 
-			const result = delta({ cwd: inLot.worktree, name: named.name, worktree: false })
+			const result = delta({ cwd: named.worktree, name: named.name, worktree: false })
 
 			expect({
 				exitCode: result.exitCode,
@@ -154,7 +154,7 @@ describe(
 			const { inLot, named } = createDeltaScene()
 			vi.mocked(writeEvent).mockClear()
 
-			const result = delta({ cwd: inLot.worktree, name: named.name, worktree: true, round: '3' })
+			const result = delta({ cwd: named.worktree, name: named.name, worktree: true, round: '3' })
 
 			expect({
 				exitCode: result.exitCode,
@@ -165,11 +165,11 @@ describe(
 		})
 
 		it('a folder stands at events.jsonl, in place of a read-only file → the same exit, the throwaway made, one warning line', async () => {
-			const { inLot, named } = createDeltaScene()
+			const { named } = createDeltaScene()
 			mkdirSync(named.eventsFile)
 			const warnings = spyOnWarnings()
 
-			const result = delta({ cwd: inLot.worktree, name: named.name, worktree: true })
+			const result = delta({ cwd: named.worktree, name: named.name, worktree: true })
 
 			expect({
 				exitCode: result.exitCode,

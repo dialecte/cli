@@ -34,6 +34,8 @@ export type VendorHost = {
 	 * never a common word on its own (a lot commit naming one is refused, `commitFaults`).
 	 */
 	signatures: readonly string[]
+	/** Environment variables the host sets in the processes it runs: a non-empty one says the host runs this process. */
+	processMarkers: readonly string[]
 }
 
 /** What the project folder says about the vendor. */

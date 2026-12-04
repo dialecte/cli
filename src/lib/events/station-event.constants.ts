@@ -121,6 +121,9 @@ export const STATION_REPEATABLE_OPTIONS: readonly string[] = ['skill', 'skill-as
 /** The option that takes two words: `--money <amount> <currency>`. */
 export const MONEY_OPTION = '--money'
 
+/** The words `--money` takes after it: the amount, then the currency. */
+export const MONEY_ARITY = 2
+
 /** What starts an option: a currency beginning with it is a forgotten currency, not one. */
 export const OPTION_PREFIX = '--'
 

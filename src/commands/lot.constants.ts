@@ -37,6 +37,22 @@ export const LOT_ACCEPT_SIGNATURE_OPTIONS = { by: '--by', lot: '--lot' } as cons
 export const LOT_ACCEPT_VERB = 'accept'
 
 /**
+ * Where `lot accept --by` sends a signer that is no person: `{who}` the signer as written, `{case}` and `{reason}`
+ * shell-quoted, `{worktree}` the lot's worktree (its repository for a lot with none), `{main}` the main checkout,
+ * `{lot}` the lot's name. A lot session accepts without `--by`, `here` when it already is in the lot's own worktree.
+ */
+export const ACCEPT_SIGNER_ROUTES = {
+	sessionHere:
+		'lot accept --by {who}: a lot session accepts without --by, here: npx --no-install dialecte lot accept {case} {reason}',
+	session:
+		"lot accept --by {who}: a lot session accepts without --by, in the lot's worktree: cd {worktree} && npx --no-install dialecte lot accept {case} {reason}",
+	sessionRepository:
+		"lot accept --by {who}: a lot session accepts without --by, in the lot's repository: cd {worktree} && npx --no-install dialecte lot accept {case} {reason}",
+	orchestrator:
+		'lot accept --by {who}: a case with no engine evidence is accepted by a person, from the main checkout: cd {main} && npx --no-install dialecte lot accept {case} {reason} --by <person> --lot {lot}',
+} as const
+
+/**
  * The refusals of `lot revised` (design LEH-SKW A2): `{lot}` the lot's name, `{running}` its running station (or
  * `none`), `{path}` the lot's worktree.
  */

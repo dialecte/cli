@@ -27,11 +27,11 @@ export const APPROVAL_SIGNER_REFUSAL =
 
 /**
  * The refusals of a person's signature (design LEH-SKW 0.1): `{verb}` the lot verb (`accept`), `{path}` the main
- * checkout of the lot's repository, `{who}` the signer.
+ * checkout of the lot's repository, `{who}` the signer, `{main}` where a person signs.
  */
 export const PERSON_SIGNER_REFUSALS = {
 	place:
 		"lot {verb} --by is a person's signature: run it from the main checkout {path} of the lot's repository",
 	signer:
-		'lot {verb} --by {who}: a person signs here, not an orchestrator, a lot session or a station',
+		'lot {verb} --by {who}: a person signs here, not an orchestrator, a lot session or a station, from the main checkout {main}',
 } as const

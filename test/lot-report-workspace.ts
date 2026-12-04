@@ -20,7 +20,7 @@ import {
 	SECOND_STATION,
 	SHA,
 } from './lot-report-workspace.constants.ts'
-import { createStationLot } from './lot-station-workspace.ts'
+import { createStationLot, workplaceOf } from './lot-station-workspace.ts'
 import { stationRun, stepRun, timeOf } from './report-events.ts'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
@@ -34,14 +34,17 @@ export function appendLotEvents(params: { lot: StationLot; events: LotEvent[] })
 		appendFileSync(params.lot.eventsFile, `${JSON.stringify({ ...event, lot: params.lot.name })}\n`)
 }
 
-/** `lot station <lot> <words>` at the test day's `clock` (`10:05`): the cli's own clock is the one the run measures. */
+/**
+ * `lot station <lot> <words>` from the lot's workplace at the test day's `clock` (`10:05`): the cli's own clock is the
+ * one the run measures.
+ */
 export function stationAt(params: {
 	lot: StationLot
 	clock: string
 	words: string[]
 }): CommandResult {
 	return runLot({
-		cwd: params.lot.cwd,
+		cwd: workplaceOf({ lot: params.lot }),
 		argv: ['station', params.lot.name, ...params.words],
 		now: new Date(timeOf(params.clock)),
 	})

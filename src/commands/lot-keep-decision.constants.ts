@@ -16,7 +16,6 @@ export const KEEP_VERB_TEXTS = {
 		'lot {verb}: {name}: {file} holds {count} line(s) that do not read: repair it by hand: nothing written',
 	unreadableFile:
 		'lot {verb}: {name}: {file} cannot be read ({code}): repair it by hand: nothing written',
-	command: 'lot {verb}',
 	kept: '{name} kept by decision: {reason}',
 	keptAlready: '{name} is kept already: nothing written',
 	unkept: '{name} no longer kept',

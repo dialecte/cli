@@ -175,7 +175,7 @@ describe('tdd red and green in a lot worktree', { timeout: HELPER_SCENARIO_TIMEO
 describe('tdd red inside a station run (D29, D30)', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
 	it('lot station start, tdd red, lot station end on the same tree → the red is counted: the status asks the test-reviewer, not tdd red again', async () => {
 		const lot = createTddLot()
-		const cwd = lot.workspace.repository
+		const cwd = lot.worktree
 		function stationCall(words: string[]) {
 			return runLot({ cwd, argv: ['station', lot.name, ...words, '--json'] })
 		}

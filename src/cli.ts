@@ -8,6 +8,7 @@
  * Bundled with tsup; the shebang is injected by the tsup banner.
  */
 import { COMMANDS, COMMANDS_BY_NAME } from './cli.constants.ts'
+import { globalSignerCheckSkipped } from './lib/cli-floor/verb-places.ts'
 import { answerRenamed, isRenamedCommand, renamedJson } from './lib/command-map/renamed-answer.ts'
 import {
 	listedEntryOf,
@@ -58,11 +59,18 @@ async function main(): Promise<void> {
 		process.exit(1)
 	}
 	// one signer rule for every verb that signs, checked once before any runs: no orchestrator from a lot's workplace
-	const signerRefusal = workplaceSignerRefusal({
+	// the verb places answer first for the rows whose guard names a line that works from where the person is
+	const signerRefusal = globalSignerCheckSkipped({
 		command: invocation.command,
 		argv: invocation.argv,
 		cwd: process.cwd(),
 	})
+		? undefined
+		: workplaceSignerRefusal({
+				command: invocation.command,
+				argv: invocation.argv,
+				cwd: process.cwd(),
+			})
 	if (signerRefusal !== undefined) {
 		// written whole before the exit: a pipe gets the refusal
 		printOut({ stream: 'stderr', text: textOf([signerRefusal]), synchronous: true })

@@ -652,8 +652,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           decision: <why> (by <who>, <date>): the throwaway stays with the lot instead, and --json
           carries kept and no removal
   recap - the <details> part of a change request from the hand-over's records only; writes nothing
-  verify - from anywhere (the main checkout included): appends { schema, at, by, note, state } to
-           <folder>/verify.jsonl in one write, state the state hash of the lot's own worktree (a
+  verify - from the main checkout of the lot's repository: appends { schema, at, by, note, state }
+           to <folder>/verify.jsonl in one write, state the state hash of the lot's own worktree (a
            plain hand-over folder: the work tree it runs in); a lot with no worktree (a simulated
            lot) or whose worktree is no work tree is refused naming it, nothing written; a change of
            the tree after the last round-<n>/ snapshot is a late fix: the card warns and handover
@@ -795,6 +795,19 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone, kept }] }; a
           lot name beside --feature is a usage error (exit 2); exit 0 when every item of the feature
           went, 1 when one was kept
+  places - station: in the lot's worktree; finding: in the lot's worktree; standard: in the lot's
+           worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged
+           from the main checkout; delta: --worktree in the lot's worktree, anywhere; review:
+           --comments in the lot's worktree, anywhere; land: in the lot's worktree; approve: from
+           the main checkout; verify: from the main checkout; close: from the main checkout; prune:
+           from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
+           --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
+           outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
+           the lot's worktree; scope: where --by says; brief: where --by says; choice: where --by
+           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
+           anywhere; status: anywhere; report: anywhere; result: anywhere; wait: anywhere; forecast:
+           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: anywhere; moved:
+           anywhere; mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -819,6 +832,63 @@ e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "
 Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
 Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+
+## Where each verb runs
+
+| Verb                        | Runs                       |
+| --------------------------- | -------------------------- |
+| `lot station start`         | in the lot's worktree      |
+| `lot station end`           | in the lot's worktree      |
+| `lot station --from`        | in the lot's worktree      |
+| `lot finding`               | in the lot's worktree      |
+| `lot standard`              | in the lot's worktree      |
+| `lot decide open`           | in the lot's worktree      |
+| `lot decide fix-to-verify`  | in the lot's worktree      |
+| `lot decide fixed`          | in the lot's worktree      |
+| `lot decide accepted`       | from the main checkout     |
+| `lot decide logged`         | from the main checkout     |
+| `lot delta --worktree`      | in the lot's worktree      |
+| `lot delta`                 | anywhere                   |
+| `lot review --comments`     | in the lot's worktree      |
+| `lot review`                | anywhere                   |
+| `lot land`                  | in the lot's worktree      |
+| `lot approve`               | from the main checkout     |
+| `lot verify`                | from the main checkout     |
+| `lot close --feature`       | from the main checkout     |
+| `lot close`                 | from the main checkout     |
+| `lot prune`                 | from the main checkout     |
+| `lot snapshot --beyond-cap` | from the main checkout     |
+| `lot snapshot`              | anywhere                   |
+| `lot accept --by`           | from the main checkout     |
+| `lot accept`                | anywhere                   |
+| `lot risk --effort`         | anywhere                   |
+| `lot risk --class`          | anywhere                   |
+| `lot risk`                  | anywhere                   |
+| `lot design --approve`      | outside the lot's worktree |
+| `lot design --waive`        | outside the lot's worktree |
+| `lot design`                | anywhere                   |
+| `lot unkeep`                | outside the lot's worktree |
+| `lot answer`                | outside the lot's worktree |
+| `lot scope`                 | where --by says            |
+| `lot brief`                 | where --by says            |
+| `lot choice`                | where --by says            |
+| `lot start`                 | anywhere                   |
+| `lot stop`                  | anywhere                   |
+| `lot keep`                  | anywhere                   |
+| `lot describe`              | anywhere                   |
+| `lot recap`                 | anywhere                   |
+| `lot status`                | anywhere                   |
+| `lot report`                | anywhere                   |
+| `lot result`                | anywhere                   |
+| `lot wait`                  | anywhere                   |
+| `lot forecast`              | anywhere                   |
+| `lot export`                | anywhere                   |
+| `lot exempt`                | anywhere                   |
+| `lot revised`               | anywhere                   |
+| `lot gone`                  | anywhere                   |
+| `lot moved`                 | anywhere                   |
+| `lot mutation`              | anywhere                   |
+
 <!-- /dialecte-reference -->
 
 - `dialecte lot start <brief.json> [--effort low|medium|high] [--by <who> --reason <text>] [--dry-run] [--simulate <scenario>] [--json]` starts a lot from its brief
@@ -1084,7 +1154,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     stays exit 1. In a store lot's folder, `--beyond-cap --by` is a person's signature: it runs from the main checkout
     of the lot's repository and never names an orchestrator, a lot session or a station (exit 2, nothing written);
     the same holds for a `lot risk --effort` that raises the cap.
-  - `lot verify <id|folder> --by <who> --note <text>`, run inside the lot's worktree, appends `{ schema: 1,
+  - `lot verify <id|folder> --by <who> --note <text>`, run from the main checkout of the lot's repository, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
     needs a new verify. Exit 0 recorded; 2 for `--by` or `--note` missing, blank or not one line, a

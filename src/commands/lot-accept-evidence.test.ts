@@ -23,6 +23,7 @@ import {
 	HELPER_SCENARIO_TIMEOUT,
 	LOT_TDD_SCENARIO_TIMEOUT,
 } from '../../test/test-timing.constants.ts'
+import { shellWord } from '../lib/shell-quote.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { PASSES_ON_BASE_TOO, PROVES_NOTHING } from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -572,13 +573,8 @@ describe("lot accept --by: a person's signature", { timeout: HELPER_SCENARIO_TIM
 		},
 	)
 
-	it.each([
-		{ signer: 'orchestrator' },
-		{ signer: 'Orchestrator' },
-		{ signer: 'lot-session' },
-		{ signer: 'test-writer' },
-	])(
-		'--by $signer from the main checkout → exit 2: a person signs here, nothing written',
+	it.each([{ signer: 'lot-session' }, { signer: 'test-writer' }])(
+		"--by $signer from the main checkout → exit 2: a lot session accepts without --by, in the lot's worktree; nothing written",
 		async ({ signer }) => {
 			const lot = await afterCodeLot()
 			await tddIn({ cwd: lot.worktree, argv: ['red'] })
@@ -591,7 +587,29 @@ describe("lot accept --by: a person's signature", { timeout: HELPER_SCENARIO_TIM
 			expect({
 				exitCode: result.exitCode,
 				line: result.output.includes(
-					`lot accept --by ${signer}: a person signs here, not an orchestrator, a lot session or a station`,
+					`lot accept --by ${signer}: a lot session accepts without --by, in the lot's worktree: cd ${lot.worktree} && npx --no-install dialecte lot accept ${shellWord(NEGATIVE)} ${shellWord(REASON)}`,
+				),
+				accepts: acceptsOf(lot.worktree),
+				store: acceptLinesOf(lot.lotFolder),
+			}).toEqual(REFUSED)
+		},
+	)
+
+	it.each([{ signer: 'orchestrator' }, { signer: 'Orchestrator' }])(
+		'--by $signer from the main checkout → exit 2: a case with no engine evidence is accepted by a person, from the main checkout; nothing written',
+		async ({ signer }) => {
+			const lot = await afterCodeLot()
+			await tddIn({ cwd: lot.worktree, argv: ['red'] })
+
+			const result = await accept({
+				cwd: lot.start.repository,
+				words: [NEGATIVE, REASON, '--by', signer, '--lot', basename(lot.lotFolder)],
+			})
+
+			expect({
+				exitCode: result.exitCode,
+				line: result.output.includes(
+					`lot accept --by ${signer}: a case with no engine evidence is accepted by a person, from the main checkout: cd ${lot.start.repository} && npx --no-install dialecte lot accept ${shellWord(NEGATIVE)} ${shellWord(REASON)} --by <person> --lot ${basename(lot.lotFolder)}`,
 				),
 				accepts: acceptsOf(lot.worktree),
 				store: acceptLinesOf(lot.lotFolder),

@@ -1,12 +1,16 @@
 /** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
-import { mkdirSync, realpathSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lotStation } from '../src/commands/lot-station.ts'
 import { runLot } from '../src/commands/lot.ts'
 import { readEvents } from '../src/lib/events/read-events.ts'
+import { appendStoreList } from '../src/lib/store/store-list.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
 import { LINKED_WORKTREES_FOLDER, STATION_LOT } from './lot-station-workspace.constants.ts'
+import { LOT_LINK_SEGMENTS } from './lot-stores.constants.ts'
+import { linkLot } from './lot-stores.ts'
 import { entryOf, transitionOf, writeRecordFile } from './store-records.ts'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
@@ -61,6 +65,7 @@ export function createStationLot(
 		cwd: workspace.repository,
 		eventsFile: join(lotFolder, STORE_FILES.events),
 		worktree,
+		inWorktree: !params.repositoryIsWorktree && params.simulated !== true,
 	}
 }
 
@@ -82,9 +87,39 @@ export function commitStationLot(lot: StationLot): void {
 	})
 }
 
-/** `lot station <lot's full name> <words>` from the lot's repository. */
+/**
+ * The folder a lot's own verbs run from: its worktree, made on first use as a work tree the lot's store is read from (a
+ * `.git` entry with a commondir, and `.dialecte/lot`, what the place guard and the lot lookup read), and left as it is when a test made it
+ * already; the repository for a simulated lot and the repository-is-worktree shape. `createStationLot` makes none, so
+ * a lot whose worktree is gone stays gone until a verb is run from here.
+ */
+export function workplaceOf(params: { lot: StationLot }): string {
+	const { lot } = params
+	if (!lot.inWorktree) return lot.cwd
+	const gitFolder = join(lot.worktree, '.git')
+	mkdirSync(gitFolder, { recursive: true })
+	if (existsSync(join(gitFolder, 'HEAD')))
+		// a repository a test made in the worktree finds no store of its own: the lot's id resolves through the list
+		appendStoreList({ store: lot.workspace.store })
+	else
+		// a folder with no git behind it reads the store through its commondir, as a linked worktree's git folder does
+		writeFileSync(join(gitFolder, 'commondir'), `${join(lot.workspace.repository, '.git')}\n`)
+	if (!existsSync(join(lot.worktree, ...LOT_LINK_SEGMENTS)))
+		linkLot({ worktree: lot.worktree, lotFolder: lot.lotFolder })
+	return lot.worktree
+}
+
+/** `lot station <lot's full name> <words>` from the lot's workplace. */
 export function station(lot: StationLot, words: string[]): CommandResult {
-	return runLot({ cwd: lot.cwd, argv: ['station', lot.name, ...words] })
+	return runLot({ cwd: workplaceOf({ lot }), argv: ['station', lot.name, ...words] })
+}
+
+/**
+ * `lot station <lot's full name> <words>` through the verb alone, from the lot's repository: no place guard, no
+ * worktree made. For the cases of what the verb records when the lot's worktree is gone, which `runLot` refuses.
+ */
+export function stationOfGoneWorktree(params: { lot: StationLot; words: string[] }): CommandResult {
+	return lotStation({ cwd: params.lot.cwd, argv: [params.lot.name, ...params.words] })
 }
 
 /** The events the lot's file holds, read by the library. */

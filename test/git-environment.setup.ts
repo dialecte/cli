@@ -11,6 +11,7 @@ import { join } from 'node:path'
 
 import { HANDOVER_VARIABLES } from '../src/lib/gate/selection.constants.ts'
 import { clearRepositoryEnvironment } from '../src/lib/git-environment.ts'
+import { VENDOR_HOSTS } from '../src/lib/models/model-tiers.constants.ts'
 import { STANDARD_ENVIRONMENT_VARIABLE } from '../src/lib/standard/standard.constants.ts'
 import { NPM_INSTALL_OFF, NPM_INSTALL_SWITCH } from '../src/lib/worktree/worktree.constants.ts'
 import {
@@ -49,3 +50,7 @@ process.env[NPM_INSTALL_SWITCH] = NPM_INSTALL_OFF
 // lower-case one wins
 delete process.env.NPM_CONFIG_PREFIX
 process.env.npm_config_prefix = join(tmpdir(), SUITE_NPM_PREFIX_FOLDER)
+
+// the suite may run inside an agent host, which sets its markers in every process it starts: the host a test sees is
+// the one it passes (`detectAgentHosts`), never the one the suite happens to run in
+for (const host of VENDOR_HOSTS) for (const name of host.processMarkers) delete process.env[name]
