@@ -139,7 +139,8 @@ export function nameRefusalOf(params: {
 
 /**
  * Why `file` holds no readable events file though something stands at its path (it reads the file system, links
- * followed); undefined when nothing stands there or it is a file.
+ * followed); undefined when nothing stands there or it is a file. It throws on a link to nothing, a link loop or a
+ * path it cannot stat: the caller keeps it inside its `try` so that throw becomes the unreadable refusal.
  */
 function notAFileReasonOf(params: { file: string }): string | undefined {
 	if (lstatSync(params.file, { throwIfNoEntry: false }) === undefined) return undefined

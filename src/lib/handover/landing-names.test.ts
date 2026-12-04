@@ -187,6 +187,20 @@ describe('landingNamesOf', () => {
 			expected({ file, template: LANDING_NAME_LINES.unreadable, reason: EVENTS_NOT_A_FILE_REASON }),
 		)
 	})
+
+	it('a link to a readable events file at the events path → the file is read, its recorded vendor added to the names', async () => {
+		const { landingNamesOf } = await import('./landing-names.ts')
+		const target = join(
+			lotFolderWith([stationEvent({ kind: 'station.start', vendor: 'vendor-x' })]),
+			'events.jsonl',
+		)
+		const lotFolder = temporaryFolder('dialecte-landing-names-')
+		symlinkSync(target, join(lotFolder, 'events.jsonl'))
+
+		expect(landingNamesOf({ lotFolder })).toEqual({
+			names: dedupedIgnoringCase([...mapModels(), ...mapFirstWords(), 'vendor-x']),
+		})
+	})
 })
 
 describe('tierModelNames', () => {

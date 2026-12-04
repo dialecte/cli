@@ -17,5 +17,5 @@ export const STATION_EVENT_KINDS: readonly string[] = ['station.start', 'station
 /** The fields of a station event that name a vendor or a model. */
 export const RECORDED_NAME_FIELDS = ['vendor', 'model'] as const
 
-/** Why the events path holds no readable events file though something stands there (a folder, a link to one, ...). */
+/** Why the events path holds no readable events file though something that is not a file stands there (a folder, a link to one, a fifo). */
 export const EVENTS_NOT_A_FILE_REASON = 'what stands at that path is not a file'
