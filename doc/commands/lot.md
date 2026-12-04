@@ -652,8 +652,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           decision: <why> (by <who>, <date>): the throwaway stays with the lot instead, and --json
           carries kept and no removal
   recap - the <details> part of a change request from the hand-over's records only; writes nothing
-  verify - from anywhere (the main checkout included): appends { schema, at, by, note, state } to
-           <folder>/verify.jsonl in one write, state the state hash of the lot's own worktree (a
+  verify - from the main checkout of the lot's repository: appends { schema, at, by, note, state }
+           to <folder>/verify.jsonl in one write, state the state hash of the lot's own worktree (a
            plain hand-over folder: the work tree it runs in); a lot with no worktree (a simulated
            lot) or whose worktree is no work tree is refused naming it, nothing written; a change of
            the tree after the last round-<n>/ snapshot is a late fix: the card warns and handover
@@ -1154,7 +1154,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     stays exit 1. In a store lot's folder, `--beyond-cap --by` is a person's signature: it runs from the main checkout
     of the lot's repository and never names an orchestrator, a lot session or a station (exit 2, nothing written);
     the same holds for a `lot risk --effort` that raises the cap.
-  - `lot verify <id|folder> --by <who> --note <text>`, run inside the lot's worktree, appends `{ schema: 1,
+  - `lot verify <id|folder> --by <who> --note <text>`, run from the main checkout of the lot's repository, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
     needs a new verify. Exit 0 recorded; 2 for `--by` or `--note` missing, blank or not one line, a
