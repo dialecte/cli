@@ -2,6 +2,7 @@
  * The model-name holds of a landing: the names a lot's texts must not hold (`landingNamesOf`) and one pure predicate
  * per text (a commit message, a changelog entry, the title, the body above its kept part), each giving its first fault.
  */
+import { lstatSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { linesAboveKept } from '../change-request/sent-body.ts'
@@ -12,6 +13,7 @@ import { tierModelNames } from '../models/model-names.ts'
 import { wholeWordsPatternOf } from '../rules/forbidden-words.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import {
+	EVENTS_NOT_A_FILE_REASON,
 	LANDING_NAME_LINES,
 	RECORDED_NAME_FIELDS,
 	STATION_EVENT_KINDS,
@@ -24,20 +26,18 @@ import type { LandingChangeEntry, LandingNameFault, LandingNames } from './landi
 
 /**
  * The names of the tier map and those the lot's station events record (`vendor`, `model`), without duplicates (case
- * ignored); the refusal of an events file that cannot be read.
+ * ignored); the refusal of something at the events path that is not a readable file. Nothing at that path reads as the
+ * tier names only.
  */
 export function landingNamesOf(params: { lotFolder: string }): LandingNames {
 	const file = join(params.lotFolder, STORE_FILES.events)
 	let recorded: string[]
 	try {
+		const notAFile = notAFileReasonOf({ file })
+		if (notAFile !== undefined) return unreadableRefusalOf({ file, reason: notAFile })
 		recorded = recordedNamesOf({ file })
 	} catch (error) {
-		return {
-			refusal: fillMessage({
-				template: LANDING_NAME_LINES.unreadable,
-				values: { file, reason: (error as Error).message },
-			}),
-		}
+		return unreadableRefusalOf({ file, reason: (error as Error).message })
 	}
 	const seen = new Set<string>()
 	const names = [...tierModelNames(), ...recorded].filter(function firstSpelling(name) {
@@ -49,7 +49,6 @@ export function landingNamesOf(params: { lotFolder: string }): LandingNames {
 	return { names }
 }
 
-// dialecte-allow duplicate-read: it holds commit messages to model names; the commit-message rules hold them to the forbidden words and trailers
 /** The first name a commit message line holds: the oldest commit, its first line, its first match. */
 export function commitNameFault(params: {
 	names: readonly string[]
@@ -76,7 +75,6 @@ export function changesNameFault(params: {
 	return undefined
 }
 
-// dialecte-allow duplicate-read: it holds the rendered title to model names; the version fault checks the title carries its version
 /** The first name the rendered title holds. */
 export function titleNameFault(params: {
 	names: readonly string[]
@@ -98,7 +96,6 @@ export function bodyNameFault(params: {
 	return { where: 'body', line: lines[found.line - 1].line, name: found.name }
 }
 
-// dialecte-allow duplicate-read: it holds a rendered title and body to model names; the option refusal checks a command option text
 /**
  * The refusal of a rendered title or body that names a model or a vendor, or of a record of names that cannot be read;
  * undefined when the text names none. The title is read first.
@@ -138,6 +135,23 @@ export function nameRefusalOf(params: {
 			...('line' in fault ? { line: String(fault.line) } : {}),
 		},
 	})
+}
+
+/**
+ * Why `file` holds no readable events file though something stands at its path (it reads the file system, links
+ * followed); undefined when nothing stands there or it is a file.
+ */
+function notAFileReasonOf(params: { file: string }): string | undefined {
+	if (lstatSync(params.file, { throwIfNoEntry: false }) === undefined) return undefined
+	return statSync(params.file).isFile() ? undefined : EVENTS_NOT_A_FILE_REASON
+}
+
+// dialecte-allow duplicate-read: it refuses an events path whose recorded names cannot be read; the keep refusal names a keep file a person repairs by hand
+/** The unreadable refusal of `file`, its reason filled in. */
+function unreadableRefusalOf(params: { file: string; reason: string }): LandingNames {
+	return {
+		refusal: fillMessage({ template: LANDING_NAME_LINES.unreadable, values: params }),
+	}
 }
 
 /** The vendor and model strings of the station start and end events in `file`, trimmed, empty ones left out. */

@@ -3,8 +3,8 @@
  * matched, the four predicates (commit, changes, title, body) and the body's lines above the kept part. Tier names are
  * read from the tier map; recorded values are made up.
  */
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { RENDERER_COMMENT_PATTERN } from '../change-request/change-request.constants.ts'
@@ -12,6 +12,7 @@ import { aboveKeptLines, linesAboveKept } from '../change-request/sent-body.ts'
 import { NO_NAME_MODEL, SHARED_SKILLS_KEY } from '../command-map/public-names.constants.ts'
 import { registryNames } from '../command-map/public-names.ts'
 import { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { MODEL_TIERS, VENDOR_HOSTS, VENDOR_IDS } from '../models/model-tiers.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { CLAUDE_MODEL_ALIASES } from '../stations/station-agents.constants.ts'
@@ -133,14 +134,58 @@ describe('landingNamesOf', () => {
 		})
 	})
 
-	it('a folder standing at the events path → no recorded names, the tier names only', async () => {
-		const { landingNamesOf } = await import('./landing-names.ts')
-		const lotFolder = temporaryFolder('dialecte-landing-names-')
-		mkdirSync(join(lotFolder, 'events.jsonl'))
+	/** What an events path that holds no readable file must give: the refusal, built from the constants at run time. */
+	type NotAFileRow = {
+		title: string
+		fixture: (file: string) => void
+		expected: (params: { file: string; template: string; reason: string }) => { refusal: unknown }
+	}
 
-		expect(landingNamesOf({ lotFolder })).toEqual({
-			names: dedupedIgnoringCase([...mapModels(), ...mapFirstWords()]),
-		})
+	function exactRefusal(params: { file: string; template: string; reason: string }) {
+		const { file, template, reason } = params
+		return { refusal: fillMessage({ template, values: { file, reason } }) }
+	}
+
+	function refusalNamingFile(params: { file: string; template: string }) {
+		const [beforeFile] = params.template.split('{file}')
+		return { refusal: expect.stringContaining(`${beforeFile}${params.file})`) }
+	}
+
+	const NOT_A_FILE_ROWS: NotAFileRow[] = [
+		{
+			title:
+				'a folder standing at the events path → the unreadable refusal naming the path, no names',
+			fixture: (file) => mkdirSync(file),
+			expected: exactRefusal,
+		},
+		{
+			title:
+				'a link to a folder at the events path → the unreadable refusal naming the path, no names',
+			fixture: (file) => {
+				mkdirSync(join(dirname(file), 'elsewhere'))
+				symlinkSync('elsewhere', file)
+			},
+			expected: exactRefusal,
+		},
+		{
+			title:
+				'a link to nothing at the events path → the unreadable refusal naming the path, no names',
+			fixture: (file) => symlinkSync('gone.jsonl', file),
+			expected: refusalNamingFile,
+		},
+	]
+
+	it.each(NOT_A_FILE_ROWS)('$title', async ({ fixture, expected }) => {
+		const { landingNamesOf } = await import('./landing-names.ts')
+		const { LANDING_NAME_LINES, EVENTS_NOT_A_FILE_REASON } =
+			await import('./landing-names.constants.ts')
+		const lotFolder = temporaryFolder('dialecte-landing-names-')
+		const file = join(lotFolder, 'events.jsonl')
+		fixture(file)
+
+		expect(landingNamesOf({ lotFolder })).toEqual(
+			expected({ file, template: LANDING_NAME_LINES.unreadable, reason: EVENTS_NOT_A_FILE_REASON }),
+		)
 	})
 })
 
