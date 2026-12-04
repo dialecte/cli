@@ -9,6 +9,7 @@ import { join } from 'node:path'
 
 import { runHookIn } from '../../test/gate-hook.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
+import { installFakeDialecte, putFakeNpxFirstOnPath } from '../../test/installed-cli-fixture.ts'
 import { WIRED_DEFAULT_SCRIPTS } from '../../test/rule-gaps-unwired.constants.ts'
 import { FEATURE_BRANCH } from '../../test/scoped-gate-package.constants.ts'
 import {
@@ -28,7 +29,7 @@ import { hashGateStep } from '../lib/gate-records/step-reuse.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { shellQuote } from '../lib/shell-quote.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { GateRecord } from '../lib/gate-records/gate-records.types.ts'
 import type { ModeCommandHashes } from '../lib/gate-records/mode-command-hashes.types.ts'
@@ -277,6 +278,48 @@ describe('gate: the CI check job as derived steps', { timeout: SCRATCH_REPOSITOR
 		}).toEqual({ ran: [], line: ['left to CI: ci-probe (no base commit)'] })
 	})
 })
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+describe(
+	'gate: the CI check step runs the installed dialecte',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		it('gate --fast with a step npx --no-install dialecte ci check in _check.yml and an installed dialecte → the step runs the installed bin (it wrote its marker), never npx, its line ends (from CI check), exit 0', async () => {
+			const root = createScratchRepository({
+				'package.json': `${JSON.stringify({
+					name: 'demo',
+					scripts: { ...WIRED_DEFAULT_SCRIPTS },
+					dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
+				})}\n`,
+				'.gitignore': 'node_modules/\n',
+				'.github/workflows/ci.yml': CALLING_CI,
+				'.github/workflows/_check.yml': checkWorkflow(
+					'      - name: CI check\n        run: npx --no-install dialecte ci check\n',
+				),
+			})
+			const installed = installFakeDialecte({ root, manifest: true })
+			const npx = putFakeNpxFirstOnPath()
+
+			const result = await runGateIn({ cwd: root, argv: [] })
+
+			const ciCheckLine = result.output.split('\n').find((line) => /^ok +ci check\b/.test(line))
+			expect({
+				exitCode: result.exitCode,
+				ciCheckLineEnds: ciCheckLine?.endsWith('(from CI check)'),
+				installedSaw: linesOf(installed),
+				npxSaw: linesOf(npx),
+			}).toEqual({
+				exitCode: 0,
+				ciCheckLineEnds: true,
+				installedSaw: ['ci check'],
+				npxSaw: [],
+			})
+		})
+	},
+)
 
 describe(
 	'gate: the step runs again when the base moved or the workflow gained a step',

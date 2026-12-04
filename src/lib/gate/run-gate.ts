@@ -16,13 +16,17 @@
  * those variables, and no step gets the hand-over's.
  *
  * A step whose command starts with the word `dialecte` runs as the cli running the gate (`ownCliCommand`), never as
- * the one a package installed; its line and record note that cli's version.
+ * the one a package installed; its line and record note that cli's version. A step mirrored from the repository's CI
+ * check job that runs the installed cli (`npx --no-install dialecte`) runs the repository's `node_modules/.bin/dialecte`,
+ * as CI does, failing as a step when it is absent; its line and record note the installed version.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { CHANGE_BASE_VARIABLES } from '../change-base.constants.ts'
+import { CLI_INVOCATIONS } from '../ci/ci-template.constants.ts'
+import { runsInstalledCli } from '../ci/local-check-steps.ts'
 import {
 	RULES_STEP_PATTERN,
 	TYPE_BENCH_STEP_PATTERN,
@@ -30,6 +34,7 @@ import {
 import { GIT_READ_ENVIRONMENT } from '../git.constants.ts'
 import { readGit, readGitBytes } from '../git.ts'
 import { ownCliCommand } from '../own-cli-command.ts'
+import { readPackageJson } from '../package-json.ts'
 import { runChild } from '../progress/run-child.ts'
 import { stallReason } from '../progress/stall-reason.ts'
 import { tailOf } from '../progress/tail-of.ts'
@@ -40,6 +45,10 @@ import {
 	FAILED_OUTPUT_TAIL_LINES,
 	FLAKY_NOTE,
 	GATE_SKIP_LABEL,
+	INSTALLED_CLI_BIN_PATH,
+	INSTALLED_CLI_MANIFEST_PATH,
+	INSTALLED_CLI_MISSING_REASON,
+	INSTALLED_STEP_NOTE,
 	NO_AFFECTED_TEST_NOTE,
 	NO_AFFECTED_TEST_PATTERN,
 	NO_TEST_RAN_REASON,
@@ -50,6 +59,7 @@ import {
 	SELF_STEP_PATTERN,
 	SERIAL_FLAG,
 	SERIAL_RUN_PATTERN,
+	UNKNOWN_INSTALLED_VERSION,
 	UNWIRED_NOT_RUN_REASON,
 	VITEST_COMMAND_PATTERN,
 	VITEST_ERROR_PATTERN,
@@ -202,7 +212,7 @@ async function runEachStep(params: {
 			!isAlreadySerial({ step, packageJson })
 				? await rerunSerially({ ...run, step, first })
 				: withRunFacts({ result: first.result, runs: [first] })
-		const noted = withSelfNote(result)
+		const noted = withCliNote({ result, root })
 		results.push(noted)
 		finished?.(noted)
 	}
@@ -420,9 +430,9 @@ async function runStep(params: {
 			stalled: false,
 			result: { step, status: 'failed', counts: {}, restored: [], reason: NO_GATE_SCOPE_REASON },
 		}
-	const shell = shellCommandOf({ run: step.run, resolveOwnCommand: params.resolveOwnCommand })
-	// a self step whose cli cannot be resolved fails as a step, never as the gate
-	if ('failure' in shell) return unresolvedSelfStep({ step, failure: shell.failure })
+	const shell = shellCommandOf({ step, root, resolveOwnCommand: params.resolveOwnCommand })
+	// a cli step whose cli cannot be resolved (own cli, or no installed bin) fails as a step, never as the gate
+	if ('failure' in shell) return unresolvedCliStep({ step, ...shell })
 	const selectionPath = step.scoped ? scopeRun?.nextSelectionPath() : undefined
 	const handsChangeBase = params.changeBase !== undefined && TYPE_BENCH_STEP_PATTERN.test(step.run)
 	const snapshot = step.restoresGeneratedDocs
@@ -500,8 +510,8 @@ async function runStep(params: {
 	}
 }
 
-/** A self step whose cli command could not be resolved: failed, the resolver's message in its tail. */
-function unresolvedSelfStep(params: { step: GateStep; failure: string }): StepRun {
+/** A cli step whose command could not be built: failed with `reason` (default: the own cli's), `failure` in its tail when there is one. */
+function unresolvedCliStep(params: { step: GateStep; failure: string; reason?: string }): StepRun {
 	return {
 		output: '',
 		stalled: false,
@@ -510,22 +520,30 @@ function unresolvedSelfStep(params: { step: GateStep; failure: string }): StepRu
 			status: 'failed',
 			counts: {},
 			restored: [],
-			reason: SELF_COMMAND_UNRESOLVED_REASON,
-			tail: params.failure,
+			reason: params.reason ?? SELF_COMMAND_UNRESOLVED_REASON,
+			...(params.failure && { tail: params.failure }),
 		},
 	}
 }
 
 /**
- * The shell command of a step's `run`: a self step (`SELF_STEP_PATTERN`) runs as the cli running the gate, its first
- * word replaced by the words `resolveOwnCommand` (default: `ownCliCommand`) gives, the rest of its words kept as
- * written; any other runs as written. A resolver that throws gives its message as the `failure`.
+ * The shell command of a step's `run`: a step mirrored from the CI check job (`fromCi`) that runs the installed cli
+ * runs the repository's own bin (`INSTALLED_CLI_BIN_PATH`) in place of `npx --no-install dialecte`, its other words
+ * kept as written, and fails as a step when that bin is absent; a self step (`SELF_STEP_PATTERN`) runs as the cli
+ * running the gate, its first word replaced by the words `resolveOwnCommand` (default: `ownCliCommand`) gives, the
+ * rest of its words kept as written; any other runs as written. A resolver that throws gives its message as the `failure`.
  */
 function shellCommandOf(params: {
-	run: string
+	step: GateStep
+	root: string
 	resolveOwnCommand?: () => string[]
 }): StepShellCommand {
-	const { run } = params
+	const { run } = params.step
+	if (params.step.fromCi === true && runsInstalledCli(run)) {
+		const bin = join(params.root, INSTALLED_CLI_BIN_PATH)
+		if (!existsSync(bin)) return { failure: '', reason: INSTALLED_CLI_MISSING_REASON }
+		return { command: shellQuote(bin) + run.trim().slice(CLI_INVOCATIONS.installed.length) }
+	}
 	if (!SELF_STEP_PATTERN.test(run)) return { command: run }
 	const resolve = params.resolveOwnCommand ?? ownCliCommand
 	let words: string[]
@@ -538,11 +556,29 @@ function shellCommandOf(params: {
 	return { command: run.replace(SELF_STEP_PATTERN, () => ownCommand) }
 }
 
-/** A self step's result with the version of the cli that ran it in its note (`SELF_STEP_NOTE`); any other as it is. */
-function withSelfNote(result: StepResult): StepResult {
-	if (!SELF_STEP_PATTERN.test(result.step.run)) return result
-	const versionNote = SELF_STEP_NOTE.replace('{version}', () => readCliVersion())
-	return { ...result, note: [result.note, versionNote].filter(Boolean).join('  ') }
+/**
+ * A cli step's result with the version of the cli that ran it in its note: a self step the running cli's
+ * (`SELF_STEP_NOTE`), a CI check step running the installed cli the installed one's (`INSTALLED_STEP_NOTE`, the
+ * version unknown when its manifest gives none); any other as it is.
+ */
+function withCliNote(params: { result: StepResult; root: string }): StepResult {
+	const { result, root } = params
+	const note = cliNoteOf({ step: result.step, root })
+	if (note === undefined) return result
+	return { ...result, note: [result.note, note].filter(Boolean).join('  ') }
+}
+
+/** The note a cli step carries, undefined for a step that runs no cli the gate names. */
+function cliNoteOf(params: { step: GateStep; root: string }): string | undefined {
+	const { step, root } = params
+	if (step.fromCi === true && runsInstalledCli(step.run)) {
+		const { version } = readPackageJson(join(root, dirname(INSTALLED_CLI_MANIFEST_PATH)))
+		return INSTALLED_STEP_NOTE.replace('{version}', () =>
+			typeof version === 'string' ? version : UNKNOWN_INSTALLED_VERSION,
+		)
+	}
+	if (!SELF_STEP_PATTERN.test(step.run)) return undefined
+	return SELF_STEP_NOTE.replace('{version}', () => readCliVersion())
 }
 
 /** The variables a scoped step gets: the run's base and tree, its changed file, its own selection path. */
