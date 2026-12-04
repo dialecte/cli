@@ -85,9 +85,9 @@ export function readGateSource(params: {
 
 /**
  * A step's command with the cli invocation at its start (`node src/cli.ts`, `npx --no-install dialecte`) rewritten as
- * `dialecte`: the gate runs such a step as itself.
+ * `dialecte`: it only compares, a step runs as the workflow wrote it.
  *
- * @intent compare and run a workflow's cli invocation as the gate's own
+ * @intent compare a workflow's cli invocation with the gate's own
  * @internal
  */
 export function normalizedCliRun(run: string): string {
@@ -95,6 +95,19 @@ export function normalizedCliRun(run: string): string {
 		if (run === invocation || run.startsWith(`${invocation} `))
 			return `${CLI_BIN}${run.slice(invocation.length)}`
 	return run
+}
+
+/**
+ * Whether a command runs the installed cli (`npx --no-install dialecte`, alone or followed by arguments).
+ *
+ * @intent tell a command that runs the installed cli from one that runs the repository's own
+ * @internal
+ */
+export function runsInstalledCli(run: string): boolean {
+	const trimmed = run.trim()
+	return (
+		trimmed === CLI_INVOCATIONS.installed || trimmed.startsWith(`${CLI_INVOCATIONS.installed} `)
+	)
 }
 
 /**
@@ -177,7 +190,7 @@ function translateSteps(params: { steps: unknown; leftWhy: string | undefined })
 /**
  * One step for a local run of a change request: a `uses` step and a step whose `if` is false skipped (undefined);
  * a step the gate cannot run (another `if`, no one-line run, an expression in its run or in an env value other than
- * `BASE`) left to CI with its line; else the step, its cli invocation rewritten, its plain env values kept, `BASE` read.
+ * `BASE`) left to CI with its line; else the step, its run as written, its plain env values kept, `BASE` read.
  */
 function translateStep(params: {
 	step: Record<string, unknown>
@@ -193,7 +206,7 @@ function translateStep(params: {
 		(typeof condition === 'string' ? conditionReason(condition) : undefined) ??
 		runProblemOf(step.run)
 	if (why !== undefined) return { line: leftToCiLine({ name, why }) }
-	const run = normalizedCliRun(String(step.run).trim())
+	const run = String(step.run).trim()
 	const environment: Record<string, string> = {}
 	let readsBase = false
 	for (const [key, value] of Object.entries(recordOf(step.env) ?? {})) {

@@ -96,33 +96,48 @@ function leftToCiOf(params: { job: CiCheckJob; name: string }): {
 const CHECK_STEP: CiCheckStep = { name: 'check', run: 'npm run check' }
 const BASE_RULES: CiCheckStep = {
 	name: 'rules',
-	run: 'dialecte rules --base "$BASE"',
+	run: 'node src/cli.ts rules --base "$BASE"',
 	readsBase: true,
 }
-const TEMPLATE_STEPS: CiCheckStep[] = [
+const SOURCE_TEMPLATE_STEPS: CiCheckStep[] = [
 	CHECK_STEP,
-	{ name: 'changelog check', run: 'dialecte changelog check --base "$BASE"', readsBase: true },
+	{
+		name: 'changelog check',
+		run: 'node src/cli.ts changelog check --base "$BASE"',
+		readsBase: true,
+	},
 	BASE_RULES,
 	{ name: 'skills:check', run: 'npm run skills:check' },
-	{ name: 'ci check', run: 'dialecte ci check' },
+	{ name: 'ci check', run: 'node src/cli.ts ci check' },
+]
+const INSTALLED_TEMPLATE_STEPS: CiCheckStep[] = [
+	CHECK_STEP,
+	{
+		name: 'changelog check',
+		run: 'npx --no-install dialecte changelog check --base "$BASE"',
+		readsBase: true,
+	},
+	{ name: 'rules', run: 'npx --no-install dialecte rules --base "$BASE"', readsBase: true },
+	{ name: 'skills:check', run: 'npm run skills:check' },
+	{ name: 'ci check', run: 'npx --no-install dialecte ci check' },
 ]
 
 describe('readCiCheckJob: the job read and translated', () => {
 	it.each<{ label: string; files: Record<string, string>; steps: CiCheckStep[] }>([
 		{
 			label:
-				'the template check job (cli from sources) → its five local steps, node src/cli.ts rewritten, BASE read',
+				'the template check job (cli from sources) → its five local steps, node src/cli.ts kept as written, BASE read',
 			files: templateFiles(SOURCE_FACTS),
-			steps: TEMPLATE_STEPS,
+			steps: SOURCE_TEMPLATE_STEPS,
+		},
+		{
+			label: 'the template check job (installed cli) → npx --no-install dialecte kept as written',
+			files: templateFiles({ ...SOURCE_FACTS, cli: 'installed' }),
+			steps: INSTALLED_TEMPLATE_STEPS,
 		},
 		{
 			label:
-				'the template check job (installed cli) → npx --no-install dialecte rewritten the same',
-			files: templateFiles({ ...SOURCE_FACTS, cli: 'installed' }),
-			steps: TEMPLATE_STEPS,
-		},
-		{
-			label: 'the steps inline in ci.yml → read as the called ones',
+				'the steps inline in ci.yml → read as the called ones, node src/cli.ts rules --base kept as written, BASE read',
 			files: {
 				[CI_PATH]: inlineCi(
 					'      - name: Check\n        run: npm run check\n      - name: Rules\n        env:\n          BASE: ' +
@@ -367,7 +382,7 @@ describe(
 				atTree: readCiCheckJob({ root, tree }),
 				atFiles: readCiCheckJob({ root }),
 			}).toEqual({
-				atTree: { steps: TEMPLATE_STEPS, lines: [] },
+				atTree: { steps: SOURCE_TEMPLATE_STEPS, lines: [] },
 				atFiles: { steps: [{ name: 'only', run: 'npm run only' }], lines: [] },
 			})
 		})
@@ -399,11 +414,11 @@ describe(
 			}).toEqual({
 				atTree: {
 					packageJson: { name: 'demo', scripts: { check: 'true' } },
-					checkJob: { steps: TEMPLATE_STEPS, lines: [] },
+					checkJob: { steps: SOURCE_TEMPLATE_STEPS, lines: [] },
 				},
 				atFiles: {
 					packageJson: { name: 'changed' },
-					checkJob: { steps: TEMPLATE_STEPS, lines: [] },
+					checkJob: { steps: SOURCE_TEMPLATE_STEPS, lines: [] },
 				},
 			})
 		})
@@ -426,7 +441,7 @@ function sourceOf(params: {
 			scripts: params.scripts ?? { check: 'true', 'skills:check': 'true' },
 			...(params.gate !== undefined && { dialecte: { gate: params.gate } }),
 		},
-		checkJob: { steps: params.steps ?? TEMPLATE_STEPS, lines: [] },
+		checkJob: { steps: params.steps ?? INSTALLED_TEMPLATE_STEPS, lines: [] },
 	}
 }
 
@@ -442,11 +457,16 @@ function shapeOf(steps: readonly GateStep[]) {
 
 const LISTED_CHECK: GateStep = { name: 'check', run: 'npm run check' }
 const LISTED_RULES: GateStep = { name: 'rules', run: 'node src/cli.ts rules', scoped: true }
+const LISTED_SELF_RULES: GateStep = { name: 'rules', run: 'dialecte rules', scoped: true }
 const DERIVED_CHANGELOG = {
 	name: 'changelog check',
-	run: 'dialecte changelog check --base "$BASE"',
+	run: 'npx --no-install dialecte changelog check --base "$BASE"',
 	fromCi: true,
 	readsBase: true,
+}
+const SOURCE_DERIVED_CHANGELOG = {
+	...DERIVED_CHANGELOG,
+	run: 'node src/cli.ts changelog check --base "$BASE"',
 }
 const DERIVED_SKILLS = {
 	name: 'skills:check',
@@ -454,13 +474,20 @@ const DERIVED_SKILLS = {
 	fromCi: true,
 	readsBase: false,
 }
-const DERIVED_CI = { name: 'ci check', run: 'dialecte ci check', fromCi: true, readsBase: false }
+const DERIVED_CI = {
+	name: 'ci check',
+	run: 'npx --no-install dialecte ci check',
+	fromCi: true,
+	readsBase: false,
+}
+const SOURCE_DERIVED_CI = { ...DERIVED_CI, run: 'node src/cli.ts ci check' }
 const DERIVED_RULES = {
 	name: 'rules',
-	run: 'dialecte rules --base "$BASE"',
+	run: 'npx --no-install dialecte rules --base "$BASE"',
 	fromCi: true,
 	readsBase: true,
 }
+const SOURCE_DERIVED_RULES = { ...DERIVED_RULES, run: 'node src/cli.ts rules --base "$BASE"' }
 
 describe('resolveGateSteps: the derived steps merged after the listed ones', () => {
 	it.each<{
@@ -510,25 +537,27 @@ describe('resolveGateSteps: the derived steps merged after the listed ones', () 
 			label:
 				"the cli's own declared node src/cli.ts rules covers the derived dialecte rules --base",
 			gate: { fast: [LISTED_CHECK, LISTED_RULES] },
+			steps: SOURCE_TEMPLATE_STEPS,
 			mode: 'fast',
 			expected: [
 				{ name: 'check', run: 'npm run check', fromCi: false, readsBase: false },
 				{ name: 'rules', run: 'node src/cli.ts rules', fromCi: false, readsBase: false },
-				DERIVED_CHANGELOG,
+				SOURCE_DERIVED_CHANGELOG,
 				DERIVED_SKILLS,
-				DERIVED_CI,
+				SOURCE_DERIVED_CI,
 			],
 		},
 		{
 			label: 'a listed dialecte changelog check covers the derived --base form',
 			gate: { fast: [LISTED_CHECK, { name: 'changelog', run: 'dialecte changelog check' }] },
+			steps: SOURCE_TEMPLATE_STEPS,
 			mode: 'fast',
 			expected: [
 				{ name: 'check', run: 'npm run check', fromCi: false, readsBase: false },
 				{ name: 'changelog', run: 'dialecte changelog check', fromCi: false, readsBase: false },
-				DERIVED_RULES,
+				SOURCE_DERIVED_RULES,
 				DERIVED_SKILLS,
-				DERIVED_CI,
+				SOURCE_DERIVED_CI,
 			],
 		},
 		{
@@ -547,10 +576,26 @@ describe('resolveGateSteps: the derived steps merged after the listed ones', () 
 			label: 'a name a listed step already uses → the derived step is suffixed (CI)',
 			gate: { fast: [{ name: 'rules', run: 'npm run lint' }] },
 			mode: 'fast',
-			steps: [{ name: 'rules', run: 'dialecte rules --base "$BASE"', readsBase: true }],
+			steps: [
+				{ name: 'rules', run: 'npx --no-install dialecte rules --base "$BASE"', readsBase: true },
+			],
 			expected: [
 				{ name: 'rules', run: 'npm run lint', fromCi: false, readsBase: false },
 				{ ...DERIVED_RULES, name: 'rules (CI)' },
+			],
+		},
+		{
+			label:
+				'a listed dialecte rules and the installed check job → both run, the derived rules named rules (CI)',
+			gate: { fast: [LISTED_CHECK, LISTED_SELF_RULES] },
+			mode: 'fast',
+			expected: [
+				{ name: 'check', run: 'npm run check', fromCi: false, readsBase: false },
+				{ name: 'rules', run: 'dialecte rules', fromCi: false, readsBase: false },
+				DERIVED_CHANGELOG,
+				{ ...DERIVED_RULES, name: 'rules (CI)' },
+				DERIVED_SKILLS,
+				DERIVED_CI,
 			],
 		},
 		{
@@ -604,23 +649,26 @@ describe('resolveHookSteps: the derived steps merged into the hook list', () => 
 	it.each<{ label: string; gate: GateConfig; expected: unknown[] }>([
 		{
 			label:
-				'a declared hook list of check and rules (scl-like) → gains skills:check, changelog check, ci check',
-			gate: { hook: [LISTED_CHECK, LISTED_RULES] },
+				'a declared hook list of check and rules (scl-like) → gains changelog check, rules (CI), skills:check, ci check',
+			gate: { hook: [LISTED_CHECK, LISTED_SELF_RULES] },
 			expected: [
 				{ name: 'check', run: 'npm run check', fromCi: false, readsBase: false },
-				{ name: 'rules', run: 'node src/cli.ts rules', fromCi: false, readsBase: false },
+				{ name: 'rules', run: 'dialecte rules', fromCi: false, readsBase: false },
 				DERIVED_CHANGELOG,
+				{ ...DERIVED_RULES, name: 'rules (CI)' },
 				DERIVED_SKILLS,
 				DERIVED_CI,
 			],
 		},
 		{
-			label: 'no hook list (core-like): the hook is the full list, which gains the derived steps',
-			gate: { full: [LISTED_CHECK, LISTED_RULES] },
+			label:
+				'no hook list (core-like): the hook is the full list, which gains the derived steps, rules (CI) included',
+			gate: { full: [LISTED_CHECK, LISTED_SELF_RULES] },
 			expected: [
 				{ name: 'check', run: 'npm run check', fromCi: false, readsBase: false },
-				{ name: 'rules', run: 'node src/cli.ts rules', fromCi: false, readsBase: false },
+				{ name: 'rules', run: 'dialecte rules', fromCi: false, readsBase: false },
 				DERIVED_CHANGELOG,
+				{ ...DERIVED_RULES, name: 'rules (CI)' },
 				DERIVED_SKILLS,
 				DERIVED_CI,
 			],
