@@ -8,7 +8,7 @@ import {
 	FROM_CI_NAME_SUFFIX,
 	LEFT_TO_CI_REASONS,
 } from '../ci/local-check-steps.constants.ts'
-import { cliWordsOf, leftToCiLine } from '../ci/local-check-steps.ts'
+import { cliWordsOf, leftToCiLine, runsInstalledCli } from '../ci/local-check-steps.ts'
 import {
 	BOOLEAN_STEP_FIELDS,
 	DEFAULT_GATE_STEPS,
@@ -330,7 +330,7 @@ function withGenerators(params: {
 /**
  * The CI check job's steps that no step of `listed` runs, in workflow order, marked `fromCi` (and `readsBase`, with
  * their plain environment): the same `npm run <script>`, or the same cli words (the cli invocation normalized on both
- * sides), is already run. A name a step already uses takes the suffix ` (CI)`.
+ * sides, unless exactly one runs the installed cli), is already run. A name a step already uses takes the suffix ` (CI)`.
  */
 function mergedCiSteps(params: { listed: readonly GateStep[]; checkJob: CiCheckJob }): GateStep[] {
 	const added: GateStep[] = []
@@ -349,10 +349,14 @@ function mergedCiSteps(params: { listed: readonly GateStep[]; checkJob: CiCheckJ
 	return added
 }
 
-/** Two commands that run the same check: the same npm script, or the same cli words. */
+/**
+ * Two commands that run the same check: the same npm script, or the same cli words, unless exactly one of them runs
+ * the installed cli (it checks the published cli, not the repository's own).
+ */
 function runsSameCommand(params: { first: string; second: string }): boolean {
 	const script = npmScriptOf(params.first)
 	if (script !== undefined) return script === npmScriptOf(params.second)
+	if (runsInstalledCli(params.first) !== runsInstalledCli(params.second)) return false
 	const words = cliWordsOf(params.first)
 	return words !== undefined && words === cliWordsOf(params.second)
 }

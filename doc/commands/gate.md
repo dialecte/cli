@@ -36,14 +36,20 @@ gate - The package's Definition of Done with the real counts
     line ending (dialecte <version>); a missing dialecte bin fails that step, never the gate
   the --fast, --full and --hook lists gain, after their own steps and in workflow order, each step
     of the repository's CI check job no listed step already runs (the same npm run <script>, or the
-    same cli words); such a step's line ends (from CI check), and --release never adds them; a step
-    the gate cannot run (an if on anything but the event, a run of several lines, no run, a run
-    holding an expression, an expression in an env value other than BASE, a check job that calls
-    another repository's workflow or a job of the called workflow that calls a workflow: it calls
-    <uses>) is said under the steps as left to CI: <step> (<why>), a workflow file that is no YAML
-    as CI check job unreadable: <file>; a step whose BASE env is an expression gets the gate's base
-    commit in BASE, for that step alone, and without one (no base branch, no commit yet) is left to
-    CI: <step> (no base commit), never run with an empty BASE
+    same cli words and, when one of them runs the installed cli (npx --no-install dialecte), only
+    another that does too: a listed dialecte rules and the check job's npx --no-install dialecte
+    rules --base both run, the latter as rules (CI)); such an installed step runs the repository's
+    node_modules/.bin/dialecte, never npx nor the gate's own cli, its line noting (dialecte
+    <version>, installed) (unknown when its package.json gives none), and with no such bin it fails
+    naming npm ci, never the gate; a node src/cli.ts step runs as written; such a step's line ends
+    (from CI check), and --release never adds them; a step the gate cannot run (an if on anything
+    but the event, a run of several lines, no run, a run holding an expression, an expression in an
+    env value other than BASE, a check job that calls another repository's workflow or a job of the
+    called workflow that calls a workflow: it calls <uses>) is said under the steps as left to CI:
+    <step> (<why>), a workflow file that is no YAML as CI check job unreadable: <file>; a step whose
+    BASE env is an expression gets the gate's base commit in BASE, for that step alone, and without
+    one (no base branch, no commit yet) is left to CI: <step> (no base commit), never run with an
+    empty BASE
   a step running npm run <ns>:check of a package that also has <ns>:generate gets that generator:
     --fast and --full run the generators after the hygiene and the tdd step, before reading what the
     run is keyed on, and say generated: <files> (each file whose content they changed, a new one

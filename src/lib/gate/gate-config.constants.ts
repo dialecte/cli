@@ -1,5 +1,6 @@
 import { CHECK_STORE_VARIABLE } from '../gate-records/gate-records.constants.ts'
-import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
+import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { CLI_BIN, CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
 
 import type { CiCheckJob } from '../ci/local-check-steps.types.ts'
 import type { GateListName, GateStep } from './gate-config.types.ts'
@@ -36,6 +37,21 @@ export const SELF_STEP_PATTERN = new RegExp(`^${CLI_BIN}(?=\\s|$)`)
 
 /** The note on a self step's line and record: `{version}` the version of the cli that ran it. */
 export const SELF_STEP_NOTE = `(${CLI_BIN} {version})`
+
+/** The repository's installed cli bin, from the package root: what a CI check step running the installed cli runs. */
+export const INSTALLED_CLI_BIN_PATH = `node_modules/.bin/${CLI_BIN}`
+
+/** The manifest of the installed cli package, from the package root: where the installed version is read. */
+export const INSTALLED_CLI_MANIFEST_PATH = `node_modules/${CLI_PACKAGE}/${PACKAGE_MANIFEST_FILE}`
+
+/** The note on an installed cli step's line and record: `{version}` the version of the installed cli. */
+export const INSTALLED_STEP_NOTE = `(${CLI_BIN} {version}, installed)`
+
+/** The version told in the installed step's note when the installed manifest gives none. */
+export const UNKNOWN_INSTALLED_VERSION = 'unknown'
+
+/** An installed cli step whose bin is absent: it fails with this reason. */
+export const INSTALLED_CLI_MISSING_REASON = `no installed ${CLI_BIN} at ${INSTALLED_CLI_BIN_PATH}: run npm ci`
 
 /** A self step whose cli command could not be resolved: it fails with this reason, the resolver's message in its tail. */
 export const SELF_COMMAND_UNRESOLVED_REASON = `no ${CLI_BIN} bin resolved for the cli running the gate`

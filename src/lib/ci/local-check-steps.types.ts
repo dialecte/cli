@@ -1,10 +1,10 @@
 import type { PackageJson } from '../package-json.types.ts'
 
-/** One step of the repository's CI check job that the gate can run locally, its cli invocation already rewritten. */
+/** One step of the repository's CI check job that the gate can run locally. */
 export type CiCheckStep = {
 	/** The npm script (`skills:check`) or the cli words up to the first option (`changelog check`). */
 	name: string
-	/** The command, one line: a cli invocation starts with `dialecte`. */
+	/** The workflow's command as written, one line (a cli invocation as the workflow wrote it). */
 	run: string
 	/** The step's plain (`${{ }}`-free) `env` values. */
 	environment?: Readonly<Record<string, string>>

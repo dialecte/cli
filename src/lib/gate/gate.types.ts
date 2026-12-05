@@ -112,8 +112,11 @@ export type StepRun = {
 	declaredFailing?: string[]
 }
 
-/** A step's shell command, or why a self step's could not be built (the message of the resolver's error). */
-export type StepShellCommand = { command: string } | { failure: string }
+/**
+ * A step's shell command, or why a cli step's could not be built: the `failure` (the resolver's error message, empty
+ * when there is none to tell) and the `reason` that replaces the default one.
+ */
+export type StepShellCommand = { command: string } | { failure: string; reason?: string }
 
 /** The serial rerun of a failed vitest test step, on the files its first run named. */
 export type StepRerun = {
