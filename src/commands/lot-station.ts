@@ -33,6 +33,7 @@ import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-e
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
+import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
@@ -80,6 +81,11 @@ export function lotStation(params: LotStationParams): CommandResult {
 			events,
 		})
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
+		const runningLine =
+			'write' in decision && decision.write.kind === 'station.start'
+				? runningEditRefusal({ folder: lotFolder, verb: 'lot station' })
+				: undefined
+		if (runningLine !== undefined) return lotRefusalExit({ lines: [runningLine], json })
 		if ('write' in decision) {
 			const bytes = eventLineOf({ event: decision.write }).length
 			if (bytes > EVENT_LINE_LIMIT)

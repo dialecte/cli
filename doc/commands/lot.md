@@ -573,6 +573,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     run restarts), an adjudicator only after the fixer's disagreement, within the cap or its
     go-ahead (the independent review's rounds allowed); a repeated --event answers its first event;
     end is never refused
+  station start - refused (exit 2, nothing written) while an edit station of the lot (test-writer,
+    implementer, fixer) is open, the walk's running start: the line names it and its end, dialecte
+    lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
+    repeated --event answer come first; end is never refused
   --by orchestrator - refused (exit 2, nothing run) for every verb that signs, run from a lot's
     workplace (its own worktree, a -round-<n> or -verify throwaway beside it), whichever --by of the
     line names it, in any casing and spacing: a lot signs --by lot-session; the orchestrator signs
@@ -620,21 +624,24 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              is no work tree, refused naming it, nothing written) to round-<n>/, the deletions to
              round-<n>.deleted, HEAD to round-<n>.base, { schema, at, stateHash } to
              round-<n>.state; the folder is a lot folder or stays outside every repository; -- ends
-             the options; the risk class is derived again from the diff first and appended to
-             risk.jsonl as a derived line only when the snapshot goes ahead, a refused snapshot
-             writing nothing (a derivation that cannot run prints ! risk class not derived: <reason>
-             and appends nothing); the cap of review rounds is the rounds of the higher of the
-             effort's class and the class derived now (else the last derived line's) (low or light
-             1, medium 2, high 3; the effort is the last line of lot risk --effort, else the lot's;
-             a class above the effort prints ! risk class now <class> (<reason>): cap <cap>); with
-             no effort recorded the cap is 1 and a later round is refused (exit 2) naming dialecte
-             lot risk <folder> --effort low|medium|high --by <who>; a round above the cap of an
-             effort is refused (exit 2), naming what set the cap ((effort <e>), or (effort <e>, risk
-             class <c>) when a class raised it), unless --beyond-cap --by <who> --reason <text>
-             gives the go-ahead, written to decisions.md as round <n> beyond the cap of <cap>:
-             <reason> before the snapshot (once: a retry finds it); --beyond-cap within the cap,
-             --by or --reason without it, and --by or --reason holding a forbidden word are refused
-             (exit 2), nothing written
+             the options; a snapshot of a store lot is refused (exit 2, nothing written: no round
+             files, no risk line, no go-ahead row) while an edit station of the lot is open, naming
+             its end line, dialecte lot station <lot> end <station> --run <run>, checked after the
+             round-taken and worktree refusals and before the risk derivation and the cap; the risk
+             class is derived again from the diff first and appended to risk.jsonl as a derived line
+             only when the snapshot goes ahead, a refused snapshot writing nothing (a derivation
+             that cannot run prints ! risk class not derived: <reason> and appends nothing); the cap
+             of review rounds is the rounds of the higher of the effort's class and the class
+             derived now (else the last derived line's) (low or light 1, medium 2, high 3; the
+             effort is the last line of lot risk --effort, else the lot's; a class above the effort
+             prints ! risk class now <class> (<reason>): cap <cap>); with no effort recorded the cap
+             is 1 and a later round is refused (exit 2) naming dialecte lot risk <folder> --effort
+             low|medium|high --by <who>; a round above the cap of an effort is refused (exit 2),
+             naming what set the cap ((effort <e>), or (effort <e>, risk class <c>) when a class
+             raised it), unless --beyond-cap --by <who> --reason <text> gives the go-ahead, written
+             to decisions.md as round <n> beyond the cap of <cap>: <reason> before the snapshot
+             (once: a retry finds it); --beyond-cap within the cap, --by or --reason without it, and
+             --by or --reason holding a forbidden word are refused (exit 2), nothing written
   choice - appends | decision | who | yyyy-mm-dd | to <folder>/decisions.md (made when absent)
   choice - a decision the go-ahead reader would read as a beyond-cap go-ahead is refused (exit 2):
            lot snapshot --beyond-cap writes it
