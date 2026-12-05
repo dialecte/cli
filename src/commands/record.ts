@@ -59,6 +59,7 @@ import { recordStandard } from '../lib/standard/record-standard.ts'
 import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { replaceWhole } from '../lib/store/publish.ts'
+import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
 
@@ -289,6 +290,8 @@ function recordSnapshot(params: {
 	const state = readWorktreeState(root)
 	const refusal = snapshotRefusal({ root, folder, round, state })
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${refusal}` })
+	const runningLine = runningEditRefusal({ folder, verb: verbPrefix('snapshot') })
+	if (runningLine) return answerOf({ exitCode: 2, line: runningLine })
 	const now = params.now ?? new Date()
 	// derived before the cap check, appended only once every refusal is passed: a raised class raises the cap of this
 	// call (D7), a refused call writes nothing (D30)

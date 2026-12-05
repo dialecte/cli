@@ -730,3 +730,9 @@ function whyOf(params: { name: keyof typeof NEXT_STATION_WHY; values?: WhyValues
 		values[placeholder] = String(value)
 	return fillMessage({ template: NEXT_STATION_WHY[params.name], values })
 }
+
+/** The walk's running start (row 3) when it is an edit station's: the start a snapshot or another start would close (one rule for the walk and the refusals). */
+export function runningEditStart(timeline: TimelineEntry[]): TimelineIndex['running'] {
+	const { running } = indexTimeline(timeline)
+	return running !== null && isEditStation(running.station) ? running : null
+}
