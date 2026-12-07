@@ -1,0 +1,150 @@
+/**
+ * The end of a review station needs a verdict, and the end commands the verbs print name it: `end reviewer` and
+ * `end independent-reviewer` with no `--verdict` (from argv or from a `--from` file) are refused with exit 2 and
+ * nothing written; an `--exit` other than 0 and a test-reviewer's end stay accepted; the `next:` line after a review
+ * start and the `next` of `lot status --json` end with `--run <run> --verdict <word>`.
+ */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	playMoves,
+	setIdentityEffort,
+	writeLotBrief,
+} from '../../test/station-records-workspace.ts'
+import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { runLot } from './lot.ts'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { StationLot } from '../../test/lot-station-workspace.types.ts'
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+/** A working lot of effort medium with a one-step brief, the first snapshot taken. */
+function lotAfterSnapshot(): StationLot {
+	const lot = createStationLot({ repositoryIsWorktree: true })
+	setIdentityEffort({ lot, level: 'medium' })
+	writeLotBrief({ lot, stepCount: 1 })
+	playMoves({ lot, moves: [{ snapshot: 1 }] })
+	return lot
+}
+
+/** The run id of the last start event of the lot. */
+function lastRunOf(lot: StationLot): string {
+	const starts = eventsOf(lot).filter((event) => event.kind === 'station.start')
+	return (starts[starts.length - 1] as unknown as { run: string }).run
+}
+
+/** The `next:` line of an output, or '' when none. */
+function nextLineOf(output: string): string {
+	return output.split('\n').find((line) => line.startsWith('next:')) ?? ''
+}
+
+describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('end reviewer for the first round with no --verdict -> exit 2 naming --verdict, events unchanged', () => {
+		const lot = lotAfterSnapshot()
+		station(lot, ['start', 'reviewer', '--round', '1'])
+		const count = eventsOf(lot).length
+
+		const refused = station(lot, ['end', 'reviewer', '--round', '1'])
+
+		expect({
+			exitCode: refused.exitCode,
+			namesVerdict: refused.output.includes('--verdict'),
+			appended: eventsOf(lot).length - count,
+		}).toEqual({ exitCode: 2, namesVerdict: true, appended: 0 })
+	})
+
+	type EndRow = { source: string; words: (lot: StationLot) => string[] }
+
+	const ROWS: EndRow[] = [
+		{ source: 'argv', words: () => ['end', 'independent-reviewer'] },
+		{
+			source: 'a --from file',
+			words: (lot) => {
+				const file = join(lot.workspace.workspace, 'end.json')
+				writeFileSync(file, JSON.stringify({ phase: 'end', station: 'independent-reviewer' }))
+				return ['--from', file]
+			},
+		},
+	]
+
+	for (const row of ROWS)
+		it(`end independent-reviewer with no --verdict, given by ${row.source} -> exit 2 naming --verdict, nothing written`, () => {
+			const lot = lotAfterSnapshot()
+			station(lot, ['start', 'independent-reviewer'])
+			const count = eventsOf(lot).length
+
+			const refused = station(lot, row.words(lot))
+
+			expect({
+				exitCode: refused.exitCode,
+				namesVerdict: refused.output.includes('--verdict'),
+				appended: eventsOf(lot).length - count,
+			}).toEqual({ exitCode: 2, namesVerdict: true, appended: 0 })
+		})
+
+	it('end reviewer for the first round with --exit 1 and no verdict -> exit 0, one end written', () => {
+		const lot = lotAfterSnapshot()
+		station(lot, ['start', 'reviewer', '--round', '1'])
+		const count = eventsOf(lot).length
+
+		const ended = station(lot, ['end', 'reviewer', '--round', '1', '--exit', '1'])
+
+		expect({
+			exitCode: ended.exitCode,
+			appended: eventsOf(lot)
+				.slice(count)
+				.map((event) => event.kind),
+		}).toEqual({ exitCode: 0, appended: ['station.end'] })
+	})
+
+	it('end test-reviewer for the first step with no verdict -> exit 0, one end written', () => {
+		const lot = lotAfterSnapshot()
+		station(lot, ['start', 'test-reviewer', '--step', '1'])
+		const count = eventsOf(lot).length
+
+		const ended = station(lot, ['end', 'test-reviewer', '--step', '1'])
+
+		expect({
+			exitCode: ended.exitCode,
+			appended: eventsOf(lot)
+				.slice(count)
+				.map((event) => event.kind),
+		}).toEqual({ exitCode: 0, appended: ['station.end'] })
+	})
+})
+
+describe('the end commands printed for a review station', { timeout: STORE_CASE_TIMEOUT }, () => {
+	type StartRow = { station: string; words: string[] }
+
+	const STARTS: StartRow[] = [
+		{ station: 'reviewer', words: ['start', 'reviewer', '--round', '1'] },
+		{ station: 'independent-reviewer', words: ['start', 'independent-reviewer'] },
+	]
+
+	for (const row of STARTS)
+		it(`start ${row.station} -> the next line ends with its run and --verdict <word>`, () => {
+			const lot = lotAfterSnapshot()
+
+			const started = station(lot, row.words)
+
+			expect(nextLineOf(started.output)).toMatch(
+				new RegExp(`--run ${lastRunOf(lot)} --verdict <word>$`),
+			)
+		})
+
+	it('a reviewer start open for the first round -> lot status --json next ends with --verdict <word>', () => {
+		const lot = lotAfterSnapshot()
+		station(lot, ['start', 'reviewer', '--round', '1'])
+
+		const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
+		const next = (JSON.parse(status.output) as { next: string }).next
+
+		expect(next).toMatch(/ --verdict <word>$/)
+	})
+})

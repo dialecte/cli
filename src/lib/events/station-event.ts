@@ -5,8 +5,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DISPLAY_ESCAPED_RANGES } from '../print/print.constants.ts'
+import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
+import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
 	DECIMAL_PATTERN,
@@ -16,6 +19,7 @@ import {
 	MONEY_KEYS,
 	MONEY_ARITY,
 	MONEY_OPTION,
+	REVIEW_END_VERDICT_FAULT,
 	ONE_WORD_PATTERN,
 	OPTION_PREFIX,
 	SKILL_HOWS,
@@ -238,10 +242,26 @@ function valueFaults(params: { values: StationValues }): string[] {
 		for (const name of [...STATION_COST_FIELDS, 'run'])
 			if (values[name] !== undefined) faults.push(`${name}: an end field, not a start's`)
 	}
-	if (phase === 'end')
+	if (phase === 'end') {
 		for (const name of STATION_START_FIELDS)
 			if (values[name] !== undefined) faults.push(`${name}: a start field, not an end's`)
+		faults.push(...reviewEndFaults({ values }))
+	}
 	return faults
+}
+
+/** The fault of a review station's end with no verdict and no failing exit (R3): none for any other end. */
+// dialecte-allow duplicate-read: lib cannot import from commands and takes raw values, not a request; the overlap is one REVIEW_STATIONS.includes
+function reviewEndFaults(params: { values: StationValues }): string[] {
+	const { station, verdict, exit } = params.values
+	const isReview = typeof station === 'string' && REVIEW_STATIONS.includes(station)
+	if (!isReview || verdict !== undefined || (exit !== undefined && exit !== 0)) return []
+	return [
+		fillMessage({
+			template: REVIEW_END_VERDICT_FAULT,
+			values: { station, again: AGAIN_VERDICTS.join(' or ') },
+		}),
+	]
 }
 
 /** The faults of a station's name: `[a-z][a-z0-9-]*`, at most 60 characters, and none of the report's owner labels. */

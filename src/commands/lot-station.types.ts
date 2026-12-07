@@ -33,3 +33,12 @@ export type StationDecision =
 	| { write: LotEvent; outcome: StationOutcome }
 	| { outcome: StationOutcome }
 	| { refusal: string[] }
+
+/** What a station end leaves to say (R2): the line, and the `--json` `open` of an open edit start or `openWarning` flag. */
+export type OpenEditNote = {
+	line: string
+	/** The open edit start and its end command (absent when the read failed). */
+	open?: { station: string; run: string; at: string; end: string }
+	/** True when the open start could not be read: `line` is the `!` line, `openWarning` under `--json`. */
+	unread?: true
+}

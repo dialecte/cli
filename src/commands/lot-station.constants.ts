@@ -32,3 +32,6 @@ export const STATION_PAIRING_FIELDS: readonly string[] = ['station', 'step', 'ro
 
 /** The skill file inside a synced skill folder. */
 export const SKILL_FILE_NAME = 'SKILL.md'
+
+/** The verb the open-edit lines name. */
+export const STATION_VERB = 'lot station'

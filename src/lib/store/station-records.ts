@@ -20,7 +20,7 @@ import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
 import { readBriefStepCount } from './lot-records.ts'
 import { lotState } from './lot-state.ts'
-import { nextStation } from './next-station.ts'
+import { nextStation, runningStart } from './next-station.ts'
 import {
 	BEYOND_CAP_PATTERN,
 	CHECK_STEPS,
@@ -103,8 +103,8 @@ function startsByRun(params: { runs: readonly EventRun[] }): Map<string, LotEven
 }
 
 /**
- * The next station of a lot: the walk over `readStationRecords`, with the run of a running station (the open start
- * no later station event or snapshot follows, checks aside, D32); null for a simulated lot (33L1 section 4). One read
+ * The next station of a lot: the walk over `readStationRecords`, with the run of a running station (the running
+ * start, R1: the latest start when its run has no end); null for a simulated lot (33L1 section 4). One read
  * for `lot status` and `lot report`.
  */
 export function readStationNext(params: {
@@ -114,10 +114,9 @@ export function readStationNext(params: {
 	if (params.input.identity.simulated) return null
 	const records = readStationRecords(params)
 	const next = nextStation(records)
-	const last = records.timeline.filter((entry) => entry.kind !== 'check').at(-1)
 	return {
 		next,
-		run: next.kind === 'running' && last?.kind === 'station.start' ? last.run : null,
+		run: next.kind === 'running' ? (runningStart(records.timeline)?.run ?? null) : null,
 	}
 }
 

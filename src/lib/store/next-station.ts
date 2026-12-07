@@ -63,10 +63,10 @@ export function nextStation(records: StationRecords): NextStation {
 /** The timeline indexed by position: placed ends by step and round, checks, snapshots, edits, open starts. */
 function indexTimeline(timeline: TimelineEntry[]): TimelineIndex {
 	const endedRuns = new Set<string>()
-	let lastClosing = -1
+	let latestStart = -1
 	timeline.forEach(function noteEach(entry, position) {
 		if (entry.kind === 'station.end') endedRuns.add(entry.run)
-		if (entry.kind !== 'check') lastClosing = position
+		if (entry.kind === 'station.start') latestStart = position
 	})
 	const index: TimelineIndex = {
 		stepEnds: new Map(),
@@ -91,7 +91,7 @@ function indexTimeline(timeline: TimelineEntry[]): TimelineIndex {
 			endedRuns,
 			seenEnds,
 			startPositions,
-			last: position === lastClosing,
+			latest: position === latestStart,
 		})
 	})
 	return index
@@ -106,10 +106,10 @@ function indexEntry(params: {
 	seenEnds: Set<string>
 	/** The position of each run's start seen so far. */
 	startPositions: Map<string, number>
-	/** Whether no station event or snapshot follows (a check never closes an open start, D32). */
-	last: boolean
+	/** Whether no later start follows (only a later start supersedes an open one; an end of another run, a snapshot or a check never closes it). */
+	latest: boolean
 }): void {
-	const { index, entry, position, endedRuns, seenEnds, startPositions, last } = params
+	const { index, entry, position, endedRuns, seenEnds, startPositions, latest } = params
 	if (entry.kind === 'snapshot') {
 		index.snapshots.add(entry.round)
 		return
@@ -126,7 +126,7 @@ function indexEntry(params: {
 		if (!startPositions.has(entry.run)) startPositions.set(entry.run, position)
 		if (isEditStation(entry.station)) index.editPositions.push(position)
 		if (endedRuns.has(entry.run)) return
-		if (last) index.running = entry
+		if (latest) index.running = entry
 		else if (!index.noEnd.includes(entry.run)) index.noEnd.push(entry.run)
 		return
 	}
@@ -226,7 +226,7 @@ function questionNext(walk: StationWalk): NextStation | null {
 	return nextOf({ walk, kind: 'answer', why: whyOf({ name: 'questionOpen', values: { id } }) })
 }
 
-/** Row 3: the last entry is a start with no end. */
+/** Row 3: the running start (R1). */
 function runningNext(walk: StationWalk): NextStation | null {
 	const start = walk.index.running
 	if (start === null) return null
@@ -731,8 +731,13 @@ function whyOf(params: { name: keyof typeof NEXT_STATION_WHY; values?: WhyValues
 	return fillMessage({ template: NEXT_STATION_WHY[params.name], values })
 }
 
-/** The walk's running start (row 3) when it is an edit station's: the start a snapshot or another start would close (one rule for the walk and the refusals). */
+/** The running start (R1): the latest start of the timeline when its run has no end (one rule for the walk, `readStationNext` and the open-edit checks). */
+export function runningStart(timeline: TimelineEntry[]): TimelineIndex['running'] {
+	return indexTimeline(timeline).running
+}
+
+/** The edit station's start the walk reads as running. */
 export function runningEditStart(timeline: TimelineEntry[]): TimelineIndex['running'] {
-	const { running } = indexTimeline(timeline)
+	const running = runningStart(timeline)
 	return running !== null && isEditStation(running.station) ? running : null
 }

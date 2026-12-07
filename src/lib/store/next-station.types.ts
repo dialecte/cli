@@ -105,7 +105,7 @@ export type NextStation = {
 	why: string
 	/** Station ends that could not be placed. */
 	unplaced: number
-	/** Run ids of starts with no end that later events passed. */
+	/** Run ids of starts with no end that a later start superseded. */
 	noEnd: string[]
 }
 
@@ -146,7 +146,7 @@ export type TimelineIndex = {
 	snapshots: Set<number>
 	/** The positions of every start and end of an edit station, ascending. */
 	editPositions: number[]
-	/** The start with no end that no later station event or snapshot follows (checks may, D32). */
+	/** The latest start, when its run has no end: only a later start supersedes it. */
 	running: OpenStart | null
 	/** Whether the timeline holds any station start or end. */
 	stationRecorded: boolean
