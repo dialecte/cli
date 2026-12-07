@@ -1,1 +1,10 @@
-npm run test:hook
+# A commit is judged by the cli the environment names in DIALECTE_JUDGE, else the main checkout's build, never the
+# lot's own source. The common git dir is the main checkout's.
+common="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
+main="$(dirname "$common")"
+cli="${DIALECTE_JUDGE:-$main/dist/cli.js}"
+if [ ! -f "$cli" ]; then
+	echo "commit hook: no build at $cli; run 'npm run build' in $main" >&2
+	exit 1
+fi
+exec node "$cli" gate --hook

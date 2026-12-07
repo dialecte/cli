@@ -248,14 +248,16 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   never in its result again.
   `--no-reuse` runs every step whatever the store holds, and so does a hook whose git variables name another
   repository than its folder's (the cli ignores them, so what is committed is unknown); `--hook` with `--fast` or
-  `--full` is refused (exit 2). Write it in the hook as an npm script (`"test:hook": "dialecte gate --hook"`) and
-  make it the hook's only line: a `check` or `build` line beside it runs a second time. The hand-over reads it as a
-  test step of its own: its card line reads `reused by the hook` when every hook step was answered, and the hook's
+  `--full` is refused (exit 2). In another repository, write it in the hook as an npm script
+  (`"test:hook": "dialecte gate --hook"`) and make it the hook's only line: a `check` or `build` line beside it runs
+  a second time. The cli's own repository is the exception, because its hook must not run the source under change:
+  `.husky/pre-commit` runs `gate --hook` of the cli entry whose absolute path `DIALECTE_JUDGE` holds, else the main
+  checkout's `dist/cli.js`, never the change's own source; a missing build refuses, naming `npm run build`;
+  `npm run test:hook` runs that same script (`sh .husky/pre-commit`). The hand-over reads it as a test step of its own: its card line reads `reused by the hook` when every hook step was answered, and the hook's
   record names the run it was answered from (`reused`: its time and short HEAD; steps answered from several runs
   name the oldest, the step proven longest ago). Only the lines `gate --hook` printed itself are read: after a
   failing hook, the failed step's output it relays under `--- last lines of <step> ---` is never taken for one of
-  its lines. The cli's own
-  hook is the single line `npm run test:hook`.
+  its lines.
 - A running step looks running. Each `gate` step and `tdd`'s vitest run is announced before its work:
   off a terminal a start line `▶ <step>` (then a line every 30 s of silence and the result), on a
   terminal one spinner line `⠋ <step> - <what runs> <elapsed>` that the step's result line replaces (the

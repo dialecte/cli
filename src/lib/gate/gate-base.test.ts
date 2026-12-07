@@ -1,4 +1,5 @@
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { deadPid } from '../../../test/dead-pid.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
@@ -16,7 +17,8 @@ import {
 } from '../handover/handover.constants.ts'
 import { processStartTime } from '../process-start-time.ts'
 import { NO_CONFIGURED_BASE_BRANCH } from './gate-base.constants.ts'
-import { hasScopedStep, resolveGateBase } from './gate-base.ts'
+import { foldsHookBase, hasScopedStep, resolveGateBase } from './gate-base.ts'
+import { gateSourceOf } from './gate-config.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -469,5 +471,26 @@ describe('hasScopedStep', () => {
 		},
 	])('$label → $expected', ({ packageJson, expected }) => {
 		expect(hasScopedStep(packageJson)).toBe(expected)
+	})
+})
+
+describe('foldsHookBase', () => {
+	const REPOSITORY_ROOT = join(import.meta.dirname, '..', '..', '..')
+
+	it('the new hook text -> read as the gate hook, its base folded', () => {
+		const hookBytes = readFileSync(join(REPOSITORY_ROOT, '.husky', 'pre-commit'))
+		const packageJson = {
+			dialecte: {
+				gate: {
+					hook: [{ name: 'rules', run: 'node src/cli.ts rules', scoped: true }],
+				},
+			},
+		} as PackageJson
+		expect(
+			foldsHookBase({
+				source: gateSourceOf({ packageJson }),
+				hookFiles: [{ name: 'pre-commit', bytes: hookBytes }],
+			}),
+		).toBe(true)
 	})
 })
