@@ -1,6 +1,7 @@
 /** The exact next command of a lot (33S section 7, D18), with its full name: one rule for `start` and `status`. */
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { landingFlow, landingFlowOf } from '../landing/flow.ts'
+import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
 import { CHECK_NEXT_COMMANDS, NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
@@ -154,10 +155,10 @@ function stationCommandOf(params: { name: string; station: StationNext }): strin
 	if (next.kind === 'station' && next.station !== null)
 		return `${fillMessage({ template: STATION_NEXT_COMMANDS.start, values: { name, station: next.station } })}${positionOptionOf(next)}`
 	if (next.kind === 'running' && next.station !== null && run !== null)
-		return fillMessage({
+		return `${fillMessage({
 			template: STATION_NEXT_COMMANDS.end,
 			values: { name, station: next.station, run },
-		})
+		})}${REVIEW_STATIONS.includes(next.station) ? STATION_NEXT_COMMANDS.verdict : ''}`
 	if (next.kind === 'check' && next.check !== null) return CHECK_NEXT_COMMANDS[next.check]
 	if (next.kind === 'land') return fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
 	if (next.kind === 'snapshot' && next.round !== null)

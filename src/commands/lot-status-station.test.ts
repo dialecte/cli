@@ -512,6 +512,23 @@ const NEXT_CASES: StatusCase[] = [
 		next: 'dialecte tdd red',
 		also: [MANUAL],
 	},
+	{
+		title:
+			'a test-writer start open, then a snapshot -> the station is running and next ends that run',
+		setup: {
+			effort: 'low',
+			moves: [{ open: 'test-writer', step: 1 }, { snapshot: 1 }],
+		},
+		station: stationBlock({
+			kind: 'running',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer running since 2026-11-09T10:00:01.000Z (run run-test-writer-1)',
+		}),
+		rounds: roundsBlock({ cap: 1, review: 1 }),
+		next: `dialecte lot station ${NAME} end test-writer --run run-test-writer-1`,
+		also: [MANUAL],
+	},
 ]
 
 describe(

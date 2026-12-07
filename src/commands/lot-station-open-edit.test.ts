@@ -202,3 +202,80 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 		}).toEqual({ exitCode: 2, firstLineIsCommitted: true, anyOpenLine: false })
 	})
 })
+
+describe(
+	'lot station end while an implementer start stays open',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		/** The end command that closes the implementer run `run` of the lot. */
+		function endCommand(params: { lot: StationLot; run: string }): string {
+			return `dialecte lot station ${params.lot.name} end implementer --run ${params.run}`
+		}
+
+		/** A lot whose implementer start is open, with that start's run and `at`. */
+		function lotWithOpenImplementer(): { lot: StationLot; open: { run: string; at: string } } {
+			const lot = createStationLot()
+			station(lot, ['start', 'implementer', '--step', '1'])
+			return { lot, open: startOf({ lot, name: 'implementer' }) }
+		}
+
+		it('an implementer start open, end fixer of the first round alone -> exit 0, one station.end written, the output holds the implementer end command', () => {
+			const { lot, open } = lotWithOpenImplementer()
+			const count = eventsOf(lot).length
+
+			const ended = station(lot, ['end', 'fixer', '--round', '1', '--verdict', 'fixed'])
+			const written = eventsOf(lot).slice(count)
+
+			expect({
+				exitCode: ended.exitCode,
+				written: written.map((event) => event.kind),
+				holdsRoute: ended.output.includes(endCommand({ lot, run: open.run })),
+			}).toEqual({ exitCode: 0, written: ['station.end'], holdsRoute: true })
+		})
+
+		it('an implementer start open, end fixer of the first round alone with --json -> open names the implementer run, its start time and its end command', () => {
+			const { lot, open } = lotWithOpenImplementer()
+
+			const ended = station(lot, ['end', 'fixer', '--round', '1', '--verdict', 'fixed', '--json'])
+
+			expect({
+				exitCode: ended.exitCode,
+				open: (JSON.parse(ended.output) as Record<string, unknown>).open,
+			}).toEqual({
+				exitCode: 0,
+				open: {
+					station: 'implementer',
+					run: open.run,
+					at: open.at,
+					end: endCommand({ lot, run: open.run }),
+				},
+			})
+		})
+
+		it.each([
+			{ title: 'without --json', flags: [] as string[] },
+			{ title: 'with --json', flags: ['--json'] },
+		])(
+			'an implementer start open, end of its own run $title -> exit 0, the end written, no end implementer line and no open key',
+			({ flags }) => {
+				const { lot, open } = lotWithOpenImplementer()
+				const count = eventsOf(lot).length
+
+				const ended = station(lot, ['end', 'implementer', '--run', open.run, ...flags])
+				const written = eventsOf(lot).slice(count)
+
+				expect({
+					exitCode: ended.exitCode,
+					written: written.map((event) => event.kind),
+					namesEndRoute: ended.output.includes('end implementer --run'),
+					namesOpenKey: ended.output.includes('"open"'),
+				}).toEqual({
+					exitCode: 0,
+					written: ['station.end'],
+					namesEndRoute: false,
+					namesOpenKey: false,
+				})
+			},
+		)
+	},
+)

@@ -47,6 +47,10 @@ export const STATION_EXECUTORS: readonly string[] = ['host', 'command']
 /** The executor of a start that names none. */
 export const DEFAULT_EXECUTOR = 'host'
 
+/** The fault of a review station's end with no verdict and no failing exit (R3); `{again}` the words that run it again. */
+export const REVIEW_END_VERDICT_FAULT =
+	'verdict: an end of {station} gives --verdict <word>: approve or fix-then-repass, or {again} to run it again (or --exit <n> for a run that failed)'
+
 /** The fixed vocabulary of `verdict`. */
 export const STATION_VERDICTS: readonly string[] = [
 	'approve',

@@ -190,6 +190,7 @@ export const STATION_NEXT_COMMANDS = {
 	step: ' --step {step}',
 	round: ' --round {round}',
 	end: 'dialecte lot station {name} end {station} --run {run}',
+	verdict: ' --verdict <word>',
 	snapshot: 'dialecte lot snapshot {name} --round {round}',
 	beyondCap: 'dialecte lot snapshot {name} --round {round} --beyond-cap --by <who> --reason <text>',
 } as const

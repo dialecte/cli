@@ -102,6 +102,24 @@ function started(params: {
 	}
 }
 
+/** A station end recorded alone: no start of its run. */
+function endedAlone(params: {
+	station: string
+	step?: number
+	round?: number
+	run: string
+}): TimelineEntry {
+	const { station, step, round, run } = params
+
+	return {
+		kind: 'station.end',
+		run,
+		station,
+		...(step === undefined ? {} : { step }),
+		...(round === undefined ? {} : { round }),
+	}
+}
+
 function checked(params: {
 	check: CheckName
 	passed?: boolean
@@ -1191,16 +1209,72 @@ const CASES: Case[] = [
 
 	// D16-9
 	{
-		name: 'D16-9: an unended start followed only by a snapshot is no end and the walk goes on',
+		name: 'D16-9: an unended start followed only by a snapshot is running',
 		records: {
 			timeline: [started({ station: 'test-writer', step: 1, run: 'run-snap' }), snapshot(1)],
+		},
+		expected: {
+			kind: 'running',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer running since 2026-11-12T10:00:00.000Z (run run-snap)',
+		},
+	},
+	{
+		name: 'an implementer start open, then a fixer end of the first round with no start of its run -> running implementer',
+		records: {
+			timeline: [
+				...testsApproved(1),
+				started({
+					station: 'implementer',
+					step: 1,
+					run: 'run-open',
+					at: '2026-11-12T09:50:00.000Z',
+				}),
+				endedAlone({ station: 'fixer', round: 1, run: 'run-alone' }),
+			],
+		},
+		expected: {
+			kind: 'running',
+			station: 'implementer',
+			step: 1,
+			why: 'implementer running since 2026-11-12T09:50:00.000Z (run run-open)',
+		},
+	},
+	{
+		name: 'a test-writer start open, then an independent-reviewer end with no start of its run -> running test-writer',
+		records: {
+			timeline: [
+				started({
+					station: 'test-writer',
+					step: 1,
+					run: 'run-open',
+					at: '2026-11-12T09:51:00.000Z',
+				}),
+				endedAlone({ station: 'independent-reviewer', run: 'run-alone' }),
+			],
+		},
+		expected: {
+			kind: 'running',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer running since 2026-11-12T09:51:00.000Z (run run-open)',
+		},
+	},
+	{
+		name: 'a test-writer start open, then a test-reviewer start and its end -> no running start, the test-writer run in noEnd',
+		records: {
+			timeline: [
+				started({ station: 'test-writer', step: 1, run: 'run-open' }),
+				...ended({ station: 'test-reviewer', step: 1, verdict: 'approve' }),
+			],
 		},
 		expected: {
 			kind: 'station',
 			station: 'test-writer',
 			step: 1,
 			why: 'step 1: no test written',
-			noEnd: ['run-snap'],
+			noEnd: ['run-open'],
 		},
 	},
 

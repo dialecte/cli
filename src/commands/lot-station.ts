@@ -21,6 +21,7 @@ import {
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
 import { isPathArgument } from '../lib/handover/handover-store-read.ts'
 import { hashFile } from '../lib/handover/write-handover.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
@@ -33,11 +34,17 @@ import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-e
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
-import { STORE_FILES } from '../lib/store/store.constants.ts'
+import {
+	OPEN_EDIT_AFTER_END,
+	OPEN_EDIT_UNREAD,
+	RUNNING_EDIT_REFUSAL,
+} from '../lib/store/running-edit-refusal.constants.ts'
+import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
+import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
+	STATION_VERB,
 	STATION_PAIRING_FIELDS,
 	STATION_START_REFUSED_STATES,
 } from './lot-station.constants.ts'
@@ -45,9 +52,10 @@ import {
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 import type { NamedSkill, StationRequest } from '../lib/events/station-event.types.ts'
-import type { LotIdentity } from '../lib/store/store.types.ts'
+import type { LotIdentity, LotStateInput } from '../lib/store/store.types.ts'
 import type {
 	LotStationParams,
+	OpenEditNote,
 	StationCall,
 	StationDecision,
 	StationOutcome,
@@ -83,7 +91,7 @@ export function lotStation(params: LotStationParams): CommandResult {
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
 		const runningLine =
 			'write' in decision && decision.write.kind === 'station.start'
-				? runningEditRefusal({ folder: lotFolder, verb: 'lot station' })
+				? openEditLine({ lotFolder, input, template: RUNNING_EDIT_REFUSAL, verb: STATION_VERB })
 				: undefined
 		if (runningLine !== undefined) return lotRefusalExit({ lines: [runningLine], json })
 		if ('write' in decision) {
@@ -97,7 +105,11 @@ export function lotStation(params: LotStationParams): CommandResult {
 		}
 		// a retried end (`already`) writes the record too: it heals one a crash left behind
 		const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
-		return answerOf({ outcome: decision.outcome, request, identity, json, warning })
+		const open =
+			'write' in decision && decision.write.kind === 'station.end'
+				? openEditAfterEnd({ lotFolder, input, identity })
+				: undefined
+		return answerOf({ outcome: decision.outcome, request, identity, json, warning, open })
 	} catch (error) {
 		return lotFailureExit({
 			lines: [
@@ -105,6 +117,47 @@ export function lotStation(params: LotStationParams): CommandResult {
 			],
 			json,
 		})
+	}
+}
+
+/**
+ * What an end written leaves open (R2): the edit start the walk now reads as running, or the `!` line when it could
+ * not be read (the end is written: never a failure); undefined when no edit station stays open.
+ */
+function openEditAfterEnd(params: {
+	lotFolder: string
+	input: LotStateInput
+	identity: LotIdentity
+}): OpenEditNote | undefined {
+	const { lotFolder, input, identity } = params
+	try {
+		const start = openEditStart({ lotFolder, input })
+		if (start === undefined) return undefined
+		const values = {
+			verb: STATION_VERB,
+			station: start.station,
+			lot: identity.name,
+			run: start.run,
+			at: start.at,
+		}
+		return {
+			line: fillMessage({ template: OPEN_EDIT_AFTER_END, values }),
+			open: {
+				station: start.station,
+				run: start.run,
+				at: start.at,
+				end: fillMessage({
+					template: STATION_NEXT_COMMANDS.end,
+					values: { name: identity.name, station: start.station, run: start.run },
+				}),
+			},
+		}
+	} catch (error) {
+		const reason = (error as Error).message
+		return {
+			line: fillMessage({ template: OPEN_EDIT_UNREAD, values: { verb: STATION_VERB, reason } }),
+			unread: true,
+		}
 	}
 }
 
@@ -340,7 +393,10 @@ function outcomeOf(params: {
 	const { call, recorded, run } = params
 	const next =
 		call.request.phase === 'start'
-			? `dialecte lot station ${call.identity.name} end ${call.request.station} --run ${run}`
+			? fillMessage({
+					template: STATION_NEXT_COMMANDS.end,
+					values: { name: call.identity.name, station: call.request.station, run },
+				}) + (REVIEW_STATIONS.includes(call.request.station) ? STATION_NEXT_COMMANDS.verdict : '')
 			: null
 	return { recorded, run, next, alone: false }
 }
@@ -353,13 +409,25 @@ function answerOf(params: {
 	json: boolean
 	/** The `!` line of a `review.jsonl` that could not be written after a review station's end. */
 	warning: string | undefined
+	/** What the end leaves open (R2); undefined for a start or when no edit station stays open. */
+	open: OpenEditNote | undefined
 }): CommandResult {
-	const { outcome, request, warning } = params
+	const { outcome, request, warning, open } = params
 	if (params.json) {
 		const { recorded, run, next } = outcome
 		return {
 			exitCode: 0,
-			output: jsonOf({ recorded, run, next, ...(warning !== undefined && { warning }) }, 2),
+			output: jsonOf(
+				{
+					recorded,
+					run,
+					next,
+					...(warning !== undefined && { warning }),
+					...(open?.open !== undefined && { open: open.open }),
+					...(open?.unread === true && { openWarning: open.line }),
+				},
+				2,
+			),
 		}
 	}
 	const named = `lot station: ${params.identity.name} ${request.station}`
@@ -370,6 +438,7 @@ function answerOf(params: {
 					`${named} ${request.phase === 'start' ? 'started' : 'ended'}, run ${outcome.run}${outcome.alone ? ' (no open start: recorded alone)' : ''}`,
 				]
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
+	if (open !== undefined) lines.push(open.line)
 	if (warning !== undefined) lines.push(warning)
 	return { exitCode: 0, output: textOf(lines) }
 }
