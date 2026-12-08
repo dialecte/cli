@@ -24,6 +24,7 @@ import { caseLabel, readRunCases } from './select-cases.ts'
 import {
 	hashProduction,
 	isPackageTestCode,
+	isProductionPath,
 	listChangedSince,
 	listDeletedSince,
 	readSyncOutputs,
@@ -36,26 +37,42 @@ import {
 	DID_NOT_RUN_ON_BASE,
 	FAILED_ON_BASE_WITHOUT_ERROR,
 	MISSING_INPUT_KINDS,
+	OVERLAID_ROLE_PATTERN,
 	RED_KINDS,
 } from './tdd.constants.ts'
 import { baseLacksProjects } from './vitest-selection.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict } from './base-red.types.ts'
-import type { RunCase, RunnerObserver, VitestSelectionReader } from './tdd.types.ts'
+import type { RunCase, RunnerObserver, SyncOutputs, VitestSelectionReader } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
-/** Which files of the change go over the base's tree: every test-code file, as it is now or gone. */
+/**
+ * Which files of the change go over the base's tree: every test-code file, as it is now or gone, then the constants
+ * and types files the lot adds (`added`, with the run's `syncOutputs`), named `overlaid`; none when it adds none.
+ */
 export function selectBaseOverlay(params: {
 	root: string
 	packageJson: PackageJson
 	changed: readonly string[]
 	deleted: readonly string[]
+	added?: readonly string[]
+	syncOutputs?: SyncOutputs
 }): BaseOverlay {
 	const { root, packageJson } = params
+	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
+	const overlaid = (params.added ?? []).filter(
+		(file) =>
+			OVERLAID_ROLE_PATTERN.test(file) &&
+			isProductionPath({ root, file, packageJson, syncOutputs }),
+	)
 	return {
-		write: params.changed.filter((file) => isPackageTestCode({ root, file, packageJson })),
+		write: [
+			...params.changed.filter((file) => isPackageTestCode({ root, file, packageJson })),
+			...overlaid,
+		],
 		remove: params.deleted.filter((file) => isPackageTestCode({ root, file, packageJson })),
+		...(overlaid.length > 0 && { overlaid }),
 	}
 }
 
@@ -120,16 +137,15 @@ export async function runCasesOnBase(params: {
 			syncOutputs,
 		})
 		if (typeof productionHash !== 'string') return refuseAll(productionHash.refusal)
-		layOverlay({
+		const overlay = selectBaseOverlay({
 			root,
-			folder,
-			overlay: selectBaseOverlay({
-				root,
-				packageJson,
-				changed: listChangedSince(params),
-				deleted: listDeletedSince(params),
-			}),
+			packageJson,
+			changed: listChangedSince(params),
+			deleted: listDeletedSince(params),
+			added: listAdded(params.presence),
+			syncOutputs: readSyncOutputs(root),
 		})
+		layOverlay({ root, folder, overlay })
 		// the base runs the head's CI projects: a name its config lacks fails the run, naming it
 		const files = [...new Set(testCases.map((testCase) => testCase.file))]
 		const lacking = await baseLacksProjects({
@@ -172,7 +188,7 @@ export async function runCasesOnBase(params: {
 				caseLabel(testCase),
 				failure
 					? { kind: 'refused', reason: notARed(failure) }
-					: verdictOf({ onBase, productionHash }),
+					: verdictOf({ onBase, productionHash, overlaid: overlay.overlaid }),
 			)
 		}
 		return verdicts
@@ -236,9 +252,11 @@ function readOwnerFile(folder: string): number | undefined {
 function verdictOf(params: {
 	onBase: RunCase | undefined
 	productionHash: string
+	overlaid: string[] | undefined
 }): BaseRedVerdict {
 	const { onBase } = params
-	if (onBase?.state === 'passed') return { kind: 'passes' }
+	const overlaid = params.overlaid && { overlaid: params.overlaid }
+	if (onBase?.state === 'passed') return { kind: 'passes', ...overlaid }
 	if (onBase?.state !== 'failed') return { kind: 'refused', reason: DID_NOT_RUN_ON_BASE }
 	if (!onBase.failure) return { kind: 'refused', reason: FAILED_ON_BASE_WITHOUT_ERROR }
 	// the copy holds what git tracks: a file it misses is an input git ignores, the environment, not production
@@ -247,7 +265,12 @@ function verdictOf(params: {
 		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT }
 	if (!RED_KINDS.includes(onBase.failure.kind))
 		return { kind: 'refused', reason: notARed(onBase.failure) }
-	return { kind: 'red', failure: onBase.failure, productionHash: params.productionHash }
+	return {
+		kind: 'red',
+		failure: onBase.failure,
+		productionHash: params.productionHash,
+		...overlaid,
+	}
 }
 
 /** Writes the overlay's files into the base copy at their bytes in the lot's tree, and removes those it deletes. */
@@ -258,4 +281,9 @@ function layOverlay(params: { root: string; folder: string; overlay: BaseOverlay
 		copyFileSync(join(params.root, file), target)
 	}
 	for (const file of params.overlay.remove) rmSync(join(params.folder, file), { force: true })
+}
+
+/** The paths the presence map holds as added since the base. */
+function listAdded(presence: TestCodePresence): string[] {
+	return [...presence.paths].filter(([, path]) => path.state === 'added').map(([file]) => file)
 }

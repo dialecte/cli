@@ -1328,3 +1328,9 @@ export const TDD_UNMATCHED_CLOSEST_LIMIT = 3
 /** The refusal of `tdd status` given a test file or a case. */
 export const TDD_STATUS_TAKES_NO_WORD =
 	'tdd status: takes no test file or case - run tdd status for every case of the change'
+
+/** The production files a base run lays over the base copy when the lot adds them: constants and types files. */
+export const OVERLAID_ROLE_PATTERN = /\.(constants|types)\.ts$/
+
+/** The status line's note on a case judged with lot-added files laid over the base; `{files}` the files, comma separated. */
+export const OVERLAID_NOTE = 'with {files} laid over the base'

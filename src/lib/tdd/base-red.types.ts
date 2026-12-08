@@ -1,16 +1,17 @@
 import type { CaseFailure } from './tdd.types.ts'
 
 /**
- * The test-code files of the change laid over the base's tree for a base run: `write` at their current bytes
- * (new and changed ones), `remove` for those the change deletes. Production is never in either list.
+ * The files of the change laid over the base's tree for a base run: `write` at their current bytes (new and changed
+ * test code, then the constants and types files the lot adds), `remove` for the test code the change deletes.
+ * `overlaid`: the production subset of `write` (the added constants and types files); absent when there is none.
  */
-export type BaseOverlay = { write: string[]; remove: string[] }
+export type BaseOverlay = { write: string[]; remove: string[]; overlaid?: string[] }
 
 /**
  * What a revised case does on the base's production with the lot's current test code: red (the failure and the
  * production hash of the base), passing, or a run that proves nothing (its reason).
  */
 export type BaseRedVerdict =
-	| { kind: 'red'; failure: CaseFailure; productionHash: string }
-	| { kind: 'passes' }
+	| { kind: 'red'; failure: CaseFailure; productionHash: string; overlaid?: string[] }
+	| { kind: 'passes'; overlaid?: string[] }
 	| { kind: 'refused'; reason: string }

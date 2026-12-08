@@ -169,6 +169,7 @@ import {
 	MOVED_NO_RED,
 	MOVED_OWN_CODE_DIFFERS,
 	MOVED_PASSES_ON_BASE,
+	OVERLAID_NOTE,
 	PASSES_ON_LOT_BASE,
 	PROOF_KINDS,
 	PYTHON_FILE_PATTERN,
@@ -837,6 +838,7 @@ async function runRed(params: {
 						...(judgement.flags.length && { flags: judgement.flags }),
 						...(judgement.carriedFrom && { carriedFrom: judgement.carriedFrom }),
 						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
+						...(judgement.overlaid && { overlaid: judgement.overlaid }),
 						at,
 					}
 				: undefined
@@ -846,7 +848,14 @@ async function runRed(params: {
 				statusLine({
 					label: judgement.kind,
 					id: caseLabel(judgement.testCase),
-					detail: [judgement.detail, flagsDetailOf(judgement.flags), ...(judgement.notes ?? [])]
+					detail: [
+						judgement.detail,
+						flagsDetailOf(judgement.flags),
+						...(judgement.overlaid
+							? [OVERLAID_NOTE.replace('{files}', () => judgement.overlaid?.join(', ') ?? '')]
+							: []),
+						...(judgement.notes ?? []),
+					]
 						.filter(Boolean)
 						.join('  '),
 				}),
@@ -1389,7 +1398,17 @@ async function judgeRanGreenOnBase(params: {
 					: verdict?.kind === 'red'
 						? WRITTEN_AFTER_CODE
 						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
-			return [judgement, { ...withoutRanGreen(judgement), reason, detail: reason, onLotBase: true }]
+			const overlaid = verdict?.kind === 'refused' ? undefined : verdict?.overlaid
+			return [
+				judgement,
+				{
+					...withoutRanGreen(judgement),
+					reason,
+					detail: reason,
+					onLotBase: true,
+					...(overlaid && { overlaid }),
+				},
+			]
 		}),
 	)
 }
@@ -1816,7 +1835,14 @@ function judgeMoved(params: {
 	const fromLabel = caseLabel(carry.from)
 	if (params.onBase?.kind === 'passes') {
 		const reason = MOVED_PASSES_ON_BASE.replace('{from}', () => fromLabel)
-		return { testCase, kind: 'refused', detail: reason, reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: reason,
+			reason,
+			flags: [],
+			...(params.onBase.overlaid && { overlaid: params.onBase.overlaid }),
+		}
 	}
 	return {
 		testCase,
@@ -1825,7 +1851,15 @@ function judgeMoved(params: {
 		...(carry.red.message !== undefined && { message: carry.red.message }),
 		flags: ['moved'],
 		productionHash: carry.red.productionHash,
+		...overlaidOf(params.onBase),
 	}
+}
+
+/** The overlaid files a base verdict names, as a judgement's field; none for a refusal or a verdict without. */
+function overlaidOf(verdict: BaseRedVerdict | undefined): { overlaid?: string[] } {
+	return verdict && verdict.kind !== 'refused' && verdict.overlaid
+		? { overlaid: verdict.overlaid }
+		: {}
 }
 
 /**
@@ -1842,7 +1876,14 @@ function judgeCarried(params: {
 	const { red } = params.carry
 	if (params.onBase?.kind === 'passes') {
 		const reason = fillMessage({ template: CARRIED_PASSES_ON_BASE, values: { lot } })
-		return { testCase, kind: 'refused', detail: reason, reason, flags: [] }
+		return {
+			testCase,
+			kind: 'refused',
+			detail: reason,
+			reason,
+			flags: [],
+			...(params.onBase.overlaid && { overlaid: params.onBase.overlaid }),
+		}
 	}
 	return {
 		testCase,
@@ -1852,6 +1893,7 @@ function judgeCarried(params: {
 		flags: [...new Set<ReceiptFlag>([...(red.flags ?? []), CARRIED_FLAG])],
 		productionHash: red.productionHash,
 		carriedFrom: { lot, at: red.at },
+		...overlaidOf(params.onBase),
 	}
 }
 
@@ -1989,6 +2031,7 @@ async function judgeOnBase(params: {
 			reason,
 			flags: [],
 			...(context.atLotBase && { onLotBase: true as const }),
+			...(verdict.overlaid && { overlaid: verdict.overlaid }),
 		}
 	}
 	if (verdict.kind === 'refused')
@@ -2007,6 +2050,7 @@ async function judgeOnBase(params: {
 		message: verdict.failure.message,
 		flags: [RED_ON_BASE_FLAG],
 		productionHash: verdict.productionHash,
+		...(verdict.overlaid && { overlaid: verdict.overlaid }),
 	}
 }
 

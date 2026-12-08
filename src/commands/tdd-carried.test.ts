@@ -282,6 +282,46 @@ describe(
 			})
 		})
 
+		it("a carried case importing a constants file the lot adds, passing on the base's production → refused as the carry proves nothing, the file named overlaid", async () => {
+			const limit = 'src/dataflow/limit.constants.ts'
+			const limitText = 'export const LIMIT = 3\n'
+			const limitTest = ONE_CASE_TEST.replace(
+				'import { describe',
+				"import { LIMIT } from './limit.constants.ts'\nimport { describe",
+			).replace('toBe(3)', 'toBe(LIMIT)')
+			const { worktree } = await rebuiltLot({
+				committed: { [PRODUCTION]: DONE },
+				source: {
+					steps: [
+						{
+							run: 'red',
+							files: { [PRODUCTION]: BROKEN, [limit]: limitText, [FILE]: limitTest },
+						},
+						{ run: 'green', files: { [PRODUCTION]: `${DONE}// advanced\n` } },
+						{ run: 'green', files: { [PRODUCTION]: DONE } },
+					],
+				},
+				rebuilt: { [limit]: limitText, [FILE]: limitTest },
+			})
+
+			await tddIn({ cwd: worktree, argv: ['red'] })
+			const refused = (readLedger(worktree) as TddLedger).entries.filter(
+				(entry): entry is TddReceipt => entry.kind === 'refused',
+			)
+
+			expect(
+				refused.map((receipt) => ({
+					reason: receipt.reason,
+					overlaid: receipt.overlaid,
+				})),
+			).toEqual([
+				{
+					reason: fillMessage({ template: CARRIED_PASSES_ON_BASE, values: { lot: SOURCE } }),
+					overlaid: [limit],
+				},
+			])
+		})
+
 		it('an accepted case (a person accept), a revised case (in a test-writer station) and a case of the base beside an identical one → only the identical one carried, the others judged as without a source', async () => {
 			const twoCases = withBaseCase([SUM_CASE, PRODUCT_CASE, TWO_CASE])
 			const { worktree, source, start, lotFolder } = await rebuiltLot({
