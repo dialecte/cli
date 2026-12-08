@@ -19,9 +19,11 @@ refuses a package.json naming any dependency by a local folder, one line per dep
 
 ## Hooks
 
-`npm install` in the cli's checkout turns its git hooks on. The commit hook runs `npm run test:hook`, which is
-`gate --hook` from the sources: the lot's tdd receipts, then `check` and `rules` on the touched files. It runs no
-test suite: CI runs the whole suite on every push. `worktree add` copies the hooks folder into each new worktree.
+`npm install` in the cli's checkout turns its git hooks on. The commit hook runs `gate --hook` of the judge (the cli
+entry whose absolute path `DIALECTE_JUDGE` holds, else the main checkout's build), and `npm run test:hook` runs the
+same script. It never runs the change's own source: `npm run build` in the main checkout comes first, and a missing
+build refuses. It checks the lot's tdd receipts, then `check` and `rules` on the touched files. It runs no test suite:
+CI runs the whole suite on every push. `worktree add` copies the hooks folder into each new worktree.
 
 In the main checkout, the `post-merge` hook rebuilds `dist/` after a merge, such as a `git pull`. The build goes to a
 folder of its own and replaces `dist/` only when it succeeds; a linked worktree builds nothing. Run main's cli as

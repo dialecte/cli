@@ -33,7 +33,7 @@
 		"format:fix": "oxfmt",
 		"test": "vitest",
 		"test:run": "vitest run",
-		"test:hook": "node src/cli.ts gate --hook",
+		"test:hook": "sh .husky/pre-commit",
 		"skills:check": "node src/cli.ts skills check",
 		"check": "npm run type-check && npm run lint:check && npm run format:check && npm run doc:check",
 		"prepublishOnly": "node src/release-check.ts && npm run build",
