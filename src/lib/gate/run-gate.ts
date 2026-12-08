@@ -16,7 +16,8 @@
  * those variables, and no step gets the hand-over's.
  *
  * A step whose command starts with the word `dialecte` runs as the cli running the gate (`ownCliCommand`), never as
- * the one a package installed; its line and record note that cli's version. A step mirrored from the repository's CI
+ * the one a package installed; its line and record note that cli's version. A step starting with `node src/cli.ts`
+ * in the cli's own package runs as that cli too, with no version note. A step mirrored from the repository's CI
  * check job that runs the installed cli (`npx --no-install dialecte`) runs the repository's `node_modules/.bin/dialecte`,
  * as CI does, failing as a step when it is absent; its line and record note the installed version.
  */
@@ -40,6 +41,7 @@ import { stallReason } from '../progress/stall-reason.ts'
 import { tailOf } from '../progress/tail-of.ts'
 import { readCliVersion } from '../read-cli-version.ts'
 import { shellQuote } from '../shell-quote.ts'
+import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
 import {
 	ARGUMENT_SEPARATOR_PATTERN,
 	FAILED_OUTPUT_TAIL_LINES,
@@ -194,6 +196,7 @@ async function runEachStep(params: {
 		const finished = params.announce?.(step)
 		const run = {
 			root,
+			packageJson,
 			generatedDocs: packageJson.dialecte?.generatedDocs ?? [],
 			clock: params.clock,
 			watchdog: params.watchdog,
@@ -314,6 +317,7 @@ function isAlreadySerial(params: { step: GateStep; packageJson: PackageJson }): 
 async function rerunSerially(params: {
 	root: string
 	step: GateStep
+	packageJson: PackageJson
 	generatedDocs: string[]
 	clock?: Clock
 	watchdog?: Watchdog
@@ -331,6 +335,7 @@ async function rerunSerially(params: {
 	const rerun = await runStep({
 		root: params.root,
 		step: { ...step, run: `${step.run}${separator} ${words}` },
+		packageJson: params.packageJson,
 		generatedDocs: params.generatedDocs,
 		clock: params.clock,
 		watchdog: params.watchdog,
@@ -412,6 +417,7 @@ function rerunSelectionFailure(params: { first: StepRun; rerun: StepResult }): s
 async function runStep(params: {
 	root: string
 	step: GateStep
+	packageJson: PackageJson
 	generatedDocs: string[]
 	clock?: Clock
 	watchdog?: Watchdog
@@ -430,7 +436,12 @@ async function runStep(params: {
 			stalled: false,
 			result: { step, status: 'failed', counts: {}, restored: [], reason: NO_GATE_SCOPE_REASON },
 		}
-	const shell = shellCommandOf({ step, root, resolveOwnCommand: params.resolveOwnCommand })
+	const shell = shellCommandOf({
+		step,
+		root,
+		packageJson: params.packageJson,
+		resolveOwnCommand: params.resolveOwnCommand,
+	})
 	// a cli step whose cli cannot be resolved (own cli, or no installed bin) fails as a step, never as the gate
 	if ('failure' in shell) return unresolvedCliStep({ step, ...shell })
 	const selectionPath = step.scoped ? scopeRun?.nextSelectionPath() : undefined
@@ -529,13 +540,16 @@ function unresolvedCliStep(params: { step: GateStep; failure: string; reason?: s
 /**
  * The shell command of a step's `run`: a step mirrored from the CI check job (`fromCi`) that runs the installed cli
  * runs the repository's own bin (`INSTALLED_CLI_BIN_PATH`) in place of `npx --no-install dialecte`, its other words
- * kept as written, and fails as a step when that bin is absent; a self step (`SELF_STEP_PATTERN`) runs as the cli
+ * kept as written, and fails as a step when that bin is absent. A self step (`SELF_STEP_PATTERN`) runs as the cli
  * running the gate, its first word replaced by the words `resolveOwnCommand` (default: `ownCliCommand`) gives, the
- * rest of its words kept as written; any other runs as written. A resolver that throws gives its message as the `failure`.
+ * rest of its words kept as written; so does a `node src/cli.ts` step (`CLI_INVOCATIONS.source`) in the cli's own
+ * package, its invocation replaced the same way. Any other step runs as written. A resolver that throws gives its
+ * message as the `failure`.
  */
 function shellCommandOf(params: {
 	step: GateStep
 	root: string
+	packageJson: PackageJson
 	resolveOwnCommand?: () => string[]
 }): StepShellCommand {
 	const { run } = params.step
@@ -544,7 +558,8 @@ function shellCommandOf(params: {
 		if (!existsSync(bin)) return { failure: '', reason: INSTALLED_CLI_MISSING_REASON }
 		return { command: shellQuote(bin) + run.trim().slice(CLI_INVOCATIONS.installed.length) }
 	}
-	if (!SELF_STEP_PATTERN.test(run)) return { command: run }
+	const rest = ownCliRestOf(params)
+	if (rest === undefined) return { command: run }
 	const resolve = params.resolveOwnCommand ?? ownCliCommand
 	let words: string[]
 	try {
@@ -552,8 +567,24 @@ function shellCommandOf(params: {
 	} catch (error) {
 		return { failure: error instanceof Error ? error.message : String(error) }
 	}
-	const ownCommand = words.map(shellQuote).join(' ')
-	return { command: run.replace(SELF_STEP_PATTERN, () => ownCommand) }
+	return { command: words.map(shellQuote).join(' ') + rest }
+}
+
+/**
+ * The words of a step's `run` after the invocation that makes it run as the cli running the gate: after a self
+ * step's first word, or after `CLI_INVOCATIONS.source` in the cli's own package; undefined for any other step.
+ */
+function ownCliRestOf(params: { step: GateStep; packageJson: PackageJson }): string | undefined {
+	const { run } = params.step
+	if (SELF_STEP_PATTERN.test(run)) return run.replace(SELF_STEP_PATTERN, '')
+	const trimmed = run.trim()
+	const source = CLI_INVOCATIONS.source
+	if (
+		params.packageJson.name === CLI_PACKAGE &&
+		(trimmed === source || trimmed.startsWith(`${source} `))
+	)
+		return trimmed.slice(source.length)
+	return undefined
 }
 
 /**
