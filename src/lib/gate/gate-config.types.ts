@@ -58,3 +58,6 @@ export type GeneratorRuns = { runs: GeneratorChange[]; failed?: StepResult }
 
 /** The lists of `dialecte.gate`, by name. */
 export type GateListName = 'fast' | 'full' | 'release'
+
+/** An npm script step of the cli's own package (`NPM_SCRIPT_STEP_PATTERN`): its script, the script's body and its arguments. */
+export type NpmScriptStep = { script: string; body: string; args: string | undefined }

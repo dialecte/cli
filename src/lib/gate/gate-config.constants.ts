@@ -185,6 +185,18 @@ export const NO_CHECK_JOB: CiCheckJob = { steps: [], lines: [] }
 /** `npm run <script>` at the start of a step: a package without that script skips the step. */
 export const NPM_RUN_PATTERN = /^npm run ([^\s;&|]+)/
 
+/**
+ * The exact form of a step that runs an npm script in the cli's own package: `npm run <script>`, then optionally
+ * ` -- <args>` (single spaces, args not empty); group 1 is the arguments. Matched against the trimmed `run`.
+ */
+export const NPM_SCRIPT_STEP_PATTERN = /^npm run [^\s;&|<>`$()]+(?: -- (\S.*))?$/
+
+/** A shell control character: a command holding one is not one simple command (semicolon, ampersand, pipe, angle brackets, backtick, dollar, parentheses, newline). */
+export const SHELL_CONTROL_PATTERN = /[;&|<>`$()\n]/
+
+/** The note on the line of an npm script step whose script runs other npm scripts: `{script}` the step's script. */
+export const NESTED_NPM_NOTE = '(npm run {script} runs other npm scripts: run as written)'
+
 /** How many last lines of a failed step's output the gate prints. */
 export const FAILED_OUTPUT_TAIL_LINES = 30
 
