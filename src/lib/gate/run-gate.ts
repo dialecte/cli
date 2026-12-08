@@ -17,7 +17,9 @@
  *
  * A step whose command starts with the word `dialecte` runs as the cli running the gate (`ownCliCommand`), never as
  * the one a package installed; its line and record note that cli's version. A step starting with `node src/cli.ts`
- * in the cli's own package runs as that cli too, with no version note. A step mirrored from the repository's CI
+ * in the cli's own package runs as that cli too, with no version note, as does an `npm run <script>` step there
+ * (optionally `-- <args>`, appended) whose script is one such command with no pre or post script; a script that runs
+ * another npm script runs as written, its line noting that. A step mirrored from the repository's CI
  * check job that runs the installed cli (`npx --no-install dialecte`) runs the repository's `node_modules/.bin/dialecte`,
  * as CI does, failing as a step when it is absent; its line and record note the installed version.
  */
@@ -42,6 +44,7 @@ import { tailOf } from '../progress/tail-of.ts'
 import { readCliVersion } from '../read-cli-version.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
+import { NPM_RUN_PATTERN as BODY_NPM_RUN_PATTERN } from './gate-base.constants.ts'
 import {
 	ARGUMENT_SEPARATOR_PATTERN,
 	FAILED_OUTPUT_TAIL_LINES,
@@ -51,22 +54,25 @@ import {
 	INSTALLED_CLI_MANIFEST_PATH,
 	INSTALLED_CLI_MISSING_REASON,
 	INSTALLED_STEP_NOTE,
+	NESTED_NPM_NOTE,
 	NO_AFFECTED_TEST_NOTE,
 	NO_AFFECTED_TEST_PATTERN,
 	NO_TEST_RAN_REASON,
 	NPM_RUN_PATTERN,
+	NPM_SCRIPT_STEP_PATTERN,
 	REAL_FAILURE_PREFIX,
 	SELF_COMMAND_UNRESOLVED_REASON,
 	SELF_STEP_NOTE,
 	SELF_STEP_PATTERN,
 	SERIAL_FLAG,
 	SERIAL_RUN_PATTERN,
+	SHELL_CONTROL_PATTERN,
 	UNKNOWN_INSTALLED_VERSION,
 	UNWIRED_NOT_RUN_REASON,
 	VITEST_COMMAND_PATTERN,
 	VITEST_ERROR_PATTERN,
 } from './gate-config.constants.ts'
-import { holdsScopedStep } from './gate-config.ts'
+import { holdsScopedStep, npmScriptOf } from './gate-config.ts'
 import {
 	GATE_SCOPE_VARIABLES,
 	HANDOVER_VARIABLES,
@@ -93,7 +99,12 @@ import {
 import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
-import type { GateStep, GeneratorChange, GeneratorRuns } from './gate-config.types.ts'
+import type {
+	GateStep,
+	GeneratorChange,
+	GeneratorRuns,
+	NpmScriptStep,
+} from './gate-config.types.ts'
 import type {
 	GateScope,
 	ScopeRun,
@@ -215,7 +226,7 @@ async function runEachStep(params: {
 			!isAlreadySerial({ step, packageJson })
 				? await rerunSerially({ ...run, step, first })
 				: withRunFacts({ result: first.result, runs: [first] })
-		const noted = withCliNote({ result, root })
+		const noted = withNestedNpmNote({ result: withCliNote({ result, root }), packageJson })
 		results.push(noted)
 		finished?.(noted)
 	}
@@ -543,7 +554,8 @@ function unresolvedCliStep(params: { step: GateStep; failure: string; reason?: s
  * kept as written, and fails as a step when that bin is absent. A self step (`SELF_STEP_PATTERN`) runs as the cli
  * running the gate, its first word replaced by the words `resolveOwnCommand` (default: `ownCliCommand`) gives, the
  * rest of its words kept as written; so does a `node src/cli.ts` step (`CLI_INVOCATIONS.source`) in the cli's own
- * package, its invocation replaced the same way. Any other step runs as written. A resolver that throws gives its
+ * package, its invocation replaced the same way; so does an `npm run <script>` step there (`npmScriptRestOf`), its
+ * script's own words in place of the npm call. Any other step runs as written. A resolver that throws gives its
  * message as the `failure`.
  */
 function shellCommandOf(params: {
@@ -558,7 +570,7 @@ function shellCommandOf(params: {
 		if (!existsSync(bin)) return { failure: '', reason: INSTALLED_CLI_MISSING_REASON }
 		return { command: shellQuote(bin) + run.trim().slice(CLI_INVOCATIONS.installed.length) }
 	}
-	const rest = ownCliRestOf(params)
+	const rest = ownCliRestOf(params) ?? npmScriptRestOf(params)
 	if (rest === undefined) return { command: run }
 	const resolve = params.resolveOwnCommand ?? ownCliCommand
 	let words: string[]
@@ -585,6 +597,57 @@ function ownCliRestOf(params: { step: GateStep; packageJson: PackageJson }): str
 	)
 		return trimmed.slice(source.length)
 	return undefined
+}
+
+/** The npm script step `step` is, in the cli's own package only; undefined for any other step or a script that does not exist. */
+function npmScriptStepOf(params: {
+	step: GateStep
+	packageJson: PackageJson
+}): NpmScriptStep | undefined {
+	if (params.packageJson.name !== CLI_PACKAGE) return undefined
+	const run = params.step.run.trim()
+	const form = NPM_SCRIPT_STEP_PATTERN.exec(run)
+	const script = npmScriptOf(run)
+	if (form === null || script === undefined) return undefined
+	const args = form[1]
+	if (args !== undefined && SHELL_CONTROL_PATTERN.test(args)) return undefined
+	const body = params.packageJson.scripts?.[script]
+	return body === undefined ? undefined : { script, body, args }
+}
+
+/** The script's body runs another npm script (`npm run`, read with every match: the pattern is global). */
+function runsNestedNpm(body: string): boolean {
+	return [...body.matchAll(BODY_NPM_RUN_PATTERN)].length > 0
+}
+
+/**
+ * The words after the cli's invocation of an npm script step whose script is one cli self-call: its body is one
+ * command (no shell control character), the package has no `pre` nor `post` script for it and no nested `npm run`
+ * (that runs as written, `withNestedNpmNote`); the body's rest, then the step's arguments. Undefined for any other.
+ */
+// dialecte-allow duplicate-read: composes the script step with its pre/post lookup and the body rest, not a missing-script read
+function npmScriptRestOf(params: { step: GateStep; packageJson: PackageJson }): string | undefined {
+	const found = npmScriptStepOf(params)
+	if (found === undefined) return undefined
+	const { script, body, args } = found
+	const scripts = params.packageJson.scripts ?? {}
+	if (runsNestedNpm(body) || SHELL_CONTROL_PATTERN.test(body)) return undefined
+	if (scripts[`pre${script}`] !== undefined || scripts[`post${script}`] !== undefined)
+		return undefined
+	const rest = ownCliRestOf({
+		step: { ...params.step, run: body },
+		packageJson: params.packageJson,
+	})
+	return rest === undefined ? undefined : rest + (args === undefined ? '' : ` ${args}`)
+}
+
+/** `result` with the note of an npm script step whose script runs other npm scripts, joined as `withCliNote` joins. */
+function withNestedNpmNote(params: { result: StepResult; packageJson: PackageJson }): StepResult {
+	const { result } = params
+	const found = npmScriptStepOf({ step: result.step, packageJson: params.packageJson })
+	if (found === undefined || !runsNestedNpm(found.body)) return result
+	const note = NESTED_NPM_NOTE.replace('{script}', () => found.script)
+	return { ...result, note: [result.note, note].filter(Boolean).join('  ') }
 }
 
 /**

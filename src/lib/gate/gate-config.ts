@@ -470,7 +470,7 @@ export function renderAbsentDerivedLines(params: {
 }
 
 /** The npm script a step's command runs (`npm run <script>` at its start), or undefined. */
-function npmScriptOf(run: string | undefined): string | undefined {
+export function npmScriptOf(run: string | undefined): string | undefined {
 	return run === undefined ? undefined : NPM_RUN_PATTERN.exec(run)?.[1]
 }
 
