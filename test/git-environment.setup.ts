@@ -11,6 +11,7 @@ import { join } from 'node:path'
 
 import { HANDOVER_VARIABLES } from '../src/lib/gate/selection.constants.ts'
 import { clearRepositoryEnvironment } from '../src/lib/git-environment.ts'
+import { HOOK_JUDGE_VARIABLE } from '../src/lib/hook-judge.constants.ts'
 import { VENDOR_HOSTS } from '../src/lib/models/model-tiers.constants.ts'
 import { STANDARD_ENVIRONMENT_VARIABLE } from '../src/lib/standard/standard.constants.ts'
 import { NPM_INSTALL_OFF, NPM_INSTALL_SWITCH } from '../src/lib/worktree/worktree.constants.ts'
@@ -33,6 +34,9 @@ for (const name of [
 // a hand-over's variables for a commit's hook (its base and folder, the store a rehearsal hands it) are that hook's:
 // a case spawning its own scratch hook must never read or write the real repository's store with them
 for (const name of HANDOVER_VARIABLES) delete process.env[name]
+
+// a commit's judge must not leak into rows
+delete process.env[HOOK_JUDGE_VARIABLE]
 
 // the suite's own global config: background maintenance off, nothing else
 process.env.GIT_CONFIG_GLOBAL = SUITE_GIT_CONFIG_FILE

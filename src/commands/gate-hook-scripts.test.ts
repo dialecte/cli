@@ -1,6 +1,12 @@
-/** The cli's own scripts and commit hook: the suite runs once, in `gate --hook`, not in `check`. */
+/**
+ * The cli's own scripts and commit hook: `check` runs no test suite, and the commit hook reads
+ * its judge from the judge variable.
+ */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+import { HOOK_JUDGE_VARIABLE } from '../lib/hook-judge.constants.ts'
+import { HOOK_FILE } from '../lib/hook-script.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -19,20 +25,9 @@ describe("the cli's own scripts and commit hook", () => {
 		)
 	})
 
-	it('test:hook → the repository cli running gate --hook', () => {
-		const scripts = readScripts()
+	it('the commit hook -> reads its judge from the judge variable', () => {
+		const hook = readFileSync(join(PACKAGE_ROOT, HOOK_FILE), 'utf8')
 
-		expect(scripts['test:hook']).toBe('node src/cli.ts gate --hook')
-	})
-
-	it('.husky/pre-commit → the single line npm run test:hook: the hook runs check, build and the tests itself', () => {
-		const hook = readFileSync(join(PACKAGE_ROOT, '.husky', 'pre-commit'), 'utf8')
-
-		expect(
-			hook
-				.split('\n')
-				.map((line) => line.trim())
-				.filter(Boolean),
-		).toEqual(['npm run test:hook'])
+		expect(hook).toContain(`\${${HOOK_JUDGE_VARIABLE}`)
 	})
 })
