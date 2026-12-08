@@ -105,6 +105,21 @@ describe('commit hook script', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		expect(recordOf(join(main, 'dist'))).toBeUndefined()
 	})
 
+	it('a judge named in the environment that does not exist -> the hook exits 1 naming the judge variable, no cli run', () => {
+		const { main, linked } = mainAndWorktree({
+			mainFiles: { 'dist/cli.js': standInCli({ exit: MAIN_BUILD_EXIT }) },
+		})
+		const judgeFolder = temporaryFolder('dialecte-judge-')
+		const result = runHook({
+			folder: linked,
+			judge: join(judgeFolder, 'missing-cli.js'),
+		})
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(HOOK_JUDGE_VARIABLE)
+		expect(result.stderr).not.toContain(BUILD_ROUTE)
+		expect(recordOf(join(main, 'dist'))).toBeUndefined()
+	})
+
 	it('no build in the main checkout and no judge named -> the hook exits 1 naming the build command, no cli run', () => {
 		const { linked } = mainAndWorktree({})
 		writeFiles({ root: linked, files: { 'dist/cli.js': standInCli({ exit: 0 }) } })

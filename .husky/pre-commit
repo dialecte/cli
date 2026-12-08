@@ -3,6 +3,10 @@
 common="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
 main="$(dirname "$common")"
 cli="${DIALECTE_JUDGE:-$main/dist/cli.js}"
+if [ -n "${DIALECTE_JUDGE:-}" ] && [ ! -f "$DIALECTE_JUDGE" ]; then
+	echo "commit hook: the judge DIALECTE_JUDGE names does not exist: $DIALECTE_JUDGE" >&2
+	exit 1
+fi
 if [ ! -f "$cli" ]; then
 	echo "commit hook: no build at $cli; run 'npm run build' in $main" >&2
 	exit 1

@@ -53,8 +53,8 @@ Tests first, red before green, co-located with the code.
   receipts of the lot (every case red then green, its green taken at the production as committed: after a change of
   production, `node src/cli.ts tdd green --base <lot base>` again), then `check` and `rules` on the touched files
   (`dialecte.gate.hook`). The hook runs the main checkout's build (or the cli entry whose absolute path
-  `DIALECTE_JUDGE` holds). It never runs the lot's source. `npm run build` in the main checkout comes first, and
-  `npm run test:hook` runs the same script. A local hand-over of a plain lot asks for a
+  `DIALECTE_JUDGE` holds): the cli that judges a commit is never the lot's own source. `npm run build` in the main
+  checkout comes first, and `npm run test:hook` runs the same script. A local hand-over of a plain lot asks for a
   `node src/cli.ts gate --full` record (a merge lot too: under the fast hook its hook record proves no full suite); a lot landed through a change request
   needs none (`node src/cli.ts gate --help` prints the configured steps).
 - A change to a command, a flag or a visible behaviour also updates the command's help (the command map), its page
