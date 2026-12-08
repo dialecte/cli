@@ -321,7 +321,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     and every production file of that green's state and of today's state at the content it had then (a path a state
     does not name read at its base). The first green of the canceled lot that matches is the one compared. The red is
     recorded at that red's production state, its flags kept and `carried` added, with
-    `carried from <lot>: its red of <time>` on its line and `carriedFrom` in the receipt; it then runs on the base's
+    `carried from <lot>: its red of <time>` on its line and `carriedFrom` in the receipt (and `overlaid`, the
+    lot-added constants and types files laid over its base run, when it has any); it then runs on the base's
     production like a moved case, and passing there is refused (`carried from <lot>, but it passes on the base
     production: the carry proves nothing`). A case that cannot be carried is refused in place of `it ran green: this
     test proves nothing yet` with `not carried from <lot>: <why>` (its test call, test file, a helper, its conftests
@@ -397,7 +398,11 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     copy of the base's tree in the temporary folder (`git archive`; a `node_modules` folder of its own
     linking each entry of the package's but its caches, so Vite writes its cacheDir and bundled config in
     the copy) with the lot's current test code laid over it (test files, helpers, fixtures, conftests,
-    snapshots at their current bytes, the deleted ones removed; production stays the base's). A pytest
+    snapshots at their current bytes, the deleted ones removed; production stays the base's, except the
+    `*.constants.ts` and `*.types.ts` files the lot adds, laid over too, named in the receipt's `overlaid` and
+    on the case's line (`with <files> laid over the base`), so a test importing one is judged on its assertion,
+    not on a missing module; a modified or renamed one keeps the base's bytes. Accepted limits: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
+    importing a new export of a modified file reads `undefined` on the base, or throws there). A pytest
     file runs there with the lot's own interpreter (its `.venv`, `uv run --project <lot folder>`, or
     `python3`, resolved from the lot's folder), through a bootstrap that puts the copy's pytest folder first
     on `sys.path` and drops the current folder before pytest is imported, whatever the python's version (and

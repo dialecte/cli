@@ -274,6 +274,8 @@ export type TddReceipt = TestCaseId & {
 	flags?: ReceiptFlag[]
 	/** The verdict a run on the lot base gave; present only when true. */
 	onLotBase?: true
+	/** The production files (constants, types) the lot added that the base run laid over the base; absent when none. */
+	overlaid?: string[]
 	/** A carried red: the lot it was carried from and the time of the source's red. */
 	carriedFrom?: { lot: string; at: string }
 	/** ISO date. */
@@ -690,6 +692,8 @@ export type RedJudgement = {
 	ranGreen?: true
 	/** The verdict is a run on the lot base's: the receipt carries the mark. */
 	onLotBase?: true
+	/** The production files the base run laid over the base. */
+	overlaid?: string[]
 	/** What its line shows of an entry of the lot file the store does not back (never counted). */
 	notes?: string[]
 }

@@ -22,6 +22,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay } from './base-red.types.ts'
+import type { SyncOutputs } from './tdd.types.ts'
 
 describe('selectBaseOverlay', () => {
 	const CASES: Record<
@@ -109,6 +110,92 @@ describe('selectBaseOverlay', () => {
 					deleted: testCase.deleted,
 				}),
 			).toEqual(testCase.overlay)
+		})
+})
+
+describe('selectBaseOverlay: the production files the lot adds', () => {
+	const NO_SYNC_OUTPUTS: SyncOutputs = { owned: [], tracked: new Set() }
+	const CONSTANTS = 'src/limits.constants.ts'
+	const TYPES = 'src/limits.types.ts'
+	const BEHAVIOUR = 'src/limits.ts'
+	const TEST = 'src/limits.test.ts'
+	const TEST_CONSTANTS = 'test/limits.constants.ts'
+	const CASES: Record<
+		string,
+		{
+			changed: string[]
+			added: string[]
+			owned?: string[]
+			write: string[]
+			overlaid: string[] | undefined
+		}
+	> = {
+		'an added constants file → laid over and named overlaid': {
+			changed: [CONSTANTS],
+			added: [CONSTANTS],
+			write: [CONSTANTS],
+			overlaid: [CONSTANTS],
+		},
+		'an added types file → laid over and named overlaid': {
+			changed: [TYPES],
+			added: [TYPES],
+			write: [TYPES],
+			overlaid: [TYPES],
+		},
+		'an added behaviour module → in neither list (its import stays a missing module)': {
+			changed: [BEHAVIOUR],
+			added: [BEHAVIOUR],
+			write: [],
+			overlaid: undefined,
+		},
+		'a modified constants file → in neither list (the base keeps its own bytes)': {
+			changed: [CONSTANTS],
+			added: [],
+			write: [],
+			overlaid: undefined,
+		},
+		'an added constants file in a test folder (test code) → laid over once, never named overlaid': {
+			changed: [TEST_CONSTANTS],
+			added: [TEST_CONSTANTS],
+			write: [TEST_CONSTANTS],
+			overlaid: undefined,
+		},
+		'an added constants file the skills sync owns → in neither list': {
+			changed: [CONSTANTS],
+			added: [CONSTANTS],
+			owned: [CONSTANTS],
+			write: [],
+			overlaid: undefined,
+		},
+		'an added constants file and the test importing it → both laid over, only the constants file named overlaid':
+			{
+				changed: [TEST, CONSTANTS],
+				added: [TEST, CONSTANTS],
+				write: [TEST, CONSTANTS],
+				overlaid: [CONSTANTS],
+			},
+	}
+
+	for (const [title, testCase] of Object.entries(CASES))
+		it(title, () => {
+			const overlay = selectBaseOverlay({
+				root: temporaryFolder('dialecte-base-overlay-'),
+				packageJson: {},
+				changed: testCase.changed,
+				deleted: [],
+				added: testCase.added,
+				syncOutputs: { owned: testCase.owned ?? [], tracked: NO_SYNC_OUTPUTS.tracked },
+			})
+
+			expect({
+				write: overlay.write,
+				overlaid: overlay.overlaid,
+				overlaidKeyPresent: 'overlaid' in overlay,
+			}).toEqual({
+				write: testCase.write,
+				overlaid: testCase.overlaid,
+				overlaidKeyPresent: testCase.overlaid !== undefined,
+			})
 		})
 })
 

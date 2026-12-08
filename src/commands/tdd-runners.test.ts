@@ -1064,6 +1064,68 @@ describe(
 	},
 )
 
+describe(
+	'tdd red lays over the constants a lot adds on the base run',
+	{ timeout: BASE_RED_SCENARIO_TIMEOUT },
+	() => {
+		const LIMIT_FILE = 'src/limit.constants.ts'
+		const LIMIT_TEST_TEXT = [
+			"import { add } from './add.ts'",
+			"import { LIMIT } from './limit.constants.ts'",
+			"import { describe, expect, it } from 'vitest'",
+			"describe('add', () => {",
+			"\tit('one', () => {",
+			'\t\texpect(add(1, 2)).toBe(LIMIT)',
+			'\t})',
+			'})',
+			'',
+		].join('\n')
+
+		it('a revised vitest case importing a constants file the lot adds, passing now, the base logic wrong → a red receipt flagged red on base, the file named overlaid', async () => {
+			const root = await createBaseRedPackage({
+				runner: 'vitest',
+				committed: { [ADD_FILE]: ADD_SUBTRACTING_TEXT },
+				written: {
+					[ADD_FILE]: ADD_IMPLEMENTED_TEXT,
+					[LIMIT_FILE]: 'export const LIMIT = 3\n',
+					[ADD_TEST_FILE]: LIMIT_TEST_TEXT,
+				},
+				revised: [ADD_CASE],
+			})
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+
+			expect(caseLines(red.output)).toEqual([expect.stringContaining(LIMIT_FILE)])
+			expect(
+				receiptsOf(root).map((receipt) => ({
+					kind: receipt.kind,
+					flags: receipt.flags,
+					overlaid: receipt.overlaid,
+				})),
+			).toEqual([{ kind: 'red', flags: [RED_ON_BASE_FLAG], overlaid: [LIMIT_FILE] }])
+		})
+
+		it('a revised vitest case importing a constants file the lot adds, the base logic right → refused as it passes on the base too, the file named overlaid', async () => {
+			const root = await createBaseRedPackage({
+				runner: 'vitest',
+				committed: { [ADD_FILE]: ADD_IMPLEMENTED_TEXT },
+				written: { [LIMIT_FILE]: 'export const LIMIT = 3\n', [ADD_TEST_FILE]: LIMIT_TEST_TEXT },
+				revised: [ADD_CASE],
+			})
+
+			await tdd({ cwd: root, argv: ['red'] })
+
+			expect(
+				receiptsOf(root).map((receipt) => ({
+					kind: receipt.kind,
+					reason: receipt.reason,
+					overlaid: receipt.overlaid,
+				})),
+			).toEqual([{ kind: 'refused', reason: PASSES_ON_BASE_TOO, overlaid: [LIMIT_FILE] }])
+		})
+	},
+)
+
 describe('the red on base flag in the hand-over card and its legend', () => {
 	it(
 		'a ledger holding red on base, test code changed around it, rollback and an unknown flag → the card counts them in the flag order: rollback, red after green, test code changed around it, red on base, then the unknown one',

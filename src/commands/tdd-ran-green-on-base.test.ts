@@ -9,7 +9,7 @@ import { writeFiles } from '../../test/scratch-repository.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runCaseOnBase, runCasesOnBase } from '../lib/tdd/base-red.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import { PROVES_NOTHING } from '../lib/tdd/tdd.constants.ts'
+import { PASSES_ON_LOT_BASE, PROVES_NOTHING, WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -258,6 +258,110 @@ describe('tdd red: ran-green cases and the base run', { timeout: LOT_TDD_SCENARI
 		})
 	})
 })
+
+const CONSTANTS_FILE = 'src/dataflow/limits.constants.ts'
+const BEHAVIOUR_FILE = 'src/dataflow/offset.ts'
+function constantsText(value: number): string {
+	return `export const OFFSET = ${value}\n`
+}
+/** The negative case, its expectation read from the module `from` exports as `OFFSET`. */
+function offsetTestText(from: string): string {
+	return [
+		"import { add } from './add.ts'",
+		`import { OFFSET } from '${from}'`,
+		"import { describe, expect, it } from 'vitest'",
+		"describe('add', () => {",
+		"\tit('minus one plus two → one', () => { expect(add(-1, 2)).toBe(OFFSET) })",
+		'})',
+		'',
+	].join('\n')
+}
+
+type OverlayRow = {
+	row: string
+	base: Record<string, string>
+	worktree: Record<string, string>
+	/** The refusal's reason: a constant or the prefix the lot base cannot judge starts with. */
+	reason: unknown
+	/** The production files the receipt names as laid over the base; none for an absent field. */
+	overlaid: string[] | undefined
+}
+
+const OVERLAY_ROWS: OverlayRow[] = [
+	{
+		row: 'a lot-added constants file the base logic already satisfies → refused PASSES_ON_LOT_BASE, the file named overlaid',
+		base: { [PRODUCTION]: DONE },
+		worktree: {
+			[CONSTANTS_FILE]: constantsText(1),
+			[FILE]: offsetTestText('./limits.constants.ts'),
+		},
+		reason: PASSES_ON_LOT_BASE,
+		overlaid: [CONSTANTS_FILE],
+	},
+	{
+		row: 'a lot-added constants file and the base logic wrong → refused WRITTEN_AFTER_CODE, the file named overlaid',
+		base: { [PRODUCTION]: BUGGY },
+		worktree: {
+			[PRODUCTION]: DONE,
+			[CONSTANTS_FILE]: constantsText(1),
+			[FILE]: offsetTestText('./limits.constants.ts'),
+		},
+		reason: WRITTEN_AFTER_CODE,
+		overlaid: [CONSTANTS_FILE],
+	},
+	{
+		row: 'a lot-added behaviour module → still a missing module on the base: the base cannot judge it, nothing overlaid',
+		base: { [PRODUCTION]: DONE },
+		worktree: {
+			[BEHAVIOUR_FILE]: 'export const OFFSET = 1\n',
+			[FILE]: offsetTestText('./offset.ts'),
+		},
+		reason: expect.stringMatching(new RegExp(`^${escaped(BASE_CANNOT_JUDGE)}`)),
+		overlaid: undefined,
+	},
+	{
+		row: 'a modified constants file whose base value differs → judged against the base value (WRITTEN_AFTER_CODE), nothing overlaid',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: constantsText(2) },
+		worktree: {
+			[CONSTANTS_FILE]: constantsText(1),
+			[FILE]: offsetTestText('./limits.constants.ts'),
+		},
+		reason: WRITTEN_AFTER_CODE,
+		overlaid: undefined,
+	},
+]
+
+describe(
+	'tdd red: the base run lays over the constants a lot adds',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it.each(OVERLAY_ROWS)('$row', async ({ base, worktree, reason, overlaid }) => {
+			const lot = await rebuiltLot({
+				committed: base,
+				source: { canned: true },
+				rebuilt: worktree,
+				from: false,
+			})
+
+			await tddIn({ cwd: lot.worktree, argv: ['red'] })
+			const [refused] = receiptsOf(lot.worktree)
+
+			expect({
+				receipts: receiptsOf(lot.worktree).length,
+				kind: refused?.kind,
+				reason: refused?.reason,
+				overlaid: refused?.overlaid,
+				overlaidKeyPresent: refused !== undefined && 'overlaid' in refused,
+			}).toEqual({
+				receipts: 1,
+				kind: 'refused',
+				reason,
+				overlaid,
+				overlaidKeyPresent: overlaid !== undefined,
+			})
+		})
+	},
+)
 
 /** The text as a regular expression matching it literally. */
 function escaped(text: string): string {
