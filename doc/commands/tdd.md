@@ -415,7 +415,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     proof`; a pytest package its interpreter holds installed editable (`direct_url.json`
     editable, an `__editable__` or `.pth` file of the project its `pyproject.toml` names) `the package is
     installed editable: a base run would import the lot's code`; a failure that is no red, with its kind's
-    reason; a case that did not run there. The lot's tree is never touched: the throwaway folder (it holds
+    reason; a case that did not run there; a base run that outlives its bound. The base run is bounded
+    (the head's red run is not): the longer of 2 minutes and 5 times the head run's time, never more than
+    30 minutes, inferred, with no setting. Past it, the runner process of the base run is killed with its
+    children (each runner is bounded on its own, per process), and every case of that base run is refused
+    with `a case of this run did not end within <bound> on the base: bound the test itself (an assertion
+    with a limit), then run tdd red again`, so one looping case refuses them all. Such a refusal judged
+    nothing: it is no base evidence for `lot accept`. A moved or carried case whose base run times out
+    keeps its carried red, as with any refused base verdict. The lot's tree is never touched: the throwaway folder (it holds
     its owner's process id) is removed after the run, and the next `tdd red` or `tdd green` trashes those a
     killed run left (older than the running process, their owner gone). A revised case that is a case of
     the base is recorded revised at once, with no base run. The `case` may also be a file path or

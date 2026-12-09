@@ -1268,6 +1268,15 @@ export const WRITTEN_AFTER_CODE = 'it ran green and fails on the lot base: writt
 /** The verdict a ran-green case gets when the lot base fails it before its assertion: `{outcome}` how it failed. */
 export const BASE_CANNOT_JUDGE = `${PROVES_NOTHING}; the lot base cannot judge it: {outcome}`
 
+/** The floor of the base run's wall-clock bound in milliseconds: a base run is never bounded tighter than this. */
+export const BASE_RUN_FLOOR_MS = 120_000
+
+/** How many times the head's own run time the base run may take, above the floor. */
+export const BASE_RUN_MULTIPLE = 5
+
+/** The cap of the base run's wall-clock bound in milliseconds: a long head run never makes a loop wait longer. */
+export const BASE_RUN_CAP_MS = 1_800_000
+
 /** The name a lot takes in a line of the evidence reader when its caller names none. */
 export const UNNAMED_LOT = '<lot>'
 

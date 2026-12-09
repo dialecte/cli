@@ -13,9 +13,11 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
 import { scratchReadRoots } from '../scratch/scratch-roots.ts'
+import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
 import { notARed } from './classify-failure.ts'
 import { listTreeFiles } from './package-files.ts'
@@ -31,6 +33,9 @@ import {
 } from './tdd-files.ts'
 import {
 	BASE_LACKS_IGNORED_INPUT,
+	BASE_RUN_CAP_MS,
+	BASE_RUN_FLOOR_MS,
+	BASE_RUN_MULTIPLE,
 	BASE_RED_FOLDER_PREFIX,
 	BASE_RED_OWNER_FILE,
 	BASE_RED_TREE_FOLDER,
@@ -76,6 +81,22 @@ export function selectBaseOverlay(params: {
 	}
 }
 
+/** The wall-clock bound of a base run: `min(cap, max(floor, multiple x head run time))`; the floor when the head time is unknown. */
+export function baseRunBoundOf(params: {
+	headRunMs?: number
+	floorMs?: number
+	multiple?: number
+	capMs?: number
+}): number {
+	const {
+		floorMs = BASE_RUN_FLOOR_MS,
+		multiple = BASE_RUN_MULTIPLE,
+		capMs = BASE_RUN_CAP_MS,
+	} = params
+	const scaled = params.headRunMs === undefined ? 0 : multiple * params.headRunMs
+	return Math.min(capMs, Math.max(floorMs, scaled))
+}
+
 /** Runs the case on the base's production with the lot's current test code, and says what it did there. */
 export async function runCaseOnBase(params: {
 	root: string
@@ -88,6 +109,10 @@ export async function runCaseOnBase(params: {
 	observer?: RunnerObserver
 	/** The head's selection of vitest projects: the base run selects the same ones. Default: every project. */
 	vitestSelection?: VitestSelectionReader
+	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
+	headRunMs?: number
+	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
+	bound?: { floorMs?: number; multiple?: number; capMs?: number }
 }): Promise<BaseRedVerdict> {
 	const verdicts = await runCasesOnBase({ ...params, testCases: [params.testCase] })
 	return (
@@ -110,23 +135,39 @@ export async function runCasesOnBase(params: {
 	observer?: RunnerObserver
 	/** The head's selection of vitest projects: the base run selects the same ones. Default: every project. */
 	vitestSelection?: VitestSelectionReader
+	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
+	headRunMs?: number
+	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
+	bound?: { floorMs?: number; multiple?: number; capMs?: number }
 }): Promise<Map<string, BaseRedVerdict>> {
 	const { root, base, packageJson, testCases } = params
 	const verdicts = new Map<string, BaseRedVerdict>()
 	if (testCases.length === 0) return verdicts
 	/** Every case refused for the same reason. */
-	function refuseAll(reason: string): Map<string, BaseRedVerdict> {
-		for (const testCase of testCases) verdicts.set(caseLabel(testCase), { kind: 'refused', reason })
+	function refuseAll(refusal: { reason: string; timedOut?: true }): Map<string, BaseRedVerdict> {
+		const { reason, timedOut } = refusal
+		for (const testCase of testCases)
+			verdicts.set(caseLabel(testCase), {
+				kind: 'refused',
+				reason,
+				...(timedOut && { timedOut }),
+			})
 		return verdicts
 	}
+	const bound = baseRunBoundOf({
+		...(params.headRunMs !== undefined && { headRunMs: params.headRunMs }),
+		...params.bound,
+	})
 	// in the scratch root, never inside the lot's tree; owned by this process through its scratch.json (a later run
 	// trashes it only once that process is gone), removed whatever the run did
 	const throwaway = makeScratchFolder({ purpose: BASE_RED_FOLDER_PREFIX, cwd: root })
 	const folder = join(throwaway, BASE_RED_TREE_FOLDER)
 	mkdirSync(folder)
+	const temporaryFolder = join(throwaway, BASE_RUN_TEMPORARY_FOLDER)
+	mkdirSync(temporaryFolder)
 	try {
 		const copied = await copyBaseTree({ root, base, folder })
-		if (copied) return refuseAll(copied)
+		if (copied) return refuseAll({ reason: copied })
 		// the base copy's sync outputs, read once for its production hash and its failures' judge
 		const syncOutputs = readSyncOutputs(folder)
 		// the base's production as the base holds it, before any test code is laid over
@@ -136,7 +177,7 @@ export async function runCasesOnBase(params: {
 			files: listTreeFiles(folder),
 			syncOutputs,
 		})
-		if (typeof productionHash !== 'string') return refuseAll(productionHash.refusal)
+		if (typeof productionHash !== 'string') return refuseAll({ reason: productionHash.refusal })
 		const overlay = selectBaseOverlay({
 			root,
 			packageJson,
@@ -154,16 +195,24 @@ export async function runCasesOnBase(params: {
 			base,
 			files,
 		})
-		if (lacking) return refuseAll(lacking.failure)
+		if (lacking) return refuseAll({ reason: lacking.failure })
 		const modules = await runTestCases({
 			root: folder,
 			files,
 			filter: { names: [...new Set(testCases.map((testCase) => testCase.name))] },
 			interpreterRoot: root,
+			timeoutMs: bound,
+			temporaryFolder,
 			...(params.observer && { observer: params.observer }),
 			...(params.vitestSelection && { vitestSelection: params.vitestSelection }),
 		})
-		if ('failure' in modules) return refuseAll(modules.failure)
+		if ('failure' in modules)
+			return modules.timedOut
+				? refuseAll({
+						reason: BASE_RUN_TIMED_OUT.replace('{bound}', () => formatDuration(bound)),
+						timedOut: true,
+					})
+				: refuseAll({ reason: modules.failure })
 		const run = readRunCases({
 			root: folder,
 			packageJson,

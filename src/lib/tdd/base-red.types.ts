@@ -14,4 +14,4 @@ export type BaseOverlay = { write: string[]; remove: string[]; overlaid?: string
 export type BaseRedVerdict =
 	| { kind: 'red'; failure: CaseFailure; productionHash: string; overlaid?: string[] }
 	| { kind: 'passes'; overlaid?: string[] }
-	| { kind: 'refused'; reason: string }
+	| { kind: 'refused'; reason: string; timedOut?: true }

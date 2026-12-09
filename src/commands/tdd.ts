@@ -611,6 +611,8 @@ async function runRed(params: {
 	const runnable = files.filter(
 		(file) => !focused.includes(file) && !mocking.some((refusal) => refusal.file === file.file),
 	)
+	const clock = createSystemClock()
+	const startedAt = clock.now()
 	const modules = runnable.length
 		? await announcedRun({
 				context,
@@ -621,6 +623,11 @@ async function runRed(params: {
 				ownCode: true,
 			})
 		: []
+	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
+	const baseContext: TddContext = {
+		...context,
+		headRunMs: Math.max(1, clock.now() - startedAt),
+	}
 	if ('failure' in modules) return runFailureResult({ subcommand: 'red', failure: modules })
 	// what the run saw, for the listing of each file's dependencies below (a pytest file's come from its run)
 	const reported: readonly ReportedModule[] = modules
@@ -742,7 +749,7 @@ async function runRed(params: {
 		lotCarries,
 		onBase: movedOnBase,
 	} = await decideMovedCases({
-		context,
+		context: baseContext,
 		modules: reported,
 		resolveModule,
 		files: judgedFiles,
@@ -794,7 +801,7 @@ async function runRed(params: {
 			}
 			const judgement = await judgeRed({
 				testCase,
-				context,
+				context: baseContext,
 				productionHash,
 				movedBack: movedBack.length > 0,
 				testCodeChanged,
@@ -808,7 +815,7 @@ async function runRed(params: {
 		judgedRuns.push({ file, dependencies, judged, unjudged })
 	}
 	const onBase = await judgeRanGreenOnBase({
-		context,
+		context: baseContext,
 		judgements: judgedRuns.flatMap((judgedRun) => ('judged' in judgedRun ? judgedRun.judged : [])),
 	})
 	let notCounted = 0
@@ -1387,6 +1394,7 @@ async function judgeRanGreenOnBase(params: {
 		packageJson: context.packageJson,
 		testCases: ranGreen.map((judgement) => judgement.testCase),
 		observer: runnerObserverOf({ context, name: 'tdd red on the lot base' }),
+		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 	})
 	return new Map(
@@ -1405,7 +1413,8 @@ async function judgeRanGreenOnBase(params: {
 					...withoutRanGreen(judgement),
 					reason,
 					detail: reason,
-					onLotBase: true,
+					// a run killed at its bound judged nothing: never base evidence for lot accept
+					...(!(verdict?.kind === 'refused' && verdict.timedOut) && { onLotBase: true as const }),
 					...(overlaid && { overlaid }),
 				},
 			]
@@ -1463,6 +1472,7 @@ async function decideMovedCases(params: {
 				lotCarries.get(caseLabel(testCase))?.kind === 'carry',
 		),
 		observer: runnerObserverOf({ context, name: MOVED_BASE_RUN_STEP }),
+		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 	})
 	return { carries, lotCarries, onBase }
@@ -2014,6 +2024,7 @@ async function judgeOnBase(params: {
 		packageJson: context.packageJson,
 		testCase,
 		observer: runnerObserverOf({ context, name: 'tdd red on the base' }),
+		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 	})
 	if (verdict.kind === 'passes') {
@@ -2041,7 +2052,7 @@ async function judgeOnBase(params: {
 			detail: verdict.reason,
 			reason: verdict.reason,
 			flags: [],
-			...(context.atLotBase && { onLotBase: true as const }),
+			...(context.atLotBase && !verdict.timedOut && { onLotBase: true as const }),
 		}
 	return {
 		testCase,

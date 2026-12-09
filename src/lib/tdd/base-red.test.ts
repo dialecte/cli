@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
@@ -14,8 +14,12 @@ import {
 	ADD_SUBTRACTING_TEXT,
 	ADD_TEST_FILE,
 } from '../../../test/tdd-runners-node-workspace.constants.ts'
+import { VITEST_START_BOUND_MS } from '../../../test/test-timing.constants.ts'
 import { readPackageJson } from '../package-json.ts'
-import { runCaseOnBase, selectBaseOverlay } from './base-red.ts'
+import { formatDuration } from '../progress/format-duration.ts'
+import { BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
+import { baseRunBoundOf, runCaseOnBase, runCasesOnBase, selectBaseOverlay } from './base-red.ts'
+import { BASE_RUN_CAP_MS, BASE_RUN_FLOOR_MS, BASE_RUN_MULTIPLE } from './tdd.constants.ts'
 import { changedTestCodeOf } from './test-code-presence.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -229,5 +233,247 @@ describe('runCaseOnBase', { timeout: BASE_RED_SCENARIO_TIMEOUT }, () => {
 
 		expect(verdict).toMatchObject({ kind: 'red' })
 		expect(readdirSync(join(root, 'node_modules')).sort()).toEqual(before)
+	})
+})
+
+describe('baseRunBoundOf', () => {
+	const ROWS: Record<
+		string,
+		{
+			params: Parameters<typeof baseRunBoundOf>[0]
+			bound: number
+		}
+	> = {
+		'the head time unknown → the floor': { params: {}, bound: BASE_RUN_FLOOR_MS },
+		'a small head time → the floor': { params: { headRunMs: 1_000 }, bound: BASE_RUN_FLOOR_MS },
+		'a large head time → the multiple of it': {
+			params: { headRunMs: 60_000 },
+			bound: BASE_RUN_MULTIPLE * 60_000,
+		},
+		'a very large head time → the cap': {
+			params: { headRunMs: 10 * BASE_RUN_CAP_MS },
+			bound: BASE_RUN_CAP_MS,
+		},
+		'internal parameters, the head time unknown → their floor': {
+			params: { floorMs: 1_000, multiple: 2, capMs: 10_000 },
+			bound: 1_000,
+		},
+		'internal parameters, a small head time → their floor': {
+			params: { headRunMs: 100, floorMs: 1_000, multiple: 2, capMs: 10_000 },
+			bound: 1_000,
+		},
+		'internal parameters, a large head time → their multiple of it': {
+			params: { headRunMs: 3_000, floorMs: 1_000, multiple: 2, capMs: 10_000 },
+			bound: 6_000,
+		},
+		'internal parameters, a very large head time → their cap': {
+			params: { headRunMs: 9_000, floorMs: 1_000, multiple: 2, capMs: 10_000 },
+			bound: 10_000,
+		},
+	}
+
+	it.each(Object.entries(ROWS))('%s', (_row, { params, bound }) => {
+		expect(baseRunBoundOf(params)).toBe(bound)
+	})
+})
+
+/** The vitest config of the bound scenarios: workers are forked processes, so a case's `process.pid` is a worker's. */
+const FORKS_CONFIG_TEXT = [
+	"import { defineConfig } from 'vitest/config'",
+	"export default defineConfig({ test: { pool: 'forks' } })",
+	'',
+].join('\n')
+
+/**
+ * `{pids}`: a case that records its pid and its parent's pid in this file, then runs a synchronous loop: far past the
+ * bound, and capped at twice the bound so that a base run without a bound cannot leave a process spinning.
+ */
+const LOOPING_TEST_TEMPLATE = [
+	"import { writeFileSync } from 'node:fs'",
+	"import { describe, expect, it } from 'vitest'",
+	"describe('loop', () => {",
+	"\tit('never ends', () => {",
+	"\t\twriteFileSync('{pids}', JSON.stringify({ pid: process.pid, ppid: process.ppid }))",
+	'\t\tconst endsAt = Date.now() + {capMs}',
+	'\t\twhile (Date.now() < endsAt) {}',
+	'\t\texpect(1).toBe(1)',
+	'\t})',
+	'})',
+	'',
+].join('\n')
+
+/** A case that ends after a short sleep, far inside the bound. */
+const SLOW_TEST_TEXT = [
+	"import { describe, expect, it } from 'vitest'",
+	"describe('slow', () => {",
+	"\tit('ends', async () => {",
+	'\t\tawait new Promise((resolve) => setTimeout(resolve, 1_000))',
+	'\t\texpect(1).toBe(1)',
+	'\t})',
+	'})',
+	'',
+].join('\n')
+
+const BOUND_TEST_FILE = 'src/bound.test.ts'
+
+/** The bound scenarios' bound: far above vitest's start, far below the scenario's timeout. */
+const SCENARIO_BOUND_MS = VITEST_START_BOUND_MS
+
+/** The only case of the bound scenarios' file. */
+function boundCaseOf(name: string) {
+	return {
+		file: BOUND_TEST_FILE,
+		name,
+		project: '',
+		body: '',
+		state: 'passed' as const,
+		caseHash: '',
+		ofChange: true,
+		ofBase: false,
+	}
+}
+
+/** The only case's verdict of a base run of `text` with the internal bound `bound`. */
+async function boundedVerdictOf(params: {
+	text: string
+	name: string
+	bound: { floorMs?: number; multiple?: number; capMs?: number }
+}) {
+	const root = createVitestPackage({
+		files: { [VITEST_CONFIG_FILE]: FORKS_CONFIG_TEXT, [BOUND_TEST_FILE]: params.text },
+	})
+	const verdicts = await runCasesOnBase({
+		root,
+		base: 'HEAD',
+		presence: changedTestCodeOf({ root, base: 'HEAD' }),
+		packageJson: readPackageJson(root),
+		testCases: [boundCaseOf(params.name)],
+		bound: params.bound,
+	})
+	return verdicts.get(`${BOUND_TEST_FILE}::${params.name}`)
+}
+
+/** Whether the process lives (signal 0 reaches it). */
+function isAlive(pid: number): boolean {
+	if (pid <= 0) return false
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch {
+		return false
+	}
+}
+
+/** Waits until the process is gone (the system does not reap a killed process at once), at most 10 s. */
+async function waitUntilGone(pid: number): Promise<void> {
+	for (let attempt = 0; attempt < 100 && isAlive(pid); attempt += 1)
+		await new Promise((resolve) => setTimeout(resolve, 100))
+}
+
+describe('runCasesOnBase: the bound', { timeout: BASE_RED_SCENARIO_TIMEOUT }, () => {
+	it('a case that loops forever on the base → every case refused as timed out at the bound, and its worker and the vitest process above it gone', async () => {
+		const pidFile = join(temporaryFolder('dialecte-bound-pids-'), 'pids.json')
+		const bound = { floorMs: SCENARIO_BOUND_MS }
+		const recorded: number[] = []
+
+		try {
+			const verdict = await boundedVerdictOf({
+				text: LOOPING_TEST_TEMPLATE.replace('{pids}', pidFile).replace(
+					'{capMs}',
+					String(2 * SCENARIO_BOUND_MS),
+				),
+				name: 'loop > never ends',
+				bound,
+			})
+			const pids = existsSync(pidFile)
+				? (JSON.parse(readFileSync(pidFile, 'utf8')) as { pid: number; ppid: number })
+				: { pid: 0, ppid: 0 }
+			recorded.push(pids.pid)
+			await waitUntilGone(pids.pid)
+			await waitUntilGone(pids.ppid)
+
+			expect({
+				verdict,
+				pidFileWritten: existsSync(pidFile),
+				workerAlive: isAlive(pids.pid),
+				parentIsNotTheTestRunner: pids.ppid !== process.pid,
+				parentAlive: pids.ppid !== process.pid && isAlive(pids.ppid),
+			}).toEqual({
+				verdict: {
+					kind: 'refused',
+					timedOut: true,
+					reason: BASE_RUN_TIMED_OUT.replace('{bound}', formatDuration(SCENARIO_BOUND_MS)),
+				},
+				pidFileWritten: true,
+				workerAlive: false,
+				parentIsNotTheTestRunner: true,
+				parentAlive: false,
+			})
+		} finally {
+			// a loop that survived: stop only the process this test recorded
+			for (const pid of recorded) if (pid > 0 && isAlive(pid)) process.kill(pid, 'SIGKILL')
+		}
+	})
+
+	it('a slow case that ends inside the bound → still judged: no timed out refusal', async () => {
+		const verdict = await boundedVerdictOf({
+			text: SLOW_TEST_TEXT,
+			name: 'slow > ends',
+			bound: { floorMs: 2 * SCENARIO_BOUND_MS },
+		})
+
+		expect(verdict).toMatchObject({ kind: 'passes' })
+		expect(verdict).not.toHaveProperty('timedOut')
+	})
+
+	it('a case that loops forever on the base, killed at the bound → no temporary entry left in the caller TMPDIR', async () => {
+		const pidFile = join(temporaryFolder('dialecte-bound-pids-'), 'pids.json')
+		const root = createVitestPackage({
+			files: {
+				[VITEST_CONFIG_FILE]: FORKS_CONFIG_TEXT,
+				[BOUND_TEST_FILE]: LOOPING_TEST_TEMPLATE.replace('{pids}', pidFile).replace(
+					'{capMs}',
+					String(2 * SCENARIO_BOUND_MS),
+				),
+			},
+		})
+		const callerTmp = temporaryFolder('dialecte-bound-caller-tmp-')
+		const name = 'loop > never ends'
+		const sentinel = 'caller-entry.txt'
+		writeFileSync(join(callerTmp, sentinel), 'the caller keeps its own entries')
+		const systemTmp = process.env.TMPDIR
+		let timedOut = false
+		let leftovers: string[] = []
+		const recorded: number[] = []
+
+		process.env.TMPDIR = callerTmp
+		try {
+			const verdicts = await runCasesOnBase({
+				root,
+				base: 'HEAD',
+				presence: changedTestCodeOf({ root, base: 'HEAD' }),
+				packageJson: readPackageJson(root),
+				testCases: [boundCaseOf(name)],
+				bound: { floorMs: SCENARIO_BOUND_MS },
+			})
+			const verdict = verdicts.get(`${BOUND_TEST_FILE}::${name}`)
+			timedOut = verdict?.kind === 'refused' && verdict.timedOut === true
+			const pids = existsSync(pidFile)
+				? (JSON.parse(readFileSync(pidFile, 'utf8')) as { pid: number; ppid: number })
+				: { pid: 0, ppid: 0 }
+			recorded.push(pids.pid)
+			await waitUntilGone(pids.pid)
+			await waitUntilGone(pids.ppid)
+			leftovers = readdirSync(callerTmp)
+		} finally {
+			if (systemTmp === undefined) delete process.env.TMPDIR
+			else process.env.TMPDIR = systemTmp
+			for (const pid of recorded) if (pid > 0 && isAlive(pid)) process.kill(pid, 'SIGKILL')
+		}
+
+		expect({ timedOut, leftovers }).toEqual({
+			timedOut: true,
+			leftovers: [sentinel],
+		})
 	})
 })
