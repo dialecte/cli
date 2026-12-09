@@ -226,8 +226,9 @@ export function listHookTestSteps(steps: readonly GateStep[]): GateStep[] {
  * @internal
  */
 export function resolveHookSteps(params: GateSourceInput): GateStep[] {
-	const source = gateSourceOf(params)
-	const { packageJson } = source
+	const whole = gateSourceOf(params)
+	const packageJson = whole.hookPackageJson ?? whole.packageJson
+	const source = { ...whole, packageJson }
 	validateGateConfig(packageJson)
 	const declared = packageJson.dialecte?.gate?.hook
 	if (declared === undefined) return resolveGateSteps({ source, mode: 'full' })

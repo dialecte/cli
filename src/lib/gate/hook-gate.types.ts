@@ -39,7 +39,10 @@ export type HookAnswers = {
 
 /** What a hook run starts from, once its steps and base are known (`prepareHookRun`). */
 export type PreparedHookRun = {
+	/** The package.json the hook runs: in a lot the tier at the base branch tip's. */
 	packageJson: PackageJson
+	/** The lot's own package.json, beside the tier: its full, fast and release lists are the ones the records hash. */
+	ownPackageJson: PackageJson
 	/** The steps the hook runs or answers (`resolveHookSteps`), in list order. */
 	hookSteps: GateStep[]
 	/** The hook base with its lines, when a hook step is scoped (said on the hook's base line). */
@@ -66,6 +69,8 @@ export type GivenCheckStore = {
 export type OwnHookSteps = {
 	results: StepResult[]
 	durations: ReadonlyMap<StepResult, number>
+	/** The line naming why the lot's own tier ran, with how many of `results` are guards: it goes after them. */
+	fallback?: { line: string; guardCount: number }
 }
 
 /** What `gate --hook` is run with (`runHookGate`). */

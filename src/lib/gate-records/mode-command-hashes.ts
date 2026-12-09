@@ -48,5 +48,8 @@ export function readModeCommandHashes(params: {
 			gateBase: needsBase(releaseSteps) ? readEmptyTree(root) : undefined,
 		}),
 		releaseCoversFull: releaseCoversFull({ source }),
+		// the tier's in a lot; else the caller's package.json, as the card and the plan read it before (not the tree's)
+		hookProvesFull:
+			(source.hookPackageJson ?? params.packageJson).dialecte?.gate?.hook === undefined,
 	}
 }

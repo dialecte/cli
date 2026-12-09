@@ -19,8 +19,15 @@ export type CiCheckJob = {
 	lines: readonly string[]
 }
 
+/** Why a lot keeps its own hook tier: its repository has no base branch, or the base branch tip holds no package.json. */
+export type HookFallback = 'no-base-branch' | 'no-package-json'
+
 /** What every resolution of the gate lists reads: the package's manifest and its CI check job, at the same files or tree. */
 export type GateSource = {
 	packageJson: PackageJson
 	checkJob: CiCheckJob
+	/** In a lot: the package.json with the base branch tip's `dialecte.gate`, the hook steps' source. */
+	hookPackageJson?: PackageJson
+	/** In a lot with no tip to read: why the lot's own hook tier stays. */
+	hookFallback?: HookFallback
 }

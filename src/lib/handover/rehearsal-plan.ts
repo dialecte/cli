@@ -119,7 +119,7 @@ function readPlanContext(params: {
 		// what the lot's tree locks: a record of that tree ran on a node_modules that installed it
 		treeKey: readTreeKey({ root, tree }),
 		// a declared hook list is the fast tier: its record proves no full suite
-		hookProvesFull: packageJson.dialecte?.gate?.hook === undefined,
+		hookProvesFull: hashes.hookProvesFull,
 		commands: {
 			full: hashes.full,
 			hook: hashes.hook,

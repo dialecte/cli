@@ -7,12 +7,20 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { NPM_RUN_PATTERN, SELF_STEP_PATTERN } from '../gate/gate-config.constants.ts'
+import { findBaseBranchRef } from '../gate/gate-base.ts'
+import {
+	DEFAULT_GATE_STEPS,
+	GATE_TIER_INVALID,
+	NPM_RUN_PATTERN,
+	SELF_STEP_PATTERN,
+} from '../gate/gate-config.constants.ts'
+import { GateConfigError, missingNpmScriptOf, validateGateConfig } from '../gate/gate-config.ts'
 import { readFilesAtRevision } from '../git.ts'
 import { CI_CHECK_JOB, CI_WORKFLOW_PATH } from '../landing/flow.constants.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
+import { lotOfWorktree } from '../store/resolve-lot.ts'
 import { CLI_INVOCATIONS } from './ci-template.constants.ts'
 import {
 	CHECK_JOB_UNREADABLE_LINE,
@@ -66,6 +74,10 @@ export function readCiCheckJob(params: { root: string; tree?: string }): CiCheck
  * The package.json and the CI check job, read together at the working files or at `tree`: at a tree its package.json
  * (else `packageJson`, else the working files'), at the working files `packageJson` when given, else the package's.
  *
+ * In a lot (`lotOfWorktree` of `root`) whose source is a package.json it also returns `hookPackageJson` (the manifest
+ * with the base branch tip's `dialecte.gate`, its skip kept only for steps the lot cannot run), else `hookFallback`;
+ * outside a lot, neither field. A base branch tip's gate this cli refuses is refused, naming the base branch tip.
+ *
  * @intent read once what every resolution of the gate lists reads
  * @internal
  */
@@ -76,11 +88,55 @@ export function readGateSource(params: {
 	packageJson?: PackageJson
 }): GateSource {
 	const { root, tree } = params
-	const atTree = tree === undefined ? undefined : readPackageJsonAt({ root, tree })
-	return {
-		packageJson: atTree ?? params.packageJson ?? readPackageJson(root),
+	const atTree = tree === undefined ? undefined : readPackageJsonAt({ root, revision: tree })
+	const packageJson = atTree ?? params.packageJson ?? readPackageJson(root)
+	const source: GateSource = {
+		packageJson,
 		checkJob: readCiCheckJob({ root, ...(tree !== undefined && { tree }) }),
 	}
+	const holdsManifest =
+		tree === undefined ? existsSync(join(root, PACKAGE_MANIFEST_FILE)) : atTree !== undefined
+	if (!holdsManifest || lotOfWorktree({ cwd: root }) === undefined) return source
+	return { ...source, ...readHookTier({ root, packageJson }) }
+}
+
+/**
+ * The hook tier of a lot at `root`: the lot's package.json with `dialecte.gate` replaced by the base branch tip's
+ * (its `skip` kept only for the steps the lot still cannot run); the reason the lot's own tier stays when there is
+ * no base branch, or no package.json at its tip. A tip gate this cli refuses is refused naming the base branch tip,
+ * never a fallback.
+ */
+function readHookTier(params: {
+	root: string
+	packageJson: PackageJson
+}): Pick<GateSource, 'hookPackageJson'> | Pick<GateSource, 'hookFallback'> {
+	const { root, packageJson } = params
+	const base = findBaseBranchRef({ root, packageJson })
+	if ('refusal' in base) return { hookFallback: 'no-base-branch' }
+	const tip = readPackageJsonAt({ root, revision: base.ref })
+	if (tip === undefined) return { hookFallback: 'no-package-json' }
+	const { skip, ...tipGate } = tip.dialecte?.gate ?? {}
+	const kept = Object.entries(skip ?? {}).filter(function stillUnwired([name]) {
+		return [...DEFAULT_GATE_STEPS.fast, ...DEFAULT_GATE_STEPS.full].some(
+			(step) => step.name === name && missingNpmScriptOf({ step, packageJson }) !== undefined,
+		)
+	})
+	const hookPackageJson: PackageJson = {
+		...packageJson,
+		dialecte: {
+			...packageJson.dialecte,
+			gate: { ...tipGate, ...(kept.length > 0 && { skip: Object.fromEntries(kept) }) },
+		},
+	}
+	try {
+		validateGateConfig(hookPackageJson)
+	} catch (error) {
+		if (!(error instanceof GateConfigError)) throw error
+		throw new GateConfigError(
+			GATE_TIER_INVALID.replace('{ref}', () => base.ref).replace('{problem}', () => error.message),
+		)
+	}
+	return { hookPackageJson }
 }
 
 /**
@@ -311,9 +367,9 @@ function readText(params: { root: string; tree?: string; path: string }): string
 	return existsSync(file) ? readFileSync(file, 'utf8') : undefined
 }
 
-/** The package.json of the package at `root` as `tree` holds it; undefined when it holds none, or no JSON object. */
-function readPackageJsonAt(params: { root: string; tree: string }): PackageJson | undefined {
-	const text = readText({ ...params, path: PACKAGE_MANIFEST_FILE })
+/** The package.json of the package at `root` as `revision` (a tree or a commit) holds it; undefined when it holds none, or no JSON object. */
+function readPackageJsonAt(params: { root: string; revision: string }): PackageJson | undefined {
+	const text = readText({ root: params.root, tree: params.revision, path: PACKAGE_MANIFEST_FILE })
 	if (text === undefined) return undefined
 	try {
 		return recordOf(JSON.parse(text)) as PackageJson | undefined

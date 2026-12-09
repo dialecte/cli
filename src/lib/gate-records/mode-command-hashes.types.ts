@@ -10,4 +10,9 @@ export type ModeCommandHashes = {
 	release: string
 	/** The release list covers `full`: only then does a release record stand in for a full one. */
 	releaseCoversFull: boolean
+	/**
+	 * No hook list is declared: the tier's in a lot; else the caller's package.json, as the card and the plan read it
+	 * before (not the tree's). Its record then proves the full suite (a declared list is the fast tier).
+	 */
+	hookProvesFull: boolean
 }
