@@ -14,7 +14,7 @@
 import { resolve } from 'node:path'
 
 import { RELEASED_CHANGELOG_LINES } from '../changelog/changelog.constants.ts'
-import { readCiCheckJob } from '../ci/local-check-steps.ts'
+import { readGateSource } from '../ci/local-check-steps.ts'
 import { hasFlag } from '../config.ts'
 import { partsOf, reuseOf, startStep } from '../events/record-step.ts'
 import { hashGateCommand, readIndexTree, readTreeKey } from '../gate-records/check-key.ts'
@@ -26,7 +26,6 @@ import { computeStateTree } from '../gate-records/state-hash.ts'
 import { hashGateStep } from '../gate-records/step-reuse.ts'
 import { readGit, readHeadOrNone } from '../git.ts'
 import { landingFlowOf } from '../landing/flow.ts'
-import { readPackageJson } from '../package-json.ts'
 import { joinedOf, textOf } from '../print/print.ts'
 import { childLinesOf, relayedTextOf } from '../print/relayed.ts'
 import { createStepProgress } from '../progress/step-progress.ts'
@@ -45,6 +44,7 @@ import {
 	GATE_HOOK_ID_SEPARATOR,
 	GATE_HOOK_LINE_PREFIX,
 	GATE_HOOK_NO_STEP_LINE,
+	GATE_HOOK_TIER_FALLBACK_LINE,
 	GATE_HOOK_RUNNING_LINE,
 	GATE_HOOK_SELECTION_WORDS,
 	GENERATED_PATH_SEPARATOR,
@@ -70,6 +70,7 @@ import { renderVitestTestsLine, sumStepCounts } from './step-counts.ts'
 import { renderStepLines } from './step-line.ts'
 import { readStepSource } from './step-source.ts'
 
+import type { GateSource } from '../ci/local-check-steps.types.ts'
 import type { CommandResult } from '../command-result.types.ts'
 import type { StepHandle } from '../events/record-step.types.ts'
 import type { CheckKey, RecordOrigin } from '../gate-records/gate-records.types.ts'
@@ -96,7 +97,8 @@ import type {
  * it. Nothing answered: the running line, the steps' lines, one vitest summary line of their summed counts, then the
  * verdict. Some answered: their reused lines, then the lines of the steps run, then the verdict. With a scoped hook
  * step, the lines about the base (a hand-over variable given alone, a hand-over base ignored, the note of rule 4)
- * come first and the base line before the verdict. Throws a `GateConfigError` for a gate config the cli cannot
+ * come first and the base line before the verdict. The source is read once and in a lot the hook list is the base
+ * branch tip's; its fallback line, when the tip cannot be read, is printed after the guards. Throws a `GateConfigError` for a gate config the cli cannot
  * run; a set `dialecte.baseBranch` naming no branch fails (exit 1) with its refusal, no step run.
  */
 export async function runHookGate(params: HookGateParams): Promise<CommandResult> {
@@ -111,7 +113,16 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		...(params.indexFile && { indexFile: params.indexFile }),
 	})
 	// the lot being committed and its base, resolved once for the run: the scope, design and tdd steps read them (#57)
-	const packageJson = readPackageJson(params.cwd)
+	// the gate source, read once: in a lot the hook runs the tier at the base branch tip (`hookPackageJson`)
+	const stepSource = readStepSource(params.cwd)
+	// nothing to run without a package.json stops the commit, as a broken gate config does
+	if ('refusal' in stepSource) throw new GateConfigError(stepSource.refusal)
+	const source = readGateSource({ root: params.cwd, packageJson: stepSource.packageJson })
+	const packageJson = source.hookPackageJson ?? source.packageJson
+	const fallbackLine =
+		source.hookFallback === undefined
+			? undefined
+			: GATE_HOOK_TIER_FALLBACK_LINE.replace('{kind}', () => source.hookFallback ?? '')
 	const lot = hookLotOf({ cwd: params.cwd })
 	const base = resolveHookLotBase({ cwd: params.cwd, packageJson, lot })
 	// the guards first, whatever the hook list declares: the scope step, then the design step; a refused one stops the
@@ -119,7 +130,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	const guards = runHookGuards({ cwd: params.cwd, packageJson, lot, base, tree })
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
-	const prepared = prepareHookRun({ ...params, tree })
+	const prepared = prepareHookRun({ ...params, tree, source })
 	if ('result' in prepared) return withNotices({ result: prepared.result, notices })
 	// a live output gets the notices first and every line once: what it printed is never in the result again
 	if (params.live) for (const line of notices) params.live.writeLine(textOf([line]))
@@ -138,6 +149,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		recorder,
 		base,
 		guards,
+		fallbackLine,
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
@@ -187,6 +199,7 @@ async function runHookGenerators(params: {
 	return {
 		results: [...params.own.results, failure],
 		durations: new Map([...params.own.durations, [failure, performance.now() - started]]),
+		fallback: params.own.fallback,
 	}
 }
 
@@ -265,7 +278,7 @@ async function answerOrRunHookSteps(args: {
 }): Promise<CommandResult> {
 	const { params, prepared, recorder, own, notices } = args
 	const { hookSteps, shown, tree } = prepared
-	const ownLines = own.results.flatMap(renderStepLines)
+	const ownLines = ownLinesOf(own)
 	const answers = findHookAnswers({
 		cwd: params.cwd,
 		prepared,
@@ -404,7 +417,8 @@ function findHookAnswers(params: {
 		return { results: [], origins: new Map<string, RecordOrigin>(), lines: [] }
 	const hashes = readModeCommandHashes({
 		root: cwd,
-		packageJson: prepared.packageJson,
+		// the lot's own manifest: the full and release lists hash from it, the hook tier is rebuilt from it
+		packageJson: prepared.ownPackageJson,
 		gateBase: prepared.gateBase,
 	})
 	return answerHookSteps({
@@ -420,8 +434,8 @@ function findHookAnswers(params: {
 }
 
 /**
- * What a hook run starts from: the hook steps of the full list (the package.json and the CI check job of the working
- * files), the hook base (resolved once when a full or hook step reads it, `needsBase`; shown when a hook step does),
+ * What a hook run starts from: the hook steps of the full list (the source is handed in; in a lot the hook list is the
+ * base branch tip's), the hook base (resolved once when a full or hook step reads it, `needsBase`; shown when a hook step does),
  * whether there is a HEAD, the committed tree, what it locks, each step's hash at the hook base and the CI check job's
  * lines. A result instead when the hook ends before any step: no hook step, a refused base, or a node_modules that
  * does not install the committed tree's lock (`checkInstallMatchesTree`).
@@ -430,20 +444,18 @@ function prepareHookRun(params: {
 	cwd: string
 	/** The tree of the index git hands the hook, read once by the run. */
 	tree: string
+	/** The gate source, read once by the run: its tier decides the hook steps. */
+	source: GateSource
 	/** False when git names another repository's index: the install is not checked against it. */
 	reusable: boolean
 	handoverBase: HandoverBase | undefined
 	handoverIgnored: string | undefined
 }): (PreparedHookRun & { checkJobLines: readonly string[] }) | { result: CommandResult } {
 	const { cwd } = params
-	// nothing to run without a package.json stops the commit, as a broken gate config does
-	const source = readStepSource(cwd)
-	if ('refusal' in source) throw new GateConfigError(source.refusal)
-	const { packageJson } = source
-	const checkJob = readCiCheckJob({ root: cwd })
-	const gateSource = { packageJson, checkJob }
-	const fullSteps = resolveGateSteps({ source: gateSource, mode: 'full' })
-	const hookSteps = resolveHookSteps({ source: gateSource })
+	const { source } = params
+	const packageJson = source.hookPackageJson ?? source.packageJson
+	const fullSteps = resolveGateSteps({ source, mode: 'full' })
+	const hookSteps = resolveHookSteps({ source })
 	if (hookSteps.length === 0)
 		return { result: { exitCode: 0, output: textOf([GATE_HOOK_NO_STEP_LINE]) } }
 	// the hash of a full or hook step reading the base holds it; the hook says it only when it runs such a step
@@ -466,6 +478,7 @@ function prepareHookRun(params: {
 		return { result: { exitCode: 1, output: textOf([`gate --hook: ${installRefusal}`]) } }
 	return {
 		packageJson,
+		ownPackageJson: source.packageJson,
 		hookSteps,
 		shown: needsBase(hookSteps) ? hookBase : undefined,
 		gateBase,
@@ -476,7 +489,7 @@ function prepareHookRun(params: {
 		stepHashes: new Map(
 			hookSteps.map((step) => [step.name, hashGateStep({ root: cwd, step, gateBase })]),
 		),
-		checkJobLines: checkJob.lines,
+		checkJobLines: source.checkJob.lines,
 	}
 }
 
@@ -627,14 +640,21 @@ async function runOwnHookSteps(params: {
 	base: TddBase | { failure: string } | undefined
 	/** The scope and design steps that ran, with how long each took. */
 	guards: OwnHookSteps
+	/** The line naming why the lot's own tier runs, shown once after the guards. */
+	fallbackLine: string | undefined
 }): Promise<OwnHookSteps> {
 	const { packageJson, tree } = params.prepared
 	const { results: guardParts, durations: guardDurations } = params.guards
 	if (params.live)
 		for (const guard of guardParts)
 			for (const line of renderStepLines(guard)) params.live.writeLine(textOf([line]))
+	const fallback =
+		params.fallbackLine === undefined
+			? undefined
+			: { line: params.fallbackLine, guardCount: guardParts.length }
+	if (fallback && params.live) params.live.writeLine(textOf([fallback.line]))
 	if (packageJson.dialecte?.gate?.hook === undefined || params.base === undefined)
-		return { results: guardParts, durations: guardDurations }
+		return { results: guardParts, durations: guardDurations, fallback }
 	const progress = params.live
 		? createStepProgress({ live: params.live, clock: createSystemClock() })
 		: undefined
@@ -646,7 +666,20 @@ async function runOwnHookSteps(params: {
 	return {
 		results: [...guardParts, result],
 		durations: new Map([...guardDurations, [result, duration]]),
+		fallback,
 	}
+}
+
+/** The own steps' lines, the fallback line (the tier the hook ran) after the guards' and before the other steps'. */
+function ownLinesOf(own: OwnHookSteps): string[] {
+	const { fallback } = own
+	const lines = own.results.map((result) => renderStepLines(result))
+	if (fallback === undefined) return lines.flat()
+	return [
+		...lines.slice(0, fallback.guardCount).flat(),
+		fallback.line,
+		...lines.slice(fallback.guardCount).flat(),
+	]
 }
 
 /**
@@ -726,6 +759,7 @@ function endFailedOwnRun(params: {
 		ran: own.results,
 		live: params.live,
 		leading: params.notices,
+		ranLines: ownLinesOf(own),
 		base: undefined,
 		headLines: [],
 	})
@@ -742,6 +776,8 @@ function renderRunOutput(params: {
 	leading: readonly string[]
 	base: UsedGateBase | undefined
 	headLines: readonly string[]
+	/** The steps' lines when they are not `ran`'s own (the own steps' lines with the fallback line among them). */
+	ranLines?: readonly string[]
 }): CommandResult {
 	const { ran, live, base } = params
 	const failed = ran.find((result) => result.status === 'failed')
@@ -759,7 +795,7 @@ function renderRunOutput(params: {
 	if (baseLine && live?.tty) live.writeLine(baseLine)
 	const own = textOf([
 		// with a live output, terminal or not, the leading and step lines are printed already
-		...(live ? [] : [...params.leading, ...ran.flatMap(renderStepLines)]),
+		...(live ? [] : [...params.leading, ...(params.ranLines ?? ran.flatMap(renderStepLines))]),
 		...(summary && !live?.tty ? [summary] : []),
 		...(baseLine && !live?.tty ? [baseLine] : []),
 		...params.headLines,

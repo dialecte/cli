@@ -3,7 +3,7 @@
  * the cli can run (else a refusal, nothing staged), and when the hook runs a step reading the base, the hand-over base
  * its hooks are handed.
  */
-import { readCiCheckJob } from '../ci/local-check-steps.ts'
+import { readGateSource } from '../ci/local-check-steps.ts'
 import { realPathOf } from '../file-system.ts'
 import { foldsHookBase, resolveConfiguredBase } from '../gate/gate-base.ts'
 import {
@@ -49,7 +49,7 @@ export function resolveHandoverGateScope(params: {
 	// a set dialecte.baseBranch naming no branch: refused before any guard, nothing staged
 	if (base !== undefined && 'refusal' in base) return base
 	// the hook keys its records with a base whenever a full or hook step reads it: it gets the hand-over's then
-	const source = { packageJson, checkJob: readCiCheckJob({ root }) }
+	const source = readGateSource({ root, packageJson })
 	const handsDown = needsBase([
 		...resolveGateSteps({ source, mode: 'full' }),
 		...resolveHookSteps({ source }),

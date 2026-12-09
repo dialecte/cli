@@ -264,6 +264,12 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   name the oldest, the step proven longest ago). Only the lines `gate --hook` printed itself are read: after a
   failing hook, the failed step's output it relays under `--- last lines of <step> ---` is never taken for one of
   its lines.
+- In a lot's worktree, `gate --hook` runs the hook tier of the base branch: the `dialecte.gate` of the `package.json`
+  at the base branch's tip, with the lot's own scripts, so a lot cut before a change of the tier still commits under
+  the current one. Its `fast`, `full` and `release` lists stay the lot's. Outside a lot (the main checkout, any
+  other repository) nothing changes. With no base branch, or no `package.json` at its tip, it runs the lot's own
+  steps and prints one line naming why. If the base branch tip's gate is one this cli cannot read, the commit is
+  refused naming the base branch tip. The hand-over card and the rehearsal read the same tier.
 - A running step looks running. Each `gate` step and `tdd`'s vitest run is announced before its work:
   off a terminal a start line `▶ <step>` (then a line every 30 s of silence and the result), on a
   terminal one spinner line `⠋ <step> - <what runs> <elapsed>` that the step's result line replaces (the

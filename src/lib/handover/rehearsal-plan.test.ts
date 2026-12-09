@@ -5,6 +5,15 @@ import { join } from 'node:path'
 import { ISO_TIME_PATTERN } from '../../../test/gate-records.constants.ts'
 import { readRecordFile } from '../../../test/gate-records.ts'
 import {
+	HOOK_RECORD_STEPS,
+	HOOK_TIME,
+	HOOK_TREE_STEPS,
+	MAIN_PRE_COMMIT,
+	PRE_COMMIT_NAME,
+} from '../../../test/hook-tree.constants.ts'
+import { commitIn } from '../../../test/landing-repository.ts'
+import { rewritePackageIn, scopeGuardLotOf } from '../../../test/scope-guard-lot.ts'
+import {
 	BRANCH_NAME,
 	FULL_RECORD_FILE,
 	SCRATCH_REPOSITORY_TIMEOUT,
@@ -26,13 +35,21 @@ import {
 } from '../../../test/scratch-checks.ts'
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { commonGitDirOf, treeOfWorkingFiles } from '../../../test/scratch-tree.ts'
-import { CHECK_STORE_FOLDER } from '../gate-records/gate-records.constants.ts'
+import { hashHookCommand, readTreeKey } from '../gate-records/check-key.ts'
+import { storeCheckRecord } from '../gate-records/check-store.ts'
+import { CHECK_STORE_FOLDER, HOOK_RECORD_MODE } from '../gate-records/gate-records.constants.ts'
+import { hashStateTree } from '../gate-records/state-hash.ts'
+import { REHEARSAL_REASONS } from './handover.constants.ts'
 import { planRehearsal } from './rehearsal-plan.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RehearsedVariant } from '../../../test/scratch-checks.types.ts'
 import type { GateRecord } from '../gate-records/gate-records.types.ts'
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 function short(tree: string): string {
 	return tree.slice(0, SHORT_SHA_LENGTH)
@@ -297,6 +314,71 @@ describe('planRehearsal: a merge lot', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, 
 
 		expect(planRehearsal({ handover: readFolder(out), full: true })).toEqual([
 			expect.objectContaining({ lot: 1, decision: 'rehearsed', reason: '--full' }),
+		])
+	})
+
+	it("the same lot -> the rehearsal plan reads the hook as main's tier", () => {
+		const lot = scopeGuardLotOf()
+		rewritePackageIn({
+			root: lot.root,
+			change: (manifest) => ({
+				...manifest,
+				dialecte: { ...manifest.dialecte, gate: { full: HOOK_TREE_STEPS, hook: HOOK_TREE_STEPS } },
+			}),
+			message: 'chore: main moves its gate',
+		})
+		const { worktree } = lot
+		git({ root: worktree, args: ['checkout', '-q', '-b', 'feat/side'] })
+		const tip = commitIn({
+			root: worktree,
+			files: { 'src/in/side.ts': 'export const side = 1\n' },
+			message: 'feat(in): side',
+		})
+		git({ root: worktree, args: ['checkout', '-q', lot.branch] })
+		writeFileSync(
+			join(lot.root, '.git', 'hooks', PRE_COMMIT_NAME),
+			`#!/bin/sh\n${MAIN_PRE_COMMIT}\n`,
+			{ mode: 0o755 },
+		)
+		const tree = git({ root: worktree, args: ['merge-tree', '--write-tree', 'HEAD', tip] })
+			.split('\n')[0]
+			.trim()
+		const { out } = writeHandoverFolder({
+			root: worktree,
+			lots: [
+				{
+					kind: 'merge',
+					branch: 'feat/side',
+					tip,
+					resolved: {},
+					message: 'merge: bring feat/side in',
+					tree,
+				},
+			],
+			branch: lot.branch,
+		})
+		storeCheckRecord({
+			root: worktree,
+			record: {
+				mode: HOOK_RECORD_MODE,
+				at: HOOK_TIME,
+				head: headOf(worktree),
+				stateHash: hashStateTree(tree),
+				steps: HOOK_RECORD_STEPS,
+				key: {
+					tree,
+					...readTreeKey({ root: worktree, tree }),
+					commandHash: hashHookCommand(worktree),
+				},
+			},
+		})
+
+		expect(planRehearsal({ handover: readFolder(out), full: false })).toEqual([
+			expect.objectContaining({
+				lot: 1,
+				decision: 'rehearsed',
+				reason: REHEARSAL_REASONS.noTipRecord.replace('{tree}', short(tree)),
+			}),
 		])
 	})
 })

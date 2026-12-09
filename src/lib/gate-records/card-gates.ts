@@ -319,10 +319,11 @@ function readCardGateConfig(params: {
 		})
 		// a set dialecte.baseBranch naming no branch: no stored record can be told current
 		if (base !== undefined && 'refusal' in base) return { baseRefusal: base.refusal }
+		const hashes = readModeCommandHashes({ root, packageJson, gateBase: base?.commit, tree })
 		return {
 			...(base && { base }),
-			hashes: readModeCommandHashes({ root, packageJson, gateBase: base?.commit, tree }),
-			hookProvesFull: packageJson.dialecte?.gate?.hook === undefined,
+			hashes,
+			hookProvesFull: hashes.hookProvesFull,
 		}
 	} catch (error) {
 		if (error instanceof GateConfigError) return { invalid: error.message }

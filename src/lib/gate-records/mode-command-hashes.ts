@@ -24,12 +24,15 @@ export function readModeCommandHashes(params: {
 	gateBase?: string
 	/** The tree whose hook files, package.json and CI check job the hashes are read at; absent: the working files. */
 	tree?: string
+	/** A base branch tip's gate this cli refuses does not refuse: the lot's own lists are read (see `readGateSource`). */
+	ignoreRefusedTier?: boolean
 }): ModeCommandHashes {
 	const { root, gateBase, tree } = params
 	const source = readGateSource({
 		root,
 		packageJson: params.packageJson,
 		...(tree !== undefined && { tree }),
+		...(params.ignoreRefusedTier && { ignoreRefusedTier: true }),
 	})
 	const releaseSteps = resolveGateSteps({ source, mode: 'release' })
 	const hookFiles = readCommitHookFiles({ root, tree })
@@ -48,5 +51,8 @@ export function readModeCommandHashes(params: {
 			gateBase: needsBase(releaseSteps) ? readEmptyTree(root) : undefined,
 		}),
 		releaseCoversFull: releaseCoversFull({ source }),
+		// the tier's in a lot; else the caller's package.json, as the card and the plan read it before (not the tree's)
+		hookProvesFull:
+			(source.hookPackageJson ?? params.packageJson).dialecte?.gate?.hook === undefined,
 	}
 }

@@ -4,7 +4,7 @@
  * whole `brief.json` written by the store's own writer; after the cut, main moves on with a commit outside the scope.
  * Built as `landingLotOf` builds its lot, so the landing helpers take it.
  */
-import { appendFileSync, realpathSync, rmSync } from 'node:fs'
+import { appendFileSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runLot } from '../src/commands/lot.ts'
@@ -13,7 +13,7 @@ import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
 import { FIXTURE_TEMPLATE_PATH } from './change-request-template.constants.ts'
 import { replaceRecord } from './damaged-lot-workspace.ts'
 import { writeLotsFile } from './handover-store-scenario.ts'
-import { commitIn } from './landing-repository.ts'
+import { commitIn, headOf } from './landing-repository.ts'
 import { cliTemplate } from './lot-describe.ts'
 import { startRealLot, writeLotHandover } from './lot-handover-workspace.ts'
 import { countingStep, createCounter, writeHandoverFolder } from './scratch-checks.ts'
@@ -21,6 +21,7 @@ import { createScratchRepository, git, temporaryFolder, writeFiles } from './scr
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { MergeLotPlan } from '../src/lib/handover/handover.types.ts'
+import type { PackageJson } from '../src/lib/package-json.types.ts'
 import type { LandingLot } from './landing-lot.types.ts'
 import type { LotHandoverWorkspace } from './lot-handover-workspace.types.ts'
 import type { MergedBranch, OutsideFile, ScopeGuardLot } from './scope-guard-lot.types.ts'
@@ -133,6 +134,29 @@ export function manifestOf(params: {
 		null,
 		'\t',
 	)}\n`
+}
+
+/**
+ * Commits `package.json` of the checkout `root` rewritten by `change` (given its parsed manifest), or removed when `change`
+ * returns undefined: main's package moved after the lot's cut, or the lot's own manifest changed; the new commit.
+ */
+export function rewritePackageIn(params: {
+	root: string
+	change: (manifest: PackageJson) => PackageJson | undefined
+	message: string
+}): string {
+	const path = join(params.root, 'package.json')
+	const changed = params.change(JSON.parse(readFileSync(path, 'utf8')) as PackageJson)
+	if (changed === undefined) {
+		git({ root: params.root, args: ['rm', '-q', '--', 'package.json'] })
+		git({ root: params.root, args: ['commit', '-qm', params.message] })
+		return headOf(params.root)
+	}
+	return commitIn({
+		root: params.root,
+		files: { 'package.json': `${JSON.stringify(changed, null, '\t')}\n` },
+		message: params.message,
+	})
 }
 
 /** Writes `files` in `root` and stages them (forced: a `.dialecte/` record is ignored). */

@@ -287,6 +287,12 @@ export const GATE_HOOK_MODE_REFUSAL = 'gate: --hook, --fast or --full, one of th
 export const GATE_RELEASE_MODE_REFUSAL =
 	'gate: --release runs alone, not with --fast, --full or --hook'
 
+/**
+ * The refusal of a lot's hook tier whose gate, read at the base branch tip, the lot's cli refuses: `{ref}` the base ref
+ * read, `{problem}` the refusal of the gate config.
+ */
+export const GATE_TIER_INVALID = 'the hook tier at the base branch tip ({ref}): {problem}'
+
 /** A gate whose config the cli cannot run: `{message}` is the `GateConfigError`'s. */
 export const GATE_CONFIG_REFUSAL = 'gate: {message}'
 
@@ -342,6 +348,12 @@ export const GATE_HOOK_RUNNING_LINE =
 
 /** Before a line `gate --hook` says about its base (a note, a hand-over base it ignored). */
 export const GATE_HOOK_LINE_PREFIX = 'gate --hook: '
+
+/**
+ * The line `gate --hook` prints after the guards when a lot reads no hook tier at its base branch tip: `{kind}` the
+ * fallback kind (no base branch, or no package.json at the tip); the hook runs the lot's own steps.
+ */
+export const GATE_HOOK_TIER_FALLBACK_LINE = `${GATE_HOOK_LINE_PREFIX}no hook tier at the base branch tip ({kind}): running the lot's own steps`
 
 /** A gate given a store it does not honour (`DIALECTE_CHECK_STORE`): its first line; `{command}` the gate, `{why}` why. */
 export const GATE_CHECK_STORE_IGNORED_LINE = `{command}: ${CHECK_STORE_VARIABLE} ignored: {why}`

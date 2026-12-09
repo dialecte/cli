@@ -1,5 +1,5 @@
 /** The base a scoped step selects against, and a step of the CI check job reads: one answer per run. */
-import { readCiCheckJob } from '../ci/local-check-steps.ts'
+import { readGateSource } from '../ci/local-check-steps.ts'
 import { realPathOf } from '../file-system.ts'
 import { isAncestorCommit, readGit, tryReadGit } from '../git.ts'
 import { readLiveHandoverRun } from '../handover/live-handover-run.ts'
@@ -136,7 +136,7 @@ export function hasScopedStep(input: GateSource | PackageJson): boolean {
 /**
  * The base records of the package at `root` are read against, resolved once on `head` (default HEAD) by rules 3
  * and 4 (the base branch's merge-base, else the empty tree); undefined when no gate list reads a base
- * (`hasScopedStep`, the CI check job read at `root`'s working files; no base is read then); the refusal of a set
+ * (`hasScopedStep` over `readGateSource`: a lot's hook list is its base branch tip's, or its own when this cli refuses that gate; no base is read then); the refusal of a set
  * `dialecte.baseBranch` naming no branch, never read as no base. The card, the recap, the rehearsal plan, contrib's
  * lookup and a hand-over run use it.
  */
@@ -145,8 +145,13 @@ export function resolveConfiguredBase(params: {
 	packageJson: PackageJson
 	head?: string
 }): UsedGateBase | Refusal | undefined {
-	const checkJob = readCiCheckJob({ root: params.root })
-	if (!hasScopedStep({ packageJson: params.packageJson, checkJob })) return undefined
+	// only the hook refuses a tip gate this cli cannot read: here the lot's own source decides
+	const source = readGateSource({
+		root: params.root,
+		packageJson: params.packageJson,
+		ignoreRefusedTier: true,
+	})
+	if (!hasScopedStep(source)) return undefined
 	const resolved = resolveGateBase({
 		root: params.root,
 		...(params.head !== undefined && { head: params.head }),
