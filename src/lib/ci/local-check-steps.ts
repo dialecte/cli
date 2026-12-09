@@ -76,7 +76,8 @@ export function readCiCheckJob(params: { root: string; tree?: string }): CiCheck
  *
  * In a lot (`lotOfWorktree` of `root`) whose source is a package.json it also returns `hookPackageJson` (the manifest
  * with the base branch tip's `dialecte.gate`, its skip kept only for steps the lot cannot run), else `hookFallback`;
- * outside a lot, neither field. A base branch tip's gate this cli refuses is refused, naming the base branch tip.
+ * outside a lot, neither field. A base branch tip's gate this cli refuses is refused, naming the base branch tip,
+ * unless `ignoreRefusedTier` is set (a caller that never runs the hook tier): the lot's own source then.
  *
  * @intent read once what every resolution of the gate lists reads
  * @internal
@@ -86,6 +87,8 @@ export function readGateSource(params: {
 	tree?: string
 	/** The package.json the caller read already: used at the working files, and at a tree that holds none. */
 	packageJson?: PackageJson
+	/** A base branch tip's gate this cli refuses leaves the lot's own source, as outside a lot, instead of a refusal. */
+	ignoreRefusedTier?: boolean
 }): GateSource {
 	const { root, tree } = params
 	const atTree = tree === undefined ? undefined : readPackageJsonAt({ root, revision: tree })
@@ -97,19 +100,25 @@ export function readGateSource(params: {
 	const holdsManifest =
 		tree === undefined ? existsSync(join(root, PACKAGE_MANIFEST_FILE)) : atTree !== undefined
 	if (!holdsManifest || lotOfWorktree({ cwd: root }) === undefined) return source
-	return { ...source, ...readHookTier({ root, packageJson }) }
+	const tier = readHookTier({ root, packageJson })
+	if (!('refusal' in tier)) return { ...source, ...tier }
+	if (params.ignoreRefusedTier) return source
+	throw tier.refusal
 }
 
 /**
  * The hook tier of a lot at `root`: the lot's package.json with `dialecte.gate` replaced by the base branch tip's
  * (its `skip` kept only for the steps the lot still cannot run); the reason the lot's own tier stays when there is
- * no base branch, or no package.json at its tip. A tip gate this cli refuses is refused naming the base branch tip,
- * never a fallback.
+ * no base branch, or no package.json at its tip. A tip gate this cli refuses comes back as the refusal naming the
+ * base branch tip, never a fallback.
  */
 function readHookTier(params: {
 	root: string
 	packageJson: PackageJson
-}): Pick<GateSource, 'hookPackageJson'> | Pick<GateSource, 'hookFallback'> {
+}):
+	| Pick<GateSource, 'hookPackageJson'>
+	| Pick<GateSource, 'hookFallback'>
+	| { refusal: GateConfigError } {
 	const { root, packageJson } = params
 	const base = findBaseBranchRef({ root, packageJson })
 	if ('refusal' in base) return { hookFallback: 'no-base-branch' }
@@ -132,9 +141,14 @@ function readHookTier(params: {
 		validateGateConfig(hookPackageJson)
 	} catch (error) {
 		if (!(error instanceof GateConfigError)) throw error
-		throw new GateConfigError(
-			GATE_TIER_INVALID.replace('{ref}', () => base.ref).replace('{problem}', () => error.message),
-		)
+		return {
+			refusal: new GateConfigError(
+				GATE_TIER_INVALID.replace('{ref}', () => base.ref).replace(
+					'{problem}',
+					() => error.message,
+				),
+			),
+		}
 	}
 	return { hookPackageJson }
 }

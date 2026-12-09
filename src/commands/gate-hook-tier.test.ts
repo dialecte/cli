@@ -6,14 +6,16 @@
  */
 import { hookRecordsOf, runHookIn, stripStepHashes } from '../../test/gate-hook.ts'
 import { rewritePackageIn, scopeGuardLotOf, stageIn } from '../../test/scope-guard-lot.ts'
+import { createScopedStep } from '../../test/scoped-gate-package.ts'
 import { countRuns, countingStep, createCounter, runGateIn } from '../../test/scratch-checks.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readGateSource } from '../lib/ci/local-check-steps.ts'
+import { readFullGateRecords } from '../lib/contrib/gate-step-reuse.ts'
 import { buildCardGateLines } from '../lib/gate-records/card-gates.ts'
 import { hashHookGateCommand, readIndexTree } from '../lib/gate-records/check-key.ts'
 import { GATE_LINE_NAME } from '../lib/gate-records/gate-records.constants.ts'
-import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
+import { findBaseBranchRef, resolveConfiguredBase } from '../lib/gate/gate-base.ts'
 import {
 	GATE_HOOK_TIER_FALLBACK_LINE,
 	GATE_TIER_INVALID,
@@ -247,6 +249,63 @@ describe(
 				named: result.output.includes(prefix),
 				lotRuns: countRuns(own.counter),
 			}).toEqual({ exitCode: 1, named: true, lotRuns: 0 })
+		})
+
+		it("a tip whose gate the lot's cli refuses -> the lot's configured base still resolves from its own steps, with no throw", () => {
+			const own = { ...stepOf(LOT_STEP).step, scoped: true }
+			const lot = scopeGuardLotOf({ dialecte: { gate: { full: [own], hook: [own] } } })
+			const refused = { name: MAIN_STEP } as unknown as GateStep
+			moveMainGate({ lot, gate: { full: [stepOf(MAIN_STEP).step], hook: [refused] } })
+			const ref = findBaseBranchRef({
+				root: lot.worktree,
+				packageJson: readPackageJson(lot.worktree),
+			})
+			if ('refusal' in ref) throw new Error(ref.refusal)
+
+			let base: ReturnType<typeof resolveConfiguredBase>
+			expect(() => {
+				base = resolveConfiguredBase({
+					root: lot.worktree,
+					packageJson: readPackageJson(lot.worktree),
+				})
+			}).not.toThrow()
+
+			expect(base).toEqual({
+				commit: git({ root: lot.worktree, args: ['merge-base', 'HEAD', ref.ref] }).trim(),
+				source: 'base-branch',
+			})
+		})
+
+		it("a tip whose gate the lot's cli refuses -> contrib's gate-record lookup still reads the lot's full records, with no throw", async () => {
+			const own = { ...createScopedStep({ name: LOT_STEP }).step }
+			const lot = scopeGuardLotOf({ dialecte: { gate: { full: [own], hook: [own] } } })
+			const full = await runGateIn({ cwd: lot.worktree, argv: ['--full'] })
+			expect(full.exitCode).toBe(0)
+			const refused = { name: MAIN_STEP } as unknown as GateStep
+			moveMainGate({ lot, gate: { full: [stepOf(MAIN_STEP).step], hook: [refused] } })
+			const packageJson = readPackageJson(lot.worktree)
+
+			let records: ReturnType<typeof readFullGateRecords> | undefined
+			expect(() => {
+				records = readFullGateRecords({
+					root: lot.worktree,
+					packageJson,
+					base: resolveConfiguredBase({ root: lot.worktree, packageJson }),
+				})
+			}).not.toThrow()
+
+			expect(
+				records?.sources.map((source) => ({
+					steps: source.steps.map((step) => step.name),
+					answers: source.records.some((record) =>
+						record.steps.some((step) => step.name === LOT_STEP && step.status === 'passed'),
+					),
+					scopedAnswers: source.scopedAnswers,
+				})),
+			).toEqual([
+				{ steps: [LOT_STEP], answers: true, scopedAnswers: false },
+				{ steps: [LOT_STEP], answers: false, scopedAnswers: true },
+			])
 		})
 	},
 )

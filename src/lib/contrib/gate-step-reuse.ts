@@ -36,7 +36,8 @@ import type { AnsweringGateRecords, FullGateRecords } from './contrib.types.ts'
  * The green gate records whose key is the one a gate would have now: `gate --full`'s, then `gate --release`'s when its
  * list covers full; in each the worktree's own first, then the store's of any worktree, newest first. A gate that
  * failed answers no step, even one it passed. `base` is the gate base the run resolved once
- * (`resolveConfiguredBase`).
+ * (`resolveConfiguredBase`). Contrib reads the lot's own lists: a base branch tip's gate this cli refuses does not
+ * refuse it.
  */
 export function readFullGateRecords(params: {
 	root: string
@@ -47,7 +48,12 @@ export function readFullGateRecords(params: {
 	const { root, packageJson, base } = params
 	// a refused gate base (a set dialecte.baseBranch naming no branch): no record answers, the steps run
 	if (base !== undefined && 'refusal' in base) return { sources: [] }
-	const hashes = readModeCommandHashes({ root, packageJson, gateBase: base?.commit })
+	const hashes = readModeCommandHashes({
+		root,
+		packageJson,
+		gateBase: base?.commit,
+		ignoreRefusedTier: true,
+	})
 	// the lists as the gate resolves them at the working files: its package.json and its CI check job
 	const source = { packageJson, checkJob: readCiCheckJob({ root }) }
 	// one key of the worktree now; the release lookup swaps in its command hash
