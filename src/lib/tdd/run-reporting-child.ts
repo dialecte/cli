@@ -56,7 +56,12 @@ export async function runReportingChild(
 			command: params.command,
 			args: params.args,
 			cwd: params.cwd ?? run.root,
-			environment: { ...params.environment, ...inputs, [REPORT_ENVIRONMENT_VARIABLE]: reportPath },
+			environment: {
+				...params.environment,
+				...(run.temporaryFolder !== undefined && { TMPDIR: run.temporaryFolder }),
+				...inputs,
+				[REPORT_ENVIRONMENT_VARIABLE]: reportPath,
+			},
 			...(params.unset && { unset: params.unset }),
 			clock: run.clock,
 			watchdog: run.watchdog,
@@ -66,6 +71,7 @@ export async function runReportingChild(
 			return {
 				failure: `${runner} ran past its bound of ${formatDuration(run.timeoutMs ?? 0)}: stopped`,
 				tail,
+				timedOut: true,
 			}
 		if (execution.stalled)
 			return {

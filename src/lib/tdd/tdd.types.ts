@@ -130,6 +130,8 @@ export type RunnerParams = {
 	watchdog?: Watchdog
 	/** A hard bound in milliseconds: the run's process group is killed past it, the run answers a failure. */
 	timeoutMs?: number
+	/** The run's own `TMPDIR`: the temporary files of its process, and of one killed past its bound, land there. Default: the caller's. */
+	temporaryFolder?: string
 	/**
 	 * `root` is a copy of this package (a base run): pytest runs with this package's own interpreter, the copy's
 	 * folder first on the import path, and is refused when the package is installed editable there. Default: none.
@@ -513,6 +515,8 @@ export type JudgedCase = Partial<
 export type TestRunFailure = {
 	failure: string
 	tail?: readonly string[]
+	/** The run was killed at its hard bound (`timeoutMs`). */
+	timedOut?: true
 }
 
 /** The commit the change is measured from, and where it came from. */
@@ -580,6 +584,8 @@ export type TddContext = {
 	 * they could not be read, answered by its vitest run.
 	 */
 	vitestSelection?: VitestSelectionReader
+	/** The head's own red run time in milliseconds (at least 1), the base of the base runs' bound; set by `red` once it ran. */
+	headRunMs?: number
 }
 
 /** What a `red` or `green` run read before it runs: nothing refused it, its step is recorded from here. */

@@ -73,3 +73,22 @@ describe('the tdd scratch folders', () => {
 		}
 	})
 })
+
+describe('a reporting child past its bound', () => {
+	it('a child that outlives a short timeoutMs → the answer marked timed out', async () => {
+		const reported = await runReportingChild({
+			runner: 'vitest',
+			command: process.execPath,
+			args: ['-e', 'setTimeout(() => {}, 60_000)'],
+			environment: {},
+			run: {
+				root: temporaryFolder('dialecte-tdd-root-'),
+				files: [],
+				filter: 'all',
+				timeoutMs: 500,
+			},
+		})
+
+		expect(reported).toMatchObject({ timedOut: true })
+	})
+})
