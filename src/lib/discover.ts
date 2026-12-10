@@ -164,7 +164,7 @@ function walkMembers(params: {
 			})
 		} else if (
 			depth < maxDepth &&
-			!(propertyType.flags & PRIMITIVE_LIKE) &&
+			!isPrimitiveLike({ type: propertyType }) &&
 			propertyType
 				.getProperties()
 				.some(
@@ -178,6 +178,18 @@ function walkMembers(params: {
 		)
 			walkMembers({ ...params, type: propertyType, path: propertyPath, depth: depth + 1 })
 	}
+}
+
+/**
+ * A leaf of the member walk: a primitive, an enum, a union of only those, or an intersection with one (a
+ * branded primitive), whose String or Number members are never listed.
+ */
+function isPrimitiveLike(params: { type: ts.Type }): boolean {
+	const { type } = params
+	if (type.flags & PRIMITIVE_LIKE) return true
+	if (type.isUnion()) return type.types.every((member) => isPrimitiveLike({ type: member }))
+	if (type.isIntersection()) return type.types.some((member) => isPrimitiveLike({ type: member }))
+	return false
 }
 
 /**
