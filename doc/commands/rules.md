@@ -55,7 +55,13 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     branch: one line, not judged (--json: releasedChangelogNotJudged)
   unregistered-refusal (an error, no opt-out), on the modules
     src/lib/engine-exits/covered-modules.json lists: a string or template literal holding two spaced
-    words; move it into a keyed registry or a *_LINES object
+    words; move it into a keyed registry or a *_LINES object; each list entry is read as a package
+    path (a leading ./ or a repeated / is cleaned) and must name a file of the package: an entry
+    naming none (missing, a directory, outside the package, a .. segment, absolute, empty, a
+    trailing space) is one error on the list file, line 1, naming the entry as written, the valid
+    entries still covering their modules; limits: a change that only deletes a covered module is not
+    judged (the list entry goes stale and is caught at the next run that judges anything), an entry
+    differing only in case passes on a case-insensitive file system and covers nothing there
   --base <ref>: the files changed from the merge-base of <ref> and HEAD to the worktree are judged
     (deletions left out; uncommitted ones in), that merge-base the base of the softening as a gate
     base would be; files given with it, or a ref naming no commit, exit 2

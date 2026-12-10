@@ -145,7 +145,6 @@ function judgeFiles(
 	const ranRules = ranRulesOf(queryNames)
 	const scope = dialecteScopeOf({ root, coreGroups })
 	const covered = readCoveredModules({ root })
-	const coveredList = isCoveredList(covered) ? covered : []
 	const checked = files.map((file) =>
 		checkFile({
 			root,
@@ -154,7 +153,7 @@ function judgeFiles(
 			queryNames,
 			ranRules,
 			scope,
-			covered: coveredList,
+			covered: covered.modules,
 		}),
 	)
 	const fixtures = checkFixtureFiles({
@@ -174,7 +173,7 @@ function judgeFiles(
 		...(params.tree !== undefined && { tree: params.tree }),
 	})
 	const findings = [
-		...(isCoveredList(covered) ? [] : [covered]),
+		...covered.findings,
 		...released.findings,
 		...checkChangelogEdit({
 			root,
@@ -325,10 +324,6 @@ function readWordsOf(params: { root: string; environment?: Readonly<NodeJS.Proce
 			findings: [unreadableFinding({ file: error.file, message: error.message })],
 		}
 	}
-}
-
-function isCoveredList(value: readonly string[] | RuleFinding): value is readonly string[] {
-	return Array.isArray(value)
 }
 
 /**
