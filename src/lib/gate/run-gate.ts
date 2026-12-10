@@ -69,7 +69,6 @@ import {
 	SHELL_CONTROL_PATTERN,
 	UNKNOWN_INSTALLED_VERSION,
 	UNWIRED_NOT_RUN_REASON,
-	VITEST_COMMAND_PATTERN,
 	VITEST_ERROR_PATTERN,
 } from './gate-config.constants.ts'
 import { holdsScopedStep, npmScriptOf } from './gate-config.ts'
@@ -87,6 +86,7 @@ import {
 	rerunIdsMismatch,
 } from './selection.ts'
 import { readStepCounts } from './step-counts.ts'
+import { isVitestTestStep, testProjectsOf } from './step-projects.ts'
 import { findUnwiredSteps } from './unwired-steps.ts'
 import {
 	failingCasesOf,
@@ -225,7 +225,7 @@ async function runEachStep(params: {
 			isRerunnable({ step, packageJson, first }) &&
 			!isAlreadySerial({ step, packageJson })
 				? await rerunSerially({ ...run, step, first })
-				: withRunFacts({ result: first.result, runs: [first] })
+				: withRunFacts({ result: first.result, packageJson, runs: [first] })
 		const noted = withNestedNpmNote({ result: withCliNote({ result, root }), packageJson })
 		results.push(noted)
 		finished?.(noted)
@@ -263,10 +263,15 @@ function isRerunnable(params: {
  */
 function withRunFacts(params: {
 	result: StepResult
+	packageJson: PackageJson
 	runs: readonly StepRun[]
 	ranRuns?: readonly StepRun[]
 }): StepResult {
-	const tested = withTestStep({ result: params.result, runs: params.ranRuns ?? params.runs })
+	const tested = withTestStep({
+		result: params.result,
+		packageJson: params.packageJson,
+		runs: params.ranRuns ?? params.runs,
+	})
 	if (tested.status !== 'failed' && tested.note !== FLAKY_NOTE) return tested
 	const failing = sortedUnique(
 		params.runs.flatMap((run) => [...failingFilesOf(run.output), ...(run.declaredFailing ?? [])]),
@@ -282,14 +287,25 @@ function withRunFacts(params: {
 }
 
 /** `result` marked as a test step that ran, with how it selects and the keys `runs` ran; as it was for any other step. */
-function withTestStep(params: { result: StepResult; runs: readonly StepRun[] }): StepResult {
+function withTestStep(params: {
+	result: StepResult
+	packageJson: PackageJson
+	runs: readonly StepRun[]
+}): StepResult {
 	const { result } = params
 	if (result.step.counts !== 'tests') return result
 	if (result.status !== 'passed' && result.status !== 'failed') return result
+	const selects = selectsOf(result.step)
+	// a passed run that selects every test also says which projects its command selects
+	const projects =
+		result.status === 'passed' && selects === 'all'
+			? testProjectsOf({ step: result.step, packageJson: params.packageJson })
+			: undefined
 	return {
 		...result,
 		testStep: true,
-		selects: selectsOf(result.step),
+		selects,
+		...(projects && { projects }),
 		ranFiles: sortedUnique(params.runs.flatMap((run) => ranKeysOf(run.output))),
 	}
 }
@@ -298,17 +314,6 @@ function withTestStep(params: { result: StepResult; runs: readonly StepRun[] }):
 function selectsOf(step: GateStep): TestSelects {
 	if (step.changedOnly === true) return 'changed'
 	return step.scoped === true ? 'scoped' : 'all'
-}
-
-/** A step that counts tests and runs vitest: its command names it, or the npm script it runs does. */
-function isVitestTestStep(params: { step: GateStep; packageJson: PackageJson }): boolean {
-	const { step } = params
-	if (step.counts !== 'tests') return false
-	if (VITEST_COMMAND_PATTERN.test(step.run)) return true
-	const script = NPM_RUN_PATTERN.exec(step.run)?.[1]
-	return (
-		script !== undefined && VITEST_COMMAND_PATTERN.test(params.packageJson.scripts?.[script] ?? '')
-	)
 }
 
 /** The step runs one file at a time already: its command, or the npm script it runs, turns file parallelism off. */
@@ -370,6 +375,7 @@ async function rerunSerially(params: {
 	const bothRuns = [params.first, rerun]
 	if (passed && selectionFailure !== undefined)
 		return withRunFacts({
+			packageJson: params.packageJson,
 			result: {
 				...first,
 				reason: selectionFailure,
@@ -383,6 +389,7 @@ async function rerunSerially(params: {
 		const { reason: _parallelReason, tail: _parallelTail, ...kept } = first
 		// a flaky step keeps the files its first run failed
 		return withRunFacts({
+			packageJson: params.packageJson,
 			result: {
 				...kept,
 				status: 'passed',
@@ -396,6 +403,7 @@ async function rerunSerially(params: {
 		})
 	}
 	return withRunFacts({
+		packageJson: params.packageJson,
 		result: {
 			...first,
 			reason: `${REAL_FAILURE_PREFIX}${rerun.result.reason ?? NO_TEST_RAN_REASON}`,
@@ -625,7 +633,6 @@ function runsNestedNpm(body: string): boolean {
  * command (no shell control character), the package has no `pre` nor `post` script for it and no nested `npm run`
  * (that runs as written, `withNestedNpmNote`); the body's rest, then the step's arguments. Undefined for any other.
  */
-// dialecte-allow duplicate-read: composes the script step with its pre/post lookup and the body rest, not a missing-script read
 function npmScriptRestOf(params: { step: GateStep; packageJson: PackageJson }): string | undefined {
 	const found = npmScriptStepOf(params)
 	if (found === undefined) return undefined

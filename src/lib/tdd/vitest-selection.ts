@@ -340,7 +340,10 @@ function isProbeReport(value: unknown): value is VitestProbeReport {
  * instance's own filter): each name split on `*`, escaped, joined with `.*`, anchored and case-insensitive; a leading
  * `!` negates it (`wildcardPatternToRegExp`). A project matches when any name does (`matchesProjectFilter`).
  */
-function matchesProjectName(params: { project: ProbedProject; names: readonly string[] }): boolean {
+export function matchesProjectName(params: {
+	project: Pick<ProbedProject, 'name' | 'parent'>
+	names: readonly string[]
+}): boolean {
 	const { project, names } = params
 	if (project.parent === project.name)
 		return names.some((name) => wildcardPattern(name).test(project.name))

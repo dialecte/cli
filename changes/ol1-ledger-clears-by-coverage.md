@@ -1,0 +1,3 @@
+### Fixed
+
+- A passing test step that runs every test of the projects its command names (a full node suite) now clears the open gate-ledger failures of those projects, though its output printed no per-module lines. The gate records the project names such a step selects; a command that names no project, filters files, or narrows its run (`related`, `--changed`, `-t`, `--shard`, `--exclude`) makes no claim. The entry still clears by selection only for a step that selects every test and names its projects; a failure of a file that only a changed-only or scoped step runs still clears only through a run whose output names that file, or a release run.
