@@ -89,6 +89,19 @@ export function readCiTestProjects(params: {
 	}
 }
 
+/** The vitest projects a step's command text selects, read as CI's own step commands are (same reader, same reasons). */
+export function readCommandProjects(params: {
+	run: string
+	packageJson: PackageJson
+}): CiCommandsRead {
+	return readCommands({
+		commands: shellCommands(params.run),
+		scripts: params.packageJson.scripts ?? {},
+		path: [],
+		script: undefined,
+	})
+}
+
 /** Every step command of every job, read in order; the first reason it cannot tell ends the read. */
 function readJobs(params: {
 	jobs: readonly unknown[]

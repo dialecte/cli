@@ -54,6 +54,8 @@ export type StepResult = {
 	selects?: TestSelects
 	/** A test step that ran: the test keys its runs (a serial rerun's included) name as run, sorted, unique. */
 	ranFiles?: string[]
+	/** A passed test step that selects all: the project names its command selects, sorted, unique; absent when it makes no claim. */
+	projects?: string[]
 	/** A vitest test step that failed: its one serial rerun. */
 	rerun?: StepRerun
 	/** A scoped step that wrote a valid selection: what it recorded (the first run's, after a rerun). */

@@ -1,14 +1,18 @@
 /**
  * The gate part's ledger of open failures (D2): every gate run that ran tests, folded oldest first after the part's
- * own time, opens the keys a failed test step names and clears a key only when a step ran it and nothing in that run
- * failed it; a whole-suite pass clears every entry. A run that tested nothing, an older run and a hook's run change
- * nothing.
+ * own time, opens the keys a failed test step names and clears a key only when a step ran it or covers it by its
+ * recorded selection, and nothing in that run failed it; a whole-suite pass clears every entry. A run that tested
+ * nothing, an older run and a hook's run change nothing.
  */
+import { NEGATED_PROJECT_PREFIX } from '../gate/step-projects.constants.ts'
+import { projectOfKey } from '../gate/step-projects.ts'
 import { fileOfTestKey } from '../gate/vitest-output.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { OLDER_CLI_FAILURE, WHOLE_SUITE_BASE_SOURCE } from './tests-record.constants.ts'
+import { matchesProjectName } from './vitest-selection.ts'
 
 import type { GateRecord, RecordedStep } from '../gate-records/gate-records.types.ts'
+import type { ProbedProject } from './tdd.types.ts'
 import type {
 	NamedTestFailure,
 	NamelessTestFailure,
@@ -135,8 +139,8 @@ function clears(params: { failure: TestFailure; steps: readonly RecordedStep[] }
 }
 
 /**
- * A step that did not fail ran the key, and no step failed it: a failed step counts as failing every key it ran. A
- * key with no project matches the same file under any project.
+ * A step that did not fail ran the key or covers it, and no step failed it: a failed step counts as failing every key
+ * it ran. A key with no project matches the same file under any project, and is never covered by selection.
  */
 function passesKey(params: { key: string; steps: readonly RecordedStep[] }): boolean {
 	const { key, steps } = params
@@ -146,10 +150,25 @@ function passesKey(params: { key: string; steps: readonly RecordedStep[] }): boo
 		)
 	}
 	if (steps.some((step) => step.status === 'failed' && ran(step))) return false
+	const project = projectOfKey(key)
 	return steps.some(
 		(step) =>
-			step.status === 'passed' && (step.ranFiles ?? []).some((ranKey) => sameTest({ key, ranKey })),
+			step.status === 'passed' &&
+			((step.ranFiles ?? []).some((ranKey) => sameTest({ key, ranKey })) ||
+				(project !== undefined && covers({ step, project }))),
 	)
+}
+
+/** A step selecting all, whose recorded project list holds a name (not negated) that takes the project. */
+function covers(params: {
+	step: RecordedStep
+	project: Pick<ProbedProject, 'name' | 'parent'>
+}): boolean {
+	const { step, project } = params
+	const names = step.projects ?? []
+	if (step.selects !== 'all') return false
+	if (!names.some((name) => !name.startsWith(NEGATED_PROJECT_PREFIX))) return false
+	return matchesProjectName({ project, names })
 }
 
 /** A key matches a ran key when they are equal, or when it has no project and names the ran key's file. */

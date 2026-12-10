@@ -56,6 +56,8 @@ export type RecordedStep = {
 	selects?: TestSelects
 	/** A test step that ran: the test keys its runs name as run. */
 	ranFiles?: string[]
+	/** A passed test step that selects all: the project names its command selects, sorted, unique; absent when it makes no claim. */
+	projects?: string[]
 	/** What the step ran as (`hashGateStep`): another record's step of the same hash answers it; absent on a record of an older cli. */
 	stepHash?: string
 }
