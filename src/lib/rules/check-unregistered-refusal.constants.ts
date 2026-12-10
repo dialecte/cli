@@ -9,3 +9,7 @@ export const UNREGISTERED_REFUSAL_MESSAGE =
 
 export const UNREADABLE_COVERED_LIST_MESSAGE =
 	'the list of covered modules is not a JSON array of strings: write it as ["src/path/module.ts", ...]'
+
+/** A list entry naming no file of the package: `{entry}` as written. */
+export const STALE_COVERED_ENTRY_MESSAGE =
+	'the covered entry `{entry}` names no file of the package: write the package path of an existing file, or remove the entry'

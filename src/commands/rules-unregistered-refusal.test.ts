@@ -1,3 +1,6 @@
+import { symlinkSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { moduleOf } from '../../test/rules-import-run.ts'
 import {
 	createScratchRepository,
@@ -7,6 +10,8 @@ import {
 } from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { GATE_SCOPE_VARIABLES } from '../lib/gate/selection.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { STALE_COVERED_ENTRY_MESSAGE } from '../lib/rules/check-unregistered-refusal.constants.ts'
 import { runRules } from './rules.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -66,6 +71,8 @@ type RunParams = {
 	base: Record<string, string>
 	/** The files written after the base commit, uncommitted. */
 	change?: Record<string, string>
+	/** Symbolic links made after the change: path in the scratch root → link target. */
+	links?: Record<string, string>
 	/** The file `rules` judges. */
 	file?: string
 }
@@ -74,6 +81,9 @@ type RunParams = {
 function runOf(params: RunParams): ReturnType<typeof runRules> {
 	const root = createScratchRepository(params.base)
 	writeFiles({ root, files: params.change ?? {} })
+	for (const [path, target] of Object.entries(params.links ?? {})) {
+		symlinkSync(target, join(root, path))
+	}
 	return runRules({
 		cwd: root,
 		argv: [params.file ?? MODULE_FILE, '--json'],
@@ -173,3 +183,158 @@ describe('dialecte rules: unregistered-refusal', { timeout: SCRATCH_GIT_CASE_TIM
 		).toEqual([{ file: LIST_FILE, line: 1, severity: 'error' }])
 	})
 })
+
+function unregisteredWithMessageOf(params: {
+	findings: readonly RuleFinding[]
+}): { file: string; line: number; severity: string; message: string }[] {
+	return params.findings
+		.filter((finding) => finding.rule === 'unregistered-refusal')
+		.map((finding) => ({
+			file: finding.file,
+			line: finding.line,
+			severity: finding.severity,
+			message: finding.message,
+		}))
+}
+
+function listOf(params: { entries: readonly string[] }): string {
+	return `${JSON.stringify(params.entries)}\n`
+}
+
+function staleFindingOf(params: { entry: string }): {
+	file: string
+	line: number
+	severity: string
+	message: string
+} {
+	return {
+		file: LIST_FILE,
+		line: 1,
+		severity: 'error',
+		message: fillMessage({
+			template: STALE_COVERED_ENTRY_MESSAGE,
+			values: { entry: params.entry },
+		}),
+	}
+}
+
+const LIST_BASE = { 'package.json': PACKAGE_JSON, [MODULE_FILE]: CLEAN_MODULE }
+
+describe(
+	'dialecte rules: unregistered-refusal, covered list entries',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it.each([
+			{ label: 'R-1 a dot-slash entry', entry: `./${MODULE_FILE}` },
+			{ label: 'R-3 a repeated-slash entry', entry: 'src//commands/widget.ts' },
+		])('$label → the module is covered, no error on the list file', ({ entry }) => {
+			const findings = unregisteredWithMessageOf({
+				findings: findingsOf({
+					base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: [entry] }) },
+					change: { [MODULE_FILE]: SENTENCE_MODULE },
+				}),
+			})
+			expect(findings.map((finding) => [finding.file, finding.line, finding.severity])).toEqual([
+				[MODULE_FILE, 2, 'error'],
+			])
+		})
+
+		it('R-2 a plain entry, clean module → no unregistered-refusal finding (guard)', () => {
+			expect(
+				unregisteredWithMessageOf({
+					findings: findingsOf({
+						base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: [MODULE_FILE] }) },
+						change: { [MODULE_FILE]: `${CLEAN_MODULE}// touched\n` },
+					}),
+				}),
+			).toEqual([])
+		})
+
+		it('R-8 an empty list → no unregistered-refusal finding (guard)', () => {
+			expect(
+				unregisteredWithMessageOf({
+					findings: findingsOf({
+						base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: [] }) },
+						change: { [MODULE_FILE]: SENTENCE_MODULE },
+					}),
+				}),
+			).toEqual([])
+		})
+
+		it.each([
+			{ label: 'R-4 a trailing space', entry: `${MODULE_FILE} ` },
+			{ label: 'R-5 a missing file', entry: 'src/commands/gone.ts' },
+			{ label: 'R-6 a directory', entry: 'src/commands' },
+			{ label: 'R-7 outside the package', entry: '../widget.ts' },
+			{ label: 'R-12 a dot-dot segment', entry: 'src/../src/commands/widget.ts' },
+			{ label: 'R-13 an empty string', entry: '' },
+			{ label: 'R-14 an absolute path', entry: '/abs/widget.ts' },
+		])('$label → one error on the list file, line 1, naming the entry', ({ entry }) => {
+			const findings = unregisteredWithMessageOf({
+				findings: findingsOf({
+					base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: [entry] }) },
+					change: { [MODULE_FILE]: SENTENCE_MODULE },
+				}),
+			}).filter((finding) => finding.file === LIST_FILE)
+			expect(findings).toEqual([staleFindingOf({ entry })])
+			expect(findings[0].message).toContain(`\`${entry}\``)
+		})
+
+		it('R-14 an absolute entry → rules exits 1', () => {
+			expect(
+				runOf({
+					base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: ['/abs/widget.ts'] }) },
+					change: { [MODULE_FILE]: SENTENCE_MODULE },
+				}).exitCode,
+			).toBe(1)
+		})
+
+		it('R-9 a stale entry beside a valid one → the valid one still covers, one error for the stale one', () => {
+			const found = unregisteredWithMessageOf({
+				findings: findingsOf({
+					base: {
+						...LIST_BASE,
+						[LIST_FILE]: listOf({ entries: ['src/commands/gone.ts', MODULE_FILE] }),
+					},
+					change: { [MODULE_FILE]: SENTENCE_MODULE },
+				}),
+			})
+			expect(found).toHaveLength(2)
+			expect(found).toContainEqual(staleFindingOf({ entry: 'src/commands/gone.ts' }))
+			expect(found.filter((finding) => finding.file === MODULE_FILE)).toHaveLength(1)
+		})
+
+		it('R-10 two stale entries → two errors in list order, each naming its own entry', () => {
+			const entries = ['src/commands/first-gone.ts', 'src/commands/second-gone.ts']
+			expect(
+				unregisteredWithMessageOf({
+					findings: findingsOf({
+						base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries }) },
+						change: { [MODULE_FILE]: SENTENCE_MODULE },
+					}),
+				}),
+			).toEqual(entries.map((entry) => staleFindingOf({ entry })))
+		})
+
+		it('R-15 a symlink loop → one stale-entry error, no crash', () => {
+			const entry = 'src/commands/loop.ts'
+			let run!: ReturnType<typeof runOf>
+			expect(() => {
+				run = runOf({
+					base: { ...LIST_BASE, [LIST_FILE]: listOf({ entries: [entry, MODULE_FILE] }) },
+					change: { [MODULE_FILE]: SENTENCE_MODULE },
+					links: { [entry]: 'loop.ts' },
+				})
+			}).not.toThrow()
+			const found = unregisteredWithMessageOf({
+				findings: (JSON.parse(run.output) as { findings: RuleFinding[] }).findings,
+			})
+			expect(found.filter((finding) => finding.file === LIST_FILE)).toEqual([
+				staleFindingOf({ entry }),
+			])
+			expect(found.filter((finding) => finding.file === MODULE_FILE)).toHaveLength(1)
+			expect(found.find((finding) => finding.file === LIST_FILE)?.message).toContain(`\`${entry}\``)
+			expect(run.exitCode).toBe(1)
+		})
+	},
+)
