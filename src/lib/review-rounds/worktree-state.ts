@@ -7,9 +7,10 @@ import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { readGit } from '../git.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { lotFolderOf } from '../store/lot-folder.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
-import { GITLINK_MODE } from './review-rounds.constants.ts'
+import { GITLINK_MODE, WORKTREE_STATE_REFUSALS } from './review-rounds.constants.ts'
 
 import type { HeadFiles, StatusListing, WorktreeState } from './review-rounds.types.ts'
 
@@ -35,10 +36,16 @@ export function handoverFolderRefusal(folder: string): string | undefined {
 	const lookFrom = statSync(existing).isDirectory() ? existing : dirname(existing)
 	const gitFolder = gitFolderHolding(lookFrom)
 	if (gitFolder)
-		return `${folder} is inside the git folder ${gitFolder}: a hand-over folder stays outside every repository`
+		return fillMessage({
+			template: WORKTREE_STATE_REFUSALS.insideGitFolder,
+			values: { folder, gitFolder },
+		})
 	const top = workTreeTopOf(lookFrom)
 	if (!top) return undefined
-	return `${folder} is inside the repository ${top}: a hand-over folder stays outside every repository`
+	return fillMessage({
+		template: WORKTREE_STATE_REFUSALS.insideRepository,
+		values: { folder, top },
+	})
 }
 
 /** The git folder `folder` is inside (`<repo>/.git`, a linked worktree's own), as git prints it; undefined when none. */
@@ -129,7 +136,10 @@ export function worktreeStateRefusal(params: {
 	const submodules = status.paths.filter((path) => params.state.submodules.has(path))
 	const repositories = [...status.nestedRepositories, ...submodules]
 	if (repositories.length === 0) return undefined
-	return `${repositories.join(', ')} in ${params.root}: a nested repository or a submodule is no file of the lot`
+	return fillMessage({
+		template: WORKTREE_STATE_REFUSALS.nestedRepository,
+		values: { repositories: repositories.join(', '), root: params.root },
+	})
 }
 
 /** The files and symlinks under `folder`, relative to it with `/`, sorted; folders walked, not listed. */

@@ -19,7 +19,11 @@ export const STATION_NAMES = [
 export const STEP_STATIONS: readonly StationName[] = ['test-writer', 'test-reviewer', 'implementer']
 
 /** The stations whose ends carry a `--round`. */
-export const ROUND_STATIONS: readonly StationName[] = ['reviewer', 'fixer', 'adjudicator']
+export const ROUND_STATIONS = [
+	'reviewer',
+	'fixer',
+	'adjudicator',
+] as const satisfies readonly StationName[]
 
 /** The checks a worktree keeps one record of per gate mode (`records` mode): a later green one covers earlier claims. */
 export const RECORD_GATE_CHECKS: readonly CheckName[] = RECORD_CHECKS.map(({ check }) => check)
@@ -34,12 +38,12 @@ export const REVIEW_ROUND_CAPS: Record<BriefEffort, number> = { low: 1, medium: 
 export const UNKNOWN_EFFORT_CAP = 1
 
 /** The lot states that answer without a station walk (row 1). */
-export const STATIONLESS_STATES: readonly LotStateName[] = [
+export const STATIONLESS_STATES = [
 	'committed',
 	'canceled',
 	'failed',
 	'ready',
-]
+] as const satisfies readonly LotStateName[]
 
 /** The verdicts that leave a station to run again: its end is not "ended". */
 export const AGAIN_VERDICTS: readonly StationVerdict[] = ['failed', 'limit']

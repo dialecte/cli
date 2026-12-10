@@ -27,10 +27,17 @@ import { recordVerbOfWord, verbPrefix } from '../lib/review-rounds/review-round-
 import {
 	BEYOND_CAP_DECISION,
 	BEYOND_CAP_FLAG,
-	CHOICE_GO_AHEAD_REFUSAL,
+	CAP_REFUSALS,
+	CHOICE_LINES,
 	CHOICE_OPTIONS,
+	CHOICE_REFUSALS,
+	DECIDE_LINES,
+	DECIDE_REFUSALS,
 	DECISIONS_FILE,
+	FINDING_LINES,
+	FINDING_REFUSALS,
 	LEDGER_FILE,
+	LEDGER_HOLDS_NONE,
 	LINE_BREAK_PATTERN,
 	CHOICE_USAGE,
 	DECIDE_USAGE,
@@ -39,9 +46,10 @@ import {
 	RISK_RAISED_LINE,
 	RISK_RAISED_REASON,
 	SEVERITY_SPELLINGS,
+	SNAPSHOT_LINES,
 	SNAPSHOT_OPTIONS,
+	SNAPSHOT_REFUSALS,
 	SNAPSHOT_USAGE,
-	WITHIN_CAP_REFUSAL,
 } from '../lib/review-rounds/review-rounds.constants.ts'
 import { parseRound, readArguments } from '../lib/review-rounds/round-arguments.ts'
 import {
@@ -126,7 +134,7 @@ function recordChoice(params: {
 	if (LINE_BREAK_PATTERN.test(by) || LINE_BREAK_PATTERN.test(decision))
 		return answerOf({
 			exitCode: 2,
-			line: `${CHOICE_USAGE} (the decision and --by are one line each)`,
+			line: fillMessage({ template: CHOICE_REFUSALS.notOneLine, values: { usage: CHOICE_USAGE } }),
 		})
 	const wordRefusal = forbiddenWordRefusal({
 		root: params.cwd,
@@ -141,7 +149,7 @@ function recordChoice(params: {
 	if (readsAsGoAhead(decision))
 		return answerOf({
 			exitCode: 2,
-			line: fillMessage({ template: CHOICE_GO_AHEAD_REFUSAL, values: { folder } }),
+			line: fillMessage({ template: CAP_REFUSALS.choiceGoAhead, values: { folder } }),
 		})
 	mkdirSync(folder, { recursive: true })
 	const path = join(folder, DECISIONS_FILE)
@@ -153,7 +161,13 @@ function recordChoice(params: {
 		when: dayOf(params.now ?? new Date()),
 		afterTemporaryWritten: params.afterTemporaryWritten,
 	})
-	return answerOf({ exitCode: 0, line: `${verbPrefix('choice')}: by ${by} - ${path}` })
+	return answerOf({
+		exitCode: 0,
+		line: fillMessage({
+			template: CHOICE_LINES.written,
+			values: { verb: verbPrefix('choice'), by, path },
+		}),
+	})
 }
 
 function recordFinding(params: {
@@ -176,7 +190,10 @@ function recordFinding(params: {
 	if (!finding || !at || LINE_BREAK_PATTERN.test(finding) || LINE_BREAK_PATTERN.test(at))
 		return answerOf({
 			exitCode: 2,
-			line: `${FINDING_USAGE} (the finding and --at are one non-empty line each)`,
+			line: fillMessage({
+				template: FINDING_REFUSALS.notOneLine,
+				values: { usage: FINDING_USAGE },
+			}),
 		})
 	const folder = resolve(params.cwd, words[0])
 	const refusal = handoverFolderRefusal(folder)
@@ -195,7 +212,10 @@ function recordFinding(params: {
 		afterTemporaryWritten: params.afterTemporaryWritten,
 	})
 	return linesOf({
-		line: `${verbPrefix('finding')}: ${id} open - ${ledger}`,
+		line: fillMessage({
+			template: FINDING_LINES.open,
+			values: { verb: verbPrefix('finding'), id, path: ledger },
+		}),
 		warning: refreshReviewRecord({ folder }),
 	})
 }
@@ -220,7 +240,10 @@ function recordDecision(params: {
 	if (!existsSync(ledger))
 		return answerOf({
 			exitCode: 1,
-			line: `${verbPrefix('decide')}: no findings ledger ${ledger}: lot finding writes the first finding`,
+			line: fillMessage({
+				template: DECIDE_REFUSALS.noLedger,
+				values: { verb: verbPrefix('decide'), ledger },
+			}),
 		})
 	const lines = readFileSync(ledger, 'utf8').split('\n')
 	const rows = findLedgerTable(lines)?.rows ?? []
@@ -228,7 +251,14 @@ function recordDecision(params: {
 	if (!row)
 		return answerOf({
 			exitCode: 1,
-			line: `${verbPrefix('decide')}: unknown finding id ${id}; the ledger holds ${rows.map((known) => known.id).join(', ') || 'no finding'}`,
+			line: fillMessage({
+				template: DECIDE_REFUSALS.unknownId,
+				values: {
+					verb: verbPrefix('decide'),
+					id,
+					known: rows.map((known) => known.id).join(', ') || LEDGER_HOLDS_NONE,
+				},
+			}),
 		})
 	if (
 		decision.fixedRound !== undefined &&
@@ -237,7 +267,10 @@ function recordDecision(params: {
 	)
 		return answerOf({
 			exitCode: 2,
-			line: `${verbPrefix('decide')}: ${id} was raised in round ${row.round}: the round that verified its fix comes after it`,
+			line: fillMessage({
+				template: DECIDE_REFUSALS.raisedRound,
+				values: { verb: verbPrefix('decide'), id, round: String(row.round) },
+			}),
 		})
 	const fixedLine =
 		decision.fixedRound === undefined
@@ -251,7 +284,10 @@ function recordDecision(params: {
 		afterTemporaryWritten: params.afterTemporaryWritten,
 	})
 	return linesOf({
-		line: `${verbPrefix('decide')}: ${id} ${decision.written} - ${ledger}`,
+		line: fillMessage({
+			template: DECIDE_LINES.written,
+			values: { verb: verbPrefix('decide'), id, written: decision.written, path: ledger },
+		}),
 		warning: refreshReviewRecord({ folder }),
 	})
 }
@@ -279,7 +315,10 @@ function recordSnapshot(params: {
 	if (tree === undefined)
 		return answerOf({
 			exitCode: 1,
-			line: `${verbPrefix('snapshot')}: ${params.cwd} is in no git work tree: run lot snapshot inside the lot's worktree`,
+			line: fillMessage({
+				template: SNAPSHOT_REFUSALS.noWorkTree,
+				values: { verb: verbPrefix('snapshot'), cwd: params.cwd },
+			}),
 		})
 	if ('refusal' in tree)
 		return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${tree.refusal}` })
@@ -320,7 +359,17 @@ function recordSnapshot(params: {
 	return resultOf({
 		exitCode: 0,
 		lines: [
-			`${verbPrefix('snapshot')}: round-${round} - ${taken.copied} copied, ${taken.deleted} deleted, base ${taken.base.slice(0, 12)} - ${folder}`,
+			fillMessage({
+				template: SNAPSHOT_LINES.taken,
+				values: {
+					verb: verbPrefix('snapshot'),
+					round: String(round),
+					copied: String(taken.copied),
+					deleted: String(taken.deleted),
+					base: taken.base.slice(0, 12),
+					folder,
+				},
+			}),
 			...(raised === undefined ? [] : [raised]),
 			...(warning === undefined ? [] : [warning]),
 		],
@@ -393,7 +442,7 @@ function roundCapRefusal(params: {
 	}
 	if (round <= cap && params.goAhead)
 		return fillMessage({
-			template: WITHIN_CAP_REFUSAL,
+			template: CAP_REFUSALS.withinCap,
 			values: { round: String(round), cap: String(cap) },
 		})
 	return undefined

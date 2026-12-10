@@ -27,6 +27,7 @@ import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { REVIEW_STATIONS } from '../lib/review-rounds/review-record.constants.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
+import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
@@ -44,8 +45,9 @@ import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants
 import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
-	STATION_VERB,
+	STATION_LINES,
 	STATION_PAIRING_FIELDS,
+	STATION_REFUSALS,
 	STATION_START_REFUSED_STATES,
 } from './lot-station.constants.ts'
 
@@ -68,7 +70,13 @@ export function lotStation(params: LotStationParams): CommandResult {
 	if ('faults' in request)
 		return request.usage
 			? lotUsageExit({ reason: request.faults.join('; '), json })
-			: lotRefusalExit({ lines: ['lot station: refused', ...request.faults], json })
+			: lotRefusalExit({
+					lines: [
+						fillMessage({ template: STATION_REFUSALS.faults, values: { verb: STATION_VERB } }),
+						...request.faults,
+					],
+					json,
+				})
 	const required = requiredLotOf({ argument: request.id, cwd: params.cwd, mode: 'write' })
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const lotFolder = required.lot
@@ -98,7 +106,15 @@ export function lotStation(params: LotStationParams): CommandResult {
 			const bytes = eventLineOf({ event: decision.write }).length
 			if (bytes > EVENT_LINE_LIMIT)
 				return lotRefusalExit({
-					lines: [`lot station: refused: ${overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT })}`],
+					lines: [
+						fillMessage({
+							template: STATION_REFUSALS.overLimit,
+							values: {
+								verb: STATION_VERB,
+								message: overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT }),
+							},
+						}),
+					],
 					json,
 				})
 			writeEvent({ file, event: decision.write, limit: EVENT_LINE_LIMIT })
@@ -113,7 +129,10 @@ export function lotStation(params: LotStationParams): CommandResult {
 	} catch (error) {
 		return lotFailureExit({
 			lines: [
-				`lot station: the event could not be written in ${file}: ${(error as Error).message}`,
+				fillMessage({
+					template: STATION_LINES.writeFailed,
+					values: { verb: STATION_VERB, file, message: (error as Error).message },
+				}),
 			],
 			json,
 		})
@@ -269,7 +288,10 @@ function decide(call: StationCall): StationDecision {
 			)
 				return {
 					refusal: [
-						`lot station: --event ${request.hostEvent} is the event ${first.id} already, with other fields`,
+						fillMessage({
+							template: STATION_REFUSALS.eventAlready,
+							values: { verb: STATION_VERB, event: request.hostEvent, id: first.id },
+						}),
 					],
 				}
 			return { outcome: outcomeOf({ call, recorded: 'already', run: runOf(first) }) }
@@ -278,7 +300,12 @@ function decide(call: StationCall): StationDecision {
 	if (request.phase === 'start') {
 		if (STATION_START_REFUSED_STATES.includes(state))
 			return {
-				refusal: [`lot station: the lot ${identity.name} is ${state}: no station starts on it`],
+				refusal: [
+					fillMessage({
+						template: STATION_REFUSALS.closedLot,
+						values: { verb: STATION_VERB, lot: identity.name, state },
+					}),
+				],
 			}
 		const write = { ...event, run: event.id }
 		return { write: orderedOf(write), outcome: outcomeOf({ call, recorded: 'new', run: event.id }) }
@@ -299,12 +326,20 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 	})
 	if (start === undefined)
 		return {
-			refusal: [`lot station: --run ${run} names no start of the lot ${call.identity.name}`],
+			refusal: [
+				fillMessage({
+					template: STATION_REFUSALS.runUnknown,
+					values: { verb: STATION_VERB, run, lot: call.identity.name },
+				}),
+			],
 		}
 	if (!keyGivenMatches({ start, end: call.event }))
 		return {
 			refusal: [
-				`lot station: --run ${run} is the start ${start.id} of another station, step, round or attempt`,
+				fillMessage({
+					template: STATION_REFUSALS.runOtherKey,
+					values: { verb: STATION_VERB, run, id: start.id },
+				}),
 			],
 		}
 	const firstEnd = call.events.find(function isEndOfRun(each) {
@@ -314,7 +349,10 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 		if (!isDeepStrictEqual(hostGivenOf(firstEnd), hostGivenOf(call.event)))
 			return {
 				refusal: [
-					`lot station: the run ${run} has the end ${firstEnd.id} already, with other fields`,
+					fillMessage({
+						template: STATION_REFUSALS.endAlready,
+						values: { verb: STATION_VERB, run, id: firstEnd.id },
+					}),
 				],
 			}
 		return { outcome: outcomeOf({ call, recorded: 'already', run }) }
@@ -347,7 +385,14 @@ function endWithoutRun(call: StationCall): StationDecision {
 	if (open.length > 1)
 		return {
 			refusal: [
-				`lot station: ${open.length} starts of ${event.station} are open: give --run <run>`,
+				fillMessage({
+					template: STATION_REFUSALS.severalOpen,
+					values: {
+						verb: STATION_VERB,
+						count: String(open.length),
+						station: String(event.station),
+					},
+				}),
 				...open.map(function runLine(run) {
 					return `  ${run}`
 				}),
@@ -430,12 +475,21 @@ function answerOf(params: {
 			),
 		}
 	}
-	const named = `lot station: ${params.identity.name} ${request.station}`
+	const values = {
+		verb: STATION_VERB,
+		lot: params.identity.name,
+		station: request.station,
+		phase: request.phase,
+		run: outcome.run,
+	}
 	const lines =
 		outcome.recorded === 'already'
-			? [`${named} ${request.phase}: already recorded, run ${outcome.run}`]
+			? [fillMessage({ template: STATION_LINES.already, values })]
 			: [
-					`${named} ${request.phase === 'start' ? 'started' : 'ended'}, run ${outcome.run}${outcome.alone ? ' (no open start: recorded alone)' : ''}`,
+					fillMessage({
+						template: request.phase === 'start' ? STATION_LINES.started : STATION_LINES.ended,
+						values,
+					}) + (outcome.alone ? STATION_LINES.alone : ''),
 				]
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
 	if (open !== undefined) lines.push(open.line)

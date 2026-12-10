@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DISPLAY_ESCAPED_RANGES } from '../print/print.constants.ts'
 import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
+import { STATION_VERB } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
@@ -19,7 +20,6 @@ import {
 	MONEY_KEYS,
 	MONEY_ARITY,
 	MONEY_OPTION,
-	REVIEW_END_VERDICT_FAULT,
 	ONE_WORD_PATTERN,
 	OPTION_PREFIX,
 	SKILL_HOWS,
@@ -27,6 +27,7 @@ import {
 	STATION_COUNT_FIELDS,
 	STATION_COUNT_MAX,
 	STATION_EXECUTORS,
+	STATION_FAULTS,
 	STATION_FLAGS,
 	STATION_NAME_LIMIT,
 	STATION_NAME_PATTERN,
@@ -34,6 +35,7 @@ import {
 	STATION_SKILL_LIMIT,
 	STATION_START_FIELDS,
 	STATION_TEXT_FIELDS,
+	STATION_USAGE_FAULTS,
 	STATION_VALUE_OPTIONS,
 	STATION_VERDICTS,
 	STATION_WORD_FIELDS,
@@ -69,7 +71,10 @@ export function readStationRequest(params: {
 	})
 	if (typeof read === 'string') return usageFault(read)
 	const [id, ...words] = read.words
-	if (id === undefined) return usageFault('lot station takes a lot id: none given')
+	if (id === undefined)
+		return usageFault(
+			fillMessage({ template: STATION_USAGE_FAULTS.noLotId, values: { verb: STATION_VERB } }),
+		)
 	const from = read.values.get('from')
 	const source =
 		from === undefined
@@ -125,9 +130,15 @@ function takeMoney(params: {
 			continue
 		}
 		if (index + MONEY_ARITY >= params.argv.length)
-			return `${MONEY_OPTION} needs <amount> <currency>`
+			return fillMessage({
+				template: STATION_USAGE_FAULTS.moneyNeedsValues,
+				values: { option: MONEY_OPTION },
+			})
 		if (params.argv[index + MONEY_ARITY].startsWith(OPTION_PREFIX))
-			return `${MONEY_OPTION} needs <amount> <currency>: ${params.argv[index + MONEY_ARITY]} is an option`
+			return fillMessage({
+				template: STATION_USAGE_FAULTS.moneyValueIsOption,
+				values: { option: MONEY_OPTION, word: params.argv[index + MONEY_ARITY] },
+			})
 		money = [params.argv[index + 1], params.argv[index + MONEY_ARITY]]
 		index += MONEY_ARITY
 	}
@@ -142,13 +153,31 @@ function valuesOfFlags(params: {
 }): { values: StationValues; faults: string[] } | StationFaults {
 	const { read, words } = params
 	if (words.length === 0)
-		return usageFault('lot station needs start <station>, end <station> or --from <file.json>')
+		return usageFault(
+			fillMessage({ template: STATION_USAGE_FAULTS.noPhase, values: { verb: STATION_VERB } }),
+		)
 	const [phase, station, ...extra] = words
 	if (phase !== 'start' && phase !== 'end')
-		return usageFault(`lot station: ${phase} is neither start nor end`)
-	if (station === undefined) return usageFault(`lot station ${phase} needs a station`)
+		return usageFault(
+			fillMessage({
+				template: STATION_USAGE_FAULTS.notPhase,
+				values: { verb: STATION_VERB, phase },
+			}),
+		)
+	if (station === undefined)
+		return usageFault(
+			fillMessage({
+				template: STATION_USAGE_FAULTS.noStation,
+				values: { verb: STATION_VERB, phase },
+			}),
+		)
 	if (extra.length > 0)
-		return usageFault(`lot station takes one station, not also ${extra.join(' ')}`)
+		return usageFault(
+			fillMessage({
+				template: STATION_USAGE_FAULTS.oneStation,
+				values: { verb: STATION_VERB, extra: extra.join(' ') },
+			}),
+		)
 	const values: StationValues = { phase, station }
 	const faults: string[] = []
 	for (const [name, value] of read.values) {
@@ -182,13 +211,20 @@ function valuesOfFile(params: {
 	const { read } = params
 	const others = read.values.size > 1 || read.lists.size > 0 || params.money !== undefined
 	if (params.words.length > 0 || others)
-		return usageFault('lot station --from <file.json> takes no other word or option but --json')
+		return usageFault(
+			fillMessage({ template: STATION_USAGE_FAULTS.fromAlone, values: { verb: STATION_VERB } }),
+		)
 	let text: string
 	try {
 		text = readFileSync(params.file, 'utf8')
 	} catch (error) {
 		return {
-			faults: [`lot station: cannot read ${params.file}: ${(error as Error).message}`],
+			faults: [
+				fillMessage({
+					template: STATION_FAULTS.fromUnreadable,
+					values: { verb: STATION_VERB, file: params.file, message: (error as Error).message },
+				}),
+			],
 			usage: false,
 		}
 	}
@@ -197,13 +233,23 @@ function valuesOfFile(params: {
 		parsed = JSON.parse(text)
 	} catch (error) {
 		return {
-			faults: [`lot station: ${params.file} is no JSON: ${(error as Error).message}`],
+			faults: [
+				fillMessage({
+					template: STATION_FAULTS.fromNotJson,
+					values: { verb: STATION_VERB, file: params.file, message: (error as Error).message },
+				}),
+			],
 			usage: false,
 		}
 	}
 	if (!isPlainObject(parsed))
 		return {
-			faults: [`lot station: ${params.file} holds no JSON object`],
+			faults: [
+				fillMessage({
+					template: STATION_FAULTS.fromNotObject,
+					values: { verb: STATION_VERB, file: params.file },
+				}),
+			],
 			usage: false,
 		}
 	return { values: parsed, faults: [] }
@@ -213,7 +259,7 @@ function valuesOfFile(params: {
 function unknownKeyFaults(params: { values: StationValues }): string[] {
 	return Object.keys(params.values)
 		.filter((key) => !FROM_KEYS.includes(key))
-		.map((key) => `unknown key ${shown(key)}`)
+		.map((key) => fillMessage({ template: STATION_FAULTS.unknownKey, values: { key: shown(key) } }))
 }
 
 /** Every fault of the values, by the rules of spec section 4 and D4. */
@@ -221,11 +267,17 @@ function valueFaults(params: { values: StationValues }): string[] {
 	const { values } = params
 	const faults: string[] = []
 	const phase = values.phase
-	if (phase !== 'start' && phase !== 'end') faults.push(`phase ${shown(phase)}: start or end`)
+	if (phase !== 'start' && phase !== 'end')
+		faults.push(fillMessage({ template: STATION_FAULTS.phase, values: { phase: shown(phase) } }))
 	faults.push(...stationNameFaults({ station: values.station }))
 	for (const name of STATION_COUNT_FIELDS)
 		if (values[name] !== undefined && !isIntegerWithin({ value: values[name], min: 1 }))
-			faults.push(`${name} ${shown(values[name])}: an integer 1-${STATION_COUNT_MAX}`)
+			faults.push(
+				fillMessage({
+					template: STATION_FAULTS.count,
+					values: { name, value: shown(values[name]), max: String(STATION_COUNT_MAX) },
+				}),
+			)
 	for (const name of STATION_TEXT_FIELDS)
 		if (values[name] !== undefined) faults.push(...textFaults({ what: name, value: values[name] }))
 	for (const name of STATION_WORD_FIELDS)
@@ -235,16 +287,23 @@ function valueFaults(params: { values: StationValues }): string[] {
 		faults.push(...textFaults({ what: 'event', value: values.hostEvent }))
 	if (values.run !== undefined) faults.push(...textFaults({ what: 'run', value: values.run }))
 	if (values.executor !== undefined && !STATION_EXECUTORS.includes(values.executor as string))
-		faults.push(`executor ${shown(values.executor)}: ${STATION_EXECUTORS.join(' or ')}`)
+		faults.push(
+			fillMessage({
+				template: STATION_FAULTS.executor,
+				values: { value: shown(values.executor), executors: STATION_EXECUTORS.join(' or ') },
+			}),
+		)
 	if (values.skills !== undefined) faults.push(...skillsFaults({ skills: values.skills }))
 	faults.push(...costFaults({ values }))
 	if (phase === 'start') {
 		for (const name of [...STATION_COST_FIELDS, 'run'])
-			if (values[name] !== undefined) faults.push(`${name}: an end field, not a start's`)
+			if (values[name] !== undefined)
+				faults.push(fillMessage({ template: STATION_FAULTS.endField, values: { name } }))
 	}
 	if (phase === 'end') {
 		for (const name of STATION_START_FIELDS)
-			if (values[name] !== undefined) faults.push(`${name}: a start field, not an end's`)
+			if (values[name] !== undefined)
+				faults.push(fillMessage({ template: STATION_FAULTS.startField, values: { name } }))
 		faults.push(...reviewEndFaults({ values }))
 	}
 	return faults
@@ -258,7 +317,7 @@ function reviewEndFaults(params: { values: StationValues }): string[] {
 	if (!isReview || verdict !== undefined || (exit !== undefined && exit !== 0)) return []
 	return [
 		fillMessage({
-			template: REVIEW_END_VERDICT_FAULT,
+			template: STATION_FAULTS.reviewEndVerdict,
 			values: { station, again: AGAIN_VERDICTS.join(' or ') },
 		}),
 	]
@@ -269,7 +328,10 @@ function stationNameFaults(params: { station: unknown }): string[] {
 	const { station } = params
 	if (typeof station === 'string' && REPORT_OWNER_LABELS.includes(station))
 		return [
-			`station ${shown(station)}: a name the report gives steps (${REPORT_OWNER_LABELS.join(', ')}), not a station's`,
+			fillMessage({
+				template: STATION_FAULTS.reportOwnerName,
+				values: { station: shown(station), labels: REPORT_OWNER_LABELS.join(', ') },
+			}),
 		]
 	if (
 		typeof station === 'string' &&
@@ -278,40 +340,74 @@ function stationNameFaults(params: { station: unknown }): string[] {
 	)
 		return []
 	return [
-		`station ${shown(station)}: a lowercase letter, then lowercase letters, digits and dashes, at most ${STATION_NAME_LIMIT}`,
+		fillMessage({
+			template: STATION_FAULTS.stationName,
+			values: { station: shown(station), limit: String(STATION_NAME_LIMIT) },
+		}),
 	]
 }
 
 /** The faults of a text field: a string without escaped characters (D4), at most `limit` characters when given. */
 function textFaults(params: { what: string; value: unknown; limit?: number }): string[] {
 	const { what, value, limit } = params
-	if (typeof value !== 'string') return [`${what} ${shown(value)}: a text`]
+	if (typeof value !== 'string')
+		return [
+			fillMessage({ template: STATION_FAULTS.notText, values: { what, value: shown(value) } }),
+		]
 	if (holdsEscapedCharacter(value))
-		return [`${what} ${shown(value)}: holds a control, line break or direction character`]
+		return [
+			fillMessage({
+				template: STATION_FAULTS.escapedCharacter,
+				values: { what, value: shown(value) },
+			}),
+		]
 	if (limit !== undefined && value.length > limit)
-		return [`${what} of ${value.length} characters: at most ${limit}`]
+		return [
+			fillMessage({
+				template: STATION_FAULTS.tooLong,
+				values: { what, length: String(value.length), limit: String(limit) },
+			}),
+		]
 	return []
 }
 
 /** The faults of the skills: a list of at most 50 `{ name, how }`. */
 function skillsFaults(params: { skills: unknown }): string[] {
 	const { skills } = params
-	if (!Array.isArray(skills)) return [`skills ${shown(skills)}: a list of { name, how }`]
+	if (!Array.isArray(skills))
+		return [
+			fillMessage({ template: STATION_FAULTS.skillsShape, values: { skills: shown(skills) } }),
+		]
 	const faults: string[] =
 		skills.length > STATION_SKILL_LIMIT
-			? [`${skills.length} skills: at most ${STATION_SKILL_LIMIT}`]
+			? [
+					fillMessage({
+						template: STATION_FAULTS.skillsLimit,
+						values: { count: String(skills.length), limit: String(STATION_SKILL_LIMIT) },
+					}),
+				]
 			: []
 	for (const skill of skills) {
 		if (!isPlainObject(skill)) {
-			faults.push(`skill ${shown(skill)}: { name, how }`)
+			faults.push(
+				fillMessage({ template: STATION_FAULTS.skillShape, values: { skill: shown(skill) } }),
+			)
 			continue
 		}
 		for (const key of Object.keys(skill))
-			if (!FROM_SKILL_KEYS.includes(key)) faults.push(`skill: unknown key ${shown(key)}`)
+			if (!FROM_SKILL_KEYS.includes(key))
+				faults.push(
+					fillMessage({ template: STATION_FAULTS.skillUnknownKey, values: { key: shown(key) } }),
+				)
 		faults.push(...textFaults({ what: 'skill', value: skill.name }))
-		if (skill.name === '') faults.push('skill: an empty name')
+		if (skill.name === '') faults.push(STATION_FAULTS.skillEmptyName)
 		if (!SKILL_HOWS.includes(skill.how as string))
-			faults.push(`skill how ${shown(skill.how)}: ${SKILL_HOWS.join(' or ')}`)
+			faults.push(
+				fillMessage({
+					template: STATION_FAULTS.skillHow,
+					values: { how: shown(skill.how), hows: SKILL_HOWS.join(' or ') },
+				}),
+			)
 	}
 	return faults
 }
@@ -323,10 +419,18 @@ function costFaults(params: { values: StationValues }): string[] {
 	if (tokens !== undefined) faults.push(...tokensFaults({ tokens }))
 	if (money !== undefined) faults.push(...moneyFaults({ money }))
 	if (duration !== undefined && !isNonNegativeNumber(duration))
-		faults.push(`duration ${shown(duration)}: a non-negative number of seconds`)
-	if (exit !== undefined && !Number.isInteger(exit)) faults.push(`exit ${shown(exit)}: an integer`)
+		faults.push(
+			fillMessage({ template: STATION_FAULTS.duration, values: { value: shown(duration) } }),
+		)
+	if (exit !== undefined && !Number.isInteger(exit))
+		faults.push(fillMessage({ template: STATION_FAULTS.exit, values: { value: shown(exit) } }))
 	if (verdict !== undefined && !STATION_VERDICTS.includes(verdict as string))
-		faults.push(`verdict ${shown(verdict)}: one of ${STATION_VERDICTS.join(', ')}`)
+		faults.push(
+			fillMessage({
+				template: STATION_FAULTS.verdict,
+				values: { verdict: shown(verdict), verdicts: STATION_VERDICTS.join(', ') },
+			}),
+		)
 	if (suites !== undefined) faults.push(...suitesFaults({ suites }))
 	return faults
 }
@@ -334,13 +438,24 @@ function costFaults(params: { values: StationValues }): string[] {
 /** The faults of `tokens`: its parts only, each a non-negative integer or null. */
 function tokensFaults(params: { tokens: unknown }): string[] {
 	const { tokens } = params
-	if (!isPlainObject(tokens)) return [`tokens ${shown(tokens)}: an object of token counts`]
+	if (!isPlainObject(tokens))
+		return [
+			fillMessage({ template: STATION_FAULTS.tokensShape, values: { tokens: shown(tokens) } }),
+		]
 	const parts = Object.values(TOKEN_FLAG_PARTS)
 	const faults: string[] = []
 	for (const [part, value] of Object.entries(tokens)) {
-		if (!parts.includes(part)) faults.push(`tokens: unknown part ${shown(part)}`)
+		if (!parts.includes(part))
+			faults.push(
+				fillMessage({ template: STATION_FAULTS.tokensUnknownPart, values: { part: shown(part) } }),
+			)
 		else if (value !== null && !isIntegerWithin({ value, min: 0, max: Infinity }))
-			faults.push(`tokens ${part} ${shown(value)}: a non-negative integer`)
+			faults.push(
+				fillMessage({
+					template: STATION_FAULTS.tokensPart,
+					values: { part, value: shown(value) },
+				}),
+			)
 	}
 	return faults
 }
@@ -348,28 +463,50 @@ function tokensFaults(params: { tokens: unknown }): string[] {
 /** The faults of `money`: a non-negative amount and a currency of one word (D4). */
 function moneyFaults(params: { money: unknown }): string[] {
 	const { money } = params
-	if (!isPlainObject(money)) return [`money ${shown(money)}: { amount, currency }`]
+	if (!isPlainObject(money))
+		return [fillMessage({ template: STATION_FAULTS.moneyShape, values: { money: shown(money) } })]
 	const faults: string[] = []
 	for (const key of Object.keys(money))
-		if (!MONEY_KEYS.includes(key)) faults.push(`money: unknown key ${shown(key)}`)
+		if (!MONEY_KEYS.includes(key))
+			faults.push(
+				fillMessage({ template: STATION_FAULTS.moneyUnknownKey, values: { key: shown(key) } }),
+			)
 	if (!isNonNegativeNumber(money.amount))
-		faults.push(`money amount ${shown(money.amount)}: a non-negative number`)
+		faults.push(
+			fillMessage({
+				template: STATION_FAULTS.moneyAmount,
+				values: { amount: shown(money.amount) },
+			}),
+		)
 	faults.push(...textFaults({ what: 'currency', value: money.currency }))
 	if (typeof money.currency === 'string' && !ONE_WORD_PATTERN.test(money.currency))
-		faults.push(`currency ${shown(money.currency)}: one word`)
+		faults.push(
+			fillMessage({
+				template: STATION_FAULTS.currency,
+				values: { currency: shown(money.currency) },
+			}),
+		)
 	return faults
 }
 
 /** The faults of `suites`: each name a text (D4), each run count a non-negative integer. */
 function suitesFaults(params: { suites: unknown }): string[] {
 	const { suites } = params
-	if (!isPlainObject(suites)) return [`suites ${shown(suites)}: { "<name>": <runs> }`]
+	if (!isPlainObject(suites))
+		return [
+			fillMessage({ template: STATION_FAULTS.suitesShape, values: { suites: shown(suites) } }),
+		]
 	const faults: string[] = []
 	for (const [name, runs] of Object.entries(suites)) {
 		faults.push(...textFaults({ what: 'suite', value: name }))
-		if (name === '') faults.push('suite: an empty name')
+		if (name === '') faults.push(STATION_FAULTS.suiteEmptyName)
 		if (!isIntegerWithin({ value: runs, min: 0, max: Infinity }))
-			faults.push(`suite ${shown(name)} runs ${shown(runs)}: a non-negative integer`)
+			faults.push(
+				fillMessage({
+					template: STATION_FAULTS.suiteRuns,
+					values: { name: shown(name), runs: shown(runs) },
+				}),
+			)
 	}
 	return faults
 }
@@ -432,7 +569,9 @@ function suitesOfFlags(params: { suites: string[] }): {
 	for (const word of params.suites) {
 		const at = word.lastIndexOf(SUITE_SEPARATOR)
 		if (at === -1) {
-			faults.push(`suite ${shown(word)}: <name>=<runs>`)
+			faults.push(
+				fillMessage({ template: STATION_FAULTS.suiteShape, values: { word: shown(word) } }),
+			)
 			continue
 		}
 		suites[word.slice(0, at)] = numberOrText(word.slice(at + 1))
