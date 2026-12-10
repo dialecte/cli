@@ -33,5 +33,23 @@ export const STATION_PAIRING_FIELDS: readonly string[] = ['station', 'step', 'ro
 /** The skill file inside a synced skill folder. */
 export const SKILL_FILE_NAME = 'SKILL.md'
 
-/** The verb the open-edit lines name. */
-export const STATION_VERB = 'lot station'
+/** The refusals of `lot station`; `{verb}` the verb of the command, then the names each line gives. */
+export const STATION_REFUSALS = {
+	faults: '{verb}: refused',
+	overLimit: '{verb}: refused: {message}',
+	eventAlready: '{verb}: --event {event} is the event {id} already, with other fields',
+	closedLot: '{verb}: the lot {lot} is {state}: no station starts on it',
+	runUnknown: '{verb}: --run {run} names no start of the lot {lot}',
+	runOtherKey: '{verb}: --run {run} is the start {id} of another station, step, round or attempt',
+	endAlready: '{verb}: the run {run} has the end {id} already, with other fields',
+	severalOpen: '{verb}: {count} starts of {station} are open: give --run <run>',
+} as const
+
+/** The status and write-error lines of `lot station`; `alone` is the suffix of an end recorded with no open start. */
+export const STATION_LINES = {
+	writeFailed: '{verb}: the event could not be written in {file}: {message}',
+	already: '{verb}: {lot} {station} {phase}: already recorded, run {run}',
+	started: '{verb}: {lot} {station} started, run {run}',
+	ended: '{verb}: {lot} {station} ended, run {run}',
+	alone: ' (no open start: recorded alone)',
+} as const

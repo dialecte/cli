@@ -32,6 +32,7 @@ import {
 	UNREADABLE_LIST_FILE_MESSAGE,
 } from './check-rules.constants.ts'
 import { isTestShaped } from './check-test-shape-rules.ts'
+import { findUnregisteredRefusals, readCoveredModules } from './check-unregistered-refusal.ts'
 import { readListedPatterns } from './committed-text.ts'
 import { createDialecteChangeReader } from './dialecte-change.ts'
 import { readEntryClasses } from './entry-classes.ts'
@@ -143,8 +144,18 @@ function judgeFiles(
 	const { names: queryNames, coreGroups, note } = readQueryNamesWithNote({ root })
 	const ranRules = ranRulesOf(queryNames)
 	const scope = dialecteScopeOf({ root, coreGroups })
+	const covered = readCoveredModules({ root })
+	const coveredList = isCoveredList(covered) ? covered : []
 	const checked = files.map((file) =>
-		checkFile({ root, file, referencePatterns, queryNames, ranRules, scope }),
+		checkFile({
+			root,
+			file,
+			referencePatterns,
+			queryNames,
+			ranRules,
+			scope,
+			covered: coveredList,
+		}),
 	)
 	const fixtures = checkFixtureFiles({
 		root,
@@ -163,6 +174,7 @@ function judgeFiles(
 		...(params.tree !== undefined && { tree: params.tree }),
 	})
 	const findings = [
+		...(isCoveredList(covered) ? [] : [covered]),
 		...released.findings,
 		...checkChangelogEdit({
 			root,
@@ -315,6 +327,10 @@ function readWordsOf(params: { root: string; environment?: Readonly<NodeJS.Proce
 	}
 }
 
+function isCoveredList(value: readonly string[] | RuleFinding): value is readonly string[] {
+	return Array.isArray(value)
+}
+
 /**
  * The findings of one file: an error when it cannot be read (judged in every package, so it is never hidden) or
  * does not parse, else the code rules' once its opt-outs (in a script file) have silenced what they cover, and how
@@ -328,6 +344,7 @@ function checkFile(params: {
 	queryNames: ReadonlySet<string>
 	ranRules: ReadonlySet<RuleName>
 	scope: DialecteScope | undefined
+	covered: readonly string[]
 }): FileCheck {
 	const { file, scope } = params
 	let text: string
@@ -352,8 +369,14 @@ function checkFile(params: {
 		ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
 	const entry = scope && { file, ...scope.reader.verdictOf({ file, sourceFile }) }
 	const script = SCRIPT_FILE_PATTERN.test(file)
+	// no opt-out, and judged in an app too: a covered module is listed on purpose
+	const refusals = findUnregisteredRefusals({
+		file: packagePathOf({ root: params.root, file }),
+		sourceFile,
+		covered: params.covered,
+	})
 	if (scope?.judgesOnlyChanges && script && !entry?.dialecteChange)
-		return { findings: [], allowed: {}, entry, judged: false }
+		return { findings: refusals, allowed: {}, entry, judged: false }
 	const unparsable = parseFindingOf({ file, sourceFile })
 	if (unparsable) return { findings: [unparsable], allowed: {}, entry, judged: true }
 	const tested = scope && entry?.dialecteChange && isTestShaped(file) ? scope.units : undefined
@@ -378,6 +401,7 @@ function checkFile(params: {
 			...(testRules && { testRules }),
 			...(scope && { packageKind: scope.reader.kind }),
 		}),
+		...refusals,
 		...(testLength.finding ? [testLength.finding] : []),
 	]
 	const fixtures = tested?.rawFixturesOf({ file: packageFile, sourceFile }) ?? []

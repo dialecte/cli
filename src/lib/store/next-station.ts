@@ -30,6 +30,7 @@ import type {
 	TimelineIndex,
 	WhyValues,
 } from './next-station.types.ts'
+import type { LotStateName } from './store.types.ts'
 
 /**
  * The cap of review rounds for an effort (low 1, medium 2, high 3); an unknown effort has the cap of 1 (33L1 D2).
@@ -164,8 +165,7 @@ function placeEnd(params: {
 	else if (station === 'fixer' && followsIndependentFix(index)) index.independentFixerEnds.push(end)
 	else if (STEP_STATIONS.includes(station))
 		addPlaced({ index, ends: index.stepEnds, key: end.step, end })
-	else if (ROUND_STATIONS.includes(station))
-		addPlaced({ index, ends: index.roundEnds, key: end.round, end })
+	else if (isRoundAsker(station)) addPlaced({ index, ends: index.roundEnds, key: end.round, end })
 }
 
 /** An end under its step or round; without one it is `unplaced`. */
@@ -204,6 +204,16 @@ function isStationName(name: string): name is StationName {
 	return (STATION_NAMES as readonly string[]).includes(name)
 }
 
+/** Whether a station name is one whose end carries a `--round` (a local guard: `round-cap.ts` imports this file). */
+function isRoundAsker(name: StationName): name is (typeof ROUND_STATIONS)[number] {
+	return (ROUND_STATIONS as readonly string[]).includes(name)
+}
+
+/** Whether a lot state answers without a station walk. */
+function isStationlessState(state: LotStateName): state is (typeof STATIONLESS_STATES)[number] {
+	return (STATIONLESS_STATES as readonly string[]).includes(state)
+}
+
 function isEditStation(name: string): boolean {
 	return isStationName(name) && EDIT_STATIONS.includes(name)
 }
@@ -215,7 +225,7 @@ function isEditStation(name: string): boolean {
 /** Row 1: a state that answers without a station walk. */
 function terminalStateNext(walk: StationWalk): NextStation | null {
 	const { state } = walk.records
-	if (!STATIONLESS_STATES.includes(state)) return null
+	if (!isStationlessState(state)) return null
 	return nextOf({ walk, kind: 'none', why: whyOf({ name: 'lotState', values: { state } }) })
 }
 

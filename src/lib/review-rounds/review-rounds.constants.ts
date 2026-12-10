@@ -39,6 +39,9 @@ export const DECISION_STATES = [
 /** The command the review rounds' verbs live under, and the first word of what each prints (`lot <verb>: `). */
 export const LOT_COMMAND = 'lot'
 
+/** The verb the station lines and refusals name. */
+export const STATION_VERB = 'lot station'
+
 export const CHOICE_USAGE = 'lot choice: expected <id|folder> --by <who> <decision>'
 
 /** The options `lot choice` takes followed by a value, without the dashes. */
@@ -67,29 +70,17 @@ export const BEYOND_CAP_FLAG = 'beyond-cap'
 /** The options `lot snapshot` takes followed by a value, without the dashes. */
 export const SNAPSHOT_OPTIONS = ['round', 'by', 'reason'] as const
 
-/** A round above the cap of a recorded effort refused without the go-ahead; `{verb}` the verb refused (`lot snapshot`). */
-export const BEYOND_CAP_REFUSAL =
-	'{verb}: round {round} is beyond the cap of {cap} ({capSource}): a further round needs lot snapshot {folder} --round {round} --beyond-cap --by <person> --reason <text>, from the main checkout'
-
 /** What set the cap a beyond-cap refusal names: the effort alone (D30). */
 export const CAP_SOURCE_EFFORT = 'effort {effort}'
 
 /** What set the cap a beyond-cap refusal names: the effort, and the risk class that raised the cap above it (D30). */
 export const CAP_SOURCE_EFFORT_CLASS = 'effort {effort}, risk class {class}'
 
-/** A round above the cap of 1 refused when no effort is recorded (33L1 D3): a person's effort is the way past it. */
-export const NO_EFFORT_CAP_REFUSAL =
-	'{verb}: round {round} is beyond the cap of {cap} (no effort recorded): dialecte lot risk {folder} --effort low|medium|high --by <who>'
-
 /** The line after a snapshot whose derived class is above the effort's (33L1 D7): the class, its first reason, the cap. */
 export const RISK_RAISED_LINE = '! risk class now {class}{reason}: cap {cap}'
 
 /** The first reason of `RISK_RAISED_LINE`, in parentheses after the class. */
 export const RISK_RAISED_REASON = ' ({reason})'
-
-/** `--beyond-cap` given for a round the cap allows. */
-export const WITHIN_CAP_REFUSAL =
-	'lot snapshot: round {round} is within the cap of {cap}: drop --beyond-cap'
 
 /** The go-ahead row written to `decisions.md` before a round above the cap (its prefix is what a retry matches). */
 export const BEYOND_CAP_DECISION = 'round {round} beyond the cap of {cap}: {reason}'
@@ -165,10 +156,6 @@ export const GITLINK_MODE = '160000 '
 /** The review line's independent part from a `lot verify` line after the last snapshot (FIX-review-verify). */
 export const INDEPENDENT_VERIFY_DETAIL = 'independent review: verified by {by}'
 
-/** `lot choice` refusing a decision the go-ahead reader would read as a beyond-cap go-ahead (LEH-SKW A4). */
-export const CHOICE_GO_AHEAD_REFUSAL =
-	'lot choice: a beyond-cap go-ahead is written by lot snapshot {folder} --round <n> --beyond-cap --by <person> --reason <text>'
-
 /** The refusals of a station start or a finding taking a round it may not (LEH-SKW A4); `{verb}` first. */
 export const ROUND_REFUSALS = {
 	required: 'lot station: --round <n> is required for {station}',
@@ -186,15 +173,90 @@ export const ROUND_REFUSALS = {
 /** The highest round of a lot with no snapshot or reviewed round yet, as a round refusal names it. */
 export const NO_ROUND_YET = 'none'
 
-/** `lot decide fixed <n>` naming a round that verified nothing (LEH-SKW A5). */
-export const FIXED_NO_SUCH_ROUND_REFUSAL =
-	'lot decide: fixed {round}: round {round} has no snapshot in {folder} and is not one of the {count} independent rounds after round {last} (rounds: {rounds})'
-
-/** The rounds list of `FIXED_NO_SUCH_ROUND_REFUSAL` when the folder holds no snapshot. */
+/** The rounds list of `DECIDE_REFUSALS.fixedNoSuchRound` when the folder holds no snapshot. */
 export const NO_SNAPSHOT_ROUNDS = 'none'
 
-/** The separator of the rounds list of `FIXED_NO_SUCH_ROUND_REFUSAL`. */
+/** The separator of the rounds list of `DECIDE_REFUSALS.fixedNoSuchRound`. */
 export const ROUNDS_LIST_SEPARATOR = ', '
 
 /** The card's flag of a ledger row whose `fixed <n>` names no round that verified something (LEH-SKW A5, D4). */
 export const FIXED_NO_SUCH_ROUND_FLAG = 'fixed {round} (no such round)'
+
+/**
+ * The refusals of a round above the cap, and of a decision read as a go-ahead; `{verb}` the verb refused. `beyondCap`:
+ * a round above the cap of a recorded effort refused without the go-ahead. `noEffort`: a round above the cap of 1
+ * when no effort is recorded (33L1 D3), a person's effort being the way past it. `withinCap`: `--beyond-cap` given
+ * for a round the cap allows. `choiceGoAhead`: `lot choice` refusing a decision the go-ahead reader would read as a
+ * beyond-cap go-ahead (LEH-SKW A4).
+ */
+export const CAP_REFUSALS = {
+	beyondCap:
+		'{verb}: round {round} is beyond the cap of {cap} ({capSource}): a further round needs lot snapshot {folder} --round {round} --beyond-cap --by <person> --reason <text>, from the main checkout',
+	noEffort:
+		'{verb}: round {round} is beyond the cap of {cap} (no effort recorded): dialecte lot risk {folder} --effort low|medium|high --by <who>',
+	withinCap: 'lot snapshot: round {round} is within the cap of {cap}: drop --beyond-cap',
+	choiceGoAhead:
+		'lot choice: a beyond-cap go-ahead is written by lot snapshot {folder} --round <n> --beyond-cap --by <person> --reason <text>',
+} as const
+
+/** The refusals of `lot choice` read in `record.ts`; `{usage}` the usage line. */
+export const CHOICE_REFUSALS = {
+	notOneLine: '{usage} (the decision and --by are one line each)',
+} as const
+
+/** The success line of `lot choice`. */
+export const CHOICE_LINES = {
+	written: '{verb}: by {by} - {path}',
+} as const
+
+/** The refusals of `lot finding` read in `record.ts`; `{usage}` the usage line. */
+export const FINDING_REFUSALS = {
+	notOneLine: '{usage} (the finding and --at are one non-empty line each)',
+} as const
+
+/** The success line of `lot finding`. */
+export const FINDING_LINES = {
+	open: '{verb}: {id} open - {path}',
+} as const
+
+/** The fallback of the ledger's id list in an unknown-id refusal when the ledger holds no finding. */
+export const LEDGER_HOLDS_NONE = 'no finding'
+
+/**
+ * The refusals of `lot decide <id> <state>`. `fixedNoSuchRound`: `fixed <n>` naming a round that verified nothing
+ * (LEH-SKW A5).
+ */
+export const DECIDE_REFUSALS = {
+	noLedger: '{verb}: no findings ledger {ledger}: lot finding writes the first finding',
+	unknownId: '{verb}: unknown finding id {id}; the ledger holds {known}',
+	raisedRound:
+		'{verb}: {id} was raised in round {round}: the round that verified its fix comes after it',
+	fixedNoSuchRound:
+		'lot decide: fixed {round}: round {round} has no snapshot in {folder} and is not one of the {count} independent rounds after round {last} (rounds: {rounds})',
+} as const
+
+/** The success line of `lot decide`. */
+export const DECIDE_LINES = {
+	written: '{verb}: {id} {written} - {path}',
+} as const
+
+/** The refusals of `lot snapshot`; `roundTaken` has no verb prefix (the caller joins it). */
+export const SNAPSHOT_REFUSALS = {
+	noWorkTree: "{verb}: {cwd} is in no git work tree: run lot snapshot inside the lot's worktree",
+	roundTaken: '{path} exists already: round {round} was taken',
+} as const
+
+/** The success line of `lot snapshot`. */
+export const SNAPSHOT_LINES = {
+	taken: '{verb}: round-{round} - {copied} copied, {deleted} deleted, base {base} - {folder}',
+} as const
+
+/** The refusals of a hand-over folder or a worktree the review rounds cannot read (the caller joins the verb). */
+export const WORKTREE_STATE_REFUSALS = {
+	insideGitFolder:
+		'{folder} is inside the git folder {gitFolder}: a hand-over folder stays outside every repository',
+	insideRepository:
+		'{folder} is inside the repository {top}: a hand-over folder stays outside every repository',
+	nestedRepository:
+		'{repositories} in {root}: a nested repository or a submodule is no file of the lot',
+} as const

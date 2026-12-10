@@ -14,16 +14,17 @@ import { ROUND_STATIONS } from '../store/next-station.constants.ts'
 import { asksIndependentFix, isEnded } from '../store/next-station.ts'
 import { readBeyondCapRows, snapshotTimeOf } from '../store/station-records.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { verbPrefix } from './review-round-verbs.ts'
 import {
-	BEYOND_CAP_REFUSAL,
+	CAP_REFUSALS,
 	CAP_SOURCE_EFFORT,
 	CAP_SOURCE_EFFORT_CLASS,
-	FIXED_NO_SUCH_ROUND_REFUSAL,
-	NO_EFFORT_CAP_REFUSAL,
+	DECIDE_REFUSALS,
 	NO_ROUND_YET,
 	NO_SNAPSHOT_ROUNDS,
 	ROUND_REFUSALS,
 	ROUNDS_LIST_SEPARATOR,
+	STATION_VERB,
 } from './review-rounds.constants.ts'
 import { snapshotRounds } from './round-names.ts'
 
@@ -51,7 +52,7 @@ export function roundRefusal(params: RoundRefusalParams): RoundRefusal {
 		return fillMessage({ template: ROUND_REFUSALS.required, values: { station } })
 	}
 	const cap = beyondCapRefusal({
-		verb: 'lot station',
+		verb: STATION_VERB,
 		folder,
 		round,
 		riskCap: riskCapOf({ folder }),
@@ -80,7 +81,7 @@ export function beyondCapRefusal(params: {
 	const { verb, folder, round, riskCap } = params
 	if (round <= riskCap.cap || hasGoAheadRow({ folder, round })) return undefined
 	return fillMessage({
-		template: riskCap.effort === undefined ? NO_EFFORT_CAP_REFUSAL : BEYOND_CAP_REFUSAL,
+		template: riskCap.effort === undefined ? CAP_REFUSALS.noEffort : CAP_REFUSALS.beyondCap,
 		values: {
 			verb,
 			round: String(round),
@@ -106,7 +107,7 @@ export function fixedRoundRefusal(params: { folder: string; round: number }): st
 	const verified = readVerifiedRounds({ folder })
 	if (isVerifiedRound({ verified, round })) return undefined
 	return fillMessage({
-		template: FIXED_NO_SUCH_ROUND_REFUSAL,
+		template: DECIDE_REFUSALS.fixedNoSuchRound,
 		values: {
 			round: String(round),
 			folder,
@@ -144,7 +145,7 @@ function findingRefusal(params: {
 	story: RoundStory
 }): RoundRefusal {
 	const { folder, round, story } = params
-	const verb = 'lot finding'
+	const verb = verbPrefix('finding')
 	const cap = beyondCapRefusal({ verb, folder, round, riskCap: riskCapOf({ folder }) })
 	if (cap === undefined) return undefined
 	const last = story.snapshots.at(-1) ?? 0
@@ -170,7 +171,7 @@ function reviewerRefusal(params: { round: number; story: RoundStory }): RoundRef
 		return fillMessage({
 			template: ROUND_REFUSALS.notCurrent,
 			values: {
-				verb: 'lot station',
+				verb: STATION_VERB,
 				round: String(round),
 				highest: String(highest ?? NO_ROUND_YET),
 			},
@@ -195,7 +196,7 @@ function fixerRefusal(params: { round: number; story: RoundStory }): RoundRefusa
 	if (highest !== round)
 		return fillMessage({
 			template: ROUND_REFUSALS.notReviewed,
-			values: { verb: 'lot station', round: String(round), highest: String(highest) },
+			values: { verb: STATION_VERB, round: String(round), highest: String(highest) },
 		})
 	return runAlreadyRefusal({
 		end: lastCompleted({ ends: endsAfter({ story, end: reviewed }), station: 'fixer', round }),
@@ -227,7 +228,7 @@ function runAlreadyRefusal(params: { end: RoundEnd | undefined }): RoundRefusal 
 	if (end === undefined || end.round === undefined) return undefined
 	return fillMessage({
 		template: ROUND_REFUSALS.runAlready,
-		values: { verb: 'lot station', round: String(end.round), station: end.station, at: end.at },
+		values: { verb: STATION_VERB, round: String(end.round), station: end.station, at: end.at },
 	})
 }
 

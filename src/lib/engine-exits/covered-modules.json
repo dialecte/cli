@@ -1,0 +1,10 @@
+[
+	"src/commands/lot-station.ts",
+	"src/commands/record.ts",
+	"src/lib/review-rounds/snapshot-round.ts",
+	"src/lib/events/station-event.ts",
+	"src/lib/review-rounds/worktree-state.ts",
+	"src/lib/review-rounds/round-cap.ts",
+	"src/lib/store/lot-tree.ts",
+	"src/lib/store/running-edit-refusal.ts"
+]

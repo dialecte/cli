@@ -53,6 +53,9 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     branch predates, is no finding); the release base a rehearsal hands its hooks
     (DIALECTE_RELEASE_BASE, to the scoped rules step alone) replaces the base branch; no base
     branch: one line, not judged (--json: releasedChangelogNotJudged)
+  unregistered-refusal (an error, no opt-out), on the modules
+    src/lib/engine-exits/covered-modules.json lists: a string or template literal holding two spaced
+    words; move it into a keyed registry or a *_LINES object
   --base <ref>: the files changed from the merge-base of <ref> and HEAD to the worktree are judged
     (deletions left out; uncommitted ones in), that merge-base the base of the softening as a gate
     base would be; files given with it, or a ref naming no commit, exit 2

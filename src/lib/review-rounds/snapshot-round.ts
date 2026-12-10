@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { copyFileOrLink, isFileOrLink } from '../copy-file-or-link.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
 import { readGit } from '../git.ts'
-import { PARTIAL_SUFFIX, ROUND_STATE_SCHEMA } from './review-rounds.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { PARTIAL_SUFFIX, ROUND_STATE_SCHEMA, SNAPSHOT_REFUSALS } from './review-rounds.constants.ts'
 import { roundNames } from './round-names.ts'
 import { worktreeStateRefusal } from './worktree-state.ts'
 
@@ -30,7 +31,10 @@ export function snapshotRefusal(params: {
 		existsSync(join(params.folder, name)),
 	)
 	if (existing)
-		return `${join(params.folder, existing)} exists already: round ${params.round} was taken`
+		return fillMessage({
+			template: SNAPSHOT_REFUSALS.roundTaken,
+			values: { path: join(params.folder, existing), round: String(params.round) },
+		})
 	return worktreeStateRefusal({ root: params.root, state: params.state })
 }
 

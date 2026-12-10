@@ -47,10 +47,6 @@ export const STATION_EXECUTORS: readonly string[] = ['host', 'command']
 /** The executor of a start that names none. */
 export const DEFAULT_EXECUTOR = 'host'
 
-/** The fault of a review station's end with no verdict and no failing exit (R3); `{again}` the words that run it again. */
-export const REVIEW_END_VERDICT_FAULT =
-	'verdict: an end of {station} gives --verdict <word>: approve or fix-then-repass, or {again} to run it again (or --exit <n> for a run that failed)'
-
 /** The fixed vocabulary of `verdict`. */
 export const STATION_VERDICTS: readonly string[] = [
 	'approve',
@@ -139,3 +135,59 @@ export const DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/
 
 /** A suite as `--suite` gives it: `<name>=<runs>`. */
 export const SUITE_SEPARATOR = '='
+
+/** The usage faults of `lot station` (the words themselves are wrong); `{verb}` the verb of the command. */
+export const STATION_USAGE_FAULTS = {
+	noLotId: '{verb} takes a lot id: none given',
+	moneyNeedsValues: '{option} needs <amount> <currency>',
+	moneyValueIsOption: '{option} needs <amount> <currency>: {word} is an option',
+	noPhase: '{verb} needs start <station>, end <station> or --from <file.json>',
+	notPhase: '{verb}: {phase} is neither start nor end',
+	noStation: '{verb} {phase} needs a station',
+	oneStation: '{verb} takes one station, not also {extra}',
+	fromAlone: '{verb} --from <file.json> takes no other word or option but --json',
+} as const
+
+/**
+ * The faults of a station event's fields and of its `--from` file; `reviewEndVerdict` is the fault of a review
+ * station's end with no verdict and no failing exit (R3), `{again}` the words that run it again.
+ */
+export const STATION_FAULTS = {
+	fromUnreadable: '{verb}: cannot read {file}: {message}',
+	fromNotJson: '{verb}: {file} is no JSON: {message}',
+	fromNotObject: '{verb}: {file} holds no JSON object',
+	unknownKey: 'unknown key {key}',
+	phase: 'phase {phase}: start or end',
+	count: '{name} {value}: an integer 1-{max}',
+	executor: 'executor {value}: {executors}',
+	endField: "{name}: an end field, not a start's",
+	startField: "{name}: a start field, not an end's",
+	reviewEndVerdict:
+		'verdict: an end of {station} gives --verdict <word>: approve or fix-then-repass, or {again} to run it again (or --exit <n> for a run that failed)',
+	reportOwnerName: "station {station}: a name the report gives steps ({labels}), not a station's",
+	stationName:
+		'station {station}: a lowercase letter, then lowercase letters, digits and dashes, at most {limit}',
+	notText: '{what} {value}: a text',
+	escapedCharacter: '{what} {value}: holds a control, line break or direction character',
+	tooLong: '{what} of {length} characters: at most {limit}',
+	skillsShape: 'skills {skills}: a list of { name, how }',
+	suiteShape: 'suite {word}: <name>=<runs>',
+	skillsLimit: '{count} skills: at most {limit}',
+	skillShape: 'skill {skill}: { name, how }',
+	skillUnknownKey: 'skill: unknown key {key}',
+	skillEmptyName: 'skill: an empty name',
+	skillHow: 'skill how {how}: {hows}',
+	duration: 'duration {value}: a non-negative number of seconds',
+	exit: 'exit {value}: an integer',
+	verdict: 'verdict {verdict}: one of {verdicts}',
+	tokensShape: 'tokens {tokens}: an object of token counts',
+	tokensUnknownPart: 'tokens: unknown part {part}',
+	tokensPart: 'tokens {part} {value}: a non-negative integer',
+	moneyShape: 'money {money}: { amount, currency }',
+	moneyUnknownKey: 'money: unknown key {key}',
+	moneyAmount: 'money amount {amount}: a non-negative number',
+	currency: 'currency {currency}: one word',
+	suitesShape: 'suites {suites}: { "<name>": <runs> }',
+	suiteEmptyName: 'suite: an empty name',
+	suiteRuns: 'suite {name} runs {runs}: a non-negative integer',
+} as const
