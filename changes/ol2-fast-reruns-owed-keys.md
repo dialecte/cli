@@ -1,0 +1,3 @@
+### Changed
+
+- `gate --fast` in a lot's own worktree now runs each changed-only vitest test step that passed once more on the test files the lot's open ledger keys still owe (the `--changed` word removed, only files the committed HEAD holds). A pass clears those keys, so a lot with a committed change no longer waits for `gate --release` to clear them; a fast run now fails while an owed file still fails, where before it stayed green when the change did not touch the key. A step whose `--changed` carries a ref, a chained command or an npm script step is not rewritten (the step's note says so); no earlier green record answers a fast run while a step would run owed files. Scoped steps, `--full`, `--release` and `--hook` are unchanged.
