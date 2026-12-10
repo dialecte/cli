@@ -2,6 +2,7 @@
  * The gate part's ledger clears an open key by recorded coverage: a passed step that selects all and names the
  * projects its command selects covers the keys of those projects, whatever it printed.
  */
+import { testProjectsOf } from '../gate/step-projects.ts'
 import { foldGateRecords } from './gate-ledger.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -152,6 +153,22 @@ describe('foldGateRecords - what does not cover', () => {
 				steps: [passedStep({ selects: 'all', projects: ['!node'] })],
 			}),
 		).toEqual(['|browser| src/a.test.ts'])
+	})
+
+	it('a mixed list with a negated parent → the instance key stays open', () => {
+		const key = '|browser (chromium)| src/a.test.ts'
+		const projects = testProjectsOf({
+			step: {
+				name: 'tests',
+				run: "./node_modules/.bin/vitest run --project '*' --project '!browser'",
+				counts: 'tests',
+			},
+			packageJson: {},
+		})
+
+		expect(openAfter({ keys: [key], steps: [passedStep({ selects: 'all', projects })] })).toEqual([
+			key,
+		])
 	})
 
 	it('a changed step naming node → the key stays open', () => {

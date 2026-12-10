@@ -633,6 +633,7 @@ function runsNestedNpm(body: string): boolean {
  * command (no shell control character), the package has no `pre` nor `post` script for it and no nested `npm run`
  * (that runs as written, `withNestedNpmNote`); the body's rest, then the step's arguments. Undefined for any other.
  */
+// dialecte-allow duplicate-read: composes the script step with its pre/post lookup and the body rest, not a missing-script read
 function npmScriptRestOf(params: { step: GateStep; packageJson: PackageJson }): string | undefined {
 	const found = npmScriptStepOf(params)
 	if (found === undefined) return undefined

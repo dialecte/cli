@@ -27,8 +27,9 @@ export function isVitestTestStep(params: { step: GateStep; packageJson: PackageJ
 }
 
 /**
- * The project names a vitest test step's command selects, sorted and unique; undefined when the step makes no claim
- * (not vitest, an unreadable command, no project named, or a command that runs only part of a project).
+ * The project names a vitest test step's command selects, as read (a negated `!name` kept), sorted and unique;
+ * undefined when the step makes no claim (not vitest, an unreadable command, no positive project named, or a command
+ * that runs only part of a project).
  */
 export function testProjectsOf(params: {
 	step: GateStep
@@ -38,8 +39,9 @@ export function testProjectsOf(params: {
 	if (!isVitestTestStep({ step, packageJson })) return undefined
 	const read = readCommandProjects({ run: step.run, packageJson })
 	if ('reason' in read) return undefined
-	const names = read.names.filter((name) => !name.startsWith(NEGATED_PROJECT_PREFIX))
-	if (names.length === 0) return undefined
+	const names = read.names
+	// a list with no positive name selects nothing: no claim; a negated name beside a positive one is kept, it excludes
+	if (!names.some((name) => !name.startsWith(NEGATED_PROJECT_PREFIX))) return undefined
 	const texts = [step.run, ...read.scripts.map((script) => packageJson.scripts?.[script] ?? '')]
 	if (texts.some(narrows) || texts.some(chainsBeyondAnd)) return undefined
 	return [...new Set(names)].sort()
