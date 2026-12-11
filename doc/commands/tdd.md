@@ -418,7 +418,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     reason; a case that did not run there; a base run that outlives its bound. The base run is bounded
     (the head's red run is not): the longer of 2 minutes and 5 times the head run's time, never more than
     30 minutes, inferred, with no setting. Past it, the runner process of the base run is killed with its
-    children (each runner is bounded on its own, per process), and every case of that base run is refused
+    children (each runner invocation is bounded on its own: vitest with CI projects runs the files a CI
+    project holds and the others apart, each run with the whole bound; a run whose runner has already
+    exited is never reported timed out, and a process it left holding its output is still stopped at the
+    bound), and every case of that base run is refused
     with `a case of this run did not end within <bound> on the base: bound the test itself (an assertion
     with a limit), then run tdd red again`, so one looping case refuses them all. Such a refusal judged
     nothing: it is no base evidence for `lot accept`. A moved or carried case whose base run times out

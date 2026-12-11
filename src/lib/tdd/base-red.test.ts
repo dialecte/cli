@@ -25,7 +25,7 @@ import { changedTestCodeOf } from './test-code-presence.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { BaseOverlay } from './base-red.types.ts'
+import type { BaseOverlay, BaseRunBound } from './base-red.types.ts'
 import type { SyncOutputs } from './tdd.types.ts'
 
 describe('selectBaseOverlay', () => {
@@ -334,11 +334,7 @@ function boundCaseOf(name: string) {
 }
 
 /** The only case's verdict of a base run of `text` with the internal bound `bound`. */
-async function boundedVerdictOf(params: {
-	text: string
-	name: string
-	bound: { floorMs?: number; multiple?: number; capMs?: number }
-}) {
+async function boundedVerdictOf(params: { text: string; name: string; bound: BaseRunBound }) {
 	const root = createVitestPackage({
 		files: { [VITEST_CONFIG_FILE]: FORKS_CONFIG_TEXT, [BOUND_TEST_FILE]: params.text },
 	})
