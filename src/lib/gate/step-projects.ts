@@ -1,6 +1,7 @@
 import { readCommandProjects, wordsPastRedirections } from '../tdd/ci-test-projects.ts'
 import { shellCommands } from '../tdd/shell-words.ts'
-import { VITEST_RUN_SUBCOMMANDS, VITEST_VALUE_FLAGS } from '../tdd/tdd.constants.ts'
+import { VITEST_RUN_SUBCOMMANDS } from '../tdd/tdd.constants.ts'
+import { withoutFlagValues } from '../tdd/vitest-flag-values.ts'
 import { NPM_RUN_PATTERN, VITEST_COMMAND_PATTERN } from './gate-config.constants.ts'
 import {
 	BROWSER_INSTANCE_PATTERN,
@@ -73,11 +74,22 @@ function scriptCommandsWithArguments(params: {
 	return commands.map((words, index) => (index === last ? [...words, ...extra] : words))
 }
 
+/**
+ * A command's words without the values of its vitest options (`-t related` leaves `-t`); the words up to the vitest
+ * word are kept as they are, and a command with no vitest word is returned whole.
+ */
+function wordsWithoutValues(words: readonly string[]): string[] {
+	const start = words.findIndex((word) => VITEST_COMMAND_PATTERN.test(word))
+	if (start < 0) return [...words]
+	return [...words.slice(0, start + 1), ...withoutFlagValues({ words: words.slice(start + 1) })]
+}
+
 /** A command that holds a vitest word and a file-skip word or a positional file filter. */
 function skipsFiles(words: readonly string[]): boolean {
-	if (!words.some((word) => VITEST_COMMAND_PATTERN.test(word))) return false
+	const start = words.findIndex((word) => VITEST_COMMAND_PATTERN.test(word))
+	if (start < 0) return false
 	return (
-		words.some(
+		wordsWithoutValues(words).some(
 			(word) =>
 				FILE_SKIP_WORDS.includes(word) ||
 				FILE_SKIP_PREFIXES.some((prefix) => word.startsWith(prefix)),
@@ -86,20 +98,17 @@ function skipsFiles(words: readonly string[]): boolean {
 }
 
 /**
- * The command already holds a file filter: a word after the vitest word that is no flag, no run subcommand and no
- * value of the flag before it (launcher words before the vitest word are not filters); no vitest word, no filter.
+ * The command already holds a file filter: a word after the vitest word that is no flag, no value of a flag and no
+ * run subcommand (the first such word may be one); launcher words before the vitest word are not filters; no vitest
+ * word, no filter. The values of the flags are dropped here, once.
  */
 export function hasPositionalFilter(words: readonly string[]): boolean {
 	const start = words.findIndex((word) => VITEST_COMMAND_PATTERN.test(word))
 	if (start < 0) return false
-	return words
-		.slice(start + 1)
-		.some(
-			(word, at, after) =>
-				!word.startsWith('-') &&
-				!(at === 0 && VITEST_RUN_SUBCOMMANDS.includes(word)) &&
-				!VITEST_VALUE_FLAGS.includes(after[at - 1] ?? ''),
-		)
+	const operands = withoutFlagValues({ words: words.slice(start + 1) }).filter(
+		(word) => !word.startsWith('-'),
+	)
+	return operands.some((word, at) => !(at === 0 && VITEST_RUN_SUBCOMMANDS.includes(word)))
 }
 
 /** The text has a name-filter word, bare or with an equals sign. */
@@ -142,15 +151,19 @@ function chainsBeyondAnd(text: string): boolean {
 	return NON_AND_CHAIN_PATTERN.test(text.replace(QUOTED_SEGMENT_PATTERN, ''))
 }
 
-/** The text has a command word that runs only part of the selected tests. */
+/**
+ * The text has a command word that runs only part of the selected tests. Read per command: the values of a vitest
+ * command's options are no word (`--reporter related`); a command with no vitest word (an `npm run` step whose script
+ * holds it, with its `--` extras) is read as it is.
+ */
 function narrows(text: string): boolean {
-	return shellCommands(text)
-		.flat()
-		.some(
+	return shellCommands(text).some((words) =>
+		wordsWithoutValues(words).some(
 			(word) =>
 				STEP_NARROWING_WORDS.includes(word) ||
 				STEP_NARROWING_PREFIXES.some((prefix) => word.startsWith(prefix)),
-		)
+		),
+	)
 }
 
 /**
