@@ -24,7 +24,10 @@ import {
 	activeLinesOf,
 	appendAcceptLine,
 	appendStoreLine,
+	caseHashAtFile,
 	fileHashOf,
+	hasConfirmedOfOtherVersion,
+	lastRedReceiptOf,
 	readAcceptLines,
 	readStoreLines,
 } from './accept-evidence.ts'
@@ -53,7 +56,7 @@ import {
 } from './tdd.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
-import type { AcceptCurrents, AcceptStoreLine } from './accept-evidence.types.ts'
+import type { AcceptCurrent, AcceptCurrents, AcceptStoreLine } from './accept-evidence.types.ts'
 import type {
 	DeclaredCaseEntry,
 	LotCaseEntry,
@@ -67,6 +70,7 @@ import type {
 	TddExemption,
 	TddLedger,
 	TestCaseId,
+	UnverifiedKind,
 } from './tdd.types.ts'
 
 /** The exemption the lot declares, none, or why the declaration cannot be read. */
@@ -101,7 +105,11 @@ export function readAcceptances(params: {
 	const entries = readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
 	if ('failure' in entries || entries.length === 0) return entries
 	if (lotFolder === undefined)
-		return entries.map((entry) => ({ ...entry, unverified: UNVERIFIED_WHY.noLotStore }))
+		return entries.map((entry) => ({
+			...entry,
+			unverified: UNVERIFIED_WHY.noLotStore,
+			unverifiedKind: 'no-lot-store' as const,
+		}))
 	const storeLines = readAcceptLines({ lotFolder, package: readPackagePrefix({ root }) })
 	// a ledger that does not read is the run's failure, never an empty ledger (row 1 would see no red receipt)
 	const ledger = params.ledger ?? readLedger(root)
@@ -112,9 +120,10 @@ export function readAcceptances(params: {
 			label: entry.case,
 		})
 		if (!lines.some((line) => line.kind === 'accept'))
-			return { ...entry, unverified: UNVERIFIED_WHY.noAcceptLine }
+			return { ...entry, unverified: UNVERIFIED_WHY.noAcceptLine, unverifiedKind: 'no-accept-line' }
 		const named = namedByEntry({ named: params.current, entry: entry.case })
-		if (named === undefined) return { ...entry, unverified: UNVERIFIED_WHY.notRead }
+		if (named === undefined)
+			return { ...entry, unverified: UNVERIFIED_WHY.notRead, unverifiedKind: 'not-read' }
 		const label = caseLabel(named.testCase)
 		const evidence = acceptEvidenceOf({
 			testCase: named.testCase,
@@ -130,8 +139,34 @@ export function readAcceptances(params: {
 		return {
 			...entry,
 			unverified: changed ? UNVERIFIED_WHY.caseChanged : whyOf({ line: evidence.none, label }),
+			unverifiedKind: unverifiedKindOf({
+				lines,
+				current,
+				hasRed: lastRedReceiptOf({ ledger, testCase: named.testCase }) !== undefined,
+				changed,
+			}),
 		}
 	})
+}
+
+/**
+ * Why the store does not back an accept entry, as a value: another version of the case (the case hash changed, or the
+ * file's bytes carry a `confirmed` line of a case hash no accept line has), the file's bytes changed, or no evidence.
+ * A case with a red receipt has no evidence to give: `no-evidence`, whatever else changed.
+ */
+function unverifiedKindOf(params: {
+	lines: readonly AcceptStoreLine[]
+	current: AcceptCurrent
+	hasRed: boolean
+	changed: boolean
+}): UnverifiedKind {
+	const { lines, current } = params
+	if (params.hasRed) return 'no-evidence'
+	if ('caseHash' in current) return params.changed ? 'other-version' : 'no-evidence'
+	if (caseHashAtFile({ lines, fileHash: current.fileHash }) !== undefined) return 'no-evidence'
+	return hasConfirmedOfOtherVersion({ lines, fileHash: current.fileHash })
+		? 'other-version'
+		: 'file-changed'
 }
 
 /**

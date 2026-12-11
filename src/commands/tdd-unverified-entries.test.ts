@@ -11,6 +11,28 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import {
+	LOT_ACCEPT_REASON as REASON,
+	LOT_BUGGY as BUGGY,
+	LOT_DONE as DONE,
+	LOT_DOUBLE_CALL as DOUBLE_CALL,
+	LOT_DOUBLE_CASE as DOUBLE,
+	LOT_EDITED_DOUBLE_CALL as EDITED_DOUBLE_CALL,
+	LOT_FILE_TEST as FILE,
+	LOT_NEGATIVE_CASE as NEGATIVE,
+	LOT_PERSON as PERSON,
+	LOT_PRODUCTION as PRODUCTION,
+	LOT_STUB as STUB,
+	LOT_SUM_CALL as SUM_CALL,
+} from '../../test/accept-standing-lot.constants.ts'
+import {
+	addTestOf as testOf,
+	afterCodeLot,
+	caseHashNoteOf,
+	existingBehaviourLot,
+	kindsOf,
+	lineOf,
+} from '../../test/accept-standing-lot.ts'
 import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { TDD_NOW } from '../../test/carry-workspace.constants.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
@@ -19,7 +41,6 @@ import { noRepositoryCli } from '../../test/repository-cli-probe.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { HANDOVER_CASE_TIMEOUT, HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 import { runGate } from './gate.ts'
 import { runHandover } from './handover.ts'
@@ -29,7 +50,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RebuiltLot } from '../../test/carry-tdd-workspace.types.ts'
 import type { LotsFile } from '../lib/handover/handover.types.ts'
-import type { TddReceipt } from '../lib/tdd/tdd.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -61,30 +81,11 @@ const REVISIONS_FILE = 'revisions.jsonl'
 /** The store file `lot accept` appends its evidence to (design A1). */
 const ACCEPTS_FILE = 'accepts.jsonl'
 
-const FILE = 'src/dataflow/add.test.ts'
-const PRODUCTION = 'src/dataflow/add.ts'
-const DONE =
-	'export function add(left: number, right: number): number {\n\treturn left + right\n}\n'
-/** Wrong for a negative left operand. */
-const BUGGY =
-	'export function add(left: number, right: number): number {\n\treturn Math.abs(left) + right\n}\n'
-const STUB =
-	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
-const SUM_CALL = "\tit('one plus two → three', () => { expect(add(1, 2)).toBe(3) })"
-const DOUBLE_CALL = "\tit('two plus two → four', () => { expect(add(2, 2)).toBe(4) })"
-const EDITED_DOUBLE_CALL = "\tit('two plus two → four', () => { expect(add(2, 2)).toEqual(4) })"
-const NEGATIVE_CALL = "\tit('minus one plus two → one', () => { expect(add(-1, 2)).toBe(1) })"
-const DOUBLE = `${FILE}::add > two plus two → four`
-const NEGATIVE = `${FILE}::add > minus one plus two → one`
-const REASON = 'doubling was already right'
-const PERSON = 'Ada Lovelace'
-
 const UNVERIFIED_ACCEPT = 'accept without evidence: '
 const UNVERIFIED_REVISION = 'revised without its test station: '
 /** The `<why>` of each row: the wording this station pins (the design names the rows, not their words). */
 const WHY = {
 	noAcceptLine: 'the lot store holds no accept line for it',
-	caseChanged: 'its evidence is of another version of the case',
 	noLotStore: 'no lot store is reachable from this package',
 	noRevisionLine: 'the lot store holds no revision line for it',
 	startNotInEvents: (start: string) => `no test-writer start at ${start} in the lot's events`,
@@ -93,66 +94,17 @@ const WHY = {
 }
 const PERSON_FLAG = `accepted by ${PERSON} without evidence`
 
-/** A test file of `describe('add')` holding the calls. */
-function testOf(calls: string[]): string {
-	return [
-		"import { add } from './add.ts'",
-		"import { describe, expect, it } from 'vitest'",
-		"describe('add', () => {",
-		...calls,
-		'})',
-		'',
-	].join('\n')
-}
-
 const BASE_TEST = testOf([SUM_CALL])
 const DOUBLE_TEST = testOf([SUM_CALL, DOUBLE_CALL])
-
-/** A real lot whose base holds the sum, done; its worktree adds the double case (passing on the base). */
-function existingBehaviourLot(): Promise<RebuiltLot> {
-	return rebuiltLot({
-		committed: { [PRODUCTION]: DONE, [FILE]: BASE_TEST },
-		source: { canned: true },
-		rebuilt: { [FILE]: DOUBLE_TEST },
-		from: false,
-	})
-}
-
-/** A real lot whose new negative case passes on the fix and fails on the buggy base: written after the code. */
-function afterCodeLot(): Promise<RebuiltLot> {
-	return rebuiltLot({
-		committed: { [PRODUCTION]: BUGGY, [FILE]: BASE_TEST },
-		source: { canned: true },
-		rebuilt: { [PRODUCTION]: DONE, [FILE]: testOf([SUM_CALL, NEGATIVE_CALL]) },
-		from: false,
-	})
-}
 
 /** The `lot.json` of a package root holding `entries`. */
 function declare(params: { root: string; entries: Record<string, unknown> }): void {
 	writeFiles({ root: params.root, files: { [LOT_FILE]: JSON.stringify(params.entries) } })
 }
 
-/** The first line of `output` that names `label` (the double case unless said). */
-function lineOf(output: string, label: string = DOUBLE): string {
-	return output.split('\n').find((line) => line.includes(label)) ?? 'no line names the case'
-}
-
 /** The tdd step's line of a gate's output. */
 function tddStepOf(output: string): string {
 	return output.split('\n').find((line) => /^(ok|FAIL|skip) +tdd /.test(line)) ?? 'no tdd step'
-}
-
-/** The kinds of the case's receipts in a worktree's ledger, oldest first. */
-function kindsOf(root: string, label: string = DOUBLE): string[] {
-	const ledger = readLedger(root)
-	if ('failure' in ledger) return []
-	return ledger.entries
-		.filter(
-			(entry): entry is TddReceipt =>
-				entry.kind !== 'freeze' && `${entry.file}::${entry.name}` === label,
-		)
-		.map((entry) => entry.kind)
 }
 
 /** The lines of a store file of the lot, parsed; none when absent. */
@@ -377,7 +329,9 @@ describe('an accept whose evidence names another version of the case', () => {
 				line: lineOf(red.output),
 				receipts: kindsOf(lot.worktree),
 			}).toEqual({
-				line: expect.stringContaining(`${UNVERIFIED_ACCEPT}${WHY.caseChanged}`),
+				line: expect.stringContaining(
+					caseHashNoteOf({ lot, label: DOUBLE, standing: 'other-version' }),
+				),
 				receipts: expect.not.arrayContaining(['accepted']),
 			})
 		},

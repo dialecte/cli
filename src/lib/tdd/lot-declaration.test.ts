@@ -1,10 +1,33 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import {
+	EDITED_FILE_HASH,
+	THIRD_FILE_HASH,
+	NOW_HASH,
+	FILE_HASH,
+	OTHER_HASH,
+	RED_AT,
+	TEST_CASE,
+	LABEL,
+	ACCEPT_REASON,
+} from '../../../test/accept-standing-fixtures.constants.ts'
+import {
+	acceptLineOf,
+	confirmedLineOf,
+	ledgerOf,
+	receiptOf,
+} from '../../../test/accept-standing-fixtures.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { appendAcceptLine } from './accept-evidence.ts'
 import { readAcceptances, readGoneEntries, readTddExemption } from './lot-declaration.ts'
+import { ACCEPT_EVIDENCE_NONE, UNVERIFIED_WHY } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
+
+import type { AcceptCurrent, AcceptStoreLine } from './accept-evidence.types.ts'
+import type { TddLedger, UnverifiedKind } from './tdd.types.ts'
 
 /** The `<why>` of an entry read where no lot store is reachable (design LEH-SKW A1: never counted). */
 const NO_LOT_STORE = 'no lot store is reachable from this package'
@@ -60,9 +83,110 @@ describe('the lot file is strict', () => {
 		expect(readTddExemption(root)).toEqual({ kind: 'exempt', reason: 'a rename' })
 		// a run that reaches no lot store and knows no case reads the entry unverified
 		expect(readAcceptances({ root, lotFolder: undefined, current: new Map() })).toEqual([
-			{ case: 'a.test.ts::a', reason: 'r', unverified: NO_LOT_STORE },
+			{
+				case: 'a.test.ts::a',
+				reason: 'r',
+				unverified: NO_LOT_STORE,
+				unverifiedKind: 'no-lot-store',
+			},
 		])
 	})
+})
+
+type KindRow = {
+	lines: AcceptStoreLine[]
+	current: AcceptCurrent
+	ledger: TddLedger
+	kind: UnverifiedKind
+	/** The `unverified` text, which stays as it is today. */
+	why: string
+}
+
+/** The `<why>` of each kind: the text stays as it is today. */
+const CHANGED = UNVERIFIED_WHY.caseChanged
+const NO_LINE = UNVERIFIED_WHY.noAcceptLine
+const FILE_CHANGED = fillMessage({
+	template: ACCEPT_EVIDENCE_NONE.fileChanged,
+	values: { case: LABEL },
+}).slice(`${LABEL}: `.length)
+
+const NO_RECEIPTS = ledgerOf([])
+
+const KIND_ROWS: Record<string, KindRow> = {
+	'V1: the case hash changed and no line stands at it → other-version': {
+		lines: [acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH })],
+		current: { caseHash: NOW_HASH },
+		ledger: NO_RECEIPTS,
+		kind: 'other-version',
+		why: CHANGED,
+	},
+	'V3 by bytes: a confirmed line at the file bytes for a case hash no accept line has → other-version':
+		{
+			lines: [
+				acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH }),
+				confirmedLineOf({ caseHash: NOW_HASH, fileHash: EDITED_FILE_HASH }),
+			],
+			current: { fileHash: EDITED_FILE_HASH },
+			ledger: NO_RECEIPTS,
+			kind: 'other-version',
+			why: FILE_CHANGED,
+		},
+	'V2: an accept line, none at the file bytes and no confirmed line → file-changed': {
+		lines: [acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH })],
+		current: { fileHash: EDITED_FILE_HASH },
+		ledger: NO_RECEIPTS,
+		kind: 'file-changed',
+		why: FILE_CHANGED,
+	},
+	'V2: an accept line and a confirmed line at other bytes only → file-changed': {
+		lines: [
+			acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH }),
+			confirmedLineOf({ caseHash: NOW_HASH, fileHash: THIRD_FILE_HASH }),
+		],
+		current: { fileHash: EDITED_FILE_HASH },
+		ledger: NO_RECEIPTS,
+		kind: 'file-changed',
+		why: FILE_CHANGED,
+	},
+	'V1 with a red receipt of the case → no-evidence (no red can give it evidence)': {
+		lines: [acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH })],
+		current: { caseHash: NOW_HASH },
+		ledger: ledgerOf([receiptOf({ kind: 'red', caseHash: OTHER_HASH, at: RED_AT })]),
+		kind: 'no-evidence',
+		why: CHANGED,
+	},
+	'no accept line in the store → no-accept-line': {
+		lines: [],
+		current: { caseHash: NOW_HASH },
+		ledger: NO_RECEIPTS,
+		kind: 'no-accept-line',
+		why: NO_LINE,
+	},
+}
+
+describe('readAcceptances: the structured kind of an unverified entry', () => {
+	for (const [name, row] of Object.entries(KIND_ROWS))
+		it(name, () => {
+			const root = rootWith({ accept: [{ case: LABEL, reason: ACCEPT_REASON }] })
+			const lotFolder = temporaryFolder('dialecte-lot-store-')
+			for (const line of row.lines) appendAcceptLine({ lotFolder, line })
+
+			const read = readAcceptances({
+				root,
+				lotFolder,
+				current: new Map([[LABEL, { testCase: TEST_CASE, current: row.current }]]),
+				ledger: row.ledger,
+			})
+
+			expect(read).toEqual([
+				{
+					case: LABEL,
+					reason: ACCEPT_REASON,
+					unverified: row.why,
+					unverifiedKind: row.kind,
+				},
+			])
+		})
 })
 
 describe('the gone entries of the lot file', () => {

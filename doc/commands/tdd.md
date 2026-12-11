@@ -349,6 +349,16 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     path. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`, and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
     files out of the selection).
+  - An accept that does not count says why and names its route under the case's line, in `status`, `red`,
+    `green` and the gate's tdd step: `accepted, receipt not written: run dialecte tdd red <file>` when the
+    store backs the entry and no run wrote the `accepted` receipt (the gate's `test code changed outside tdd
+    red` failure says it once per file, before its tail); `accept of another version of the case: ...` when
+    the test edit changed the case and no accept line stands at it, with the person route
+    (`from the main checkout: dialecte lot accept <case> "<reason>" --by <who> --lot <lot>`); an entry the
+    store does not back for another reason keeps `accept without evidence: <why>`. The notes name the verbs,
+    nothing runs them, and no status, verdict or exit code moves. `status --json` adds `unverifiedKind` to
+    each declared accept the store does not back (`no-lot-store`, `no-accept-line`, `not-read`,
+    `other-version`, `file-changed`, `no-evidence`), beside its unchanged `unverified` text.
   - `status --flags` prints only the cases whose receipts carry a flag, with their flags.
   - `status --legend` prints the tdd terms of the hand-over card, each in two lines: what it means, and
     whether to look. It needs no package: it works from any folder.
