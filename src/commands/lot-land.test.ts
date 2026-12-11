@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
 import { FIXTURE_TEMPLATE_PATH } from '../../test/change-request-template.constants.ts'
+import { commitFirstLineFor } from '../../test/commit-first.ts'
 import { recordingHost } from '../../test/land-lot.ts'
 import { LANDING_NOW } from '../../test/landing-lot.constants.ts'
 import {
@@ -26,7 +27,6 @@ import { createRecordingSpawner } from '../../test/worktree-pool.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { registeredEntryOf } from '../lib/handover/handover-store-read.ts'
 import { handoverStoreOf } from '../lib/handover/handover-store.ts'
-import { LANDING_LINES } from '../lib/handover/land-lot.constants.ts'
 import { NOTHING_BEYOND_BASE_LINE } from '../lib/handover/land-push.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import {
@@ -235,10 +235,7 @@ describe('dialecte lot land: a recorded lot', { timeout: STORE_CASE_TIMEOUT }, (
 		}).toEqual({
 			exitCode: 1,
 			output: expect.stringContaining(
-				fillMessage({
-					template: LANDING_LINES.uncommitted,
-					values: { lot: lot.name, paths: 'src/dataflow/left.ts' },
-				}),
+				commitFirstLineFor({ verb: 'land', lot: lot.name, paths: ['src/dataflow/left.ts'] }),
 			),
 			stale: undefined,
 			landed: true,

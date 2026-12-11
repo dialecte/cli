@@ -3,6 +3,8 @@
  * view, first match wins; no view, or no worktree in it, keeps today's line; `also` keeps `lot close`.
  */
 import { entryOf, identityOf } from '../../../test/store-records.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
 import { nextCommandsOf } from './lot-next.ts'
 import { lotState } from './lot-state.ts'
 
@@ -75,13 +77,13 @@ function nextOf(params: { landed: LandedView | undefined; kept?: string }): {
 describe('nextCommandsOf: a ready lot landing through its change request', () => {
 	it.each<{ name: string; landed: LandedView; next: string }>([
 		{
-			name: 'row 1: the worktree is not at the landed head → land again, whatever else holds',
+			name: 'row 1: a dirty worktree, at any head → commit first, whatever else holds',
 			landed: viewOf({
 				worktree: { head: NEW_COMMIT, dirty: true },
 				ci: evidenceOf({ state: 'green' }),
 				approvedHeads: new Set([LANDED]),
 			}),
-			next: LAND,
+			next: fillMessage({ template: LANDED_NEXT_COMMANDS.commit, values: { name: NAME } }),
 		},
 		{
 			name: 'row 2: tracked changes in the worktree at the landed head → commit through the hook, then land',

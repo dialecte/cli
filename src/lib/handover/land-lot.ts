@@ -49,6 +49,7 @@ import { STORE_FILES, STORE_REFUSAL } from '../store/store.constants.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { testEvidenceRefusalOf } from '../tdd/test-evidence.ts'
 import { packagePathsOf } from '../worktree/lot-files.ts'
+import { commitFirstRefusal } from '../worktree/uncommitted.ts'
 import { registeredEntryOf } from './handover-store-read.ts'
 import { findHandoverStore, recordHandoverState, registerHandover } from './handover-store.ts'
 import { HANDOVER_LOT_REFUSALS } from './handover.constants.ts'
@@ -58,7 +59,6 @@ import {
 	LANDING_SCHEMA,
 	PUSH_REJECTED_PATTERN,
 	PUSHED_OUTSIDE_PATTERN,
-	STATUS_ENTRY_PREFIX_LENGTH,
 } from './land-lot.constants.ts'
 import { NOTHING_BEYOND_BASE_LINE } from './land-push.constants.ts'
 import { readLanding, readRawLanding } from './land-record.ts'
@@ -104,7 +104,7 @@ export function landLot(params: {
 }): LandingResult {
 	const { worktree, branch, base, host } = params
 	// first: no later check reads a tree that is not HEAD, and nothing is written for one that is not committed
-	const uncommitted = uncommittedRefusal({ lot: params.lot, worktree })
+	const uncommitted = commitFirstRefusal({ verb: 'land', lot: params.lot, worktree })
 	if (uncommitted !== undefined) return refused(uncommitted)
 	const unready = unreadyRefusal({ worktree, branch, base, lotFolder: params.lotFolder })
 	if (unready !== undefined) return refused(unready)
@@ -677,31 +677,6 @@ function closeLandedLineOf(params: { lot: string; keep: KeepDecision | undefined
 }
 
 /**
- * The refusal of a worktree that holds a change not committed (what git status lists: staged, unstaged and untracked
- * paths, each untracked file on its own, a rename as its two paths; ignored paths are never listed); undefined when it
- * holds none. It reads the status once, so the lot is held to its commits before any other check.
- */
-export function uncommittedRefusal(params: { lot: string; worktree: string }): string | undefined {
-	const paths = [
-		...new Set(
-			readGit({
-				root: params.worktree,
-				args: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'],
-			})
-				.split('\0')
-				.filter(Boolean)
-				.map((entry) => entry.slice(STATUS_ENTRY_PREFIX_LENGTH)),
-		),
-	].sort()
-	return paths.length === 0
-		? undefined
-		: fillMessage({
-				template: LANDING_LINES.uncommitted,
-				values: { lot: params.lot, paths: paths.join(', ') },
-			})
-}
-
-/**
  * The lot rebased onto `origin/<base>` when it does not hold it; a conflict aborts the rebase and is a refusal.
  */
 function rebaseOnOrigin(params: {
@@ -1013,7 +988,6 @@ function landingHoldRefusalOf(params: {
 	return named === undefined ? undefined : [named]
 }
 
-// dialecte-allow duplicate-read: it holds texts to model names; the hold and scope refusals read the commits and the scope
 /**
  * The model-name holds of a store lot's committed texts since `base`: its commit messages, then its `changes/` entries
  * added or edited, each held to the tier map's names and the names its stations recorded; the first refusal, or

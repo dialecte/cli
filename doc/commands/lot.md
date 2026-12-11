@@ -184,6 +184,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              holding a person's text refused, never dropped); a damaged lot refused; --print prints
              and sends nothing; no change request yet prints the text and names lot land; --json {
              title, body, changeRequest, head, sent }
+  describe - a worktree holding a change not committed (the shapes `lot land` refuses: staged,
+             unstaged or untracked, a rename as its two paths) is refused first (exit 1), --print
+             too, before the records are read: the line names the sorted paths and the way out,
+             nothing sent
   describe - the brief's sections (the lot's reviewer sections, a heading and its markdown text
              each) render verbatim on every render of lot describe, lot land and lot approve: at the
              template's reviewer-sections marker, else just before the kept part, under headings at
@@ -262,6 +266,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             queued alone whose host offers neither auto-merge nor a queue is refused, nothing
             approved, sent or queued (the checks read kept in ci.jsonl), naming what to turn on (the
             queue kind read once, before the approval; a refused read refuses nothing)
+  approve - a worktree holding a change not committed is refused first (exit 1), after the lot's
+            state and before the host is asked or anything is recorded: the same check and line as
+            `lot land`; `lot review` gives that one reason alone
   approve - a title or body above the kept part naming a tier-map model or a recorded vendor or
             model is refused, as is an events file that cannot be read, nothing sent
   design - a lot's design (design before code): --from <file> records it by the sha256 of its bytes,
@@ -357,6 +364,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          already merged is not read, a branch the worktree is not on is not checked): the line names
          the sorted paths and the way out (commit them through the hook, or remove them, then lot
          land again), nothing written or pushed
+  land - a worktree git cannot read (a folder that is no checkout any more) is refused with its own
+         line, the uncommitted changes unknown, nothing pushed; `lot describe` and `lot approve` run
+         the same check
   land - the lot lands through its change request: its committed HEAD, rebased onto origin/<base>
          when behind (a conflict undone and named, nothing pushed), pushed with a lease, its title
          and body rendered from the lot's records through the repository's change-request template
@@ -424,23 +434,23 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            repository, handover write in any other; a CI-first lot's stations close with gate --fast
            and an independent review, both after the last edit and in either order, then lot land
            <name> (station lot land (<why>)), never gate --full nor contrib; a ready lot landed
-           through its change request then names, first match: lot land <name> when the worktree is
-           off the landed head, commit through the hook then land on tracked changes, fix the
-           failing checks then land on a failing ci.jsonl read of that head, lot review <name>
-           --no-open when none is green or failing yet, lot approve <name> --by <who> when green and
-           not approved at that head, else lot land <name>; --json adds station and rounds (review,
-           cap, beyondCap, independent) and effort { level, source, riskClass, below } (source
-           risk-line for an effort recorded by lot risk; an effort below its risk class adds a !
-           effort <e> below risk class <c> line, ending (by <who>: <reason>) or (no go-ahead
-           recorded)); --json adds forecast { main, pairs }: the newest main line of forecast.jsonl
-           and, per other open lot, the newer of its own line against that lot and that lot's line
-           against it (files only); a lot whose records do not hold reads damaged with its reason
-           and next: lot stop (exit 6); a lot git reads merged (its tip or its work in
-           origin/<base>, a squash included) shows committed, nothing written; --json adds kept: {
-           reason, by, at } for a lot kept on purpose ({ unreadable: <n> } or { unreadableFile:
-           <code> } for a keep.jsonl that cannot be trusted, read kept), else null, the text
-           unchanged; a ready landing lot kept on purpose names no lot close in also; writes
-           nothing; exit 2 for an unknown or ambiguous id
+           through its change request then names, first match: commit through the hook then land on
+           a change not committed (tracked or untracked, even beside a head that moved), lot land
+           <name> when the worktree is off the landed head, fix the failing checks then land on a
+           failing ci.jsonl read of that head, lot review <name> --no-open when none is green or
+           failing yet, lot approve <name> --by <who> when green and not approved at that head, else
+           lot land <name>; --json adds station and rounds (review, cap, beyondCap, independent) and
+           effort { level, source, riskClass, below } (source risk-line for an effort recorded by
+           lot risk; an effort below its risk class adds a ! effort <e> below risk class <c> line,
+           ending (by <who>: <reason>) or (no go-ahead recorded)); --json adds forecast { main,
+           pairs }: the newest main line of forecast.jsonl and, per other open lot, the newer of its
+           own line against that lot and that lot's line against it (files only); a lot whose
+           records do not hold reads damaged with its reason and next: lot stop (exit 6); a lot git
+           reads merged (its tip or its work in origin/<base>, a squash included) shows committed,
+           nothing written; --json adds kept: { reason, by, at } for a lot kept on purpose ({
+           unreadable: <n> } or { unreadableFile: <code> } for a keep.jsonl that cannot be trusted,
+           read kept), else null, the text unchanged; a ready landing lot kept on purpose names no
+           lot close in also; writes nothing; exit 2 for an unknown or ambiguous id
   forecast - the conflict forecast of a lot's work (its worktree's HEAD plus its uncommitted work,
              as one snapshot commit made on a copy of its index with a fixed identity and date; the
              worktree's index, refs and files never written, ignored files left out) against main
