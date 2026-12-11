@@ -53,6 +53,23 @@ export const ACCEPT_SIGNER_ROUTES = {
 } as const
 
 /**
+ * `lot accept --by` on a case with a red receipt (RA): a person accept never counts for it, so it is refused before
+ * anything is written, naming the case's route. `{who}` the signer as written; `{case}`, `{file}`, `{root}` (the lot
+ * worktree's package root) and `{lot}` shell-quoted; `{at}` the last red's time, `{provenAt}` the last proof's after it.
+ * `proven` names no route; every other route names the test file, and none puts production back.
+ */
+export const PERSON_ACCEPT_RED_REFUSALS = {
+	proven:
+		'lot accept --by {who}: {case} is proven at this version (red {at}, proven {provenAt}): a person accept adds nothing and never counts for a case with a red receipt',
+	redHere:
+		"lot accept --by {who}: {case} has a red receipt of {at} at this version, and a person accept never counts for a case with a red receipt: its green proves it, in the lot's worktree after the production change: cd {root} && npx --no-install dialecte tdd green {file}",
+	passesOnBaseAfterRed:
+		"lot accept --by {who}: {case} has a red receipt of {at} at another version and passes on the lot base as it is now, and a person accept never counts for a case with a red receipt: in the lot's worktree, put the test file back as its red froze it, then after the production change cd {root} && npx --no-install dialecte tdd green {file}; or edit the case so it fails, then cd {root} && npx --no-install dialecte tdd red {file}",
+	editedSince:
+		"lot accept --by {who}: {case} has a red receipt of {at} at another version, and a person accept never counts for a case with a red receipt: in the lot's worktree, put the test file back as its red froze it, then after the production change cd {root} && npx --no-install dialecte tdd green {file}; or, in a test-writer station (cd {root} && npx --no-install dialecte lot station {lot} start test-writer, ended as it prints), npx --no-install dialecte lot revised {case} <reason>, then npx --no-install dialecte tdd red {file}",
+} as const
+
+/**
  * The refusals of `lot revised` (design LEH-SKW A2): `{lot}` the lot's name, `{running}` its running station (or
  * `none`), `{path}` the lot's worktree.
  */

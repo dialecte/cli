@@ -57,13 +57,17 @@ import {
 	acceptEvidenceOf,
 	appendAcceptLine,
 	fileHashOf,
+	lastRedReceiptOf,
 	readAcceptLines,
 } from '../lib/tdd/accept-evidence.ts'
+import { countingReceipts, receiptsOf } from '../lib/tdd/counting-receipts.ts'
 import {
 	appendRevisionLine,
 	foldedLinesOf,
 	namedByEntry,
 	namesOneCase,
+	readRevisions,
+	verifiedEntriesOf,
 } from '../lib/tdd/lot-declaration.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
 import { caseLabel } from '../lib/tdd/select-cases.ts'
@@ -73,7 +77,9 @@ import {
 	ACCEPT_EVIDENCE_NONE,
 	ACCEPT_REASON_PREFIXES,
 	GLOB_MAGIC_PATTERN,
+	LEDGER_VERSION,
 	LOT_VERBS,
+	PASSES_ON_BASE_TOO_AFTER_RED,
 	REVISING_STATION,
 	ROUND_EVIDENCE_PREFIX,
 } from '../lib/tdd/tdd.constants.ts'
@@ -122,6 +128,7 @@ import {
 	LOT_REMOVE_OPTION,
 	LOT_REVISED_REFUSALS,
 	NO_RUNNING_STATION,
+	PERSON_ACCEPT_RED_REFUSALS,
 } from './lot.constants.ts'
 import { runRecap } from './recap.ts'
 import { runRecordVerb } from './record.ts'
@@ -143,6 +150,8 @@ import type {
 	LotGoneEntry,
 	LotMovedEntry,
 	TddLedger,
+	TddReceipt,
+	TestCaseId,
 } from '../lib/tdd/tdd.types.ts'
 import type { AskFunction, RemovableList, RunLotCommandParams } from './lot.types.ts'
 
@@ -713,6 +722,15 @@ async function writePersonAccept(params: {
 				fillMessage({ template: ACCEPT_EVIDENCE_NONE.noRun, values: { case: params.testCase } }),
 			],
 		})
+	const redRefusal = personAcceptRedRefusalOf({
+		root,
+		lotFolder,
+		testCase: named.testCase,
+		caseHash: named.caseHash,
+		entry: params.testCase,
+		by,
+	})
+	if (redRefusal !== undefined) return resultOf({ exitCode: 2, lines: [redRefusal] })
 	const written = writeDeclared({ read, verb: 'accept', words: [params.testCase, params.reason] })
 	appendAcceptLine({
 		lotFolder,
@@ -729,6 +747,76 @@ async function writePersonAccept(params: {
 		},
 	})
 	return written
+}
+
+// dialecte-allow duplicate-read: reads the case's tdd receipts for its route; personSignerRefusal judges the signer and the place
+/**
+ * Why a person accept of a case with a red receipt is refused before anything is written (RA), with the case's route;
+ * undefined for a case with no red receipt. A person accept never counts for such a case: the evidence reader's first
+ * check is the same `lastRedReceiptOf`. The route, first match, read from the case's receipts after its last red (ledger
+ * order) against its hash now: a proof that counts by the readers' rule (a green, or a revised receipt the lot file
+ * still declares) is `proven`; a red at this version `redHere`; a revised case passing on the base too
+ * `passesOnBaseAfterRed`; any other edit `editedSince`. A ledger or a lot file that cannot be read reads as empty.
+ */
+function personAcceptRedRefusalOf(params: {
+	root: string
+	lotFolder: string
+	testCase: TestCaseId
+	caseHash: string
+	/** The case as the person wrote it. */
+	entry: string
+	by: string
+}): string | undefined {
+	const { root, lotFolder, testCase, caseHash } = params
+	const ledgerRead = readLedger(root)
+	const ledger: TddLedger =
+		'failure' in ledgerRead ? { version: LEDGER_VERSION, entries: [] } : ledgerRead
+	const lastRed = lastRedReceiptOf({ ledger, testCase })
+	if (lastRed === undefined) return undefined
+	const receipts = receiptsOf({ ledger, testCase })
+	const afterRed = receipts.slice(receipts.lastIndexOf(lastRed) + 1)
+	const revisions = readRevisions({ root, lotFolder })
+	const counting = new Set<TddReceipt>(
+		countingReceipts({
+			ledger,
+			testCase,
+			acceptances: [],
+			revisions: 'failure' in revisions ? [] : verifiedEntriesOf(revisions),
+		}).counting,
+	)
+	const proof = afterRed
+		.filter(
+			(receipt) =>
+				counting.has(receipt) &&
+				receipt.caseHash === caseHash &&
+				(receipt.kind === 'green' || receipt.kind === 'revised'),
+		)
+		.at(-1)
+	const key: keyof typeof PERSON_ACCEPT_RED_REFUSALS =
+		proof !== undefined
+			? 'proven'
+			: lastRed.caseHash === caseHash
+				? 'redHere'
+				: afterRed.some(
+							(receipt) =>
+								receipt.caseHash === caseHash &&
+								receipt.kind === 'refused' &&
+								receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED,
+					  )
+					? 'passesOnBaseAfterRed'
+					: 'editedSince'
+	return fillMessage({
+		template: PERSON_ACCEPT_RED_REFUSALS[key],
+		values: {
+			who: params.by,
+			case: shellWord(params.entry),
+			file: shellWord(testCase.file),
+			root: shellWord(root),
+			lot: shellWord(basename(lotFolder)),
+			at: lastRed.at,
+			provenAt: proof?.at ?? '',
+		},
+	})
 }
 
 /**

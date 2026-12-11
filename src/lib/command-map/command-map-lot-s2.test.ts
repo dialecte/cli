@@ -66,6 +66,20 @@ describe('the lot section, S2', () => {
 			)
 		})
 
+	it('notes that a person accept never counts for a case with a red receipt (RA), in the map and in lot --help', () => {
+		const note =
+			"accept --by - a person's accept never counts for a case with a red receipt: refused (exit 2, nothing written), naming the case's route: none when it is proven, tdd green for a red at this version, else putting the test file back, or the test station's lot revised then tdd red (an edit that makes it fail when it passes on the base too)"
+		const unwrapped = renderCommandSection({ name: 'lot', entry: COMMAND_MAP.lot })
+			.split('\n')
+			.map((line) => line.trim())
+			.join(' ')
+
+		expect([(COMMAND_MAP.lot.notes ?? []).includes(note), unwrapped.includes(note)]).toEqual([
+			true,
+			true,
+		])
+	})
+
 	it('the exit codes are 3, 4, 5 and 6 of the status, wait and result verbs, in the map and in lot --help under exit codes:', () => {
 		const section = renderCommandSection({ name: 'lot', entry: COMMAND_MAP.lot })
 

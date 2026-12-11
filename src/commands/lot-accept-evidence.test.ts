@@ -7,7 +7,7 @@
  * appends a `confirmed` line for an accepted case whose test file changed around it.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { rebuiltLot, reviewThrowawayOf, tddIn } from '../../test/carry-tdd-workspace.ts'
@@ -23,10 +23,17 @@ import {
 	HELPER_SCENARIO_TIMEOUT,
 	LOT_TDD_SCENARIO_TIMEOUT,
 } from '../../test/test-timing.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import { PASSES_ON_BASE_TOO, PROVES_NOTHING } from '../lib/tdd/tdd.constants.ts'
+import {
+	FROZEN_AFTER_RED,
+	PASSES_ON_BASE_TOO,
+	PROVES_NOTHING,
+	RED_ON_BASE_FLAG,
+} from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
+import { PERSON_ACCEPT_RED_REFUSALS } from './lot.constants.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -617,6 +624,402 @@ describe("lot accept --by: a person's signature", { timeout: HELPER_SCENARIO_TIM
 		},
 	)
 })
+
+/**
+ * A second module of the lot, proven first with a helper file its green adds; the helper then dropped, so a later green
+ * stands at code put back and is flagged rollback (the rollback row of RA).
+ */
+const TWICE = 'src/dataflow/twice.ts'
+const TWICE_FILE = 'src/dataflow/twice.test.ts'
+const HELPER = 'src/dataflow/helper.ts'
+const TWICE_STUB =
+	"export function twice(value: number): number {\n\tthrow new Error('not implemented: twice')\n}\n"
+const TWICE_HELPED =
+	"import { double } from './helper.ts'\n\nexport function twice(value: number): number {\n\treturn double(value)\n}\n"
+const TWICE_INLINE = 'export function twice(value: number): number {\n\treturn value * 2\n}\n'
+const HELPER_CODE = 'export function double(value: number): number {\n\treturn value * 2\n}\n'
+const TWICE_TEST = [
+	"import { twice } from './twice.ts'",
+	"import { describe, expect, it } from 'vitest'",
+	"describe('twice', () => {",
+	"\tit('twice three → six', () => { expect(twice(3)).toBe(6) })",
+	'})',
+	'',
+].join('\n')
+
+/** The time of the negative case's green, after its red and before a test-writer starts (RA rows). */
+const GREEN_AT = new Date('2026-11-24T09:35:00.000Z')
+
+/** The shape of a case with a red receipt, built with the real verbs, and what the door's line is filled from. */
+type RedShape = {
+	/** The receipts that make the shape, as the row reads them. */
+	setup: unknown
+	/** The `at` of the case's last red. */
+	at: string
+	/** The `at` of the last proof after it, for `proven`. */
+	provenAt?: string
+}
+
+/** `lot accept <NEGATIVE> --by PERSON` from the main checkout, compared with the door's line of `key` filled. */
+async function expectRefusedAtDoor(params: {
+	lot: RebuiltLot
+	shape: RedShape
+	key: keyof typeof PERSON_ACCEPT_RED_REFUSALS
+	setup: unknown
+}): Promise<void> {
+	const { lot, shape } = params
+	const name = basename(lot.lotFolder)
+	const acceptsBefore = acceptsOf(lot.worktree)
+
+	const result = await accept({
+		cwd: lot.start.repository,
+		words: [NEGATIVE, REASON, '--by', PERSON, '--lot', name],
+	})
+
+	expect({
+		setup: shape.setup,
+		exitCode: result.exitCode,
+		line: result.output.includes(
+			fillMessage({
+				template: PERSON_ACCEPT_RED_REFUSALS[params.key],
+				values: {
+					who: PERSON,
+					case: shellWord(NEGATIVE),
+					file: shellWord(FILE),
+					root: shellWord(lot.worktree),
+					lot: shellWord(name),
+					at: shape.at,
+					provenAt: shape.provenAt ?? '',
+				},
+			}),
+		),
+		accepts: acceptsOf(lot.worktree),
+		store: acceptLinesOf(lot.lotFolder),
+	}).toEqual({
+		setup: params.setup,
+		exitCode: 2,
+		line: true,
+		accepts: acceptsBefore,
+		store: [],
+	})
+}
+
+/** The negative case red on the buggy production at `FIRST_RED_AT`: a test-first red. */
+async function redLot(): Promise<{ lot: RebuiltLot; red: TddReceipt | undefined }> {
+	const lot = await lotOf({
+		base: BUGGY,
+		worktree: { [PRODUCTION]: BUGGY, [FILE]: testOf([SUM_CALL, NEGATIVE_CALL]) },
+	})
+	await tddIn({ cwd: lot.worktree, argv: ['red'], now: FIRST_RED_AT })
+	return { lot, red: lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'red' }) }
+}
+
+/** The red lot made green: the fix written, `tdd green` at `GREEN_AT`. */
+async function greenLot(): Promise<{
+	lot: RebuiltLot
+	red: TddReceipt | undefined
+	green: TddReceipt | undefined
+}> {
+	const { lot, red } = await redLot()
+	writeFiles({ root: lot.worktree, files: { [PRODUCTION]: DONE } })
+	await tddIn({ cwd: lot.worktree, argv: ['green'], now: GREEN_AT })
+	return {
+		lot,
+		red,
+		green: lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'green' }),
+	}
+}
+
+/** The negative case weakened at review, a test-writer started and the case revised in it. */
+async function revisedAfterEdit(lot: RebuiltLot): Promise<number[]> {
+	writeFiles({ root: lot.worktree, files: { [FILE]: testOf([SUM_CALL, EDITED_NEGATIVE_CALL]) } })
+	const started = runLot({
+		cwd: lot.worktree,
+		argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+		now: TEST_WRITER_START,
+	})
+	const revised = await lotCommand({
+		cwd: lot.worktree,
+		argv: ['revised', NEGATIVE, REVISION_REASON],
+		now: REVISED_AT,
+	})
+	return [started.exitCode, revised.exitCode]
+}
+
+/** The newest receipt of the negative case, whatever its kind. */
+function lastNegativeReceipt(worktree: string): TddReceipt | undefined {
+	const ledger = readLedger(worktree)
+	if ('failure' in ledger) return undefined
+	return ledger.entries
+		.filter(
+			(entry): entry is TddReceipt =>
+				'name' in entry && `${entry.file}::${entry.name}` === NEGATIVE,
+		)
+		.at(-1)
+}
+
+/**
+ * The negative case red, weakened at review and revised, then refused by tdd red as passing on the base too; `seen` the
+ * station and revision exit codes and the refusal's reason.
+ */
+async function weakenedPassingOnBase(): Promise<{
+	lot: RebuiltLot
+	red: TddReceipt | undefined
+	seen: unknown[]
+}> {
+	const { lot, red } = await redLot()
+	const codes = await revisedAfterEdit(lot)
+	await tddIn({ cwd: lot.worktree, argv: ['red'] })
+	const refusal = lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'refused' })
+	return { lot, red, seen: [...codes, refusal?.reason] }
+}
+
+describe(
+	'lot accept --by on a case with a red receipt: refused at the door, naming its route (RA)',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it.each([
+			{
+				row: 'a red on the buggy production, its green owed (test-first)',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red } = await redLot()
+					return { lot, shape: { setup: red?.kind, at: red?.at ?? 'no red' } }
+				},
+				setup: 'red',
+			},
+			{
+				row: 'a test-after case revised in a test-writer, red on the lot base at this version',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const lot = await afterCodeLot()
+					await tddIn({ cwd: lot.worktree, argv: ['red'], now: FIRST_RED_AT })
+					const afterCode = lastReceiptOf({
+						worktree: lot.worktree,
+						label: NEGATIVE,
+						kind: 'refused',
+					})
+					const started = runLot({
+						cwd: lot.worktree,
+						argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+						now: TEST_WRITER_START,
+					})
+					const revised = await lotCommand({
+						cwd: lot.worktree,
+						argv: ['revised', NEGATIVE, REVISION_REASON],
+						now: REVISED_AT,
+					})
+					await tddIn({ cwd: lot.worktree, argv: ['red'] })
+					const red = lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'red' })
+					return {
+						lot,
+						shape: {
+							setup: [afterCode?.reason, started.exitCode, revised.exitCode, red?.flags],
+							at: red?.at ?? 'no red',
+						},
+					}
+				},
+				setup: [AFTER_CODE_VERDICT, 0, 0, expect.arrayContaining([RED_ON_BASE_FLAG])],
+			},
+		])('$row → exit 2, redHere: tdd green proves it; nothing written', async ({ build, setup }) => {
+			const { lot, shape } = await build()
+
+			await expectRefusedAtDoor({ lot, shape, key: 'redHere', setup })
+		})
+
+		it('a red, then a green flagged rollback (a file a green added put back at its base content) → exit 2, redHere: the rolled-back green is no proof; nothing written', async () => {
+			const lot = await lotOf({
+				base: BUGGY,
+				worktree: { [PRODUCTION]: BUGGY, [TWICE]: TWICE_STUB, [TWICE_FILE]: TWICE_TEST },
+			})
+			await tddIn({ cwd: lot.worktree, argv: ['red', TWICE_FILE], now: FIRST_RED_AT })
+			writeFiles({ root: lot.worktree, files: { [TWICE]: TWICE_HELPED, [HELPER]: HELPER_CODE } })
+			await tddIn({ cwd: lot.worktree, argv: ['green', TWICE_FILE], now: GREEN_AT })
+			writeFiles({ root: lot.worktree, files: { [FILE]: testOf([SUM_CALL, NEGATIVE_CALL]) } })
+			await tddIn({ cwd: lot.worktree, argv: ['red', FILE], now: TEST_WRITER_START })
+			const red = lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'red' })
+			unlinkSync(join(lot.worktree, HELPER))
+			writeFiles({ root: lot.worktree, files: { [TWICE]: TWICE_INLINE, [PRODUCTION]: DONE } })
+			await tddIn({ cwd: lot.worktree, argv: ['green', FILE] })
+			const green = lastReceiptOf({ worktree: lot.worktree, label: NEGATIVE, kind: 'green' })
+			const name = basename(lot.lotFolder)
+
+			const result = await accept({
+				cwd: lot.start.repository,
+				words: [NEGATIVE, REASON, '--by', PERSON, '--lot', name],
+			})
+
+			// the door's structure first: refused, nothing written; its line, read from the registry, after
+			expect({
+				setup: [red?.kind, green?.flags],
+				exitCode: result.exitCode,
+				accepts: acceptsOf(lot.worktree),
+				store: acceptLinesOf(lot.lotFolder),
+			}).toEqual({
+				setup: ['red', expect.arrayContaining(['rollback'])],
+				exitCode: 2,
+				accepts: undefined,
+				store: [],
+			})
+			expect(
+				result.output.includes(
+					fillMessage({
+						template: PERSON_ACCEPT_RED_REFUSALS.redHere,
+						values: {
+							who: PERSON,
+							case: shellWord(NEGATIVE),
+							file: shellWord(FILE),
+							root: shellWord(lot.worktree),
+							lot: shellWord(name),
+							at: red?.at ?? 'no red',
+						},
+					}),
+				),
+			).toBe(true)
+		})
+
+		it.each([
+			{
+				row: 'a red, then the case edited',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red } = await redLot()
+					writeFiles({
+						root: lot.worktree,
+						files: { [FILE]: testOf([SUM_CALL, EDITED_NEGATIVE_CALL]) },
+					})
+					return { lot, shape: { setup: red?.kind, at: red?.at ?? 'no red' } }
+				},
+				setup: 'red',
+			},
+			{
+				row: 'a red then a green, then the case edited',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red, green } = await greenLot()
+					writeFiles({
+						root: lot.worktree,
+						files: { [FILE]: testOf([SUM_CALL, EDITED_NEGATIVE_CALL]) },
+					})
+					return {
+						lot,
+						shape: { setup: [red?.kind, green?.kind], at: red?.at ?? 'no red' },
+					}
+				},
+				setup: ['red', 'green'],
+			},
+			{
+				row: 'a red then a green, the case edited and recorded revised, then its revised entry removed (the revised receipt no longer counts)',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red } = await greenLot()
+					const codes = await revisedAfterEdit(lot)
+					await tddIn({ cwd: lot.worktree, argv: ['red'] })
+					const revised = lastReceiptOf({
+						worktree: lot.worktree,
+						label: NEGATIVE,
+						kind: 'revised',
+					})
+					const removed = await lotCommand({
+						cwd: lot.worktree,
+						argv: ['revised', '--remove', NEGATIVE],
+						now: TDD_NOW,
+					})
+					return {
+						lot,
+						shape: {
+							setup: [...codes, revised?.kind, removed.exitCode],
+							at: red?.at ?? 'no red',
+						},
+					}
+				},
+				setup: [0, 0, 'revised', 0],
+			},
+		])(
+			'$row → exit 2, editedSince: put the test file back or revise and red; nothing written',
+			async ({ build, setup }) => {
+				const { lot, shape } = await build()
+
+				await expectRefusedAtDoor({ lot, shape, key: 'editedSince', setup })
+			},
+		)
+
+		it.each([
+			{
+				row: 'a red then a green at this version',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red, green } = await greenLot()
+					return {
+						lot,
+						shape: {
+							setup: [red?.kind, green?.kind],
+							at: red?.at ?? 'no red',
+							provenAt: green?.at ?? 'no green',
+						},
+					}
+				},
+				setup: ['red', 'green'],
+			},
+			{
+				row: 'a red then a green, the case edited, revised in a test-writer and recorded revised by tdd red',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red } = await greenLot()
+					const codes = await revisedAfterEdit(lot)
+					await tddIn({ cwd: lot.worktree, argv: ['red'] })
+					const revised = lastReceiptOf({
+						worktree: lot.worktree,
+						label: NEGATIVE,
+						kind: 'revised',
+					})
+					return {
+						lot,
+						shape: {
+							setup: [...codes, revised?.kind],
+							at: red?.at ?? 'no red',
+							provenAt: revised?.at ?? 'no revised receipt',
+						},
+					}
+				},
+				setup: [0, 0, 'revised'],
+			},
+		])(
+			'$row → exit 2, proven: an accept adds nothing; nothing written',
+			async ({ build, setup }) => {
+				const { lot, shape } = await build()
+
+				await expectRefusedAtDoor({ lot, shape, key: 'proven', setup })
+			},
+		)
+
+		it.each([
+			{
+				row: 'a red, the case weakened and revised, tdd red refused it as passing on the base too',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red, seen } = await weakenedPassingOnBase()
+					return { lot, shape: { setup: seen, at: red?.at ?? 'no red' } }
+				},
+				setup: [0, 0, BASE_TOO_AFTER_RED],
+			},
+			{
+				row: 'the same, then a tdd green refused',
+				build: async (): Promise<{ lot: RebuiltLot; shape: RedShape }> => {
+					const { lot, red, seen } = await weakenedPassingOnBase()
+					await tddIn({ cwd: lot.worktree, argv: ['green'] })
+					return {
+						lot,
+						shape: {
+							setup: [...seen, lastNegativeReceipt(lot.worktree)?.reason],
+							at: red?.at ?? 'no red',
+						},
+					}
+				},
+				setup: [0, 0, BASE_TOO_AFTER_RED, FROZEN_AFTER_RED],
+			},
+		])(
+			'$row → exit 2, passesOnBaseAfterRed: put the test file back or make it fail; nothing written',
+			async ({ build, setup }) => {
+				const { lot, shape } = await build()
+
+				await expectRefusedAtDoor({ lot, shape, key: 'passesOnBaseAfterRed', setup })
+			},
+		)
+	},
+)
 
 describe('lot accept --remove', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
 	it('an accepted case removed → the lot.json entry dropped (the list left out), a removed store line appended', async () => {
