@@ -13,7 +13,8 @@ import {
 	CLAUDE_SETTINGS_FILE,
 	NEW_SETTINGS_FILE,
 	MAX_CUTS,
-	SESSION_CHECK_COMMAND_PATTERN,
+	SESSION_CHECK_OLDER_COMMANDS,
+	SESSION_CHECK_COMMAND,
 	SESSION_CHECK_GROUP,
 } from './session-check.constants.ts'
 import { updateStationManifest } from './station-manifest.ts'
@@ -57,7 +58,23 @@ export function syncSessionCheck(params: { cwd: string; enabled: boolean }): Ses
 		})
 		return present ? 'removed' : 'unchanged'
 	}
-	if (present) return recorded ? 'unchanged' : 'kept'
+	if (present) {
+		if (!holdsOlderCheck(settings)) return recorded ? 'unchanged' : 'kept'
+		if (!recorded) return 'kept-older'
+		const manifest = readSyncManifest(manifestFolder)
+		// the recorded check is the current one: an older handler is one the user added since
+		if (manifest.sessionCheckInserted?.includes(JSON.stringify(SESSION_CHECK_COMMAND)))
+			return 'kept-older'
+		const without = withoutCheck({ text, inserted: manifest.sessionCheckInserted })
+		if (without === undefined) return 'not-updated'
+		const replaced = withCheck(without)
+		writeFileSync(path, replaced.text)
+		updateStationManifest({
+			folder: manifestFolder,
+			patch: { sessionCheck: true, sessionCheckInserted: replaced.inserted },
+		})
+		return 'updated'
+	}
 	mkdirSync(dirname(path), { recursive: true })
 	const added = withCheck(text)
 	writeFileSync(path, added.text)
@@ -153,7 +170,17 @@ function sessionStartGroups(settings: Settings): HookGroup[] {
 }
 
 function isCheck(handler: HookHandler): boolean {
-	return typeof handler.command === 'string' && SESSION_CHECK_COMMAND_PATTERN.test(handler.command)
+	return handler.command === SESSION_CHECK_COMMAND || isOlderCheck(handler)
+}
+
+function isOlderCheck(handler: HookHandler): boolean {
+	return (
+		typeof handler.command === 'string' && SESSION_CHECK_OLDER_COMMANDS.includes(handler.command)
+	)
+}
+
+function holdsOlderCheck(settings: Settings): boolean {
+	return sessionStartGroups(settings).some((group) => handlersOf(group).some(isOlderCheck))
 }
 
 function handlersOf(group: HookGroup): HookHandler[] {

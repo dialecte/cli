@@ -64,9 +64,10 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   of each station comes from `dialecte models` there, as the `Tier:` line of a brief says.
 - **Session-start check, every agent**: when `dialecte-lot` is installed by the sync (whatever the targets),
   `skills sync` writes a section in the project's root `AGENTS.md`, between `<!-- dialecte-skills:session-check -->`
-  and `<!-- /dialecte-skills:session-check -->`, telling the agent to run `npx --no-install @dialecte/cli doctor --brief`
-  at a session start. It is written with a blank line inside each marker, the form a markdown formatter keeps, so a
-  formatted `AGENTS.md` stays formatted. An existing `AGENTS.md` gets it appended after one blank line; the body
+  and `<!-- /dialecte-skills:session-check -->`, telling the agent to run `node_modules/.bin/dialecte doctor --brief`
+  from the repository root, never through npx, at a session start (no such file: the section says to install the
+  cli). It is written with a blank line inside each marker, the form a markdown formatter keeps, so a formatted
+  `AGENTS.md` stays formatted. An existing `AGENTS.md` gets it appended after one blank line; the body
   between the markers is compared tolerantly (whitespace does not matter: line ends, blank lines, a wrapped
   sentence), and only the marked block is replaced when an older release wrote another sentence: every byte outside
   it stays, line ends included. A missing `AGENTS.md` is created only when you answer yes on a terminal or pass `--agents-file`; without
@@ -76,14 +77,19 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   `--agents-file`). A marker without its pair, or a doubled one, leaves the file alone with a warning.
   An `AGENTS.md` holding only the section is no evidence of a vendor.
 - **Session-start check (`claude` target)**: the same check as an adapter: `skills sync` adds a `SessionStart` hook
-  running `npx --no-install @dialecte/cli doctor --brief` (the installed cli: no download at a session start) to
+  running only the project's own `node_modules/.bin/dialecte doctor --brief`, from the project root (never npx, never a
+  cli found in a parent folder or on the PATH: a project without it gets a one-line fix at a session start), to
   `.claude/settings.json`, inserted by a minimal text edit (the rest of your file stays byte for byte), never
   duplicated, removed when you drop the `claude` target. If you edited the hook's text since, removal cuts only our
   handler (a comment right next to it may go with it) and writes nothing when anything else would change. Agents and
   hook are written only when `dialecte-lot` is installed for the `claude` target. `doctor --brief` prints nothing when
   the skills, the versions and the station agents are in sync, otherwise one line per problem with its fix, and always
-  exits 0. `--no-session-check` leaves the hook out (and removes the one a sync added). Elsewhere, the `dialecte` skill
-  tells the agent to run `doctor` first.
+  exits 0. `--no-session-check` leaves the hook out (and removes the one a sync added). A hook an older release
+  wrote (through npx) is replaced by the next sync (`updated`); when the file was edited so that it cannot be replaced
+  cleanly, it is left as it is with a line saying so. A hook you wrote with an npx command, alone or beside the
+  current check a sync recorded, is left as it is, and its `kept-older` line repeats at every sync until you remove
+  the hook: a sync never edits a hook it did not write. Elsewhere, the `dialecte` skill tells the agent to run
+  `doctor` first.
 - **Working on Dialecte**: `npx @dialecte/cli skills sync --from ../ --contributing` takes them from your local
   checkouts, the contributor skills included.
 - **In a package**: `dialecte skills generate` rewrites the `<!-- dialecte-skills:generated <kind> -->`

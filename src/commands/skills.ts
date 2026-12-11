@@ -83,7 +83,10 @@ import { askCreateAgentsFile } from '../lib/stations/ask-create-agents-file.ts'
 import { planStationAgents } from '../lib/stations/render-station-agent.ts'
 import {
 	CLAUDE_SETTINGS_FILE,
-	SESSION_CHECK_COMMAND,
+	SESSION_CHECK_KEPT_OLDER_LINE,
+	SESSION_CHECK_NOT_UPDATED_LINE,
+	SESSION_CHECK_RUN,
+	SESSION_CHECK_UPDATED_LINE,
 } from '../lib/stations/session-check.constants.ts'
 import { syncSessionCheck } from '../lib/stations/session-check.ts'
 import { CLAUDE_AGENTS_FOLDER, LOT_SKILL } from '../lib/stations/station-agents.constants.ts'
@@ -374,7 +377,10 @@ function syncClaudeCodeExtras(params: {
 		enabled: hasLot && !hasFlag(argv, 'no-session-check'),
 	})
 	if (session === 'added')
-		printInfo(`✅ ${CLAUDE_SETTINGS_FILE}: session-start check (${SESSION_CHECK_COMMAND})`)
+		printInfo(`✅ ${CLAUDE_SETTINGS_FILE}: session-start check (${SESSION_CHECK_RUN})`)
+	if (session === 'updated') printInfo(SESSION_CHECK_UPDATED_LINE)
+	if (session === 'not-updated') printProblem(SESSION_CHECK_NOT_UPDATED_LINE)
+	if (session === 'kept-older') printProblem(SESSION_CHECK_KEPT_OLDER_LINE)
 	if (session === 'removed') printInfo(`🗑  ${CLAUDE_SETTINGS_FILE}: session-start check removed`)
 	if (session === 'invalid')
 		printProblem(

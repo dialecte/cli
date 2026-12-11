@@ -1,12 +1,25 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { putFakeNpxFirstOnPath } from '../../../test/installed-cli-fixture.ts'
+import { FAKE_CLI_SCRIPT_PATH } from '../../../test/repository-cli-probe.constants.ts'
+import { writeBinLink, writeFakeCli } from '../../../test/repository-cli-probe.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
 import { SESSION_CHECK_COMMAND } from './session-check.constants.ts'
 import { syncSessionCheck } from './session-check.ts'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const SETTINGS = '.claude/settings.json'
 
@@ -114,8 +127,10 @@ describe('syncSessionCheck', () => {
 		expect(existsSync(join(root, SETTINGS))).toBe(false)
 	})
 
-	it('the hook command never reaches the network at a session start', () => {
-		expect(SESSION_CHECK_COMMAND).toBe('npx --no-install @dialecte/cli doctor --brief')
+	it("the hook command runs the project's own bin from its root, never npx", () => {
+		expect(SESSION_CHECK_COMMAND).toContain('cd "${CLAUDE_PROJECT_DIR:-.}"')
+		expect(SESSION_CHECK_COMMAND).toContain('./node_modules/.bin/dialecte doctor --brief')
+		expect(SESSION_CHECK_COMMAND).not.toMatch(/\bnpx\b/)
 	})
 
 	it('one-line keys and a one-line user hook -> byte for byte the same after add and after remove', () => {
@@ -203,7 +218,9 @@ describe('syncSessionCheck', () => {
 			write(SETTINGS, original)
 
 			syncSessionCheck({ cwd: root, enabled: true })
-			expect(readFileSync(join(root, SETTINGS), 'utf8')).toContain(SESSION_CHECK_COMMAND)
+			expect(readFileSync(join(root, SETTINGS), 'utf8')).toContain(
+				JSON.stringify(SESSION_CHECK_COMMAND),
+			)
 			syncSessionCheck({ cwd: root, enabled: false })
 
 			expect(readFileSync(join(root, SETTINGS), 'utf8')).toBe(original)
@@ -226,7 +243,7 @@ describe('syncSessionCheck', () => {
 
 	describe('the file edited by hand after the add: only our handler or group goes, the rest stays valid', () => {
 		const MINE = '{"matcher":"x","hooks":[{"type":"command","command":"echo mine"}]}'
-		const OURS = `{"matcher":"startup|resume","hooks":[{"type":"command","command":"${SESSION_CHECK_COMMAND}","timeout":30}]}`
+		const OURS = `{"matcher":"startup|resume","hooks":[{"type":"command","command":${JSON.stringify(SESSION_CHECK_COMMAND)},"timeout":30}]}`
 		function wrap(groups: string): string {
 			return `{"hooks":{"SessionStart":[${groups}]}}`
 		}
@@ -255,18 +272,18 @@ describe('syncSessionCheck', () => {
 			[
 				'our handler inside a group the user extended, last',
 				wrap(
-					'{"matcher":"x","hooks":[{"type":"command","command":"echo mine"},{"type":"command","command":"' +
-						SESSION_CHECK_COMMAND +
-						'"}]}',
+					'{"matcher":"x","hooks":[{"type":"command","command":"echo mine"},{"type":"command","command":' +
+						JSON.stringify(SESSION_CHECK_COMMAND) +
+						'}]}',
 				),
 				wrap(MINE),
 			],
 			[
 				'our handler inside a group the user extended, first',
 				wrap(
-					'{"matcher":"x","hooks":[{"type":"command","command":"' +
-						SESSION_CHECK_COMMAND +
-						'"},{"type":"command","command":"echo mine"}]}',
+					'{"matcher":"x","hooks":[{"type":"command","command":' +
+						JSON.stringify(SESSION_CHECK_COMMAND) +
+						'},{"type":"command","command":"echo mine"}]}',
 				),
 				wrap(MINE),
 			],
@@ -303,7 +320,7 @@ describe('syncSessionCheck', () => {
 				}),
 			)
 
-			expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('kept')
+			expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('kept-older')
 
 			expect(commandsOf()).toEqual([OLD])
 		})
@@ -330,5 +347,276 @@ describe('syncSessionCheck', () => {
 
 			expect(commandsOf()).toEqual([])
 		})
+	})
+})
+
+describe('the hook command', () => {
+	const MISSING_LINE =
+		'dialecte doctor --brief: no runnable @dialecte/cli in this project (node_modules/.bin/dialecte): npm install --save-dev @dialecte/cli\n'
+	let npxRecord: string
+	let parent: string
+
+	/** A fake cli recording its arguments and working folder to `record`, printing one marker line. */
+	function recordingScript(record: string): string {
+		return `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(${JSON.stringify(record)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }) + '\\n')\nconsole.log('fake doctor ran')\n`
+	}
+
+	/** The hook as Claude Code runs it: a shell, `cwd` the session folder, `projectDir` the project folder (unset: absent). */
+	function runHook(params: { cwd: string; projectDir: string | undefined }) {
+		const env = { ...process.env }
+		if (params.projectDir === undefined) delete env.CLAUDE_PROJECT_DIR
+		else env.CLAUDE_PROJECT_DIR = params.projectDir
+		return spawnSync('sh', ['-c', SESSION_CHECK_COMMAND], {
+			cwd: params.cwd,
+			env,
+			encoding: 'utf8',
+		})
+	}
+
+	function recordedRuns(record: string): { args: string[]; cwd: string }[] {
+		return readFileSync(record, 'utf8')
+			.trim()
+			.split('\n')
+			.map((line) => JSON.parse(line))
+	}
+
+	beforeEach(() => {
+		npxRecord = putFakeNpxFirstOnPath()
+		parent = mkdtempSync(join(tmpdir(), 'dialecte-cli-hook-'))
+	})
+
+	afterEach(() => {
+		vi.unstubAllEnvs()
+		rmSync(parent, { recursive: true, force: true })
+	})
+
+	it('the own bin, the project under a folder whose name holds a space -> it ran with doctor --brief from the project root, its output shown, the fake npx never ran', () => {
+		const project = join(parent, 'my project')
+		mkdirSync(project)
+		const record = join(parent, 'record.txt')
+		writeFakeCli({ folder: project, script: recordingScript(record) })
+
+		const result = runHook({ cwd: project, projectDir: project })
+
+		expect(existsSync(record)).toBe(true)
+		expect(recordedRuns(record)).toEqual([
+			{ args: ['doctor', '--brief'], cwd: realpathSync(project) },
+		])
+		expect(result.stdout).toBe('fake doctor ran\n')
+		expect(result.status).toBe(0)
+		expect(existsSync(npxRecord)).toBe(false)
+	})
+
+	const sessions = {
+		'the session in a subfolder, CLAUDE_PROJECT_DIR the project': {
+			session: (project: string) => join(project, 'packages/a'),
+			projectDir: (project: string): string | undefined => project,
+		},
+		'CLAUDE_PROJECT_DIR unset, run from the project root': {
+			session: (project: string) => project,
+			projectDir: (): string | undefined => undefined,
+		},
+	}
+	for (const [title, testCase] of Object.entries(sessions))
+		it(`${title} -> the root's bin ran, from the root`, () => {
+			const project = join(parent, 'project')
+			mkdirSync(join(project, 'packages/a'), { recursive: true })
+			const record = join(parent, 'record.txt')
+			writeFakeCli({ folder: project, script: recordingScript(record) })
+
+			const result = runHook({
+				cwd: testCase.session(project),
+				projectDir: testCase.projectDir(project),
+			})
+
+			expect(existsSync(record)).toBe(true)
+			expect(recordedRuns(record)).toEqual([
+				{ args: ['doctor', '--brief'], cwd: realpathSync(project) },
+			])
+			expect(result.status).toBe(0)
+			expect(existsSync(npxRecord)).toBe(false)
+		})
+
+	it('no bin, an npx first on the PATH -> the missing line alone on standard output, exit 0, npx never ran', () => {
+		const project = join(parent, 'project')
+		mkdirSync(project)
+
+		const result = runHook({ cwd: project, projectDir: project })
+
+		expect(result.stdout).toBe(MISSING_LINE)
+		expect(result.status).toBe(0)
+		expect(existsSync(npxRecord)).toBe(false)
+	})
+
+	it("no bin in the project, a cli in the parent folder's node_modules -> the missing line, the parent's cli never ran", () => {
+		const project = join(parent, 'project')
+		mkdirSync(project)
+		const record = join(parent, 'record.txt')
+		writeFakeCli({ folder: parent, script: recordingScript(record) })
+
+		const result = runHook({ cwd: project, projectDir: project })
+
+		expect(result.stdout).toBe(MISSING_LINE)
+		expect(result.status).toBe(0)
+		expect(existsSync(record)).toBe(false)
+	})
+
+	const unrunnable = {
+		'a dangling .bin/dialecte': (project: string) => writeBinLink({ folder: project }),
+		'a bin without the execute bit': (project: string) => {
+			writeFakeCli({ folder: project, script: '#!/usr/bin/env node\nconsole.log("ran")\n' })
+			chmodSync(join(project, FAKE_CLI_SCRIPT_PATH), 0o644)
+		},
+	}
+	for (const [title, install] of Object.entries(unrunnable))
+		it(`${title} -> the missing line, exit 0`, () => {
+			const project = join(parent, 'project')
+			mkdirSync(project)
+			install(project)
+
+			const result = runHook({ cwd: project, projectDir: project })
+
+			expect(result.stdout).toBe(MISSING_LINE)
+			expect(result.status).toBe(0)
+		})
+})
+
+describe('a hook an older release wrote is replaced', () => {
+	const BEFORE = '{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  }\n}\n'
+	const CUT =
+		'{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "SessionStart": []\n  }\n}\n'
+	const OLDER_ADDED = {
+		'npx --no-install': {
+			file: '{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }\n}\n',
+			inserted:
+				',\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }',
+		},
+		npx: {
+			file: '{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }\n}\n',
+			inserted:
+				',\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }',
+		},
+	}
+	const OLDER_BESIDE_CURRENT =
+		'{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief",\n            "timeout": 30\n          },\n          {\n            "type": "command",\n            "command": ' +
+		JSON.stringify(SESSION_CHECK_COMMAND) +
+		',\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }\n}\n'
+
+	function manifestOf(inserted: string | undefined): string {
+		return JSON.stringify({ installed: [], sessionCheck: true, sessionCheckInserted: inserted })
+	}
+
+	const rows = {
+		'npx --no-install, with its inserted bytes -> the file before the older add': {
+			file: OLDER_ADDED['npx --no-install'].file,
+			manifest: manifestOf(OLDER_ADDED['npx --no-install'].inserted),
+			afterDisable: BEFORE,
+		},
+		'npx, with its inserted bytes -> the file before the older add': {
+			file: OLDER_ADDED.npx.file,
+			manifest: manifestOf(OLDER_ADDED.npx.inserted),
+			afterDisable: BEFORE,
+		},
+		'npx --no-install, a manifest without the inserted bytes -> the lone group cut to an empty list':
+			{
+				file: OLDER_ADDED['npx --no-install'].file,
+				manifest: manifestOf(undefined),
+				afterDisable: CUT,
+			},
+		'an older handler beside a current one in the same group, the inserted bytes no longer whole -> one current handler, then the whole group cut':
+			{
+				file: OLDER_BESIDE_CURRENT,
+				manifest: manifestOf(OLDER_ADDED['npx --no-install'].inserted),
+				afterDisable: CUT,
+			},
+	}
+	it.each(Object.entries(rows))('%s', (_title, row) => {
+		write(SETTINGS, row.file)
+		write('.claude/skills/.dialecte-skills.json', row.manifest)
+
+		expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('updated')
+
+		expect(commandsOf()).toEqual([SESSION_CHECK_COMMAND])
+		const manifest = readSyncManifest(join(root, '.claude/skills'))
+		expect(manifest.sessionCheck).toBe(true)
+		expect(manifest.sessionCheckInserted).toContain(JSON.stringify(SESSION_CHECK_COMMAND))
+		expect(manifest.sessionCheckInserted).not.toContain('npx')
+
+		expect(syncSessionCheck({ cwd: root, enabled: false })).toBe('removed')
+
+		expect(readFileSync(join(root, SETTINGS), 'utf8')).toBe(row.afterDisable)
+	})
+
+	const OLDER_HOOK =
+		'{"matcher":"startup|resume","hooks":[{"type":"command","command":"npx --no-install @dialecte/cli doctor --brief","timeout":30}]}'
+	const MINE = '{"matcher":"x","hooks":[{"type":"command","command":"echo mine"}]}'
+
+	it('a settings file sync created, holding only an older hook -> updated with settingsCreated kept, then removed and the file gone', () => {
+		write(
+			SETTINGS,
+			'{\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }\n}\n',
+		)
+		write(
+			'.claude/skills/.dialecte-skills.json',
+			JSON.stringify({
+				installed: [],
+				sessionCheck: true,
+				settingsCreated: true,
+				sessionCheckInserted:
+					'\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief",\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }\n',
+			}),
+		)
+
+		expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('updated')
+
+		expect(readSyncManifest(join(root, '.claude/skills')).settingsCreated).toBe(true)
+		expect(syncSessionCheck({ cwd: root, enabled: false })).toBe('removed')
+
+		expect(existsSync(join(root, SETTINGS))).toBe(false)
+	})
+
+	it('a recorded current hook, then an npx group the user added -> kept-older, nothing written', () => {
+		const current = JSON.stringify(SESSION_CHECK_COMMAND)
+		const inserted = `,\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": ${current},\n            "timeout": 30\n          }\n        ]\n      }\n    ]\n  }`
+		const edited = `{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "SessionStart": [\n      {\n        "matcher": "startup|resume",\n        "hooks": [\n          {\n            "type": "command",\n            "command": ${current},\n            "timeout": 30\n          }\n        ]\n      },\n      {\n        "matcher": "mine",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "npx --no-install @dialecte/cli doctor --brief"\n          }\n        ]\n      }\n    ]\n  }\n}\n`
+		const manifest = JSON.stringify({
+			installed: [],
+			sessionCheck: true,
+			sessionCheckInserted: inserted,
+		})
+		write(SETTINGS, edited)
+		write('.claude/skills/.dialecte-skills.json', manifest)
+
+		expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('kept-older')
+
+		expect(readFileSync(join(root, SETTINGS), 'utf8')).toBe(edited)
+		expect(readFileSync(join(root, '.claude/skills/.dialecte-skills.json'), 'utf8')).toBe(manifest)
+	})
+
+	it('a recorded older hook in a file holding duplicate hooks keys -> not-updated, the file untouched, still recorded', () => {
+		// duplicate "hooks" keys: the parser keeps the last, a tree walk meets the first
+		const edited = `{"hooks":{"SessionStart":[${MINE}]},"hooks":{"SessionStart":[${OLDER_HOOK}]}}`
+		write(SETTINGS, edited)
+		write(
+			'.claude/skills/.dialecte-skills.json',
+			JSON.stringify({ installed: [], sessionCheck: true }),
+		)
+
+		expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('not-updated')
+
+		expect(readFileSync(join(root, SETTINGS), 'utf8')).toBe(edited)
+		expect(readSyncManifest(join(root, '.claude/skills')).sessionCheck).toBe(true)
+	})
+
+	it('an older hook the user wrote, not recorded -> kept-older, the file untouched, nothing recorded', () => {
+		const written = `{"hooks":{"SessionStart":[${OLDER_HOOK}]}}`
+		write(SETTINGS, written)
+
+		expect(syncSessionCheck({ cwd: root, enabled: true })).toBe('kept-older')
+
+		expect(readFileSync(join(root, SETTINGS), 'utf8')).toBe(written)
+		const manifest = readSyncManifest(join(root, '.claude/skills'))
+		expect(manifest.sessionCheck).toBeUndefined()
+		expect(manifest.sessionCheckInserted).toBeUndefined()
 	})
 })
