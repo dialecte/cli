@@ -19,7 +19,8 @@ import type { CommitFirstVerb } from './uncommitted.types.ts'
 
 /**
  * The sorted, de-duplicated paths git lists as changed in `worktree` (staged, unstaged, untracked each on its own, a
- * rename as its two paths; ignored never); undefined when git cannot read it.
+ * rename as its two paths; ignored never); undefined when git cannot read it, and for a folder with no `.git` entry
+ * (no checkout: git would read the repository above it).
  */
 export function uncommittedPathsOf(params: { worktree: string }): string[] | undefined {
 	// a folder that is no checkout would read the status of a repository above it
