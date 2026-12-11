@@ -617,14 +617,18 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   accept - a case is <file>::<name>
   accept - needs engine evidence for the case at its hash now, the first of: a round red
            (round-<k>), passing on the lot base (tdd red's base verdict, its reason written existing
-           behaviour (passes on the lot base): <reason>), a person (--by <who> --lot <lot>, from the
-           main checkout of the lot's repository; never an orchestrator, a lot session or a
-           station); a case with a red receipt is refused: it can be proven, and an edited test goes
-           back to the test station (lot station <lot> start test-writer, lot revised, tdd red);
-           without evidence, outside the lot's worktree, or signed elsewhere: refused, nothing
-           written; the evidence is appended to the lot store's accepts.jsonl, and an entry without
-           its store line (or whose case changed) is shown and never counted by tdd red, green,
-           status, the gate, the commit hook and the card
+           behaviour (passes on the lot base): <reason>), a person on a case with no red receipt
+           (--by <who> --lot <lot>, from the main checkout of the lot's repository; never an
+           orchestrator, a lot session or a station); a case with a red receipt is refused: it can
+           be proven, and an edited test goes back to the test station (lot station <lot> start
+           test-writer, lot revised, tdd red); without evidence, outside the lot's worktree, or
+           signed elsewhere: refused, nothing written; the evidence is appended to the lot store's
+           accepts.jsonl, and an entry without its store line (or whose case changed) is shown and
+           never counted by tdd red, green, status, the gate, the commit hook and the card
+  accept --by - a person's accept never counts for a case with a red receipt: refused (exit 2,
+    nothing written), naming the case's route: none when it is proven, tdd green for a red at this
+    version, else putting the test file back, or the test station's lot revised then tdd red (an
+    edit that makes it fail when it passes on the base too)
   revised - a file or a glob covers every case of its files
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
             <lot> start test-writer): else refused naming the running station, nothing written; the
@@ -1112,8 +1116,12 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - An `accept` needs engine evidence for the case at its hash now, read in this order: a round red (a throwaway on `round-<k>` whose red holds the case: `round-<k>`), the lot
   base's verdict of `tdd red` (the case passes on the lot base: its reason is written `existing behaviour (passes on
   the lot base): <reason>`), a person's accept (`lot accept <case> <reason> --by <who> --lot <lot>`, run from the main
-  checkout of the lot's repository). A case with a red receipt is refused: it can be proven, and an edited test goes
-  back to the test station (`lot station <lot> start test-writer`, `lot revised`, `tdd red`). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
+  checkout of the lot's repository) on a case with no red receipt. A case with a red receipt is refused: it can be
+  proven, and an edited test goes back to the test station (`lot station <lot> start test-writer`, `lot revised`,
+  `tdd red`). A person's accept never counts for a case with a red receipt, so `lot accept --by` refuses it before
+  writing anything (exit 2) and names the case's route: none when it is proven, `tdd green` for a red at the case as
+  it is now, else putting the test file back as its red froze it, or the test station's `lot revised` then `tdd red`
+  (an edit that makes the case fail when it passes on the lot base too). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
   another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
   revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
   test-writer`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
