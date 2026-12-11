@@ -72,6 +72,7 @@ import {
 	VITEST_ERROR_PATTERN,
 } from './gate-config.constants.ts'
 import { holdsScopedStep, npmScriptOf } from './gate-config.ts'
+import { changedOnlyOwedRun, owedPlansOf } from './owed-keys.ts'
 import {
 	GATE_SCOPE_VARIABLES,
 	HANDOVER_VARIABLES,
@@ -115,6 +116,7 @@ import type {
 	StepShellCommand,
 	TestSelects,
 } from './gate.types.ts'
+import type { OwedLedger, OwedPlan } from './owed-keys.types.ts'
 
 /**
  * The results of `steps`, run in order as the module says. Every step is judged for its wiring first
@@ -142,6 +144,8 @@ export async function runGateSteps(params: {
 	releaseBase?: string
 	/** The base the change is measured from (a commit): its type-bench step alone gets it, as `DIALECTE_CHANGE_BASE`. */
 	changeBase?: string
+	/** The open ledger entries of a fast run in a lot, and whether HEAD holds a file: what a changed-only test step runs once more. */
+	owed?: OwedLedger
 }): Promise<StepResult[]> {
 	const { root, scope } = params
 	// every step judged for its wiring before the first runs: a failed one runs nothing, so every wiring is fixed at once
@@ -191,8 +195,12 @@ async function runEachStep(params: {
 	resolveOwnCommand?: () => string[]
 	releaseBase?: string
 	changeBase?: string
+	owed?: OwedLedger
 }): Promise<StepResult[]> {
 	const { root, packageJson } = params
+	const plans = params.owed
+		? owedPlansOf({ steps: params.steps, packageJson, owed: params.owed })
+		: new Map<GateStep, OwedPlan>()
 	const results: StepResult[] = []
 	for (const step of params.steps) {
 		if (results.some((result) => result.status === 'failed')) {
@@ -226,11 +234,127 @@ async function runEachStep(params: {
 			!isAlreadySerial({ step, packageJson })
 				? await rerunSerially({ ...run, step, first })
 				: withRunFacts({ result: first.result, packageJson, runs: [first] })
-		const noted = withNestedNpmNote({ result: withCliNote({ result, root }), packageJson })
+		const plan = plans.get(step)
+		const owedResult = plan ? await withOwedPass({ ...run, step, result, plan }) : result
+		const noted = withNestedNpmNote({
+			result: withCliNote({ result: owedResult, root }),
+			packageJson,
+		})
 		results.push(noted)
 		finished?.(noted)
 	}
 	return results
+}
+
+/**
+ * `result` of a changed-only vitest test step, run once more on the files its plan owes when it passed: the owed
+ * run is the step with its `--changed` word gone and the files appended, its result merged in by `withOwedRun`.
+ * The plan's notes ride on the step whether or not it got an owed run.
+ */
+async function withOwedPass(params: {
+	root: string
+	step: GateStep
+	packageJson: PackageJson
+	generatedDocs: string[]
+	clock?: Clock
+	watchdog?: Watchdog
+	scopeRun: ScopeRun | undefined
+	resolveOwnCommand?: () => string[]
+	result: StepResult
+	plan: OwedPlan
+}): Promise<StepResult> {
+	const { step, packageJson, result, plan } = params
+	const noted = withNotes({ result, notes: plan.notes })
+	if (result.status !== 'passed' || plan.run === undefined || plan.files.length === 0) return noted
+	const owedRun = await runStep({
+		root: params.root,
+		step: { ...step, run: changedOnlyOwedRun({ run: plan.run, files: plan.files }).run },
+		packageJson,
+		generatedDocs: params.generatedDocs,
+		clock: params.clock,
+		watchdog: params.watchdog,
+		scopeRun: params.scopeRun,
+		resolveOwnCommand: params.resolveOwnCommand,
+	})
+	return withOwedRun({ result: noted, owedRun, packageJson })
+}
+
+/**
+ * `result` with `notes` joined to its note, as the other notes are; a flaky step keeps its note exactly (the card and
+ * the records read it), the notes going to its details lines instead. As it was with none.
+ */
+function withNotes(params: { result: StepResult; notes: readonly string[] }): StepResult {
+	const { result, notes } = params
+	if (notes.length === 0) return result
+	if (result.note === FLAKY_NOTE)
+		return { ...result, details: [...(result.details ?? []), ...notes] }
+	return { ...result, note: [result.note, ...notes].filter(Boolean).join('  ') }
+}
+
+/**
+ * The passed `result` and the run on the owed files merged: the ran files of both (the owed run's first), the counts added, the owed run's
+ * note kept; a failing owed run fails the step with that run's reason, tail and failing files, keys and cases. The
+ * step keeps its name, command and hash.
+ */
+function withOwedRun(params: {
+	result: StepResult
+	owedRun: StepRun
+	packageJson: PackageJson
+}): StepResult {
+	const { result, owedRun } = params
+	const owed = withRunFacts({
+		result: owedRun.result,
+		packageJson: params.packageJson,
+		runs: [owedRun],
+	})
+	const merged: StepResult = {
+		...withNotes({ result, notes: owed.note ? [owed.note] : [] }),
+		counts: addCounts({ first: result.counts, second: owed.counts }),
+		restored: [...result.restored, ...owed.restored],
+		// the owed run's files first, then the step's own
+		ranFiles: [...new Set([...(owed.ranFiles ?? []), ...(result.ranFiles ?? [])])],
+	}
+	if (owed.status !== 'failed') return merged
+	return {
+		...merged,
+		status: 'failed',
+		exitCode: owed.exitCode,
+		reason: owed.reason,
+		tail: owed.tail,
+		...(owed.failing && { failing: owed.failing }),
+		...(owed.failingKeys && { failingKeys: owed.failingKeys }),
+		...(owed.failingCases && { failingCases: owed.failingCases }),
+	}
+}
+
+/** The counts of two runs added, each count only when a run gave it. */
+function addCounts(params: { first: StepCounts; second: StepCounts }): StepCounts {
+	const { first, second } = params
+	const tests = addGroup({ first: first.tests, second: second.tests })
+	const testFiles = addGroup({ first: first.testFiles, second: second.testFiles })
+	return {
+		...first,
+		...(tests && { tests }),
+		...(testFiles && { testFiles }),
+		...(first.errors !== undefined || second.errors !== undefined
+			? { errors: (first.errors ?? 0) + (second.errors ?? 0) }
+			: {}),
+		...(first.warnings !== undefined || second.warnings !== undefined
+			? { warnings: (first.warnings ?? 0) + (second.warnings ?? 0) }
+			: {}),
+	}
+}
+
+/** Two count groups added key by key; the one that exists when only one does; undefined when neither does. */
+function addGroup<Group extends Record<string, number>>(params: {
+	first: Group | undefined
+	second: Group | undefined
+}): Group | undefined {
+	const { first, second } = params
+	if (!first || !second) return first ?? second
+	return Object.fromEntries(
+		Object.keys(first).map((key) => [key, (first[key] ?? 0) + (second[key] ?? 0)]),
+	) as Group
 }
 
 /**

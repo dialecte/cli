@@ -93,13 +93,15 @@ import {
 } from '../lib/gate/gate-config.ts'
 import { readGivenCheckStore } from '../lib/gate/given-check-store.ts'
 import { runHookGate } from '../lib/gate/hook-gate.ts'
+import { HEAD_FILES_NUL_ARGUMENTS } from '../lib/gate/owed-keys.constants.ts'
+import { owedPlansOf } from '../lib/gate/owed-keys.ts'
 import { runGateSteps, runStepGenerators } from '../lib/gate/run-gate.ts'
 import { RELEASE_BASE_VARIABLE } from '../lib/gate/selection.constants.ts'
 import { renderStepLines } from '../lib/gate/step-line.ts'
 import { readStepSource } from '../lib/gate/step-source.ts'
 import { runTddStep } from '../lib/gate/tdd-step.ts'
 import { namesAnotherRepository } from '../lib/git-environment.ts'
-import { readHeadOrNone } from '../lib/git.ts'
+import { readHeadOrNone, tryReadGit } from '../lib/git.ts'
 import { GIVEN_ENVIRONMENT } from '../lib/given-environment.constants.ts'
 import { readHandoverHold } from '../lib/handover/handover-lock.ts'
 import { GATE_UNDER_HANDOVER, HANDOVER_FILES } from '../lib/handover/handover.constants.ts'
@@ -114,7 +116,7 @@ import { shellQuote, shellWord } from '../lib/shell-quote.ts'
 import { isStackedLotWorktree } from '../lib/tdd/tdd-base.ts'
 import { TDD_BASE_SOURCES, TDD_STEP } from '../lib/tdd/tdd.constants.ts'
 import { UNFOLDED_GATE_REFUSAL } from '../lib/tdd/tests-record.constants.ts'
-import { refreshGatePart } from '../lib/tdd/tests-record.ts'
+import { readTestsRecord, refreshGatePart, testsRecordFolderOf } from '../lib/tdd/tests-record.ts'
 import { checkHygiene } from '../lib/worktree/hygiene.ts'
 import { checkInstallMatchesTree } from '../lib/worktree/tree-install.ts'
 
@@ -126,6 +128,7 @@ import type { CheckKey, GateRecord, RecordedRun } from '../lib/gate-records/gate
 import type { GateRunBase, UsedGateBase } from '../lib/gate/gate-base.types.ts'
 import type { GateStep, GeneratorChange } from '../lib/gate/gate-config.types.ts'
 import type { GateMode, StepResult } from '../lib/gate/gate.types.ts'
+import type { OwedLedger } from '../lib/gate/owed-keys.types.ts'
 import type { LiveOutput, RunningStep } from '../lib/progress/step-progress.types.ts'
 import type { Refusal } from '../lib/refusal.types.ts'
 import type { TddBase } from '../lib/tdd/tdd.types.ts'
@@ -242,12 +245,7 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 			exitCode: 1,
 			lines: [fillMessage({ template: UNFOLDED_GATE_REFUSAL, values: { line: unfolded } })],
 		})
-	const view: GateView = params.live
-		? {
-				live: params.live,
-				progress: createStepProgress({ live: params.live, clock: createSystemClock() }),
-			}
-		: {}
+	const view = viewOf({ live: params.live })
 	if (view.progress) for (const line of setup.noticeLines) view.live?.writeLine(textOf([line]))
 	// the run's events: its start before any step, its end after the record (D12)
 	const kind = GATE_STEP_KINDS[mode]
@@ -267,9 +265,10 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		tddBase: sharedTddBaseOf({ cwd, gateBase: setup.gateBase }),
 	})
 	const worktreeFailed = worktree.results.some((result) => result.status === 'failed')
-	const reuse = findReuse({ cwd, argv, mode, setup, failed: worktreeFailed })
+	const { owed, reuse } = findOwedAndReuse({ cwd, argv, mode, setup, failed: worktreeFailed })
 	const checked = await runListSteps({
 		cwd,
+		owed,
 		mode,
 		setup,
 		recorder,
@@ -471,6 +470,8 @@ function findReuse(params: {
 	mode: GateMode
 	setup: GateSetup
 	failed: boolean
+	/** The lot's open ledger entries (a fast run): no record answers while a step would run owed files. */
+	owed?: OwedLedger
 }): GateReuse {
 	const { cwd } = params
 	const head = readHeadOrNone(cwd)
@@ -480,7 +481,7 @@ function findReuse(params: {
 			? undefined
 			: computeCheckKey({ root: cwd, commandHash: params.setup.commandHash })
 	const found =
-		keyBefore && !hasFlag(params.argv, 'no-reuse')
+		keyBefore && !hasFlag(params.argv, 'no-reuse') && !runsOwedFiles(params)
 			? findReusableRecord({
 					root: cwd,
 					mode: params.mode,
@@ -495,6 +496,51 @@ function findReuse(params: {
 	}
 }
 
+/** The view of a run: with a live output, its step progress; else none. */
+function viewOf(params: { live: LiveOutput | undefined }): GateView {
+	const { live } = params
+	if (!live) return {}
+	return { live, progress: createStepProgress({ live, clock: createSystemClock() }) }
+}
+
+/** The lot's owed entries (a fast run only) and the record that may answer the run, which they bar while a step would run them. */
+function findOwedAndReuse(params: {
+	cwd: string
+	argv: string[]
+	mode: GateMode
+	setup: GateSetup
+	failed: boolean
+}): { owed: OwedLedger | undefined; reuse: GateReuse } {
+	const owed = params.mode === 'fast' ? readOwed({ cwd: params.cwd }) : undefined
+	return { owed, reuse: findReuse({ ...params, owed }) }
+}
+
+/**
+ * The open entries of the lot's ledger (read once, after the run's start refresh) and whether HEAD holds a file (one
+ * listing of HEAD's files); undefined outside a lot, without an open entry or when HEAD lists nothing.
+ */
+function readOwed(params: { cwd: string }): OwedLedger | undefined {
+	const found = testsRecordFolderOf({ cwd: params.cwd })
+	if (found === undefined || !('folder' in found)) return undefined
+	const failures = readTestsRecord({ folder: found.folder })?.gate?.failures ?? []
+	if (failures.length === 0) return undefined
+	const listing = tryReadGit({
+		root: params.cwd,
+		args: [...HEAD_FILES_NUL_ARGUMENTS],
+	})
+	if (listing === undefined) return undefined
+	const files = new Set(listing.split('\0'))
+	return { failures, hasFile: (file) => files.has(file) }
+}
+
+/** Some changed-only test step of the list would run owed files, so no record of an earlier run answers. */
+function runsOwedFiles(params: { setup: GateSetup; owed?: OwedLedger }): boolean {
+	const { setup, owed } = params
+	if (owed === undefined) return false
+	const plans = owedPlansOf({ steps: setup.steps, packageJson: setup.source.packageJson, owed })
+	return [...plans.values()].some((plan) => plan.run !== undefined && plan.files.length > 0)
+}
+
 /** The steps of the list: not run after a failed worktree step, answered by the record found, else run. */
 async function runListSteps(params: {
 	cwd: string
@@ -504,6 +550,8 @@ async function runListSteps(params: {
 	view: GateView
 	reuse: GateReuse
 	failed: boolean
+	/** The lot's open ledger entries (a fast run): handed to the steps that run owed files. */
+	owed?: OwedLedger
 }): Promise<GatePhase> {
 	const { setup, view, recorder } = params
 	const phase: GatePhase = { results: [], durations: new Map(), shown: new Set() }
@@ -537,6 +585,7 @@ async function runListSteps(params: {
 			keyBefore && { scope: { base: setup.gateBase.commit, tree: keyBefore.tree } }),
 		// a default step without its npm script fails a full or release run; a fast one says it and goes on
 		failDefaultUnwired: params.mode !== 'fast',
+		...(params.owed && { owed: params.owed }),
 		// always: the run's events time each part, progress shown or not (D8)
 		announce: function announce(step) {
 			const finishPart = recorder.startPart({ name: step.name, heavy: step.heavy === true })
