@@ -152,12 +152,19 @@ describe('guard: a step that skips files beside the others', () => {
 		).toEqual([KEY, OTHER_KEY])
 	})
 
-	it('guard: a skipping all step that carries a project list → still clears its project key through covers', () => {
+	it('guard: a skipping all step that carries a project list → clears its own project key and leaves another project key open', () => {
+		const browserKey = '|browser| src/c.test.ts'
+
 		expect(
 			openAfter({
-				opening: { ...OPENING, failingKeys: [KEY], ranFiles: [KEY] },
+				opening: {
+					...OPENING,
+					failingKeys: [KEY, browserKey],
+					ranFiles: [KEY, browserKey],
+					failingCases: [`${KEY} > g > c`, `${browserKey} > g > c`],
+				},
 				later: [passedStep({ selects: 'all', projects: ['node'], skipping: true })],
 			}),
-		).toEqual([])
+		).toEqual([browserKey])
 	})
 })

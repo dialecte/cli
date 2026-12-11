@@ -44,8 +44,8 @@ import {
 	VITEST_POOL_FLAG,
 	VITEST_RUN_SUBCOMMANDS,
 	VITEST_SHARING_FLAGS,
-	VITEST_VALUE_FLAGS,
 } from './tdd.constants.ts'
+import { withoutFlagValues } from './vitest-flag-values.ts'
 
 import { parse } from 'yaml'
 
@@ -344,10 +344,7 @@ function readVitest(params: { words: readonly string[]; command: string }): CiCo
 			}),
 		}
 	// a word neither an option nor an option's value filters the run's files: CI runs only part of a project
-	const filter = runWords.find(
-		(word, index) =>
-			!word.startsWith('-') && !VITEST_VALUE_FLAGS.includes(runWords[index - 1] ?? ''),
-	)
+	const filter = withoutFlagValues({ words: runWords }).find((word) => !word.startsWith('-'))
 	if (filter !== undefined)
 		return {
 			reason: fillMessage({
