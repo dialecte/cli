@@ -6,10 +6,11 @@
  * no case (refused with why) and those no vitest config includes (no test code tdd measures).
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { readPackageJson } from '../package-json.ts'
+import { acceptNoteOf } from './accept-standing.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
@@ -71,6 +72,7 @@ import type {
 	TddFinding,
 	TddLedger,
 	TddMoves,
+	TddReceipt,
 	TddState,
 	TestRunFailure,
 } from './tdd.types.ts'
@@ -207,7 +209,7 @@ export async function readTddState(params: {
 					movedFile: true as const,
 				}
 			// an entry the store does not back is shown by its note, never again as receipts it no longer declares
-			const { skipped } = countingReceipts({
+			const { counting, skipped } = countingReceipts({
 				ledger,
 				testCase: id,
 				acceptances: declared.acceptances,
@@ -223,7 +225,14 @@ export async function readTddState(params: {
 				acceptances,
 				revisions,
 			})
-			const notes = notesOf({ declared, testCase: id, status })
+			const notes = notesOf({
+				declared,
+				testCase: id,
+				status,
+				caseHash: testCase.caseHash,
+				counting,
+				lot: lotFolder === undefined ? undefined : basename(lotFolder),
+			})
 			return {
 				...id,
 				// a moved case with no receipt yet is the base's case, as a file moved with its bytes
@@ -285,6 +294,11 @@ export function notesOf(params: {
 	declared: { acceptances: readonly DeclaredCaseEntry[]; revisions: readonly DeclaredCaseEntry[] }
 	testCase: { file: string; name: string; project: string }
 	status: string
+	caseHash: string
+	/** The receipts of the case that count (`countingReceipts`). */
+	counting: readonly TddReceipt[]
+	/** The run's lot; undefined when unknown. */
+	lot: string | undefined
 }): string[] {
 	const { declared, testCase } = params
 	const person =
@@ -299,9 +313,14 @@ export function notesOf(params: {
 			: undefined
 	return [
 		// a case its own red and green prove is judged by its receipts: its accept entry is not checked
-		params.status === 'green'
-			? undefined
-			: unverifiedNoteOf({ entries: declared.acceptances, testCase, list: 'accept' }),
+		acceptNoteOf({
+			acceptances: declared.acceptances,
+			testCase,
+			caseHash: params.caseHash,
+			counting: params.counting,
+			proven: params.status === 'green',
+			lot: params.lot,
+		}),
 		unverifiedNoteOf({ entries: declared.revisions, testCase, list: 'revised' }),
 		person,
 	].filter((note): note is string => note !== undefined)

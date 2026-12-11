@@ -6,6 +6,7 @@ import { listRepositoryFiles, readHeadOrNone } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
+import { acceptStandingNoteOf } from './accept-standing.ts'
 import { shortMessage } from './classify-failure.ts'
 import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
@@ -75,6 +76,7 @@ import { zeroCaseLines } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type {
+	CaseStatusLine,
 	JudgedCase,
 	SyncOutputs,
 	TddBase,
@@ -371,7 +373,13 @@ async function judgeTddReceipts(params: {
 			status: 'failed',
 			cases,
 			reason: `test code changed outside tdd red: ${state.unfrozen.join(', ')}`,
-			lines: [...caseLines, ...unlisted, ...evidence, TDD_NEXT_STEPS],
+			lines: [
+				...caseLines,
+				...unlisted,
+				...evidence,
+				...receiptNotWrittenLinesOf({ open, unfrozen: state.unfrozen }),
+				TDD_NEXT_STEPS,
+			],
 		}
 	if (open.length || unlisted.length)
 		return {
@@ -516,4 +524,25 @@ function unusedEntryLine(params: {
 	)
 	const reason = params.reason === undefined ? '' : ` (${params.reason})`
 	return `${params.head}  ${params.entry}  ${params.why}${named}${reason}${remove}`
+}
+
+/**
+ * The route of each unfrozen file whose open cases include one accepted with no `accepted` receipt written: the
+ * note the case line shows (`acceptStandingNoteOf`), said once for the file, before the tail.
+ */
+function receiptNotWrittenLinesOf(params: {
+	open: readonly CaseStatusLine[]
+	unfrozen: readonly string[]
+}): string[] {
+	return params.unfrozen.flatMap(function noteOf(file): string[] {
+		const note = acceptStandingNoteOf({
+			standing: 'receipt-not-written',
+			testCase: { file, name: '', project: '' },
+			lot: undefined,
+		})
+		const named = params.open.some(
+			(line) => line.file === file && (line.notes ?? []).includes(note ?? ''),
+		)
+		return named && note !== undefined ? [note] : []
+	})
 }

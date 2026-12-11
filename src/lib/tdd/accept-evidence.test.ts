@@ -11,6 +11,18 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import {
+	EDITED_FILE_HASH,
+	FILE,
+	FILE_HASH,
+	LABEL,
+	NOW_HASH,
+	OTHER_HASH,
+	PERSON,
+	RED_AT,
+	TEST_CASE,
+} from '../../../test/accept-standing-fixtures.constants.ts'
+import { acceptLineOf, ledgerOf, receiptOf } from '../../../test/accept-standing-fixtures.ts'
 import { rebuiltLot, tddIn } from '../../../test/carry-tdd-workspace.ts'
 import { TDD_NOW } from '../../../test/carry-workspace.constants.ts'
 import { lotCommand } from '../../../test/lot-command.ts'
@@ -37,7 +49,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RebuiltLot } from '../../../test/carry-tdd-workspace.types.ts'
 import type { AcceptCurrent, AcceptEvidence, AcceptStoreLine } from './accept-evidence.types.ts'
-import type { ReceiptFlag, TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
+import type { TddReceipt } from './tdd.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -51,72 +63,12 @@ function sha256Of(path: string): string {
 	return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-const FILE = 'src/dataflow/add.test.ts'
-const TEST_CASE: TestCaseId = { file: FILE, name: 'add > one plus two → three', project: '' }
-const LABEL = `${FILE}::add > one plus two → three`
-const NOW_HASH = 'a'.repeat(64)
-const OTHER_HASH = 'b'.repeat(64)
-const FILE_HASH = 'c'.repeat(64)
-const EDITED_FILE_HASH = 'd'.repeat(64)
-const PRODUCTION_HASH = 'e'.repeat(64)
-const RED_AT = '2026-11-20T10:00:00.000Z'
 const REFUSED_AT = '2026-11-21T10:00:00.000Z'
 const LATER_AT = '2026-11-22T10:00:00.000Z'
 const GREEN_REFUSED_AT = '2026-11-22T12:00:00.000Z'
-const ACCEPT_AT = '2026-11-23T10:00:00.000Z'
 const BASE_VERDICT = 'it ran green and passes on the lot base: existing behaviour'
 const AFTER_CODE_VERDICT = 'it ran green and fails on the lot base: written after the code'
 const GREEN_REFUSAL = 'no red receipt: the test station runs tdd red first'
-const PERSON = 'person-a'
-
-/** A receipt of the case of `kind` at `caseHash`. */
-function receiptOf(params: {
-	kind: TddReceipt['kind']
-	caseHash: string
-	at: string
-	reason?: string
-	flags?: ReceiptFlag[]
-	onLotBase?: true
-}): TddReceipt {
-	return {
-		...TEST_CASE,
-		kind: params.kind,
-		testFileHash: FILE_HASH,
-		caseHash: params.caseHash,
-		productionHash: PRODUCTION_HASH,
-		at: params.at,
-		...(params.reason !== undefined && { reason: params.reason }),
-		...(params.flags && { flags: params.flags }),
-		...(params.onLotBase && { onLotBase: true as const }),
-		...(params.kind === 'red' && { message: 'expected 3, got 0' }),
-	}
-}
-
-function ledgerOf(receipts: TddReceipt[]): TddLedger {
-	return { version: 3, entries: receipts }
-}
-
-/** An accept line of the store for the case at `caseHash` and `fileHash`. */
-function acceptLineOf(params: {
-	evidence: 'base' | 'person' | `round-${number}`
-	caseHash: string
-	fileHash?: string
-}): AcceptStoreLine {
-	return {
-		kind: 'accept',
-		package: '',
-		case: LABEL,
-		caseHash: params.caseHash,
-		fileHash: params.fileHash ?? FILE_HASH,
-		evidence: params.evidence,
-		reason: 'a reason',
-		at: ACCEPT_AT,
-		...(params.evidence === 'person' && { by: PERSON }),
-		...(params.evidence.startsWith('round-') && {
-			red: { at: RED_AT, productionHash: PRODUCTION_HASH, base: 'f'.repeat(40) },
-		}),
-	}
-}
 
 const RED_NOW = receiptOf({ kind: 'red', caseHash: NOW_HASH, at: RED_AT })
 const RED_OTHER = receiptOf({ kind: 'red', caseHash: OTHER_HASH, at: RED_AT })

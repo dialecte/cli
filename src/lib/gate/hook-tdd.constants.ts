@@ -36,6 +36,12 @@ export const HOOK_TDD_REFUSED_LINE = 'refused  {label}  its last run refused'
 export const HOOK_TDD_UNPROVEN_LINE = 'unproven  {label}  run dialecte tdd red'
 
 /**
+ * The line of a closed case whose accept stands at another version of the case: `{label}` the case, `{note}` the accept
+ * standing note naming the route.
+ */
+export const HOOK_TDD_OTHER_VERSION_LINE = 'other-version  {label}  {note}'
+
+/**
  * The statuses of a closed case, the hook proves each at the production committed: a status names the kind of the
  * receipt that closes it, so they are the pass kinds.
  */

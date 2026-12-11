@@ -5,8 +5,22 @@
 import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import { LOT_EDITED_SUM_CALL, LOT_SUM_CASE } from '../../test/accept-standing-hook.constants.ts'
+import {
+	LOT_DOUBLE_CALL,
+	LOT_DOUBLE_CASE,
+	LOT_FILE_TEST,
+} from '../../test/accept-standing-lot.constants.ts'
+import {
+	addTestOf,
+	acceptedLot,
+	kindsOf,
+	laneRouteOf,
+	otherVersionLot,
+	personRouteOf,
+} from '../../test/accept-standing-lot.ts'
 import { writeStoreLot } from '../../test/brief-workspace.ts'
-import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
+import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { createStartWorkspace, entriesOf } from '../../test/lot-start-workspace.ts'
@@ -26,7 +40,14 @@ import {
 } from '../../test/tdd-store-lot-package.constants.ts'
 import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import {
+	HOOK_TDD_OTHER_VERSION_LINE,
+	HOOK_TDD_STALE_REASON,
+} from '../lib/gate/hook-tdd.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { readIdentity } from '../lib/store/identity.ts'
+import { ACCEPT_STANDING_NOTES } from '../lib/tdd/accept-standing.constants.ts'
+import { TDD_NEXT_STEPS } from '../lib/tdd/tdd.constants.ts'
 import { runGate } from './gate.ts'
 import { runLot } from './lot.ts'
 import { runTdd } from './tdd.ts'
@@ -35,6 +56,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RebuiltLot } from '../../test/carry-tdd-workspace.types.ts'
 import type { GateStep } from '../lib/gate/gate-config.types.ts'
+import type { CaseStatus } from '../lib/tdd/tdd.types.ts'
 
 const STUB =
 	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
@@ -923,3 +945,73 @@ describe('gate --hook: the cases of a stacked lot', { timeout: LOT_TDD_SCENARIO_
 		})
 	})
 })
+
+describe(
+	'gate --hook: a closed case whose accept stands at another version',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		/** The hook's lines from its tdd step on: in a lot, its scope and design steps run first. */
+		function fromTddStep(output: string): string[] {
+			const lines = output.split('\n')
+			return lines.slice(lines.findIndex((line) => /^(ok|FAIL) +tdd /.test(line)))
+		}
+
+		it('V3: accept at the old case hash, the case edited, two reds healing it, then a green → FAIL tdd: the other-version line with the lane route, no green again, no tdd red route', async () => {
+			const lot = await otherVersionLot()
+			await tddIn({ cwd: lot.worktree, argv: ['red'] })
+			await tddIn({ cwd: lot.worktree, argv: ['red'] })
+			const kinds = kindsOf(lot.worktree)
+			await tddIn({ cwd: lot.worktree, argv: ['green'] })
+			git({ root: lot.worktree, args: ['add', '-A'] })
+
+			const result = await runHookIn({ cwd: lot.worktree })
+
+			const otherVersion = fillMessage({
+				template: HOOK_TDD_OTHER_VERSION_LINE,
+				values: {
+					label: LOT_DOUBLE_CASE,
+					note: fillMessage({
+						template: ACCEPT_STANDING_NOTES.otherVersion,
+						values: {
+							laneRoute: laneRouteOf(LOT_DOUBLE_CASE),
+							personRoute: personRouteOf({ lot, label: LOT_DOUBLE_CASE }),
+						},
+					}),
+				},
+			})
+			expect({
+				accepted: kinds.includes('accepted'),
+				lines: fromTddStep(result.output),
+			}).toEqual({
+				accepted: true,
+				lines: [
+					`FAIL  tdd  ${fillMessage({ template: HOOK_TDD_STALE_REASON, values: { count: '1' } })}`,
+					'gate --hook: failed at tdd',
+					'--- last lines of tdd ---',
+					otherVersion,
+				],
+			})
+		})
+
+		it('V2 (guard): the accept counts, another case of the file edited, no red since → FAIL tdd: test code changed outside tdd red, no other-version line', async () => {
+			const lot = await acceptedLot()
+			writeFiles({
+				root: lot.worktree,
+				files: { [LOT_FILE_TEST]: addTestOf([LOT_EDITED_SUM_CALL, LOT_DOUBLE_CALL]) },
+			})
+			git({ root: lot.worktree, args: ['add', '-A'] })
+
+			const result = await runHookIn({ cwd: lot.worktree })
+
+			const edited: CaseStatus = 'test edited after red'
+			expect(fromTddStep(result.output)).toEqual([
+				`FAIL  tdd  test code changed outside tdd red: ${LOT_FILE_TEST}`,
+				'gate --hook: failed at tdd',
+				'--- last lines of tdd ---',
+				`${edited}  ${LOT_SUM_CASE}`,
+				`${edited}  ${LOT_DOUBLE_CASE}`,
+				TDD_NEXT_STEPS,
+			])
+		})
+	},
+)

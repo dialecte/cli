@@ -7,15 +7,17 @@
  * now refused it, none ran it there, or it ran at another production. A commit of production alone can make an earlier
  * commit's proof stale.
  */
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
+import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
 import { countingReceipts } from '../tdd/counting-receipts.ts'
 import {
+	entryNamesCase,
 	fileHashCurrentsOf,
 	readAcceptances,
 	readDeclaredCases,
@@ -37,6 +39,7 @@ import {
 	HOOK_TDD_MERGE_REASON,
 	HOOK_TDD_NOT_THE_COMMIT_HINT,
 	HOOK_TDD_NOT_THE_COMMIT_REASON,
+	HOOK_TDD_OTHER_VERSION_LINE,
 	HOOK_TDD_PATH_SEPARATOR,
 	HOOK_TDD_PROVEN_STATUSES,
 	HOOK_TDD_REFUSED_LINE,
@@ -47,7 +50,13 @@ import {
 import { tddStepResultOf } from './tdd-step.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { JudgedCase, SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
+import type {
+	DeclaredCaseEntry,
+	JudgedCase,
+	SyncOutputs,
+	TddBase,
+	TestCaseId,
+} from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { StaleCase } from './hook-tdd.types.ts'
 
@@ -96,8 +105,8 @@ export async function runHookTddStep(params: {
 	if (unproven.length === 0) return result
 	// the passing count and its evidence no longer stand: the reason and the tail say what is not proven instead
 	const { note: _passedNote, details: _passedDetails, ...judged } = result
-	// a green clears a stale or refused case; an unproven one needs its red first
-	const greenAgain = unproven.some((stale) => !stale.needsRed)
+	// a green clears a stale or refused case; an unproven one needs its red first, an other-version accept its route
+	const greenAgain = unproven.some((stale) => !stale.needsRed && !stale.needsAccept)
 	return {
 		...judged,
 		status: 'failed',
@@ -210,7 +219,9 @@ function listStaleCases(params: {
 	}
 	// the step passed: its ledger and lot file were read
 	if ('failure' in ledger || 'failure' in read.acceptances || 'failure' in read.revisions) return []
-	const acceptances = verifiedEntriesOf(read.acceptances)
+	const declaredAcceptances = read.acceptances
+	const acceptances = verifiedEntriesOf(declaredAcceptances)
+	const lot = lotFolder === undefined ? undefined : basename(lotFolder)
 	const revisions = verifiedEntriesOf(read.revisions)
 	const productionHash = hashProduction({
 		root: cwd,
@@ -236,11 +247,43 @@ function listStaleCases(params: {
 			(receipt) => receipt.kind !== 'refused',
 		)
 		const needsRed = !holdsProof && !judged.movedFile
+		// the case's own entry decides, never another entry of the lot
+		if (needsRed && holdsOtherVersionAccept({ entries: declaredAcceptances, testCase }))
+			return [
+				{ line: otherVersionLineOf({ judged, testCase, lot }), needsRed: false, needsAccept: true },
+			]
 		const template = needsRed
 			? HOOK_TDD_UNPROVEN_LINE
 			: lastRunOf(asked)?.kind === 'refused'
 				? HOOK_TDD_REFUSED_LINE
 				: HOOK_TDD_STALE_LINE
-		return [{ line: template.replace('{label}', () => judged.label), needsRed }]
+		return [{ line: template.replace('{label}', () => judged.label), needsRed, needsAccept: false }]
 	})
+}
+
+/** The case's own accept entry stands at another version of the case. */
+function holdsOtherVersionAccept(params: {
+	entries: readonly DeclaredCaseEntry[]
+	testCase: TestCaseId
+}): boolean {
+	const { testCase } = params
+	return params.entries.some(
+		(entry) =>
+			entry.unverifiedKind === 'other-version' &&
+			entryNamesCase({ entry: entry.case, testCase, list: 'accept' }),
+	)
+}
+
+/** The line of a case whose accept stands at another version: the accept standing note names the route. */
+function otherVersionLineOf(params: {
+	judged: JudgedCase
+	testCase: TestCaseId
+	lot: string | undefined
+}): string {
+	const { judged, testCase, lot } = params
+	const note = acceptStandingNoteOf({ standing: 'other-version', reader: 'hook', testCase, lot })
+	return HOOK_TDD_OTHER_VERSION_LINE.replace('{label}', () => judged.label).replace(
+		'{note}',
+		() => note ?? '',
+	)
 }

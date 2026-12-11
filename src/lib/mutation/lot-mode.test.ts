@@ -87,6 +87,7 @@ describe('a lot file that holds mutation', { timeout: SMALL_CASE_TIMEOUT }, () =
 				reason: 'exists',
 				// the `<why>` of an entry read where no lot store is reachable (as lot-declaration.test.ts pins it)
 				unverified: 'no lot store is reachable from this package',
+				unverifiedKind: 'no-lot-store',
 			},
 		])
 	})

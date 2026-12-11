@@ -121,7 +121,7 @@ export function activeLinesOf(params: {
  * line written at those bytes, or confirmed at them by a later `confirmed` line of the same case hash; undefined when
  * no line stands at them.
  */
-function caseHashAtFile(params: {
+export function caseHashAtFile(params: {
 	lines: readonly AcceptStoreLine[]
 	fileHash: string
 }): string | undefined {
@@ -140,6 +140,23 @@ function caseHashAtFile(params: {
 		if (line.fileHash === fileHash || confirmed) return line.caseHash
 	}
 	return undefined
+}
+
+/**
+ * A `confirmed` line stands at the file's bytes for a case hash no accept line of the case has (a red healed the
+ * accept in the case-hash view, so a reader that knows only the bytes finds the accept of another version).
+ */
+export function hasConfirmedOfOtherVersion(params: {
+	lines: readonly AcceptStoreLine[]
+	fileHash: string
+}): boolean {
+	const { lines, fileHash } = params
+	return lines.some(
+		(line) =>
+			line.kind === 'confirmed' &&
+			line.fileHash === fileHash &&
+			!lines.some((other) => other.kind === 'accept' && other.caseHash === line.caseHash),
+	)
 }
 
 /** The lines of the lot store's `accepts.jsonl` of `package`, oldest first; none without the file. A torn line is skipped. */

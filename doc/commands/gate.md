@@ -233,6 +233,9 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   whose full suite runs on CI on every push), the tdd receipts of the lot first - every new or changed case since the
   lot base proven red then green (or unchanged, accepted, revised), its newest green taken at the production as
   committed, the working files the commit for every test or production path - then the declared steps; no test suite.
+  A closed case whose accept stands at another version of the case (its test was edited after the accept) fails with
+  one `other-version  <case>  <note>` line naming the accept route (the lane's, then the person's `--by`), in place of
+  the `unproven` line, and adds no `run dialecte tdd green again` line.
   A stale green fails naming the cases and `dialecte tdd green` (it measures from the lot base, as the hook does), files left out of the commit fail
   naming them, a first commit and a merge commit skip the tdd step with their reason, and a failed tdd step runs no
   declared step. The cli declares `check` and its scoped `rules`. Without a declared list: every step of `--full` (for
@@ -341,7 +344,7 @@ each step (`rerun`: files, the files still failing, status, exit code, counts).
 changed since the base (test files, helpers, fixtures, snapshots) must be as the red run that last froze it
 ("test code changed outside tdd red"), and every case of the change red then green, or unchanged; the
 others fail the gate with the list. The flags of the receipts and the deleted cases are printed under the
-step. The lot file may also accept cases without a red - a new test of behaviour that already exists, an honest
+step. A case whose accept does not count carries the note that says why and names the route (see `tdd status`); when the failure is "test code changed outside tdd red" and a case of the file is accepted with no `accepted` receipt written, the step adds `accepted, receipt not written: run dialecte tdd red <file>` before its closing line. The lot file may also accept cases without a red - a new test of behaviour that already exists, an honest
 cut of an assertion: `"accept": [{ "case": "<file>::<name> [project]", "reason": "..." }]`. An accepted
 case passes `tdd red` as accepted and does not block its file (a case already proven red then green keeps
 its proof: an acceptance never overrides one, and an accepted receipt counts only while its entry stays in

@@ -417,7 +417,21 @@ export type LotDeclarationToWrite = {
  * lot store holds for it now (an accept's `base`, `round-<k>`, `person <who>`), or `unverified` with why it has none.
  * An unverified entry is shown and never counted.
  */
-export type DeclaredCaseEntry = LotCaseEntry & { evidence?: string; unverified?: string }
+export type DeclaredCaseEntry = LotCaseEntry & {
+	evidence?: string
+	unverified?: string
+	/** Why `unverified` is set, as a value a consumer compares (never the sentence). */
+	unverifiedKind?: UnverifiedKind
+}
+
+/** Why an accept entry is unverified: the structured twin of its `unverified` text. */
+export type UnverifiedKind =
+	| 'no-lot-store'
+	| 'no-accept-line'
+	| 'not-read'
+	| 'other-version'
+	| 'file-changed'
+	| 'no-evidence'
 
 /** A red of a case taken in a throwaway holding snapshot round `round`'s tree (design LEH-SKW A1 row 2, nit N7). */
 export type RoundRed = {

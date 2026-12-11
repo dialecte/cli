@@ -56,6 +56,7 @@ import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { lastRedReceiptOf } from '../lib/tdd/accept-evidence.ts'
+import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import {
 	CARRIED_FLAG,
@@ -806,6 +807,7 @@ async function runRed(params: {
 				movedBack: movedBack.length > 0,
 				testCodeChanged,
 				declarations,
+				lot: lotNameOf(params.admission.lotFolder),
 				movedCarry: movedCarries.get(caseLabel(testCase)),
 				lotCarry: lotCarries.get(caseLabel(testCase)),
 				movedOnBase: movedOnBase.get(caseLabel(testCase)),
@@ -1098,10 +1100,7 @@ function rollbackRefusal(params: {
 	production: ProductionState
 	lines: readonly string[]
 }): CommandResult {
-	const lot =
-		params.admission.lotFolder === undefined
-			? ROLLBACK_ROUTE_NO_LOT
-			: basename(params.admission.lotFolder)
+	const lot = lotNameOf(params.admission.lotFolder) ?? ROLLBACK_ROUTE_NO_LOT
 	const refused = wholeRedRefusal(params)
 	return resultOf({
 		exitCode: refused.exitCode,
@@ -1265,6 +1264,8 @@ async function judgeRed(params: {
 	testCodeChanged: boolean
 	/** The lot file's `accept` and `revised` entries: those that count, and every one for the lines. */
 	declarations: RunDeclarations
+	/** The run's lot, named by its folder; undefined when no lot store is reachable. */
+	lot: string | undefined
 	/** What the lot's `moved` entries make of the case (`readMovedCarries`); none name it: undefined. */
 	movedCarry: MovedCarry | undefined
 	/**
@@ -1348,7 +1349,13 @@ async function judgeRed(params: {
 	// a case its own red and green prove is judged by its receipts: its accept entry, checked or not, is not needed
 	if (proven && findCaseEntry({ entries: declared.acceptances, testCase, list: 'accept' }))
 		return { ...judged, detail: joinParts([judged.detail, ACCEPTANCE_NOT_NEEDED]) }
-	const notes = unverifiedNotesOf({ declared, testCase })
+	const notes = unverifiedNotesOf({
+		declared,
+		testCase,
+		caseHash: testCase.caseHash,
+		counting: reading.counting,
+		lot: params.lot,
+	})
 	return notes.length ? { ...judged, notes } : judged
 }
 
@@ -1359,15 +1366,29 @@ async function judgeRed(params: {
 function unverifiedNotesOf(params: {
 	declared: { acceptances: readonly DeclaredCaseEntry[]; revisions: readonly DeclaredCaseEntry[] }
 	testCase: TestCaseId
+	caseHash: string
+	/** The receipts of the case that count (`countingReceipts`). */
+	counting: readonly TddReceipt[]
+	lot: string | undefined
 	proven?: boolean
 }): string[] {
 	const { declared, testCase } = params
 	return [
-		params.proven
-			? undefined
-			: unverifiedNoteOf({ entries: declared.acceptances, testCase, list: 'accept' }),
+		acceptNoteOf({
+			acceptances: declared.acceptances,
+			testCase,
+			caseHash: params.caseHash,
+			counting: params.counting,
+			proven: params.proven,
+			lot: params.lot,
+		}),
 		unverifiedNoteOf({ entries: declared.revisions, testCase, list: 'revised' }),
 	].filter((note): note is string => note !== undefined)
+}
+
+/** The lot a run belongs to, named by its lot folder; undefined without one. */
+function lotNameOf(lotFolder: string | undefined): string | undefined {
+	return lotFolder === undefined ? undefined : basename(lotFolder)
 }
 
 /**
@@ -2206,6 +2227,10 @@ async function runGreen(params: {
 		const notes = unverifiedNotesOf({
 			declared,
 			testCase,
+			caseHash: testCase.caseHash,
+			counting: countingReceipts({ ledger, testCase: idOf(testCase), acceptances, revisions })
+				.counting,
+			lot: lotNameOf(params.admission.lotFolder),
 			proven: refusal === undefined && !isTestOnlyProof(proof),
 		})
 		if (refusal) {
