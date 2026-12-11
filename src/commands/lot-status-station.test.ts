@@ -529,6 +529,28 @@ const NEXT_CASES: StatusCase[] = [
 		next: `dialecte lot station ${NAME} end test-writer --run run-test-writer-1`,
 		also: [MANUAL],
 	},
+	{
+		title:
+			'0593 shape: a failed tdd red, the implementer started, then a passing tdd red: test-writer step 1 again, its station command',
+		setup: {
+			effort: 'low',
+			moves: [
+				{ station: 'test-writer', step: 1 },
+				{ check: 'tdd-red', exit: 1 },
+				{ station: 'implementer', step: 1 },
+				{ check: 'tdd-red' },
+			],
+		},
+		station: stationBlock({
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer step 1 ended, red not proved; the implementer start after it closed its window',
+		}),
+		rounds: roundsBlock({ cap: 1 }),
+		next: `dialecte lot station ${NAME} start test-writer --step 1`,
+		also: [MANUAL],
+	},
 ]
 
 describe(

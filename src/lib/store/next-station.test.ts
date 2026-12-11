@@ -1848,6 +1848,186 @@ const CASES: Case[] = [
 			why: 'test-writer step 1 ended, red not proved',
 		},
 	},
+	// SN rows
+	{
+		name: 'SN 0573 row 5: a failed red in the run, then the implementer started: test-writer step 1 again',
+		records: {
+			timeline: [
+				...endedAround({
+					station: 'test-writer',
+					step: 1,
+					stateHash: 'h1',
+					within: [checked({ check: 'tdd-red', passed: false, stateHash: 'h1' })],
+				}),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-red' }),
+				checked({ check: 'tdd-green' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer step 1 ended, red not proved; the implementer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN 0510 row 5: a test-writer again after a failed implementer, no red, then the implementer: test-writer step 1 again',
+		records: {
+			timeline: [
+				...testsApproved(1),
+				...ended({ station: 'implementer', step: 1, verdict: 'failed' }),
+				...ended({ station: 'test-writer', step: 1 }),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer step 1 ended, red not proved; the implementer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN 0593 row 5: step 2 reds failed in the run, review approved, implementer ended, then a passing red and fast gate: test-writer step 2 again',
+		records: {
+			steps: 2,
+			effort: 'medium',
+			timeline: [
+				...stepDone(1),
+				...endedAround({
+					station: 'test-writer',
+					step: 2,
+					stateHash: 'h2',
+					within: [checked({ check: 'tdd-red', passed: false, stateHash: 'h2' })],
+				}),
+				...ended({ station: 'test-reviewer', step: 2, verdict: 'approve' }),
+				...ended({ station: 'implementer', step: 2 }),
+				checked({ check: 'tdd-green', passed: false }),
+				checked({ check: 'tdd-red' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 2,
+			why: 'test-writer step 2 ended, red not proved; the implementer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN 0511 row 8: step 1 green, its fast gate failed, then the test-writer of step 2: implementer step 1 again',
+		records: {
+			steps: 2,
+			timeline: [
+				...stepImplemented(1),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast', passed: false }),
+				...testWritten(2),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'implementer',
+			step: 1,
+			why: 'implementer step 1 ended, claim unchecked; the test-writer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN row 8: records mode, no green before the next edit: implementer step 1 again (the gate record has no bound, the green has)',
+		records: {
+			checks: 'records',
+			steps: 2,
+			timeline: [
+				...stepImplemented(1),
+				...testWritten(2),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'implementer',
+			step: 1,
+			why: 'implementer step 1 ended, claim unchecked; the test-writer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN row 12 fixer: the round 1 fixer, its fast gate failed, then an implementer re-pass checked: round 1 moves on, the round 2 snapshot',
+		records: {
+			timeline: [
+				...stepDone(1),
+				snapshot(1),
+				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
+				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
+				checked({ check: 'gate-fast', passed: false }),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: { kind: 'snapshot', round: 2, why: 'round 2 not snapshot' },
+	},
+	{
+		name: 'SN row 12 adjudicator: the round 1 adjudicator, then an implementer re-pass checked: round 1 moves on, the round 2 snapshot',
+		records: {
+			timeline: [
+				...disagreedRound(),
+				...ended({ station: 'adjudicator', round: 1 }),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: { kind: 'snapshot', round: 2, why: 'round 2 not snapshot' },
+	},
+	{
+		name: 'SN row 16b: the independent fixer, its fast gate failed, then an implementer re-pass checked: the fixer again',
+		records: {
+			timeline: [
+				...independentFixRequested(),
+				...ended({ station: 'fixer' }),
+				checked({ check: 'gate-fast', passed: false }),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'fixer',
+			why: 'independent review fixer ended, claim unchecked; the implementer start after it closed its window',
+		},
+	},
+	{
+		name: 'SN guard: a cli that records no steps, the red window closed: unknown, never a re-pass',
+		records: {
+			checks: 'none',
+			timeline: [
+				...ended({ station: 'test-writer', step: 1 }),
+				...ended({ station: 'implementer', step: 1 }),
+			],
+		},
+		expected: { kind: 'unknown', why: "the worktree's cli records no steps" },
+	},
+	{
+		name: 'SN row 12 cap: low effort (cap 1), the round 1 fixer window closed: the cap question for round 2',
+		records: {
+			effort: 'low',
+			timeline: [
+				...stepDone(1),
+				snapshot(1),
+				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
+				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
+				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: { kind: 'question', round: 2, why: 'round cap 1 reached' },
+	},
 ]
 
 describe('nextStation', () => {
@@ -1858,4 +2038,93 @@ describe('nextStation', () => {
 				...expected,
 			})
 		})
+})
+
+/** The record the printed route asks for, appended: a passing check, or the named station ended with its passing verdict. */
+function routeTaken(params: {
+	timeline: TimelineEntry[]
+	next: NextStation
+}): TimelineEntry[] | undefined {
+	const { timeline, next } = params
+	const position = {
+		...(next.step === null ? {} : { step: next.step }),
+		...(next.round === null ? {} : { round: next.round }),
+	}
+
+	if (next.kind === 'check' && next.check === 'tdd-green-and-gate-fast')
+		return [...timeline, checked({ check: 'tdd-green' }), checked({ check: 'gate-fast' })]
+	if (next.kind === 'check' && next.check !== null)
+		return [...timeline, checked({ check: next.check as CheckName })]
+	if (next.kind === 'station' && next.station !== null) {
+		const verdicts: Record<string, StationVerdict | undefined> = {
+			'test-reviewer': 'approve',
+			reviewer: 'approve',
+			'independent-reviewer': 'approve',
+			fixer: 'fixed',
+		}
+
+		return [
+			...timeline,
+			...ended({ station: next.station, ...position, verdict: verdicts[next.station] }),
+		]
+	}
+
+	return undefined
+}
+
+/** Mirrors `runAlready` (fixerRefusal/adjudicatorRefusal): a completed end of the same round station after the round's last completed reviewer end. */
+function runsAlready(params: { timeline: TimelineEntry[]; next: NextStation }): boolean {
+	const { timeline, next } = params
+	function completed(entry: TimelineEntry): boolean {
+		return (
+			entry.kind === 'station.end' &&
+			(entry.exit === undefined || entry.exit === 0) &&
+			entry.verdict !== 'failed' &&
+			entry.verdict !== 'limit'
+		)
+	}
+	let lastReview = -1
+
+	timeline.forEach((entry, index) => {
+		if (
+			completed(entry) &&
+			entry.kind === 'station.end' &&
+			entry.station === 'reviewer' &&
+			entry.round === next.round
+		)
+			lastReview = index
+	})
+
+	return timeline.some(
+		(entry, index) =>
+			index > lastReview &&
+			completed(entry) &&
+			entry.kind === 'station.end' &&
+			entry.station === next.station &&
+			entry.round === next.round,
+	)
+}
+
+describe('every next line of lot status names a route that can pass', () => {
+	it('no row of CASES prints a dead end or a round station the runAlready guard would refuse', () => {
+		const failing: string[] = []
+
+		for (const { name, records } of CASES) {
+			const timeline = records.timeline ?? []
+			const before = nextStation({ ...BASE_RECORDS, ...records })
+			const taken = routeTaken({ timeline, next: before })
+			const refused =
+				before.kind === 'station' &&
+				before.round !== null &&
+				runsAlready({ timeline, next: before })
+			const unchanged =
+				taken !== undefined &&
+				JSON.stringify(nextStation({ ...BASE_RECORDS, ...records, timeline: taken })) ===
+					JSON.stringify(before)
+
+			if (refused || unchanged) failing.push(name)
+		}
+
+		expect(failing).toEqual([])
+	})
 })
