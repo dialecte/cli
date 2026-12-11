@@ -1,4 +1,4 @@
-/** The hand-over card asks its repository-cli probe (a parameter) to choose the run line; the real probe stays in six cases (an installed cli and one lacking `handover run`, a cli that hangs, three through the cli subprocess). */
+/** The hand-over card asks its repository-cli probe (a parameter) to choose the run line; the real probe stays in seven cases (an installed cli and one lacking `handover run`, a cli that hangs, a cli in the parent folder, three through the cli subprocess). */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -141,7 +141,7 @@ function namingTheRealProbe(params: { root: string; keep: (file: string) => bool
 describe('the real repository-cli probe', { timeout: SOURCE_TREE_SCAN_CASE_TIMEOUT }, () => {
 	const root = join(import.meta.dirname, '../../..')
 
-	it('in the tests: only the real-probe cases name probeRepositoryCli, and handover.test.ts passes it exactly three times (installed cli, cli lacking handover run, hanging cli)', () => {
+	it('in the tests: only the real-probe cases name probeRepositoryCli, and handover.test.ts passes it exactly four times (installed cli, cli lacking handover run, hanging cli, parent-folder cli)', () => {
 		const naming = namingTheRealProbe({ root, keep: isTestFile })
 		const passes =
 			readFileSync(join(root, REAL_PROBE_FILES[0]), 'utf8').split(`probe: ${REAL_PROBE_NAME}`)

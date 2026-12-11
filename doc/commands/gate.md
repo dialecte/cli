@@ -293,7 +293,8 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   in. Colour only on a
   terminal (and never with `NO_COLOR`); the `✓` `!` `✗` marks read the same without it. The command
   follows the box whole on one line, to copy: `cd <folder> && bash commit.sh`, or
-  `node <this cli> handover run <folder>` when the repository's own cli does not answer
+  `node <this cli> handover run <folder>` when the repository's own cli (its
+  `node_modules/.bin/dialecte`, never `npx`, its cache or a parent folder) is absent or does not answer
   `handover run --probe` within 60 s. "This cli" is the script that runs: when it is a temporary one
   (`npx` from the registry, `tsx` on the sources), install `@dialecte/cli` in the repository so the
   card names its own bin.

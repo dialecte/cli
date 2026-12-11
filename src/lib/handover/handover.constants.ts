@@ -1,4 +1,4 @@
-import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
+import { INSTALLED_CLI_BIN_PATH } from '../gate/gate-config.constants.ts'
 
 import type { AgentTimeTexts } from '../events/attribute-steps.types.ts'
 import type { LotStateName } from '../store/store.types.ts'
@@ -388,7 +388,7 @@ export const REHEARSAL_CONTRIB_DETAIL = '{detail} (the real run refuses; the reh
  * The script a hand-over writes. People run it with `sh` (macOS: bash 3.2 in posix mode), so its second
  * line re-executes it with bash when the shell is not bash or is bash in posix mode, `POSIXLY_CORRECT`
  * unset (it would put the new bash back in posix mode, re-executing forever). It runs the cli the
- * repository installs; a cli without `handover run` (missing, or older) gets one line saying how to run
+ * repository installs in its own `node_modules/.bin/dialecte`, never `npx`; a cli without `handover run` (missing, or older) gets one line saying how to run
  * the hand-over anyway.
  *
  * Placeholders: `__HEADER__`, `__REPOSITORY__`, `__FALLBACK__` (the command with the cli that wrote the
@@ -400,27 +400,21 @@ __HEADER__
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd __REPOSITORY__
-npx --no-install @dialecte/cli handover run --probe >/dev/null 2>&1 || { echo ">> no @dialecte/cli with \\\`handover run\\\` installed in "__REPOSITORY__": npm install --save-dev @dialecte/cli@latest there, or run: "__FALLBACK__ >&2; exit 1; }
-exec npx --no-install @dialecte/cli handover run "$HERE" "$@"
+CLI=${INSTALLED_CLI_BIN_PATH}
+"$CLI" handover run --probe >/dev/null 2>&1 || { echo ">> no @dialecte/cli with \\\`handover run\\\` installed in "__REPOSITORY__": npm install --save-dev @dialecte/cli@latest there, or run: "__FALLBACK__ >&2; exit 1; }
+exec "$CLI" handover run "$HERE" "$@"
 `
 
 /**
  * The options a `handover` verb accepts that no usage line names: `run --probe`, which `commit.sh` asks the
- * repository's own cli (`HANDOVER_PROBE_COMMAND`), never a person.
+ * repository's own cli (`HANDOVER_PROBE_ARGUMENTS`), never a person.
  */
 export const HANDOVER_HIDDEN_OPTIONS: Readonly<Record<string, readonly string[]>> = {
 	run: ['probe'],
 }
 
-/** What `commit.sh` asks the repository's own cli: does it run hand-overs? */
-export const HANDOVER_PROBE_COMMAND = [
-	'npx',
-	'--no-install',
-	CLI_PACKAGE,
-	'handover',
-	'run',
-	'--probe',
-] as const
+/** The arguments `commit.sh` gives the repository's own cli bin: does it run hand-overs? */
+export const HANDOVER_PROBE_ARGUMENTS = ['handover', 'run', '--probe'] as const
 
 /** How many untracked entries the rehearsal's warning names before `and N more`. */
 export const UNTRACKED_WARNING_LIMIT = 10

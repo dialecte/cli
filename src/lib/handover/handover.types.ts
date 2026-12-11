@@ -474,6 +474,9 @@ export type LotTree = { before: string; tree: string }
 /** Whether the repository's own cli runs hand-overs (`handover run --probe`), within `timeout` milliseconds. */
 export type HandoverProbe = (params: { root: string; timeout: number }) => boolean
 
+/** What the repository's own cli answered to the probe: it runs hand-overs, lacks them, is absent, or did not answer in time. */
+export type RepositoryCliAnswer = 'runs' | 'lacks' | 'absent' | 'timed-out'
+
 /**
  * A callback a test injects to force an order of two writers: called between a check and the write that
  * follows it (or between a name's pick and its write), so the other writer can act in that gap.
