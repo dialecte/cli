@@ -176,6 +176,7 @@ function recordedStepOf(params: {
 		...(result.failingCases && { failingCases: result.failingCases }),
 		...(result.testStep && { testStep: true as const }),
 		...(result.selects && { selects: result.selects }),
+		...(result.skipsFiles && { skipsFiles: result.skipsFiles }),
 		...(result.projects && { projects: result.projects }),
 		...(result.ranFiles && { ranFiles: result.ranFiles }),
 		...(result.step.heavy === true && { heavy: true as const }),

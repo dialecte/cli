@@ -87,7 +87,12 @@ import {
 	rerunIdsMismatch,
 } from './selection.ts'
 import { readStepCounts } from './step-counts.ts'
-import { isNameNarrowed, isVitestTestStep, testProjectsOf } from './step-projects.ts'
+import {
+	isFileNarrowed,
+	isNameNarrowed,
+	isVitestTestStep,
+	testProjectsOf,
+} from './step-projects.ts'
 import { findUnwiredSteps } from './unwired-steps.ts'
 import {
 	failingCasesOf,
@@ -431,6 +436,9 @@ function withTestStep(params: {
 		testStep: true,
 		selects,
 		...(projects && { projects }),
+		...(isFileNarrowed({ step: result.step, packageJson: params.packageJson }) && {
+			skipsFiles: true as const,
+		}),
 		// a run narrowed by name loads files whose other cases it skips: none ran whole
 		ranFiles: named ? [] : sortedUnique(params.runs.flatMap((run) => ranKeysOf(run.output))),
 	}

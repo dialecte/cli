@@ -1,8 +1,11 @@
-import { readCommandProjects } from '../tdd/ci-test-projects.ts'
+import { readCommandProjects, wordsPastRedirections } from '../tdd/ci-test-projects.ts'
 import { shellCommands } from '../tdd/shell-words.ts'
+import { VITEST_RUN_SUBCOMMANDS, VITEST_VALUE_FLAGS } from '../tdd/tdd.constants.ts'
 import { NPM_RUN_PATTERN, VITEST_COMMAND_PATTERN } from './gate-config.constants.ts'
 import {
 	BROWSER_INSTANCE_PATTERN,
+	FILE_SKIP_PREFIXES,
+	FILE_SKIP_WORDS,
 	KEY_PROJECT_TEXT_PATTERN,
 	NAME_FILTER_PREFIXES,
 	NAME_FILTER_WORDS,
@@ -39,6 +42,64 @@ export function isNameNarrowed(params: { step: GateStep; packageJson: PackageJso
 	const script = NPM_RUN_PATTERN.exec(step.run)?.[1]
 	const texts = [step.run, ...(script === undefined ? [] : [packageJson.scripts?.[script] ?? ''])]
 	return texts.some(holdsNameFilter)
+}
+
+/**
+ * A vitest test step whose command, or the npm script it runs, skips files (`--shard`, `--exclude`, `--changed`,
+ * `--related`, `related`, a positional file filter): the files it runs ran whole, the suite as a whole did not.
+ */
+export function isFileNarrowed(params: { step: GateStep; packageJson: PackageJson }): boolean {
+	const { step, packageJson } = params
+	if (!isVitestTestStep({ step, packageJson })) return false
+	const script = NPM_RUN_PATTERN.exec(step.run)?.[1]
+	const texts = [
+		shellCommands(step.run),
+		...(script === undefined ? [] : [scriptCommandsWithArguments({ step, script, packageJson })]),
+	]
+	return texts.some((commands) => commands.some(skipsFiles))
+}
+
+/** The npm script's commands, the arguments after `--` of the step's `npm run` appended to the last one. */
+function scriptCommandsWithArguments(params: {
+	step: GateStep
+	script: string
+	packageJson: PackageJson
+}): string[][] {
+	const commands = shellCommands(params.packageJson.scripts?.[params.script] ?? '')
+	const run = shellCommands(params.step.run).find((words) => words[0] === 'npm')
+	const dashes = run?.indexOf('--') ?? -1
+	const extra = run && dashes >= 0 ? run.slice(dashes + 1) : []
+	const last = commands.length - 1
+	return commands.map((words, index) => (index === last ? [...words, ...extra] : words))
+}
+
+/** A command that holds a vitest word and a file-skip word or a positional file filter. */
+function skipsFiles(words: readonly string[]): boolean {
+	if (!words.some((word) => VITEST_COMMAND_PATTERN.test(word))) return false
+	return (
+		words.some(
+			(word) =>
+				FILE_SKIP_WORDS.includes(word) ||
+				FILE_SKIP_PREFIXES.some((prefix) => word.startsWith(prefix)),
+		) || hasPositionalFilter(wordsPastRedirections(words))
+	)
+}
+
+/**
+ * The command already holds a file filter: a word after the vitest word that is no flag, no run subcommand and no
+ * value of the flag before it (launcher words before the vitest word are not filters); no vitest word, no filter.
+ */
+export function hasPositionalFilter(words: readonly string[]): boolean {
+	const start = words.findIndex((word) => VITEST_COMMAND_PATTERN.test(word))
+	if (start < 0) return false
+	return words
+		.slice(start + 1)
+		.some(
+			(word, at, after) =>
+				!word.startsWith('-') &&
+				!(at === 0 && VITEST_RUN_SUBCOMMANDS.includes(word)) &&
+				!VITEST_VALUE_FLAGS.includes(after[at - 1] ?? ''),
+		)
 }
 
 /** The text has a name-filter word, bare or with an equals sign. */

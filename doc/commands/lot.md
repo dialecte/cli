@@ -398,11 +398,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          same way (fails closed); a pass of another tree, or no tests.json, lands as before (CI
          tests the pushed head); the failures are the gate part's ledger: a failure stays until a
          newer gate run ran its key, or a passed step selecting every test covers its project, and
-         nothing in that run failed it, or a whole-suite pass (every test step selecting every test:
-         gate --full, or gate --release whose scoped steps select against the empty tree); a run
-         that tested nothing, an older run, a run reused from a record older than the failure and a
-         commit hook's run change nothing; a test file the committed HEAD no longer holds stops
-         counting
+         nothing in that run failed it, or a whole-suite pass (every test step selecting every test
+         and skipping no file: gate --full, or gate --release whose scoped steps select against the
+         empty tree); a run that tested nothing, an older run, a run reused from a record older than
+         the failure and a commit hook's run change nothing; a test file the committed HEAD no
+         longer holds stops counting
   land - between the scope hold and the tests.json hold, the lot's commits since its lot base: a
          trailer, an author or a committer naming a coding-agent host (its signatures in the host
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no

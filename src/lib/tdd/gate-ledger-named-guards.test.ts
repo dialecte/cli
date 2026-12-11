@@ -1,9 +1,11 @@
 import { owedFilesOf } from '../gate/owed-keys.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { foldGateRecords } from './gate-ledger.ts'
 /**
  * guard: the ledger clears nothing on the recorded fact of a name-narrowed step (`selects: 'named'`, no ran file),
  * through the readers it already has. The files import only what the base holds, `named` is cast to the base's type.
  */
+import { TEST_EVIDENCE_TEXTS } from './test-evidence.constants.ts'
 import { evidenceRefusalOf, testEvidenceFrom } from './test-evidence.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -244,8 +246,10 @@ describe('guard: the ledger and a name-narrowed step', () => {
 		})
 
 		expect(owed.files).toEqual([])
-		expect(evidenceRefusalOf({ evidence, worktree: '/w' })).toMatch(
-			/: run dialecte gate --release in \/w to record a whole-suite pass$/,
-		)
+		const advice = fillMessage({
+			template: TEST_EVIDENCE_TEXTS.fixWholeSuite,
+			values: { worktree: '/w' },
+		})
+		expect(evidenceRefusalOf({ evidence, worktree: '/w' })?.endsWith(`: ${advice}`)).toBe(true)
 	})
 })
