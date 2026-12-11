@@ -1,6 +1,5 @@
 import { shellQuote, shellWord } from '../shell-quote.ts'
 import { shellCommands } from '../tdd/shell-words.ts'
-import { VITEST_RUN_SUBCOMMANDS, VITEST_VALUE_FLAGS } from '../tdd/tdd.constants.ts'
 import { matchesProjectName } from '../tdd/vitest-selection.ts'
 import { NPM_RUN_PATTERN, VITEST_COMMAND_PATTERN } from './gate-config.constants.ts'
 import {
@@ -13,7 +12,12 @@ import {
 	OWED_UNKNOWN_ENTRY_NOTE,
 	SHELL_EXPANSION_PATTERN,
 } from './owed-keys.constants.ts'
-import { isVitestTestStep, projectOfKey, testProjectsOf } from './step-projects.ts'
+import {
+	hasPositionalFilter,
+	isVitestTestStep,
+	projectOfKey,
+	testProjectsOf,
+} from './step-projects.ts'
 import { fileOfTestKey, sortedUnique } from './vitest-output.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
@@ -162,20 +166,4 @@ function isTaken(params: { key: string; claim: readonly string[] | undefined }):
 /** The word after `--changed` is a ref (a word that is not another flag). */
 function isRefOf(params: { next: string | undefined }): boolean {
 	return params.next !== undefined && !params.next.startsWith('-')
-}
-
-/**
- * The command already holds a file filter: a word after the vitest word that is no flag, no run subcommand and no
- * value of the flag before it (launcher words before the vitest word are not filters).
- */
-function hasPositionalFilter(words: readonly string[]): boolean {
-	const start = words.findIndex((word) => VITEST_COMMAND_PATTERN.test(word))
-	return words
-		.slice(start + 1)
-		.some(
-			(word, at, after) =>
-				!word.startsWith('-') &&
-				!(at === 0 && VITEST_RUN_SUBCOMMANDS.includes(word)) &&
-				!VITEST_VALUE_FLAGS.includes(after[at - 1] ?? ''),
-		)
 }

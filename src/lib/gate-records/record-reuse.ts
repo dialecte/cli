@@ -66,6 +66,7 @@ export function reusedResults(params: {
 				...(recorded.failingCases && { failingCases: recorded.failingCases }),
 				...(recorded.testStep && { testStep: true as const }),
 				...(recorded.selects && { selects: recorded.selects }),
+				...(recorded.skipsFiles && { skipsFiles: recorded.skipsFiles }),
 				...(recorded.projects && { projects: recorded.projects }),
 				...(recorded.ranFiles && { ranFiles: recorded.ranFiles }),
 			}

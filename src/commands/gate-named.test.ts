@@ -108,7 +108,7 @@ describe(
 			})
 
 			await runGate({ cwd: lot.worktree, argv: [] })
-			const second = await runGate({ cwd: lot.worktree, argv: [] })
+			await runGate({ cwd: lot.worktree, argv: [] })
 
 			const steps = readGateRecords(lot.worktree).flatMap((record) => record.steps)
 			expect(steps.find((step) => step.name === 'unit')).toMatchObject({
@@ -116,7 +116,7 @@ describe(
 				ranFiles: [],
 			})
 			expect(callsOf(state)).toHaveLength(1)
-			expect(second.output).toContain('reused')
+			expect(readGateRecords(lot.worktree).some((record) => record.reused !== undefined)).toBe(true)
 		})
 	},
 )

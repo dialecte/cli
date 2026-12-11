@@ -64,8 +64,9 @@ export function isWholeSuitePass(record: GateRecord): boolean {
 	if (tested.length === 0) return false
 	return tested.every(
 		(step) =>
-			step.selects === 'all' ||
-			(step.selects === 'scoped' && record.base?.source === WHOLE_SUITE_BASE_SOURCE),
+			step.skipsFiles !== true &&
+			(step.selects === 'all' ||
+				(step.selects === 'scoped' && record.base?.source === WHOLE_SUITE_BASE_SOURCE)),
 	)
 }
 

@@ -10,23 +10,30 @@ export const NAME_FILTER_WORDS: readonly string[] = [
 /** The `--x=` forms of the name-filter words. */
 export const NAME_FILTER_PREFIXES: readonly string[] = NAME_FILTER_WORDS.map((word) => `${word}=`)
 
-/** The words of a vitest command that run only part of the selected tests: a step with one makes no project claim. */
-export const STEP_NARROWING_WORDS: readonly string[] = [
+/** The vitest words that skip files: a run with one loads only some of the suite's files. */
+export const FILE_SKIP_WORDS: readonly string[] = [
 	'related',
 	'--related',
 	'--changed',
-	...NAME_FILTER_WORDS,
 	'--shard',
 	'--exclude',
 ]
 
-/** The `--x=` forms of the narrowing words. */
-export const STEP_NARROWING_PREFIXES: readonly string[] = [
+/** The `--x=` forms of the file-skip words. */
+export const FILE_SKIP_PREFIXES: readonly string[] = [
 	'--related=',
 	'--changed=',
-	...NAME_FILTER_PREFIXES,
 	'--shard=',
 	'--exclude=',
+]
+
+/** The words of a vitest command that run only part of the selected tests: a step with one makes no project claim. */
+export const STEP_NARROWING_WORDS: readonly string[] = [...FILE_SKIP_WORDS, ...NAME_FILTER_WORDS]
+
+/** The `--x=` forms of the narrowing words. */
+export const STEP_NARROWING_PREFIXES: readonly string[] = [
+	...FILE_SKIP_PREFIXES,
+	...NAME_FILTER_PREFIXES,
 ]
 
 /** A project name negated (`!name`) selects nothing: it names no project. */

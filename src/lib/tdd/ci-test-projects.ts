@@ -389,7 +389,7 @@ function joinReads(reads: readonly CiCommandsRead[]): CiCommandsRead {
 }
 
 /** A command's words without its redirections and their targets (`> out.log`, `2>&1`, `<in`). */
-function wordsPastRedirections(words: readonly string[]): string[] {
+export function wordsPastRedirections(words: readonly string[]): string[] {
 	const kept: string[] = []
 	for (let index = 0; index < words.length; index++) {
 		const word = words[index] as string

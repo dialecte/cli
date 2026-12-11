@@ -55,6 +55,8 @@ export type StepResult = {
 	testStep?: true
 	/** A test step that ran: how its configured step chose its tests. */
 	selects?: TestSelects
+	/** A vitest test step whose command skips files (true only): its run is never a whole-suite pass. */
+	skipsFiles?: true
 	/** A test step that ran: the test keys its runs (a serial rerun's included) name as run, sorted, unique. */
 	ranFiles?: string[]
 	/** A passed test step that selects all: the project names its command selects, sorted, unique; absent when it makes no claim. */
