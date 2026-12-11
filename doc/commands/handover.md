@@ -113,7 +113,7 @@ the merge queue runs and what its ruleset requires. Nothing is configured: a `ci
   of the package's `referencePatterns`, or, in a contributor, a tag (see [Profiles](../../README.md#profiles)). Otherwise it writes the hand-over folder - the lots file, the snapshot (`files.txt`,
   `files.sha256`, `files.deleted`, and `lots.sha256`: the lots file as reviewed) and a one-line
   `commit.sh` that runs
-  `npx --no-install @dialecte/cli handover run <folder>` (bash, also run with `sh`; when the repository
+  the repository's own `node_modules/.bin/dialecte handover run <folder>` (bash, also run with `sh`; when the repository
   installs no cli that can, it says so in one line with the fix) - and prints the hand-over card, the
   command with its absolute `cd` under it. The folder is the lots file's, or `--out <id|folder>`: a lot (its
   index, full name, a path to its folder or `.dialecte/lot`) writes into the lot folder, any other word is a

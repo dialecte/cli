@@ -25,7 +25,7 @@ import {
 	RUN_THE_HANDOVER,
 	TOUCH_THE_GIT_FOLDER,
 } from '../../test/refusal-wording.constants.ts'
-import { noRepositoryCli, recordingProbe } from '../../test/repository-cli-probe.ts'
+import { noRepositoryCli, recordingProbe, writeFakeCli } from '../../test/repository-cli-probe.ts'
 import {
 	createScratchRepository,
 	git,
@@ -47,6 +47,7 @@ import {
 } from '../../test/test-timing.constants.ts'
 import { createRecordingSpawner } from '../../test/worktree-pool.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
+import { INSTALLED_CLI_BIN_PATH } from '../lib/gate/gate-config.constants.ts'
 import {
 	HANDOVER_PROBE_TIMEOUT_MILLISECONDS,
 	HANDOVER_RUN_MARKER_FILE,
@@ -70,7 +71,7 @@ import type { Clock } from '../lib/progress/clock.types.ts'
 import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
 
 /**
- * Each case makes repositories and runs git (and npx, hooks, clones) dozens of times: on a loaded machine
+ * Each case makes repositories and runs git (and hooks, clones, stand-in clis) dozens of times: on a loaded machine
  * that takes seconds, so the bound leaves room; it is never a measure of speed.
  */
 const SCRATCH_REPOSITORY_TIMEOUT = HANDOVER_CASE_TIMEOUT
@@ -128,16 +129,21 @@ function prepare(
 		committed?: Record<string, string>
 		/** The hand-over folder is a new temporary folder instead of a store lot, for a case about the folder as written or the card of such a hand-over. */
 		plain?: boolean
+		/** The repository is made at `<under>/repo` instead of its own temporary folder, for a case about a cli installed in its parent folder. */
+		under?: string
 	} = {},
 ): {
 	root: string
 	lotsPath: string
 	out: string
 } {
-	const root = createScratchRepository({
+	const committedFiles = {
 		'src/read.ts': 'export function read() {}\n',
 		...params.committed,
-	})
+	}
+	const root = params.under
+		? initializeRepository({ root: join(params.under, 'repo'), files: committedFiles })
+		: createScratchRepository(committedFiles)
 	writeFiles({
 		root,
 		files: params.files ?? {
@@ -953,7 +959,9 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const commands = readFileSync(join(out, 'commit.sh'), 'utf8')
 			.split('\n')
 			.filter((line) => line && !line.startsWith('#'))
-		expect(commands.at(-1)).toBe('exec npx --no-install @dialecte/cli handover run "$HERE" "$@"')
+		expect(commands.at(-1)).toBe('exec "$CLI" handover run "$HERE" "$@"')
+		expect(commands).toContain(`CLI=${INSTALLED_CLI_BIN_PATH}`)
+		expect(commands.filter((line) => /\bnpx\b/.test(line))).toEqual([])
 		expect(commands).toContain(REEXEC_GUARD)
 		expect(readFileSync(join(out, 'commit.sh'), 'utf8').split('\n')[1]).toBe(REEXEC_GUARD)
 	})
@@ -1557,6 +1565,27 @@ describe('commit.sh', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 			noted: notedHeader.filter((line) => /^# (Notes|Gates)\b/.test(line)),
 			plain: plainHeader.filter((line) => /^# (Notes|Gates)\b/.test(line)),
 		}).toEqual({ noted: ['# Notes: npm run check.'], plain: [] })
+	})
+
+	it('no cli in the repository, one in its parent folder → commit.sh never runs the parent cli: exit 1 and the fallback line', () => {
+		const parent = temporaryFolder('dialecte-parent-cli-')
+		const marker = join(parent, 'parent-cli-ran')
+		writeFakeCli({
+			folder: parent,
+			script: `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')\nconsole.log('handover run')\n`,
+		})
+		const { lotsPath, out } = prepare({ under: parent })
+		expect(writeHandover({ lotsPath }).exitCode).toBe(0)
+
+		const result = spawnSync('bash', [join(out, 'commit.sh')], {
+			cwd: out,
+			encoding: 'utf8',
+			env: { ...process.env, npm_config_cache: temporaryFolder('dialecte-npm-cache-') },
+		})
+
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`node '${WRITER_CLI}' handover run '${realpathSync(out)}'`)
+		expect(existsSync(marker)).toBe(false)
 	})
 
 	it('no cli installed in the repository → one line naming the repository and the fix, exit 1', () => {
@@ -2500,6 +2529,16 @@ describe('handover run: the card after a run', { timeout: SCRATCH_REPOSITORY_TIM
 
 		expect(lackingCard).toBe(`node '${WRITER_CLI}' handover run '${realpathSync(lacking.out)}'`)
 		expect(havingCard).toBe(`cd '${realpathSync(having.out)}' && bash commit.sh`)
+	})
+
+	it('a repository with no own cli whose parent folder holds one answering handover run → the run line is node <this cli> handover run <dir>', () => {
+		const parent = temporaryFolder('dialecte-parent-cli-')
+		writeFakeCli({ folder: parent, script: `#!/usr/bin/env node\nconsole.log('handover run')\n` })
+		const { lotsPath, out } = prepare({ plain: true, under: parent })
+
+		const card = writeHandover({ lotsPath, probe: probeRepositoryCli }).output.split('\n').at(-1)
+
+		expect(card).toBe(`node '${WRITER_CLI}' handover run '${realpathSync(out)}'`)
 	})
 
 	it('the probe given to runHandover is the one the card uses → a probe answering true: the run line is bash commit.sh, asked once, for the repository', () => {

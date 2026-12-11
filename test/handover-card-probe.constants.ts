@@ -8,9 +8,9 @@ export const DEFAULT_PROBE_TIMEOUT_MILLISECONDS = 60_000
 export const REAL_PROBE_NAME = 'probeRepositoryCli'
 
 /**
- * The test files allowed to name the real probe: the real-probe cases live in this one. There are six: an
- * installed cli and one lacking `handover run`, and a cli that hangs on the probe (all through `writeHandover`),
- * and three through the cli subprocess (`runCli`: the card off a terminal, at COLUMNS 50, and after
+ * The test files allowed to name the real probe: the real-probe cases live in this one. There are seven: an
+ * installed cli and one lacking `handover run`, a cli that hangs on the probe, and a cli installed only in the
+ * repository's parent folder (all through `writeHandover`), and three through the cli subprocess (`runCli`: the card off a terminal, at COLUMNS 50, and after
  * `handover run`), which keep the real probe end to end.
  */
 export const REAL_PROBE_FILES = ['src/commands/handover.test.ts']
@@ -24,8 +24,8 @@ export const PRODUCTION_PROBE_FILES = [
 /** The folders, relative to the package root, whose files are read. */
 export const SOURCE_FOLDERS = ['src', 'test']
 
-/** The in-process cases passing the real probe: the installed cli, the cli lacking `handover run`, the hanging cli. */
-export const IN_PROCESS_REAL_PROBE_CASES = 3
+/** The in-process cases passing the real probe: the installed cli, the cli lacking `handover run`, the hanging cli, the parent-folder cli. */
+export const IN_PROCESS_REAL_PROBE_CASES = 4
 
 /** The files that hold the name to look for: the guard and its constants. */
 export const READING_FILES = [
