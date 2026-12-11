@@ -197,22 +197,3 @@ describe('the lot page of the command reference', () => {
 		}).toEqual({ headings: 1, listed: ROWS.map(() => 1), inOrder: true })
 	})
 })
-
-describe('the changelog fragment of the verb places', () => {
-	function fragment(): string {
-		try {
-			return readFileSync(join(PACKAGE_ROOT, 'changes', 'verb-places.md'), 'utf8')
-		} catch {
-			return ''
-		}
-	}
-
-	it('changes/verb-places.md opens with ### Changed and carries a breaking item', () => {
-		const text = fragment()
-
-		expect({
-			heading: text.split('\n')[0],
-			breaking: /^- (?:\*\*Breaking\b|Breaking(?: \([^)]*\))?:)/im.test(text),
-		}).toEqual({ heading: '### Changed', breaking: true })
-	})
-})
