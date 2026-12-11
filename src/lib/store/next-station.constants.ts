@@ -54,7 +54,7 @@ export const TEST_REVIEW_BACK_LIMIT = 3
 /** The backs that send the tests to the test-writer again (the limit's own back asks the person). */
 export const TEST_REVIEW_BACK_MAX = TEST_REVIEW_BACK_LIMIT - 1
 
-/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`. */
+/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`, `{edit}`. */
 export const NEXT_STATION_WHY = {
 	lotState: 'lot {state}',
 	questionOpen: 'question {id} open',
@@ -68,6 +68,12 @@ export const NEXT_STATION_WHY = {
 	notImplementedLow: 'step {step}: red proved, not implemented',
 	testWrong: 'the implementer says a test is wrong',
 	claimUnchecked: 'implementer step {step} ended, claim unchecked',
+	redWindowClosed:
+		'test-writer step {step} ended, red not proved; the {edit} after it closed its window',
+	claimWindowClosed:
+		'implementer step {step} ended, claim unchecked; the {edit} after it closed its window',
+	independentClaimWindowClosed:
+		'independent review fixer ended, claim unchecked; the {edit} after it closed its window',
 	stationAgain: '{station} again: {verdict}',
 	stationAgainExit: '{station} again: exit {exit}',
 	endedWithoutVerdict: '{station} ended without a verdict',

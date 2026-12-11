@@ -286,6 +286,16 @@ function stepNext(params: { walk: StationWalk; step: number }): NextStation | nu
 		})
 	if (!isEnded(written)) return againNext({ walk, end: written, step })
 	const red = claimChecked({ walk, check: 'tdd-red', claim: written })
+	if (red === null && isWindowClosed({ walk, checks: ['tdd-red'], claim: written }))
+		return stationNext({
+			walk,
+			station: 'test-writer',
+			step,
+			why: whyOf({
+				name: 'redWindowClosed',
+				values: { step, edit: closingEditOf({ walk, claim: written }) },
+			}),
+		})
 	if (red === null)
 		return checkNext({
 			walk,
@@ -367,6 +377,20 @@ function implementationNext(params: {
 	const green = claimChecked({ walk, check: 'tdd-green', claim: implemented })
 	const fast = claimChecked({ walk, check: 'gate-fast', claim: implemented })
 	if (green !== null && fast !== null) return null
+	const unmet: CheckName[] = [
+		...(green === null ? (['tdd-green'] as const) : []),
+		...(fast === null ? (['gate-fast'] as const) : []),
+	]
+	if (isWindowClosed({ walk, checks: unmet, claim: implemented }))
+		return stationNext({
+			walk,
+			station: 'implementer',
+			step,
+			why: whyOf({
+				name: 'claimWindowClosed',
+				values: { step, edit: closingEditOf({ walk, claim: implemented }) },
+			}),
+		})
 	return checkNext({
 		walk,
 		check: 'tdd-green-and-gate-fast',
@@ -453,6 +477,8 @@ function roundFixNext(params: {
 		work = adjudicated
 	}
 	if (claimChecked({ walk, check: 'gate-fast', claim: work }) !== null) return 'fixed'
+	// a later edit superseded the claim: the next round's review and the closing gate prove the later tree
+	if (isWindowClosed({ walk, checks: ['gate-fast'], claim: work })) return 'fixed'
 	return checkNext({
 		walk,
 		check: 'gate-fast',
@@ -519,6 +545,15 @@ function independentFixNext(walk: StationWalk): NextStation | null {
 		return stationNext({ walk, station: 'fixer', why: whyOf({ name: 'independentFix' }) })
 	if (!isEnded(fixed)) return againNext({ walk, end: fixed })
 	if (claimChecked({ walk, check: 'gate-fast', claim: fixed }) !== null) return null
+	if (isWindowClosed({ walk, checks: ['gate-fast'], claim: fixed }))
+		return stationNext({
+			walk,
+			station: 'fixer',
+			why: whyOf({
+				name: 'independentClaimWindowClosed',
+				values: { edit: closingEditOf({ walk, claim: fixed }) },
+			}),
+		})
 	return checkNext({
 		walk,
 		check: 'gate-fast',
@@ -624,6 +659,33 @@ function claimChecked(params: {
 	if (point === undefined || !point.passed) return null
 	if (point.position > claim.position || point.stateHash === claim.stateHash) return point.position
 	return null
+}
+
+/**
+ * Whether a check run now can no longer prove a claim: in a worktree, an edit station after the claim bounds the
+ * window of one of the unmet `checks`.
+ */
+function isWindowClosed(params: {
+	walk: StationWalk
+	checks: readonly CheckName[]
+	claim: PlacedEnd
+}): boolean {
+	const { walk, checks, claim } = params
+	if (walk.records.checks === 'none') return false
+	return checks.some(function isBounded(check) {
+		return boundOf({ walk, check, after: claim.position }) !== undefined
+	})
+}
+
+/** The edit station that closed a claim's window, as `<station> start` or `<station> end`. */
+function closingEditOf(params: { walk: StationWalk; claim: PlacedEnd }): string {
+	const { walk, claim } = params
+	const position = walk.index.editPositions.find(function isLaterEdit(at) {
+		return at > claim.position
+	})
+	const entry = position === undefined ? undefined : walk.records.timeline[position]
+	if (entry === undefined || entry.kind === 'check' || entry.kind === 'snapshot') return 'edit'
+	return `${entry.station} ${entry.kind === 'station.start' ? 'start' : 'end'}`
 }
 
 /** The last non-throwaway entry of a check after `from` and before `before` (no bound when undefined). */
