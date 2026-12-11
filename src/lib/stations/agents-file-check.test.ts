@@ -55,6 +55,24 @@ afterEach(() => {
 })
 
 describe('syncAgentsFileCheck, enabled', () => {
+	it('the sentence between the markers names the project own bin, run from the repository root, never npx', () => {
+		expect(AGENTS_CHECK_LINE).toBe(
+			'At the start of a session, run `node_modules/.bin/dialecte doctor --brief` from the repository root, never through npx: nothing printed means the Dialecte skills are in sync; otherwise each line is a problem with its fix. No such file means this project does not install @dialecte/cli: npm install --save-dev @dialecte/cli.',
+		)
+	})
+
+	it('a section holding the npx sentence of an older release -> updated to the own-bin sentence, every byte outside the markers kept', () => {
+		write(
+			'# Title\n\nText.\n\n<!-- dialecte-skills:session-check -->\n\nAt the start of a session, run `npx --no-install @dialecte/cli doctor --brief`: nothing printed means the Dialecte skills are in sync; otherwise each line is a problem with its fix.\n\n<!-- /dialecte-skills:session-check -->\n\nAfter.\n',
+		)
+
+		expect(syncAgentsFileCheck({ cwd: root, enabled: true, create: false })).toBe('updated')
+
+		expect(read()).toBe(
+			'# Title\n\nText.\n\n<!-- dialecte-skills:session-check -->\n\nAt the start of a session, run `node_modules/.bin/dialecte doctor --brief` from the repository root, never through npx: nothing printed means the Dialecte skills are in sync; otherwise each line is a problem with its fix. No such file means this project does not install @dialecte/cli: npm install --save-dev @dialecte/cli.\n\n<!-- /dialecte-skills:session-check -->\n\nAfter.\n',
+		)
+	})
+
 	it('no AGENTS.md, creating granted -> created holding only the section and one trailing newline', () => {
 		expect(syncAgentsFileCheck({ cwd: root, enabled: true, create: true })).toBe('created')
 
