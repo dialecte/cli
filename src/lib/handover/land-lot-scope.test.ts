@@ -7,7 +7,7 @@ import { changeRequestUrlOf, parentChangeRequest, recordingHost } from '../../..
 import { addStackedLot, lotEntryStateOf } from '../../../test/landing-lot.ts'
 import { commitIn, headOf } from '../../../test/landing-repository.ts'
 import { addToScope, scopeGuardLotOf } from '../../../test/scope-guard-lot.ts'
-import { git, writeFiles } from '../../../test/scratch-repository.ts'
+import { git } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { landLot } from './land-lot.ts'
 
@@ -134,14 +134,6 @@ describe(
 			const lot = scopeGuardLotOf()
 			commitOutside(lot)
 			addToScope({ lot, path: 'src/out.ts' })
-
-			expect(land({ lot, host: recordingHost() }).exitCode).toBe(0)
-			expect(pushed(lot)).toBe(true)
-		})
-
-		it('an uncommitted file outside the scope -> no refusal, lands', () => {
-			const lot = scopeGuardLotOf()
-			writeFiles({ root: lot.worktree, files: { 'src/out.ts': 'export const out = 1\n' } })
 
 			expect(land({ lot, host: recordingHost() }).exitCode).toBe(0)
 			expect(pushed(lot)).toBe(true)

@@ -11,8 +11,8 @@ export const STACK_LANDING_LINES = {
 		'lot land: rebasing {lot} onto {onto} conflicts in {files}: the rebase is undone, nothing pushed',
 	notUndone:
 		'lot land: rebasing {lot} onto {onto} conflicts in {files} and git rebase --abort failed ({reason}): the worktree is mid-rebase, run git rebase --abort there by hand; nothing pushed',
-	dirty:
-		'lot land: {lot} must be rebased onto {onto} and its worktree holds uncommitted changes to tracked files: commit or move them, nothing pushed',
+	resetFailed:
+		'lot land: {lot} could not be moved onto {onto} (git reset --keep: {reason}): nothing pushed',
 	restacked: 'rebased onto {parent} {commit} (its branch moved)',
 	offParent: 'rebased off {parent} onto origin/{base} {commit} ({merged} merged)',
 	followed: 'follows the host: {branch} rebased onto origin/{base} at {commit}',

@@ -1,8 +1,7 @@
 /**
  * A lot lands through its change request (33CI CI3). The worktree is on the lot's branch; origin is fetched (a failure
- * stops the landing). A push carries only commits: the committed head lands, work in progress stays where it is and is
- * named (with a tracked file changed, git cannot rebase: the lot is pushed as committed, the line saying so). A lot
- * already merged (its change request merged, or its tip or its work in the base: the landing state) is committed: its
+ * stops the landing). A push carries only commits, so a worktree holding a change not committed is refused first, before any
+ * other check or write, naming the paths. A lot already merged (its change request merged, or its tip or its work in the base: the landing state) is committed: its
  * landed fact written, nothing pushed, the close line printed. Otherwise the lot is rebased onto origin's base branch when behind (a conflict undone and named), pushed
  * with a lease pinned to the head its last landing pushed (a branch it never pushed must not exist on origin), its open
  * change request reused or a new one opened (its title and body rendered from the lot's records, `lot describe`'s template; a reused one edited when it
@@ -24,7 +23,6 @@ import { forecastConflictsText, forecastHoldText } from '../coordination/forecas
 import { AGAINST_MAIN, FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
 import { forecastLot } from '../coordination/forecast.ts'
 import { mergeConflictsOf } from '../coordination/merge-forecast.ts'
-import { counted } from '../counted.ts'
 import { recordBaseDeclared } from '../design/base-declared.ts'
 import { designGateOf } from '../design/design-gate.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
@@ -60,8 +58,7 @@ import {
 	LANDING_SCHEMA,
 	PUSH_REJECTED_PATTERN,
 	PUSHED_OUTSIDE_PATTERN,
-	OVERWRITE_PATTERN,
-	UNTRACKED_STATUS_PREFIX,
+	STATUS_ENTRY_PREFIX_LENGTH,
 } from './land-lot.constants.ts'
 import { NOTHING_BEYOND_BASE_LINE } from './land-push.constants.ts'
 import { readLanding, readRawLanding } from './land-record.ts'
@@ -106,6 +103,9 @@ export function landLot(params: {
 	keep?: KeepDecision
 }): LandingResult {
 	const { worktree, branch, base, host } = params
+	// first: no later check reads a tree that is not HEAD, and nothing is written for one that is not committed
+	const uncommitted = uncommittedRefusal({ lot: params.lot, worktree })
+	if (uncommitted !== undefined) return refused(uncommitted)
 	const unready = unreadyRefusal({ worktree, branch, base, lotFolder: params.lotFolder })
 	if (unready !== undefined) return refused(unready)
 	const landing = readLanding({ lotFolder: params.lotFolder })
@@ -142,24 +142,15 @@ export function landLot(params: {
 	if ('refusal' in registered) return refused(registered.refusal)
 	const { entry } = registered
 	const lines: string[] = [...(stack?.lines ?? []), ...forecast.lines]
-	const progress = readWorkInProgress({ worktree })
 	// a lot on an open parent carries the parent's commits: never rebased onto the base before the parent merged
 	const rebased =
-		stack !== undefined && !stack.parentMerged
-			? {}
-			: rebaseOnOrigin({ worktree, base, trackedChanges: progress.tracked })
+		stack !== undefined && !stack.parentMerged ? {} : rebaseOnOrigin({ worktree, base })
 	if ('refusal' in rebased) return refused(rebased.refusal)
 	if (rebased.line) lines.push(rebased.line)
 	// a store lot, on the base it now sits on: the base's shared areas recorded again, then its design held (DG2)
 	const baseRef = stack?.textBase ?? `${ORIGIN_BRANCH_REF_PREFIX}${base}`
 	const designRefusal = landingDesignRefusalOf({ lotFolder: params.lotFolder, worktree, baseRef })
 	if (designRefusal !== undefined) return { exitCode: 1, lines: [...lines, designRefusal] }
-	if (progress.files > 0)
-		lines.push(
-			LANDING_LINES.workInProgress.replace('{files}', () =>
-				counted({ count: progress.files, noun: 'file' }),
-			),
-		)
 	// rendered on the rebased head against origin's base (a lot base sees the base's line too); unrendered pushes nothing
 	const rendered = renderedText({
 		...params,
@@ -686,31 +677,36 @@ function closeLandedLineOf(params: { lot: string; keep: KeepDecision | undefined
 }
 
 /**
- * What the worktree holds that is not committed: the paths git status lists (untracked ones too, ignored ones not), and
- * whether a tracked file is among them (git then refuses to rebase).
+ * The refusal of a worktree that holds a change not committed (what git status lists: staged, unstaged and untracked
+ * paths, each untracked file on its own, a rename as its two paths; ignored paths are never listed); undefined when it
+ * holds none. It reads the status once, so the lot is held to its commits before any other check.
  */
-function readWorkInProgress(params: { worktree: string }): { files: number; tracked: boolean } {
-	// every untracked file on its own line, whatever the person's status.showUntrackedFiles
-	const paths = readGit({
-		root: params.worktree,
-		args: ['status', '--porcelain', '--untracked-files=all'],
-	})
-		.split('\n')
-		.filter(Boolean)
-	return {
-		files: paths.length,
-		tracked: paths.some((path) => !path.startsWith(UNTRACKED_STATUS_PREFIX)),
-	}
+export function uncommittedRefusal(params: { lot: string; worktree: string }): string | undefined {
+	const paths = [
+		...new Set(
+			readGit({
+				root: params.worktree,
+				args: ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'],
+			})
+				.split('\0')
+				.filter(Boolean)
+				.map((entry) => entry.slice(STATUS_ENTRY_PREFIX_LENGTH)),
+		),
+	].sort()
+	return paths.length === 0
+		? undefined
+		: fillMessage({
+				template: LANDING_LINES.uncommitted,
+				values: { lot: params.lot, paths: paths.join(', ') },
+			})
 }
 
 /**
- * The lot rebased onto `origin/<base>` when it does not hold it; a conflict aborts the rebase and is a refusal. With a tracked file changed (`trackedChanges`) git refuses to rebase: the lot
- * stays as committed, the line saying the rebase waits for a clean worktree.
+ * The lot rebased onto `origin/<base>` when it does not hold it; a conflict aborts the rebase and is a refusal.
  */
 function rebaseOnOrigin(params: {
 	worktree: string
 	base: string
-	trackedChanges: boolean
 }): { line?: string } | { refusal: string } {
 	const { worktree, base } = params
 	const originTip = tryReadGit({
@@ -719,7 +715,6 @@ function rebaseOnOrigin(params: {
 	})?.trim()
 	if (originTip === undefined) return {}
 	if (isAncestorCommit({ root: worktree, ancestor: originTip, descendant: 'HEAD' })) return {}
-	if (params.trackedChanges) return { line: LANDING_LINES.notRebased.replace('{base}', () => base) }
 	const rebase = spawnSync('git', ['rebase', '--quiet', originTip], {
 		cwd: worktree,
 		encoding: 'utf8',
@@ -734,31 +729,11 @@ function rebaseOnOrigin(params: {
 		.split('\n')
 		.filter(Boolean)
 	spawnSync('git', ['rebase', '--abort'], { cwd: worktree })
-	const overwritten = overwrittenFilesOf(rebase.stderr)
-	if (files.length === 0 && overwritten.length > 0)
-		return {
-			refusal: LANDING_LINES.overwrite
-				.replace('{base}', () => base)
-				.replace('{files}', () => overwritten.join(', ')),
-		}
 	return {
 		refusal: LANDING_LINES.conflict
 			.replaceAll('{base}', () => base)
 			.replace('{files}', () => (files.length > 0 ? files.join(', ') : 'the lot')),
 	}
-}
-
-/** The untracked files git names when a checkout would overwrite them (tab-indented after its error line). */
-function overwrittenFilesOf(stderr: string): string[] {
-	const lines = stderr.split('\n')
-	const start = lines.findIndex((line) => OVERWRITE_PATTERN.test(line))
-	if (start === -1) return []
-	const files: string[] = []
-	for (const line of lines.slice(start + 1)) {
-		if (!line.startsWith('\t')) break
-		files.push(line.trim())
-	}
-	return files
 }
 
 /**

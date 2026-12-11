@@ -26,6 +26,7 @@ import { createRecordingSpawner } from '../../test/worktree-pool.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { registeredEntryOf } from '../lib/handover/handover-store-read.ts'
 import { handoverStoreOf } from '../lib/handover/handover-store.ts'
+import { LANDING_LINES } from '../lib/handover/land-lot.constants.ts'
 import { NOTHING_BEYOND_BASE_LINE } from '../lib/handover/land-push.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import {
@@ -214,6 +215,33 @@ describe('dialecte lot land: a recorded lot', { timeout: STORE_CASE_TIMEOUT }, (
 			pushed: own,
 			aside: expect.objectContaining({ how: 'ancestor', tip: main }),
 			landed: false,
+		})
+	})
+
+	it('R2d: the same stale fact and a file left uncommitted → refused with the commit-first line, exit 1, the fact not moved aside', () => {
+		const lot = startedLotOf()
+		const main = broughtMainOf(lot)
+		writeAncestorFact({ lot, tip: main })
+		commitOwn({ lot, file: OWN_FILE })
+		writeFiles({ root: lot.worktree, files: { 'src/dataflow/left.ts': 'export {}\n' } })
+
+		const { result } = landStarted(lot)
+
+		expect({
+			exitCode: result.exitCode,
+			output: result.output,
+			stale: lotRecordOf({ lot, name: LANDED_STALE_FILE }),
+			landed: existsSync(join(lot.lotFolder, LANDED_FILE)),
+		}).toEqual({
+			exitCode: 1,
+			output: expect.stringContaining(
+				fillMessage({
+					template: LANDING_LINES.uncommitted,
+					values: { lot: lot.name, paths: 'src/dataflow/left.ts' },
+				}),
+			),
+			stale: undefined,
+			landed: true,
 		})
 	})
 
