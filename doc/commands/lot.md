@@ -350,41 +350,45 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          host did not; when the host already rewrote its branch on origin (a native stack), it
          follows that rewrite (local commits beyond its last push rebased onto it, that head the
          lease); a conflict names its files, the rebase undone, nothing pushed, exit 2
-  land - the lot lands through its change request: its committed HEAD (uncommitted files stay in the
-         worktree, named), rebased onto origin/<base> when behind (a conflict undone and named,
-         nothing pushed; with uncommitted tracked changes it is pushed as committed, the rebase left
-         for a clean worktree), pushed with a lease, its title and body rendered from the lot's
-         records through the repository's change-request template (its host's path) on the rebased
-         head before the push (as lot describe renders them; records that do not render, or a base
-         branch origin does not hold, push nothing), its change request opened with them as a draft
-         or reused (edited when its title or body reads otherwise, a person's part after the kept
-         marker kept), never queued: CI runs on every push and lot approve, a person's step, queues
-         it; a reused change request queued or ready whose head to push no person approved
-         (approvals.jsonl) is taken back out of the queue before the push (the host's auto-merge
-         turned off; a draft again), since an approval is for one head: a rebase that only moves the
-         sha takes it out too, and every landing checks, so one stopped after its push heals on the
-         next (a refusal there pushes nothing); --draft, from when lot land queued, is refused (exit
-         2) naming the change; the landing (number, url, branch, pushed tip) recorded in <lot
-         folder>/landing.json; a lot already merged (its change request merged, or its tip or its
-         work in origin/<base>: a squash read offline) is committed: its landed fact written in <lot
-         folder>/landed.json, its hand-over entry committed, the commits made since named (they land
-         in a new lot), the close line printed (for a lot kept on purpose, its keep and its lot
-         unkeep instead: no line names lot close, and the line after an opened change request asks
-         to land it again once merged), nothing pushed; a branch with no commit beyond origin's base
-         is refused before any push; the committed HEAD is forecast against origin/<base> just
-         fetched (git merge-tree, before any entry, rebase or push): a conflict refuses naming its
-         files and ranges, a forecast that cannot run refuses (fails closed), a lot on an open
-         parent is not compared; the lot's forecast against every other open lot is recorded
-         (trigger land) and each pair it does not clear printed (! <lot>: <why>), for information
-         only; the pushed head is kept in landing.json at once, so a change request the host refused
-         to open does not make the next push one outside lot land; the repository's host, which
-         never prompts
+  land - a worktree holding a change not committed (staged, unstaged or untracked, as git status
+         lists it: each untracked file on its own, a rename as its two paths, a file outside the
+         lot's scope too; an ignored file and the lot declaration are not listed) is refused first
+         (exit 1), before any other check or write (a stale landed fact is not moved aside, a lot
+         already merged is not read, a branch the worktree is not on is not checked): the line names
+         the sorted paths and the way out (commit them through the hook, or remove them, then lot
+         land again), nothing written or pushed
+  land - the lot lands through its change request: its committed HEAD, rebased onto origin/<base>
+         when behind (a conflict undone and named, nothing pushed), pushed with a lease, its title
+         and body rendered from the lot's records through the repository's change-request template
+         (its host's path) on the rebased head before the push (as lot describe renders them;
+         records that do not render, or a base branch origin does not hold, push nothing), its
+         change request opened with them as a draft or reused (edited when its title or body reads
+         otherwise, a person's part after the kept marker kept), never queued: CI runs on every push
+         and lot approve, a person's step, queues it; a reused change request queued or ready whose
+         head to push no person approved (approvals.jsonl) is taken back out of the queue before the
+         push (the host's auto-merge turned off; a draft again), since an approval is for one head:
+         a rebase that only moves the sha takes it out too, and every landing checks, so one stopped
+         after its push heals on the next (a refusal there pushes nothing); --draft, from when lot
+         land queued, is refused (exit 2) naming the change; the landing (number, url, branch,
+         pushed tip) recorded in <lot folder>/landing.json; a lot already merged (its change request
+         merged, or its tip or its work in origin/<base>: a squash read offline) is committed: its
+         landed fact written in <lot folder>/landed.json, its hand-over entry committed, the commits
+         made since named (they land in a new lot), the close line printed (for a lot kept on
+         purpose, its keep and its lot unkeep instead: no line names lot close, and the line after
+         an opened change request asks to land it again once merged), nothing pushed; a branch with
+         no commit beyond origin's base is refused before any push; the committed HEAD is forecast
+         against origin/<base> just fetched (git merge-tree, before any entry, rebase or push): a
+         conflict refuses naming its files and ranges, a forecast that cannot run refuses (fails
+         closed), a lot on an open parent is not compared; the lot's forecast against every other
+         open lot is recorded (trigger land) and each pair it does not clear printed (! <lot>:
+         <why>), for information only; the pushed head is kept in landing.json at once, so a change
+         request the host refused to open does not make the next push one outside lot land; the
+         repository's host, which never prompts
   land - before anything is written (after the committed-entry check, before the stack rebase, the
          forecast and any entry), the lot's committed work (its lot base to HEAD) must lie inside
          its effective scope, as gate --hook's scope step holds it: a path outside refuses (exit 1)
          naming every such path and the lot scope <lot> --add ... --by lot-session to run, no entry,
-         no rebase, nothing pushed, no change request; uncommitted work is not held; a lot base that
-         cannot be read refuses
+         no rebase, nothing pushed, no change request; a lot base that cannot be read refuses
   land - then, still before anything is written, the lot's tests.json is held: a failing test on
          record refuses (exit 1, no entry, no rebase, nothing pushed, no change request) whatever
          tree it was seen on, naming each failing key and its cases, the gate mode and head that saw
@@ -1466,10 +1470,10 @@ ledger: its production exists already, so every passing case would be refused at
 
 ## Landing through the host's queue
 
-`dialecte lot land <id>` lands a lot through its change request: the committed HEAD (a push carries only commits: uncommitted
-files stay in the worktree and are named, `uncommitted, not pushed: N files`), rebased onto `origin/<base>` when
-behind it (a conflict undone, its files named, nothing pushed; with a tracked file changed git cannot rebase: the lot
-is pushed as committed, a line saying the rebase waits for a clean worktree; CI tests the merge with the base), pushed
+`dialecte lot land <id>` lands a lot through its change request: the committed HEAD (a push carries only commits: a
+worktree holding a change not committed is refused first, the paths named, with the way out: commit them through the
+hook, or remove them, then land again), rebased onto `origin/<base>` when
+behind it (a conflict undone, its files named, nothing pushed), pushed
 with a lease, its change request opened or reused with the title and body `lot describe` renders from the lot's records
 through the repository's change-request template (its host's path), on the rebased head before the push: the title is the lot's own message
 (the first commit lot of its brief), never the branch's last commit, so a merge of main never becomes the squash title,
