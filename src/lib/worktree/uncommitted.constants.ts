@@ -15,7 +15,10 @@ export const COMMIT_FIRST_LINES = {
 		"{lot}'s worktree cannot be read by git, so its uncommitted changes are unknown: restore it",
 } as const
 
-/** What each verb re-runs (a `{lot}` template) and what it left undone; the describe re-run takes the print suffix when given. */
+/**
+ * What each verb re-runs (a `{lot}` template) and what it left undone; the describe re-run takes the print suffix when
+ * given.
+ */
 export const COMMIT_FIRST_VERBS = {
 	land: { rerun: 'dialecte lot land {lot}', outcome: 'nothing pushed' },
 	describe: { rerun: 'dialecte lot describe {lot}', outcome: 'nothing sent' },

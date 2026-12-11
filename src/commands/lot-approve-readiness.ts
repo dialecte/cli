@@ -34,8 +34,9 @@ import type { LotPlace } from './lot-describe.types.ts'
 /**
  * Whether `lot approve` would approve the lot now: every reason it would refuse, or the route and the queue kind it
  * goes on with. A worktree holding a change not committed is the only reason (for a lot still at work), as is a refused
- * checks read; else the reasons of `approvalRefusals` (the queue kind read once for a lot queued alone), then the stack route's (`stackRouteOf`, and `stackQueueOf` for a stacked lot), then the
- * text's: it renders over the live body, checked only once the route stands (the render reads the same stack record).
+ * checks read; else the reasons of `approvalRefusals` (the queue kind read once for a lot queued alone), then the stack
+ * route's (`stackRouteOf`, and `stackQueueOf` for a stacked lot), then the text's: it renders over the live body,
+ * checked only once the route stands (the render reads the same stack record).
  *
  * @intent tell, once for lot approve and lot review, what stands between a lot and its approval
  * @internal
@@ -49,8 +50,8 @@ export function approvalReadinessOf(params: {
 	landed: string
 }): ApprovalReadiness {
 	const { host, place, changeRequest, checks } = params
-	// the records are read against HEAD: a worktree holding a change not committed is the one reason (of a lot still at work;
-	// a lot no longer at work gives its own reasons below, as `lot approve` refuses it before this check)
+	// the records are read against HEAD: a worktree holding a change not committed is the one reason (of a lot still at
+	// work; a lot no longer at work gives its own reasons below, as `lot approve` refuses it before this check)
 	const uncommitted = APPROVABLE_STATES.includes(place.state)
 		? commitFirstReasonOf({ lot: place.lot, worktree: place.worktree })
 		: undefined
