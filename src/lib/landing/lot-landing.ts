@@ -27,6 +27,7 @@ import { lotState } from '../store/lot-state.ts'
 import { STACK_CHANGE_REQUEST_STATES, STACK_TEXT } from '../store/stack.constants.ts'
 import { changeRequestStateOf, readStack, stackLineText, stackTextOf } from '../store/stack.ts'
 import { GIT_ENTRY, STORE_FILES } from '../store/store.constants.ts'
+import { uncommittedPathsOf } from '../worktree/uncommitted.ts'
 import { isContainedIn } from './contained.ts'
 import { LANDED_SCHEMA } from './landed-record.constants.ts'
 import { moveStaleLanded, readLiveLanded, writeLanded } from './landed-record.ts'
@@ -240,7 +241,7 @@ export function statusLandingOf(host: HostAdapter): StatusLanding {
 }
 
 /**
- * The worktree of the lot in `lotFolder` as git reads it: its HEAD, and whether a tracked file changed (undefined when
+ * The worktree of the lot in `lotFolder` as git reads it: its HEAD, and whether the tree holds a change not committed, untracked files too (undefined when
  * git cannot say); undefined when the lot has no worktree on disk or its HEAD does not read.
  */
 function worktreeAtOf(params: { lotFolder: string }): ReturnType<StatusLanding['worktreeAt']> {
@@ -249,11 +250,8 @@ function worktreeAtOf(params: { lotFolder: string }): ReturnType<StatusLanding['
 	if (worktree === null || !existsSync(join(worktree, GIT_ENTRY))) return undefined
 	const head = readHeadOrNone(worktree)
 	if (head === undefined) return undefined
-	const changes = tryReadGit({
-		root: worktree,
-		args: ['status', '--porcelain', '--untracked-files=no'],
-	})
-	return { head, dirty: changes === undefined ? undefined : changes.trim() !== '' }
+	const paths = uncommittedPathsOf({ worktree })
+	return { head, dirty: paths === undefined ? undefined : paths.length > 0 }
 }
 
 /**

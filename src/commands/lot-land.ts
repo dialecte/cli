@@ -10,7 +10,7 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { hasFlag, positionalArguments } from '../lib/config.ts'
 import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
 import { isAncestorCommit, mainCheckoutOf } from '../lib/git.ts'
-import { landLot, uncommittedRefusal } from '../lib/handover/land-lot.ts'
+import { landLot } from '../lib/handover/land-lot.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { moveStaleLanded, readLiveLanded } from '../lib/landing/landed-record.ts'
 import { readPackageJson } from '../lib/package-json.ts'
@@ -20,6 +20,7 @@ import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-recor
 import { lotState } from '../lib/store/lot-state.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { readStack } from '../lib/store/stack.ts'
+import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
 import { LOT_LAND_LINES } from './lot-land.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -61,7 +62,7 @@ export function runLotLand(params: {
 			output: textOf([LOT_LAND_LINES.noWorktree.replace('{lot}', () => ids[0])]),
 		}
 	// first of every check and write: a worktree holding a change not committed is refused, nothing moved
-	const uncommitted = uncommittedRefusal({ lot, worktree: identity.worktree })
+	const uncommitted = commitFirstRefusal({ verb: 'land', lot, worktree: identity.worktree })
 	if (uncommitted !== undefined) return { exitCode: 1, output: textOf([uncommitted]) }
 	// a stale landed fact (it names a commit the lot never made) is set aside: the landing reads git again
 	const live = readLiveLanded({ lotFolder: required.lot })

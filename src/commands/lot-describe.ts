@@ -25,6 +25,7 @@ import { readIdentity } from '../lib/store/identity.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
+import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
 import {
 	LOT_PLACE_LINES,
 	LOT_DESCRIBE_LINES,
@@ -46,6 +47,14 @@ export function runLotDescribe(params: {
 	const place = lotPlaceOf(params)
 	if ('exitCode' in place) return place
 	const { lot, lotFolder, worktree, branch, baseRef } = place
+	// the records are read against HEAD: a worktree holding a change not committed is refused first, --print too
+	const uncommitted = commitFirstRefusal({
+		verb: 'describe',
+		lot,
+		worktree,
+		print: hasFlag(params.argv, 'print'),
+	})
+	if (uncommitted !== undefined) return refused({ line: uncommitted })
 	const nouns = hostNounsOf({ root: worktree })
 	// the lot's head, else the base's template: a lot cut before the template changed renders as it will land
 	const prepared = prepareChangeRequest({

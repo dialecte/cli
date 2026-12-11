@@ -111,18 +111,19 @@ export function nextCommandsOf(params: {
 }
 
 /**
- * The next command of a lot ready through its change request, first match of its landed view: the worktree off the
- * landed head -> land it; tracked changes -> commit, then land; the landed head's newest CI record failing -> fix the
+ * The next command of a lot ready through its change request, first match of its landed view: no worktree view -> land;
+ * a change not committed (tracked or untracked, even beside a head that moved) -> commit, then land; the worktree
+ * off the landed head -> land it; the landed head's newest CI record failing -> fix the
  * failing checks, commit, land (never a full gate); no record, or a pending or empty one -> review, which records the
- * checks; green and not approved at that head -> a person approves; approved -> land (merged, or nothing new). No view,
- * or no worktree in it: land again.
+ * checks; green and not approved at that head -> a person approves; approved -> land (merged, or nothing new).
  */
 function landedNextOf(params: { name: string; landed: LandedView | undefined }): string {
 	const { name, landed } = params
 	const land = fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
-	if (landed?.worktree === undefined || landed.worktree.head !== landed.head) return land
+	if (landed?.worktree === undefined) return land
 	if (landed.worktree.dirty === true)
 		return fillMessage({ template: LANDED_NEXT_COMMANDS.commit, values: { name } })
+	if (landed.worktree.head !== landed.head) return land
 	const { ci } = landed
 	if (ci?.state === 'failing')
 		return fillMessage({

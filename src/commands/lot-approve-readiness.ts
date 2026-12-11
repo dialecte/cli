@@ -18,6 +18,7 @@ import { readPackageJson } from '../lib/package-json.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
 import { resolveTddBase } from '../lib/tdd/tdd-base.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
+import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
 
 import type { StackRoute } from '../lib/handover/stack-queue.types.ts'
@@ -32,8 +33,8 @@ import type { LotPlace } from './lot-describe.types.ts'
 
 /**
  * Whether `lot approve` would approve the lot now: every reason it would refuse, or the route and the queue kind it
- * goes on with. A refused checks read is the only reason; else the reasons of `approvalRefusals` (the queue kind read
- * once for a lot queued alone), then the stack route's (`stackRouteOf`, and `stackQueueOf` for a stacked lot), then the
+ * goes on with. A worktree holding a change not committed is the only reason (for a lot still at work), as is a refused
+ * checks read; else the reasons of `approvalRefusals` (the queue kind read once for a lot queued alone), then the stack route's (`stackRouteOf`, and `stackQueueOf` for a stacked lot), then the
  * text's: it renders over the live body, checked only once the route stands (the render reads the same stack record).
  *
  * @intent tell, once for lot approve and lot review, what stands between a lot and its approval
@@ -48,6 +49,12 @@ export function approvalReadinessOf(params: {
 	landed: string
 }): ApprovalReadiness {
 	const { host, place, changeRequest, checks } = params
+	// the records are read against HEAD: a worktree holding a change not committed is the one reason (of a lot still at work;
+	// a lot no longer at work gives its own reasons below, as `lot approve` refuses it before this check)
+	const uncommitted = APPROVABLE_STATES.includes(place.state)
+		? commitFirstReasonOf({ lot: place.lot, worktree: place.worktree })
+		: undefined
+	if (uncommitted !== undefined) return { reasons: [uncommitted] }
 	if ('refusal' in checks) return { reasons: [checks.refusal] }
 	// the route first: the queue kind is read for a lot queued alone only
 	const route = stackRouteOf({ lot: place.lot, lotFolder: place.lotFolder, changeRequest })

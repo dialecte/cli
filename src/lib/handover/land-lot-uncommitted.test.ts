@@ -2,17 +2,17 @@
  * `lot land` holds first that the lot worktree has no uncommitted change (staged, unstaged or untracked, git's own
  * reading): the refusal names the sorted paths and the route, and nothing is written or pushed.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { commitFirstLineFor, unreadableLineFor } from '../../../test/commit-first.ts'
 import { landingRepository, recordingHost } from '../../../test/land-lot.ts'
 import { writeOwnCommits } from '../../../test/landing-repository.ts'
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { LANDED_FILE } from '../landing/landed-record.constants.ts'
 import { LOT_FOLDER_EXCLUDE } from '../worktree/worktree.constants.ts'
-import { LANDING_FILE, LANDING_LINES } from './land-lot.constants.ts'
+import { LANDING_FILE } from './land-lot.constants.ts'
 import { landLot } from './land-lot.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -38,10 +38,7 @@ function land(params: { repository: LandingRepository; branch?: string }) {
 
 /** The line the refusal prints for `paths`, as the constant fills it. */
 function refusalFor(paths: string[]): string {
-	return fillMessage({
-		template: LANDING_LINES.uncommitted,
-		values: { lot: LOT, paths: paths.join(', ') },
-	})
+	return commitFirstLineFor({ verb: 'land', lot: LOT, paths })
 }
 
 /** The repository's exclude file, shared by its worktrees. */
@@ -185,6 +182,36 @@ describe(
 				expect(statusOf(repository)).toBe(status)
 			},
 		)
+	},
+)
+
+/** `land` with a throw kept as a value, so a row asserts on it. */
+function attemptLand(repository: LandingRepository) {
+	try {
+		return { landed: land({ repository }), thrown: undefined }
+	} catch (error) {
+		return { landed: undefined, thrown: error }
+	}
+}
+
+describe(
+	'lot land - a worktree git cannot read is refused first',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it('the worktree folder gone (no checkout left for git to read) -> no throw, exit 1, the unreadable line, nothing written or pushed', () => {
+			const repository = landingRepository()
+			rmSync(repository.worktree, { recursive: true, force: true })
+
+			const { landed, thrown } = attemptLand(repository)
+
+			expect(thrown).toBeUndefined()
+			expect(landed?.result.exitCode).toBe(1)
+			expect(landed?.result.lines).toEqual([unreadableLineFor({ verb: 'land', lot: LOT })])
+			expect(landed?.calls).toEqual([])
+			expect(originBranchOf(repository)).toBe('')
+			expect(existsSync(join(repository.lotFolder, LANDING_FILE))).toBe(false)
+			expect(existsSync(join(repository.lotFolder, LANDED_FILE))).toBe(false)
+		})
 	},
 )
 

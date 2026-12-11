@@ -30,6 +30,7 @@ import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
 import { approvalSignerRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
 import { approvalReadinessOf } from './lot-approve-readiness.ts'
 import {
 	APPROVABLE_STATES,
@@ -76,6 +77,9 @@ export function runLotApprove(params: {
 				.replace('{lot}', () => place.lot)
 				.replace('{state}', place.state),
 		})
+	// the records are read against HEAD: a worktree holding a change not committed is refused before any read or write
+	const uncommitted = uncommittedLineOf({ place })
+	if (uncommitted !== undefined) return uncommitted
 	const landing = readLanding({ lotFolder: place.lotFolder })
 	if (landing === undefined)
 		return lineOf({
@@ -120,6 +124,16 @@ export function runLotApprove(params: {
 		},
 		unrecorded,
 	})
+}
+
+/** The refusal of a worktree holding a change not committed; undefined when it holds none. */
+function uncommittedLineOf(params: { place: LotPlace }): CommandResult | undefined {
+	const line = commitFirstRefusal({
+		verb: 'approve',
+		lot: params.place.lot,
+		worktree: params.place.worktree,
+	})
+	return line === undefined ? undefined : lineOf({ exitCode: 1, line })
 }
 
 /** The refused line of `lot approve`: the lot and every reason, nothing approved; then why the read was not kept. */

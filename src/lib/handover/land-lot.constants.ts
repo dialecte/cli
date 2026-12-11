@@ -8,8 +8,6 @@ export const LANDING_SCHEMA = 1
 export const PUSH_REJECTED_PATTERN = /!\s*\[(rejected|remote rejected)\].*$/m
 
 export const LANDING_LINES = {
-	uncommitted:
-		"lot land: {lot}'s worktree holds uncommitted changes: {paths}: commit them through the hook, or remove them, then run dialecte lot land {lot} again: nothing pushed",
 	updated: '{changeRequestNoun} #{number} updated from the lot records',
 	unrendered: 'lot land: {reason}',
 	noBase: 'lot land: origin holds no branch {base} to land on: nothing pushed',
@@ -54,6 +52,3 @@ export const LANDING_LINES = {
 
 /** What git says when a lease that expected no branch finds one on origin: it was pushed outside `lot land`. */
 export const PUSHED_OUTSIDE_PATTERN = /stale info|already exists|fetch first/
-
-/** The characters before the path in a `git status --porcelain=v1` entry: two status letters and a space. */
-export const STATUS_ENTRY_PREFIX_LENGTH = 3

@@ -7,70 +7,28 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { inboxIn } from '../../test/inbox-workspace.ts'
-import { recordingHost } from '../../test/land-lot.ts'
+import { commitAfterLanding, readyLot, statusNextOf } from '../../test/landed-status-lot.ts'
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
-import { changeRequestLot } from '../../test/lot-describe.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readLotReport } from '../lib/events/read-lot-report.ts'
 import { LANDING_FILE } from '../lib/handover/land-lot.constants.ts'
 import { CI_RECORD_FILE } from '../lib/landing/ci-record.constants.ts'
-import { CLI_PACKAGE } from '../lib/skills/cli-invocations.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { lotStatusOf } from './lot-status.ts'
-import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { ReadyLot } from '../../test/landed-status-lot.types.ts'
 import type { CiRecord } from '../lib/landing/ci-record.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
-const CI_FIRST_WORKFLOW = [
-	'name: ci',
-	'on: [pull_request, merge_group]',
-	'jobs:',
-	'  ci-ok:',
-	'    name: ci-ok',
-	'',
-].join('\n')
-
 const LAND = `dialecte lot land ${LOT_NAME}`
 const REVIEW = `dialecte lot review ${LOT_NAME} --no-open`
 const APPROVE = `dialecte lot approve ${LOT_NAME} --by <who>`
-
-/** A ready lot in a CI-first repository: its change request #7 landed at the worktree's HEAD, its hand-over entry pending. */
-type ReadyLot = ReturnType<typeof changeRequestLot> & { head: string }
-
-function readyLot(): ReadyLot {
-	const lot = changeRequestLot({
-		mainFiles: {
-			'package.json': `${JSON.stringify({ name: CLI_PACKAGE })}\n`,
-			'.github/workflows/ci.yml': CI_FIRST_WORKFLOW,
-		},
-		registry: 'pending',
-	})
-	const head = headOf(lot.worktree)
-	writeFileSync(
-		join(lot.lotFolder, LANDING_FILE),
-		JSON.stringify({
-			schema: 1,
-			number: 7,
-			url: 'https://host.test/pull/7',
-			branch: 'feat/x',
-			head,
-			replaced: [],
-			at: '2026-11-27T09:00:00Z',
-		}),
-	)
-	return { ...lot, head }
-}
-
-function headOf(worktree: string): string {
-	return git({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
-}
 
 /** The read of change request #7 at `head`, in `state`, as `lot review` kept it. */
 function recordCi(params: {
@@ -101,26 +59,9 @@ function approve(params: { lot: ReadyLot; head?: string }): void {
 	)
 }
 
-/** A commit on the lot's branch the landing does not hold. */
-function commitAfterLanding(lot: ReadyLot): string {
-	writeFileSync(join(lot.worktree, 'src', 'x.ts'), 'export const x = 2\n')
-	git({ root: lot.worktree, args: ['commit', '-qam', 'fix(x): two'] })
-	return headOf(lot.worktree)
-}
-
 /** A tracked change not committed. */
 function dirtyTree(lot: ReadyLot): void {
 	writeFileSync(join(lot.worktree, 'src', 'x.ts'), 'export const x = 3\n')
-}
-
-/** The `next:` line of `lot status` for the lot. */
-function statusNextOf(lot: ReadyLot): string | undefined {
-	const { host } = recordingHost()
-	const result = runLot({ cwd: lot.workspace.repository, argv: ['status', LOT_NAME], host })
-	return result.output
-		.split('\n')
-		.find((line) => line.startsWith('next: '))
-		?.slice('next: '.length)
 }
 
 describe('lot status of a CI-first lot that landed', { timeout: STORE_CASE_TIMEOUT }, () => {
