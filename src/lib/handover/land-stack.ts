@@ -19,7 +19,6 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { lotBaseOf } from '../landing/lot-base.ts'
 import { readLotLanding, recordLanded } from '../landing/lot-landing.ts'
 import { readStack } from '../store/stack.ts'
-import { UNTRACKED_STATUS_PREFIX } from './land-lot.constants.ts'
 import { readLanding } from './land-record.ts'
 import { STACK_CONFLICT_EXIT, STACK_LANDING_LINES } from './land-stack.constants.ts'
 
@@ -363,8 +362,8 @@ function offParentCommits(params: {
 }
 
 /**
- * The host's rewrite followed: nothing local beyond the last pushed head, the worktree moves to it (`git reset --keep`,
- * uncommitted changes kept); more, those commits rebased onto it. Its head is the next push's lease.
+ * The host's rewrite followed: nothing local beyond the last pushed head, the worktree moves to it (`git reset --keep`); more, those commits rebased onto it. Its head is the next push's
+ * lease.
  */
 function followHost(params: {
 	lot: string
@@ -403,7 +402,7 @@ function followHost(params: {
 	}
 }
 
-/** `git reset --keep <onto>`: the worktree moved, uncommitted changes kept; the refusal when git cannot keep them. */
+/** `git reset --keep <onto>`: the worktree moved; the refusal, with git's own words, when git cannot move it. */
 function resetKeep(params: {
 	lot: string
 	worktree: string
@@ -418,15 +417,19 @@ function resetKeep(params: {
 	return {
 		exitCode: 1,
 		refusal: fillMessage({
-			template: STACK_LANDING_LINES.dirty,
-			values: { lot: params.lot, onto: params.label },
+			template: STACK_LANDING_LINES.resetFailed,
+			values: {
+				lot: params.lot,
+				onto: params.label,
+				reason: reset.stderr.trim().split('\n')[0] || `exit ${reset.status}`,
+			},
 		}),
 	}
 }
 
 /**
- * `git rebase --onto <onto> <upstream>` of the worktree's branch: undefined once done; with tracked files changed,
- * refused before git runs; a conflict lists its files, the rebase aborted (the worktree as it was), exit 2.
+ * `git rebase --onto <onto> <upstream>` of the worktree's branch: undefined once done; a conflict lists its files, the
+ * rebase aborted (the worktree as it was), exit 2.
  */
 function rebaseOnto(params: {
 	lot: string
@@ -437,17 +440,6 @@ function rebaseOnto(params: {
 	label: string
 }): StackRefusal | undefined {
 	const { worktree } = params
-	const tracked = readGit({ root: worktree, args: ['status', '--porcelain'] })
-		.split('\n')
-		.filter((line) => line !== '' && !line.startsWith(UNTRACKED_STATUS_PREFIX))
-	if (tracked.length > 0)
-		return {
-			exitCode: 1,
-			refusal: fillMessage({
-				template: STACK_LANDING_LINES.dirty,
-				values: { lot: params.lot, onto: params.label },
-			}),
-		}
 	const rebase = spawnSync('git', ['rebase', '--quiet', '--onto', params.onto, params.upstream], {
 		cwd: worktree,
 		encoding: 'utf8',

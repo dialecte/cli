@@ -10,7 +10,7 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { hasFlag, positionalArguments } from '../lib/config.ts'
 import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
 import { isAncestorCommit, mainCheckoutOf } from '../lib/git.ts'
-import { landLot } from '../lib/handover/land-lot.ts'
+import { landLot, uncommittedRefusal } from '../lib/handover/land-lot.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { moveStaleLanded, readLiveLanded } from '../lib/landing/landed-record.ts'
 import { readPackageJson } from '../lib/package-json.ts'
@@ -54,15 +54,18 @@ export function runLotLand(params: {
 				LOT_LAND_LINES.notLandable.replace('{lot}', () => lot).replace('{state}', state),
 			]),
 		}
-	// a stale landed fact (it names a commit the lot never made) is set aside: the landing reads git again
-	const live = readLiveLanded({ lotFolder: required.lot })
-	if (live !== undefined && 'stale' in live) moveStaleLanded({ lotFolder: required.lot })
 	const identity = readIdentity({ lotFolder: required.lot })
 	if (identity === undefined || identity.worktree === null)
 		return {
 			exitCode: 2,
 			output: textOf([LOT_LAND_LINES.noWorktree.replace('{lot}', () => ids[0])]),
 		}
+	// first of every check and write: a worktree holding a change not committed is refused, nothing moved
+	const uncommitted = uncommittedRefusal({ lot, worktree: identity.worktree })
+	if (uncommitted !== undefined) return { exitCode: 1, output: textOf([uncommitted]) }
+	// a stale landed fact (it names a commit the lot never made) is set aside: the landing reads git again
+	const live = readLiveLanded({ lotFolder: required.lot })
+	if (live !== undefined && 'stale' in live) moveStaleLanded({ lotFolder: required.lot })
 	const main = mainCheckoutOf(identity.worktree)
 	const base = findBaseBranchRef({ root: main, packageJson: readPackageJson(main) })
 	if ('refusal' in base) return { exitCode: 1, output: textOf([`lot land: ${base.refusal}`]) }
