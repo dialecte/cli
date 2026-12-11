@@ -48,7 +48,7 @@ import {
 import { baseLacksProjects } from './vitest-selection.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { BaseOverlay, BaseRedVerdict } from './base-red.types.ts'
+import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
 import type { RunCase, RunnerObserver, SyncOutputs, VitestSelectionReader } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
@@ -82,12 +82,7 @@ export function selectBaseOverlay(params: {
 }
 
 /** The wall-clock bound of a base run: `min(cap, max(floor, multiple x head run time))`; the floor when the head time is unknown. */
-export function baseRunBoundOf(params: {
-	headRunMs?: number
-	floorMs?: number
-	multiple?: number
-	capMs?: number
-}): number {
+export function baseRunBoundOf(params: BaseRunBound & { headRunMs?: number }): number {
 	const {
 		floorMs = BASE_RUN_FLOOR_MS,
 		multiple = BASE_RUN_MULTIPLE,
@@ -112,7 +107,7 @@ export async function runCaseOnBase(params: {
 	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
 	headRunMs?: number
 	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
-	bound?: { floorMs?: number; multiple?: number; capMs?: number }
+	bound?: BaseRunBound
 }): Promise<BaseRedVerdict> {
 	const verdicts = await runCasesOnBase({ ...params, testCases: [params.testCase] })
 	return (
@@ -138,7 +133,7 @@ export async function runCasesOnBase(params: {
 	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
 	headRunMs?: number
 	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
-	bound?: { floorMs?: number; multiple?: number; capMs?: number }
+	bound?: BaseRunBound
 }): Promise<Map<string, BaseRedVerdict>> {
 	const { root, base, packageJson, testCases } = params
 	const verdicts = new Map<string, BaseRedVerdict>()

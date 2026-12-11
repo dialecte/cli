@@ -6,7 +6,7 @@
  * written either (`--cache=false`): the run leaves the tree as it found it.
  * The run goes through `runReportingChild`: stdin closed, stopped as stalled or past its bound. With a selection of CI's
  * projects (`RunnerParams.vitestSelection`), the files a CI project holds run with a `--project` per CI name, the
- * others in a second run on the time the first left.
+ * others in a second run; each run has the whole bound (`RunnerParams.timeoutMs`) to itself.
  */
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -34,18 +34,13 @@ export async function runVitestCases(
 	// the files a CI project holds run in CI's projects (as CI names them); the others where their config holds them
 	const held = params.files.filter((file) => selection.held.includes(file))
 	const others = params.files.filter((file) => !selection.held.includes(file))
-	const startedAt = Date.now()
 	const inProjects = held.length
 		? await runOnce({ params, files: held, projects: selection.ci.names })
 		: []
 	if ('failure' in inProjects) return inProjects
-	const timeoutMs =
-		params.timeoutMs === undefined
-			? undefined
-			: Math.max(0, params.timeoutMs - (Date.now() - startedAt))
 	const outside = others.length
 		? await runOnce({
-				params: { ...params, ...(timeoutMs !== undefined && { timeoutMs }) },
+				params,
 				files: others,
 				projects: [],
 			})

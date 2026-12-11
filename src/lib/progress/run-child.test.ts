@@ -4,7 +4,7 @@ import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { runChild } from './run-child.ts'
 import { createSystemClock } from './system-clock.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
 function isAlive(pid: number): boolean {
 	try {
@@ -16,6 +16,10 @@ function isAlive(pid: number): boolean {
 }
 
 const WATCHED = { stallAfter: 60_000, checkEvery: 10_000 }
+/** Far above every bound of the rows: the watchdog never checks. */
+const FAR_MS = 3_600_000_000
+/** The longest a row waits for an answer it expects. */
+const GIVE_UP_MS = 5_000
 
 describe('runChild', { timeout: 20_000 }, () => {
 	it('a child that reads stdin → gets end-of-file at once and exits', async () => {
@@ -294,5 +298,65 @@ describe('runChild unset', { timeout: 20_000 }, () => {
 		} finally {
 			delete process.env[PARENT_VARIABLE]
 		}
+	})
+})
+
+describe('runChild onExit', { timeout: 20_000 }, () => {
+	it.each([
+		['a child that ends normally', { script: '', code: 0 }],
+		['a child killed by a signal', { script: "process.kill(process.pid, 'SIGKILL')", code: null }],
+	])('%s → onExit is told once with its exit code, before the run settles', async (_name, row) => {
+		const events: string[] = []
+
+		await runChild({
+			command: process.execPath,
+			args: ['-e', row.script],
+			cwd: temporaryFolder('dialecte-child-'),
+			clock: createFakeClock(),
+			watchdog: { stallAfter: FAR_MS, checkEvery: FAR_MS, ...createFakeTree() },
+			onExit: (code) => events.push(`exit:${code}`),
+		})
+		events.push('settled')
+
+		expect(events).toEqual([`exit:${row.code}`, 'settled'])
+	})
+
+	it('a leader that exits while a grandchild still holds its pipe → onExit is told at the exit, the run settles only once the pipe is released', async () => {
+		const events: string[] = []
+		let group = 0
+		function stopGroup(): void {
+			try {
+				if (group) process.kill(-group, 'SIGKILL')
+			} catch {
+				// already gone
+			}
+		}
+		onTestFinished(stopGroup)
+
+		const run = runChild({
+			command: process.execPath,
+			args: [
+				'-e',
+				"require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)'], { stdio: 'inherit' }).unref()",
+			],
+			cwd: temporaryFolder('dialecte-child-'),
+			clock: createFakeClock(),
+			watchdog: { stallAfter: FAR_MS, checkEvery: FAR_MS, ...createFakeTree() },
+			onProcessGroup: (pid) => (group = pid),
+			// the exit is told while the pipe is still held: the test then releases it
+			onExit: (code) => {
+				events.push(`exit:${code}`)
+				stopGroup()
+			},
+		})
+		let settled = false
+		void run.then(() => {
+			settled = true
+			events.push('settled')
+		})
+		const giveUpAt = Date.now() + GIVE_UP_MS
+		while (!settled && Date.now() < giveUpAt) await new Promise((resolve) => setImmediate(resolve))
+
+		expect(events).toEqual(['exit:0', 'settled'])
 	})
 })

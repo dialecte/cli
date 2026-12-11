@@ -1,5 +1,8 @@
 import type { CaseFailure } from './tdd.types.ts'
 
+/** The parts of a base run's bound a caller may set: its floor, its multiple of the head run time and its cap, in milliseconds (the constants by default). */
+export type BaseRunBound = { floorMs?: number; multiple?: number; capMs?: number }
+
 /**
  * The files of the change laid over the base's tree for a base run: `write` at their current bytes (new and changed
  * test code, then the constants and types files the lot adds), `remove` for the test code the change deletes.

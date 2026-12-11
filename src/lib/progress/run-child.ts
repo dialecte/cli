@@ -37,6 +37,8 @@ export function runChild(params: {
 	onOutput?: (text: string) => void
 	/** The child's pid, which is also its process group: the caller can stop the group on an interrupt. */
 	onProcessGroup?: (pid: number) => void
+	/** The child's process has exited (its exit code, `null` for a signal): told when it exits, which is before the run settles on `close`. Default: nobody. */
+	onExit?: (code: number | null) => void
 	/** Default: the system clock. */
 	clock?: Clock
 	/** Default: stalled after 10 min, sampled every 5 s, with the machine's tools. */
@@ -173,6 +175,10 @@ export function runChild(params: {
 		child.stderr.on('data', (chunk: Buffer) => receive({ stream: 'stderr', chunk }))
 		child.on('error', function failed(error) {
 			settle({ exitCode: 127, output: `${output}${error.message}\n` })
+		})
+		// the process ended, though a process of its group may still hold the pipes (`close` waits for them)
+		child.on('exit', function exited(code) {
+			params.onExit?.(code)
 		})
 		child.on('close', function closed(code) {
 			// the bytes a decoder still holds (an incomplete character at the very end)

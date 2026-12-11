@@ -13,7 +13,9 @@ import { childLinesOf } from '../print/relayed.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { runChild } from '../progress/run-child.ts'
 import { stallReason } from '../progress/stall-reason.ts'
+import { createSystemClock } from '../progress/system-clock.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
+import { createRunBound } from './run-bound.ts'
 import {
 	CASE_NAME_SEPARATOR,
 	REPORT_ENVIRONMENT_VARIABLE,
@@ -39,20 +41,17 @@ export async function runReportingChild(
 			return [variable, path]
 		}),
 	)
-	let timer: ReturnType<typeof setTimeout> | undefined
-	let timedOut = false
+	const clock = run.clock ?? createSystemClock()
+	// past the bound, the whole group is stopped: the run settles with what it printed
+	const bound = createRunBound({
+		clock,
+		...(run.timeoutMs !== undefined && { timeoutMs: run.timeoutMs }),
+		kill: killGroup,
+	})
 	try {
-		const { timeoutMs } = run
 		const execution = await runChild({
-			// past the bound, the whole group is stopped: the run settles with what it printed
-			...(timeoutMs !== undefined && {
-				onProcessGroup: function boundRun(pid: number) {
-					timer = setTimeout(function stopRun() {
-						timedOut = true
-						killGroup(pid)
-					}, timeoutMs)
-				},
-			}),
+			onProcessGroup: bound.arm,
+			onExit: bound.exited,
 			command: params.command,
 			args: params.args,
 			cwd: params.cwd ?? run.root,
@@ -63,11 +62,11 @@ export async function runReportingChild(
 				[REPORT_ENVIRONMENT_VARIABLE]: reportPath,
 			},
 			...(params.unset && { unset: params.unset }),
-			clock: run.clock,
+			clock,
 			watchdog: run.watchdog,
 		})
 		const tail = tailLinesOf(execution.output)
-		if (timedOut)
+		if (bound.timedOut())
 			return {
 				failure: `${runner} ran past its bound of ${formatDuration(run.timeoutMs ?? 0)}: stopped`,
 				tail,
@@ -82,7 +81,7 @@ export async function runReportingChild(
 			return { failure: `${runner} wrote no report (exit ${execution.exitCode ?? 'none'}):`, tail }
 		return JSON.parse(readFileSync(reportPath, 'utf8')) as ReportedModule[]
 	} finally {
-		if (timer) clearTimeout(timer)
+		bound.disarm()
 		rmSync(folder, { recursive: true, force: true })
 	}
 }
