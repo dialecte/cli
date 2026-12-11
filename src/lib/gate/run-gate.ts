@@ -87,7 +87,7 @@ import {
 	rerunIdsMismatch,
 } from './selection.ts'
 import { readStepCounts } from './step-counts.ts'
-import { isVitestTestStep, testProjectsOf } from './step-projects.ts'
+import { isNameNarrowed, isVitestTestStep, testProjectsOf } from './step-projects.ts'
 import { findUnwiredSteps } from './unwired-steps.ts'
 import {
 	failingCasesOf,
@@ -419,7 +419,8 @@ function withTestStep(params: {
 	const { result } = params
 	if (result.step.counts !== 'tests') return result
 	if (result.status !== 'passed' && result.status !== 'failed') return result
-	const selects = selectsOf(result.step)
+	const named = isNameNarrowed({ step: result.step, packageJson: params.packageJson })
+	const selects = named ? 'named' : selectsOf(result.step)
 	// a passed run that selects every test also says which projects its command selects
 	const projects =
 		result.status === 'passed' && selects === 'all'
@@ -430,7 +431,8 @@ function withTestStep(params: {
 		testStep: true,
 		selects,
 		...(projects && { projects }),
-		ranFiles: sortedUnique(params.runs.flatMap((run) => ranKeysOf(run.output))),
+		// a run narrowed by name loads files whose other cases it skips: none ran whole
+		ranFiles: named ? [] : sortedUnique(params.runs.flatMap((run) => ranKeysOf(run.output))),
 	}
 }
 

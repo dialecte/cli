@@ -25,17 +25,19 @@ gate - The package's Definition of Done with the real counts
     flagged flaky in parallel
   a test step's record keeps the test keys its runs ran and failed (|<project>| <file>, or the file
     alone for vitest's default project), its failing cases (<key> > <case path>) and how it chose
-    its tests (all, changed or scoped); in a lot's own worktree each run (--release included) folds
-    into the gate part of the lot's tests.json, whose ledger keeps a failure open until a newer run
-    ran its key, or a passed step that selects every test covers its project (the step records the
-    project names its command selects), and nothing in that run failed it, or a whole-suite pass
-    (lot land and lot approve refuse while one is open); before its steps a run in a lot's own
-    worktree folds the earlier runs' records first, and refuses (exit 1, nothing run) when that fold
-    cannot be written: it would overwrite the record of its mode; a --fast run in a lot's own
-    worktree then runs each changed-only vitest test step that passed once more on the files the
-    open ledger keys owe (the --changed word removed, those files that HEAD holds appended): a pass
-    clears their keys, a failing owed file fails the step, and no record answers the run while a
-    step would run owed files (scoped steps, --full, --release and --hook run no such pass)
+    its tests (all, changed, scoped, or named when its command filters tests by name or tag (-t,
+    --testNamePattern, --tagsFilter): such a step records no ran file, so it clears no key and is no
+    whole-suite pass); in a lot's own worktree each run (--release included) folds into the gate
+    part of the lot's tests.json, whose ledger keeps a failure open until a newer run ran its key,
+    or a passed step that selects every test covers its project (the step records the project names
+    its command selects), and nothing in that run failed it, or a whole-suite pass (lot land and lot
+    approve refuse while one is open); before its steps a run in a lot's own worktree folds the
+    earlier runs' records first, and refuses (exit 1, nothing run) when that fold cannot be written:
+    it would overwrite the record of its mode; a --fast run in a lot's own worktree then runs each
+    changed-only vitest test step that passed once more on the files the open ledger keys owe (the
+    --changed word removed, those files that HEAD holds appended): a pass clears their keys, a
+    failing owed file fails the step, and no record answers the run while a step would run owed
+    files (scoped steps, --full, --release and --hook run no such pass)
   the default lists end with a scoped rules step (dialecte rules); a step whose run starts with the
     word dialecte, or in the cli's own package with node src/cli.ts, runs as the gate's own cli (its
     node and entry file, never node_modules/.bin); in the cli's own package so does an npm run

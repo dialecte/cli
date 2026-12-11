@@ -4,6 +4,8 @@ import { NPM_RUN_PATTERN, VITEST_COMMAND_PATTERN } from './gate-config.constants
 import {
 	BROWSER_INSTANCE_PATTERN,
 	KEY_PROJECT_TEXT_PATTERN,
+	NAME_FILTER_PREFIXES,
+	NAME_FILTER_WORDS,
 	NEGATED_PROJECT_PREFIX,
 	NON_AND_CHAIN_PATTERN,
 	QUOTED_SEGMENT_PATTERN,
@@ -24,6 +26,30 @@ export function isVitestTestStep(params: { step: GateStep; packageJson: PackageJ
 	return (
 		script !== undefined && VITEST_COMMAND_PATTERN.test(params.packageJson.scripts?.[script] ?? '')
 	)
+}
+
+/**
+ * A vitest test step whose command, or the npm script it runs, holds a test-name filter (`-t`, `--testNamePattern`,
+ * `--tagsFilter`, any spelling): no file it loads ran whole. Read from the step's own command and that one script,
+ * as `isVitestTestStep` reads them.
+ */
+export function isNameNarrowed(params: { step: GateStep; packageJson: PackageJson }): boolean {
+	const { step, packageJson } = params
+	if (!isVitestTestStep({ step, packageJson })) return false
+	const script = NPM_RUN_PATTERN.exec(step.run)?.[1]
+	const texts = [step.run, ...(script === undefined ? [] : [packageJson.scripts?.[script] ?? ''])]
+	return texts.some(holdsNameFilter)
+}
+
+/** The text has a name-filter word, bare or with an equals sign. */
+function holdsNameFilter(text: string): boolean {
+	return shellCommands(text)
+		.flat()
+		.some(
+			(word) =>
+				NAME_FILTER_WORDS.includes(word) ||
+				NAME_FILTER_PREFIXES.some((prefix) => word.startsWith(prefix)),
+		)
 }
 
 /**

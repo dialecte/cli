@@ -14,8 +14,11 @@ export type StepCounts = {
 
 export type StepStatus = 'passed' | 'failed' | 'skipped' | 'not-run'
 
-/** How a test step chose its tests: the whole suite, the changed files (`changedOnly`), or a scoped selection. */
-export type TestSelects = 'all' | 'changed' | 'scoped'
+/**
+ * How a test step chose its tests: the whole suite, the changed files (`changedOnly`), a scoped selection, or by test
+ * name (a name filter in its command: no file ran whole).
+ */
+export type TestSelects = 'all' | 'changed' | 'scoped' | 'named'
 
 export type StepResult = {
 	step: GateStep
