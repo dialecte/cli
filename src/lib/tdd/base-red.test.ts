@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
@@ -201,6 +201,219 @@ describe('selectBaseOverlay: the production files the lot adds', () => {
 				overlaidKeyPresent: testCase.overlaid !== undefined,
 			})
 		})
+})
+
+describe('selectBaseOverlay: the production files the lot modifies', () => {
+	const LIMITS = 'src/limits.constants.ts'
+	const OTHER = 'src/other.constants.ts'
+	const SHAPES = 'src/shapes.types.ts'
+	const ADDED_CONSTANTS = 'src/added.constants.ts'
+	const ADDED_BEHAVIOUR = 'src/added.ts'
+	const BEHAVIOUR = 'src/limits.ts'
+	const HELPER = 'src/helper.ts'
+	const THIRD = 'src/third.constants.ts'
+	const RENAMED = 'src/renamed.constants.ts'
+	const SYNCED = 'src/synced.constants.ts'
+	const TEST_CONSTANTS = 'test/limits.constants.ts'
+	const BASE_LIMITS = `export const LIMIT = 1\n`
+	const MORE_LIMITS = `export const LIMIT = 1\nexport const EXTRA = 2\n`
+	const CASES: Record<
+		string,
+		{
+			/** The base copy's files and the lot's files, by path. */
+			base: Record<string, string>
+			lot: Record<string, string>
+			added?: string[]
+			modified: string[]
+			/** The changed paths: default, the added and the modified ones. */
+			changed?: string[]
+			owned?: string[]
+			/** The overlay: a key absent when empty (pinned); the harness sorts `declined`, so its order is not. */
+			overlay: BaseOverlay
+		}
+	> = {
+		'32+35+30b: additive constants files (one importing ./x.js held as x.ts) and a modified behaviour file → only the constants files laid over, none declined':
+			{
+				base: {
+					[LIMITS]: BASE_LIMITS,
+					[OTHER]: BASE_LIMITS,
+					[BEHAVIOUR]: `export const run = 1\n`,
+					'src/x.ts': `export const X = 1\n`,
+				},
+				lot: {
+					[LIMITS]: MORE_LIMITS,
+					[OTHER]: `import { X } from './x.js'\n\nexport const LIMIT = 1\nexport const EXTRA = X\n`,
+					[BEHAVIOUR]: `export const run = 2\n`,
+				},
+				modified: [OTHER, BEHAVIOUR, LIMITS],
+				overlay: {
+					write: [LIMITS, OTHER],
+					remove: [],
+					overlaid: [LIMITS, OTHER],
+					additive: [LIMITS, OTHER],
+				},
+			},
+		'33: an additive types file → laid over, named overlaid and additive': {
+			base: { [SHAPES]: `export type Kind = 'a'\n` },
+			lot: { [SHAPES]: `export type Kind = 'a'\nexport type Other = 'b'\n` },
+			modified: [SHAPES],
+			overlay: {
+				write: [SHAPES],
+				remove: [],
+				overlaid: [SHAPES],
+				additive: [SHAPES],
+			},
+		},
+		'34: a constants file that changes an existing export → in no list but declined': {
+			base: { [LIMITS]: BASE_LIMITS },
+			lot: { [LIMITS]: `export const LIMIT = 2\n` },
+			modified: [LIMITS],
+			overlay: {
+				write: [],
+				remove: [],
+				declined: [LIMITS],
+			},
+		},
+		'36: a modified constants file importing a lot-added constants file → both laid over': {
+			base: { [LIMITS]: BASE_LIMITS },
+			lot: {
+				[LIMITS]: `import { ADDED } from './added.constants.ts'\n\nexport const LIMIT = 1\nexport const EXTRA = ADDED\n`,
+				[ADDED_CONSTANTS]: `export const ADDED = 3\n`,
+			},
+			added: [ADDED_CONSTANTS],
+			modified: [LIMITS],
+			overlay: {
+				write: [ADDED_CONSTANTS, LIMITS],
+				remove: [],
+				overlaid: [ADDED_CONSTANTS, LIMITS],
+				additive: [LIMITS],
+			},
+		},
+		'37: a modified constants file importing a lot-added behaviour module → declined': {
+			base: { [LIMITS]: BASE_LIMITS },
+			lot: {
+				[LIMITS]: `import { ADDED } from './added.ts'\n\nexport const LIMIT = 1\nexport const EXTRA = ADDED\n`,
+				[ADDED_BEHAVIOUR]: `export const ADDED = 3\n`,
+			},
+			added: [ADDED_BEHAVIOUR],
+			modified: [LIMITS],
+			overlay: {
+				write: [],
+				remove: [],
+				declined: [LIMITS],
+			},
+		},
+		'38: a modified constants file importing a new export of a modified behaviour file → declined':
+			{
+				base: { [LIMITS]: BASE_LIMITS, [HELPER]: `export const HELP = 1\n` },
+				lot: {
+					[LIMITS]: `import { MORE } from './helper.ts'\n\nexport const LIMIT = 1\nexport const EXTRA = MORE\n`,
+					[HELPER]: `export const HELP = 1\nexport const MORE = 2\n`,
+				},
+				modified: [LIMITS, HELPER],
+				overlay: {
+					write: [],
+					remove: [],
+					declined: [LIMITS],
+				},
+			},
+		'39: a cascade, A importing a new export of B which is declined for a changed export → both declined':
+			{
+				base: { [LIMITS]: BASE_LIMITS, [OTHER]: `export const BASE = 1\n` },
+				lot: {
+					[LIMITS]: `import { MORE } from './other.constants.ts'\n\nexport const LIMIT = 1\nexport const EXTRA = MORE\n`,
+					[OTHER]: `export const BASE = 2\nexport const MORE = 3\n`,
+				},
+				modified: [LIMITS, OTHER],
+				overlay: {
+					write: [],
+					remove: [],
+					declined: [LIMITS, OTHER],
+				},
+			},
+		'39b: a three-deep cascade, A imports a new export of B, B of C, C changes an export → all declined':
+			{
+				base: {
+					[LIMITS]: BASE_LIMITS,
+					[OTHER]: `export const BASE = 1\n`,
+					[THIRD]: `export const DEEP = 1\n`,
+				},
+				lot: {
+					[LIMITS]: `import { MORE } from './other.constants.ts'\n\nexport const LIMIT = 1\nexport const EXTRA = MORE\n`,
+					[OTHER]: `import { FAR } from './third.constants.ts'\n\nexport const BASE = 1\nexport const MORE = FAR\n`,
+					[THIRD]: `export const DEEP = 2\nexport const FAR = 3\n`,
+				},
+				modified: [LIMITS, OTHER, THIRD],
+				overlay: { write: [], remove: [], declined: [LIMITS, OTHER, THIRD] },
+			},
+		'40+41+42: a renamed, a sync-output and a test-folder constants file beside an additive one → only the additive one laid over; the test-folder one written as test code':
+			{
+				base: {
+					[LIMITS]: BASE_LIMITS,
+					[SYNCED]: BASE_LIMITS,
+					[TEST_CONSTANTS]: BASE_LIMITS,
+				},
+				lot: {
+					[LIMITS]: MORE_LIMITS,
+					[SYNCED]: MORE_LIMITS,
+					[TEST_CONSTANTS]: MORE_LIMITS,
+					[RENAMED]: BASE_LIMITS,
+				},
+				modified: [LIMITS, SYNCED, TEST_CONSTANTS],
+				changed: [TEST_CONSTANTS, SYNCED, RENAMED, LIMITS],
+				owned: [SYNCED],
+				overlay: {
+					write: [TEST_CONSTANTS, LIMITS],
+					remove: [],
+					overlaid: [LIMITS],
+					additive: [LIMITS],
+				},
+			},
+		'43: an added and a modified constants file together → overlaid lists both, additive only the modified one':
+			{
+				base: { [LIMITS]: BASE_LIMITS },
+				lot: { [LIMITS]: MORE_LIMITS, [ADDED_CONSTANTS]: `export const ADDED = 3\n` },
+				added: [ADDED_CONSTANTS],
+				modified: [LIMITS],
+				overlay: {
+					write: [ADDED_CONSTANTS, LIMITS],
+					remove: [],
+					overlaid: [ADDED_CONSTANTS, LIMITS],
+					additive: [LIMITS],
+				},
+			},
+	}
+
+	for (const [title, row] of Object.entries(CASES))
+		it(title, () => {
+			const root = temporaryFolder('dialecte-base-overlay-lot-')
+			const baseRoot = temporaryFolder('dialecte-base-overlay-base-')
+			writeTree({ folder: root, files: row.lot })
+			writeTree({ folder: baseRoot, files: row.base })
+
+			const overlay = selectBaseOverlay({
+				root,
+				baseRoot,
+				packageJson: {},
+				changed: row.changed ?? [...(row.added ?? []), ...row.modified],
+				deleted: [],
+				added: row.added ?? [],
+				modified: row.modified,
+				syncOutputs: { owned: row.owned ?? [], tracked: new Set() },
+			})
+
+			expect(Object.keys(overlay).sort()).toEqual(Object.keys(row.overlay).sort())
+			expect({ ...overlay, declined: overlay.declined?.slice().sort() }).toEqual(row.overlay)
+		})
+
+	/** Writes the files, by path, under the folder. */
+	function writeTree(params: { folder: string; files: Record<string, string> }): void {
+		for (const [file, text] of Object.entries(params.files)) {
+			const target = join(params.folder, file)
+			mkdirSync(dirname(target), { recursive: true })
+			writeFileSync(target, text)
+		}
+	}
 })
 
 describe('runCaseOnBase', { timeout: BASE_RED_SCENARIO_TIMEOUT }, () => {

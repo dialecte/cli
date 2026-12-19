@@ -170,6 +170,7 @@ import {
 	MOVED_NO_RED,
 	MOVED_OWN_CODE_DIFFERS,
 	MOVED_PASSES_ON_BASE,
+	OVERLAID_ADDITIVE_NOTE,
 	OVERLAID_NOTE,
 	PASSES_ON_LOT_BASE,
 	PROOF_KINDS,
@@ -847,7 +848,7 @@ async function runRed(params: {
 						...(judgement.flags.length && { flags: judgement.flags }),
 						...(judgement.carriedFrom && { carriedFrom: judgement.carriedFrom }),
 						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
-						...(judgement.overlaid && { overlaid: judgement.overlaid }),
+						...overlayFieldsOf(judgement),
 						at,
 					}
 				: undefined
@@ -860,9 +861,7 @@ async function runRed(params: {
 					detail: [
 						judgement.detail,
 						flagsDetailOf(judgement.flags),
-						...(judgement.overlaid
-							? [OVERLAID_NOTE.replace('{files}', () => judgement.overlaid?.join(', ') ?? '')]
-							: []),
+						...overlayNotesOf(judgement),
 						...(judgement.notes ?? []),
 					]
 						.filter(Boolean)
@@ -1427,7 +1426,6 @@ async function judgeRanGreenOnBase(params: {
 					: verdict?.kind === 'red'
 						? WRITTEN_AFTER_CODE
 						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
-			const overlaid = verdict?.kind === 'refused' ? undefined : verdict?.overlaid
 			return [
 				judgement,
 				{
@@ -1436,7 +1434,7 @@ async function judgeRanGreenOnBase(params: {
 					detail: reason,
 					// a run killed at its bound judged nothing: never base evidence for lot accept
 					...(!(verdict?.kind === 'refused' && verdict.timedOut) && { onLotBase: true as const }),
-					...(overlaid && { overlaid }),
+					...overlayFieldsOf(verdict),
 				},
 			]
 		}),
@@ -1872,7 +1870,7 @@ function judgeMoved(params: {
 			detail: reason,
 			reason,
 			flags: [],
-			...(params.onBase.overlaid && { overlaid: params.onBase.overlaid }),
+			...overlayFieldsOf(params.onBase),
 		}
 	}
 	return {
@@ -1882,15 +1880,36 @@ function judgeMoved(params: {
 		...(carry.red.message !== undefined && { message: carry.red.message }),
 		flags: ['moved'],
 		productionHash: carry.red.productionHash,
-		...overlaidOf(params.onBase),
+		...overlayFieldsOf(params.onBase),
 	}
 }
 
-/** The overlaid files a base verdict names, as a judgement's field; none for a refusal or a verdict without. */
-function overlaidOf(verdict: BaseRedVerdict | undefined): { overlaid?: string[] } {
-	return verdict && verdict.kind !== 'refused' && verdict.overlaid
-		? { overlaid: verdict.overlaid }
-		: {}
+/** The laid-over files a base verdict or a judgement names, with the modified ones among them, as the fields of a judgement or a receipt; none for a refusal without. */
+function overlayFieldsOf(source: BaseRedVerdict | RedJudgement | undefined): {
+	overlaid?: string[]
+	overlaidAdditive?: string[]
+} {
+	if (!source || !('overlaid' in source) || !source.overlaid) return {}
+	return {
+		overlaid: source.overlaid,
+		...(source.overlaidAdditive && { overlaidAdditive: source.overlaidAdditive }),
+	}
+}
+
+/** The status notes naming the files laid over the base and which of them the lot modifies. */
+function overlayNotesOf(judgement: RedJudgement): string[] {
+	if (!judgement.overlaid) return []
+	return [
+		OVERLAID_NOTE.replace('{files}', () => judgement.overlaid?.join(', ') ?? ''),
+		...(judgement.overlaidAdditive
+			? [
+					OVERLAID_ADDITIVE_NOTE.replace(
+						'{files}',
+						() => judgement.overlaidAdditive?.join(', ') ?? '',
+					),
+				]
+			: []),
+	]
 }
 
 /**
@@ -1913,7 +1932,7 @@ function judgeCarried(params: {
 			detail: reason,
 			reason,
 			flags: [],
-			...(params.onBase.overlaid && { overlaid: params.onBase.overlaid }),
+			...overlayFieldsOf(params.onBase),
 		}
 	}
 	return {
@@ -1924,7 +1943,7 @@ function judgeCarried(params: {
 		flags: [...new Set<ReceiptFlag>([...(red.flags ?? []), CARRIED_FLAG])],
 		productionHash: red.productionHash,
 		carriedFrom: { lot, at: red.at },
-		...overlaidOf(params.onBase),
+		...overlayFieldsOf(params.onBase),
 	}
 }
 
@@ -2063,7 +2082,7 @@ async function judgeOnBase(params: {
 			reason,
 			flags: [],
 			...(context.atLotBase && { onLotBase: true as const }),
-			...(verdict.overlaid && { overlaid: verdict.overlaid }),
+			...overlayFieldsOf(verdict),
 		}
 	}
 	if (verdict.kind === 'refused')
@@ -2082,7 +2101,7 @@ async function judgeOnBase(params: {
 		message: verdict.failure.message,
 		flags: [RED_ON_BASE_FLAG],
 		productionHash: verdict.productionHash,
-		...(verdict.overlaid && { overlaid: verdict.overlaid }),
+		...overlayFieldsOf(verdict),
 	}
 }
 

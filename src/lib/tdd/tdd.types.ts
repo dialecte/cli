@@ -278,6 +278,8 @@ export type TddReceipt = TestCaseId & {
 	onLotBase?: true
 	/** The production files (constants, types) the lot added that the base run laid over the base; absent when none. */
 	overlaid?: string[]
+	/** The files among `overlaid` that the lot modifies (the rest it adds); absent when none. */
+	overlaidAdditive?: string[]
 	/** A carried red: the lot it was carried from and the time of the source's red. */
 	carriedFrom?: { lot: string; at: string }
 	/** ISO date. */
@@ -714,6 +716,8 @@ export type RedJudgement = {
 	onLotBase?: true
 	/** The production files the base run laid over the base. */
 	overlaid?: string[]
+	/** The files among `overlaid` that the lot modifies (the rest it adds); absent when none. */
+	overlaidAdditive?: string[]
 	/** What its line shows of an entry of the lot file the store does not back (never counted). */
 	notes?: string[]
 }

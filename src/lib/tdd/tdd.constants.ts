@@ -1512,3 +1512,17 @@ export const OVERLAID_ROLE_PATTERN = /\.(constants|types)\.ts$/
 
 /** The status line's note on a case judged with lot-added files laid over the base; `{files}` the files, comma separated. */
 export const OVERLAID_NOTE = 'with {files} laid over the base'
+
+/** The status line's note on the laid-over files that the lot modifies (by additions only); `{files}` the files, comma separated. */
+export const OVERLAID_ADDITIVE_NOTE = 'of which {files} modified by additions only'
+
+/**
+ * The route a refusal names when a case needs a new name of a constants or types file the lot modifies beyond additions
+ * (so the base run cannot lay it over); `{files}` the declined files, comma separated.
+ */
+export const OVERLAY_DECLINED_ROUTE =
+	'{files}: modified beyond additions, so the base keeps its own bytes: put the new export in a file the lot adds, or change the existing export in its own step'
+
+/** The refusal of a red read against a constants or types file the lot modifies beyond additions: it may be a false red; `{route}` the route. */
+export const OVERLAY_DECLINED_RED =
+	'the case reads a name the base file lacks, so its red on the base may be an undefined read, not a proof: {route}'
