@@ -48,7 +48,7 @@ export function claudeSessionOptions(params: {
 }
 
 /** The model names a prompt result reports as served (`_meta.quota.model_usage[].model`). */
-export function claudeServedModelsOf(params: { promptResult: unknown }): readonly string[] {
+export function quotaServedModelsOf(params: { promptResult: unknown }): readonly string[] {
 	const { promptResult } = params
 	if (!isRecord(promptResult) || !isRecord(promptResult._meta)) return []
 	const { quota } = promptResult._meta
