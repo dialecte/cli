@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { isProcessAlive } from '../../../lib/process-alive.ts'
-
 import type { PinnedAgent } from '../runner.types.ts'
 import type { FakeAcpScript, FakeLogEntry } from './fake-acp-script.types.ts'
 
@@ -27,6 +25,15 @@ export type FakeAgent = {
 	pid(): number | undefined
 	/** Kills what the fake left (itself and its logged children) and removes the folder. */
 	dispose(): void
+}
+
+/** SIGKILLs a pid, ignoring one already gone (ESRCH) and raising any other error. */
+export function killQuietly(params: { pid: number }): void {
+	try {
+		process.kill(params.pid, 'SIGKILL')
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+	}
 }
 
 /** Writes the script, and returns the fake with a row that spawns it (`rowOverrides` change the row). */
@@ -84,8 +91,11 @@ export function fakeAgentOf(params: {
 		const pids = log().flatMap(function pidOf(entry) {
 			return entry.kind === 'start' || entry.kind === 'child' ? [entry.pid] : []
 		})
-		for (const each of pids) if (isProcessAlive(each)) process.kill(each, 'SIGKILL')
-		rmSync(folder, { recursive: true, force: true })
+		try {
+			for (const each of pids) killQuietly({ pid: each })
+		} finally {
+			rmSync(folder, { recursive: true, force: true })
+		}
 	}
 
 	return { row, folder, log, received, pid, dispose }
