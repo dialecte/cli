@@ -26,7 +26,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           production and its test file now; a case proven without a red that the run did not run (a
           moved file's skipIf skipped only at this run, a node:test todo reported pending) passes
           and is recorded again the same way, its line ending skipped at this run; a case skipped as
-          written is not judged
+          written is not judged; a case with a red receipt that the run gave no verdict in its
+          project (its file failed to load there, it was skipped, or its project does not run the
+          file) is refused at every green that runs its file, naming the case and the project (exit
+          1, no receipt)
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
@@ -334,7 +337,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     exit 2, naming the file, nothing recorded.
   - `green` runs the changed test files: each case needs a red receipt, its file, its test call and its
     test code as frozen, production changed since its red ("nothing in production changed since red"),
-    and a pass.
+    and a pass. A case with a red receipt that the run gave no verdict in its project (its file failed to load
+    there, it was skipped, or its project does not run the file) is refused at every green that runs its file,
+    naming the case and the project (exit 1, no receipt); a case defined in some projects only is asked in those.
   - `status` prints each case (red, green, unchanged, accepted, missing receipt, test edited after red,
     with its flags), one `skipped  <case>  <receipts>` line per case with receipts the read rule skips
     (below; the gate's details too), the test code changed outside `tdd red`, and the cases the change

@@ -10,11 +10,11 @@ import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
 import { snapshotTree } from '../../../test/tdd-runners-base-red-workspace.ts'
 import { readPackageJson } from '../package-json.ts'
 import { runVitestCases } from './run-vitest-cases.ts'
-import { readVitestSelection } from './vitest-selection.ts'
+import { projectsRunningFile, readVitestSelection } from './vitest-selection.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ProbedProject, VitestSelection } from './tdd.types.ts'
+import type { CommandVitestSelection, ProbedProject, VitestSelection } from './tdd.types.ts'
 
 const PROBE_TIMEOUT = 120_000
 
@@ -392,4 +392,75 @@ describe('readVitestSelection', { timeout: PROBE_TIMEOUT }, () => {
 			notes: [expect.stringMatching(/module mock/)],
 		})
 	})
+})
+
+describe('projectsRunningFile', () => {
+	const FILE = 'src/x.test.ts'
+	function project(params: { name: string; holds: string[] }): ProbedProject {
+		return { name: params.name, parent: params.name, sharesModules: false, holds: params.holds }
+	}
+	function selection(params: {
+		ci: VitestSelection['ci']
+		projects: ProbedProject[]
+	}): CommandVitestSelection {
+		return { ci: params.ci, projects: params.projects, held: [], outside: [], notes: [] }
+	}
+	const named: VitestSelection['ci'] = { kind: 'projects', names: ['a'], source: 'ci' }
+	const every: VitestSelection['ci'] = { kind: 'all', reason: 'no names' }
+
+	const ROWS: Record<
+		string,
+		{ selection: CommandVitestSelection | undefined; expected: string[] | undefined }
+	> = {
+		'CI names a, a and b both hold the file → a': {
+			selection: selection({
+				ci: named,
+				projects: [project({ name: 'a', holds: [FILE] }), project({ name: 'b', holds: [FILE] })],
+			}),
+			expected: ['a'],
+		},
+		'CI names every project, a and b both hold the file → a and b': {
+			selection: selection({
+				ci: every,
+				projects: [project({ name: 'a', holds: [FILE] }), project({ name: 'b', holds: [FILE] })],
+			}),
+			expected: ['a', 'b'],
+		},
+		'CI names every project, only a holds the file → a': {
+			selection: selection({
+				ci: every,
+				projects: [project({ name: 'a', holds: [FILE] }), project({ name: 'b', holds: [] })],
+			}),
+			expected: ['a'],
+		},
+		'CI names a, a file outside a held by b only → b': {
+			selection: selection({
+				ci: named,
+				projects: [project({ name: 'a', holds: [] }), project({ name: 'b', holds: [FILE] })],
+			}),
+			expected: ['b'],
+		},
+		'CI names a, no probed project holds the file → undefined': {
+			selection: selection({
+				ci: named,
+				projects: [project({ name: 'a', holds: [] }), project({ name: 'b', holds: [] })],
+			}),
+			expected: undefined,
+		},
+		'CI names every project, no probed project holds the file → undefined': {
+			selection: selection({ ci: every, projects: [project({ name: 'a', holds: [] })] }),
+			expected: undefined,
+		},
+		'an unprobed selection → undefined': {
+			selection: selection({ ci: every, projects: [] }),
+			expected: undefined,
+		},
+		'a run failure → undefined': { selection: { failure: 'it failed' }, expected: undefined },
+		'no selection → undefined': { selection: undefined, expected: undefined },
+	}
+
+	for (const [name, row] of Object.entries(ROWS))
+		it(name, () => {
+			expect(projectsRunningFile({ selection: row.selection, file: FILE })).toEqual(row.expected)
+		})
 })
