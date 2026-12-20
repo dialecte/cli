@@ -9,7 +9,7 @@ import type {
 	ConfigEntry,
 	ConfigFileRead,
 	ConfigFinding,
-	ConfigLayer,
+	ConfigFileKind,
 	ConfigRepoEntry,
 } from './config.types.ts'
 import type { ParsedFile } from './read-config-file.types.ts'
@@ -116,7 +116,7 @@ function schemaFindings(params: { parsed: ParsedFile; map: YAMLMap }): ConfigFin
 function readMapping(params: {
 	parsed: ParsedFile
 	map: YAMLMap
-	layer: ConfigLayer
+	layer: ConfigFileKind
 }): ConfigFileRead {
 	const { parsed, map } = params
 	const reposPair =
@@ -152,7 +152,7 @@ function textOrReason(file: string): { text: string } | { reason: string } {
  * the `repos:` entries of a personal file with theirs, and the file findings (not YAML, not a mapping, `schema`
  * missing or not 1). CRLF and LF read alike. `schema` itself is not an entry.
  */
-export function readConfigFile(params: { file: string; layer: ConfigLayer }): ConfigFileRead {
+export function readConfigFile(params: { file: string; layer: ConfigFileKind }): ConfigFileRead {
 	const file = params.file
 	if (!existsSync(file)) return { missing: true, file }
 	const read = textOrReason(file)

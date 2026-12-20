@@ -143,17 +143,19 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the twelve JSON schemas the commands print in dist/schemas', () => {
+	it('ships the JSON schemas the commands print in dist/schemas', () => {
 		expect(readdirSync(join(BUILT, 'dist', 'schemas')).sort()).toEqual([
 			'ci-record.schema.json',
 			'config-list.schema.json',
 			'config-yml.schema.json',
+			'dialecterc-local.schema.json',
 			'dialecterc.schema.json',
 			'keep-decision.schema.json',
 			'lot-risk.schema.json',
 			'orchestrator-event.schema.json',
 			'orchestrator-state.schema.json',
 			'orchestrator-status.schema.json',
+			'policy.schema.json',
 			'risk-line.schema.json',
 			'rules.schema.json',
 			'scope-change.schema.json',

@@ -519,7 +519,6 @@ describe('resolveConfig', { timeout: STORE_CASE_TIMEOUT }, () => {
 			{
 				key: 'budgetSwitch',
 				layer: 'personal',
-				repoOverride: true,
 				environment: 'DIALECTE_TEST_SWITCH',
 				description: 'a switch of the test',
 				problemOf: () => undefined,

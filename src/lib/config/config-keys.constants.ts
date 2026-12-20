@@ -3,6 +3,7 @@ import {
 	hostVendorProblem,
 	loadProblem,
 	mappingProblem,
+	ownerTableProblem,
 	referencesProblem,
 	stringListProblem,
 	stringProblem,
@@ -15,7 +16,6 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'profile',
 		layer: 'project',
-		repoOverride: false,
 		description:
 			'`contributor` (a package of the Dialecte family) or `consumer` (an app; the default).',
 		problemOf: stringProblem,
@@ -23,35 +23,30 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'baseBranch',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The branch work is merged into (`main` when not said).',
 		problemOf: stringProblem,
 	},
 	{
 		key: 'gate',
 		layer: 'project',
-		repoOverride: false,
 		description: 'Steps replacing the default ones of `dialecte gate` (fast, full, release, skip).',
 		problemOf: mappingProblem,
 	},
 	{
 		key: 'contrib',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The package steps of `dialecte contrib` (steps, skip).',
 		problemOf: mappingProblem,
 	},
 	{
 		key: 'tdd',
 		layer: 'project',
-		repoOverride: false,
 		description: '`dialecte tdd` settings (production: folders whose files are production code).',
 		problemOf: mappingProblem,
 	},
 	{
 		key: 'references',
 		layer: 'project',
-		repoOverride: false,
 		description:
 			'allow: labels of generic patterns committed on purpose; patterns: regular expressions never committed.',
 		problemOf: referencesProblem,
@@ -59,21 +54,18 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'mutation',
 		layer: 'project',
-		repoOverride: false,
 		description: 'Mutation testing settings.',
 		problemOf: mappingProblem,
 	},
 	{
 		key: 'generatedDocs',
 		layer: 'project',
-		repoOverride: false,
 		description: 'Files a docs build rewrites, restored byte for byte after `gate --full`.',
 		problemOf: stringListProblem,
 	},
 	{
 		key: 'risk',
 		layer: 'project',
-		repoOverride: false,
 		description:
 			'Lot risk settings (high: globs of the shared concepts: a change there makes a lot high risk and needs an approved design).',
 		problemOf: mappingProblem,
@@ -81,7 +73,6 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'rebuiltIgnored',
 		layer: 'project',
-		repoOverride: false,
 		description:
 			'Ignored folders a build or a run rebuilds (`coverage/`): a worktree removal may delete them.',
 		problemOf: stringListProblem,
@@ -89,14 +80,12 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'tsconfig',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The tsconfig of the type benchmarks.',
 		problemOf: stringProblem,
 	},
 	{
 		key: 'namespace',
 		layer: 'project',
-		repoOverride: false,
 		description:
 			'The hydrated namespace of the dialect (the capitalized package name when not said).',
 		problemOf: stringProblem,
@@ -104,35 +93,37 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'entry',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The import the type benchmarks read the dialect from.',
 		problemOf: stringProblem,
 	},
 	{
 		key: 'constantsDir',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The folder holding the generated constants of the dialect.',
 		problemOf: stringProblem,
 	},
 	{
 		key: 'out',
 		layer: 'project',
-		repoOverride: false,
 		description: 'The folder the type benchmarks are written to.',
 		problemOf: stringProblem,
 	},
 	{
+		key: 'changelog',
+		layer: 'project',
+		description:
+			'`asking` lists the package files (a folder ends in `/`) that ask for a changelog fragment.',
+		problemOf: mappingProblem,
+	},
+	{
 		key: 'editor',
 		layer: 'personal',
-		repoOverride: true,
 		description: 'The command opening a file in your editor.',
 		problemOf: stringProblem,
 	},
 	{
 		key: 'host',
 		layer: 'personal',
-		repoOverride: true,
 		description:
 			'The host vendor of a repository whose origin names none (a self-hosted host), one of the known vendors.',
 		problemOf: hostVendorProblem,
@@ -140,14 +131,12 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'load',
 		layer: 'personal',
-		repoOverride: true,
 		description: 'Machine load settings (budget: a whole number of 1 or more).',
 		problemOf: loadProblem,
 	},
 	{
 		key: 'personProcesses',
 		layer: 'personal',
-		repoOverride: true,
 		description:
 			"Your own tools' process names (a terminal, an editor), never counted as left behind in a worktree.",
 		problemOf: stringListProblem,
@@ -155,14 +144,14 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'forbiddenWords',
 		layer: 'personal',
-		repoOverride: true,
+		sources: ['personal', 'repo', 'flag'],
 		description: 'Words never committed, checked by `dialecte rules`.',
 		problemOf: stringListProblem,
 	},
 	{
 		key: 'consumerNames',
 		layer: 'personal',
-		repoOverride: true,
+		sources: ['personal', 'repo', 'flag'],
 		description:
 			'The tools that consume a contributor package, which its committed text never names.',
 		problemOf: stringListProblem,
@@ -170,14 +159,21 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'corpora',
 		layer: 'personal',
-		repoOverride: false,
+		sources: ['personal'],
 		description: 'Licensed corpora by name: { xsd: path, instances?: folder }, never committed.',
 		problemOf: corporaProblem,
+	},
+	{
+		key: 'hotFileOwners',
+		layer: 'policy',
+		description:
+			'Team-process hot files: a glob to its owner and, optionally, the side (read or write) the owner holds.',
+		problemOf: ownerTableProblem,
 	},
 ] as const satisfies readonly ConfigKeySpec[]
 
 /**
- * The registry of every config key: project keys (`.dialecterc`) first, then personal keys (`config.yml`). Each
+ * The registry of every config key: project keys (`.dialecterc`) first, then personal keys, then policy keys. Each
  * entry keeps its literal key and layer, so the settings types are checked against them, and reads as a
  * `ConfigKeySpec` (its optional fields included).
  */

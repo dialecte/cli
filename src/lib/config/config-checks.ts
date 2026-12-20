@@ -1,5 +1,6 @@
 /** The checks of the config keys: each returns what is wrong with a value, undefined when it holds. */
 import { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
+import { OWNER_SIDES } from './config.constants.ts'
 
 /** True for a mapping (an object that is neither null nor a list). */
 export function isMapping(value: unknown): value is Record<string, unknown> {
@@ -87,6 +88,27 @@ export function corporaProblem(value: unknown): string | undefined {
 	for (const [name, corpus] of Object.entries(value)) {
 		const problem = corpusProblem(corpus)
 		if (problem !== undefined) return `corpus '${name}' ${problem}`
+	}
+	return undefined
+}
+
+/** What is wrong with one owner entry `{ owner: text, side?: 'read' | 'write' }`, undefined when it holds. */
+function ownerEntryProblem(entry: unknown): string | undefined {
+	if (!isMapping(entry)) return 'must be a mapping of owner and side'
+	const unknown = unknownFieldProblem({ value: entry, allowed: ['owner', 'side'] })
+	if (unknown !== undefined) return unknown
+	if (typeof entry.owner !== 'string') return 'owner must be a text'
+	if (entry.side !== undefined && !OWNER_SIDES.includes(String(entry.side)))
+		return `side must be one of: ${OWNER_SIDES.join(', ')}`
+	return undefined
+}
+
+/** The owner table of the hot files: a glob to `{ owner, side? }`. */
+export function ownerTableProblem(value: unknown): string | undefined {
+	if (!isMapping(value)) return 'must be a mapping of globs to owners'
+	for (const [glob, entry] of Object.entries(value)) {
+		const problem = ownerEntryProblem(entry)
+		if (problem !== undefined) return `'${glob}' ${problem}`
 	}
 	return undefined
 }
