@@ -191,5 +191,5 @@ export const DESIGN_GATE_NO_WORKTREE =
 export const RECORDED_BASE_NOTE =
 	'! the worktree is gone: the shared areas are read at the base recorded at the start, {commit}'
 
-/** A reason `lot approve` names: `{state}` the design's state, its go-ahead and its reasons. */
-export const DESIGN_APPROVE_REASON = 'design {state}'
+/** A reason `lot approve` names: `{state}` the design's state, its go-ahead and its reasons; `{next}` the route. */
+export const DESIGN_APPROVE_REASON = 'design {state}: {next}'

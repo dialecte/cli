@@ -34,6 +34,13 @@ export const FEATURE_MAX_LENGTH = 60
 /** The longest goal. */
 export const GOAL_MAX_LENGTH = 200
 
+/** The longest commit headline: a lot's message, which titles its commit and, for the first lot, its change request. */
+export const COMMIT_HEADLINE_MAX_LENGTH = 100
+
+/** `{field}` lots[i].message, `{length}` its characters, `{max}` the limit. */
+export const COMMIT_HEADLINE_DETAIL =
+	'{field} is {length} characters, over {max}: keep one effect in the headline; the rest goes in the summary or the step behaviours'
+
 /** The longest summary: one sentence a change request shows. */
 export const SUMMARY_MAX_LENGTH = 200
 

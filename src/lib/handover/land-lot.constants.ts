@@ -40,6 +40,8 @@ export const LANDING_LINES = {
 	drafted:
 		'{changeRequestNoun} #{number} back to a draft, out of the queue: an approval is for one head',
 	hostRefused: 'lot land: {reason}',
+	openRefusedAfterPush:
+		'lot land: {reason}; the branch is pushed at {head} and its {changeRequestNoun} may be open: dialecte lot land {lot} again finishes the landing (it reuses an open one)',
 	openedUnrecorded:
 		'lot land: {changeRequestNoun} #{number} opened, its lines not recorded: {reason}; fix it, then dialecte lot land {lot} again',
 	bodyRefused:

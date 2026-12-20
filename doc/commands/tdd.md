@@ -271,7 +271,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `setupFiles` of the package's vite or vitest configs (test code no test imports) are a dependency of every
     test file, followed as an import: a red freezes a changed one, a `revised` entry naming it lets a red
     freeze it. A helper no red covers stays unfrozen, and the gate fails on it, unless a `revised` entry names it
-    (below). A Vite import query or fragment (`./x.worker?worker&url`, `?raw`, `?url`, `?inline`, `#part`) is
+    (below). An accepted or unchanged case freezes the data it reads (a fixture, a
+    document, a snapshot), never a code helper: a changed `.ts` helper only such cases depend on stays unfrozen, and
+    `tdd red`, `tdd status` and the gate name its two ways out (move its code into the test file, or
+    `lot revised <helper>` in a running test-writer station, then `tdd red` with no file named). A Vite import query or fragment (`./x.worker?worker&url`, `?raw`, `?url`, `?inline`, `#part`) is
     left out of the file the import names; a specifier starting with `#` is a subpath import. The files of
     the change an `import.meta.glob(...)` of its test code matches (a pattern relative to the file, `/` for
     the package root, or a vite alias; a negated `!pattern` leaves its files out and names none) are
@@ -364,6 +367,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing runs them, and no status, verdict or exit code moves. `status --json` adds `unverifiedKind` to
     each declared accept the store does not back (`no-lot-store`, `no-accept-line`, `not-read`,
     `other-version`, `file-changed`, `no-evidence`), beside its unchanged `unverified` text.
+  - A case whose proof stands at its file's bytes while the file is not frozen there (the red that judged it refused another case of the file) reads `test edited after red`, and its line names the refused cases: settle each, then `tdd red`.
   - `status --flags` prints only the cases whose receipts carry a flag, with their flags.
   - `status --legend` prints the tdd terms of the hand-over card, each in two lines: what it means, and
     whether to look. It needs no package: it works from any folder.
@@ -396,6 +400,11 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   - A package whose test entry is production code declares it:
     `"dialecte": { "tdd": { "production": ["src/test"] } }`; the test files, fixtures, snapshots and
     `*.script.ts` under such a folder stay test code. `testCase.only ? it.only : it` is no focus marker.
+  - A test helper is test code only under a test or fixture folder (`test/`, `tests/`, `__tests__/`,
+    `fixtures/`, `__fixtures__/`) or as a snapshot; under a folder the package declares production, only its
+    test files, fixtures, snapshots and `*.script.ts` are. A helper beside the test files is production: it is
+    judged on the base as production, and moving it into a test folder later reads as a production change. Put
+    a new helper in a test folder from its first commit.
   - A case edited at review after it was proven is declared in `.dialecte/lot.json`
     (`"revised": [{ "case": "<file>::<name>", "reason": "<why>" }]`). It needs an earlier receipt of
     the case (a red, an unchanged, an accepted one), not necessarily a red, or to be a case of the base:

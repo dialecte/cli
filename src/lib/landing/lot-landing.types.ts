@@ -32,6 +32,11 @@ export type StatusLanding = {
 	stackLineOf: (params: { lotFolder: string }) => string | undefined
 	/** The lot's worktree as git reads it: its HEAD and whether tracked files changed; undefined when it does not read. */
 	worktreeAt: (params: { lotFolder: string }) => LandedView['worktree']
+	/**
+	 * The route of the lot's design when it does not stand, read as `lot approve` reads it in the lot's `worktree`;
+	 * undefined when it stands. Left out, `lot status` reads the design from files only.
+	 */
+	designNextOf?: (params: { lotFolder: string; worktree: string }) => string | undefined
 }
 
 /**

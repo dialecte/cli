@@ -49,8 +49,10 @@ function refusalsOf(lot: GatedLot): string[] {
 
 describe('lot approve - the design', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('a design missing -> its reasons hold design missing and why', () => {
-		expect(refusalsOf(gatedLot({ declared: [STORE_GLOB] }))).toEqual([
-			`design missing (shared ${STORE_GLOB})`,
+		const lot = gatedLot({ declared: [STORE_GLOB] })
+
+		expect(refusalsOf(lot)).toEqual([
+			`design missing (shared ${STORE_GLOB}): dialecte lot design ${lot.name} --from <DESIGN.md>, then approve it from the main checkout: dialecte lot design ${lot.name} --approve --by <who>`,
 		])
 	})
 

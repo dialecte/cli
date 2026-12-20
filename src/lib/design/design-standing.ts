@@ -4,17 +4,18 @@
  * refusing verb's, read through git), its `design.jsonl` and its recorded file as it is now. No process here.
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { readPlanBlock } from '../plan/plan-block.ts'
 import { readLotScope } from '../store/lot-records.ts'
 import { readPlanEntry } from '../store/plan-entry.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { viewDeclaredHighOf } from './declared-sources.ts'
+import { designNextOf } from './design-line.ts'
 import { designNeedOf } from './design-need.ts'
 import { readDesignLines, sourceHashOf } from './design-records.ts'
 import { designStateOf } from './design-state.ts'
-import { DESIGN_SPEC_ENTRY_KINDS } from './design.constants.ts'
+import { DESIGN_PASSING_STATES, DESIGN_SPEC_ENTRY_KINDS } from './design.constants.ts'
 
 import type { PlanEntry } from '../plan/plan-block.types.ts'
 import type { LotPlanEntry } from '../store/plan-entry.types.ts'
@@ -81,6 +82,19 @@ export function shownDesignStandingOf(params: { lotFolder: string }): DesignStan
 	if (standing.state === 'not-required' && !existsSync(join(params.lotFolder, STORE_FILES.design)))
 		return undefined
 	return standing
+}
+
+/**
+ * The route of the lot's design when a view shows it and it does not stand (files only): undefined when it stands, is
+ * waived, is not needed or recorded nothing.
+ *
+ * @intent name the command that moves a lot's design forward, from files only
+ * @internal
+ */
+export function shownDesignNextOf(params: { lotFolder: string }): string | undefined {
+	const standing = shownDesignStandingOf(params)
+	if (standing === undefined || DESIGN_PASSING_STATES.includes(standing.state)) return undefined
+	return designNextOf({ standing, lot: basename(params.lotFolder) })
 }
 
 /**

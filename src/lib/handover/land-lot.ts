@@ -467,7 +467,18 @@ function publishLanding(params: {
 	if ('refusal' in changeRequest)
 		return {
 			exitCode: 1,
-			lines: [...lines, LANDING_LINES.hostRefused.replace('{reason}', () => changeRequest.refusal)],
+			lines: [
+				...lines,
+				fillMessage({
+					template: LANDING_LINES.openRefusedAfterPush,
+					values: {
+						...hostNounsOf({ root: worktree }),
+						reason: changeRequest.refusal,
+						head: params.head.slice(0, SHORT_SHA_LENGTH),
+						lot: params.lot,
+					},
+				}),
+			],
 		}
 	lines.push(openedLineOf({ known: known !== undefined, changeRequest, worktree: params.worktree }))
 	writeLanding({

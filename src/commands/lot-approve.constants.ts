@@ -15,6 +15,8 @@ export const LOT_APPROVE_LINES = {
 	prefix: 'lot approve: ',
 	notApprovable: 'lot approve: {lot} is {state}: only a lot at work is approved',
 	noLanding: 'lot approve: {lot} has no {changeRequestNoun} yet: dialecte lot land {lot} opens it',
+	landingUnfinished:
+		'lot approve: the landing of {lot} stopped before its {changeRequestNoun} was recorded (head {head}): dialecte lot land {lot} again finishes it (it reuses an open one), then approve',
 	noQueue:
 		'the host queues no {changeRequestNoun} here: it allows no auto-merge and its base branch has no queue; turn one on, then approve again',
 	noChangeRequest: 'lot approve: {changeRequestNoun} #{number} of {lot} cannot be found',
