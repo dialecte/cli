@@ -96,6 +96,35 @@
 				},
 				{
 					"type": "object",
+					"required": ["kind", "file", "line"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "enum": ["local"] },
+						"file": { "type": "string" },
+						"line": { "type": "integer", "minimum": 1 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "file", "line"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "enum": ["policy"] },
+						"file": { "type": "string" },
+						"line": { "type": "integer", "minimum": 1 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "flag"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "enum": ["flag"] },
+						"flag": { "type": "string" }
+					}
+				},
+				{
+					"type": "object",
 					"required": ["kind", "variable"],
 					"additionalProperties": false,
 					"properties": {

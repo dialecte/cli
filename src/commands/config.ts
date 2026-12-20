@@ -17,6 +17,8 @@ import { normalizeRepoKey } from '../lib/config/repo-key-of.ts'
 import { resolveConfig } from '../lib/config/resolve-config.ts'
 import { CONFIG_PATH_SEPARATOR } from '../lib/config/set-config-value.constants.ts'
 import { setConfigValue } from '../lib/config/set-config-value.ts'
+import { sourcesOf } from '../lib/config/sources-of.ts'
+import { valueAtPath } from '../lib/config/value-at-path.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf, printOut } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
@@ -30,6 +32,7 @@ import {
 	CONFIG_FILE_SOURCE,
 	CONFIG_FINDING_LINE,
 	CONFIG_FINDING_LINE_NO_KEY,
+	CONFIG_FLAG_SOURCE,
 	CONFIG_FLAGS,
 	CONFIG_JSON_FLAG,
 	CONFIG_JSON_SCHEMA_VERSION,
@@ -62,6 +65,7 @@ import type {
 	ConfigContext,
 	ConfigFinding,
 	ConfigKeySpec,
+	ConfigPathValue,
 	ConfigSource,
 	ResolvedConfig,
 } from '../lib/config/config.types.ts'
@@ -69,7 +73,6 @@ import type { RoundArguments } from '../lib/review-rounds/review-rounds.types.ts
 import type {
 	ConfigCall,
 	ConfigJsonFinding,
-	ConfigPathValue,
 	ConfigReport,
 	ConfigTarget,
 	ConfigVerb,
@@ -133,6 +136,8 @@ function sourceText(source: ConfigSource): string {
 			template: CONFIG_ENVIRONMENT_SOURCE,
 			values: { variable: source.variable },
 		})
+	if (source.kind === 'flag')
+		return fillMessage({ template: CONFIG_FLAG_SOURCE, values: { flag: source.flag } })
 	const values = { file: source.file, line: String(source.line) }
 	if (source.kind === 'repo')
 		return fillMessage({ template: CONFIG_REPO_SOURCE, values: { ...values, repo: source.repo } })
@@ -230,16 +235,6 @@ function runCheck(call: ConfigCall): CommandResult {
 		exitCode,
 		lines: [...(ok ? [okLine] : findingLines), ...notes.map(noteLine)],
 	})
-}
-
-/** The value at `path` inside `value` (each step a mapping holding the next key). */
-function valueAtPath(params: { value: unknown; path: readonly string[] }): ConfigPathValue {
-	let current = params.value
-	for (const key of params.path) {
-		if (!isMapping(current) || !Object.hasOwn(current, key)) return { found: false }
-		current = current[key]
-	}
-	return { found: true, value: current }
 }
 
 /** The registry entry of a key path's top-level key, if any. */
@@ -341,7 +336,7 @@ function targetRefusal(params: { spec: ConfigKeySpec; target: ConfigTarget }): s
 			template: CONFIG_SET_WRONG_LAYER,
 			values: { key: spec.key, layer: spec.layer, target },
 		})
-	if (target === 'repo' && !spec.repoOverride)
+	if (target === 'repo' && !sourcesOf(spec).includes('repo'))
 		return fillMessage({ template: CONFIG_SET_NOT_PER_REPOSITORY, values: { key: spec.key } })
 	return undefined
 }
@@ -436,7 +431,12 @@ function valueRefusal(params: {
 }): string | undefined {
 	const { write, spec } = params
 	const platform = params.call.params.platform
-	const current = currentValueOf({ write, layer: spec.layer, key: spec.key, platform })
+	const current = currentValueOf({
+		write,
+		layer: write.target === 'project' ? 'project' : 'personal',
+		key: spec.key,
+		platform,
+	})
 	if ('refusal' in current) return current.refusal
 	const path = write.keyPath.split(CONFIG_PATH_SEPARATOR).slice(1)
 	const topValue = withPathValue({ base: current.value, path, value: write.value })
@@ -473,7 +473,7 @@ function runSet(call: ConfigCall): CommandResult {
 	if (refusal !== undefined) return refusalAnswer(refusal)
 	setConfigValue({
 		file,
-		layer: spec.layer,
+		layer: target === 'project' ? 'project' : 'personal',
 		path: keyPath,
 		value: parsed.value,
 		repo: target === 'repo' ? repo : undefined,

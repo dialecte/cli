@@ -30,9 +30,6 @@ export type ConfigReport = {
 	notes: string[]
 }
 
-/** A value found at a key path, or none. */
-export type ConfigPathValue = { found: true; value: unknown } | { found: false }
-
 /** What `set` is about to write, every check passed. */
 export type ConfigWrite = {
 	file: string

@@ -33,6 +33,7 @@ import {
 	PACKAGE_JSON_SETTING_PROBLEM,
 	RENAMED_PACKAGE_JSON_KEYS,
 } from './find-old-homes.constants.ts'
+import { lineAt } from './line-at.ts'
 import { personalConfigFileOf } from './personal-config-file-of.ts'
 import { readConfigFile } from './read-config-file.ts'
 
@@ -40,11 +41,6 @@ import { findNodeAtLocation, parseTree } from 'jsonc-parser'
 
 import type { ConfigContext, ConfigEntry, ConfigFinding, ConfigLayer } from './config.types.ts'
 import type { OldHomes } from './find-old-homes.types.ts'
-
-/** The 1-based line of an offset in a text. */
-function lineAt(params: { text: string; offset: number }): number {
-	return params.text.slice(0, params.offset).split('\n').length
-}
 
 /** The `.dialecterc` key a package.json `"dialecte"` member moves to; undefined for a key that is no setting (D2). */
 function dialectercKeyOf(params: { key: string; context: ConfigContext }): string | undefined {

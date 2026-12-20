@@ -5,7 +5,7 @@ import { resolveConfig } from './resolve-config.ts'
 import type { ConfigContext, ProjectSettings } from './config.types.ts'
 
 /**
- * The project keys' effective values (key -> value, each in the shape its check accepted) from `.dialecterc` and the environment; an empty object when
+ * The project keys' effective values (key -> value, each in the shape its check accepted) from `.dialecterc`; an empty object when
  * nothing is set. Reads neither the personal file nor git (no process spawned). Throws `ConfigRefusal` with the
  * refusals of `.dialecterc` (D6), then those of the old homes (package.json `"dialecte"`, dialecte.json, C8).
  */

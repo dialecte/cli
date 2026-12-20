@@ -1,15 +1,25 @@
 import type { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
 import type { DialecteField } from '../package-json.types.ts'
 
-export type ConfigLayer = 'project' | 'personal'
+/**
+ * The settings class of a key (see the roadmap): `project` = code-judging (the committed `.dialecterc`), `policy` =
+ * team-process (the policy file), `personal` = personal (`config.yml`, `.dialecterc.local`, environment, flags).
+ */
+export type ConfigClass = 'project' | 'policy' | 'personal'
 
-/** One key of the registry: its layer, whether a personal `repos:` entry may override it, its variable, its check. */
+/** The YAML files the reader handles. */
+export type ConfigFileKind = 'project' | 'personal' | 'local'
+
+/** The classes whose home is a YAML settings file (the policy file is JSON). */
+export type ConfigLayer = Exclude<ConfigClass, 'policy'>
+
+/** One key of the registry: its class, the layers that may set it, its variable, its check. */
 export type ConfigKeySpec = {
 	/** A top-level key: 'gate', 'load', 'editor', ... */
 	key: string
-	layer: ConfigLayer
-	/** Personal keys a `repos:` entry may set (false for corpora and every project key). */
-	repoOverride: boolean
+	layer: ConfigClass
+	/** Narrows the layers of the class (`CLASS_SOURCES`); absent: every layer of the class. */
+	sources?: readonly ConfigSourceKind[]
 	/** The variable that wins over every file. */
 	environment?: string
 	description: string
@@ -31,6 +41,12 @@ export type ConfigSource =
 	| { kind: 'repo'; file: string; line: number; repo: string }
 	| { kind: 'personal'; file: string; line: number }
 	| { kind: 'project'; file: string; line: number }
+	| { kind: 'local'; file: string; line: number }
+	| { kind: 'policy'; file: string; line: number }
+	| { kind: 'flag'; flag: string }
+
+/** A layer that may set a key: where a value can come from. */
+export type ConfigSourceKind = ConfigSource['kind']
 
 export type ConfigValue = { key: string; value: unknown; source: ConfigSource }
 
@@ -45,8 +61,21 @@ export type ConfigContext = {
 	/** Defaults to CONFIG_KEYS. */
 	keys?: readonly ConfigKeySpec[]
 	/** The layers to resolve (default both); `['project']` skips the repository key (`repo` is then undefined). */
-	layers?: readonly ConfigLayer[]
+	layers?: readonly ConfigClass[]
+	/** Values given by command-line flags, highest of every source; judged like any personal value. */
+	flags?: readonly ConfigFlagValue[]
+	/** Keys a pack adds after the base registry, in order; a conflicting or rule-breaking key is refused by its pack. */
+	packs?: readonly SettingsPack[]
 }
+
+/** A named group of keys a package adds to the registry. */
+export type SettingsPack = { name: string; keys: readonly ConfigKeySpec[] }
+
+/** The registry a resolution reads: the base then each pack's accepted keys, and what the packs got refused. */
+export type ComposedRegistry = { keys: ConfigKeySpec[]; conflicts: ConfigFinding[] }
+
+/** A value a flag gave a key, with the flag as typed (`--editor`). */
+export type ConfigFlagValue = { key: string; value: unknown; flag: string }
 
 export type ResolvedConfig = {
 	/** `<root>/.dialecterc` */
@@ -54,6 +83,8 @@ export type ResolvedConfig = {
 	personalFile: string
 	/** The repository key; undefined when the personal layer is not resolved (`layers: ['project']`). */
 	repo?: { key: string; from: 'remote' | 'path' }
+	/** The policy file this resolution read: present when it exists and has no file-level finding. */
+	policy?: PolicyIdentity
 	/** One per key with a value, in registry order. */
 	values: ConfigValue[]
 	/** What every reader refuses. */
@@ -97,6 +128,7 @@ export type ProjectSettings = {
 	entry?: string
 	constantsDir?: string
 	out?: string
+	changelog?: DialecteField['changelog']
 }
 
 /** The personal keys' values as their checks and `config-yml.schema.json` describe them (`readPersonalSettings`): the keys of the registry's personal layer. */
@@ -110,3 +142,34 @@ export type PersonalSettings = {
 	consumerNames?: string[]
 	corpora?: Record<string, { xsd: string; instances?: string }>
 }
+
+/** The policy keys' values as their checks and `policy.schema.json` describe them: the keys of the registry's policy layer. */
+export type PolicySettings = {
+	/** Team-process hot files: a glob to its owner and, optionally, the side (read or write) it owns. */
+	hotFileOwners?: Record<string, { owner: string; side?: 'read' | 'write' }>
+}
+
+/** The files of a repository the settings reader finds through its git common dir. */
+export type RepositorySettingsFiles = { policyFile?: string; localFile?: string }
+
+/** The identity of the policy file a resolution read: its place and the hash of its parsed body. */
+export type PolicyIdentity = { file: string; digest: string }
+
+/** One entry of the policy file's `bounds`: a dotted personal key path and its bound as written, on its line. */
+export type PolicyBoundEntry = { path: string; bound: unknown; line: number }
+
+/** What the policy file holds: nothing when it is missing; else its settings, bounds, findings and digest. */
+export type PolicyFileRead =
+	| { missing: true; file: string }
+	| {
+			missing: false
+			file: string
+			/** The sha256 of the stable JSON of the parsed body; absent when a file-level finding exists. */
+			digest?: string
+			settings: ConfigEntry[]
+			bounds: PolicyBoundEntry[]
+			findings: ConfigFinding[]
+	  }
+
+/** A value found at a key path, or none. */
+export type ConfigPathValue = { found: true; value: unknown } | { found: false }
