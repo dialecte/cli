@@ -82,6 +82,9 @@ export const CONFIG_REPO_SOURCE = '{file}:{line} (repos {repo})'
 /** A source in the environment: `{variable}`. */
 export const CONFIG_ENVIRONMENT_SOURCE = 'env {variable}'
 
+/** A source on the command line: `{flag}`, the flag as typed. */
+export const CONFIG_FLAG_SOURCE = 'flag {flag}'
+
 /** A finding line: `{mark}`, `{file}`, `{line}`, `{key}`, `{problem}`. */
 export const CONFIG_FINDING_LINE = '{mark} {file}:{line}: {key}: {problem}'
 

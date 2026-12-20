@@ -223,14 +223,17 @@ describe('config --json - the schema', { timeout: STORE_CASE_TIMEOUT }, () => {
 		{ kind: 'project', file: 'a', line: 3 },
 		{ kind: 'repo', file: 'b', line: 8, repo: 'github.com/example/repo' },
 		{ kind: 'environment', variable: 'CI' },
+		{ kind: 'local', file: 'c', line: 4 },
+		{ kind: 'policy', file: 'd', line: 5 },
+		{ kind: 'flag', flag: '--editor' },
 	]
 
-	it('each of the four source kinds validates in a get, and $defs.source is a oneOf of four', () => {
+	it('each source kind validates in a get, and $defs.source is a oneOf of them', () => {
 		const sourceDef = (ROOT_SCHEMA.$defs as Record<string, Schema> | undefined)?.source
 		expect({
 			faults: SOURCES.map((source) => outputFaultsOf({ ...WHOLE_GET, source })),
 			kinds: (sourceDef?.oneOf as unknown[] | undefined)?.length,
-		}).toEqual({ faults: [[], [], [], []], kinds: 4 })
+		}).toEqual({ faults: SOURCES.map(() => []), kinds: SOURCES.length })
 	})
 
 	it('a oneOf that matches two options is a fault, none or one is not (S5)', () => {

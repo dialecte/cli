@@ -25,6 +25,7 @@ const PROJECT_KEYS = [
 	'entry',
 	'constantsDir',
 	'out',
+	'changelog',
 ]
 const PERSONAL_KEYS = [
 	'editor',
@@ -36,9 +37,16 @@ const PERSONAL_KEYS = [
 	'corpora',
 ]
 
+const NARROWED_SOURCES: Record<string, string[]> = {
+	forbiddenWords: ['personal', 'repo', 'flag'],
+	consumerNames: ['personal', 'repo', 'flag'],
+	corpora: ['personal'],
+}
+
 const PINNED = [
-	...PROJECT_KEYS.map((key) => ({ key, layer: 'project', repoOverride: false })),
-	...PERSONAL_KEYS.map((key) => ({ key, layer: 'personal', repoOverride: key !== 'corpora' })),
+	...PROJECT_KEYS.map((key) => ({ key, layer: 'project', sources: undefined })),
+	...PERSONAL_KEYS.map((key) => ({ key, layer: 'personal', sources: NARROWED_SOURCES[key] })),
+	{ key: 'hotFileOwners', layer: 'policy', sources: undefined },
 ]
 
 /** A valid value, a wrong shape and the exact problem that shape is described by (a key with several checks has several rows). */
@@ -123,7 +131,7 @@ describe('CONFIG_KEYS', () => {
 			CONFIG_KEYS.map((spec) => ({
 				key: spec.key,
 				layer: spec.layer,
-				repoOverride: spec.repoOverride,
+				sources: spec.sources,
 				environment: spec.environment,
 			})),
 		).toEqual(PINNED.map((pinned) => ({ ...pinned, environment: undefined })))

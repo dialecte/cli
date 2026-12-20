@@ -6,6 +6,7 @@ import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
 import { createConfigWorkspace } from '../../../test/config-workspace.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { ConfigRefusal } from './config-refusal.ts'
 import { readProjectSettings } from './read-project-settings.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -51,26 +52,25 @@ describe('readProjectSettings', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(readProjectSettings(contextOf(workspace))).toEqual({})
 	})
 
-	it('a key naming a variable: the variable wins over the file', () => {
+	it('a project key naming a variable: refused by the registry rule', () => {
 		const workspace = createConfigWorkspace({ project: 'schema: 1\ntempo: 3\n' })
 		const keys: ConfigKeySpec[] = [
 			{
 				key: 'tempo',
 				layer: 'project',
-				repoOverride: false,
 				environment: 'DIALECTE_TEST_TEMPO',
 				description: 'a setting of the test',
 				problemOf: () => undefined,
 			},
 		]
 
-		expect(
+		expect(() =>
 			readProjectSettings({
 				...contextOf(workspace),
 				environment: { ...workspace.environment, DIALECTE_TEST_TEMPO: '7' },
 				keys,
 			}),
-		).toEqual({ tempo: '7' })
+		).toThrow(ConfigRefusal)
 	})
 
 	it('a package.json "dialecte" setting → throws ConfigRefusal holding it', () => {

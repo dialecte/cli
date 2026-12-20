@@ -1,5 +1,7 @@
 import { PACKAGE_JSON_FILE_NAME } from './find-old-homes.constants.ts'
 
+import type { ConfigClass, ConfigFileKind, ConfigLayer, ConfigSourceKind } from './config.types.ts'
+
 /** The file of the project layer, at the package root. */
 export const PROJECT_CONFIG_FILE_NAME = '.dialecterc'
 
@@ -8,6 +10,15 @@ export const CONFIG_ROOT_MARKERS: readonly string[] = [
 	PROJECT_CONFIG_FILE_NAME,
 	PACKAGE_JSON_FILE_NAME,
 ]
+
+/** The repository's personal settings file, at the main checkout's top. */
+export const LOCAL_CONFIG_FILE_NAME = '.dialecterc.local'
+
+/** The name of a repository's git folder: a common dir named so sits under the main checkout. */
+export const GIT_FOLDER_NAME = '.git'
+
+/** The interim policy file, kept in the git common folder. */
+export const POLICY_FILE_NAME = 'dialecte-policy.json'
 
 /** The folder of the personal layer inside the configuration folder of the machine. */
 export const PERSONAL_CONFIG_FOLDER_NAME = 'dialecte'
@@ -49,22 +60,148 @@ export const REMOTE_FORMS_BY_SCHEME: Readonly<Record<string, 'https' | 'ssh'>> =
 /** The platforms whose file systems compare paths whatever the case. */
 export const CASE_FOLDING_PLATFORMS: readonly NodeJS.Platform[] = ['win32', 'darwin']
 
-/** How a problem names the file of each layer. */
-export const CONFIG_LAYER_FILE_LABELS: Readonly<Record<'project' | 'personal', string>> = {
+/** How a problem names the file of each class and of each file that holds values. */
+export const CONFIG_LAYER_FILE_LABELS: Readonly<Record<ConfigClass | 'local', string>> = {
 	project: '.dialecterc',
 	personal: 'the personal config.yml',
+	policy: 'the policy file',
+	local: '.dialecterc.local',
 }
 
-/** The rank of each file source when one key has values in several (the highest wins whole, D5). */
-export const CONFIG_SOURCE_RANKS: readonly ('repo' | 'personal' | 'project')[] = [
+/** The file a value of each source kind is written in, as a problem names it (`repo` is a `repos:` entry of the personal file). */
+export const CONFIG_SOURCE_FILE_LABELS: Readonly<Record<ConfigSourceKind, string>> = {
+	project: '.dialecterc',
+	personal: 'the personal config.yml',
+	repo: 'the personal config.yml',
+	local: '.dialecterc.local',
+	policy: 'the policy file',
+	environment: 'the environment',
+	flag: 'a flag',
+}
+
+/** The layers that may set a key of each class, before the key narrows them. */
+export const CLASS_SOURCES: Readonly<Record<ConfigClass, readonly ConfigSourceKind[]>> = {
+	project: ['project'],
+	policy: ['policy'],
+	personal: ['personal', 'repo', 'local', 'environment', 'flag'],
+}
+
+/** The rank of each source when one key has values in several, highest first (the highest wins whole, D5). */
+export const CONFIG_SOURCE_RANKS: readonly ConfigSourceKind[] = [
+	'flag',
+	'environment',
+	'local',
 	'repo',
 	'personal',
+	'policy',
 	'project',
 ]
 
-/** Both layers, the default of `resolveConfig`. */
-export const CONFIG_LAYERS: readonly ('project' | 'personal')[] = ['project', 'personal']
+/** Every class, the default of `resolveConfig`. */
+export const CONFIG_LAYERS: readonly ConfigClass[] = ['project', 'policy', 'personal']
+
+/** The YAML files that hold values, in the order they are read. */
+export const CONFIG_FILE_KINDS: readonly ConfigFileKind[] = ['project', 'personal', 'local']
+
+/** The class each YAML file's values belong to. */
+export const CONFIG_FILE_LAYERS: Readonly<Record<ConfigFileKind, ConfigLayer>> = {
+	project: 'project',
+	personal: 'personal',
+	local: 'personal',
+}
+
+/** The place a finding names when the registry itself breaks its rule (line 0, like a place with no file). */
+export const REGISTRY_FINDING_FILE = 'the key registry'
+
+/** What the registry rule refuses: `{sources}`, `{layer}`, `{allowed}`, `{variable}`. */
+export const REGISTRY_RULE_PROBLEMS = {
+	outsideClass: 'sources {sources} leave its class {layer} ({allowed})',
+	empty: 'sources is empty',
+	variableOutsidePersonal:
+		'names the variable {variable} but is a {layer} setting: only a personal setting reads the environment',
+	environmentWithoutVariable: 'allows the environment layer but names no variable',
+} as const
 
 /** A second `repos:` entry naming a repository an earlier one names (D14): `{repo}` its key. */
 export const DUPLICATE_REPOS_ENTRY_PROBLEM =
 	"repos entry '{repo}' names the same repository as an earlier entry: only the first is used"
+
+/** The sides an owner of a hot file may hold. */
+export const OWNER_SIDES: readonly string[] = ['read', 'write']
+
+/** `.dialecterc.local` holds this repository's overrides already: a `repos:` entry in it is refused. */
+export const LOCAL_REPOS_PROBLEM =
+	"'repos' holds per-repository overrides of the personal config.yml; .dialecterc.local is already this repository's"
+
+/** The members the policy file may hold at its top level. */
+export const POLICY_MEMBERS = ['schema', 'settings', 'bounds'] as const
+
+/** The problem of a policy file written for a later version of the format. */
+export const POLICY_SCHEMA_UPGRADE_PROBLEM =
+	'schema {value} is not the version this cli reads ({version}): upgrade the cli'
+
+/** The problem of a policy file whose text is not strict JSON. */
+export const POLICY_NOT_STRICT_JSON_PROBLEM = 'the policy file must be strict JSON: {reason}'
+
+/** The problem of a policy file whose body is not an object. */
+export const POLICY_NOT_OBJECT_PROBLEM = 'the policy file must be a JSON object'
+
+/** The problem of a policy member that must be an object. */
+export const POLICY_MEMBER_NOT_OBJECT_PROBLEM = "'{member}' must be an object"
+
+/** The problem of a top-level member the policy file does not know. */
+export const POLICY_UNKNOWN_MEMBER_PROBLEM =
+	"'{member}' is not a member of the policy file (schema, settings, bounds)"
+
+/** The kinds of bound a policy file puts on a personal key path. */
+export const BOUND_KINDS = ['max', 'min', 'oneOf'] as const
+
+/** The finding place of an environment value (the variable named). */
+export const ENVIRONMENT_FINDING_FILE = 'env {variable}'
+
+/** The problem of a bound on a key that is not personal. */
+export const BOUND_NOT_PERSONAL_PROBLEM =
+	"'{path}' is a {layer} setting: only a personal setting can be bounded"
+
+/** The finding of a bound on a key the registry does not hold. */
+export const BOUND_UNKNOWN_KEY_PROBLEM = "'{path}' is not a personal setting (unknown key)"
+
+/** The refusal of a value outside its bound. */
+export const BOUND_REFUSAL =
+	"'{path}' is {value}, outside its policy bound {kind} {limit} ({policyFile}:{line})"
+
+/** The refusal of a value its bound cannot judge. */
+export const BOUND_UNJUDGEABLE_PROBLEM =
+	"'{path}' is {value}, which {kind} {limit} cannot judge (it is not {expected})"
+
+/** What a bound kind judges, for the unjudgeable refusal. */
+export const BOUND_EXPECTED: Readonly<Record<(typeof BOUND_KINDS)[number], string>> = {
+	max: 'a number',
+	min: 'a number',
+	oneOf: 'a string, number, boolean or a list of them',
+}
+
+/** The problems of a bound that is no bound. */
+export const BOUND_SHAPE_PROBLEMS = {
+	notBound: "the bound of '{path}' must be an object holding max, min or oneOf",
+	unknownMember: "the bound of '{path}' has {member}: a bound holds max, min or oneOf",
+	notNumber: "the bound of '{path}' has a {kind} that is not a number",
+	minAboveMax: "the bound of '{path}' has a min above its max",
+	oneOfNotList: "the bound of '{path}' has a oneOf that is not a list",
+	oneOfEmpty: "the bound of '{path}' has an empty oneOf",
+	oneOfItem: "the bound of '{path}' has a oneOf item that is not a string, number or boolean",
+} as const
+
+/** The refusal of a flag for a key that is not personal. */
+export const FLAG_NOT_PERSONAL_PROBLEM =
+	"'{key}' cannot be set by a flag: flags set personal settings only"
+
+/** The refusal of a flag for a personal key whose sources leave out `flag`. */
+export const FLAG_NOT_ALLOWED_PROBLEM = "'{key}' cannot be set by a flag"
+
+/** The finding place of a pack's key. */
+export const PACK_FINDING_FILE = 'pack {name}'
+
+/** The refusal of a pack key reusing a name an earlier key holds. */
+export const PACK_KEY_CONFLICT_PROBLEM =
+	"'{key}' is already a registry key: a pack cannot redefine it"

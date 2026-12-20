@@ -27,7 +27,8 @@
 		"namespace": { "type": "string" },
 		"entry": { "type": "string" },
 		"constantsDir": { "type": "string" },
-		"out": { "type": "string" }
+		"out": { "type": "string" },
+		"changelog": { "type": "object" }
 	},
 	"additionalProperties": false
 }

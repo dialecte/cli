@@ -1,0 +1,47 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "policy.schema.json",
+	"$comment": "The interim policy file dialecte-policy.json, schema version 1: team-process settings and the bounds of personal values",
+	"type": "object",
+	"required": ["schema"],
+	"properties": {
+		"schema": { "const": 1 },
+		"settings": {
+			"type": "object",
+			"properties": {
+				"hotFileOwners": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"required": ["owner"],
+						"properties": {
+							"owner": { "type": "string" },
+							"side": { "enum": ["read", "write"] }
+						},
+						"additionalProperties": false
+					}
+				}
+			},
+			"additionalProperties": false
+		},
+		"bounds": {
+			"type": "object",
+			"$comment": "A dotted personal key path to its bound",
+			"additionalProperties": {
+				"type": "object",
+				"minProperties": 1,
+				"properties": {
+					"max": { "type": "number" },
+					"min": { "type": "number" },
+					"oneOf": {
+						"type": "array",
+						"minItems": 1,
+						"items": { "type": ["string", "number", "boolean"] }
+					}
+				},
+				"additionalProperties": false
+			}
+		}
+	},
+	"additionalProperties": false
+}

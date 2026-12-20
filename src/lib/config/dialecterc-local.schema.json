@@ -1,0 +1,19 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "dialecterc-local.schema.json",
+	"$comment": "The repository's personal settings file .dialecterc.local, schema version 1: the personal keys that may be set per repository",
+	"type": "object",
+	"required": ["schema"],
+	"properties": {
+		"schema": { "const": 1 },
+		"editor": { "type": "string" },
+		"host": { "type": "string", "$comment": "a known host vendor name, checked by the cli" },
+		"load": {
+			"type": "object",
+			"properties": { "budget": { "type": "integer", "minimum": 1 } },
+			"additionalProperties": false
+		},
+		"personProcesses": { "type": "array", "items": { "type": "string" } }
+	},
+	"additionalProperties": false
+}
