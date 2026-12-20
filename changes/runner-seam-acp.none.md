@@ -1,0 +1,1 @@
+Internal: the runner module for pinned agents over the agent protocol (rows, session rules, observed usage, one owner per session), not wired to any command yet; no command prints or behaves differently. Its row schema ships as `pinned-agent.schema.json` in `dist/schemas`.
