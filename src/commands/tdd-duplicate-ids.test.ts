@@ -162,8 +162,9 @@ describe('duplicate case ids through the real vitest', { timeout: HELPER_SCENARI
 			renamed: [
 				['refused', 'src/pair.test.ts::a'],
 				['refused', 'src/pair.test.ts::a'],
+				['refused', 'src/pair.test.ts::b'],
 			],
-			renamedReasons: [true, true],
+			renamedReasons: [true, true, false],
 			apartExit: 0,
 			apart: [
 				['green', 'src/pair.test.ts::a'],

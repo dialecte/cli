@@ -73,6 +73,7 @@ import {
 	findDuplicateCaseIds,
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
+import { balanceDetailOf, isFileAsFrozen, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
 import {
 	budgetDependents,
 	judgeHelpers,
@@ -203,6 +204,7 @@ import { refreshTddPart, testsRecordFolderOf } from '../lib/tdd/tests-record.ts'
 import { readVitestConfigs } from '../lib/tdd/vitest-configs.ts'
 import {
 	createVitestSelectionReader,
+	projectsRunningFile,
 	selectionNotes,
 	sharingProjectOf,
 } from '../lib/tdd/vitest-selection.ts'
@@ -2297,10 +2299,32 @@ async function runGreen(params: {
 		}
 	}
 	// the members the run leaves unjudged (skipped, not targeted): listed, no receipt (they still fail the run)
+	const listedMembers = cases.filter(
+		(testCase) => memberReasons.has(caseLabel(testCase)) && !isJudgedByGreen(testCase),
+	)
+	lines.push(...listedMembers.map((testCase) => duplicateLine({ testCase, memberReasons })))
+	// a red-receipted case the run gave no verdict in its project: refused, no receipt (no verdict exists to record)
 	lines.push(
-		...cases
-			.filter((testCase) => memberReasons.has(caseLabel(testCase)) && !isJudgedByGreen(testCase))
-			.map((testCase) => duplicateLine({ testCase, memberReasons })),
+		...unaccountedRedsOf({
+			ledger,
+			files: files.map((file) => ({
+				file: file.file,
+				testFileHash: testCode.get(file.file) ?? '',
+				movedFile: movedFiles.has(file.file),
+			})),
+			targets: context.targets,
+			cases,
+			accounted: new Set(
+				[...verdicts.map(({ testCase }) => testCase), ...listedMembers].map(caseLabel),
+			),
+			moves: params.admission.moves,
+			acceptances,
+			revisions,
+			projectsRunning: (file) =>
+				projectsRunningFile({ selection: context.vitestSelection?.peek(), file }),
+		}).map(({ testCase, reason }) =>
+			statusLine({ label: 'refused', id: caseLabel(testCase), detail: balanceDetailOf(reason) }),
+		),
 	)
 	appendEntries({ root, entries, production })
 	confirmAcceptances({
@@ -2457,11 +2481,13 @@ function greenRefusal(params: {
 	const { testCase, proof } = params
 	if (!proof) return NO_RED_RECEIPT
 	if (!params.movedFile) {
-		const testFileHash = params.testCode.get(testCase.file)
-		const frozen = frozenHashOf({ ledger: params.ledger, file: testCase.file })
 		// as frozen; a file never frozen (a case of it refused) as its red saw it
-		const fileUntouched =
-			frozen === testFileHash || (frozen === undefined && proof.testFileHash === testFileHash)
+		const fileUntouched = isFileAsFrozen({
+			ledger: params.ledger,
+			file: testCase.file,
+			testFileHash: params.testCode.get(testCase.file),
+			proofTestFileHash: proof.testFileHash,
+		})
 		if (!fileUntouched || proof.caseHash !== testCase.caseHash) return FROZEN_AFTER_RED
 	}
 	// a pass needing no red the run did not run (a moved file's case skipped only now, a node:test todo): it did not

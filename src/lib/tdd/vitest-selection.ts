@@ -377,3 +377,24 @@ function wildcardPattern(pattern: string): RegExp {
 function allNote(reason: string): string {
 	return fillMessage({ template: VITEST_SELECTION_NOTES.all, values: { reason } })
 }
+
+/**
+ * The projects this command runs `file` in, read from its selection: CI's projects holding it, or every probed project
+ * holding it when CI names none or the file lies outside them. Undefined when the selection cannot say: a failure, no
+ * selection, an unprobed one, or a file no probed project holds.
+ */
+export function projectsRunningFile(params: {
+	selection: CommandVitestSelection | undefined
+	file: string
+}): readonly string[] | undefined {
+	const { selection } = params
+	if (!selection || 'failure' in selection || selection.projects.length === 0) return undefined
+	const holding = selection.projects.filter((project) => project.holds.includes(params.file))
+	const { ci } = selection
+	const selected =
+		ci.kind === 'projects'
+			? holding.filter((project) => matchesProjectName({ project, names: ci.names }))
+			: holding
+	const names = (selected.length > 0 ? selected : holding).map((project) => project.name)
+	return names.length > 0 ? names : undefined
+}
