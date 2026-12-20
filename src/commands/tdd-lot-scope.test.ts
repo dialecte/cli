@@ -233,7 +233,7 @@ describe('tdd and the production entry a package declares', { timeout: 240_000 }
 		expect(JSON.parse(status.output)).toMatchObject({ unfrozen: [], cases: [{ status: 'green' }] })
 		expect(refused.exitCode).toBe(1)
 		expect(refused.output).toBe(
-			'tdd green: test code changed since the last red run: src/test/values.ts - tests are frozen after red; go back to the test station',
+			'tdd green: test code changed since the last red run: src/test/values.ts - tests are frozen after red; go back to the test station\nif only accepted or unchanged cases depend on such a helper, no red freezes it on its own: dialecte tdd status names its route',
 		)
 	})
 
@@ -253,7 +253,7 @@ describe('tdd and the production entry a package declares', { timeout: 240_000 }
 		expect(green).toEqual({
 			exitCode: 1,
 			output:
-				'tdd green: test code changed since the last red run: src/test/fixtures/data.ts, src/test/tool.script.ts - tests are frozen after red; go back to the test station',
+				'tdd green: test code changed since the last red run: src/test/fixtures/data.ts, src/test/tool.script.ts - tests are frozen after red; go back to the test station\nif only accepted or unchanged cases depend on such a helper, no red freezes it on its own: dialecte tdd status names its route',
 		})
 	})
 

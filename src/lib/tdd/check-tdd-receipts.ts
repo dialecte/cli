@@ -38,6 +38,7 @@ import { movedLines } from './moved-cases.ts'
  * declared exempt in `.dialecte/lot.json` passes with its reason and what the change touches; a package
  * that does not test with vitest and touches no test code of another runner (`node:test`, pytest) skips the step.
  */
+import { acceptedOnlyHelperLinesOf } from './route-notes.ts'
 import { caseLabel } from './select-cases.ts'
 import { resolveTddBase, shortCommitOf } from './tdd-base.ts'
 import {
@@ -378,6 +379,7 @@ async function judgeTddReceipts(params: {
 				...unlisted,
 				...evidence,
 				...receiptNotWrittenLinesOf({ open, unfrozen: state.unfrozen }),
+				...acceptedOnlyHelperLinesOf({ cases: state.cases, unfrozen: state.unfrozen }),
 				TDD_NEXT_STEPS,
 			],
 		}

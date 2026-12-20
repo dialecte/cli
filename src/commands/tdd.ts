@@ -104,6 +104,11 @@ import {
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
 import { guardCasesOf, guardRunCaseOf, wholeStateReturnOf } from '../lib/tdd/rollback-guard.ts'
+import {
+	ACCEPTED_ONLY_HELPER_ROUTE,
+	GREEN_HELPER_ROUTE_POINTER,
+} from '../lib/tdd/route-notes.constants.ts'
+import { acceptedOnlyHelpersOf } from '../lib/tdd/route-notes.ts'
 import { runTestCases, testFileOf } from '../lib/tdd/run-test-cases.ts'
 import {
 	caseHashOfBody,
@@ -422,6 +427,7 @@ function admitRun(params: {
 					exitCode: 1,
 					lines: [
 						`tdd green: test code changed since the last red run: ${changedHelpers.join(', ')} - ${FROZEN_AFTER_RED}`,
+						GREEN_HELPER_ROUTE_POINTER,
 					],
 				}),
 			}
@@ -935,6 +941,26 @@ async function runRed(params: {
 			}),
 		)
 	}
+	lines.push(
+		...unfrozenHelperLinesOf({
+			root,
+			unfrozen: [...testCode.keys()].filter(
+				(file) =>
+					frozen[file] === undefined &&
+					frozenHashOf({ ledger: context.ledger, file }) !== testCode.get(file),
+			),
+			changed,
+			judgedRuns: judgedRuns.map((judgedRun) =>
+				'judged' in judgedRun
+					? {
+							file: judgedRun.file.file,
+							kinds: judgedRun.judged.map((judgement) => (onBase.get(judgement) ?? judgement).kind),
+						}
+					: { file: judgedRun.file.file, kinds: ['refused'] },
+			),
+			dependenciesOf: (file) => dependenciesOf(file).dependencies,
+		}),
+	)
 	const ownCode = ownCodeOfRun({ root, files: runnable, frozen, resolveModule, modules: reported })
 	const conftests = conftestsOfRun({ root, files: runnable, frozen, modules: reported })
 	if (Object.keys(frozen).length)
@@ -2806,6 +2832,31 @@ function rollbackLinesOf(params: {
 		ROLLBACK_LINE.replace('{files}', params.movedBack.join(', ')),
 		`${ROLLBACK_UNCOUNTED_ROUTES[params.kind]}; ${ROLLBACK_NO_GREEN_ROUTE}`,
 	]
+}
+
+/** The `unfrozen` line of each code helper only accepted or unchanged cases of the red depend on. */
+function unfrozenHelperLinesOf(params: {
+	root: string
+	unfrozen: readonly string[]
+	changed: readonly ChangedTestFile[]
+	/** The kinds each file of the run was judged: `refused` for a file refused whole. */
+	judgedRuns: ReadonlyArray<{ file: string; kinds: readonly string[] }>
+	dependenciesOf: (file: string) => readonly string[]
+}): string[] {
+	const { judgedRuns, changed, ...rest } = params
+	return acceptedOnlyHelpersOf({
+		...rest,
+		files: changed.map((file) => ({
+			file: file.file,
+			kinds: judgedRuns.find((run) => run.file === file.file)?.kinds ?? ['outside'],
+		})),
+	}).map((helper) =>
+		statusLine({
+			label: 'unfrozen',
+			id: helper,
+			detail: ACCEPTED_ONLY_HELPER_ROUTE.replaceAll('{helper}', () => helper),
+		}),
+	)
 }
 
 function statusLine(params: { label: string; id: string; detail: string }): string {

@@ -6,17 +6,13 @@
 import { prepareChangeRequest } from '../lib/change-request/change-request-sources.ts'
 import { readSentBody } from '../lib/change-request/send-with-record.ts'
 import { renderChangeRequest } from '../lib/change-request/sent-body.ts'
-import { designGateOf } from '../lib/design/design-gate.ts'
-import { designStateWithReasons } from '../lib/design/design-line.ts'
-import { DESIGN_APPROVE_REASON } from '../lib/design/design.constants.ts'
+import { approvalDesignOf } from '../lib/design/design-gate.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { readGit } from '../lib/git.ts'
 import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { readPackageJson } from '../lib/package-json.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
-import { resolveTddBase } from '../lib/tdd/tdd-base.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
@@ -210,25 +206,8 @@ function queueReasons(params: { place: LotPlace; queue: QueueRead }): string[] {
  */
 function designReasons(params: { place: LotPlace }): string[] {
 	const { place } = params
-	const base = resolveTddBase({
-		root: place.worktree,
-		packageJson: readPackageJson(place.worktree),
-	})
-	if ('failure' in base) return [base.failure]
-	const gate = designGateOf({
-		lotFolder: place.lotFolder,
-		root: place.worktree,
-		base: base.commit,
-		verb: 'approve',
-	})
-	return gate.refusal === undefined
-		? []
-		: [
-				fillMessage({
-					template: DESIGN_APPROVE_REASON,
-					values: { state: designStateWithReasons(gate.standing) },
-				}),
-			]
+	const design = approvalDesignOf({ lotFolder: place.lotFolder, worktree: place.worktree })
+	return design === undefined ? [] : [design.reason]
 }
 
 /** Why the change request's head is not the one approved: it is not the head the lot landed. */

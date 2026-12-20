@@ -18,7 +18,7 @@ import { resultOf } from '../lib/command-result.ts'
 import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { appendLine } from '../lib/events/write-event.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
-import { readLanding } from '../lib/handover/land-record.ts'
+import { readLanding, unfinishedLandingOf } from '../lib/handover/land-record.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { recordChecksRead } from '../lib/landing/ci-record.ts'
@@ -336,8 +336,18 @@ function lineOf(params: { exitCode: number; line: string }): CommandResult {
 	return resultOf({ exitCode: params.exitCode, lines: [params.line] })
 }
 
-/** Why a lot with no landing cannot be approved: lot land opens its change request first. */
+/** Why a lot with no landing cannot be approved: lot land opens its change request first, or finishes the landing a push left. */
 function noLandingLine(params: { place: LotPlace }): string {
+	const unfinished = unfinishedLandingOf({ lotFolder: params.place.lotFolder })
+	if (unfinished !== undefined)
+		return fillMessage({
+			template: LOT_APPROVE_LINES.landingUnfinished,
+			values: {
+				...hostNounsOf({ root: params.place.worktree }),
+				lot: params.place.lot,
+				head: unfinished.head.slice(0, SHORT_SHA_LENGTH),
+			},
+		})
 	return fillMessage({
 		template: LOT_APPROVE_LINES.noLanding,
 		values: { ...hostNounsOf({ root: params.place.worktree }), lot: params.place.lot },

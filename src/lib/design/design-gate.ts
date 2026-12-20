@@ -9,14 +9,17 @@ import { basename } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readPackageJson } from '../package-json.ts'
 import { readIdentity } from '../store/identity.ts'
 import { lotOfWorktree } from '../store/resolve-lot.ts'
 import { workTreeHolding } from '../store/store-folder.ts'
+import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { changedTestCodeOf } from '../tdd/test-code-presence.ts'
 import { gitDeclaredHighOf } from './base-declared.ts'
 import { designNextOf, designStateWithReasons } from './design-line.ts'
 import { lotDesignStandingOf } from './design-standing.ts'
 import {
+	DESIGN_APPROVE_REASON,
 	DESIGN_GATE_NO_WORKTREE,
 	DESIGN_GATE_REFUSAL,
 	DESIGN_GATE_VERBS,
@@ -81,6 +84,34 @@ export function designGateOf(params: {
 	})
 	if (DESIGN_PASSING_STATES.includes(standing.state)) return { standing }
 	return { standing, refusal: refusalOf({ standing, lot, name, nothing }) }
+}
+
+/**
+ * The design as `lot approve` holds it at the lot base its worktree resolves: the reason it refuses, and the route.
+ *
+ * @intent give `lot approve`, `lot review` and `lot status` one reading of the lot's design
+ * @internal
+ */
+export function approvalDesignOf(params: {
+	lotFolder: string
+	worktree: string
+}): { reason: string; next: string | undefined } | undefined {
+	const { lotFolder, worktree } = params
+	const base = resolveTddBase({ root: worktree, packageJson: readPackageJson(worktree) })
+	if ('failure' in base) return { reason: base.failure, next: undefined }
+	const gate = designGateOf({ lotFolder, root: worktree, base: base.commit, verb: 'approve' })
+	if (gate.refusal === undefined) return undefined
+	const next = designNextOf({ standing: gate.standing, lot: basename(lotFolder) })
+	return {
+		reason:
+			next === undefined
+				? gate.refusal
+				: fillMessage({
+						template: DESIGN_APPROVE_REASON,
+						values: { state: designStateWithReasons(gate.standing), next },
+					}),
+		next,
+	}
 }
 
 /** The refusal line of a standing that does not let the lot go on. */

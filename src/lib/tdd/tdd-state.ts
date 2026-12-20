@@ -36,6 +36,7 @@ import {
 } from './moved-cases.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
+import { acceptedOnlyHelpersOf, helperNoteOf, notFrozenNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { caseLabel, readRunCases } from './select-cases.ts'
 import { resolveTddBase } from './tdd-base.ts'
@@ -193,63 +194,90 @@ export async function readTddState(params: {
 		dependencies.set(file, found)
 		return found
 	}
-	return {
-		cases: cases.map(function statusLine(testCase): CaseStatusLine {
-			const id = { file: testCase.file, name: testCase.name, project: testCase.project }
-			const shown = {
-				testFileHash: movedHashes.get(testCase.file) ?? testCode.get(testCase.file) ?? '',
-				...(isSkippedAsWritten(testCase) && { skippedAsWritten: true as const }),
-			}
-			if (movedFiles.has(testCase.file))
-				return {
-					...id,
-					status: 'unchanged' as const,
-					flags: [],
-					...shown,
-					movedFile: true as const,
-				}
-			// an entry the store does not back is shown by its note, never again as receipts it no longer declares
-			const { counting, skipped } = countingReceipts({
-				ledger,
-				testCase: id,
-				acceptances: declared.acceptances,
-				revisions: declared.revisions,
-			})
-			const status = caseStatusOf({
-				root,
-				ledger,
-				testCase: id,
-				testFileHash: testCode.get(testCase.file) ?? '',
-				caseHash: testCase.caseHash,
-				dependencies: dependenciesOf(testCase.file),
-				acceptances,
-				revisions,
-			})
-			const notes = notesOf({
-				declared,
-				testCase: id,
-				status,
-				caseHash: testCase.caseHash,
-				counting,
-				lot: lotFolder === undefined ? undefined : basename(lotFolder),
-			})
+	const statusLines = cases.map(function statusLine(testCase): CaseStatusLine {
+		const id = { file: testCase.file, name: testCase.name, project: testCase.project }
+		const shown = {
+			testFileHash: movedHashes.get(testCase.file) ?? testCode.get(testCase.file) ?? '',
+			...(isSkippedAsWritten(testCase) && { skippedAsWritten: true as const }),
+		}
+		if (movedFiles.has(testCase.file))
 			return {
 				...id,
-				// a moved case with no receipt yet is the base's case, as a file moved with its bytes
-				status:
-					status === 'missing receipt' && movedCases.has(caseLabel(id)) ? 'unchanged' : status,
-				flags: flagsOf({ ledger, testCase: id }),
-				...(skipped.length && { skipped }),
+				status: 'unchanged' as const,
+				flags: [],
 				...shown,
-				caseHash: testCase.caseHash,
-				...(notes.length && { notes }),
+				movedFile: true as const,
 			}
+		// an entry the store does not back is shown by its note, never again as receipts it no longer declares
+		const { counting, skipped } = countingReceipts({
+			ledger,
+			testCase: id,
+			acceptances: declared.acceptances,
+			revisions: declared.revisions,
+		})
+		const status = caseStatusOf({
+			root,
+			ledger,
+			testCase: id,
+			testFileHash: testCode.get(testCase.file) ?? '',
+			caseHash: testCase.caseHash,
+			dependencies: dependenciesOf(testCase.file),
+			acceptances,
+			revisions,
+		})
+		const notes = notesOf({
+			declared,
+			testCase: id,
+			status,
+			caseHash: testCase.caseHash,
+			counting,
+			lot: lotFolder === undefined ? undefined : basename(lotFolder),
+		})
+		const notFrozen = notFrozenNoteOf({
+			ledger,
+			testCase: id,
+			testFileHash: testCode.get(testCase.file) ?? '',
+			caseHash: testCase.caseHash,
+			status,
+			counting,
+		})
+		const allNotes = [...notes, ...(notFrozen === undefined ? [] : [notFrozen])]
+		return {
+			...id,
+			// a moved case with no receipt yet is the base's case, as a file moved with its bytes
+			status: status === 'missing receipt' && movedCases.has(caseLabel(id)) ? 'unchanged' : status,
+			flags: flagsOf({ ledger, testCase: id }),
+			...(skipped.length && { skipped }),
+			...shown,
+			caseHash: testCase.caseHash,
+			...(allNotes.length && { notes: allNotes }),
+		}
+	})
+	// a file no vitest config includes is no test code tdd measures
+	const unfrozenCode = unfrozen.filter(
+		(file) => !zeroCases.notVitest.includes(file) && !zeroCases.pytestIgnored.includes(file),
+	)
+	const helpers = acceptedOnlyHelpersOf({
+		root,
+		unfrozen: unfrozenCode,
+		files: changed.map((file) => ({
+			file: file.file,
+			kinds: statusLines.filter((line) => line.file === file.file).map((line) => line.status),
+		})),
+		dependenciesOf,
+	})
+	return {
+		cases: statusLines.map((line) => {
+			const dependsOn = helpers.filter((helper) => dependenciesOf(line.file).includes(helper))
+			return dependsOn.length
+				? {
+						...line,
+						notes: [...(line.notes ?? []), ...dependsOn.map((helper) => helperNoteOf({ helper }))],
+					}
+				: line
 		}),
 		duplicates,
-		// a file no vitest config includes is no test code tdd measures
-		unfrozen: unfrozen.filter(
-			(file) => !zeroCases.notVitest.includes(file) && !zeroCases.pytestIgnored.includes(file),
-		),
+		unfrozen: unfrozenCode,
 		findings,
 		unlisted,
 		...(zeroCases.refused.length && { zeroCases: zeroCases.refused }),

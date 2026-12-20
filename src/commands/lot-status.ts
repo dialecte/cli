@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { forecastViewOf } from '../lib/coordination/forecast-view.ts'
 import { designJsonLine, designStatusJson } from '../lib/design/design-line.ts'
-import { shownDesignStandingOf } from '../lib/design/design-standing.ts'
+import { shownDesignNextOf, shownDesignStandingOf } from '../lib/design/design-standing.ts'
 import { isFolder, realPathOf } from '../lib/file-system.ts'
 import { readStoreEntries } from '../lib/handover/handover-store-read.ts'
 import { GENERIC_NOUNS } from '../lib/host/host.constants.ts'
@@ -131,6 +131,22 @@ export function lotStatusOf(params: {
 }
 
 /**
+ * How a lot's design route is read for its next line: through the reader the caller hands in (`landing.designNextOf`,
+ * as `lot approve` reads it) when the lot has a worktree, none for a lot without one; from files only otherwise.
+ */
+function designNextReaderOf(params: {
+	lotFolder: string
+	worktree: string | null
+	landing: StatusLanding | undefined
+}): (() => string | undefined) | undefined {
+	const { lotFolder, worktree, landing } = params
+	const reader = landing?.designNextOf
+	if (reader === undefined) return () => shownDesignNextOf({ lotFolder })
+	if (worktree === null) return undefined
+	return () => reader({ lotFolder, worktree })
+}
+
+/**
  * The status JSON of a lot (33S section 7, D17) from its records already read, with the registry's entries they
  * were read with: the next station from the lot folder's and the worktree's records (33L1 section 4), a lot ready
  * through its change request led by its landed view (`landedViewOf`: its worktree read by `landing` when handed, else
@@ -156,6 +172,11 @@ export function lotStatusOfInput(params: {
 		station,
 		kept: keptByDecision({ keep: params.keep }),
 		landed: landedViewOf({ input, report, lotFolder, worktreeAt: params.landing?.worktreeAt }),
+		designNext: designNextReaderOf({
+			lotFolder,
+			worktree: identity.worktree,
+			landing: params.landing,
+		}),
 	})
 	return {
 		lot: identity.name,

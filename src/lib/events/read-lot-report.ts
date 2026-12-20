@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
+import { shownDesignNextOf } from '../design/design-standing.ts'
 import { realPathOf } from '../file-system.ts'
 import { registryOfCommonFolder } from '../handover/handover-store-read.ts'
 import { readStoreEntries } from '../handover/handover-store-read.ts'
@@ -386,6 +387,7 @@ function nextOf(params: {
 			kept: keptByDecision({ keep }),
 			// the worktree's HEAD from git's files: the report starts no process, so no dirty row
 			landed: landedViewOf({ input, report, lotFolder }),
+			designNext: () => shownDesignNextOf({ lotFolder }),
 		}).next
 	}
 	const { identity } = input
