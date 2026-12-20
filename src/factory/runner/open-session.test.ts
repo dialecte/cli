@@ -13,11 +13,12 @@ import {
 	openOf,
 	requestsOf,
 } from './__tests__/lifecycle-kit.ts'
+import { refusalOf } from './refusal.ts'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { FakeAcpScript, FakeSessionScript } from './__tests__/fake-acp-script.types.ts'
-import type { OpenSession, RunnerSession } from './runner.types.ts'
+import type { OpenSession, RunnerRefusal, RunnerSession } from './runner.types.ts'
 import type { McpServerSpec } from './session-options.types.ts'
 
 const kit = lifecycleKitOf()
@@ -266,6 +267,25 @@ describe('openSession: a failed sandboxed new session', () => {
 	})
 })
 
+describe('openSession: a session/new answer without a session id', () => {
+	it('F-3: no sessionId in the answer -> session-refused, the agent returned no session id, no setting sent, no lock left', async () => {
+		const fake = kit.fakeOf({ script: scriptWith({ omitSessionId: true }) })
+		const connection = await kit.start({ fake })
+
+		const opened = await connection.openSession(openOf())
+
+		expect({
+			opened,
+			settings: configRequestsOf(fake),
+			locks: lockFilesOf(fake.folder),
+		}).toEqual({
+			opened: refusalOf({ refusal: 'session-refused', detail: 'the agent returned no session id' }),
+			settings: [],
+			locks: [],
+		})
+	})
+})
+
 describe('openSession: a model without an effort option', () => {
 	it('a model whose read-back has no effort option and none asked -> open, no effort request, effort unset', async () => {
 		const fake = kit.fakeOf()
@@ -292,6 +312,61 @@ describe('openSession: a model without an effort option', () => {
 		expect(requestsOf({ fake, method: 'session/close' })).toHaveLength(1)
 		expect(requestsOf({ fake, method: 'session/prompt' })).toEqual([])
 		expect(lockFilesOf(fake.folder)).toEqual([])
+	})
+})
+
+/** What a mode set that did not take shows after its lookup label. */
+const MODE_NOT_SHOWN = ': asked default, the agent shows undefined'
+
+describe('openSession: the detail names how an option was looked up', () => {
+	it.each<{
+		name: string
+		profile: 'acp-generic' | 'claude-code'
+		session?: Partial<FakeSessionScript>
+		effort?: string
+		model: string
+		refusal: RunnerRefusal['refusal']
+		detail: string
+	}>([
+		{
+			name: 'F-5a: generic profile, a model without an effort option, effort high -> effort-not-offered naming the category',
+			profile: 'acp-generic',
+			effort: 'high',
+			model: 'model-fast',
+			refusal: 'effort-not-offered',
+			detail: 'model-fast offers no option of category thought_level',
+		},
+		{
+			name: 'F-5b: claude-code profile, the same open -> effort-not-offered naming the id',
+			profile: 'claude-code',
+			effort: 'high',
+			model: 'model-fast',
+			refusal: 'effort-not-offered',
+			detail: 'model-fast offers no option with id effort',
+		},
+		{
+			name: 'F-5c: generic profile, no mode option advertised -> config-not-applied naming the category lookup',
+			profile: 'acp-generic',
+			session: { omitModeOption: true },
+			model: 'model-b',
+			refusal: 'config-not-applied',
+			detail: `mode (no option of category mode advertised)${MODE_NOT_SHOWN}`,
+		},
+		{
+			name: 'F-5d: claude-code profile, the mode option under another id -> config-not-applied naming the id lookup',
+			profile: 'claude-code',
+			session: { modeConfigId: 'mode-a' },
+			model: 'model-b',
+			refusal: 'config-not-applied',
+			detail: `mode (no option with id mode advertised)${MODE_NOT_SHOWN}`,
+		},
+	])('$name', async ({ profile, session = {}, effort, model, refusal, detail }) => {
+		const fake = kit.fakeOf({ script: scriptWith(session), profile })
+		const connection = await kit.start({ fake })
+
+		const opened = await connection.openSession(openOf({ model, effort }))
+
+		expect(opened).toEqual(refusalOf({ refusal, detail }))
 	})
 })
 

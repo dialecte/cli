@@ -1,3 +1,5 @@
+import type { ConfigLookup } from './open-session.types.ts'
+
 /** The vendor profiles a pinned row can name. */
 export const VENDOR_PROFILE_IDS = ['claude-code', 'acp-generic'] as const
 
@@ -28,6 +30,7 @@ export const RUNNER_REFUSALS = {
 	'protocol-mismatch': 'the agent answered another protocol version: {detail}',
 	'agent-version-mismatch': 'the agent is not the pinned adapter version: {detail}',
 	'agent-drifted': 'the agent lacks a capability its row expects: {detail}',
+	'agent-exited': 'the agent exited before it answered initialize: {detail}',
 	'sign-in-needed': 'the agent asks for its own sign-in: {detail}',
 	'config-not-applied': 'the agent did not apply a session setting: {detail}',
 	'effort-not-offered': 'the model offers no effort option: {detail}',
@@ -87,3 +90,9 @@ export const SESSION_UPDATE_KINDS = {
 	currentMode: 'current_mode_update',
 	configOption: 'config_option_update',
 } as const
+
+/** How an option is looked up on a profile, as a phrase of a refusal detail. */
+export const CONFIG_LOOKUP_WORDS = {
+	id: 'with id',
+	category: 'of category',
+} as const satisfies Record<ConfigLookup, string>

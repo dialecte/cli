@@ -1,5 +1,5 @@
 import { genericServedModelsOf, genericSessionOptions } from './acp-generic-profile.ts'
-import { quotaServedModelsOf, claudeSessionOptions } from './claude-code-profile.ts'
+import { claudeSessionOptions, quotaServedModelsOf } from './claude-code-profile.ts'
 
 import type { VendorProfileId } from '../runner.types.ts'
 import type { VendorProfile } from '../session-options.types.ts'

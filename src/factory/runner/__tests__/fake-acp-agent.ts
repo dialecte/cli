@@ -6,6 +6,8 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
+import { CLAUDE_META_KEY } from '../profiles/claude-code-profile.constants.ts'
+
 import type {
 	FakeAcpScript,
 	FakeLogEntry,
@@ -102,13 +104,15 @@ function configOptions(): readonly unknown[] {
 					}),
 				]
 			: []),
-		select({ id: modeId(), category: 'mode', current: mode, values: SCRIPT.session.modes }),
+		...(SCRIPT.session.omitModeOption
+			? []
+			: [select({ id: modeId(), category: 'mode', current: mode, values: SCRIPT.session.modes })]),
 	]
 }
 
 function sessionResult(): Message {
 	return {
-		sessionId: SCRIPT.session.sessionId,
+		...(SCRIPT.session.omitSessionId ? {} : { sessionId: SCRIPT.session.sessionId }),
 		...(SCRIPT.session.omitConfigOptions ? {} : { configOptions: configOptions() }),
 		modes: {
 			currentModeId: mode,
@@ -129,7 +133,7 @@ function update(params: Message): void {
 
 function hasSandbox(message: Message): boolean {
 	const meta = (message.params as Message | undefined)?._meta as Message | undefined
-	const options = (meta?.claudeCode as Message | undefined)?.options as Message | undefined
+	const options = (meta?.[CLAUDE_META_KEY] as Message | undefined)?.options as Message | undefined
 	return options?.sandbox !== undefined
 }
 
@@ -288,8 +292,10 @@ function onMessage(message: Message): void {
 	else if (method === 'session/cancel') {
 		cancelled = true
 		wakeCancel?.()
-	} else if (method === 'session/close' && SCRIPT.answerClose) answer({ id, result: {} })
-	else if (id !== undefined) fail({ id, code: METHOD_NOT_FOUND, message: `no method ${method}` })
+	} else if (method === 'session/close' && SCRIPT.answerClose) {
+		if (SCRIPT.closeAfterMs === undefined) answer({ id, result: {} })
+		else setTimeout(() => answer({ id, result: {} }), SCRIPT.closeAfterMs)
+	} else if (id !== undefined) fail({ id, code: METHOD_NOT_FOUND, message: `no method ${method}` })
 }
 
 log({

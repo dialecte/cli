@@ -3,14 +3,15 @@ import { processStartTime } from '../../lib/process-start-time.ts'
 import { createSystemClock } from '../../lib/progress/system-clock.ts'
 import { spawnAgent } from './agent-process.ts'
 import { capabilitiesOf, expectationFaults } from './capabilities.ts'
+import { JSON_RPC_CONNECTION_CLOSED } from './json-rpc.constants.ts'
 import { openJsonRpc } from './json-rpc.ts'
 import { openSessionOf } from './open-session.ts'
 import { processRecordOf } from './process-record.ts'
 import { PROFILES } from './profiles/profiles.constants.ts'
 import { refusalOf } from './refusal.ts'
 import { inboxOf } from './session-inbox.ts'
-import { ACP_METHODS } from './start-agent.constants.ts'
-import { stopAgentOf, stopRecordedTree } from './stop-agent.ts'
+import { ACP_METHODS, END_WAIT_MILLISECONDS } from './start-agent.constants.ts'
+import { exitWithin, stopAgentOf, stopRecordedTree } from './stop-agent.ts'
 
 import type { AgentProcess } from './agent-process.types.ts'
 import type { JsonRpcConnection } from './json-rpc.types.ts'
@@ -18,6 +19,7 @@ import type { ProcessRecord } from './process-record.types.ts'
 import type {
 	AgentConnection,
 	Clock,
+	ExitFact,
 	OpenSession,
 	PinnedAgent,
 	RunnerRefusal,
@@ -61,7 +63,10 @@ export async function startAgent(
 		if (fault !== undefined) onFirstFault(fault)
 	})
 
-	const initialized = await Promise.race([initializeOf({ agent, rpc }), faulted])
+	const initialized = await Promise.race([
+		initializeOf({ agent, rpc, exited: agentProcess.exited }),
+		faulted,
+	])
 	if ('refusal' in initialized) {
 		rpc.end()
 		await stopRecordedTree({ process: agentProcess, record })
@@ -84,14 +89,22 @@ export async function startAgent(
 async function initializeOf(params: {
 	agent: PinnedAgent
 	rpc: JsonRpcConnection
+	exited: Promise<ExitFact>
 }): Promise<Initialized | RunnerRefusal> {
-	const { agent, rpc } = params
+	const { agent, rpc, exited } = params
 	const answer = await rpc.request({
 		method: ACP_METHODS.initialize,
 		params: { protocolVersion: agent.protocolVersion, clientCapabilities: {} },
 	})
-	if ('error' in answer)
-		return refusalOf({ refusal: 'protocol-mismatch', detail: answer.error.message })
+	if ('error' in answer) {
+		const exit =
+			answer.error.code === JSON_RPC_CONNECTION_CLOSED
+				? await exitWithin({ exited, milliseconds: END_WAIT_MILLISECONDS })
+				: undefined
+		return exit === undefined
+			? refusalOf({ refusal: 'protocol-mismatch', detail: answer.error.message })
+			: refusalOf({ refusal: 'agent-exited', detail: exitDetailOf({ exit }) })
+	}
 	const result = isRecord(answer.result) ? answer.result : {}
 	if (result.protocolVersion !== agent.protocolVersion)
 		return refusalOf({
@@ -115,6 +128,13 @@ async function initializeOf(params: {
 		agentInfo: { name: typeof info.name === 'string' ? info.name : '', version: info.version },
 		signIn: signInOf({ result }),
 	}
+}
+
+/** What an agent that exited during `initialize` left: its code, its signal, the tail of its stderr. */
+function exitDetailOf(params: { exit: ExitFact }): string {
+	const { code, signal, stderrTail } = params.exit
+	const tail = stderrTail.trim()
+	return `code ${code ?? 'none'}, signal ${signal ?? 'none'}, stderr: ${tail === '' ? 'none' : tail}`
 }
 
 /** The agent's own sign-in methods by name, as `initialize` advertised them. */
@@ -161,9 +181,16 @@ function connectionOf(
 		return stopping
 	}
 
+	/** A call, not a read of `stopping`: no narrowing carries across the await in `openSession`. */
+	function hasStopped(): boolean {
+		return stopping !== undefined
+	}
+	function stoppedRefusal(): RunnerRefusal {
+		return refusalOf({ refusal: 'agent-stopped', detail: `${agent.id} was stopped` })
+	}
+
 	async function openSession(open: OpenSession): Promise<RunnerSession | RunnerRefusal> {
-		if (stopping !== undefined)
-			return refusalOf({ refusal: 'agent-stopped', detail: `${agent.id} was stopped` })
+		if (hasStopped()) return stoppedRefusal()
 		const opened = await openSessionOf({
 			open,
 			context: {
@@ -180,7 +207,12 @@ function connectionOf(
 				stopAgent: stop,
 			},
 		})
-		if (!('refusal' in opened)) sessions.push(opened)
+		if (hasStopped()) {
+			if (!('refusal' in opened)) await opened.close()
+			return stoppedRefusal()
+		}
+		if ('refusal' in opened) return opened
+		sessions.push(opened)
 		return opened
 	}
 
