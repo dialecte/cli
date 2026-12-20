@@ -14,6 +14,7 @@ import {
 	turnOf,
 	valueWithin,
 } from './__tests__/chat-kit.ts'
+import { killQuietly } from './__tests__/fake-agent-row.ts'
 import {
 	LIFECYCLE_SCRIPT,
 	lifecycleKitOf,
@@ -41,7 +42,7 @@ function childPidOf(fake: FakeAgent): number | undefined {
 
 /** Kills what a case left behind, whatever the case's assertions did. */
 function killIfAlive(pid: number | undefined): void {
-	if (pid !== undefined && isProcessAlive(pid)) process.kill(pid, 'SIGKILL')
+	if (pid !== undefined) killQuietly({ pid })
 }
 
 describe('stop: sessions, locks and the tree', () => {
