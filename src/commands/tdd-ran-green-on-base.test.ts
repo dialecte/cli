@@ -10,6 +10,11 @@ import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import {
+	ADD_CASE,
+	BASE_RED_SCENARIO_TIMEOUT,
+} from '../../test/tdd-runners-base-red-workspace.constants.ts'
+import { createBaseRedPackage } from '../../test/tdd-runners-base-red-workspace.ts'
+import {
 	REVISED_IN_STATION_AT,
 	TEST_WRITER_START,
 } from '../../test/tdd-store-lot-package.constants.ts'
@@ -19,7 +24,14 @@ import { BASE_RUN_TIMED_OUT } from '../lib/tdd/base-red.constants.ts'
 import { runCaseOnBase, runCasesOnBase } from '../lib/tdd/base-red.ts'
 import { runTestCases } from '../lib/tdd/run-test-cases.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import { PASSES_ON_LOT_BASE, PROVES_NOTHING, WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
+import {
+	OVERLAID_ADDITIVE_NOTE,
+	OVERLAY_DECLINED_ROUTE,
+	PASSES_ON_LOT_BASE,
+	PROVES_NOTHING,
+	RED_ON_BASE_FLAG,
+	WRITTEN_AFTER_CODE,
+} from '../lib/tdd/tdd.constants.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -576,3 +588,383 @@ describe('tdd red: the base run is bounded', { timeout: LOT_TDD_SCENARIO_TIMEOUT
 		})
 	})
 })
+
+// the constants file the lot modifies: its base text, the same with an export added, the same with an existing export changed
+const BASE_CONSTANTS = 'export const BASE_LIMIT = 9\n'
+const ADDED_CONSTANTS = `${BASE_CONSTANTS}export const LIMITS = { negative: 1, sum: 3 }\n`
+const CHANGED_CONSTANTS =
+	'export const BASE_LIMIT = 8\nexport const LIMITS = { negative: 1, sum: 3 }\n'
+const EXTRA_FILE = 'src/dataflow/extra.constants.ts'
+const EXTRA_CONSTANTS = 'export const EXTRA = { unit: 1 }\n'
+
+/** A test file of one case asserting `assertion` over `LIMITS`, a new export (undefined on a base without it: it throws), and `imports` besides. */
+function limitsTestText(params: { assertion: string; imports?: string[] }): string {
+	return [
+		"import { add } from './add.ts'",
+		...(params.imports ?? []),
+		"import { LIMITS } from './limits.constants.ts'",
+		"import { describe, expect, it } from 'vitest'",
+		"describe('add', () => {",
+		`\tit('minus one plus two → one', () => { ${params.assertion} })`,
+		'})',
+		'',
+	].join('\n')
+}
+
+/** The assertion reading the new export `LIMITS.negative`. */
+const NEGATIVE_ASSERTION = 'expect(add(-1, 2)).toBe(LIMITS.negative)'
+
+/** The route a refusal names for `file`, as the constant fills it. */
+function routeOf(file: string): string {
+	return OVERLAY_DECLINED_ROUTE.replace('{files}', () => file)
+}
+
+type AdditiveRow = {
+	row: string
+	base: Record<string, string>
+	worktree: Record<string, string>
+	reason: unknown
+	/** The receipt's `overlaid`; none for an absent field. */
+	overlaid: string[] | undefined
+	/** The receipt's `overlaidAdditive`; none for an absent field. */
+	overlaidAdditive: string[] | undefined
+	/** The `overlaid` fields the receipt holds: absent when empty, never an empty list. */
+	keys: string[]
+	/** Whether the reason names the route for the constants file. */
+	routed: boolean
+	/** Whether the reason starts with WRITTEN_AFTER_CODE (the base's own evidence). */
+	writtenAfterCode: boolean
+	/** The matcher of the case's line in the red's output. */
+	line: unknown
+}
+
+const ADDITIVE_NOTE = OVERLAID_ADDITIVE_NOTE.replace('{files}', () => CONSTANTS_FILE)
+
+const ADDITIVE_ROWS: AdditiveRow[] = [
+	{
+		row: 'a modified constants file adding an export the base logic already satisfies → refused PASSES_ON_LOT_BASE, overlaid and overlaidAdditive name the file',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[CONSTANTS_FILE]: ADDED_CONSTANTS,
+			[FILE]: limitsTestText({ assertion: NEGATIVE_ASSERTION }),
+		},
+		reason: PASSES_ON_LOT_BASE,
+		overlaid: [CONSTANTS_FILE],
+		overlaidAdditive: [CONSTANTS_FILE],
+		keys: ['overlaid', 'overlaidAdditive'],
+		routed: false,
+		writtenAfterCode: false,
+		line: expect.any(String),
+	},
+	{
+		row: 'the same file and the base logic wrong → refused WRITTEN_AFTER_CODE, overlaid and overlaidAdditive name the file',
+		base: { [PRODUCTION]: BUGGY, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[PRODUCTION]: DONE,
+			[CONSTANTS_FILE]: ADDED_CONSTANTS,
+			[FILE]: limitsTestText({ assertion: NEGATIVE_ASSERTION }),
+		},
+		reason: WRITTEN_AFTER_CODE,
+		overlaid: [CONSTANTS_FILE],
+		overlaidAdditive: [CONSTANTS_FILE],
+		keys: ['overlaid', 'overlaidAdditive'],
+		routed: false,
+		writtenAfterCode: true,
+		line: expect.any(String),
+	},
+	{
+		row: 'a modified constants file that also changes an existing export, the case reading its new export → the refusal names OVERLAY_DECLINED_ROUTE, nothing overlaid',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[FILE]: limitsTestText({ assertion: NEGATIVE_ASSERTION }),
+		},
+		reason: expect.stringContaining(routeOf(CONSTANTS_FILE)),
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+		routed: true,
+		writtenAfterCode: false,
+		line: expect.any(String),
+	},
+	{
+		row: 'a declined constants file the case never imports, refused as the base lacks a module → that reason, without the route',
+		base: { 'src/dataflow/sub.ts': SUB, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[PRODUCTION]: DONE,
+			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[FILE]: NEGATIVE_TEST,
+		},
+		reason: expect.stringContaining(BASE_CANNOT_JUDGE),
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+		routed: false,
+		writtenAfterCode: false,
+		line: expect.any(String),
+	},
+	{
+		row: 'a lot-added constants file and an additive modified one in one lot → overlaid lists both (the added first), overlaidAdditive only the modified one',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[EXTRA_FILE]: EXTRA_CONSTANTS,
+			[CONSTANTS_FILE]: ADDED_CONSTANTS,
+			[FILE]: limitsTestText({
+				assertion: 'expect(add(-1, 2)).toBe(LIMITS.negative * EXTRA.unit)',
+				imports: ["import { EXTRA } from './extra.constants.ts'"],
+			}),
+		},
+		reason: PASSES_ON_LOT_BASE,
+		overlaid: [EXTRA_FILE, CONSTANTS_FILE],
+		overlaidAdditive: [CONSTANTS_FILE],
+		keys: ['overlaid', 'overlaidAdditive'],
+		routed: false,
+		writtenAfterCode: false,
+		line: expect.stringContaining(ADDITIVE_NOTE),
+	},
+	{
+		row: 'a case judged with an additive file overlaid → its status line names the file with OVERLAID_ADDITIVE_NOTE',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[CONSTANTS_FILE]: ADDED_CONSTANTS,
+			[FILE]: limitsTestText({ assertion: NEGATIVE_ASSERTION }),
+		},
+		reason: PASSES_ON_LOT_BASE,
+		overlaid: [CONSTANTS_FILE],
+		overlaidAdditive: [CONSTANTS_FILE],
+		keys: ['overlaid', 'overlaidAdditive'],
+		routed: false,
+		writtenAfterCode: false,
+		line: expect.stringContaining(ADDITIVE_NOTE),
+	},
+	{
+		row: 'a ran-green case asserting only on the new export of a declined file (base logic done) → refused with the route, never WRITTEN_AFTER_CODE',
+		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[FILE]: limitsTestText({ assertion: 'expect(LIMITS).toEqual({ negative: 1, sum: 3 })' }),
+		},
+		reason: expect.stringContaining(routeOf(CONSTANTS_FILE)),
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+		routed: true,
+		writtenAfterCode: false,
+		line: expect.any(String),
+	},
+	{
+		row: 'a case importing only a base name from a declined constants file, refused as the base lacks a module → that reason, without the route',
+		base: { 'src/dataflow/sub.ts': SUB, [CONSTANTS_FILE]: BASE_CONSTANTS },
+		worktree: {
+			[PRODUCTION]: DONE,
+			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[FILE]: [
+				"import { add } from './add.ts'",
+				"import { BASE_LIMIT } from './limits.constants.ts'",
+				"import { describe, expect, it } from 'vitest'",
+				"describe('add', () => {",
+				"\tit('minus one plus two → one', () => { expect(add(-1, 2)).toBe(BASE_LIMIT - 7) })",
+				'})',
+				'',
+			].join('\n'),
+		},
+		reason: expect.stringContaining(BASE_CANNOT_JUDGE),
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+		routed: false,
+		writtenAfterCode: false,
+		line: expect.any(String),
+	},
+]
+
+describe(
+	'tdd red: the base run lays over the additions a lot makes to a constants file',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it.each(ADDITIVE_ROWS)(
+			'$row',
+			async ({
+				base,
+				worktree,
+				reason,
+				overlaid,
+				overlaidAdditive,
+				keys,
+				routed,
+				writtenAfterCode,
+				line,
+			}) => {
+				const lot = await rebuiltLot({
+					committed: base,
+					source: { canned: true },
+					rebuilt: worktree,
+					from: false,
+				})
+
+				const red = await tddIn({ cwd: lot.worktree, argv: ['red'] })
+				const receipts = receiptsOf(lot.worktree)
+				const [refused] = receipts
+
+				expect({
+					receipts: receipts.length,
+					kind: refused?.kind,
+					reason: refused?.reason,
+					overlaid: refused?.overlaid,
+					overlaidAdditive: refused?.overlaidAdditive,
+					keys: Object.keys(refused ?? {})
+						.filter((key) => key.startsWith('overlaid'))
+						.sort(),
+					routed: refused?.reason?.includes(routeOf(CONSTANTS_FILE)) ?? false,
+					writtenAfterCode: refused?.reason?.startsWith(WRITTEN_AFTER_CODE) ?? false,
+					line: lineOf(red.output),
+				}).toEqual({
+					receipts: 1,
+					kind: 'refused',
+					reason,
+					overlaid,
+					overlaidAdditive,
+					keys: [...keys].sort(),
+					routed,
+					writtenAfterCode,
+					line,
+				})
+			},
+		)
+	},
+)
+
+const REVISED_TEST_FILE = 'src/add.test.ts'
+const REVISED_SUBTRACTING =
+	'export function add(left: number, right: number): number {\n\treturn left - right\n}\n'
+const REVISED_IMPLEMENTED =
+	'export function add(left: number, right: number): number {\n\treturn left + right\n}\n'
+
+/** A test file of one revised case `add > one` over `imports`, asserting `assertion`. */
+function revisedTestText(params: { imports: string[]; assertion: string }): string {
+	return [
+		...params.imports,
+		"import { describe, expect, it } from 'vitest'",
+		"describe('add', () => {",
+		`\tit('one', () => { ${params.assertion} })`,
+		'})',
+		'',
+	].join('\n')
+}
+
+type RevisedRow = {
+	row: string
+	committed: Record<string, string>
+	written: Record<string, string>
+	kind: 'red' | 'refused'
+	/** The refusal's reason; none for a red. */
+	reason: unknown
+	overlaid: string[] | undefined
+	overlaidAdditive: string[] | undefined
+	/** The `overlaid` fields the receipt holds: absent when empty, never an empty list. */
+	keys: string[]
+}
+
+const LIMITS_IMPORT = "import { LIMITS } from './limits.constants.ts'"
+const LIMITS_CONSTANTS_FILE = 'src/limits.constants.ts'
+
+const REVISED_ROWS: RevisedRow[] = [
+	{
+		row: 'a revised case calling a new export of an additively modified constants file, the base logic wrong → red on its assertion on the base, overlaid and overlaidAdditive name the file',
+		committed: {
+			'src/add.ts': REVISED_SUBTRACTING,
+			[LIMITS_CONSTANTS_FILE]: BASE_CONSTANTS,
+		},
+		written: {
+			'src/add.ts': REVISED_IMPLEMENTED,
+			[LIMITS_CONSTANTS_FILE]: ADDED_CONSTANTS,
+			[REVISED_TEST_FILE]: revisedTestText({
+				imports: ["import { add } from './add.ts'", LIMITS_IMPORT],
+				assertion: 'expect(add(1, 2)).toBe(LIMITS.sum)',
+			}),
+		},
+		kind: 'red',
+		reason: undefined,
+		overlaid: [LIMITS_CONSTANTS_FILE],
+		overlaidAdditive: [LIMITS_CONSTANTS_FILE],
+		keys: ['overlaid', 'overlaidAdditive'],
+	},
+	{
+		row: 'a revised case asserting only on the new export of a declined file (undefined on the base) → refused with the route, never a red',
+		committed: {
+			'src/add.ts': REVISED_IMPLEMENTED,
+			[LIMITS_CONSTANTS_FILE]: BASE_CONSTANTS,
+		},
+		written: {
+			[LIMITS_CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[REVISED_TEST_FILE]: revisedTestText({
+				imports: [LIMITS_IMPORT],
+				assertion: 'expect(LIMITS).toEqual({ negative: 1, sum: 3 })',
+			}),
+		},
+		kind: 'refused',
+		reason: expect.stringContaining(routeOf(LIMITS_CONSTANTS_FILE)),
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+	},
+	{
+		row: 'a revised case asserting the changed value of an existing constant of a declined file, importing no new name → a genuine red on the base, kept',
+		committed: {
+			'src/add.ts': REVISED_IMPLEMENTED,
+			[LIMITS_CONSTANTS_FILE]: BASE_CONSTANTS,
+		},
+		written: {
+			[LIMITS_CONSTANTS_FILE]: CHANGED_CONSTANTS,
+			[REVISED_TEST_FILE]: revisedTestText({
+				imports: ["import { BASE_LIMIT } from './limits.constants.ts'"],
+				assertion: 'expect(BASE_LIMIT).toBe(8)',
+			}),
+		},
+		kind: 'red',
+		reason: undefined,
+		overlaid: undefined,
+		overlaidAdditive: undefined,
+		keys: [],
+	},
+]
+
+describe(
+	'tdd red: a revised case judged on the base beside a constants file the lot modifies',
+	{ timeout: BASE_RED_SCENARIO_TIMEOUT },
+	() => {
+		it.each(REVISED_ROWS)(
+			'$row',
+			async ({ committed, written, kind, reason, overlaid, overlaidAdditive, keys }) => {
+				const worktree = await createBaseRedPackage({
+					runner: 'vitest',
+					committed,
+					written,
+					revised: [ADD_CASE],
+				})
+
+				await tddIn({ cwd: worktree, argv: ['red'] })
+				const receipts = receiptsOf(worktree, ADD_CASE)
+				const [judged] = receipts
+
+				expect({
+					kinds: receipts.map((receipt) => receipt.kind),
+					redOnBase: judged?.flags?.includes(RED_ON_BASE_FLAG) ?? false,
+					reason: judged?.reason,
+					overlaid: judged?.overlaid,
+					overlaidAdditive: judged?.overlaidAdditive,
+					keys: Object.keys(judged ?? {})
+						.filter((key) => key.startsWith('overlaid'))
+						.sort(),
+				}).toEqual({
+					kinds: [kind],
+					redOnBase: kind === 'red',
+					reason,
+					overlaid,
+					overlaidAdditive,
+					keys: [...keys].sort(),
+				})
+			},
+		)
+	},
+)

@@ -411,7 +411,16 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     snapshots at their current bytes, the deleted ones removed; production stays the base's, except the
     `*.constants.ts` and `*.types.ts` files the lot adds, laid over too, named in the receipt's `overlaid` and
     on the case's line (`with <files> laid over the base`), so a test importing one is judged on its assertion,
-    not on a missing module; a modified or renamed one keeps the base's bytes. Accepted limits: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
+    not on a missing module. A `*.constants.ts` or `*.types.ts` file the lot modifies is laid over too, only when
+    the change is additive (read through the syntax tree: every base statement and import kept, only new
+    declarations, imports that resolve added), and its line then adds `of which <files> modified by additions
+    only` (receipt: `overlaidAdditive`). A modification that changes or removes anything is declined and the base
+    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (put
+    the new export in a file the lot adds, or change the existing export in its own step), a red included, since
+    it may be an `undefined` read. A renamed file keeps the base's bytes. Accepted limits: a test reaching a declined
+    file through a helper gets no route; an added initializer with a side effect; a `*.types.ts` change to an
+    existing type is declined though erased at run time; an added file may import a new export of a modified file
+    that is not laid over; the role is the file name, not its content. Also: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
     importing a new export of a modified file reads `undefined` on the base, or throws there). A pytest
     file runs there with the lot's own interpreter (its `.venv`, `uv run --project <lot folder>`, or
     `python3`, resolved from the lot's folder), through a bootstrap that puts the copy's pytest folder first

@@ -9,6 +9,8 @@ import { writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
+import { readLedger } from '../lib/tdd/tdd-files.ts'
+import { MOVED_PASSES_ON_BASE } from '../lib/tdd/tdd.constants.ts'
 import { runGate } from './gate.ts'
 import { runTdd } from './tdd.ts'
 
@@ -497,3 +499,118 @@ describe('a case of the lot moved after its red', { timeout: HELPER_SCENARIO_TIM
 		})
 	})
 })
+
+const LIMITS_FILE = 'src/limits.constants.ts'
+const BASE_LIMITS = 'export const BASE_LIMIT = 9\n'
+const ADDED_LIMITS = `${BASE_LIMITS}export const LIMITS = { sum: 3 }\n`
+const LIMITS_IMPORTS = ["import { LIMITS } from './limits.constants.ts'"]
+const MOVED_FROM_LABEL = 'src/a.test.ts::add > one plus two → three'
+const MOVED_TO_LABEL = 'src/b.test.ts::add > one plus two → three'
+
+/** A test file of one case reading its expectation from `LIMITS.sum`, a new export (it throws when undefined). */
+function limitsTest(params: { imports: string[] }): string {
+	return testText({
+		title: 'add',
+		assertion: 'const expected = LIMITS.sum; expect(add(1, 2)).toBe(expected)',
+	}).replace(
+		"import { add } from './add.ts'",
+		`import { add } from './add.ts'\n${params.imports.join('\n')}`,
+	)
+}
+
+/**
+ * A package whose base commit holds `base` (the production add and the constants file), its case proven red
+ * then green in `src/a.test.ts` over the lot's additive change to the constants file, then moved to `src/b.test.ts`.
+ */
+async function movedOverAdditiveFile(params: { base: string }): Promise<string> {
+	const root = createVitestPackage({
+		dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
+		files: { 'src/add.ts': params.base, [LIMITS_FILE]: BASE_LIMITS },
+	})
+	writeFiles({
+		root,
+		files: {
+			'src/add.ts': STUB,
+			[LIMITS_FILE]: ADDED_LIMITS,
+			'src/a.test.ts': limitsTest({ imports: LIMITS_IMPORTS }),
+		},
+	})
+	await tdd({ cwd: root, argv: ['red'] })
+	writeFileSync(join(root, 'src/add.ts'), DONE)
+	await tdd({ cwd: root, argv: ['green'] })
+	rmSync(join(root, 'src/a.test.ts'))
+	writeFiles({
+		root,
+		files: {
+			'src/b.test.ts': limitsTest({ imports: LIMITS_IMPORTS }),
+			'.dialecte/lot.json': JSON.stringify({
+				moved: [{ from: 'src/a.test.ts', to: 'src/b.test.ts', reason: 'a split' }],
+			}),
+		},
+	})
+	return root
+}
+
+describe(
+	'a case of the lot moved after its red, over a constants file the lot modifies by additions',
+	{ timeout: HELPER_SCENARIO_TIMEOUT },
+	() => {
+		it('its call reading a new export, the base production already holding add → refused MOVED_PASSES_ON_BASE, the receipt naming the file overlaid and overlaidAdditive', async () => {
+			const root = await movedOverAdditiveFile({ base: DONE })
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+			const ledger = readLedger(root)
+			const receipt =
+				'failure' in ledger
+					? undefined
+					: ledger.entries
+							.filter(
+								(entry) =>
+									entry.kind === 'refused' && `${entry.file}::${entry.name}` === MOVED_TO_LABEL,
+							)
+							.at(-1)
+
+			expect({
+				line: red.output
+					.split('\n')
+					.find((line) =>
+						line.includes(MOVED_PASSES_ON_BASE.replace('{from}', () => MOVED_FROM_LABEL)),
+					),
+				overlaid: receipt && 'overlaid' in receipt ? receipt.overlaid : undefined,
+				overlaidAdditive:
+					receipt && 'overlaidAdditive' in receipt ? receipt.overlaidAdditive : undefined,
+			}).toEqual({
+				line: expect.any(String),
+				overlaid: [LIMITS_FILE],
+				overlaidAdditive: [LIMITS_FILE],
+			})
+		})
+
+		it('the base production a stub, so the moved case is red there → its red receipt keeps overlaid and overlaidAdditive', async () => {
+			const root = await movedOverAdditiveFile({ base: STUB })
+
+			await tdd({ cwd: root, argv: ['red'] })
+			const ledger = readLedger(root)
+			const receipt =
+				'failure' in ledger
+					? undefined
+					: ledger.entries
+							.filter(
+								(entry) =>
+									entry.kind === 'red' && `${entry.file}::${entry.name}` === MOVED_TO_LABEL,
+							)
+							.at(-1)
+
+			expect({
+				kind: receipt?.kind,
+				overlaid: receipt && 'overlaid' in receipt ? receipt.overlaid : undefined,
+				overlaidAdditive:
+					receipt && 'overlaidAdditive' in receipt ? receipt.overlaidAdditive : undefined,
+			}).toEqual({
+				kind: 'red',
+				overlaid: [LIMITS_FILE],
+				overlaidAdditive: [LIMITS_FILE],
+			})
+		})
+	},
+)

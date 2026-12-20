@@ -17,6 +17,8 @@ import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
 import { scratchReadRoots } from '../scratch/scratch-roots.ts'
+import { EXPORT_STAR_NAME } from './additive-change.constants.ts'
+import { isAdditiveChange, namesImportedFrom } from './additive-change.ts'
 import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
 import { notARed } from './classify-failure.ts'
@@ -43,6 +45,8 @@ import {
 	FAILED_ON_BASE_WITHOUT_ERROR,
 	MISSING_INPUT_KINDS,
 	OVERLAID_ROLE_PATTERN,
+	OVERLAY_DECLINED_RED,
+	OVERLAY_DECLINED_ROUTE,
 	RED_KINDS,
 } from './tdd.constants.ts'
 import { baseLacksProjects } from './vitest-selection.ts'
@@ -62,15 +66,28 @@ export function selectBaseOverlay(params: {
 	changed: readonly string[]
 	deleted: readonly string[]
 	added?: readonly string[]
+	/** The paths the lot modifies. Default: none. */
+	modified?: readonly string[]
+	/** The folder holding the base copy, where a modified file's base text is read. */
+	baseRoot?: string
 	syncOutputs?: SyncOutputs
 }): BaseOverlay {
 	const { root, packageJson } = params
 	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
-	const overlaid = (params.added ?? []).filter(
-		(file) =>
-			OVERLAID_ROLE_PATTERN.test(file) &&
-			isProductionPath({ root, file, packageJson, syncOutputs }),
-	)
+	function isOverlaidRole(file: string): boolean {
+		return (
+			OVERLAID_ROLE_PATTERN.test(file) && isProductionPath({ root, file, packageJson, syncOutputs })
+		)
+	}
+	const added = (params.added ?? []).filter(isOverlaidRole)
+	const { additive, declined } = settleAdditive({
+		root,
+		baseRoot: params.baseRoot,
+		added,
+		modified: params.modified ?? [],
+		candidates: (params.modified ?? []).filter(isOverlaidRole),
+	})
+	const overlaid = [...added, ...additive]
 	return {
 		write: [
 			...params.changed.filter((file) => isPackageTestCode({ root, file, packageJson })),
@@ -78,6 +95,50 @@ export function selectBaseOverlay(params: {
 		],
 		remove: params.deleted.filter((file) => isPackageTestCode({ root, file, packageJson })),
 		...(overlaid.length > 0 && { overlaid }),
+		...(additive.length > 0 && { additive }),
+		...(declined.length > 0 && { declined }),
+	}
+}
+
+/**
+ * Which modified constants and types files go over the base: a fixpoint, starting from every candidate and dropping
+ * the one whose change is not additive against the base copy, the added files and the candidates still standing, until
+ * none drops (a drop cascades to the files importing what it exposed). `additive` is sorted; `declined` keeps the
+ * candidates' order.
+ */
+function settleAdditive(params: {
+	root: string
+	baseRoot: string | undefined
+	added: readonly string[]
+	modified: readonly string[]
+	candidates: readonly string[]
+}): { additive: string[]; declined: string[] } {
+	const { root, added, modified, candidates } = params
+	const { baseRoot } = params
+	if (baseRoot === undefined) return { additive: [], declined: [] }
+	const baseFolder: string = baseRoot
+	const modifiedSet = new Set(modified)
+	let standing = [...candidates]
+	for (;;) {
+		const overlaid = new Set([...added, ...standing])
+		function resolves(path: string): boolean {
+			return overlaid.has(path) || (!modifiedSet.has(path) && existsSync(join(baseFolder, path)))
+		}
+		const kept = standing.filter(
+			(file) =>
+				isAdditiveChange({
+					file,
+					baseText: readFileSync(join(baseFolder, file), 'utf8'),
+					lotText: readFileSync(join(root, file), 'utf8'),
+					resolves,
+				}).additive,
+		)
+		if (kept.length === standing.length) break
+		standing = kept
+	}
+	return {
+		additive: standing.slice().sort(),
+		declined: candidates.filter((file) => !standing.includes(file)),
 	}
 }
 
@@ -179,6 +240,8 @@ export async function runCasesOnBase(params: {
 			changed: listChangedSince(params),
 			deleted: listDeletedSince(params),
 			added: listAdded(params.presence),
+			modified: listModified(params.presence),
+			baseRoot: folder,
 			syncOutputs: readSyncOutputs(root),
 		})
 		layOverlay({ root, folder, overlay })
@@ -222,6 +285,7 @@ export async function runCasesOnBase(params: {
 		const unlisted = new Map(run.unlisted.map((file) => [file.file, file.failure]))
 		for (const testCase of testCases) {
 			const failure = unlisted.get(testCase.file)
+			const route = routeOf({ root, folder, overlay, file: testCase.file })
 			const onBase = run.cases.find(
 				(candidate) =>
 					candidate.file === testCase.file &&
@@ -231,8 +295,14 @@ export async function runCasesOnBase(params: {
 			verdicts.set(
 				caseLabel(testCase),
 				failure
-					? { kind: 'refused', reason: notARed(failure) }
-					: verdictOf({ onBase, productionHash, overlaid: overlay.overlaid }),
+					? { kind: 'refused', reason: routed({ reason: notARed(failure), route }) }
+					: verdictOf({
+							onBase,
+							productionHash,
+							overlaid: overlay.overlaid,
+							additive: overlay.additive,
+							route,
+						}),
 			)
 		}
 		return verdicts
@@ -297,9 +367,15 @@ function verdictOf(params: {
 	onBase: RunCase | undefined
 	productionHash: string
 	overlaid: string[] | undefined
+	additive: string[] | undefined
+	/** The route to name when the case reads a name of a declined file; none when it reads no such name. */
+	route: string | undefined
 }): BaseRedVerdict {
-	const { onBase } = params
-	const overlaid = params.overlaid && { overlaid: params.overlaid }
+	const { onBase, route } = params
+	const overlaid = params.overlaid && {
+		overlaid: params.overlaid,
+		...(params.additive && { overlaidAdditive: params.additive }),
+	}
 	if (onBase?.state === 'passed') return { kind: 'passes', ...overlaid }
 	if (onBase?.state !== 'failed') return { kind: 'refused', reason: DID_NOT_RUN_ON_BASE }
 	if (!onBase.failure) return { kind: 'refused', reason: FAILED_ON_BASE_WITHOUT_ERROR }
@@ -308,13 +384,58 @@ function verdictOf(params: {
 	if (onBase.failure.missingInput && MISSING_INPUT_KINDS.includes(onBase.failure.kind))
 		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT }
 	if (!RED_KINDS.includes(onBase.failure.kind))
-		return { kind: 'refused', reason: notARed(onBase.failure) }
+		return { kind: 'refused', reason: routed({ reason: notARed(onBase.failure), route }) }
+	// a red read against a declined file may be an `undefined` against an assertion: proof of nothing
+	if (route)
+		return { kind: 'refused', reason: OVERLAY_DECLINED_RED.replace('{route}', () => route) }
 	return {
 		kind: 'red',
 		failure: onBase.failure,
 		productionHash: params.productionHash,
 		...overlaid,
 	}
+}
+
+/** The reason with the route after it; the reason alone without a route. */
+function routed(params: { reason: string; route: string | undefined }): string {
+	return params.route ? `${params.reason}; ${params.route}` : params.reason
+}
+
+/**
+ * The route a case's refusal names: the declined files the test file imports a name from that the base copy of the
+ * file does not export (a base `export *` lets any name through, so such a file never counts). Undefined when none.
+ */
+function routeOf(params: {
+	root: string
+	folder: string
+	overlay: BaseOverlay
+	file: string
+}): string | undefined {
+	const { root, folder, overlay, file } = params
+	const declined = overlay.declined ?? []
+	if (declined.length === 0) return undefined
+	const imported = namesImportedFrom({
+		file,
+		text: readFileSync(join(root, file), 'utf8'),
+		targets: declined,
+	})
+	const lacking = declined.filter((target) => {
+		const baseText = readFileSync(join(folder, target), 'utf8')
+		const exported = isAdditiveChange({
+			file: target,
+			baseText,
+			lotText: baseText,
+			resolves: () => true,
+		}).baseExports
+		return (
+			exported !== undefined &&
+			!exported.includes(EXPORT_STAR_NAME) &&
+			(imported.get(target) ?? []).some((name) => !exported.includes(name))
+		)
+	})
+	return lacking.length > 0
+		? OVERLAY_DECLINED_ROUTE.replace('{files}', () => lacking.join(', '))
+		: undefined
 }
 
 /** Writes the overlay's files into the base copy at their bytes in the lot's tree, and removes those it deletes. */
@@ -330,4 +451,9 @@ function layOverlay(params: { root: string; folder: string; overlay: BaseOverlay
 /** The paths the presence map holds as added since the base. */
 function listAdded(presence: TestCodePresence): string[] {
 	return [...presence.paths].filter(([, path]) => path.state === 'added').map(([file]) => file)
+}
+
+/** The paths the presence map holds as modified since the base. */
+function listModified(presence: TestCodePresence): string[] {
+	return [...presence.paths].filter(([, path]) => path.state === 'modified').map(([file]) => file)
 }
