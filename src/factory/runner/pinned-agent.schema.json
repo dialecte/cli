@@ -1,0 +1,30 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"type": "object",
+	"required": [
+		"schema",
+		"id",
+		"command",
+		"args",
+		"env",
+		"adapterVersion",
+		"protocolVersion",
+		"profile",
+		"expects"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"schema": { "const": 1 },
+		"id": { "type": "string", "minLength": 1 },
+		"command": { "type": "string", "minLength": 1 },
+		"args": { "type": "array", "items": { "type": "string" } },
+		"env": { "type": "object", "additionalProperties": { "type": "string" } },
+		"adapterVersion": { "type": "string", "minLength": 1 },
+		"protocolVersion": { "type": "integer", "minimum": 1 },
+		"profile": { "enum": ["claude-code", "acp-generic"] },
+		"expects": {
+			"type": "array",
+			"items": { "enum": ["load", "resume", "close", "list", "mcpHttp", "mcpSse", "sandbox"] }
+		}
+	}
+}

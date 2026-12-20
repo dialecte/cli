@@ -1,0 +1,181 @@
+/**
+ * Stopping an agent (design SO4-A sections 3 and 4, cases E-6 to E-8): sessions closed, locks released, the tree
+ * stopped while it is ours, survivors that kept their recorded start time reported in `left` and never chased, a
+ * pid whose start time changed (a reused pid) never signalled and never reported.
+ */
+import { isProcessAlive } from '../../lib/process-alive.ts'
+import { processStartTime } from '../../lib/process-start-time.ts'
+import { agentAliveOf, eventually, openedOf, scriptOf, turnOf } from './__tests__/chat-kit.ts'
+import { lifecycleKitOf, lockFilesOf, openOf, requestsOf } from './__tests__/lifecycle-kit.ts'
+
+import { afterEach, describe, expect, it } from 'vitest'
+
+import type { FakeAgent } from './__tests__/fake-agent-row.ts'
+
+const kit = lifecycleKitOf()
+
+afterEach(async () => {
+	await kit.cleanup()
+})
+
+/** The pid of the child the fake logged, once it did. */
+function childPidOf(fake: FakeAgent): number | undefined {
+	const child = fake.log().find((entry) => entry.kind === 'child')
+	return child?.kind === 'child' ? child.pid : undefined
+}
+
+/** Kills what a case left behind, whatever the case's assertions did. */
+function killIfAlive(pid: number | undefined): void {
+	if (pid !== undefined && isProcessAlive(pid)) process.kill(pid, 'SIGKILL')
+}
+
+describe('stop: sessions, locks and the tree', () => {
+	it('E-6: stop with the fake holding a child -> both gone, nothing left, the session closed, its lock released', async () => {
+		const script = scriptOf({
+			turns: [turnOf({ steps: [{ kind: 'spawn-child', ignoreTerm: false, detached: false }] })],
+		})
+		const { fake, connection, session } = await openedOf({ kit, script })
+		await session.prompt({ text: 'one', from: 'runner' })
+		const childPid = childPidOf(fake)
+		const locksBefore = lockFilesOf(fake.folder).length
+		// `left` is computed only after the agent's exit has been awaited (a zombie pid still answers a signal 0)
+		const report = await connection.stop()
+		await eventually({ check: () => !agentAliveOf(fake) })
+		expect({
+			locksBefore,
+			closes: requestsOf({ fake, method: 'session/close' }).length,
+			left: report.left,
+			agentAlive: agentAliveOf(fake),
+			childAlive: childPid !== undefined && isProcessAlive(childPid),
+			locksAfter: lockFilesOf(fake.folder).length,
+		}).toEqual({
+			locksBefore: 1,
+			closes: 1,
+			left: [],
+			agentAlive: false,
+			childAlive: false,
+			locksAfter: 0,
+		})
+	})
+
+	it('E-7: the agent exited, its detached child ignoring TERM stays -> nothing signalled, the child in left with pid and command', async () => {
+		const script = scriptOf({
+			turns: [
+				turnOf({ steps: [{ kind: 'spawn-child', ignoreTerm: true, detached: true }] }),
+				turnOf({ end: { kind: 'exit', code: 3 } }),
+			],
+		})
+		const { fake, connection, session } = await openedOf({ kit, script })
+		let childPid: number | undefined
+		try {
+			await session.prompt({ text: 'one', from: 'runner' })
+			childPid = childPidOf(fake)
+			const outcome = await session.prompt({ text: 'two', from: 'runner' })
+			await connection.exited
+			const report = await connection.stop()
+			expect({
+				outcome: outcome.kind,
+				childAlive: childPid !== undefined && isProcessAlive(childPid),
+				left: report.left.map((each) => ({ pid: each.pid, hasCommand: each.command.length > 0 })),
+			}).toEqual({
+				outcome: 'exited',
+				childAlive: true,
+				left: [{ pid: childPid, hasCommand: true }],
+			})
+		} finally {
+			killIfAlive(childPid)
+		}
+	})
+
+	it('E-8: a recorded pid whose start time changed by stop -> never signalled, not in left, the agent stopped', async () => {
+		const script = scriptOf({
+			turns: [turnOf({ steps: [{ kind: 'spawn-child', ignoreTerm: false, detached: true }] })],
+		})
+		const fake = kit.fakeOf({ script })
+		// the first reading of the child's start time is the real one (the sample), every later one differs (stop)
+		let childReadings = 0
+		function startTimeOf(pid: number): string | undefined {
+			if (pid !== childPidOf(fake)) return processStartTime(pid)
+			childReadings += 1
+			return childReadings === 1 ? processStartTime(pid) : 'another start time'
+		}
+		const connection = await kit.start({ fake, startTimeOf })
+		const session = await connection.openSession(openOf())
+		if ('refusal' in session) throw new Error(session.line)
+		let childPid: number | undefined
+		try {
+			await session.prompt({ text: 'one', from: 'runner' })
+			childPid = childPidOf(fake)
+			const report = await connection.stop()
+			await eventually({ check: () => !agentAliveOf(fake) })
+			expect({
+				agentAlive: agentAliveOf(fake),
+				childAlive: childPid !== undefined && isProcessAlive(childPid),
+				left: report.left,
+			}).toEqual({ agentAlive: false, childAlive: true, left: [] })
+		} finally {
+			killIfAlive(childPid)
+		}
+	})
+})
+
+/** 'settled' once the promise settles, 'timeout' after the wait: a hang fails by assertion. */
+async function outcomeWithin(params: { promise: Promise<unknown>; milliseconds: number }) {
+	let timer: NodeJS.Timeout | undefined
+	const timeout = new Promise<'timeout'>((resolve) => {
+		timer = setTimeout(() => resolve('timeout'), params.milliseconds)
+	})
+	try {
+		return await Promise.race([params.promise.then(() => 'settled' as const), timeout])
+	} finally {
+		clearTimeout(timer)
+	}
+}
+
+/** A grandchild that holds the agent's stdout and stderr, outlives it and ends by itself after four seconds. */
+const PIPE_HOLDER = {
+	kind: 'spawn-child',
+	ignoreTerm: true,
+	detached: true,
+	inheritStdio: true,
+	lifetimeMs: 4_000,
+} as const
+
+describe('stop: a grandchild holding the agent pipes', () => {
+	it('stop with a detached grandchild holding stdout and stderr -> resolves within a bounded time, the grandchild in left', async () => {
+		const script = scriptOf({ turns: [turnOf({ steps: [PIPE_HOLDER] })] })
+		const { fake, connection, session } = await openedOf({ kit, script })
+		let childPid: number | undefined
+		try {
+			await session.prompt({ text: 'one', from: 'runner' })
+			childPid = childPidOf(fake)
+			const stopping = connection.stop()
+			const outcome = await outcomeWithin({ promise: stopping, milliseconds: 1_500 })
+			const report = outcome === 'settled' ? await stopping : undefined
+			expect({
+				outcome,
+				left: report?.left.map((each) => each.pid),
+			}).toEqual({ outcome: 'settled', left: [childPid] })
+		} finally {
+			killIfAlive(childPid)
+		}
+	})
+
+	it('the agent exits while a grandchild holds its pipes -> exited resolves within a bounded time', async () => {
+		const script = scriptOf({
+			turns: [turnOf({ steps: [PIPE_HOLDER] }), turnOf({ end: { kind: 'exit', code: 3 } })],
+		})
+		const { fake, connection, session } = await openedOf({ kit, script })
+		let childPid: number | undefined
+		try {
+			await session.prompt({ text: 'one', from: 'runner' })
+			childPid = childPidOf(fake)
+			void session.prompt({ text: 'two', from: 'runner' })
+			await expect(
+				outcomeWithin({ promise: connection.exited, milliseconds: 1_500 }),
+			).resolves.toBe('settled')
+		} finally {
+			killIfAlive(childPid)
+		}
+	})
+})
