@@ -20,6 +20,7 @@ import type {
 	AdditiveChangeParams,
 	AdditiveDeclineReason,
 	ImportBinding,
+	TargetsLackingReadNamesParams,
 } from './additive-change.types.ts'
 
 /** Whether the lot's text of a modified file only adds declarations to the base's text, read through the syntax tree. */
@@ -284,28 +285,156 @@ function candidatePathsOf(params: { file: string; specifier: string }): string[]
 	return [path, ...mapped, path + DEFAULT_SOURCE_SUFFIX, posix.join(path, FOLDER_INDEX_FILE)]
 }
 
+/** The declined files whose read names, in the test file, hold one the base file does not export, in `targets` order. */
+export function targetsLackingReadNames(params: TargetsLackingReadNamesParams): string[] {
+	const { file, text, targets, baseTextOf, lotTextOf } = params
+	const read = readNamesOf({ file, text, targets })
+	return targets.filter(function lacks(target) {
+		const names = read.get(target) ?? []
+		if (names.length === 0) return false
+		const base = parseText({ file: target, text: baseTextOf(target) })
+		if (firstSyntaxErrorOf({ source: base })) return false
+		const baseExports = exportsOf(base)
+		if (baseExports.includes(EXPORT_STAR_NAME)) return false
+		const whole = names.includes(NAMESPACE_IMPORT_NAME)
+		const lotExports = whole ? lotExportsOf(lotTextOf(target), target) : []
+		if (lotExports === undefined) return true
+		const wanted = [...names.filter((name) => name !== NAMESPACE_IMPORT_NAME), ...lotExports]
+		return wanted.some((name) => !baseExports.includes(name))
+	})
+}
+
+/** The names the lot's text of a target exports; undefined when it does not parse (it counts as lacking). */
+function lotExportsOf(lotText: string, target: string): string[] | undefined {
+	const lot = parseText({ file: target, text: lotText })
+	return firstSyntaxErrorOf({ source: lot }) ? undefined : exportsOf(lot)
+}
+
 /**
- * The names a text imports at run time from each of the target files (direct relative imports only; a type-only
- * import and a namespace or side-effect import name nothing), keyed by target; a target nothing imports is absent.
+ * The names a text reads at run time from each of the target files (direct relative imports only; a type-only and a
+ * side-effect import name nothing), keyed by target; a namespace import reads the names it reads, or every name
+ * (`*`) when it is passed on. A target nothing imports is absent.
  */
-export function namesImportedFrom(params: {
+function readNamesOf(params: {
 	file: string
 	text: string
 	targets: readonly string[]
 }): Map<string, string[]> {
 	const { file, text, targets } = params
+	const source = parseText({ file, text })
 	const names = new Map<string, string[]>()
-	for (const binding of importBindingsOf(parseText({ file, text }))) {
+	for (const binding of importBindingsOf(source)) {
 		if (
 			binding.typeOnly ||
-			binding.imported === NAMESPACE_IMPORT_NAME ||
 			binding.imported === SIDE_EFFECT_IMPORT_NAME ||
 			!binding.module.startsWith(RELATIVE_SPECIFIER_PREFIX)
 		)
 			continue
 		const candidates = candidatePathsOf({ file, specifier: binding.module })
 		const target = targets.find((path) => candidates.includes(path))
-		if (target !== undefined) names.set(target, [...(names.get(target) ?? []), binding.imported])
+		if (target === undefined) continue
+		const read =
+			binding.imported === NAMESPACE_IMPORT_NAME
+				? namespaceReadsOf({ source, local: binding.local })
+				: [binding.imported]
+		names.set(target, [...(names.get(target) ?? []), ...read])
 	}
 	return names
+}
+
+/**
+ * The names read through the namespace binding `local`, one descent that enters neither an import declaration nor an
+ * erased type node (a class `extends` and an instantiation expression are run-time reads, an `implements` and an
+ * interface `extends` are not).
+ */
+function namespaceReadsOf(params: { source: ts.SourceFile; local: string }): string[] {
+	const names: string[] = []
+	function visit(node: ts.Node): void {
+		if (ts.isImportDeclaration(node)) return
+		if (ts.isExpressionWithTypeArguments(node)) {
+			if (isRuntimeExpression(node)) visit(node.expression)
+			return
+		}
+		if (ts.isTypeNode(node)) return
+		if (ts.isIdentifier(node) && node.text === params.local) {
+			if (!isNameOrDeclaration(node)) names.push(...readNamesAt(node))
+			return
+		}
+		ts.forEachChild(node, visit)
+	}
+	visit(params.source)
+	return names
+}
+
+/** Whether an expression with type arguments is read at run time: not an `implements` nor an interface `extends`. */
+function isRuntimeExpression(node: ts.ExpressionWithTypeArguments): boolean {
+	const { parent } = node
+	if (!ts.isHeritageClause(parent)) return true
+	return parent.token === ts.SyntaxKind.ExtendsKeyword && !ts.isInterfaceDeclaration(parent.parent)
+}
+
+/** The names the reference `node` to a namespace binding reads: a member, an element, destructured names, else `*`. */
+function readNamesAt(node: ts.Identifier): string[] {
+	const { parent } = node
+	if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return [parent.name.text]
+	if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+		const key = parent.argumentExpression
+		return ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)
+			? [key.text]
+			: [NAMESPACE_IMPORT_NAME]
+	}
+	if (ts.isVariableDeclaration(parent) && parent.initializer === node)
+		return destructuredNamesOf(parent.name)
+	return [NAMESPACE_IMPORT_NAME]
+}
+
+/** The top-level property names an object binding pattern reads; `*` for any other name, a rest element or a computed key. */
+function destructuredNamesOf(name: ts.BindingName): string[] {
+	if (!ts.isObjectBindingPattern(name)) return [NAMESPACE_IMPORT_NAME]
+	const keys = name.elements.map((element) => {
+		if (element.dotDotDotToken) return undefined
+		const key = element.propertyName ?? element.name
+		return ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)
+			? key.text
+			: undefined
+	})
+	return keys.every((key) => key !== undefined) ? (keys as string[]) : [NAMESPACE_IMPORT_NAME]
+}
+
+/** Whether the identifier is a name or a declaration, not a reference: a property or member name, a label, an exported alias or a local declared with the same spelling. */
+function isNameOrDeclaration(node: ts.Identifier): boolean {
+	const { parent } = node
+	if (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent))
+		return parent.name === node
+	if (ts.isBindingElement(parent)) return parent.propertyName === node || parent.name === node
+	if (ts.isExportSpecifier(parent)) return isExportSpecifierName({ node, parent })
+	if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent))
+		return parent.label === node
+	return (
+		(ts.isPropertySignature(parent) ||
+			ts.isMethodSignature(parent) ||
+			ts.isMethodDeclaration(parent) ||
+			ts.isPropertyDeclaration(parent) ||
+			ts.isGetAccessorDeclaration(parent) ||
+			ts.isSetAccessorDeclaration(parent) ||
+			ts.isEnumMember(parent) ||
+			ts.isJsxAttribute(parent) ||
+			ts.isVariableDeclaration(parent) ||
+			ts.isParameter(parent) ||
+			ts.isFunctionDeclaration(parent) ||
+			ts.isFunctionExpression(parent) ||
+			ts.isClassDeclaration(parent) ||
+			ts.isClassExpression(parent)) &&
+		parent.name === node
+	)
+}
+
+/** An export specifier's identifier that names something else's export: an alias's exported name, or either side of an `export ... from`. */
+function isExportSpecifierName(params: {
+	node: ts.Identifier
+	parent: ts.ExportSpecifier
+}): boolean {
+	const { node, parent } = params
+	if (parent.parent.parent.moduleSpecifier !== undefined) return true
+	return parent.propertyName !== undefined && parent.name === node
 }

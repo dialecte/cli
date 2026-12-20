@@ -32,3 +32,17 @@ export type ImportBinding = {
 	/** Erased at run time: `import type`, or a specifier marked `type`. */
 	typeOnly: boolean
 }
+
+/** The inputs of the read of which declined files a test file reads a lacking name from. */
+export type TargetsLackingReadNamesParams = {
+	/** The test file's path, relative to the root. */
+	file: string
+	/** The test file's text in the lot. */
+	text: string
+	/** The declined files, in the overlay's order. */
+	targets: readonly string[]
+	/** A declined file's text on the base (the base copy). */
+	baseTextOf: (target: string) => string
+	/** The same file's text in the lot. */
+	lotTextOf: (target: string) => string
+}
