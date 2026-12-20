@@ -420,10 +420,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     the change is additive (read through the syntax tree: every base statement and import kept, only new
     declarations, imports that resolve added), and its line then adds `of which <files> modified by additions
     only` (receipt: `overlaidAdditive`). A modification that changes or removes anything is declined and the base
-    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (put
+    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (a
+    namespace import counts the names it reads, `L.X`, `L['X']` or destructured, and the whole namespace when it is
+    passed on; put
     the new export in a file the lot adds, or change the existing export in its own step), a red included, since
     it may be an `undefined` read. A renamed file keeps the base's bytes. Accepted limits: a test reaching a declined
-    file through a helper gets no route; an added initializer with a side effect; a `*.types.ts` change to an
+    file through a helper, a dynamic `import()` or a re-export in the test file gets no route; a declined file whose base
+    holds an `export *` lets any name through (no route); a local that shadows a namespace binding is read as the
+    namespace (a route on a genuine red); an added initializer with a side effect; a `*.types.ts` change to an
     existing type is declined though erased at run time; an added file may import a new export of a modified file
     that is not laid over; the role is the file name, not its content. Also: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
     importing a new export of a modified file reads `undefined` on the base, or throws there). A pytest

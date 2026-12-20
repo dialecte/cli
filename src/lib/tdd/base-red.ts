@@ -17,8 +17,7 @@ import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
 import { scratchReadRoots } from '../scratch/scratch-roots.ts'
-import { EXPORT_STAR_NAME } from './additive-change.constants.ts'
-import { isAdditiveChange, namesImportedFrom } from './additive-change.ts'
+import { isAdditiveChange, targetsLackingReadNames } from './additive-change.ts'
 import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
 import { notARed } from './classify-failure.ts'
@@ -402,8 +401,9 @@ function routed(params: { reason: string; route: string | undefined }): string {
 }
 
 /**
- * The route a case's refusal names: the declined files the test file imports a name from that the base copy of the
- * file does not export (a base `export *` lets any name through, so such a file never counts). Undefined when none.
+ * The route a case's refusal names: the declined files the test file reads a name from (an import, or a read through
+ * a namespace import) that the base copy of the file does not export (a base `export *` lets any name through, so such
+ * a file never counts). Undefined when none.
  */
 function routeOf(params: {
 	root: string
@@ -414,24 +414,12 @@ function routeOf(params: {
 	const { root, folder, overlay, file } = params
 	const declined = overlay.declined ?? []
 	if (declined.length === 0) return undefined
-	const imported = namesImportedFrom({
+	const lacking = targetsLackingReadNames({
 		file,
 		text: readFileSync(join(root, file), 'utf8'),
 		targets: declined,
-	})
-	const lacking = declined.filter((target) => {
-		const baseText = readFileSync(join(folder, target), 'utf8')
-		const exported = isAdditiveChange({
-			file: target,
-			baseText,
-			lotText: baseText,
-			resolves: () => true,
-		}).baseExports
-		return (
-			exported !== undefined &&
-			!exported.includes(EXPORT_STAR_NAME) &&
-			(imported.get(target) ?? []).some((name) => !exported.includes(name))
-		)
+		baseTextOf: (target) => readFileSync(join(folder, target), 'utf8'),
+		lotTextOf: (target) => readFileSync(join(root, target), 'utf8'),
 	})
 	return lacking.length > 0
 		? OVERLAY_DECLINED_ROUTE.replace('{files}', () => lacking.join(', '))
