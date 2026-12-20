@@ -155,6 +155,7 @@ describe('@dialecte/cli/lookups', () => {
 			'orchestrator-event.schema.json',
 			'orchestrator-state.schema.json',
 			'orchestrator-status.schema.json',
+			'pinned-agent.schema.json',
 			'policy.schema.json',
 			'risk-line.schema.json',
 			'rules.schema.json',

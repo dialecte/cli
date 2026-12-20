@@ -5,6 +5,7 @@
  */
 import { join } from 'node:path'
 
+import { WRITER_EXCEPTIONS } from '../../../test/print-boundary-scan.constants.ts'
 import { guardReportOf } from '../../../test/print-boundary-scan.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -18,5 +19,16 @@ describe('the print boundary guard', () => {
 			staleExceptions: [],
 			scannerMisses: [],
 		})
+	})
+
+	it("the runner's scripted agent -> a listed writer exception with its reason", () => {
+		expect(
+			WRITER_EXCEPTIONS.filter((exception) => exception.path.includes('fake-acp-agent')),
+		).toEqual([
+			{
+				path: 'src/factory/runner/__tests__/fake-acp-agent.ts',
+				reason: 'test double: speaks ndjson on its own stdio',
+			},
+		])
 	})
 })

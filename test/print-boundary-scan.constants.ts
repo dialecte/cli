@@ -12,6 +12,10 @@ const CONSOLE_SWAP_PATTERN = /^\s*console\.(?:log|info|warn|error|debug)\s*=[^=]
  */
 export const WRITER_EXCEPTIONS: readonly WriterException[] = [
 	{
+		path: 'src/factory/runner/__tests__/fake-acp-agent.ts',
+		reason: 'test double: speaks ndjson on its own stdio',
+	},
+	{
 		path: PRINT_MODULE_PATH,
 		reason:
 			'the one writer: it escapes every text it prints and is the only code that writes the streams',

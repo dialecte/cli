@@ -1,0 +1,92 @@
+/** A pinned-agent row pointing at the fake ACP agent, with its script and log in a folder of the case's own. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { isProcessAlive } from '../../../lib/process-alive.ts'
+
+import type { PinnedAgent } from '../runner.types.ts'
+import type { FakeAcpScript, FakeLogEntry } from './fake-acp-script.types.ts'
+
+const FAKE_AGENT_PATH = fileURLToPath(new URL('./fake-acp-agent.ts', import.meta.url))
+
+/** The pinned version and protocol of the fake's row; the script answers them unless a case says otherwise. */
+export const FAKE_ADAPTER_VERSION = '1.2.3'
+export const FAKE_PROTOCOL_VERSION = 1
+
+/** A fake agent ready to start: its row, its folder, and what it logged. */
+export type FakeAgent = {
+	row: PinnedAgent
+	folder: string
+	/** What the fake logged so far, in order. */
+	log(): readonly FakeLogEntry[]
+	/** The messages the fake received, in order. */
+	received(): readonly Readonly<Record<string, unknown>>[]
+	/** The pid the fake logged at its start; undefined before it started. */
+	pid(): number | undefined
+	/** Kills what the fake left (itself and its logged children) and removes the folder. */
+	dispose(): void
+}
+
+/** Writes the script, and returns the fake with a row that spawns it (`rowOverrides` change the row). */
+export function fakeAgentOf(params: {
+	script: FakeAcpScript
+	rowOverrides?: Partial<PinnedAgent>
+}): FakeAgent {
+	const folder = mkdtempSync(join(tmpdir(), 'dialecte-fake-acp-'))
+	const scriptPath = join(folder, 'script.json')
+	const logPath = join(folder, 'log.jsonl')
+	writeFileSync(scriptPath, JSON.stringify(params.script))
+	writeFileSync(logPath, '')
+	const baseRow: PinnedAgent = {
+		schema: 1,
+		id: 'agent-a',
+		command: process.execPath,
+		args: [FAKE_AGENT_PATH],
+		env: { FAKE_ACP_SCRIPT: scriptPath, FAKE_ACP_LOG: logPath },
+		adapterVersion: FAKE_ADAPTER_VERSION,
+		protocolVersion: FAKE_PROTOCOL_VERSION,
+		profile: 'acp-generic',
+		expects: [],
+	}
+	const row: PinnedAgent = {
+		...baseRow,
+		...params.rowOverrides,
+		env: { ...baseRow.env, ...params.rowOverrides?.env },
+	}
+
+	function log(): readonly FakeLogEntry[] {
+		return readFileSync(logPath, 'utf8')
+			.split('\n')
+			.filter(function isLine(line) {
+				return line !== ''
+			})
+			.map(function parsed(line) {
+				return JSON.parse(line) as FakeLogEntry
+			})
+	}
+
+	function received() {
+		return log().flatMap(function messageOf(entry) {
+			return entry.kind === 'received' ? [entry.message] : []
+		})
+	}
+
+	function pid(): number | undefined {
+		const start = log().find(function isStart(entry) {
+			return entry.kind === 'start'
+		})
+		return start?.kind === 'start' ? start.pid : undefined
+	}
+
+	function dispose(): void {
+		const pids = log().flatMap(function pidOf(entry) {
+			return entry.kind === 'start' || entry.kind === 'child' ? [entry.pid] : []
+		})
+		for (const each of pids) if (isProcessAlive(each)) process.kill(each, 'SIGKILL')
+		rmSync(folder, { recursive: true, force: true })
+	}
+
+	return { row, folder, log, received, pid, dispose }
+}
