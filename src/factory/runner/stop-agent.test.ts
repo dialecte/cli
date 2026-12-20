@@ -102,6 +102,35 @@ describe('stop: sessions, locks and the tree', () => {
 		}
 	})
 
+	it('F-4: the agent exited, its recorded same-group child still alive -> alive before stop(), gone after it, left empty', async () => {
+		const script = scriptOf({
+			turns: [
+				turnOf({ steps: [{ kind: 'spawn-child', ignoreTerm: false, detached: false }] }),
+				turnOf({ end: { kind: 'exit', code: 3 } }),
+			],
+		})
+		const { fake, connection, session } = await openedOf({ kit, script })
+		let childPid: number | undefined
+		try {
+			await session.prompt({ text: 'one', from: 'runner' })
+			childPid = childPidOf(fake)
+			await session.prompt({ text: 'two', from: 'runner' })
+			await connection.exited
+			const aliveBefore = childPid !== undefined && isProcessAlive(childPid)
+			const report = await connection.stop()
+			const gone = await eventually({
+				check: () => childPid === undefined || !isProcessAlive(childPid),
+			})
+			expect({ aliveBefore, gone, left: report.left }).toEqual({
+				aliveBefore: true,
+				gone: true,
+				left: [],
+			})
+		} finally {
+			killIfAlive(childPid)
+		}
+	})
+
 	it('E-8: a recorded pid whose start time changed by stop -> never signalled, not in left, the agent stopped', async () => {
 		const script = scriptOf({
 			turns: [turnOf({ steps: [{ kind: 'spawn-child', ignoreTerm: false, detached: true }] })],
@@ -237,6 +266,43 @@ describe('the agent exits while a grandchild holds its pipes: every pending requ
 		} finally {
 			killIfAlive(childPidOf(fake))
 		}
+	})
+})
+
+describe('a session opened while stop is running', () => {
+	it('F-1: session-a open with a slow close, a resume of session-b started then stop() -> the late open refused agent-stopped, both sessions closed, no lock left', async () => {
+		const fake = kit.fakeOf({ script: { ...LIFECYCLE_SCRIPT, closeAfterMs: 1_000 } })
+		const connection = await kit.start({ fake })
+		const first = await connection.openSession(openOf())
+		if ('refusal' in first) throw new Error(`session not opened: ${first.line}`)
+
+		const late = connection.openSession(openOf({ how: 'resume', sessionId: 'session-b' }))
+		const stopped = connection.stop()
+		const outcome = await late
+		await stopped
+
+		expect({
+			late: 'refusal' in outcome ? outcome.refusal : 'opened',
+			closed: requestsOf({ fake, method: 'session/close' }).map(function idOf(message) {
+				return (message.params as { sessionId: string }).sessionId
+			}),
+			locks: lockFilesOf(fake.folder).length,
+		}).toEqual({ late: 'agent-stopped', closed: ['session-a', 'session-b'], locks: 0 })
+	})
+
+	it('F-1b: no other session, a new open started then stop() at once -> refused agent-stopped, no lock left', async () => {
+		const fake = kit.fakeOf({ script: LIFECYCLE_SCRIPT })
+		const connection = await kit.start({ fake })
+
+		const late = connection.openSession(openOf())
+		const stopped = connection.stop()
+		const outcome = await late
+		await stopped
+
+		expect({
+			late: 'refusal' in outcome ? outcome.refusal : 'opened',
+			locks: lockFilesOf(fake.folder).length,
+		}).toEqual({ late: 'agent-stopped', locks: 0 })
 	})
 })
 

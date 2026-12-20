@@ -4,13 +4,16 @@ import { END_WAIT_MILLISECONDS } from './start-agent.constants.ts'
 import type { AgentProcess } from './agent-process.types.ts'
 import type { JsonRpcConnection } from './json-rpc.types.ts'
 import type { ProcessRecord, RecordedProcess } from './process-record.types.ts'
-import type { CloseReport, StopReport } from './runner.types.ts'
+import type { CloseReport, ExitFact, StopReport } from './runner.types.ts'
 
 /**
  * Brings an agent down (design SO4-A section 4): each open session closed and its lock released, stdin ended. While
  * the child runs, the tree is sampled once more and only the recorded pids that still have their recorded start time
- * go to the signal, with the group: a reused pid is never signalled. After the child exited on its own, only recorded pids alive with their start time in its group are signalled (one proves the group ours). After its exit has been awaited, the
- * recorded pids still alive with their start time are reported in `left`, never chased.
+ * go to the signal, with the group: a reused pid is never signalled. After the child exited on its own, only recorded
+ * pids alive with their start time in its group are signalled (one proves the group ours). After its exit has been
+ * awaited, the recorded pids still alive with their start time are reported in `left`, never chased. A process started
+ * and orphaned within one turn (spawned and re-parented between two samples) is never recorded, so it is neither
+ * signalled nor in `left`; this is by design: only recorded processes are provably ours.
  */
 export async function stopAgentOf(params: {
 	sessions: readonly { close(): Promise<CloseReport> }[]
@@ -24,7 +27,7 @@ export async function stopAgentOf(params: {
 		await Promise.all(sessions.map((session) => session.close()))
 	}
 	rpc.end()
-	await exitWithin({ process: agent, milliseconds: END_WAIT_MILLISECONDS })
+	await exitWithin({ exited: agent.exited, milliseconds: END_WAIT_MILLISECONDS })
 	const left = await stopRecordedTree({ process: agent, record })
 	return { left }
 }
@@ -59,14 +62,19 @@ function alivePidsInGroup(params: {
 		: record.alive().filter((each) => processGroupOf({ pid: each.pid }) === group)
 }
 
-/** Waits for the agent's exit, at most that long: an agent that ends with its stdin is not signalled. */
-async function exitWithin(params: { process: AgentProcess; milliseconds: number }): Promise<void> {
+/** Waits for the agent's exit, at most that long: its exit fact, or undefined when it is still running then. */
+export async function exitWithin(params: {
+	exited: Promise<ExitFact>
+	milliseconds: number
+}): Promise<ExitFact | undefined> {
 	let timer: NodeJS.Timeout | undefined
-	const waited = new Promise<void>(function waitOut(resolve) {
-		timer = setTimeout(resolve, params.milliseconds)
+	const waited = new Promise<undefined>(function waitOut(resolve) {
+		timer = setTimeout(function elapsed() {
+			resolve(undefined)
+		}, params.milliseconds)
 	})
 	try {
-		await Promise.race([params.process.exited, waited])
+		return await Promise.race([params.exited, waited])
 	} finally {
 		clearTimeout(timer)
 	}
