@@ -7,5 +7,6 @@
 	"src/lib/review-rounds/round-cap.ts",
 	"src/lib/store/lot-tree.ts",
 	"src/lib/store/running-edit-refusal.ts",
+	"src/lib/store/station-kind-refusal.ts",
 	"src/lib/tdd/green-books.ts"
 ]

@@ -32,7 +32,7 @@ export function hashStateTree(tree: string): string {
  * The paths at `top` that differ from HEAD (deleted ones included) and the untracked ones git does not
  * ignore, relative to `top`; a nested repository (listed as a folder) left out. No optional lock taken.
  */
-function listWorkingChanges(top: string): string[] {
+export function listWorkingChanges(top: string): string[] {
 	const changed = readGit({
 		root: top,
 		args: ['--no-optional-locks', 'diff', '--name-only', '-z', '--no-renames', 'HEAD'],

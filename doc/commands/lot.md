@@ -604,6 +604,13 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
     repeated --event answer come first; an end is refused only for a review station's missing
     verdict
+  station start test-writer|implementer|fixer - refused (exit 2, nothing written) while uncommitted
+    files the station writes (test code; production; a fixer both; markdown outside test code is
+    free; deletions are not counted) changed after the last station end (its stateTree against the
+    tree now): the lines name that end, each file with its kind and the route (undo each change,
+    start again, make the change inside the station); a lot with no end yet, an end without
+    stateTree, a tree git no longer holds or a read that fails is not checked; the open edit
+    station's refusal comes first
   station end - while an edit station's start stays open after the end (the walk's running start), a
     line names it and its end; --json open { station, run, at, end }, or openWarning when it could
     not be read
@@ -1382,9 +1389,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts), an
     adjudicator needs the fixer's disagreement, and a round above the cap needs its go-ahead (the independent
     review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused only for a review station (`reviewer`, `independent-reviewer`) without `--verdict` or a non-zero `--exit`. An `end`
-    records `stateHash`, the state hash of the lot's worktree (left out when it cannot be read; a retry does
-    not compare it): a check the station ran on that tree inside its run counts for its claim. The station
-    names `shared` and `outside` are the report's own labels and are refused. `lot station <id> --from
+    records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
+    (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
+    names `shared` and `outside` are the report's own labels and are refused. A `start` of a test-writer, implementer or
+    fixer is refused (exit 2, nothing written) while uncommitted files of the kinds it writes (test code, production, a
+    fixer both; markdown outside test code is free, deletions are not counted) changed after the last `end` (its
+    `stateTree` against the tree now); a lot with no end yet, an end without `stateTree`, a tree git no longer holds or
+    a read that fails is not checked. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.
