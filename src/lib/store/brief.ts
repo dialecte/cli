@@ -29,6 +29,8 @@ import {
 	BRIEF_HASH_ALGORITHM,
 	BRIEF_KEYS,
 	BRIEF_SCHEMA,
+	COMMIT_HEADLINE_DETAIL,
+	COMMIT_HEADLINE_MAX_LENGTH,
 	CURRENT_SEGMENT,
 	FEATURE_MAX_LENGTH,
 	FEATURE_PATTERN,
@@ -133,6 +135,7 @@ export function checkBriefFields(params: { value: unknown }): BriefFieldsResult 
 		...stepFaults(value.steps),
 		...scope.refused,
 		...lots.refused,
+		...headlineFaults(lots.lots),
 		...lotScopeFaults({ scope: scope.entries, lots: lots.lots }),
 	]
 	if (refused.length > 0) return { refused, brief: undefined }
@@ -636,6 +639,25 @@ export function lotsOf(value: unknown): { refused: Refusal[]; lots: BriefLot[] |
 			message: lot.message,
 		})),
 	}
+}
+
+/** One refusal per lot message over the commit headline limit, counted in characters; only on lots that read. */
+function headlineFaults(lots: BriefLot[] | undefined): Refusal[] {
+	return (lots ?? []).flatMap(function headlineFaultOf(lot, index): Refusal[] {
+		const length = lot.message.length
+		if (length <= COMMIT_HEADLINE_MAX_LENGTH) return []
+		const field = `lots[${index}].message`
+		return [
+			refusalOf({
+				field,
+				rule: 'shape',
+				detail: fillMessage({
+					template: COMMIT_HEADLINE_DETAIL,
+					values: { field, length: String(length), max: String(COMMIT_HEADLINE_MAX_LENGTH) },
+				}),
+			}),
+		]
+	})
 }
 
 /** Each lot path inside a scope entry, every scope entry covered by a lot path. */

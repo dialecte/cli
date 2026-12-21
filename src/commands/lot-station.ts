@@ -18,7 +18,7 @@ import {
 	overLimitMessage,
 	writeEvent,
 } from '../lib/events/write-event.ts'
-import { computeStateHash } from '../lib/gate-records/state-hash.ts'
+import { computeStateTree, hashStateTree } from '../lib/gate-records/state-hash.ts'
 import { isPathArgument } from '../lib/handover/handover-store-read.ts'
 import { hashFile } from '../lib/handover/write-handover.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
@@ -41,6 +41,7 @@ import {
 	RUNNING_EDIT_REFUSAL,
 } from '../lib/store/running-edit-refusal.constants.ts'
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
+import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
@@ -97,11 +98,11 @@ export function lotStation(params: LotStationParams): CommandResult {
 			events,
 		})
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
-		const runningLine =
+		const startLines =
 			'write' in decision && decision.write.kind === 'station.start'
-				? openEditLine({ lotFolder, input, template: RUNNING_EDIT_REFUSAL, verb: STATION_VERB })
+				? startRefusalOf({ lotFolder, input, station: request.station })
 				: undefined
-		if (runningLine !== undefined) return lotRefusalExit({ lines: [runningLine], json })
+		if (startLines !== undefined) return lotRefusalExit({ lines: startLines, json })
 		if ('write' in decision) {
 			const bytes = eventLineOf({ event: decision.write }).length
 			if (bytes > EVENT_LINE_LIMIT)
@@ -250,21 +251,41 @@ function eventOf(params: {
 						},
 		}),
 		...fields,
-		...stateHashOf({ request, identity }),
+		...stateOf({ request, identity }),
 	}
 }
 
+/** The refusal of a station start the lot's records and worktree decide: the open edit station first, then files of the station's kind changed since the last end; undefined when none. */
+function startRefusalOf(params: {
+	lotFolder: string
+	input: LotStateInput
+	station: string
+}): string[] | undefined {
+	const { lotFolder, input, station } = params
+	const running = openEditLine({
+		lotFolder,
+		input,
+		template: RUNNING_EDIT_REFUSAL,
+		verb: STATION_VERB,
+	})
+	if (running !== undefined) return [running]
+	return stationKindRefusal({ identity: input.identity, station, lotFolder, verb: STATION_VERB })
+}
+
 /**
- * The state hash an end carries (D29): the hash of the lot identity's worktree, the tree the station hands over;
- * none at a start, for a lot with no worktree, or when the worktree cannot be read (the end is recorded all the same).
+ * The state an end carries (D29): the git tree of the lot identity's worktree, the tree the station hands over, and
+ * its hash; none at a start, for a lot with no worktree, or when the worktree cannot be read (the end is recorded
+ * all the same).
  */
-function stateHashOf(params: { request: StationRequest; identity: LotIdentity }): {
+function stateOf(params: { request: StationRequest; identity: LotIdentity }): {
 	stateHash?: string
+	stateTree?: string
 } {
 	const { worktree } = params.identity
 	if (params.request.phase !== 'end' || worktree === null) return {}
 	try {
-		return { stateHash: computeStateHash(worktree) }
+		const stateTree = computeStateTree(worktree)
+		return { stateHash: hashStateTree(stateTree), stateTree }
 	} catch {
 		return {}
 	}

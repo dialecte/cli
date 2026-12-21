@@ -175,13 +175,14 @@ describe('a hand-written accept entry in a lot (no store line)', () => {
 			expect({
 				red: lineOf(red.output),
 				redCounted: red.output.includes(' 1 accepted'),
-				status: lineOf(status.output),
+				status: lineOf(status.output, `  ${DOUBLE}  `),
 				green: lineOf(green.output),
 				receipts: kindsOf(lot.worktree),
 				gate: tddStepOf(gate.output),
-				gateCase: lineOf(gate.output),
+				gateCase: lineOf(gate.output, `  ${DOUBLE}  `),
+				gateFirstLine: lineOf(gate.output),
 				hook: tddStepOf(hook.output),
-				hookCase: lineOf(hook.output),
+				hookCase: lineOf(hook.output, `  ${DOUBLE}  `),
 			}).toEqual({
 				red: expect.stringContaining(shown),
 				redCounted: false,
@@ -190,6 +191,9 @@ describe('a hand-written accept entry in a lot (no store line)', () => {
 				receipts: expect.not.arrayContaining(['accepted']),
 				gate: expect.stringMatching(/^FAIL +tdd /),
 				gateCase: expect.stringContaining(shown),
+				gateFirstLine: expect.stringContaining(
+					'its file is not frozen at these bytes: the red that judged it refused ',
+				),
 				hook: expect.stringMatching(/^FAIL +tdd /),
 				hookCase: expect.stringContaining(shown),
 			})
@@ -508,7 +512,7 @@ describe('a package that reaches no lot store', () => {
 				line: lineOf(red.output),
 				receipts: kindsOf(root),
 				gate: tddStepOf(gate.output),
-				gateCase: lineOf(gate.output),
+				gateCase: lineOf(gate.output, `  ${DOUBLE}  `),
 			}).toEqual({
 				line: expect.stringContaining(shown),
 				receipts: expect.not.arrayContaining(['accepted']),

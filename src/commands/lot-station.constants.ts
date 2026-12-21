@@ -25,6 +25,7 @@ export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
 	'run',
 	'started',
 	'stateHash',
+	'stateTree',
 ]
 
 /** The fields that pair an end without `--run` with its start, and a retry with the end it repeats. */

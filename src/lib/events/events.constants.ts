@@ -60,8 +60,8 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
-/** The fields a station end may carry: a start's, and the state hash of the worktree it handed over (D29). */
-const STATION_END_FIELDS: readonly string[] = [...STATION_FIELDS, 'stateHash']
+/** The fields a station end may carry: a start's, and the state hash of the worktree it handed over (D29) with the tree id behind it. */
+const STATION_END_FIELDS: readonly string[] = [...STATION_FIELDS, 'stateHash', 'stateTree']
 
 /** The fields a step event may carry beside the envelope (spec 4, "Step events"). */
 const STEP_FIELDS: readonly string[] = [

@@ -25,6 +25,26 @@ export function readLanding(params: { lotFolder: string }): LandingRecord | unde
 }
 
 /**
+ * A landing that stopped before its change request was recorded: the branch and a head, no number. Nothing is written.
+ *
+ * @intent tell a landing that a push recorded but whose change request is not known
+ * @internal
+ */
+export function unfinishedLandingOf(params: {
+	lotFolder: string
+}): { branch: string; head: string } | undefined {
+	const parsed = readRawLanding(params)
+	if (
+		parsed === undefined ||
+		typeof parsed.number === 'number' ||
+		typeof parsed.branch !== 'string' ||
+		typeof parsed.head !== 'string'
+	)
+		return undefined
+	return { branch: parsed.branch, head: parsed.head }
+}
+
+/**
  * `landing.json` as written, an object; undefined without one or one that cannot be read.
  *
  * @intent read a landing record before its fields are checked

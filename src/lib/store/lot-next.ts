@@ -76,6 +76,8 @@ export function nextCommandsOf(params: {
 	kept: string | undefined
 	/** What a lot that landed shows (its heads, CI evidence, worktree); undefined when it has none. Required: every caller says. */
 	landed: LandedView | undefined
+	/** The route of the lot's design when it does not stand; read only for a lot landing through its change request. */
+	designNext?: () => string | undefined
 }): NextCommands {
 	const { input, report } = params
 	const name = input.identity.name
@@ -96,9 +98,15 @@ export function nextCommandsOf(params: {
 	// a lot landing through its change request: landing again says merged (committed) or queues it again
 	if (report.state === 'ready' && handover !== undefined && input.landing !== undefined)
 		return {
-			next: landedNextOf({ name, landed: params.landed }),
+			next: landedNextOf({ name, landed: params.landed, designNext: params.designNext }),
 			also: params.kept === undefined ? [NEXT_COMMANDS.close.replace('{handover}', handover)] : [],
 		}
+	if (
+		report.state === 'ready' &&
+		handover !== undefined &&
+		landingFlowOf(input.identity.worktree ?? input.identity.repository) === 'ci-first'
+	)
+		return { next: fillMessage({ template: NEXT_COMMANDS.land, values: { name } }), also: [] }
 	if (report.state === 'ready' && handover !== undefined)
 		return {
 			next: NEXT_COMMANDS.show.replace('{handover}', handover),
@@ -111,14 +119,21 @@ export function nextCommandsOf(params: {
 }
 
 /**
- * The next command of a lot ready through its change request, first match of its landed view: no worktree view -> land;
+ * The next command of a lot ready through its change request, first match: a design that does not stand -> its route;
+ * then its landed view: no worktree view -> land;
  * a change not committed (tracked or untracked, even beside a head that moved) -> commit, then land; the worktree
  * off the landed head -> land it; the landed head's newest CI record failing -> fix the
  * failing checks, commit, land (never a full gate); no record, or a pending or empty one -> review, which records the
  * checks; green and not approved at that head -> a person approves; approved -> land (merged, or nothing new).
  */
-function landedNextOf(params: { name: string; landed: LandedView | undefined }): string {
+function landedNextOf(params: {
+	name: string
+	landed: LandedView | undefined
+	designNext: (() => string | undefined) | undefined
+}): string {
 	const { name, landed } = params
+	const design = params.designNext?.()
+	if (design !== undefined) return design
 	const land = fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
 	if (landed?.worktree === undefined) return land
 	if (landed.worktree.dirty === true)

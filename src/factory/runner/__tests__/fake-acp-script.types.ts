@@ -30,6 +30,10 @@ export type FakeSessionScript = {
 	omitConfigOptions?: boolean
 	/** The id the mode option carries (default `mode`); its ACP category stays `mode`. */
 	modeConfigId?: string
+	/** The session answers carry no `sessionId`. */
+	omitSessionId?: boolean
+	/** The `configOptions` carry no mode option. */
+	omitModeOption?: boolean
 }
 
 /** One thing the fake does during a turn, in order. */
@@ -94,6 +98,8 @@ export type FakeAcpScript = {
 	turns: readonly FakeTurn[]
 	/** `session/close` is answered (otherwise `-32601`). */
 	answerClose: boolean
+	/** `session/close` is answered after this long (default: at once). */
+	closeAfterMs?: number
 }
 
 /** One line of the fake's log: its start, or a message it received. */

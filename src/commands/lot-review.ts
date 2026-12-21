@@ -13,7 +13,7 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { readGit } from '../lib/git.ts'
-import { readLanding } from '../lib/handover/land-record.ts'
+import { readLanding, unfinishedLandingOf } from '../lib/handover/land-record.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { recordChecksRead } from '../lib/landing/ci-record.ts'
@@ -131,13 +131,28 @@ function missingChangeRequestLine(params: {
 	number: number | undefined
 }): string {
 	return params.number === undefined
+		? landRouteLine({ place: params.place, nouns: params.nouns })
+		: fillMessage({
+				template: LOT_REVIEW_LINES.changeRequestGone,
+				values: { ...params.nouns, number: String(params.number) },
+			})
+}
+
+/** The lot has no recorded change request: lot land opens it, or finishes the landing a push left. */
+function landRouteLine(params: { place: LotPlace; nouns: HostNouns }): string {
+	const unfinished = unfinishedLandingOf({ lotFolder: params.place.lotFolder })
+	return unfinished === undefined
 		? fillMessage({
 				template: LOT_REVIEW_LINES.noChangeRequest,
 				values: { ...params.nouns, lot: params.place.lot },
 			})
 		: fillMessage({
-				template: LOT_REVIEW_LINES.changeRequestGone,
-				values: { ...params.nouns, number: String(params.number) },
+				template: LOT_REVIEW_LINES.landingUnfinished,
+				values: {
+					...params.nouns,
+					lot: params.place.lot,
+					head: unfinished.head.slice(0, SHORT_SHA_LENGTH),
+				},
 			})
 }
 
@@ -157,9 +172,7 @@ function takeCommentFindings(params: {
 	if (landing === undefined)
 		return resultOf({
 			exitCode: 1,
-			lines: [
-				`${LOT_REVIEW_LINES.prefix}${fillMessage({ template: LOT_REVIEW_LINES.noChangeRequest, values: { ...params.nouns, lot: place.lot } })}`,
-			],
+			lines: [`${LOT_REVIEW_LINES.prefix}${landRouteLine({ place, nouns: params.nouns })}`],
 		})
 	const host = params.host ?? createHost()
 	const changeRequest = host.readChangeRequest({

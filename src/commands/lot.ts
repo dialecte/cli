@@ -23,7 +23,7 @@ import { placeRefusalOf } from '../lib/cli-floor/verb-places.ts'
 import { closestNames } from '../lib/closest-names.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
-import { ownLotFolderOf } from '../lib/design/design-gate.ts'
+import { approvalDesignOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { isFolder, realPathOf } from '../lib/file-system.ts'
 import { createHost } from '../lib/host/select-host.ts'
@@ -315,7 +315,12 @@ export function runLot(params: {
 		return lotStatus({
 			cwd: params.cwd,
 			argv: words,
-			landing: statusLandingOf(params.host ?? createHost()),
+			landing: {
+				...statusLandingOf(params.host ?? createHost()),
+				designNextOf: function designNextOf(read) {
+					return approvalDesignOf(read)?.next
+				},
+			},
 		})
 	if (verb === 'answer') return lotAnswer({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'stop') return lotStop({ cwd: params.cwd, argv: words, now: params.now })

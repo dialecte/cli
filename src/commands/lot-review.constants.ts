@@ -13,6 +13,8 @@ export const LOT_REVIEW_LINES = {
 	prefix: 'lot review: ',
 	header: 'lot review {lot} · {state} · {branch}',
 	noChangeRequest: 'no {changeRequestNoun} yet: dialecte lot land {lot} opens it',
+	landingUnfinished:
+		'the landing stopped before its {changeRequestNoun} was recorded (head {head}): dialecte lot land {lot} again finishes it (it reuses an open one)',
 	changeRequestGone: '{changeRequestNoun} #{number} cannot be found',
 	changeRequest: '{changeRequestNoun} #{number}{draft} · {url}',
 	draft: ' draft',

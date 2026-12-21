@@ -9,6 +9,7 @@ import type { CommandEntry } from './command-map.types.ts'
 import type { HelpJson } from './command-map.types.ts'
 
 const USAGE = 'dialecte orchestrate status [--workspace <path>] [--json]'
+const PERSON_LINES_USAGE = 'dialecte orchestrate person-lines --queue <file> [--json]'
 
 function entryNamed(name: string): CommandEntry | undefined {
 	return Object.entries(COMMAND_MAP).find(([key]) => key === name)?.[1] as CommandEntry | undefined
@@ -45,10 +46,17 @@ describe('the command map: orchestrate', () => {
 			global: renderGlobalHelp().includes('orchestrate'),
 		}).toEqual({
 			registered: true,
-			entry: { family: 'Workspace', usage: [USAGE] },
-			surface: { name: 'orchestrate', verbs: ['status'], flags: ['--workspace', '--json'] },
-			helpUsage: [USAGE],
-			helpJson: { verbs: ['status'], flags: ['--workspace', '--json'] },
+			entry: { family: 'Workspace', usage: [USAGE, PERSON_LINES_USAGE] },
+			surface: {
+				name: 'orchestrate',
+				verbs: ['status', 'person-lines'],
+				flags: ['--workspace', '--json', '--queue'],
+			},
+			helpUsage: [USAGE, PERSON_LINES_USAGE],
+			helpJson: {
+				verbs: ['status', 'person-lines'],
+				flags: ['--workspace', '--json', '--queue'],
+			},
 			global: true,
 		})
 	})

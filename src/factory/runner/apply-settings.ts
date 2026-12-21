@@ -1,5 +1,6 @@
 import { configOptionOf, configOptionsOf } from './config-options.ts'
 import { refusalOf } from './refusal.ts'
+import { CONFIG_LOOKUP_WORDS } from './runner.constants.ts'
 import { ACP_METHODS } from './start-agent.constants.ts'
 
 import type { JsonRpcConnection } from './json-rpc.types.ts'
@@ -30,7 +31,12 @@ export async function applySettings(params: {
 	if (!offered?.values.includes(resolved.model))
 		return refusalOf({ refusal: 'model-not-offered', detail: resolved.model })
 
-	function setOf(set: { id: string; value: string; options: readonly ConfigOption[] }) {
+	function setOf(set: {
+		id: string
+		label?: string | undefined
+		value: string
+		options: readonly ConfigOption[]
+	}) {
 		return setOption({ rpc, sessionId, ...set })
 	}
 
@@ -45,7 +51,7 @@ export async function applySettings(params: {
 	if (effortOption === undefined && resolved.effort !== undefined)
 		return refusalOf({
 			refusal: 'effort-not-offered',
-			detail: `${resolved.model} offers no ${configIds.effort} option`,
+			detail: `${resolved.model} offers no option ${CONFIG_LOOKUP_WORDS[by]} ${configIds.effort}`,
 		})
 	let options = afterModel.options
 	let effort: string | undefined
@@ -56,8 +62,13 @@ export async function applySettings(params: {
 		options = afterEffort.options
 	}
 
-	const modeId = configOptionOf({ options, id: configIds.mode, by })?.id ?? configIds.mode
-	const afterMode = await setOf({ id: modeId, value: profile.askMode, options })
+	const modeOption = configOptionOf({ options, id: configIds.mode, by })
+	const modeId = modeOption?.id ?? configIds.mode
+	const modeLabel =
+		modeOption === undefined
+			? `${configIds.mode} (no option ${CONFIG_LOOKUP_WORDS[by]} ${configIds.mode} advertised)`
+			: undefined
+	const afterMode = await setOf({ id: modeId, label: modeLabel, value: profile.askMode, options })
 	if ('refusal' in afterMode) return afterMode
 	return {
 		model: resolved.model,
@@ -72,21 +83,24 @@ export async function setOption(params: {
 	rpc: JsonRpcConnection
 	sessionId: string
 	id: string
+	/** What the refusal detail calls the option (default its id). */
+	label?: string | undefined
 	value: string
 }): Promise<{ options: readonly ConfigOption[] } | RunnerRefusal> {
 	const { rpc, sessionId, id, value } = params
+	const label = params.label ?? id
 	const answer = await rpc.request({
 		method: ACP_METHODS.setConfigOption,
 		params: { sessionId, configId: id, value },
 	})
 	if ('error' in answer)
-		return refusalOf({ refusal: 'config-not-applied', detail: `${id}: ${answer.error.message}` })
+		return refusalOf({ refusal: 'config-not-applied', detail: `${label}: ${answer.error.message}` })
 	const options = configOptionsOf({ answer: answer.result })
 	const current = configOptionOf({ options, id })?.currentValue
 	if (current !== value)
 		return refusalOf({
 			refusal: 'config-not-applied',
-			detail: `${id}: asked ${value}, the agent shows ${String(current)}`,
+			detail: `${label}: asked ${value}, the agent shows ${String(current)}`,
 		})
 	return { options }
 }

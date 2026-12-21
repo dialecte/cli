@@ -55,6 +55,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
                standard error, nothing recorded); the untracked outputs of a skills sync its
                manifests list in the host folders are not production
+  placement - tdd red is refused before any run (exit 1, nothing recorded) while the lot adds a
+              source file outside a test folder that imports a test runner module or test code
+              (directly or through another), none of its receipts holding it yet: it names each file
+              and the module that makes it test code, and the move into a test folder; a declared
+              production folder, a setup file and a file production code of the change imports
+              (directly or through another) are not named
   accept|revised - an entry of the lot file counts only with its lot store evidence (lot accept, lot
                    revised); one without is shown on its case's line and never counted
   base - the change is measured from the lot base: HEAD's fork point from the base branch (the newer
@@ -271,7 +277,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `setupFiles` of the package's vite or vitest configs (test code no test imports) are a dependency of every
     test file, followed as an import: a red freezes a changed one, a `revised` entry naming it lets a red
     freeze it. A helper no red covers stays unfrozen, and the gate fails on it, unless a `revised` entry names it
-    (below). A Vite import query or fragment (`./x.worker?worker&url`, `?raw`, `?url`, `?inline`, `#part`) is
+    (below). An accepted or unchanged case freezes the data it reads (a fixture, a
+    document, a snapshot), never a code helper: a changed `.ts` helper only such cases depend on stays unfrozen, and
+    `tdd red`, `tdd status` and the gate name its two ways out (move its code into the test file, or
+    `lot revised <helper>` in a running test-writer station, then `tdd red` with no file named). A Vite import query or fragment (`./x.worker?worker&url`, `?raw`, `?url`, `?inline`, `#part`) is
     left out of the file the import names; a specifier starting with `#` is a subpath import. The files of
     the change an `import.meta.glob(...)` of its test code matches (a pattern relative to the file, `/` for
     the package root, or a vite alias; a negated `!pattern` leaves its files out and names none) are
@@ -364,6 +373,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing runs them, and no status, verdict or exit code moves. `status --json` adds `unverifiedKind` to
     each declared accept the store does not back (`no-lot-store`, `no-accept-line`, `not-read`,
     `other-version`, `file-changed`, `no-evidence`), beside its unchanged `unverified` text.
+  - A case whose proof stands at its file's bytes while the file is not frozen there (the red that judged it refused another case of the file) reads `test edited after red`, and its line names the refused cases: settle each, then `tdd red`.
   - `status --flags` prints only the cases whose receipts carry a flag, with their flags.
   - `status --legend` prints the tdd terms of the hand-over card, each in two lines: what it means, and
     whether to look. It needs no package: it works from any folder.
@@ -396,6 +406,17 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   - A package whose test entry is production code declares it:
     `"dialecte": { "tdd": { "production": ["src/test"] } }`; the test files, fixtures, snapshots and
     `*.script.ts` under such a folder stay test code. `testCase.only ? it.only : it` is no focus marker.
+  - A test helper is test code only under a test or fixture folder (`test/`, `tests/`, `__tests__/`,
+    `fixtures/`, `__fixtures__/`) or as a snapshot; under a folder the package declares production, only its
+    test files, fixtures, snapshots and `*.script.ts` are. A helper beside the test files is production: it is
+    judged on the base as production, and moving it into a test folder later reads as a production change. Put
+    a new helper in a test folder from its first commit. `tdd red` refuses, before anything runs or is
+    recorded (exit 1), while the lot adds a source file outside a test folder that imports a test runner
+    module or test code, directly or through another such file, and no receipt holds it yet, naming each
+    file and the move; a file production code of the change imports (directly or through such files), a file
+    in a declared production folder, a setup file and a file a receipt already holds are not named; a helper
+    that imports neither is not seen (it stays production); a declared folder turns its `__tests__/` helpers
+    into production, so declare the narrowest one.
   - A case edited at review after it was proven is declared in `.dialecte/lot.json`
     (`"revised": [{ "case": "<file>::<name>", "reason": "<why>" }]`). It needs an earlier receipt of
     the case (a red, an unchanged, an accepted one), not necessarily a red, or to be a case of the base:
@@ -420,10 +441,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     the change is additive (read through the syntax tree: every base statement and import kept, only new
     declarations, imports that resolve added), and its line then adds `of which <files> modified by additions
     only` (receipt: `overlaidAdditive`). A modification that changes or removes anything is declined and the base
-    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (put
+    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (a
+    namespace import counts the names it reads, `L.X`, `L['X']` or destructured, and the whole namespace when it is
+    passed on; put
     the new export in a file the lot adds, or change the existing export in its own step), a red included, since
     it may be an `undefined` read. A renamed file keeps the base's bytes. Accepted limits: a test reaching a declined
-    file through a helper gets no route; an added initializer with a side effect; a `*.types.ts` change to an
+    file through a helper, a dynamic `import()` or a re-export in the test file gets no route; a declined file whose base
+    holds an `export *` lets any name through (no route); a local that shadows a namespace binding is read as the
+    namespace (a route on a genuine red); an added initializer with a side effect; a `*.types.ts` change to an
     existing type is declined though erased at run time; an added file may import a new export of a modified file
     that is not laid over; the role is the file name, not its content. Also: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
     importing a new export of a modified file reads `undefined` on the base, or throws there). A pytest

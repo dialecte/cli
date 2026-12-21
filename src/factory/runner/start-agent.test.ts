@@ -3,6 +3,8 @@
  * `startAgent` drives): the row's env merged over the parent's, no fs or terminal advertised; another protocol, version
  * or capability set refused with the process gone; an agent asking for sign-in refused naming it, no `authenticate`.
  */
+import { join } from 'node:path'
+
 import { isProcessAlive } from '../../lib/process-alive.ts'
 import {
 	fakeAgentOf,
@@ -218,6 +220,75 @@ describe('startAgent: another protocol, version or capability set', () => {
 			refusalOf({ refusal: 'agent-drifted', detail: 'resume' }),
 		)
 		expect(isProcessAlive(fake.pid() ?? 0)).toBe(false)
+	})
+})
+
+/** The fake's own row. */
+function sameRow(fake: FakeAgent): FakeAgent['row'] {
+	return fake.row
+}
+
+/** The fake's row with a command that does not exist. */
+function missingCommandRow(fake: FakeAgent): FakeAgent['row'] {
+	return { ...fake.row, command: join(fake.folder, 'missing-agent') }
+}
+
+describe('startAgent: an agent that exits while initialize is pending', () => {
+	it.each<{
+		name: string
+		rowOf: (fake: FakeAgent) => FakeAgent['row']
+		started: boolean
+		script: FakeAcpScript
+		refusal: string
+		line: unknown
+	}>([
+		{
+			name: 'F-2a: stderr then exit 3 -> agent-exited with the code, no signal and the stderr tail',
+			rowOf: sameRow,
+			started: true,
+			script: {
+				...SCRIPT,
+				initialize: {
+					...SCRIPT.initialize,
+					exitInstead: {
+						steps: [
+							{ kind: 'stderr', text: 'agent-a cannot start' },
+							{ kind: 'pause', milliseconds: 50 },
+						],
+						code: 3,
+					},
+				},
+			},
+			refusal: 'agent-exited',
+			line: 'the agent exited before it answered initialize: code 3, signal none, stderr: agent-a cannot start',
+		},
+		{
+			name: 'F-2b: a command that does not exist -> agent-exited naming the missing command',
+			rowOf: missingCommandRow,
+			started: false,
+			script: SCRIPT,
+			refusal: 'agent-exited',
+			line: expect.stringContaining('ENOENT'),
+		},
+	])('$name', async ({ rowOf, started: wasStarted, script, refusal, line }) => {
+		const fake = fakeOf({ script })
+		const started = await startAgent({
+			agent: rowOf(fake),
+			cwd: fake.folder,
+			stateHome: { environment: { XDG_STATE_HOME: fake.folder } },
+		})
+
+		expect(
+			'refusal' in started ? { refusal: started.refusal, line: started.line } : 'started',
+		).toEqual({
+			refusal,
+			line,
+		})
+		const pid = fake.pid()
+		expect({
+			started: pid !== undefined,
+			alive: pid === undefined ? false : isProcessAlive(pid),
+		}).toEqual({ started: wasStarted, alive: false })
 	})
 })
 
