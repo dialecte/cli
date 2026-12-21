@@ -313,7 +313,6 @@ function valueFaults(params: { values: StationValues }): string[] {
 }
 
 /** The fault of a review station's end with no verdict and no failing exit (R3): none for any other end. */
-// dialecte-allow duplicate-read: lib cannot import from commands and takes raw values, not a request; the overlap is one REVIEW_STATIONS.includes
 function reviewEndFaults(params: { values: StationValues }): string[] {
 	const { station, verdict, exit } = params.values
 	const isReview = typeof station === 'string' && REVIEW_STATIONS.includes(station)

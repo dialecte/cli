@@ -7,8 +7,9 @@
 import { startedLotOf } from '../../test/landing-lot.ts'
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
 import { changeRequestLot } from '../../test/lot-describe.ts'
+import { writeRound } from '../../test/reopen-lot-rounds.ts'
 import { REOPEN_REASON } from '../../test/reopen-lot.constants.ts'
-import { reopenableLot, writeRound } from '../../test/reopen-lot.ts'
+import { reopenableLot } from '../../test/reopen-lot.ts'
 import {
 	BROKEN_REASON,
 	END_REOPEN_VALUE,

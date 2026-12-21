@@ -8,3 +8,4 @@
 
 - `dialecte lot approve` refuses a reopened lot before the host is asked, and until an approving reviewer round at or after the reopen round exists; it also refuses when the tree moved since that round and no `lot verify` or later round covers it. `lot review` lists the same reasons in place of its approve line.
 - The next line of a landed lot whose checks failed names the reopen station (`lot station <lot> start test-writer --step <n> --reopen "<why>"`) in place of the commit-through-the-hook line.
+- A station start (test-writer or implementer) on a ready or landed lot is refused (exit 2) without `--reopen "<why>"`, production-only fixes included.

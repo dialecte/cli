@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { statusNextOf } from '../../test/landed-status-lot.ts'
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
+import { writeRound } from '../../test/reopen-lot-rounds.ts'
 import {
 	APPROVER,
 	GIVEN_TIME,
@@ -23,7 +24,6 @@ import {
 	rewriteLandingHead,
 	writeReadyMark,
 	writeReopen,
-	writeRound,
 } from '../../test/reopen-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
@@ -37,6 +37,7 @@ import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runLotApprove } from './lot-approve.ts'
 import { runLotReview } from './lot-review.ts'
 import { runLot } from './lot.ts'
+import { lineReadinessOf } from './orchestrate-line-readiness.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -318,6 +319,29 @@ const ROWS: Row[] = [
 			const lot = reopenableLot()
 
 			return { observed: 'reopened' in statusJsonOf(lot), expected: false }
+		},
+	},
+	{
+		name: 'A7: the orchestrate line readiness refuses the approve line of a landed reopen with no review round, naming noReview',
+		run: function readinessWithoutReview() {
+			const lot = reopenedAndLanded({ withRound: false })
+			const text = `cd ${lot.workspace.repository} && dialecte lot approve ${LOT_NAME} --by ${APPROVER}`
+
+			const readiness = lineReadinessOf({ text, host: approvableHost(lot).host })
+
+			return {
+				observed: {
+					state: readiness.state,
+					verb: readiness.verb,
+					named: readiness.reasons.includes(
+						fillMessage({
+							template: REOPEN_APPROVE_LINES.noReview,
+							values: { lot: LOT_NAME, round: '1' },
+						}),
+					),
+				},
+				expected: { state: 'refused', verb: 'approve', named: true },
+			}
 		},
 	},
 	{

@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
+import { writeRound } from '../../test/reopen-lot-rounds.ts'
 import { CHANGED_FILE, SECOND_FILE, VERB_NOW } from '../../test/reopen-lot.constants.ts'
 import {
 	commitChange,
@@ -14,7 +15,6 @@ import {
 	rewriteLandingHead,
 	startIn,
 	writeReopen,
-	writeRound,
 } from '../../test/reopen-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readEvents } from '../lib/events/read-events.ts'

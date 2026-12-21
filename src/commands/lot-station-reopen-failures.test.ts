@@ -9,8 +9,9 @@ import { appendFileSync, chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
+import { writeApproval } from '../../test/reopen-lot-rounds.ts'
 import { LANDED_NUMBER, VERB_NOW } from '../../test/reopen-lot.constants.ts'
-import { reopenHost, reopenableLot, startIn, writeApproval } from '../../test/reopen-lot.ts'
+import { reopenHost, reopenableLot, startIn } from '../../test/reopen-lot.ts'
 import {
 	NEW_TEST_FILE,
 	NEW_TEST_TEXT,
@@ -65,6 +66,16 @@ function kindLinesOf(lot: ReadyLot): OutputLine[] {
 		},
 		{ template: STATION_KIND_LINES.route, values: { station: 'test-writer', tree: end.stateTree } },
 	]
+}
+
+/** The first words of the error `write` throws (the system's `CODE: reason`, before its syscall and path). */
+function errorTextOf(write: () => void): string {
+	try {
+		write()
+	} catch (error) {
+		return (error as Error).message.split(',')[0]
+	}
+	throw new Error('the write into the read-only folder did not fail')
 }
 
 const ROWS: Row[] = [
@@ -191,20 +202,32 @@ const ROWS: Row[] = [
 	},
 ]
 
-/** The rows that make a folder read-only first (Windows has no read-only folder mode for the owner). */
+/** The rows that make a folder read-only first (Windows has no read-only folder mode for the owner; root writes into one). */
 const READ_ONLY_ROWS: Row[] = [
 	{
-		name: "X13: the transitions folder read-only, O1's start -> exit 1, the reopenFailed line, no event, no transition",
+		name: "X13b: the transitions folder read-only, O1's start -> exit 1, the reopenFailed line with the write error text, no event, no transition",
 		run: function reopenNotWritten() {
 			const lot = reopenableLot()
 			const folder = join(lot.lotFolder, STORE_FILES.transitions)
+			let underlying = ''
 			return refusedCase({
 				lot,
 				words: reopenWords(),
 				exitCode: 1,
-				lines: [{ template: REOPEN_LINES.reopenFailed, values: { lot: LOT_NAME } }],
+				// the printed line names the reopen, and carries the text of the error the write met (the first words of the
+				// operating system's message, read off a probe write into the same read-only folder)
+				lines: (): OutputLine[] => [
+					{ template: REOPEN_LINES.reopenFailed, values: { lot: LOT_NAME } },
+					{
+						template: 'lot station: the reopen of {lot} could not be recorded in {folder}{message}',
+						values: { lot: LOT_NAME, message: underlying },
+					},
+				],
 				state: 'ready',
-				before: () => chmodSync(folder, 0o555),
+				before: function makeReadOnly() {
+					chmodSync(folder, 0o555)
+					underlying = errorTextOf(() => writeFileSync(join(folder, 'probe'), ''))
+				},
 				cleanup: () => chmodSync(folder, 0o755),
 			})
 		},
@@ -244,10 +267,13 @@ describe('dialecte lot station: a --reopen that fails', { timeout: STORE_CASE_TI
 		expect(observed).toEqual(expected)
 	})
 
-	// Windows has no read-only folder mode for the owner (a folder or a file)
-	it.skipIf(process.platform === 'win32').each(READ_ONLY_ROWS)('$name', ({ run }) => {
-		const { observed, expected } = run()
+	// Windows has no read-only folder mode for the owner, and root writes into a read-only folder or file
+	it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(READ_ONLY_ROWS)(
+		'$name',
+		({ run }) => {
+			const { observed, expected } = run()
 
-		expect(observed).toEqual(expected)
-	})
+			expect(observed).toEqual(expected)
+		},
+	)
 })

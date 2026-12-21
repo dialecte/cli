@@ -26,7 +26,7 @@ export const REOPEN_LAND_LINES = {
  * The lines of `lot station` and `lot delta` for a reopen. Placeholders: `{lot}` the lot's name, `{station}`, `{stations}`
  * (the reopening stations joined by " or "), `{number}` the change request's number, `{head}` and `{tip}` a commit's
  * first 12 characters, `{round}` the reopen round, `{step}` the asked step, `{steps}` the brief's step count, `{state}`
- * the state read, `{reason}` the host's reason, `{folder}` the lot's folder.
+ * the state read, `{reason}` the host's reason, `{folder}` the lot's folder, `{message}` the write's error text.
  */
 export const REOPEN_LINES = {
 	reopened:
@@ -51,7 +51,7 @@ export const REOPEN_LINES = {
 	noChangeRequest:
 		'lot station: {lot} holds no landed change request: there is nothing to reopen (a hand-over lot is stopped and started again as a fresh lot)',
 	reopenFailed:
-		'lot station: the reopen of {lot} could not be recorded in {folder}: nothing started',
+		'lot station: the reopen of {lot} could not be recorded in {folder}: {message}: nothing started',
 	reopenedNoStart: ' (the reopen is recorded: run the start again to record the station)',
 	deltaNoWorktree:
 		'lot delta: round {round} is a reopen round: --worktree has no form for it; run dialecte lot delta {lot} --round {round}',

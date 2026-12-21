@@ -115,6 +115,27 @@ function reviewDelta(params: { cwd: string; argv: string[]; now: Date }): Comman
 		files: computeDelta({ root, folder, previous, state }),
 	}
 	if (!branch) return deltaResult({ delta: core, json: flags.has('json') })
+	return throwawayDeltaResult({
+		core,
+		folder,
+		previous,
+		branch,
+		now: params.now,
+		json: flags.has('json'),
+	})
+}
+
+/** The delta with its throwaway worktree: the branch started from the lot's branch, its step recorded, its keep named. */
+function throwawayDeltaResult(params: {
+	core: ReviewDeltaCore
+	folder: string
+	previous: number
+	branch: string
+	now: Date
+	json: boolean
+}): CommandResult {
+	const { core, folder, previous, branch } = params
+	const { root } = core
 	// the step's events: in the lot `<id>` names (none for a folder that is no lot), once the path is decided
 	const lotFolder = lotFolderOf({ folder })
 	let recorder: StepHandle | undefined
@@ -150,7 +171,7 @@ function reviewDelta(params: { cwd: string; argv: string[]; now: Date }): Comman
 		kept === undefined
 			? { ...core, throwaway }
 			: { ...core, throwaway: { path: throwaway.path, branch: throwaway.branch }, kept }
-	return deltaResult({ delta, json: flags.has('json') })
+	return deltaResult({ delta, json: params.json })
 }
 
 /** The refusal of `--worktree` on a reopen round: it has no form for it. */

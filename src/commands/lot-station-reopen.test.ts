@@ -7,15 +7,9 @@
  */
 import { recordingHost } from '../../test/land-lot.ts'
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
+import { writeApproval, writeRound } from '../../test/reopen-lot-rounds.ts'
 import { LANDED_NUMBER, REOPEN_REASON, VERB_NOW } from '../../test/reopen-lot.constants.ts'
-import {
-	reopenHost,
-	reopenableLot,
-	startIn,
-	writeApproval,
-	writeReopen,
-	writeRound,
-} from '../../test/reopen-lot.ts'
+import { reopenHost, reopenableLot, startIn, writeReopen } from '../../test/reopen-lot.ts'
 import { OTHER_HEAD } from '../../test/reopen-station.constants.ts'
 import {
 	approvedQueuedHost,

@@ -14,6 +14,9 @@ export type ApprovalLine = {
 /** The host's queue kind as `lot approve` read it once: its answer, its refusal, or undefined when not read (a stacked lot). */
 export type QueueRead = QueueSupport | HostRefusal | undefined
 
+/** The answer of the reopen check: the reason a reopened lot is not approved yet; undefined when nothing stands in the way. */
+export type ReopenRead = { reason: string | undefined }
+
 /**
  * Whether `lot approve` would approve the lot (`approvalReadinessOf`): every reason it would refuse, or the route and the
  * queue kind it goes on with.

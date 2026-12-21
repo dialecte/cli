@@ -8,10 +8,14 @@ import { approvalRefusals } from './lot-approve-readiness.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { GatedLot } from '../../test/design-workspace.types.ts'
+import type { ReopenRead } from './lot-approve.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
+
+/** The reopen check answering that no reopen stands in the way. */
+const NO_REOPEN: ReopenRead = { reason: undefined }
 
 /** What `lot approve` would refuse the lot for, its pull request open and green at the head it landed. */
 function refusalsOf(lot: GatedLot): string[] {
@@ -44,6 +48,7 @@ function refusalsOf(lot: GatedLot): string[] {
 		},
 		landed: head,
 		queue: undefined,
+		reopenRead: NO_REOPEN,
 	})
 }
 

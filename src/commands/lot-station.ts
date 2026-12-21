@@ -305,13 +305,13 @@ function reopenStep(params: {
 	}
 	try {
 		appendTransition({ lotFolder, next: () => reopen.draft })
-	} catch {
+	} catch (error) {
 		return {
 			exit: lotFailureExit({
 				lines: [
 					fillMessage({
 						template: REOPEN_LINES.reopenFailed,
-						values: { lot: identity.name, folder: lotFolder },
+						values: { lot: identity.name, folder: lotFolder, message: (error as Error).message },
 					}),
 				],
 				json,

@@ -13,7 +13,6 @@ import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
-import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
@@ -25,7 +24,7 @@ import type {
 	HostAdapter,
 	HostRefusal,
 } from '../lib/host/host.types.ts'
-import type { ApprovalReadiness, QueueRead } from './lot-approve.types.ts'
+import type { ApprovalReadiness, QueueRead, ReopenRead } from './lot-approve.types.ts'
 import type { LotPlace } from './lot-describe.types.ts'
 
 /**
@@ -45,6 +44,8 @@ export function approvalReadinessOf(params: {
 	/** The checks the host answered, or its refusal of the read. */
 	checks: ChangeRequestChecks | HostRefusal
 	landed: string
+	/** The reopen check, read by the caller (`lot approve`'s pre-host check, or `lot review` through the same reader). */
+	reopenRead: ReopenRead
 }): ApprovalReadiness {
 	const { host, place, changeRequest, checks } = params
 	// the records are read against HEAD: a worktree holding a change not committed is the one reason (of a lot still at
@@ -57,7 +58,14 @@ export function approvalReadinessOf(params: {
 	// the route first: the queue kind is read for a lot queued alone only
 	const route = stackRouteOf({ lot: place.lot, lotFolder: place.lotFolder, changeRequest })
 	const queue = queueReadOf({ host, place, changeRequest, route })
-	const refusals = approvalRefusals({ place, changeRequest, checks, landed: params.landed, queue })
+	const refusals = approvalRefusals({
+		place,
+		changeRequest,
+		checks,
+		landed: params.landed,
+		queue,
+		reopenRead: params.reopenRead,
+	})
 	// a route that does not stand leaves the text unchecked: the render reads the same stack record
 	if ('refusal' in route) {
 		const [first, ...rest] = refusals
@@ -139,6 +147,8 @@ export function approvalRefusals(params: {
 	landed: string
 	/** The queue the host offers the change request (`readQueueKind`); undefined when not read (a stacked lot). */
 	queue: QueueRead
+	/** The reopen check, read by the caller. */
+	reopenRead: ReopenRead
 }): string[] {
 	const { place, changeRequest } = params
 	return [
@@ -162,7 +172,7 @@ export function approvalRefusals(params: {
 						},
 					}),
 				]),
-		...reopenReasons({ place }),
+		...reopenReasons(params),
 		...headReasons(params),
 		...worktreeReasons(params),
 		...checksReasons(params),
@@ -174,11 +184,8 @@ export function approvalRefusals(params: {
 }
 
 /** The reason a reopened lot is not approved yet (its line, as `lot approve` gives it); none otherwise. */
-function reopenReasons(params: { place: LotPlace }): string[] {
-	const reason = reopenReviewReasonOf({
-		lotFolder: params.place.lotFolder,
-		worktree: params.place.worktree,
-	})
+function reopenReasons(params: { reopenRead: ReopenRead }): string[] {
+	const { reason } = params.reopenRead
 	return reason === undefined ? [] : [reason]
 }
 
