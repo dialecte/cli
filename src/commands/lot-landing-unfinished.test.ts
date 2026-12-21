@@ -31,6 +31,8 @@ afterEach(function restoreEnvironment() {
 })
 
 const NO_HEAD = { schema: 1, branch: 'feat/x' }
+/** The session line of a ready lot no driving session started: its own slot after the header. */
+const SESSION_LINE = `session (none started: dialecte lot session ${LOT_NAME} start): 0 steps, 0 review rounds (renew at 2 / 2) · tokens n/a`
 const LAND_AGAIN = `dialecte lot land ${LOT_NAME} again finishes it (it reuses an open one)`
 const GITHUB_ORIGIN = 'https://github.com/o/r.git'
 
@@ -214,17 +216,18 @@ describe(
 	() => {
 		it.each<{ name: string; lot: () => ReadyLot; output: string[] }>([
 			{
-				name: 'the same lot -> lot status next is dialecte lot land <lot>, no also line',
+				name: 'the same lot -> lot status shows the none-started session line, next is dialecte lot land <lot>, no also line',
 				lot: () => stoppedLot(),
 				output: [
 					`${LOT_NAME} ready since 2026-11-08T10:00:00.000Z`,
+					SESSION_LINE,
 					'step 1 of 3',
 					'checks: link missing',
 					`next: dialecte lot land ${LOT_NAME}`,
 				],
 			},
 			{
-				name: 'a ready CI-first lot with no landing record at all -> lot status next is dialecte lot land <lot>, no also line',
+				name: 'a ready CI-first lot with no landing record at all -> lot status shows the none-started session line, next is dialecte lot land <lot>, no also line',
 				lot: () => {
 					const lot = readyLot()
 					rmSync(join(lot.lotFolder, LANDING_FILE))
@@ -232,16 +235,18 @@ describe(
 				},
 				output: [
 					`${LOT_NAME} ready since 2026-11-08T10:00:00.000Z`,
+					SESSION_LINE,
 					'step 1 of 3',
 					'checks: link missing',
 					`next: dialecte lot land ${LOT_NAME}`,
 				],
 			},
 			{
-				name: 'a repository landing through hand-overs, a landing with a head and no number -> handover show and run stay',
+				name: 'a repository landing through hand-overs, a landing with a head and no number -> lot status shows the none-started session line, handover show and run stay',
 				lot: () => handOverLot(),
 				output: [
 					`${LOT_NAME} ready since 2026-11-08T10:00:00.000Z`,
+					SESSION_LINE,
 					'step 1 of 3',
 					'checks: link missing',
 					`next: dialecte handover show ${LOT_NAME}`,

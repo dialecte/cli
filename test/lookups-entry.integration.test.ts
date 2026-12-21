@@ -143,7 +143,7 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the eighteen JSON schemas the commands print in dist/schemas', () => {
+	it('ships the nineteen JSON schemas the commands print in dist/schemas', () => {
 		expect(readdirSync(join(BUILT, 'dist', 'schemas')).sort()).toEqual([
 			'ci-record.schema.json',
 			'config-list.schema.json',
