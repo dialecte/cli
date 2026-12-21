@@ -2,8 +2,23 @@ import { existsSync, readFileSync } from 'node:fs'
 
 import { errorReasonOf } from '../error-reason.ts'
 import { CONFIG_REPOS_KEY, CONFIG_SCHEMA_KEY, CONFIG_SCHEMA_VERSION } from './config.constants.ts'
+import {
+	CONFIG_ALIAS_PROBLEM,
+	CONFIG_COLLECTION_KEY_PROBLEM,
+	CONFIG_YAML_PROBLEM,
+} from './read-config-file.constants.ts'
 
-import { isMap, isNode, isScalar, LineCounter, parseDocument, YAMLMap } from 'yaml'
+import {
+	isAlias,
+	isCollection,
+	isMap,
+	isNode,
+	isScalar,
+	LineCounter,
+	parseDocument,
+	visit,
+	YAMLMap,
+} from 'yaml'
 
 import type {
 	ConfigEntry,
@@ -132,9 +147,30 @@ function readMapping(params: {
 	return { missing: false, file: parsed.file, entries, repos: reposRead.repos, findings }
 }
 
-/** A read holding only one file finding (not YAML, not a mapping). */
+/** A read holding only one file finding (not YAML, not a mapping, an alias, a list or mapping as a key). */
 function refusedRead(params: { file: string; line: number; problem: string }): ConfigFileRead {
 	return { missing: false, file: params.file, entries: [], repos: [], findings: [params] }
+}
+
+/** The first alias, or collection used as a mapping key, of a document: the refusal naming it (never its text). */
+function unsupportedNodeProblemOf(params: {
+	parsed: ParsedFile
+}): { line: number; problem: string } | undefined {
+	const { document, lineCounter } = params.parsed
+	let found: { line: number; problem: string } | undefined
+	function stopAt(stop: { node: { range?: [number, number, number] | null }; problem: string }) {
+		found = { line: lineCounter.linePos(stop.node.range?.[0] ?? 0).line, problem: stop.problem }
+		return visit.BREAK
+	}
+	visit(document, {
+		Alias: (_key, node) =>
+			isAlias(node) ? stopAt({ node, problem: CONFIG_ALIAS_PROBLEM }) : undefined,
+		Pair: (_key, pair) =>
+			isCollection(pair.key)
+				? stopAt({ node: pair.key, problem: CONFIG_COLLECTION_KEY_PROBLEM })
+				: undefined,
+	})
+	return found
 }
 
 /** The text of a file, or the reason it cannot be read (a folder, no permission). */
@@ -149,8 +185,8 @@ function textOrReason(file: string): { text: string } | { reason: string } {
 /**
  * One config file read: a missing file reads as missing; a path that cannot be read (a folder) holds one file
  * finding at line 0 with the reason; else its top-level entries with their 1-based line,
- * the `repos:` entries of a personal file with theirs, and the file findings (not YAML, not a mapping, `schema`
- * missing or not 1). CRLF and LF read alike. `schema` itself is not an entry.
+ * the `repos:` entries of a personal file with theirs, and the file findings (not YAML, not a mapping, an alias,
+ * a list or mapping used as a key, `schema` missing or not 1). A refusal never holds text of the file. CRLF and LF read alike. `schema` itself is not an entry.
  */
 export function readConfigFile(params: { file: string; layer: ConfigFileKind }): ConfigFileRead {
 	const file = params.file
@@ -163,11 +199,13 @@ export function readConfigFile(params: { file: string; layer: ConfigFileKind }):
 	const error = document.errors[0]
 	if (error !== undefined) {
 		const line = lineCounter.linePos(error.pos[0]).line
-		return refusedRead({ file, line, problem: `not valid YAML: ${error.message.split('\n')[0]}` })
+		return refusedRead({ file, line, problem: CONFIG_YAML_PROBLEM.replace('{code}', error.code) })
 	}
+	const parsed = { file, document, lineCounter }
+	const unsupported = unsupportedNodeProblemOf({ parsed })
+	if (unsupported !== undefined) return refusedRead({ file, ...unsupported })
 	const contents = document.contents
 	if (contents !== null && !isMap(contents))
 		return refusedRead({ file, line: 1, problem: 'not a mapping of settings at top level' })
-	const parsed = { file, document, lineCounter }
 	return readMapping({ parsed, map: contents ?? new YAMLMap(), layer: params.layer })
 }

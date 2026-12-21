@@ -9,6 +9,7 @@ import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
 import { findOldHomes } from './find-old-homes.ts'
+import { personalConfigFileOf } from './personal-config-file-of.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -327,34 +328,35 @@ describe(
 			},
 		]
 
+		/** The finding of an old forbidden-words file with a word its personal config lacks: no word of the file in it. */
+		function lacksProblemOf(personalFile: string): string {
+			return `this file is no longer read and ${personalFile} forbiddenWords lacks the word on this line: add every word of this file there`
+		}
+
 		const REFUSALS = [
 			{
 				name: 'a word missing on line 3 → refused at line 3',
 				forbiddenWords: 'alpha\n# a comment\ngamma\n',
 				personal: 'schema: 1\nforbiddenWords: [alpha]\n',
 				line: 3,
-				word: 'gamma',
 			},
 			{
 				name: 'words missing on lines 2 and 4 → refused at line 2 (the first)',
 				forbiddenWords: 'alpha\nbeta\n# c\ngamma\n',
 				personal: 'schema: 1\nforbiddenWords: [alpha]\n',
 				line: 2,
-				word: 'beta',
 			},
 			{
 				name: 'a CRLF file with a word missing on line 2 → refused at line 2',
 				forbiddenWords: 'alpha\r\nbeta\r\n',
 				personal: 'schema: 1\nforbiddenWords: [alpha]\n',
 				line: 2,
-				word: 'beta',
 			},
 			{
 				name: 'config.yml without forbiddenWords → refused at the first word',
 				forbiddenWords: '\nalpha\n',
 				personal: 'schema: 1\neditor: zed\n',
 				line: 2,
-				word: 'alpha',
 			},
 		]
 
@@ -385,7 +387,7 @@ describe(
 						file: expect.stringMatching(/\.config.dialecte.forbidden-words$/) as unknown as string,
 						line: 2,
 						key: 'forbidden-words',
-						problem: expect.stringMatching(/config\.yml.*alpha/s) as unknown as string,
+						problem: lacksProblemOf(personalConfigFileOf(context)),
 					},
 				],
 				notes: [],
@@ -411,7 +413,7 @@ describe(
 						file: join(folder, 'forbidden-words'),
 						line: 2,
 						key: 'forbidden-words',
-						problem: expect.stringMatching(/config\.yml.*alpha/s) as unknown as string,
+						problem: lacksProblemOf(personalConfigFileOf(context)),
 					},
 				],
 				notes: [],
@@ -444,17 +446,17 @@ describe(
 			})
 		})
 
-		it.each(REFUSALS)('$name', ({ forbiddenWords, personal, line, word }) => {
+		it.each(REFUSALS)('$name', ({ forbiddenWords, personal, line }) => {
 			const workspace = createConfigWorkspace({ personal, forbiddenWords })
 
 			expect(findOldHomes({ context: contextOf(workspace), layer: 'personal' })).toEqual({
 				refusals: [
-					findingOf({
+					{
 						file: workspace.forbiddenWordsFile,
 						line,
 						key: 'forbidden-words',
-						problem: new RegExp(`config\\.yml.*${word}`, 's'),
-					}),
+						problem: lacksProblemOf(workspace.personalFile),
+					},
 				],
 				notes: [],
 			})

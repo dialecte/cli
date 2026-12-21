@@ -211,10 +211,7 @@ function forbiddenWordsFileHomes(params: {
 	const missing = fileWordsOf(text).find(({ word }) => !held.has(word.toLowerCase()))
 	if (missing === undefined)
 		return { refusals: [], notes: [FORBIDDEN_WORDS_FILE_NOTE.replace('{file}', file)] }
-	const problem = FORBIDDEN_WORDS_FILE_PROBLEM.replace('{file}', params.personalFile).replace(
-		'{word}',
-		missing.word,
-	)
+	const problem = FORBIDDEN_WORDS_FILE_PROBLEM.replace('{file}', params.personalFile)
 	return { refusals: [{ file, line: missing.line, key, problem }], notes: [] }
 }
 
