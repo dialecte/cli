@@ -298,7 +298,7 @@ describe(
 			const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
 
 			expect(red.exitCode).toBe(0)
-			expect(frozenList(red.output)).toEqual([SRC_TEST])
+			expect(frozenList(red.output)).toEqual([SRC_TEST, CASES_HELPER])
 			expect(
 				[check.reason ?? '', ...(check.lines ?? [])].filter((line) =>
 					line.includes(ALL_SKIPPED_REFUSAL),

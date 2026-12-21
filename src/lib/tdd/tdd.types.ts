@@ -619,6 +619,8 @@ export type TddRunAdmission = {
 	moves: LotMovedEntry[]
 	/** The package's vitest configs, read once for the run: why a file ran no case. */
 	configs: VitestConfigs
+	/** The module resolver of the run, built once at admission. */
+	resolveModule: ModuleResolver
 }
 
 /** An error as vitest hands it to a reporter: its message, name and parsed stack. */
