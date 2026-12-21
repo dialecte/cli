@@ -16,4 +16,9 @@ export type SettingsWorkspaceParams = {
 	project?: string
 	personal?: string
 	origin?: string | null
+	/**
+	 * Whether a rule in the repository's `.git/info/exclude` ignores `.dialecterc.local` (default true). The repository's
+	 * `core.excludesFile` is an empty file either way, so a machine's own global ignore never decides a case.
+	 */
+	ignored?: boolean
 }

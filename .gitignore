@@ -16,3 +16,6 @@ AGENTS.local.md
 
 # Site cache
 .vitepress/cache
+
+# A person's own settings
+/.dialecterc.local*

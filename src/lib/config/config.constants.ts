@@ -236,3 +236,34 @@ export const NO_REPOSITORY_PATTERN =
 
 /** The environment that keeps git's messages untranslated. */
 export const GIT_MESSAGE_ENVIRONMENT: Readonly<Record<string, string>> = { LC_ALL: 'C' }
+
+/** git's own switches that change how a pathspec reads: a person's `=1` of any would misjudge the local file's name. */
+export const PATHSPEC_SWITCHES_OFF = {
+	GIT_LITERAL_PATHSPECS: '0',
+	GIT_ICASE_PATHSPECS: '0',
+	GIT_GLOB_PATHSPECS: '0',
+	GIT_NOGLOB_PATHSPECS: '0',
+} as const
+
+/** The pathspec magic that matches a name whatever its case (a case-insensitive file system finds the file under any). */
+export const CASE_INSENSITIVE_PATHSPEC = ':(icase)'
+
+/** `check-ignore` exits 0 for an ignored path and 1 for one no rule ignores; any other status is a failure. */
+export const CHECK_IGNORE_EXIT = { ignored: 0, notIgnored: 1 } as const
+
+/** The ignore line a person adds so git never offers the local file for a commit. */
+export const LOCAL_FILE_IGNORE_LINE = `/${LOCAL_CONFIG_FILE_NAME}*`
+
+/** Ends a refusal of the local file by the reader: what the cli does with it. */
+export const LOCAL_FILE_READER_SUFFIX = '; its settings are not read'
+
+/**
+ * Why the reader refuses a local file git does not judge safe, after `<file>:<line>: `: `{line}` the ignore line,
+ * `{reason}` git's first line.
+ */
+export const LOCAL_FILE_STATE_PROBLEMS = {
+	tracked: `tracked by git, so personal settings would be committed: untrack it (git rm --cached ${LOCAL_CONFIG_FILE_NAME}, at the top of the main checkout) and ignore it`,
+	exposed:
+		'not ignored by git, so personal settings could be committed: add the line {line} to .gitignore or .git/info/exclude',
+	unreadable: 'not judged by git: {reason}',
+} as const
