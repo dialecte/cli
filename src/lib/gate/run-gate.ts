@@ -44,6 +44,7 @@ import { tailOf } from '../progress/tail-of.ts'
 import { readCliVersion } from '../read-cli-version.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
+import { rebasedStepOf } from './changed-from.ts'
 import { NPM_RUN_PATTERN as BODY_NPM_RUN_PATTERN } from './gate-base.constants.ts'
 import {
 	ARGUMENT_SEPARATOR_PATTERN,
@@ -105,6 +106,7 @@ import {
 import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
+import type { ChangedRun } from './changed-from.types.ts'
 import type {
 	GateStep,
 	GeneratorChange,
@@ -151,6 +153,8 @@ export async function runGateSteps(params: {
 	changeBase?: string
 	/** The open ledger entries of a fast run in a lot, and whether HEAD holds a file: what a changed-only test step runs once more. */
 	owed?: OwedLedger
+	/** The changed-only steps of a fast run in a lot, rebased onto the lot base or marked as not rebased. */
+	changedRuns?: ReadonlyMap<GateStep, ChangedRun>
 }): Promise<StepResult[]> {
 	const { root, scope } = params
 	// every step judged for its wiring before the first runs: a failed one runs nothing, so every wiring is fixed at once
@@ -201,6 +205,7 @@ async function runEachStep(params: {
 	releaseBase?: string
 	changeBase?: string
 	owed?: OwedLedger
+	changedRuns?: ReadonlyMap<GateStep, ChangedRun>
 }): Promise<StepResult[]> {
 	const { root, packageJson } = params
 	const plans = params.owed
@@ -229,26 +234,47 @@ async function runEachStep(params: {
 			releaseBase: params.releaseBase,
 			changeBase: params.changeBase,
 		}
-		const first = await runStep({ ...run, step })
+		// a changed-only step rebased onto the lot base runs as `ran` (its first run and its rerun), kept as configured
+		const changed = params.changedRuns?.get(step)
+		const ran = rebasedStepOf({ step, changedRuns: params.changedRuns })
+		const first = await runStep({ ...run, step: ran })
 		// a first run whose selection failed its checks: no rerun can mend it, whatever its exit code
 		const result =
 			first.result.status === 'failed' &&
 			!first.stalled &&
 			first.selectionProblem === undefined &&
-			isRerunnable({ step, packageJson, first }) &&
-			!isAlreadySerial({ step, packageJson })
-				? await rerunSerially({ ...run, step, first })
+			isRerunnable({ step: ran, packageJson, first }) &&
+			!isAlreadySerial({ step: ran, packageJson })
+				? await rerunSerially({ ...run, step: ran, first })
 				: withRunFacts({ result: first.result, packageJson, runs: [first] })
 		const plan = plans.get(step)
 		const owedResult = plan ? await withOwedPass({ ...run, step, result, plan }) : result
 		const noted = withNestedNpmNote({
-			result: withCliNote({ result: owedResult, root }),
+			result: withCliNote({
+				result: withChangedRun({ result: { ...owedResult, step }, changed }),
+				root,
+			}),
 			packageJson,
 		})
 		results.push(noted)
 		finished?.(noted)
 	}
 	return results
+}
+
+/**
+ * `result` of a changed-only step the gate could not rebase onto the lot base: its note joined, and a test step marked
+ * as selecting the uncommitted work only (its run opens or clears failures, never the part's summary). As it was for
+ * a rebased step or none.
+ */
+function withChangedRun(params: {
+	result: StepResult
+	changed: ChangedRun | undefined
+}): StepResult {
+	const { result, changed } = params
+	if (changed === undefined || !('note' in changed)) return result
+	const noted = withNotes({ result, notes: [changed.note] })
+	return result.testStep === true ? { ...noted, selects: 'uncommitted' } : noted
 }
 
 /**
