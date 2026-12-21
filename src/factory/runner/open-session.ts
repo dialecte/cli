@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { applySettings } from './apply-settings.ts'
 import { requirementFaults } from './capabilities.ts'
 import { configOptionsOf } from './config-options.ts'

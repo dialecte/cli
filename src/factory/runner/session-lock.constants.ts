@@ -14,3 +14,6 @@ export const SESSION_LOCK_TAKE_ATTEMPTS = 5
 
 /** The infix of the name a stale lock is set aside under. */
 export const SESSION_LOCK_ASIDE_INFIX = '.stale-'
+
+/** What separates the lines of a lock's text, and the fields of its name's hash. */
+export const SESSION_LOCK_LINE_SEPARATOR = '\n'

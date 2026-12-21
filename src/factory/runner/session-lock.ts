@@ -9,7 +9,6 @@ import {
 	readLockBytes,
 	setStaleLockAside,
 } from '../../lib/pid-lock.ts'
-import { LINE_FEED } from '../../lib/print/print.constants.ts'
 import { ownProcessStartTime } from '../../lib/process-start-time.ts'
 import { stateFolder } from '../../lib/store/state-folder.ts'
 import { refusalOf } from './refusal.ts'
@@ -19,6 +18,7 @@ import {
 	SESSION_LOCK_FIELDS,
 	SESSION_LOCK_FOLDERS,
 	SESSION_LOCK_HASH_LENGTH,
+	SESSION_LOCK_LINE_SEPARATOR,
 	SESSION_LOCK_SUFFIX,
 	SESSION_LOCK_TAKE_ATTEMPTS,
 } from './session-lock.constants.ts'
@@ -29,7 +29,7 @@ import type { SessionLock, SessionLockLocation } from './session-lock.types.ts'
 /** The lock file of a session: `<state home>/dialecte/runner/sessions/<h>.lock` (design SO4-A section 6). */
 export function sessionLockPath(params: SessionLockLocation): string {
 	const hash = createHash('sha256')
-		.update(`${params.agentId}${LINE_FEED}${params.sessionId}`)
+		.update(`${params.agentId}${SESSION_LOCK_LINE_SEPARATOR}${params.sessionId}`)
 		.digest('hex')
 		.slice(0, SESSION_LOCK_HASH_LENGTH)
 	return join(
@@ -46,7 +46,10 @@ export function sessionLockPath(params: SessionLockLocation): string {
  */
 export function takeSessionLock(params: SessionLockLocation): SessionLock | RunnerRefusal {
 	const { agentId, sessionId } = params
-	if (sessionId.includes(LINE_FEED) || agentId.includes(LINE_FEED))
+	if (
+		sessionId.includes(SESSION_LOCK_LINE_SEPARATOR) ||
+		agentId.includes(SESSION_LOCK_LINE_SEPARATOR)
+	)
 		return refusalOf({ refusal: 'session-id-unsafe', detail: JSON.stringify(sessionId) })
 	const path = sessionLockPath(params)
 	mkdirSync(dirname(path), { recursive: true })
@@ -57,15 +60,15 @@ export function takeSessionLock(params: SessionLockLocation): SessionLock | Runn
 		sessionId,
 		String(process.pid),
 		ownProcessStartTime() ?? '',
-	].join(LINE_FEED)
-	const written = `${lockText}${LINE_FEED}`
+	].join(SESSION_LOCK_LINE_SEPARATOR)
+	const written = `${lockText}${SESSION_LOCK_LINE_SEPARATOR}`
 	for (let attempt = 0; attempt < SESSION_LOCK_TAKE_ATTEMPTS; attempt += 1) {
 		if (createLockFile({ lockPath: path, text: written })) return lockOf({ path, written })
 		const found = readLockBytes(path)
 		// gone since the create refused: the next create decides
 		if (found === undefined) continue
 		const text = found.toString('utf8')
-		const [first, version] = text.split(LINE_FEED)
+		const [first, version] = text.split(SESSION_LOCK_LINE_SEPARATOR)
 		const writer = lockWriterOfText({ text, fields: SESSION_LOCK_FIELDS })
 		if (first !== SESSION_LOCK_FIRST_LINE || version !== SESSION_LOCK_VERSION || !writer.pid)
 			return refusalOf({ refusal: 'lock-unreadable', detail: path })
