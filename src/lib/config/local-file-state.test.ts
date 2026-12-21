@@ -23,6 +23,16 @@ function stateOf(workspace: SettingsWorkspace): LocalFileState {
 	return localFileStateOf({ localFile: workspace.localFile })
 }
 
+/** A repository whose core.excludesFile names a folder. */
+function excludesFolderWorkspace(): SettingsWorkspace {
+	const workspace = openWorkspace({ local: LOCAL })
+	git({
+		root: workspace.root,
+		args: ['config', '--local', 'core.excludesFile', temporaryFolder('dialecte-excludes-')],
+	})
+	return workspace
+}
+
 function commitLocal(workspace: SettingsWorkspace): void {
 	git({ root: workspace.root, args: ['add', '-f', '--', '.dialecterc.local'] })
 	git({ root: workspace.root, args: ['commit', '-q', '-m', 'the local file'] })
@@ -126,22 +136,26 @@ describe('localFileStateOf', () => {
 				return workspace.localFile
 			},
 		},
-		{
-			title: 'a repository whose core.excludesFile names a folder',
-			reason: /^fatal: cannot use .* as an exclude file$/,
-			localFileOf(): string {
-				const workspace = openWorkspace({ local: LOCAL })
-				git({
-					root: workspace.root,
-					args: ['config', '--local', 'core.excludesFile', temporaryFolder('dialecte-excludes-')],
-				})
-				return workspace.localFile
-			},
-		},
 	])('L5 $title -> unreadable with a reason', ({ localFileOf, reason }) => {
 		expect(localFileStateOf({ localFile: localFileOf() })).toEqual({
 			state: 'unreadable',
 			reason: expect.stringMatching(reason),
+		})
+	})
+
+	/**
+	 * Git for Windows reads a folder named by core.excludesFile as an empty list: `check-ignore` then exits 1 and the
+	 * answer is `exposed` (fail closed), where other systems answer `unreadable` with git's reason.
+	 */
+	it("L5 'a repository whose core.excludesFile …' -> unreadable with a reason", () => {
+		const workspace = excludesFolderWorkspace()
+		if (process.platform === 'win32') {
+			expect(stateOf(workspace)).toEqual({ state: 'exposed' })
+			return
+		}
+		expect(stateOf(workspace)).toEqual({
+			state: 'unreadable',
+			reason: expect.stringMatching(/^fatal: cannot use .* as an exclude file$/),
 		})
 	})
 
