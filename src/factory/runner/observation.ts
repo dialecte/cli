@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { TOKEN_PARTS, USAGE_FIELDS, USAGE_UPDATE_KIND } from './observation.constants.ts'
 
 import type {

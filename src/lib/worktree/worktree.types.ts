@@ -151,8 +151,8 @@ export type PrunePlanParams = {
 	/** Where rehearsal clones are looked for (rehearsal folders are made there). */
 	scratchRoot: string
 	/**
-	 * Where earlier cli versions made rehearsal clones (the system's temporary folder), looked in too when it is not
-	 * `scratchRoot`.
+	 * The short POSIX root `/tmp` (the default hook folder root, and where cli versions before the scratch root made
+	 * rehearsal clones; on Windows the system's temporary folder), looked in too when it is not `scratchRoot`.
 	 */
 	formerScratchRoot?: string
 	/** The cli's scratch root, whose leaked folders go to the trash (`scratchRoot` of the scratch module); default: none read. */

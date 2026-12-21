@@ -4,12 +4,13 @@ import { realpathSync } from 'node:fs'
 import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { createSettingsWorkspace } from './__tests__/settings-workspace.ts'
+import { CONFIG_KEYS } from './config-keys.constants.ts'
 import { resolveConfig } from './resolve-config.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { SettingsWorkspace } from './__tests__/settings-workspace.types.ts'
-import type { ConfigContext, ConfigFlagValue, ConfigKeySpec } from './config.types.ts'
+import type { ConfigClass, ConfigContext, ConfigFlagValue, ConfigKeySpec } from './config.types.ts'
 
 /** A personal key reading `DIALECTE_TEST_A` for `a`; `n` accepts numbers only, the others anything. */
 function personalKeyOf(key: string): ConfigKeySpec {
@@ -31,6 +32,7 @@ function contextOf(params: {
 	flags: readonly ConfigFlagValue[]
 	keys?: readonly ConfigKeySpec[]
 	environment?: Record<string, string>
+	layers?: readonly ConfigClass[]
 }): ConfigContext {
 	const { workspace } = params
 	return {
@@ -40,6 +42,7 @@ function contextOf(params: {
 		home: workspace.home,
 		keys: params.keys,
 		flags: params.flags,
+		layers: params.layers,
 	}
 }
 
@@ -126,6 +129,91 @@ describe('flags', { timeout: STORE_CASE_TIMEOUT }, () => {
 		}).toEqual({
 			refusals: [{ file: '--n', line: 0, key: 'n', problem: "'n' must be a number" }],
 			values: [3],
+		})
+	})
+
+	it.each([
+		{
+			name: 'a name no registry holds',
+			flag: { key: 'zz', value: 1, flag: '--zz' },
+			keys: KEYS,
+			layers: undefined,
+			refusals: [
+				{
+					file: '--zz',
+					line: 0,
+					key: 'zz',
+					problem: "'zz' cannot be set by a flag: no setting has this name",
+				},
+			],
+		},
+		{
+			name: 'a known key the keys filter leaves out',
+			flag: { key: 'editor', value: 'zed', flag: '--editor' },
+			keys: CONFIG_KEYS.filter((spec) => spec.key === 'host'),
+			layers: undefined,
+			refusals: [
+				{
+					file: '--editor',
+					line: 0,
+					key: 'editor',
+					problem: "'editor' cannot be set by a flag here: the command does not read this setting",
+				},
+			],
+		},
+		{
+			name: 'a key of a call that does not resolve the personal layer',
+			flag: { key: 'a', value: 1, flag: '--a' },
+			keys: KEYS,
+			layers: ['project'] as const,
+			refusals: [
+				{
+					file: '--a',
+					line: 0,
+					key: 'a',
+					problem: "'a' cannot be set by a flag here: the command does not read this setting",
+				},
+			],
+		},
+		{
+			name: 'a key the registry refuses and whose sources leave out the flag',
+			flag: { key: 'a', value: 1, flag: '--a' },
+			keys: [{ ...personalKeyOf('a'), sources: [] }],
+			layers: undefined,
+			refusals: [
+				{ file: 'the key registry', line: 0, key: 'a', problem: "'a' sources is empty" },
+				{ file: '--a', line: 0, key: 'a', problem: "'a' cannot be set by a flag" },
+			],
+		},
+		{
+			name: 'a key the registry refuses whose sources allow the flag',
+			flag: { key: 'a', value: 1, flag: '--a' },
+			keys: [{ ...personalKeyOf('a'), sources: ['personal', 'flag', 'project'] as const }],
+			layers: undefined,
+			refusals: [
+				{
+					file: 'the key registry',
+					line: 0,
+					key: 'a',
+					problem:
+						"'a' sources project leave its class personal (personal, repo, local, environment, flag)",
+				},
+				{
+					file: '--a',
+					line: 0,
+					key: 'a',
+					problem: "'a' cannot be set by a flag here: the command does not read this setting",
+				},
+			],
+		},
+	])('a flag for $name → refused at <flag>:0, no value', ({ flag, keys, layers, refusals }) => {
+		const workspace = createSettingsWorkspace()
+
+		const resolved = resolveConfig(contextOf({ workspace, keys, layers, flags: [flag] }))
+
+		expect({ refusals: resolved.refusals, values: resolved.values }).toEqual({
+			refusals,
+			values: [],
 		})
 	})
 })

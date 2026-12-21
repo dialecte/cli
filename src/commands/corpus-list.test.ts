@@ -9,6 +9,7 @@ import {
 	sha256Of,
 } from '../../test/corpus-fixtures.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
+import { CONFIG_ALIAS_PROBLEM } from '../lib/config/read-config-file.constants.ts'
 import { runCorpus } from './corpus.ts'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -204,5 +205,28 @@ describe('corpus list', () => {
 
 		expect(result.exitCode).toBe(0)
 		expect(result.output.split('\n')).toContain('alpha  open  schemas-only  missing  0 instances')
+	})
+
+	it('a config.yml using an alias → one refusal line on its line, exit 2, the alias name not printed', async () => {
+		const workspace = createCorpusWorkspace()
+		const folder = join(workspace.configHome, 'dialecte')
+		mkdirSync(folder, { recursive: true })
+		const file = join(folder, 'config.yml')
+		writeFileSync(file, 'schema: 1\nforbiddenWords: [*qzalias1]\n')
+
+		const result = await corpus({ workspace, manifest: { sources: [] }, argv: ['list'] }).catch(
+			() => undefined,
+		)
+		const output = result?.output ?? ''
+
+		expect({
+			exitCode: result?.exitCode,
+			lines: output.split('\n').filter((line) => line.includes(`${file}:`)),
+			leaks: output.includes('qzalias1'),
+		}).toEqual({
+			exitCode: 2,
+			lines: [`${file}:2: ${CONFIG_ALIAS_PROBLEM}`],
+			leaks: false,
+		})
 	})
 })

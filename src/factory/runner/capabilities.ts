@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { CAPABILITY_OF_REQUIREMENT } from './capabilities.constants.ts'
 import { refusalOf } from './refusal.ts'
 

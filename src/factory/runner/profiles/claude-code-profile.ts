@@ -1,5 +1,5 @@
-import { isRecord } from '../../../lib/knowledge/ask/read-report-fields.ts'
 import { CLAUDE_TOOLS_BY_ACCESS } from '../../../lib/stations/station-agents.constants.ts'
+import { isRecord } from '../../is-record.ts'
 import { refusalOf } from '../refusal.ts'
 import { CLAUDE_META_KEY, CLAUDE_PLAN_MODE_TOOL } from './claude-code-profile.constants.ts'
 import { acpMcpServersOf } from './mcp-servers.ts'

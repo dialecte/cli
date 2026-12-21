@@ -149,8 +149,11 @@ export type PolicySettings = {
 	hotFileOwners?: Record<string, { owner: string; side?: 'read' | 'write' }>
 }
 
-/** The files of a repository the settings reader finds through its git common dir. */
-export type RepositorySettingsFiles = { policyFile?: string; localFile?: string }
+/** What the settings reader finds through the git common dir: no repository, the files of one, or a git failure. */
+export type RepositorySettingsFiles =
+	| { outcome: 'none' }
+	| { outcome: 'found'; policyFile: string; localFile?: string }
+	| { outcome: 'unreadable'; reason: string }
 
 /** The identity of the policy file a resolution read: its place and the hash of its parsed body. */
 export type PolicyIdentity = { file: string; digest: string }

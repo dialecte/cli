@@ -1,7 +1,14 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
-import { commonGitFolderOf } from '../git.ts'
-import { LOCAL_CONFIG_FILE_NAME, POLICY_FILE_NAME, GIT_FOLDER_NAME } from './config.constants.ts'
+import { firstLineOf } from '../error-reason.ts'
+import { readGit } from '../git.ts'
+import {
+	GIT_FOLDER_NAME,
+	GIT_MESSAGE_ENVIRONMENT,
+	LOCAL_CONFIG_FILE_NAME,
+	NO_REPOSITORY_PATTERN,
+	POLICY_FILE_NAME,
+} from './config.constants.ts'
 
 import type { RepositorySettingsFiles } from './config.types.ts'
 
@@ -13,15 +20,28 @@ import type { RepositorySettingsFiles } from './config.types.ts'
 export function repositorySettingsFilesOf(params: { root: string }): RepositorySettingsFiles {
 	let common: string
 	try {
-		common = commonGitFolderOf(params.root)
-	} catch {
-		return {}
+		const printed = readGit({
+			root: params.root,
+			args: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+			environment: GIT_MESSAGE_ENVIRONMENT,
+		}).trim()
+		common = resolve(params.root, printed)
+	} catch (error) {
+		const reason = gitFailureOf(error)
+		return reason === undefined ? { outcome: 'none' } : { outcome: 'unreadable', reason }
 	}
 	return {
+		outcome: 'found',
 		policyFile: join(common, POLICY_FILE_NAME),
 		localFile:
 			basename(common) === GIT_FOLDER_NAME
 				? join(dirname(common), LOCAL_CONFIG_FILE_NAME)
 				: undefined,
 	}
+}
+
+/** The reason git could not locate the repository, or undefined when git found none. */
+export function gitFailureOf(error: unknown): string | undefined {
+	const message = error instanceof Error ? error.message : String(error)
+	return NO_REPOSITORY_PATTERN.test(message) ? undefined : firstLineOf(error)
 }

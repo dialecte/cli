@@ -2,15 +2,18 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 
 import { errorReasonOf } from '../error-reason.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { stableJson } from '../stable-json.ts'
 import {
 	CONFIG_SCHEMA_KEY,
-	CONFIG_SCHEMA_VERSION,
+	POLICY_DUPLICATE_KEY_PROBLEM,
 	POLICY_MEMBER_NOT_OBJECT_PROBLEM,
 	POLICY_MEMBERS,
 	POLICY_NOT_OBJECT_PROBLEM,
 	POLICY_NOT_STRICT_JSON_PROBLEM,
+	POLICY_SCHEMA_MISSING_PROBLEM,
 	POLICY_SCHEMA_UPGRADE_PROBLEM,
+	POLICY_SCHEMA_VERSION,
 	POLICY_UNKNOWN_MEMBER_PROBLEM,
 } from './config.constants.ts'
 import { lineAt } from './line-at.ts'
@@ -58,9 +61,12 @@ function bodyFindingsOf(params: { text: string; file: string; root: Node }): Con
 			file,
 			line: 1,
 			key: CONFIG_SCHEMA_KEY,
-			problem: `schema is missing: write "schema": ${CONFIG_SCHEMA_VERSION} first`,
+			problem: fillMessage({
+				template: POLICY_SCHEMA_MISSING_PROBLEM,
+				values: { version: String(POLICY_SCHEMA_VERSION) },
+			}),
 		})
-	else if (schema.valueNode.value !== CONFIG_SCHEMA_VERSION)
+	else if (schema.valueNode.value !== POLICY_SCHEMA_VERSION)
 		findings.push({
 			file,
 			line: lineOfNode({ text, node: schema.keyNode }),
@@ -68,7 +74,7 @@ function bodyFindingsOf(params: { text: string; file: string; root: Node }): Con
 			problem: POLICY_SCHEMA_UPGRADE_PROBLEM.replace(
 				'{value}',
 				JSON.stringify(schema.valueNode.value) ?? 'undefined',
-			).replace('{version}', String(CONFIG_SCHEMA_VERSION)),
+			).replace('{version}', String(POLICY_SCHEMA_VERSION)),
 		})
 	for (const member of members) {
 		const known = (POLICY_MEMBERS as readonly string[]).includes(member.key)
@@ -88,6 +94,38 @@ function bodyFindingsOf(params: { text: string; file: string; root: Node }): Con
 			})
 	}
 	return findings
+}
+
+/** One finding per key met again in the same object, anywhere in the tree, in text order. */
+function duplicateKeyFindingsOf(params: {
+	text: string
+	file: string
+	node: Node
+}): ConfigFinding[] {
+	const { text, file, node } = params
+	const own: ConfigFinding[] = []
+	if (node.type === 'object') {
+		const seen = new Set<string>()
+		for (const member of membersOf(node)) {
+			if (seen.has(member.key))
+				own.push({
+					file,
+					line: lineOfNode({ text, node: member.keyNode }),
+					key: member.key,
+					problem: fillMessage({
+						template: POLICY_DUPLICATE_KEY_PROBLEM,
+						values: { key: member.key },
+					}),
+				})
+			seen.add(member.key)
+		}
+	}
+	const nested = (
+		node.type === 'object'
+			? membersOf(node).map((member) => member.valueNode)
+			: (node.children ?? [])
+	).flatMap((child) => duplicateKeyFindingsOf({ text, file, node: child }))
+	return [...own, ...nested].sort((earlier, later) => earlier.line - later.line)
 }
 
 /** The entries of an object member of the body, each with the line of its key. */
@@ -129,7 +167,10 @@ export function readPolicyFile(params: { file: string }): PolicyFileRead {
 		}
 		return { missing: false, file, settings: [], bounds: [], findings: [finding] }
 	}
-	const findings = bodyFindingsOf({ text, file, root })
+	const findings = [
+		...bodyFindingsOf({ text, file, root }),
+		...duplicateKeyFindingsOf({ text, file, node: root }),
+	]
 	const settings = entriesOf({ text, root, member: 'settings' })
 	const bounds: PolicyBoundEntry[] = entriesOf({ text, root, member: 'bounds' }).map((entry) => ({
 		path: entry.key,

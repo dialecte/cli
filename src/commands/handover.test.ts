@@ -30,6 +30,7 @@ import {
 	createScratchRepository,
 	git,
 	initializeRepository,
+	shortTemporaryFolder,
 	writeFiles,
 	temporaryFolder,
 } from '../../test/scratch-repository.ts'
@@ -2092,7 +2093,7 @@ describe(
 	'handover run --rehearse: the rehearsal folder',
 	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
 	() => {
-		it('the clone at <scratch root>/dialecte-rehearse-<random>/<repository folder name>; the hook runs with TMPDIR a short folder of its own under /tmp; everything removed after', async () => {
+		it('the clone at <scratch root>/dialecte-rehearse-<random>/<repository folder name>; the hook runs with TMPDIR a folder of its own in DIALECTE_SCRATCH; everything removed after', async () => {
 			const { root, lotsPath, out } = prepare()
 			const seen = temporaryFolder('dialecte-seen-')
 			installHook({
@@ -2106,7 +2107,11 @@ describe(
 			expect(writeHandover({ lotsPath }).exitCode).toBe(0)
 			const scratchRoot = temporaryFolder('dialecte-scratch-root-')
 			const realScratchRoot = realpathSync(scratchRoot)
-
+			const hookRoot = shortTemporaryFolder('dlt-s-')
+			vi.stubEnv('DIALECTE_SCRATCH', hookRoot)
+			onTestFinished(function restoreEnvironment() {
+				vi.unstubAllEnvs()
+			})
 			const result = await runFolder({ out, argv: ['--rehearse'], scratchRoot })
 
 			const clone = relative(realScratchRoot, readFileSync(join(seen, 'pwd.txt'), 'utf8').trim())
@@ -2119,9 +2124,8 @@ describe(
 			expect({
 				parent: dirname(hookTemporary),
 				name: basename(hookTemporary).startsWith('dlt-hook-'),
-				short: hookTemporary.length <= 40,
-				left: existsSync(hookTemporary),
-			}).toEqual({ parent: '/tmp', name: true, short: true, left: false })
+				left: readdirSync(hookRoot).filter((name) => name.startsWith('dlt-hook-')),
+			}).toEqual({ parent: hookRoot, name: true, left: [] })
 			expect(readdirSync(scratchRoot)).toEqual([])
 		})
 

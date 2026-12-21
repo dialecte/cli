@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { permissionDecisionOf, permissionOptionOf } from './permission-choice.ts'
 
 import type { JsonRpcAnswer } from './json-rpc.types.ts'

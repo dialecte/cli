@@ -153,6 +153,23 @@ export const POLICY_MEMBER_NOT_OBJECT_PROBLEM = "'{member}' must be an object"
 export const POLICY_UNKNOWN_MEMBER_PROBLEM =
 	"'{member}' is not a member of the policy file (schema, settings, bounds)"
 
+/** The problem of a key written more than once in one object of the policy file. */
+export const POLICY_DUPLICATE_KEY_PROBLEM =
+	"'{key}' is written more than once in one object: write it once"
+
+/** The refusal of a flag for a key a resolution knows but does not read from a flag here: `{key}`. */
+export const FLAG_NOT_READ_PROBLEM =
+	"'{key}' cannot be set by a flag here: the command does not read this setting"
+
+/** The refusal of a flag for a key no registry of the call names: `{key}`. */
+export const FLAG_UNKNOWN_KEY_PROBLEM = "'{key}' cannot be set by a flag: no setting has this name"
+
+/** The version of the policy file's own format. */
+export const POLICY_SCHEMA_VERSION = 1
+
+/** The problem of a policy file that does not write its schema first. */
+export const POLICY_SCHEMA_MISSING_PROBLEM = 'schema is missing: write "schema": {version} first'
+
 /** The kinds of bound a policy file puts on a personal key path. */
 export const BOUND_KINDS = ['max', 'min', 'oneOf'] as const
 
@@ -205,3 +222,17 @@ export const PACK_FINDING_FILE = 'pack {name}'
 /** The refusal of a pack key reusing a name an earlier key holds. */
 export const PACK_KEY_CONFLICT_PROBLEM =
 	"'{key}' is already a registry key: a pack cannot redefine it"
+
+/** The finding place of a git failure that hides the policy file. */
+export const REPOSITORY_FINDING_FILE = 'git'
+
+/** The refusal when git cannot locate the policy file. */
+export const REPOSITORY_UNREADABLE_PROBLEM =
+	'the policy file cannot be located, so no policy or personal value is used: {reason}'
+
+/** The message git gives when it searched up from a folder and found no repository (both discovery forms). */
+export const NO_REPOSITORY_PATTERN =
+	/fatal: not a git repository \(or any (?:of the parent directories|parent up to mount point)/i
+
+/** The environment that keeps git's messages untranslated. */
+export const GIT_MESSAGE_ENVIRONMENT: Readonly<Record<string, string>> = { LC_ALL: 'C' }

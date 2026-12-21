@@ -1,17 +1,12 @@
 /** Where `handover run --rehearse` makes its rehearsal folder and its hook's temporary folder. */
-import { rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { hookFolderRoot } from '../scratch/scratch-root.ts'
 import { machineScratchRoots, makeHookTemporaryFolder } from './rehearse-handover.ts'
 
 import { describe, expect, it, vi } from 'vitest'
-
-/** The longest socket a hook's tool makes under its TMPDIR: tsx's IPC pipe, its uid and pid at their widest. */
-const LONGEST_SOCKET_SUFFIX = '/tsx-4294967295/4294967295.pipe'
-
-/** The socket path limit of macOS (`sun_path`, the shorter of the POSIX systems). */
-const SOCKET_PATH_LIMIT = 104
 
 /** A rehearsal folder where the scratch root puts it in a workspace: a long path. */
 function rehearsalFolderInWorkspace(): string {
@@ -23,9 +18,9 @@ function rehearsalFolderInWorkspace(): string {
 	)
 }
 
-/** The hook's temporary folder made for a rehearsal on `platform`, read through `read`, then removed. */
+/** The hook's temporary folder made for a rehearsal under `root`, read through `read`, then removed. */
 function readHookFolder<T>(params: {
-	platform: NodeJS.Platform
+	root: string | null
 	rehearsalFolder: string
 	read: (folder: string) => T
 }): T {
@@ -38,30 +33,23 @@ function readHookFolder<T>(params: {
 }
 
 describe('the rehearsal hook temporary folder', () => {
-	it('a POSIX system, a rehearsal folder deep in a workspace → a folder of its own directly under /tmp', () => {
-		expect(
-			readHookFolder({
-				platform: 'darwin',
-				rehearsalFolder: rehearsalFolderInWorkspace(),
-				read: dirname,
+	it('a root of its own → a folder of its own directly in it, named dlt-hook-, marked with this process', () => {
+		const root = temporaryFolder('dialecte-hook-root-')
+		const seen = readHookFolder({
+			root,
+			rehearsalFolder: rehearsalFolderInWorkspace(),
+			read: (folder) => ({
+				parent: dirname(folder),
+				name: basename(folder).startsWith('dlt-hook-'),
+				pid: JSON.parse(readFileSync(join(folder, 'scratch.json'), 'utf8')).pid,
 			}),
-		).toBe('/tmp')
+		})
+		expect(seen).toEqual({ parent: root, name: true, pid: process.pid })
 	})
 
-	it('a POSIX system → its longest tool socket path stays under the 104-byte limit', () => {
-		expect(
-			readHookFolder({
-				platform: 'linux',
-				rehearsalFolder: rehearsalFolderInWorkspace(),
-				read: (folder) =>
-					Buffer.byteLength(`${folder}${LONGEST_SOCKET_SUFFIX}`) < SOCKET_PATH_LIMIT,
-			}),
-		).toBe(true)
-	})
-
-	it("Windows → the rehearsal folder's .tmp", () => {
+	it("no root → the rehearsal folder's .tmp", () => {
 		const rehearsalFolder = rehearsalFolderInWorkspace()
-		expect(readHookFolder({ platform: 'win32', rehearsalFolder, read: (folder) => folder })).toBe(
+		expect(readHookFolder({ root: null, rehearsalFolder, read: (folder) => folder })).toBe(
 			join(rehearsalFolder, '.tmp'),
 		)
 	})
@@ -81,4 +69,27 @@ describe('the machine scratch roots', () => {
 			vi.unstubAllEnvs()
 		}
 	})
+})
+
+describe('the hook folder root and the machine scratch roots', () => {
+	// the resolver answers null on Windows, which is no root prune reads
+	it.skipIf(process.platform === 'win32').each([
+		{ name: 'unset', scratch: '' },
+		{ name: 'a short absolute root', scratch: '/s/x' },
+		{ name: 'an absolute root of 57 bytes', scratch: `/${'a'.repeat(56)}` },
+		{ name: 'a relative root', scratch: 'scratch' },
+	])(
+		'DIALECTE_SCRATCH $name → the resolver answers one of the roots prune reads',
+		({ scratch }) => {
+			const cwd = temporaryFolder('dialecte-rehearsal-tie-')
+			vi.stubEnv('DIALECTE_SCRATCH', scratch)
+			try {
+				expect(hookFolderRoot({ platform: process.platform, env: process.env })).toBeOneOf(
+					Object.values(machineScratchRoots({ cwd })),
+				)
+			} finally {
+				vi.unstubAllEnvs()
+			}
+		},
+	)
 })

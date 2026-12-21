@@ -141,11 +141,29 @@ describe('resolveConfig with packs', { timeout: STORE_CASE_TIMEOUT }, () => {
 			],
 		})
 
-		expect({
-			files: resolved.refusals
-				.filter((finding) => finding.line === 0)
-				.map((finding) => finding.file),
-			keys: resolved.values.map((value) => value.key),
-		}).toEqual({ files: ['pack first', 'pack first'], keys: ['a'] })
+		expect({ refusals: resolved.refusals, values: resolved.values }).toEqual({
+			refusals: [
+				{
+					file: 'pack first',
+					line: 0,
+					key: 'a',
+					problem: "'a' is already a registry key: a pack cannot redefine it",
+				},
+				{
+					file: 'pack first',
+					line: 0,
+					key: 'bad',
+					problem:
+						"'bad' names the variable VAR but is a project setting: only a personal setting reads the environment",
+				},
+			],
+			values: [
+				{
+					key: 'a',
+					value: 1,
+					source: { kind: 'personal', file: expect.any(String), line: 2 },
+				},
+			],
+		})
 	})
 })
