@@ -23,7 +23,7 @@ export type FakeAgent = {
 	received(): readonly Readonly<Record<string, unknown>>[]
 	/** The pid the fake logged at its start; undefined before it started. */
 	pid(): number | undefined
-	/** Kills what the fake left (itself and its logged children) and removes the folder. */
+	/** Kills what the fake left (itself and its logged children), whatever one kill raised, removes the folder, then raises the first error. */
 	dispose(): void
 }
 
@@ -91,11 +91,16 @@ export function fakeAgentOf(params: {
 		const pids = log().flatMap(function pidOf(entry) {
 			return entry.kind === 'start' || entry.kind === 'child' ? [entry.pid] : []
 		})
-		try {
-			for (const each of pids) killQuietly({ pid: each })
-		} finally {
-			rmSync(folder, { recursive: true, force: true })
+		let firstError: unknown
+		for (const each of pids) {
+			try {
+				killQuietly({ pid: each })
+			} catch (error) {
+				firstError ??= error
+			}
 		}
+		rmSync(folder, { recursive: true, force: true })
+		if (firstError !== undefined) throw firstError
 	}
 
 	return { row, folder, log, received, pid, dispose }

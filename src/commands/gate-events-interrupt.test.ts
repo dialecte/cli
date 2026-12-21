@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { createStepLot, markerFilesIn, seenFile, stepEventsOf } from '../../test/step-events-lot.ts'
+import { killQuietly } from '../factory/runner/__tests__/fake-agent-row.ts'
 import { GATE_SCOPE_FOLDER_PREFIX } from '../lib/gate/selection.constants.ts'
 import { isProcessAlive } from '../lib/process-alive.ts'
 
@@ -114,7 +115,7 @@ async function interruptedGate(params: {
 		return { exitCode, lot, events: stepEventsOf(lot), markers: markerFilesIn(lot.markerFolder) }
 	} finally {
 		run.kill('SIGKILL')
-		if (childPid !== undefined && isProcessAlive(childPid)) process.kill(childPid, 'SIGKILL')
+		if (childPid !== undefined) killQuietly({ pid: childPid })
 	}
 }
 

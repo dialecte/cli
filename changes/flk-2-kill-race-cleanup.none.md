@@ -1,0 +1,1 @@
+Internal: the runner's test support kills every recorded fake-agent pid even when one cannot be signalled, and the gate-events test cleanup tolerates a child that already ended; no command prints or behaves differently.
