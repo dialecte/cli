@@ -147,7 +147,7 @@ function diffOf(params: {
 }
 
 /** `git diff --no-index` of two files (or a file and the missing side). */
-function diffFiles(params: { cwd: string; left: string; right: string }): string {
+export function diffFiles(params: { cwd: string; left: string; right: string }): string {
 	return runDiff({
 		cwd: params.cwd,
 		args: ['diff', '--no-index', ...PLAIN_DIFF_OPTIONS, params.left, params.right],
@@ -155,7 +155,7 @@ function diffFiles(params: { cwd: string; left: string; right: string }): string
 }
 
 /** Runs a git diff and answers its output: exit 0 (same) and 1 (differences) are answers, any other exit throws. */
-function runDiff(params: { cwd: string; args: string[] }): string {
+export function runDiff(params: { cwd: string; args: string[] }): string {
 	const result = spawnSync('git', ['-c', 'core.quotePath=false', ...params.args], {
 		cwd: params.cwd,
 		encoding: 'utf8',

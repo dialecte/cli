@@ -28,6 +28,7 @@ import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
+import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { approvalSignerRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
@@ -136,9 +137,21 @@ export function approvePreHostOf(params: { cwd: string; argv: string[] }):
 	// the records are read against HEAD: a worktree holding a change not committed is refused before any read or write
 	const uncommitted = uncommittedLineOf({ place })
 	if (uncommitted !== undefined) return uncommitted
+	// a reopened lot waits for a review of its head: refused before the host is asked
+	const reopened = reopenLineOf({ place })
+	if (reopened !== undefined) return reopened
 	const landing = readLanding({ lotFolder: place.lotFolder })
 	if (landing === undefined) return lineOf({ exitCode: 1, line: noLandingLine({ place }) })
 	return { place, by, reason, landing }
+}
+
+/** The refusal of a reopened lot that no review covers yet; undefined when nothing stands in the way. */
+function reopenLineOf(params: { place: LotPlace }): CommandResult | undefined {
+	const line = reopenReviewReasonOf({
+		lotFolder: params.place.lotFolder,
+		worktree: params.place.worktree,
+	})
+	return line === undefined ? undefined : lineOf({ exitCode: 1, line })
 }
 
 /** The refusal of a worktree holding a change not committed; undefined when it holds none. */

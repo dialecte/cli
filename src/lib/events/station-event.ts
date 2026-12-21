@@ -11,6 +11,7 @@ import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { STATION_VERB } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
+import { REOPEN_REASON_LIMIT } from '../store/reopen-lot.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
 	DECIMAL_PATTERN,
@@ -286,6 +287,8 @@ function valueFaults(params: { values: StationValues }): string[] {
 	if (values.hostEvent !== undefined && values.hostEvent !== null)
 		faults.push(...textFaults({ what: 'event', value: values.hostEvent }))
 	if (values.run !== undefined) faults.push(...textFaults({ what: 'run', value: values.run }))
+	if (values.reopen !== undefined)
+		faults.push(...textFaults({ what: 'reopen', value: values.reopen, limit: REOPEN_REASON_LIMIT }))
 	if (values.executor !== undefined && !STATION_EXECUTORS.includes(values.executor as string))
 		faults.push(
 			fillMessage({

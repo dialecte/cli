@@ -18,9 +18,11 @@ import {
 	overLimitMessage,
 	writeEvent,
 } from '../lib/events/write-event.ts'
+import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { computeStateTree, hashStateTree } from '../lib/gate-records/state-hash.ts'
 import { isPathArgument } from '../lib/handover/handover-store-read.ts'
 import { hashFile } from '../lib/handover/write-handover.ts'
+import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
@@ -32,8 +34,15 @@ import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
-import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
+import {
+	readBriefStepCount,
+	readLotStateInput,
+	registryOfLotFolder,
+} from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
+import { REOPEN_LINES } from '../lib/store/reopen-lot.constants.ts'
+import { dequeueForReopen, reopenOf } from '../lib/store/reopen-lot.ts'
+import { openReopenOf } from '../lib/store/reopen-state.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import {
 	OPEN_EDIT_AFTER_END,
@@ -43,6 +52,7 @@ import {
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
+import { appendTransition } from '../lib/store/transitions.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
@@ -54,8 +64,15 @@ import {
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
-import type { NamedSkill, StationRequest } from '../lib/events/station-event.types.ts'
-import type { LotIdentity, LotStateInput } from '../lib/store/store.types.ts'
+import type {
+	NamedSkill,
+	StationFaults,
+	StationRequest,
+} from '../lib/events/station-event.types.ts'
+import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
+import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
+import type { LotIdentity, LotStateInput, TransitionDraft } from '../lib/store/store.types.ts'
 import type {
 	LotStationParams,
 	OpenEditNote,
@@ -68,16 +85,7 @@ import type {
 export function lotStation(params: LotStationParams): CommandResult {
 	const json = params.argv.includes(JSON_FLAG)
 	const request = readStationRequest({ argv: params.argv, cwd: params.cwd })
-	if ('faults' in request)
-		return request.usage
-			? lotUsageExit({ reason: request.faults.join('; '), json })
-			: lotRefusalExit({
-					lines: [
-						fillMessage({ template: STATION_REFUSALS.faults, values: { verb: STATION_VERB } }),
-						...request.faults,
-					],
-					json,
-				})
+	if ('faults' in request) return faultsExit({ request, json })
 	const required = requiredLotOf({ argument: request.id, cwd: params.cwd, mode: 'write' })
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const lotFolder = required.lot
@@ -98,35 +106,35 @@ export function lotStation(params: LotStationParams): CommandResult {
 			events,
 		})
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
-		const startLines =
-			'write' in decision && decision.write.kind === 'station.start'
-				? startRefusalOf({ lotFolder, input, station: request.station })
-				: undefined
-		if (startLines !== undefined) return lotRefusalExit({ lines: startLines, json })
+		const checked = startChecksOf({ request, input, lotFolder, decision, json })
+		if ('exit' in checked) return checked.exit
+		const { reopen } = checked
+		let reopenNotes: string[] = []
+		let outcome = decision.outcome
 		if ('write' in decision) {
-			const bytes = eventLineOf({ event: decision.write }).length
-			if (bytes > EVENT_LINE_LIMIT)
-				return lotRefusalExit({
-					lines: [
-						fillMessage({
-							template: STATION_REFUSALS.overLimit,
-							values: {
-								verb: STATION_VERB,
-								message: overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT }),
-							},
-						}),
-					],
-					json,
-				})
-			writeEvent({ file, event: decision.write, limit: EVENT_LINE_LIMIT })
+			const written = writeStation({
+				decision,
+				reopen,
+				input,
+				lotFolder,
+				file,
+				host: params.host,
+				json,
+			})
+			if ('exit' in written) return written.exit
+			reopenNotes = written.notes
+			if (written.reopened !== undefined) outcome = { ...outcome, reopened: written.reopened }
 		}
-		// a retried end (`already`) writes the record too: it heals one a crash left behind
-		const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
-		const open =
-			'write' in decision && decision.write.kind === 'station.end'
-				? openEditAfterEnd({ lotFolder, input, identity })
-				: undefined
-		return answerOf({ outcome: decision.outcome, request, identity, json, warning, open })
+		if (reopen.kind === 'already') outcome = { ...outcome, reopened: alreadyReopenedOf({ input }) }
+		return answerAfterWrite({
+			decision,
+			outcome,
+			request,
+			input,
+			lotFolder,
+			json,
+			reopen: { notes: reopenNotes, already: reopen.kind === 'already' },
+		})
 	} catch (error) {
 		return lotFailureExit({
 			lines: [
@@ -138,6 +146,193 @@ export function lotStation(params: LotStationParams): CommandResult {
 			json,
 		})
 	}
+}
+
+/** The answer once the writes are done: a review end's record refreshed (a retried end heals one a crash left behind), the open edit station an end leaves, then the lines. */
+function answerAfterWrite(params: {
+	decision: StationDecision
+	outcome: StationOutcome
+	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
+	json: boolean
+	reopen: { notes: string[]; already: boolean }
+}): CommandResult {
+	const { decision, request, input, lotFolder } = params
+	const { identity } = input
+	const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
+	const open =
+		'write' in decision && decision.write.kind === 'station.end'
+			? openEditAfterEnd({ lotFolder, input, identity })
+			: undefined
+	return answerOf({
+		outcome: params.outcome,
+		request,
+		identity,
+		json: params.json,
+		warning,
+		open,
+		reopen: params.reopen,
+	})
+}
+
+/** The exit of a request that could not be read: a usage error, or a refusal listing each fault. */
+function faultsExit(params: { request: StationFaults; json: boolean }): CommandResult {
+	const { request, json } = params
+	return request.usage
+		? lotUsageExit({ reason: request.faults.join('; '), json })
+		: lotRefusalExit({
+				lines: [
+					fillMessage({ template: STATION_REFUSALS.faults, values: { verb: STATION_VERB } }),
+					...request.faults,
+				],
+				json,
+			})
+}
+
+/**
+ * The writes of a decided call, in order: the line limit, the reopen's queue step and transition, then the event. The
+ * exit of a refusal or a failure, else the reopen's lines and the landing it supersedes. A failed event after a reopen
+ * transition says so: the retry finds the lot reopened.
+ */
+function writeStation(params: {
+	decision: { write: LotEvent }
+	reopen: ReopenDecision
+	input: LotStateInput
+	lotFolder: string
+	file: string
+	host: HostAdapter | undefined
+	json: boolean
+}): { exit: CommandResult } | { notes: string[]; reopened: StationOutcome['reopened'] } {
+	const { decision, reopen, file, json } = params
+	const bytes = eventLineOf({ event: decision.write }).length
+	if (bytes > EVENT_LINE_LIMIT)
+		return {
+			exit: lotRefusalExit({
+				lines: [
+					fillMessage({
+						template: STATION_REFUSALS.overLimit,
+						values: {
+							verb: STATION_VERB,
+							message: overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT }),
+						},
+					}),
+				],
+				json,
+			}),
+		}
+	let stepped: { notes: string[] } = { notes: [] }
+	if (reopen.kind === 'reopen') {
+		const result = reopenStep({ ...params, reopen })
+		if ('exit' in result) return result
+		stepped = result
+	}
+	try {
+		writeEvent({ file, event: decision.write, limit: EVENT_LINE_LIMIT })
+	} catch (error) {
+		return {
+			exit: lotFailureExit({
+				lines: [
+					fillMessage({
+						template: STATION_LINES.writeFailed,
+						values: { verb: STATION_VERB, file, message: (error as Error).message },
+					}) + (reopen.kind === 'reopen' ? REOPEN_LINES.reopenedNoStart : ''),
+				],
+				json,
+			}),
+		}
+	}
+	return {
+		notes: stepped.notes,
+		reopened: reopen.kind === 'reopen' ? reopenedOf({ draft: reopen.draft }) : undefined,
+	}
+}
+
+/** What a start is checked against before anything is written: the reopen decision, then the running edit station and ST-1's kind guard; the refusal's exit, else the reopen decision. */
+function startChecksOf(params: {
+	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
+	decision: StationDecision
+	json: boolean
+}): { exit: CommandResult } | { reopen: ReopenDecision } {
+	const { request, input, lotFolder, decision, json } = params
+	if (!('write' in decision) || decision.write.kind !== 'station.start')
+		return { reopen: { kind: 'none' } }
+	const reopen = reopenOf({
+		request,
+		input,
+		lotFolder,
+		steps: readBriefStepCount({ lotFolder }),
+		at: decision.write.at,
+	})
+	if (reopen.kind === 'refused') return { exit: lotRefusalExit({ lines: reopen.lines, json }) }
+	const startLines = startRefusalOf({ lotFolder, input, station: request.station })
+	return startLines === undefined
+		? { reopen }
+		: { exit: lotRefusalExit({ lines: startLines, json }) }
+}
+
+/**
+ * The reopen's two writes, in order: the queue step (only for a superseded head a person approved), then the reopen
+ * transition; the exit of a refusal or a failure (nothing started), else the lines the queue step answered.
+ */
+function reopenStep(params: {
+	reopen: { draft: TransitionDraft; approvedHead: boolean }
+	input: LotStateInput
+	lotFolder: string
+	host: HostAdapter | undefined
+	json: boolean
+}): { exit: CommandResult } | { notes: string[] } {
+	const { reopen, input, lotFolder, json } = params
+	const { identity } = input
+	const notes: string[] = []
+	if (reopen.approvedHead && reopen.draft.reopened !== undefined) {
+		const queue = dequeueForReopen({
+			host: params.host ?? createHost(),
+			worktree: identity.worktree ?? identity.repository,
+			number: reopen.draft.reopened.number,
+			lot: identity.name,
+		})
+		if ('refusal' in queue)
+			return {
+				exit:
+					queue.exitCode === 1
+						? lotFailureExit({ lines: [queue.refusal], json })
+						: lotRefusalExit({ lines: [queue.refusal], json }),
+			}
+		if (queue.line !== undefined) notes.push(queue.line)
+	}
+	try {
+		appendTransition({ lotFolder, next: () => reopen.draft })
+	} catch {
+		return {
+			exit: lotFailureExit({
+				lines: [
+					fillMessage({
+						template: REOPEN_LINES.reopenFailed,
+						values: { lot: identity.name, folder: lotFolder },
+					}),
+				],
+				json,
+			}),
+		}
+	}
+	return { notes }
+}
+
+/** What the answer names of the landing a reopen supersedes. */
+function reopenedOf(params: { draft: TransitionDraft }): StationOutcome['reopened'] {
+	const { number, head, round } = params.draft.reopened as ReopenedLanding
+	return { number, head, round }
+}
+
+/** The landing the lot's open reopen supersedes, for the answer of a start that finds the lot reopened already. */
+function alreadyReopenedOf(params: { input: LotStateInput }): StationOutcome['reopened'] {
+	const reopened = openReopenOf({ transitions: params.input.transitions })?.reopened
+	return reopened === undefined
+		? undefined
+		: { number: reopened.number, head: reopened.head, round: reopened.round }
 }
 
 /**
@@ -477,6 +672,8 @@ function answerOf(params: {
 	warning: string | undefined
 	/** What the end leaves open (R2); undefined for a start or when no edit station stays open. */
 	open: OpenEditNote | undefined
+	/** The reopen's lines: those of its queue step, and whether the lot was reopened already. */
+	reopen: { notes: string[]; already: boolean }
 }): CommandResult {
 	const { outcome, request, warning, open } = params
 	if (params.json) {
@@ -488,6 +685,7 @@ function answerOf(params: {
 					recorded,
 					run,
 					next,
+					...(outcome.reopened !== undefined && { reopened: outcome.reopened }),
 					...(warning !== undefined && { warning }),
 					...(open?.open !== undefined && { open: open.open }),
 					...(open?.unread === true && { openWarning: open.line }),
@@ -512,10 +710,29 @@ function answerOf(params: {
 						values,
 					}) + (outcome.alone ? STATION_LINES.alone : ''),
 				]
+	lines.push(...reopenLinesOf({ outcome, identity: params.identity, reopen: params.reopen }))
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
 	if (open !== undefined) lines.push(open.line)
 	if (warning !== undefined) lines.push(warning)
 	return { exitCode: 0, output: textOf(lines) }
+}
+
+/** The lines a reopen adds to a start's answer: its queue step's, then the reopened (or already reopened) line. */
+function reopenLinesOf(params: {
+	outcome: StationOutcome
+	identity: LotIdentity
+	reopen: { notes: string[]; already: boolean }
+}): string[] {
+	const { reopened } = params.outcome
+	if (reopened === undefined) return []
+	const values = {
+		lot: params.identity.name,
+		number: String(reopened.number),
+		head: reopened.head.slice(0, SHORT_SHA_LENGTH),
+		round: String(reopened.round),
+	}
+	const template = params.reopen.already ? REOPEN_LINES.already : REOPEN_LINES.reopened
+	return [...params.reopen.notes, fillMessage({ template, values })]
 }
 
 /** The fields the host gave: every field but the envelope, the run and `started`; a skill as its name and how. */

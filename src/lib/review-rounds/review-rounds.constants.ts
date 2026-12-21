@@ -144,6 +144,10 @@ export const PARTIAL_SUFFIX = '.partial'
 /** Diff options that keep git's own plain diff whatever the repository or the user configured. */
 export const PLAIN_DIFF_OPTIONS = ['--no-color', '--no-ext-diff', '--no-textconv'] as const
 
+/** The form of a reopen round's file diff, and of one of its new files. */
+export const REOPEN_DELTA_SUPERSEDED_FORM = 'superseded head → worktree'
+export const REOPEN_DELTA_NEW_FORM = 'new → worktree'
+
 /** The missing side of a diff. */
 export const NO_FILE = '/dev/null'
 

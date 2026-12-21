@@ -13,6 +13,7 @@ import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
+import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
@@ -161,6 +162,7 @@ export function approvalRefusals(params: {
 						},
 					}),
 				]),
+		...reopenReasons({ place }),
 		...headReasons(params),
 		...worktreeReasons(params),
 		...checksReasons(params),
@@ -169,6 +171,15 @@ export function approvalRefusals(params: {
 		...designReasons({ place }),
 		...queueReasons(params),
 	]
+}
+
+/** The reason a reopened lot is not approved yet (its line, as `lot approve` gives it); none otherwise. */
+function reopenReasons(params: { place: LotPlace }): string[] {
+	const reason = reopenReviewReasonOf({
+		lotFolder: params.place.lotFolder,
+		worktree: params.place.worktree,
+	})
+	return reason === undefined ? [] : [reason]
 }
 
 /**

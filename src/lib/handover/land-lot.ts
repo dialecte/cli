@@ -43,9 +43,13 @@ import { lotCommitFaults, readLotCommits } from '../rules/commit-messages.ts'
 import { readIdentity } from '../store/identity.ts'
 import { keepNextOf, keptByDecision } from '../store/lot-keep.ts'
 import { replaceWhole } from '../store/publish.ts'
+import { REOPEN_LAND_LINES } from '../store/reopen-lot.constants.ts'
+import { readyMarkOf } from '../store/reopen-lot.ts'
+import { openReopenOf } from '../store/reopen-state.ts'
 import { SCOPE_REFUSAL_LINES } from '../store/scope-guard.constants.ts'
 import { scopeGuardOf, scopeRefusalLinesOf } from '../store/scope-guard.ts'
 import { STORE_FILES, STORE_REFUSAL } from '../store/store.constants.ts'
+import { appendTransitionIfAny, readTransitions } from '../store/transitions.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { testEvidenceRefusalOf } from '../tdd/test-evidence.ts'
 import { packagePathsOf } from '../worktree/lot-files.ts'
@@ -190,6 +194,59 @@ export function landLot(params: {
 		lines: pushed.lines,
 		stack,
 	})
+}
+
+/**
+ * The landing recorded, then the ready mark of a land after a reopen (RW-1 design 3.1), only when the lot
+ * reads reopened; the refusal line when it cannot be written (`lot land` again records it).
+ */
+function recordLanding(params: {
+	lot: string
+	lotFolder: string
+	branch: string
+	changeRequest: ChangeRequest
+	head: string
+	now: Date
+}): string | undefined {
+	writeLanding({
+		lotFolder: params.lotFolder,
+		changeRequest: params.changeRequest,
+		branch: params.branch,
+		head: params.head,
+		now: params.now,
+	})
+	// decided once, before any write: a lot never reopened lands exactly as it did
+	if (!isReopened({ lotFolder: params.lotFolder })) return undefined
+	try {
+		appendTransitionIfAny({
+			lotFolder: params.lotFolder,
+			next: function readyMarkIfReopened({ last }) {
+				if (last === undefined) return undefined
+				return readyMarkOf({
+					transitions: readTransitions({ lotFolder: params.lotFolder }),
+					head: params.head,
+					at: params.now.toISOString(),
+				})
+			},
+		})
+		return undefined
+	} catch {
+		return fillMessage({
+			template: REOPEN_LAND_LINES.readyUnrecorded,
+			values: { lot: params.lot, head: params.head.slice(0, SHORT_SHA_LENGTH) },
+		})
+	}
+}
+
+/** Whether the lot reads reopened; a transitions read that fails reads not reopened (the land goes on as before). */
+function isReopened(params: { lotFolder: string }): boolean {
+	try {
+		return (
+			openReopenOf({ transitions: readTransitions({ lotFolder: params.lotFolder }) }) !== undefined
+		)
+	} catch {
+		return false
+	}
 }
 
 /**
@@ -460,7 +517,7 @@ function publishLanding(params: {
 	stack: StackLanding | undefined
 	keep?: KeepDecision
 }): LandingResult {
-	const { worktree, branch, host, known, text, stack } = params
+	const { worktree, host, known, text, stack } = params
 	const lines = [...params.lines]
 	const changeRequest =
 		known ?? openLot({ ...params, base: stack?.changeRequestBase ?? params.base, text })
@@ -481,13 +538,8 @@ function publishLanding(params: {
 			],
 		}
 	lines.push(openedLineOf({ known: known !== undefined, changeRequest, worktree: params.worktree }))
-	writeLanding({
-		lotFolder: params.lotFolder,
-		changeRequest: changeRequest,
-		branch,
-		head: params.head,
-		now: params.now,
-	})
+	const unrecorded = recordLanding({ ...params, changeRequest })
+	if (unrecorded !== undefined) return { exitCode: 1, lines: [...lines, unrecorded] }
 	const edited = sentAfterPush({ ...params, changeRequest })
 	if ('refusal' in edited) return { exitCode: 1, lines: [...lines, edited.refusal] }
 	if (edited.line !== undefined) lines.push(edited.line)

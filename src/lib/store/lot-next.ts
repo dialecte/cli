@@ -4,6 +4,7 @@ import { landingFlow, landingFlowOf } from '../landing/flow.ts'
 import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
+import { REOPEN_FIX_NEXT } from './reopen-lot.constants.ts'
 import { CHECK_NEXT_COMMANDS, NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
 
 import type { LandedView } from '../landing/landed-view.types.ts'
@@ -142,7 +143,7 @@ function landedNextOf(params: {
 	const { ci } = landed
 	if (ci?.state === 'failing')
 		return fillMessage({
-			template: LANDED_NEXT_COMMANDS.fix,
+			template: REOPEN_FIX_NEXT,
 			values: {
 				name,
 				failing: ci.checks
