@@ -11,6 +11,7 @@ import {
 } from '../../test/landing-lot.ts'
 import { landingHostOf } from '../../test/landing-repository.ts'
 import { manualLineOf, withJson, withLines } from '../../test/lot-start-workspace.ts'
+import { withinStatusLines } from '../../test/status-line-budget.ts'
 import { EARLIER_TIME, LATER_TIME, RECORD_TIME } from '../../test/store-records.constants.ts'
 import {
 	answerOf,
@@ -330,9 +331,9 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 					),
 				).toEqual([])
 			expect(withLines(runLot({ cwd: workspace.repository, argv })).lines[0]).toBe(text.first)
-			expect(
-				withLines(runLot({ cwd: workspace.repository, argv })).lines.length,
-			).toBeLessThanOrEqual(5)
+			expect(withinStatusLines(withLines(runLot({ cwd: workspace.repository, argv })).lines)).toBe(
+				true,
+			)
 			if (text.alsoHolds !== undefined)
 				expect(withLines(runLot({ cwd: workspace.repository, argv })).lines).toContainEqual(
 					expect.stringMatching(new RegExp(`^(?!next:).*${text.alsoHolds}`)),

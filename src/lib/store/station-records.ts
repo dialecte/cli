@@ -47,12 +47,16 @@ import type { LotStateInput, StationNext } from './store.types.ts'
 export function readStationRecords(params: {
 	lotFolder: string
 	input: LotStateInput
+	/** The lot's events when the caller holds them (the pairing reads them as given); read from the file when omitted. */
+	events?: readonly LotEvent[]
 }): StationRecords {
 	const { lotFolder, input } = params
 	const { identity } = input
 	const report = lotState(input)
 	const { events, runs } = pairRuns({
-		events: readEvents({ file: join(lotFolder, STORE_FILES.events) }).events,
+		events: [
+			...(params.events ?? readEvents({ file: join(lotFolder, STORE_FILES.events) }).events),
+		],
 	})
 	const starts = startsByRun({ runs })
 	const records =
@@ -112,7 +116,18 @@ export function readStationNext(params: {
 	input: LotStateInput
 }): StationNext | null {
 	if (params.input.identity.simulated) return null
-	const records = readStationRecords(params)
+	return stationNextOf({ input: params.input, records: readStationRecords(params) })
+}
+
+/**
+ * The next station over records already read (the pure half of `readStationNext`): null for a simulated lot.
+ */
+export function stationNextOf(params: {
+	input: LotStateInput
+	records: StationRecords
+}): StationNext | null {
+	if (params.input.identity.simulated) return null
+	const { records } = params
 	const next = nextStation(records)
 	return {
 		next,
@@ -202,7 +217,15 @@ function timelineOf(params: {
 		...recordEntries(params),
 	]
 	// a stable sort: entries of one time and rank keep the order they were read in
-	return timed.sort(byTimeAndRank).map((timedEntry) => timedEntry.entry)
+	return timed.sort(byTimeAndRank).map(withTime)
+}
+
+/** The entry with the time it was placed by, for the entries that carry one (a station end, a check); none when unknown. */
+function withTime(timedEntry: TimedEntry): TimelineEntry {
+	const { entry, at } = timedEntry
+	return at !== null && (entry.kind === 'station.end' || entry.kind === 'check')
+		? { ...entry, at }
+		: entry
 }
 
 /** The station starts and ends, and the check ends of the lot's own worktree, as timeline entries. */
@@ -257,12 +280,7 @@ function stationEntryOf(params: {
 }): TimelineEntry | undefined {
 	const { event } = params
 	if (typeof event.run !== 'string' || typeof event.station !== 'string') return undefined
-	const own = positionOf({ event })
-	const start = params.starts.get(event.run)
-	const position =
-		event.kind === 'station.end' && Object.keys(own).length === 0 && start !== undefined
-			? positionOf({ event: start })
-			: own
+	const position = runPositionOf({ event, starts: params.starts })
 	if (event.kind === 'station.start')
 		return {
 			kind: 'station.start',
@@ -382,4 +400,17 @@ function byTimeAndRank(first: TimedEntry, second: TimedEntry): number {
 		return first.at < second.at ? -1 : 1
 	}
 	return first.rank - second.rank
+}
+
+/** The position of a station event: its own step or round, else (an end) its paired start's (D32); none when neither carries one. */
+export function runPositionOf(params: {
+	event: LotEvent
+	starts: ReadonlyMap<string, LotEvent>
+}): RunPosition {
+	const { event } = params
+	const own = positionOf({ event })
+	const start = typeof event.run === 'string' ? params.starts.get(event.run) : undefined
+	return event.kind === 'station.end' && Object.keys(own).length === 0 && start !== undefined
+		? positionOf({ event: start })
+		: own
 }

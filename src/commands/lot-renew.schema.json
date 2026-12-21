@@ -1,0 +1,29 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-renew.schema.json",
+	"$comment": "Output of `dialecte lot renew <id> --json`, schema version 1.",
+	"title": "The answer of lot renew --json",
+	"type": "object",
+	"required": ["lot", "renew", "written", "next"],
+	"additionalProperties": false,
+	"properties": {
+		"lot": { "type": "string" },
+		"renew": {
+			"type": "object",
+			"required": ["at", "reason", "due", "forced", "partial", "steps", "rounds", "running"],
+			"additionalProperties": false,
+			"properties": {
+				"at": { "type": "string" },
+				"reason": { "type": "string" },
+				"due": { "oneOf": [{ "enum": ["steps", "rounds"] }, { "type": "null" }] },
+				"forced": { "type": "boolean" },
+				"partial": { "type": "boolean" },
+				"steps": { "type": "integer", "minimum": 0 },
+				"rounds": { "type": "integer", "minimum": 0 },
+				"running": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+			}
+		},
+		"written": { "type": "boolean" },
+		"next": { "type": "string" }
+	}
+}

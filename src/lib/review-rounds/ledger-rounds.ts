@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { OPEN_LEDGER_STATES } from '../gate-records/gate-records.constants.ts'
-import { findLedgerTable, tableCells } from './findings-ledger.ts'
+import { findLedgerTable, tableCells, unescapeCell } from './findings-ledger.ts'
 import { STATE_CELL_PATTERN } from './review-record.constants.ts'
 import { LEDGER_FILE, SEVERITY_SPELLINGS } from './review-rounds.constants.ts'
 
@@ -28,12 +28,16 @@ export function readReviewLedger(params: { folder: string }): ReviewLedger {
 	const rows = (findLedgerTable(lines)?.rows ?? []).map(function reviewRowOf(row) {
 		const cells = tableCells(lines[row.line]) ?? []
 		const state = cells.at(-1) ?? ''
-		const openSeverity = OPEN_LEDGER_STATES.includes(state)
-			? (SEVERITY_SPELLINGS[cells[2] ?? ''] ?? cells[2] ?? '')
-			: undefined
+		const severity = SEVERITY_SPELLINGS[cells[2] ?? ''] ?? cells[2] ?? ''
+		const openSeverity = OPEN_LEDGER_STATES.includes(state) ? severity : undefined
 		const fixed = STATE_CELL_PATTERN.exec(state)
 		return {
+			id: cells[0] ?? '',
 			round: row.round,
+			severity,
+			at: unescapeCell(cells[3] ?? ''),
+			text: unescapeCell(cells[4] ?? ''),
+			state,
 			openSeverity,
 			fixedRound: fixed?.[1] === 'fixed' && fixed[2] !== undefined ? Number(fixed[2]) : undefined,
 		}

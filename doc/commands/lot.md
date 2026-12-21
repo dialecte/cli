@@ -18,6 +18,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot wait <id> [--timeout <seconds>] [--json]
   dialecte lot answer <id> <question> "<answer>" [--by <who>] [--json]
   dialecte lot result <id> [--json]
+  dialecte lot prime <id> [--json]
+  dialecte lot session <id> start [--host <agent>] [--json]
+  dialecte lot renew <id> [--reason <text>] [--force] [--json]
   dialecte lot stop <id> --reason <text> [--by <who>] [--json]
   dialecte lot scope <id> [--drop <path>]... [--add <path>]... [--overlap-ok] --by <who> --reason <text>
   dialecte lot keep <id> --by <who> --reason <why> [--json]
@@ -426,7 +429,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   status - the state derived from the lot records (working, input-required, ready, committed,
            canceled, failed), the worktree and link checks (a closed lot whose worktree is gone
            reads removed, no warning; an open one's reads worktree missing), and the exact next
-           command (and an also: line); a working real lot adds a station line (station <what> ·
+           command (and an also: line); a working, input-required or ready lot adds, right after the
+           station line, a session line (session: <n> steps, <r> review rounds (renew at <s> / <r>)
+           · tokens <n/a|total>, or the due and renew-recorded forms; none for a closed or failed
+           lot, which reads session null) in its own slot (the five lines stay five, plus this one)
+           and --json adds session { started, steps, rounds, stations, tokens, budget, due, renew,
+           running } (null when no line); a working real lot adds a station line (station <what> ·
            round <r>/<cap> · effort <level>), the next station walked from its station events and
            checks (step events, else the worktree's tdd ledger and gate records), its next is that
            station's command and also keeps the manual line, which lot start prints as its next too;
@@ -451,6 +459,39 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            unreadable: <n> } or { unreadableFile: <code> } for a keep.jsonl that cannot be trusted,
            read kept), else null, the text unchanged; a ready landing lot kept on purpose names no
            lot close in also; writes nothing; exit 2 for an unknown or ambiguous id
+  prime - the brief of a fresh driving session, read-only: the lot's state, worktree and branch, the
+          station the walk names with its attempt, next and also, the open questions and findings,
+          the effective scope, what the last session did (the last 40 entries), the session line
+          (steps and review rounds driven, renew due), a warning when the worktree changed since the
+          last station or check handed it over (or cannot be read), the lot folder files to read,
+          and the command to run then (lot session <id> start; while a station runs, its end
+          command); --json is the same as a document; exit 0 for any lot whose records hold, 2 for a
+          usage error or an unknown id, 6 for a damaged lot
+  session - `lot session <id> start [--host <agent>] [--json]` records the start of a driving
+            session: one lot.session-started event (by cli) naming the hosts, `--host <agent>` alone
+            (an agent of the host table), else the hosts detected from the process markers of the
+            environment (none when none is set; a starter that is not the session itself, such as an
+            orchestrator or a runner, passes --host, since detection reads its own process); the
+            same start with no event since and the same hosts answers already started, nothing
+            written; prints the line (<lot> session started <at> (host <hosts|unknown>) · budget <s>
+            steps / <r> review rounds) then next: the lot status next; --json { lot, session: { at,
+            hosts }, written, next } under lot-session.schema.json; refused at once (exit 2, nothing
+            written) for usage, a damaged lot, a committed, canceled or failed lot, an unknown host,
+            and a station of the lot running (it names the open station, its run and the end command
+            to run from the lot's worktree: a session starts between stations); exit 1 when the
+            event cannot be written; runs anywhere
+  renew - `lot renew <id> [--reason <text>] [--force] [--json]` records that the driving session is
+          due to renew, from the lot's worktree: one lot.renew-due event { reason, due, steps,
+          rounds, forced, partial, running }, reason the --reason text (one line, at most 200
+          characters) else budget; due by steps or review rounds at the budget, or earlier with
+          --reason; the renewal already recorded in this session answers already recorded, nothing
+          written; prints <lot> renew due (<reason>) · <s> step(s), <r> review round(s) then next:
+          lot prime <id>; --json { lot, renew, written, next } under lot-renew.schema.json; refused
+          at once (exit 2, nothing written) for usage, a damaged lot, a closed lot, not due and no
+          --reason, a bad --reason, and, unless --force, a station of the lot running (its end
+          command) or a worktree changed since the last station or check handed it over (or one that
+          cannot be read); --force records the renewal over those two, marking forced and partial;
+          exit 1 when the event cannot be written
   forecast - the conflict forecast of a lot's work (its worktree's HEAD plus its uncommitted work,
              as one snapshot commit made on a copy of its index with a fixed identity and date; the
              worktree's index, refs and files never written, ignored files left out) against main
@@ -829,19 +870,20 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone, kept }] }; a
           lot name beside --feature is a usage error (exit 2); exit 0 when every item of the feature
           went, 1 when one was kept
-  places - station: in the lot's worktree; finding: in the lot's worktree; standard: in the lot's
-           worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged
-           from the main checkout; delta: --worktree in the lot's worktree, anywhere; review:
-           --comments in the lot's worktree, anywhere; land: in the lot's worktree; approve: from
-           the main checkout; verify: from the main checkout; close: from the main checkout; prune:
-           from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
-           --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
-           outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
-           the lot's worktree; scope: where --by says; brief: where --by says; choice: where --by
-           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
-           anywhere; status: anywhere; report: anywhere; result: anywhere; wait: anywhere; forecast:
-           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: anywhere; moved:
-           anywhere; mutation: anywhere
+  places - station: in the lot's worktree; finding: in the lot's worktree; renew: in the lot's
+           worktree; standard: in the lot's worktree; decide: open | fix-to-verify | fixed in the
+           lot's worktree, accepted | logged from the main checkout; delta: --worktree in the lot's
+           worktree, anywhere; review: --comments in the lot's worktree, anywhere; land: in the
+           lot's worktree; approve: from the main checkout; verify: from the main checkout; close:
+           from the main checkout; prune: from the main checkout; snapshot: --beyond-cap from the
+           main checkout, anywhere; accept: --by from the main checkout, anywhere; risk: anywhere;
+           design: --approve | --waive outside the lot's worktree, anywhere; unkeep: outside the
+           lot's worktree; answer: outside the lot's worktree; scope: where --by says; brief: where
+           --by says; choice: where --by says; start: anywhere; stop: anywhere; keep: anywhere;
+           describe: anywhere; recap: anywhere; status: anywhere; session: anywhere; report:
+           anywhere; prime: anywhere; result: anywhere; wait: anywhere; forecast: anywhere; export:
+           anywhere; exempt: anywhere; revised: anywhere; gone: anywhere; moved: anywhere; mutation:
+           anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -863,9 +905,9 @@ exit codes:
 e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "a finding"
 ```
 
-Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
+Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
-Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
 
 ## Where each verb runs
 
@@ -875,6 +917,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot station end`           | in the lot's worktree      |
 | `lot station --from`        | in the lot's worktree      |
 | `lot finding`               | in the lot's worktree      |
+| `lot renew`                 | in the lot's worktree      |
 | `lot standard`              | in the lot's worktree      |
 | `lot decide open`           | in the lot's worktree      |
 | `lot decide fix-to-verify`  | in the lot's worktree      |
@@ -912,7 +955,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot describe`              | anywhere                   |
 | `lot recap`                 | anywhere                   |
 | `lot status`                | anywhere                   |
+| `lot session`               | anywhere                   |
 | `lot report`                | anywhere                   |
+| `lot prime`                 | anywhere                   |
 | `lot result`                | anywhere                   |
 | `lot wait`                  | anywhere                   |
 | `lot forecast`              | anywhere                   |

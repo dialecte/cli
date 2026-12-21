@@ -19,12 +19,15 @@ const SCHEMA_NAMES = [
 	'dialecterc-local.schema.json',
 	'dialecterc.schema.json',
 	'keep-decision.schema.json',
+	'lot-renew.schema.json',
 	'lot-risk.schema.json',
+	'lot-session.schema.json',
 	'orchestrator-event.schema.json',
 	'orchestrator-state.schema.json',
 	'orchestrator-status.schema.json',
 	'pinned-agent.schema.json',
 	'policy.schema.json',
+	'prime.schema.json',
 	'risk-line.schema.json',
 	'rules.schema.json',
 	'scope-change.schema.json',
@@ -45,7 +48,7 @@ function escapedForRegExp(text: string): string {
 }
 
 describe('shippedSchemaFilesOf', () => {
-	it('the real src/ → the shipped schemas, sorted', () => {
+	it('the real src/ → the eighteen schemas, sorted', () => {
 		expect(shippedNamesOf(CLI_ROOT)).toEqual(SCHEMA_NAMES)
 	})
 

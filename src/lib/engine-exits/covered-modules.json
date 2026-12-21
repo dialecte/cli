@@ -7,5 +7,10 @@
 	"src/lib/review-rounds/round-cap.ts",
 	"src/lib/store/lot-tree.ts",
 	"src/lib/store/running-edit-refusal.ts",
-	"src/lib/tdd/green-books.ts"
+	"src/lib/tdd/green-books.ts",
+	"src/lib/session/lot-session.ts",
+	"src/lib/session/prime.ts",
+	"src/commands/lot-prime.ts",
+	"src/commands/lot-session.ts",
+	"src/commands/lot-renew.ts"
 ]

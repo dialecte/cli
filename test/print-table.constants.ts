@@ -197,6 +197,21 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['forecast', FORGED_WORD, '--json'],
 	},
+	'lot prime': {
+		argv: ['prime', FORGED_WORD],
+		quotes: true,
+		json: ['prime', FORGED_WORD, '--json'],
+	},
+	'lot session': {
+		argv: ['session', FORGED_WORD, 'start'],
+		quotes: true,
+		json: ['session', FORGED_WORD, 'start', '--json'],
+	},
+	'lot renew': {
+		argv: ['renew', FORGED_WORD],
+		quotes: true,
+		json: ['renew', FORGED_WORD, '--json'],
+	},
 	'lot risk': { argv: ['risk', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
 	'lot scope': {
 		argv: ['scope', FORGED_WORD, '--drop', 'a.md', '--by', 'a-person', '--reason', 'a reason'],

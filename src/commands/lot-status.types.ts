@@ -2,6 +2,7 @@ import type { ForecastView } from '../lib/coordination/forecast.types.ts'
 import type { DesignStatusJson } from '../lib/design/design.types.ts'
 import type { HandoverEntryState } from '../lib/handover/handover.types.ts'
 import type { Effort, RiskDerivedLine } from '../lib/risk/risk.types.ts'
+import type { LotSession } from '../lib/session/lot-session.types.ts'
 import type { KeepJson } from '../lib/store/keep-decisions.types.ts'
 import type { NextStation } from '../lib/store/next-station.types.ts'
 import type { LotScope } from '../lib/store/scope-changes.types.ts'
@@ -93,6 +94,8 @@ export type LotStatusJson = {
 	 * not kept.
 	 */
 	kept: KeepJson
+	/** The driving session (CB1 section 3.2); null for a closed or failed lot, which shows none. */
+	session: LotSession | null
 }
 
 /**
