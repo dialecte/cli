@@ -155,6 +155,13 @@ export type RepositorySettingsFiles =
 	| { outcome: 'found'; policyFile: string; localFile?: string }
 	| { outcome: 'unreadable'; reason: string }
 
+/** What git says of the repository's `.dialecterc.local`: in its index, ignored, neither, or not judged. */
+export type LocalFileState =
+	| { state: 'tracked' }
+	| { state: 'ignored' }
+	| { state: 'exposed' }
+	| { state: 'unreadable'; reason: string }
+
 /** The identity of the policy file a resolution read: its place and the hash of its parsed body. */
 export type PolicyIdentity = { file: string; digest: string }
 

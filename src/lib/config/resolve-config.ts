@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -5,16 +6,20 @@ import { checkConfigEntry } from './check-config-entry.ts'
 import { composeRegistry } from './compose-registry.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
 import {
+	CONFIG_FILE_KINDS,
+	CONFIG_FILE_LAYERS,
 	CONFIG_LAYERS,
 	CONFIG_REPOS_KEY,
 	CONFIG_SOURCE_RANKS,
 	DUPLICATE_REPOS_ENTRY_PROBLEM,
-	CONFIG_FILE_KINDS,
-	CONFIG_FILE_LAYERS,
+	LOCAL_FILE_IGNORE_LINE,
+	LOCAL_FILE_READER_SUFFIX,
+	LOCAL_FILE_STATE_PROBLEMS,
 	PROJECT_CONFIG_FILE_NAME,
 	REPOSITORY_FINDING_FILE,
 	REPOSITORY_UNREADABLE_PROBLEM,
 } from './config.constants.ts'
+import { localFileStateOf } from './local-file-state.ts'
 import { personalConfigFileOf } from './personal-config-file-of.ts'
 import { boundChecksOf } from './policy-bounds.ts'
 import { readConfigFile } from './read-config-file.ts'
@@ -135,6 +140,26 @@ function readLayer(params: {
 		(left, right) => left.finding.line - right.finding.line,
 	)
 	return { checks, candidates }
+}
+
+/**
+ * What the local file brings: nothing when it is absent (no git call); when present, what `readLayer` reads if git
+ * ignores it, else one refused file-level finding and no value, the file never opened (what git cannot vouch for
+ * could be committed, so none of its text is read, parsed or printed).
+ */
+function readLocalLayer(params: Parameters<typeof readLayer>[0]): ConfigLayerRead {
+	const { file } = params
+	if (!existsSync(file)) return { checks: [], candidates: [] }
+	const judged = localFileStateOf({ localFile: file })
+	if (judged.state === 'ignored') return readLayer(params)
+	const problem = `${fillMessage({
+		template: LOCAL_FILE_STATE_PROBLEMS[judged.state],
+		values: {
+			line: LOCAL_FILE_IGNORE_LINE,
+			reason: judged.state === 'unreadable' ? judged.reason : '',
+		},
+	})}${LOCAL_FILE_READER_SUFFIX}`
+	return { checks: [{ finding: { file, line: 0, problem }, refused: true }], candidates: [] }
 }
 
 /**
@@ -283,7 +308,7 @@ export function resolveConfig(context: ConfigContext): ResolvedConfig {
 	})
 	const reads = files
 		.filter((entry) => layers.includes(CONFIG_FILE_LAYERS[entry.kind]))
-		.map((entry) => readLayer({ ...layerOf, ...entry }))
+		.map((entry) => (entry.kind === 'local' ? readLocalLayer : readLayer)({ ...layerOf, ...entry }))
 	const policyLayer = readPolicyLayer({
 		located,
 		keys,
