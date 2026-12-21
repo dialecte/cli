@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { configOptionOf, configOptionsOf } from './config-options.ts'
 import { SESSION_UPDATE_KINDS } from './runner.constants.ts'
 

@@ -1,6 +1,6 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
 import { processStartTime } from '../../lib/process-start-time.ts'
 import { createSystemClock } from '../../lib/progress/system-clock.ts'
+import { isRecord } from '../is-record.ts'
 import { spawnAgent } from './agent-process.ts'
 import { capabilitiesOf, expectationFaults } from './capabilities.ts'
 import { JSON_RPC_CONNECTION_CLOSED } from './json-rpc.constants.ts'

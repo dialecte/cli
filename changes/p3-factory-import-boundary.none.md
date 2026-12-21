@@ -1,0 +1,1 @@
+Internal: oxlint refuses any import from a file under `src/factory` that leaves it (another file of the package, the package by its own name, an alias or an absolute path), through a configuration computed from the folder; no command prints or behaves differently.

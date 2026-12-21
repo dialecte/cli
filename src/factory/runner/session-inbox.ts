@@ -1,4 +1,4 @@
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import { JSON_RPC_METHOD_NOT_FOUND, UNSERVED_REQUEST_MESSAGE } from './runner.constants.ts'
 import { ACP_CLIENT_METHODS } from './start-agent.constants.ts'
 

@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline'
 
-import { isRecord } from '../../lib/knowledge/ask/read-report-fields.ts'
+import { isRecord } from '../is-record.ts'
 import {
 	JSON_RPC_CONNECTION_CLOSED,
 	JSON_RPC_INTERNAL_ERROR,
