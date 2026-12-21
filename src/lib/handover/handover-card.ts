@@ -75,6 +75,7 @@ import {
 	readTddExemption,
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
+import { readRetiredRedsOf } from '../tdd/retired-reds.ts'
 import { caseLabel } from '../tdd/select-cases.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
@@ -148,6 +149,8 @@ import { targetLineOf } from './target-moved.ts'
 
 import type { CardLine, CardSection, SectionCard } from '../card/card.types.ts'
 import type { CardGateLine } from '../gate-records/gate-records.types.ts'
+import type { PackageJson } from '../package-json.types.ts'
+import type { RetiredRed } from '../tdd/retired-reds.types.ts'
 import type {
 	CaseStatus,
 	DeclaredCaseEntry,
@@ -521,29 +524,16 @@ function tddSection(params: {
 	const exemption = readTddExemption(root)
 	const packageJson = readPackageJson(root)
 	const base = resolveBase({ root, packageJson })
-	if (exemption.kind === 'exempt') {
-		if (typeof base !== 'string')
-			lines.push(plainLine(`exempt: ${exemption.reason} (${base.failure})`))
-		else {
-			const changed = countChangedFiles({
-				root,
-				base,
-				packageJson,
-				syncOutputs: readSyncOutputs(root),
-			})
-			lines.push(
-				plainLine(
-					`exempt: ${exemption.reason} (${changed.production} production file(s), ${changed.test} test file(s) changed)`,
-				),
-			)
-		}
-	}
+	if (exemption.kind === 'exempt')
+		lines.push(exemptLineOf({ root, packageJson, base, reason: exemption.reason }))
 	const { acceptances, revisions } = checkedDeclarationsOf({ root })
 	if ('failure' in acceptances) lines.push(plainLine(acceptances.failure))
 	if ('failure' in revisions) lines.push(plainLine(revisions.failure))
 	const goneEntries = readGoneEntries(root)
 	if ('failure' in goneEntries) lines.push(plainLine(goneEntries.failure))
 	const gone = 'failure' in goneEntries ? [] : goneEntries
+	// the lot store's retirements, read once: each is listed to read, and the read rule skips the receipts it voids
+	const retired = readRetiredRedsOf({ root })
 	const ledger = readLedger(root)
 	if ('failure' in ledger) {
 		lines.push(plainLine(ledger.failure))
@@ -555,9 +545,10 @@ function tddSection(params: {
 				gone,
 				unused: [],
 				skipped: [],
+				retired,
 			}),
 		)
-		return { lines, declarations: gone.length }
+		return { lines, declarations: gone.length + retired.length }
 	}
 	const receipts = ledger.entries.filter((entry): entry is TddReceipt => entry.kind !== 'freeze')
 	const ofChange = judged ? receipts.filter((receipt) => judged.has(caseLabel(receipt))) : []
@@ -580,6 +571,7 @@ function tddSection(params: {
 		ofChange,
 		acceptances: declaredAcceptances,
 		revisions: declaredRevisions,
+		retired,
 	})
 	// the helpers a red run froze for a `revised` entry read as revised cases; with the gate's cases only
 	const revisedHelpers =
@@ -661,6 +653,7 @@ function tddSection(params: {
 			gone,
 			unused,
 			skipped,
+			retired,
 		}),
 		...flagLines(ofChange),
 	)
@@ -671,9 +664,25 @@ function tddSection(params: {
 			revised.unverified.length +
 			revisedHelpers.length +
 			gone.length +
+			retired.length +
 			unused.length +
 			skipped.length,
 	}
+}
+
+/** The card line of a package exempt from tdd: its reason, with the count of files changed since the base. */
+function exemptLineOf(params: {
+	root: string
+	packageJson: PackageJson
+	base: string | { failure: string }
+	reason: string
+}): CardLine {
+	const { root, packageJson, base, reason } = params
+	if (typeof base !== 'string') return plainLine(`exempt: ${reason} (${base.failure})`)
+	const changed = countChangedFiles({ root, base, packageJson, syncOutputs: readSyncOutputs(root) })
+	return plainLine(
+		`exempt: ${reason} (${changed.production} production file(s), ${changed.test} test file(s) changed)`,
+	)
 }
 
 /**
@@ -725,7 +734,7 @@ function packageLotFileLines(params: { root: string }): CardLine[] {
 
 /**
  * The cases of the change (the gate's judged cases) the read rule skips receipts of (`countingReceipts`):
- * an acceptance or a revision the lot file no longer declares, an acceptance after a proof. One per case,
+ * an acceptance or a revision the lot file no longer declares, an acceptance after a proof, a receipt a retirement voids. One per case,
  * in ledger order.
  */
 function skippedReceiptsOf(params: {
@@ -734,6 +743,7 @@ function skippedReceiptsOf(params: {
 	ofChange: readonly TddReceipt[]
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	retired: readonly RetiredRed[]
 }): CaseSkippedReceipts[] {
 	const cases = new Map<string, TestCaseId>()
 	for (const receipt of params.ofChange)
@@ -827,7 +837,7 @@ function acceptedLines(params: {
 /**
  * The entries a person must read: a head line counting each kind (`to read ↓` at the right edge), then
  * one entry each - `revised <file> › <case title>` (the title cut to one row) with its reason on the next
- * line, `gone <file> (<reason>)`, the unused entries - each wrapped under its text column.
+ * line, `gone <file> (<reason>)`, `retired <case> (<by>: <reason>)`, the unused entries - each wrapped under its text column.
  */
 function toReadLines(params: {
 	revised: readonly DeclaredReceipt[]
@@ -839,15 +849,11 @@ function toReadLines(params: {
 	unused: readonly string[]
 	/** The cases of the change with receipts the read rule skips: `skipped <file> › <case title>: <receipts>`. */
 	skipped: readonly CaseSkippedReceipts[]
+	/** The retirements of reds in the lot store: `retired <case> (<by>: <reason>)`. */
+	retired: readonly RetiredRed[]
 }): CardLine[] {
-	const { revised, unverifiedRevised, revisedHelpers, gone, unused, skipped } = params
-	const revisedCount = revised.length + unverifiedRevised.length + revisedHelpers.length
-	const head = [
-		revisedCount ? `${revisedCount} ${TO_READ_LABELS.revised}` : '',
-		gone.length ? `${gone.length} ${TO_READ_LABELS.gone}` : '',
-		unused.length ? `${unused.length} ${TO_READ_LABELS.unused}` : '',
-		skipped.length ? `${skipped.length} ${TO_READ_LABELS.skipped}` : '',
-	].filter(Boolean)
+	const { revised, unverifiedRevised, revisedHelpers, gone, unused, skipped, retired } = params
+	const head = toReadHeadOf(params)
 	if (!head.length) return []
 	function entryLead(label: string): string {
 		return `${TO_READ_INDENT}${label.padEnd(TO_READ_LABEL_WIDTH)}`
@@ -883,6 +889,9 @@ function toReadLines(params: {
 		...gone.map((entry) =>
 			entryLine({ label: TO_READ_LABELS.gone, text: `${entry.file} (${entry.reason})` }),
 		),
+		...retired.map((entry) =>
+			entryLine({ label: TO_READ_LABELS.retired, text: retiredTextOf(entry) }),
+		),
 		...unused.map((text) => entryLine({ label: TO_READ_LABELS.unused, text })),
 		...skipped.map(({ testCase, skipped: receipts }) =>
 			entryLine({
@@ -891,6 +900,32 @@ function toReadLines(params: {
 			}),
 		),
 	]
+}
+
+/** The head parts of the to-read lines: the count of each kind of entry, in the order the entries follow. */
+function toReadHeadOf(params: {
+	revised: readonly DeclaredReceipt[]
+	unverifiedRevised: readonly DeclaredCaseEntry[]
+	revisedHelpers: readonly RevisedHelper[]
+	gone: readonly LotGoneEntry[]
+	unused: readonly string[]
+	skipped: readonly CaseSkippedReceipts[]
+	retired: readonly RetiredRed[]
+}): string[] {
+	const { revised, unverifiedRevised, revisedHelpers, gone, unused, skipped, retired } = params
+	const revisedCount = revised.length + unverifiedRevised.length + revisedHelpers.length
+	return [
+		revisedCount ? `${revisedCount} ${TO_READ_LABELS.revised}` : '',
+		gone.length ? `${gone.length} ${TO_READ_LABELS.gone}` : '',
+		retired.length ? `${retired.length} ${TO_READ_LABELS.retired}` : '',
+		unused.length ? `${unused.length} ${TO_READ_LABELS.unused}` : '',
+		skipped.length ? `${skipped.length} ${TO_READ_LABELS.skipped}` : '',
+	].filter(Boolean)
+}
+
+/** A retirement as one to-read entry's text: the case, who retired its red and why. */
+function retiredTextOf(entry: RetiredRed): string {
+	return `${entry.case} (${entry.by}: ${entry.reason})`
 }
 
 /**

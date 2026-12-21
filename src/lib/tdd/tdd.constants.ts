@@ -1,3 +1,5 @@
+import { RETIRED_SKIP_REASON } from './retired-reds.constants.ts'
+
 import type { FailureKind } from './tdd.types.ts'
 
 /** The receipts of a worktree, in its git folder: never in the tree, never committed. */
@@ -494,6 +496,7 @@ export const SKIPPED_RECEIPT_REASONS = {
 	undeclared: 'no longer declared',
 	proven: 'proven red → green before it',
 	rollback: 'production rolled back',
+	retired: RETIRED_SKIP_REASON,
 } as const
 
 /** What a red run adds to a proven case's line when an `accept` entry still names it: no receipt is recorded. */

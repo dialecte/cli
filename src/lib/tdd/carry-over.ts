@@ -68,7 +68,7 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 	const { ledger, acceptances, revisions } = carry
 	const { entries } = ledger
 	const counting = new Set<TddEntry>(
-		countingReceipts({ ledger, testCase, acceptances, revisions }).counting,
+		countingReceipts({ ledger, testCase, acceptances, revisions, retired: [] }).counting,
 	)
 	const proofIndex = lastIndexOf({
 		entries,
@@ -89,7 +89,7 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 		return {
 			why: fillMessage({ template: NOT_CARRIED_REASONS.notRed, values: { kind: proof.kind } }),
 		}
-	const status = caseStatusOf({ ...params, ledger, acceptances, revisions })
+	const status = caseStatusOf({ ...params, ledger, acceptances, revisions, retired: [] })
 	if (status !== 'green') return { why: NOT_CARRIED_REASONS.noGreen }
 	const lastFreeze = lastInvalidatingFreeze({ root, entries, file: testCase.file, dependencies })
 	const greens = entries.flatMap((entry, index): CarryGreen[] =>

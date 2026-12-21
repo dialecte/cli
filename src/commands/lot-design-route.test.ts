@@ -29,6 +29,7 @@ import { runLot } from './lot.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { GatedLot } from '../../test/design-workspace.types.ts'
+import type { ReopenRead } from './lot-approve.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -93,6 +94,9 @@ function landedDesignLot(params: { edited: boolean }): LandedDesignLot {
 	return { repository: lot.workspace.repository, lotFolder: lot.lotFolder, designFile, head }
 }
 
+/** The reopen check answering that no reopen stands in the way. */
+const NO_REOPEN: ReopenRead = { reason: undefined }
+
 /** What `lot approve` refuses the lot for, its change request open and green at the head it landed. */
 function refusalsOf(lot: GatedLot): string[] {
 	const head = git({ root: lot.root, args: ['rev-parse', 'HEAD'] }).trim()
@@ -124,6 +128,7 @@ function refusalsOf(lot: GatedLot): string[] {
 		},
 		landed: head,
 		queue: undefined,
+		reopenRead: NO_REOPEN,
 	})
 }
 

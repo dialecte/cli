@@ -140,7 +140,7 @@ function approveRefusalOf(params: {
 }): CommandResult | string[] | undefined {
 	const pre = approvePreHostOf({ cwd: params.cwd, argv: params.argv })
 	if ('exitCode' in pre) return pre
-	const { place, landing } = pre
+	const { place, landing, reopenRead } = pre
 	const host = params.host ?? createHost()
 	const changeRequest = openChangeRequestOf({ host, place, number: landing.number })
 	if ('exitCode' in changeRequest) return changeRequest
@@ -151,6 +151,7 @@ function approveRefusalOf(params: {
 		changeRequest,
 		checks,
 		landed: landing.head,
+		reopenRead,
 	})
 	return 'reasons' in readiness ? [...readiness.reasons] : undefined
 }

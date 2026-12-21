@@ -12,6 +12,7 @@ import { basename, join } from 'node:path'
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
+import { readPackagePrefix } from '../package-path.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
@@ -24,6 +25,7 @@ import {
 	readRevisions,
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
+import { readRetiredReds } from '../tdd/retired-reds.ts'
 import {
 	hashProduction,
 	isPackageTestCode,
@@ -189,7 +191,8 @@ function listDifferingTddPaths(params: {
  * The line of each closed case not proven passing at the production now (`isProvenNow`), in order: `unproven` when it
  * holds no proof receipt and its file is not moved with its bytes (a red gives it one), `refused` when its last run at
  * its test file now refused it, `stale` otherwise. A case skipped as written is never judged. A folder among the
- * production paths (`hashProduction`'s refusal) is that refusal.
+ * production paths (`hashProduction`'s refusal) is that refusal. The lot store's retirements are read once, as
+ * `tdd green` and the gate's tdd step read them.
  */
 function listStaleCases(params: {
 	cwd: string
@@ -223,6 +226,7 @@ function listStaleCases(params: {
 	const acceptances = verifiedEntriesOf(declaredAcceptances)
 	const lot = lotFolder === undefined ? undefined : basename(lotFolder)
 	const revisions = verifiedEntriesOf(read.revisions)
+	const retired = readRetiredReds({ lotFolder, package: readPackagePrefix({ root: cwd }) })
 	const productionHash = hashProduction({
 		root: cwd,
 		packageJson: params.packageJson,
@@ -230,17 +234,14 @@ function listStaleCases(params: {
 	})
 	if (typeof productionHash !== 'string') return productionHash
 	return closed.flatMap(function staleCaseOf(judged): StaleCase[] {
-		const testCase = {
-			file: judged.file ?? '',
-			name: judged.name ?? '',
-			project: judged.project ?? '',
-		}
+		const testCase = idOfJudged(judged)
 		const asked = {
 			ledger,
 			testCase,
 			testFileHash: judged.testFileHash ?? '',
 			acceptances,
 			revisions,
+			retired,
 		}
 		if (isProvenNow({ ...asked, productionHash })) return []
 		const holdsProof = countingReceipts(asked).counting.some(
@@ -259,6 +260,11 @@ function listStaleCases(params: {
 				: HOOK_TDD_STALE_LINE
 		return [{ line: template.replace('{label}', () => judged.label), needsRed, needsAccept: false }]
 	})
+}
+
+/** The identity of the judged case, empty parts where the record names none. */
+function idOfJudged(judged: JudgedCase): TestCaseId {
+	return { file: judged.file ?? '', name: judged.name ?? '', project: judged.project ?? '' }
 }
 
 /** The case's own accept entry stands at another version of the case. */

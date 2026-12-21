@@ -41,6 +41,7 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 					testCase,
 					acceptances: params.acceptances,
 					revisions: params.revisions,
+					retired: params.retired,
 				}).counting
 				if (!counting.some((receipt) => receipt.kind === 'red')) return []
 				const proof = counting.filter((receipt) => PROOF_KINDS.includes(receipt.kind)).at(-1)

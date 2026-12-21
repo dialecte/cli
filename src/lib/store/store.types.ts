@@ -2,6 +2,7 @@ import type { HandoverRunMarker, StoreEntry } from '../handover/handover.types.t
 import type { PrintedText } from '../print/print.types.ts'
 import type { KeepDecision } from './keep-decisions.types.ts'
 import type { NextStation } from './next-station.types.ts'
+import type { ReopenedLanding, ReopenedReport } from './reopen-lot.types.ts'
 import type { LOT_STATE_NAMES, QUESTION_AUDIENCES } from './store.constants.ts'
 
 /** The states the engine writes in a transition. `input-required` and `committed` are derived, never written. */
@@ -21,6 +22,8 @@ export type TransitionCauseKind =
 	| 'overlap'
 	| 'stop'
 	| 'ready'
+	/** A station start with `--reopen` on a landed lot: the lot works again until the next land marks it ready. */
+	| 'reopen'
 	/** `lot brief`: the brief's public text rewritten; state and position kept. */
 	| 'brief'
 
@@ -60,6 +63,8 @@ export type Transition = {
 	simulated: boolean
 	/** A `brief` transition: the sha256 (hex) of the brief it replaced and of the brief it published. */
 	brief?: { from: string; to: string }
+	/** A `reopen` transition: the landing it supersedes and the review round the reopen is covered by. */
+	reopened?: ReopenedLanding
 }
 
 /** A transition before it has its number. */
@@ -144,6 +149,8 @@ export type LotStateReport = {
 	limit: boolean
 	/** Questions asked and not answered; none on a `canceled`, `failed` or `committed` lot. */
 	openQuestions: QuestionRecord[]
+	/** The lot is reopened (a reopen no ready mark followed); absent otherwise. */
+	reopened?: ReopenedReport
 }
 
 /** The names inside a lot folder that the store itself writes, by what they hold. */
@@ -178,7 +185,8 @@ export type StoreFileNames = Readonly<
 		| 'sentBody'
 		| 'keep'
 		| 'accepts'
-		| 'revisions',
+		| 'revisions'
+		| 'retirements',
 		string
 	>
 >

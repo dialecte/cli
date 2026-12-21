@@ -408,7 +408,15 @@ function reviewRoundsNext(walk: StationWalk): NextStation | null {
 	const cap = walk.records.raisedCap ?? capOf({ effort: walk.records.effort })
 	for (let round = 1; ; round += 1) {
 		const outcome = roundNext({ walk, round, cap })
-		if (outcome === 'approved') return null
+		if (outcome === 'approved') {
+			// a reopen round after this one takes the walk on at it (RW-1 3.4); none: the loop is done
+			const reopened = (walk.records.reopenRounds ?? [])
+				.filter((reopen) => reopen > round)
+				.sort((first, second) => first - second)[0]
+			if (reopened === undefined) return null
+			round = reopened - 1
+			continue
+		}
 		if (outcome !== 'fixed') return outcome
 	}
 }
@@ -526,6 +534,8 @@ function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): Ne
 	const { walk, lastEdit } = params
 	if (checkedAfter({ walk, check: 'gate-fast', after: lastEdit }) === null)
 		return checkNext({ walk, check: 'gate-fast', why: whyOf({ name: 'noFastGate' }) })
+	if (reopenReviewStands({ walk, lastEdit }))
+		return nextOf({ walk, kind: 'land', why: whyOf({ name: 'notLanded' }) })
 	return (
 		independentReviewNext({
 			walk,
@@ -533,6 +543,19 @@ function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): Ne
 			why: whyOf({ name: 'noIndependentSinceEdit' }),
 		}) ?? nextOf({ walk, kind: 'land', why: whyOf({ name: 'notLanded' }) })
 	)
+}
+
+/** Whether an approving reviewer end of the last reopen round, after the last edit, stands for the independent review (RW-1 3.4). */
+function reopenReviewStands(params: { walk: StationWalk; lastEdit: number }): boolean {
+	const { walk, lastEdit } = params
+	const last = (walk.records.reopenRounds ?? []).at(-1)
+	if (last === undefined) return false
+	const review = lastEndOf({
+		ends: walk.index.roundEnds.get(last) ?? [],
+		station: 'reviewer',
+		after: lastEdit,
+	})
+	return review !== undefined && isEnded(review) && review.verdict === 'approve'
 }
 
 /** Row 16b: the last independent review asked for a fix: its fixer (no round), then the fast gate. */

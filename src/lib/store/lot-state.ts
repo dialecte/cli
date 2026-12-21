@@ -2,6 +2,7 @@
  * The one pure function every state of a lot comes from (33S section 4): the records on disk in, the state out,
  * first match wins. No file read, no clock, no process.
  */
+import { openReopenOf } from './reopen-state.ts'
 import { CLOSED_STATES, TERMINAL_STATES } from './store.constants.ts'
 
 import type { LotStateInput, LotStateName, LotStateReport, QuestionRecord } from './store.types.ts'
@@ -21,11 +22,21 @@ export function lotState(input: LotStateInput): LotStateReport {
 	const last = input.transitions.at(-1)
 	const asked = askedAndUnanswered(input)
 	const { state, fromEntry } = stateOf({ input, hasOpenQuestion: asked.length > 0 })
+	const reopen = state === 'working' ? openReopenOf(input) : undefined
 	return {
 		state,
 		since: sinceOf({ input, fromEntry }),
 		limit: last?.cause.kind === 'limit',
 		openQuestions: isTerminalState(state) ? [] : asked,
+		...(reopen?.reopened !== undefined && {
+			reopened: {
+				at: reopen.at,
+				reason: reopen.cause.reason,
+				number: reopen.reopened.number,
+				head: reopen.reopened.head,
+				round: reopen.reopened.round,
+			},
+		}),
 	}
 }
 
@@ -63,6 +74,8 @@ function stateOf(params: { input: LotStateInput; hasOpenQuestion: boolean }): {
 		return { state: 'canceled', fromEntry: false }
 	if (last?.state === 'failed') return { state: 'failed', fromEntry: false }
 	if (params.hasOpenQuestion) return { state: 'input-required', fromEntry: false }
+	// the latest reopen or ready mark decides: a reopen not followed by a ready mark reads working
+	if (openReopenOf(input) !== undefined) return { state: 'working', fromEntry: false }
 	if (entryState === 'pending') return { state: 'ready', fromEntry: true }
 	if (last?.state === 'ready') return { state: 'ready', fromEntry: false }
 	return { state: 'working', fromEntry: false }

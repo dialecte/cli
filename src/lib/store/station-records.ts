@@ -21,6 +21,7 @@ import { riskCapOf } from '../risk/risk-records.ts'
 import { readBriefStepCount } from './lot-records.ts'
 import { lotState } from './lot-state.ts'
 import { nextStation, runningStart } from './next-station.ts'
+import { reopenRoundsOf } from './reopen-state.ts'
 import {
 	BEYOND_CAP_PATTERN,
 	CHECK_STEPS,
@@ -63,6 +64,7 @@ export function readStationRecords(params: {
 		identity.worktree === null ? undefined : readRecordTimes({ worktree: identity.worktree })
 	const checks = checksOf({ events, records })
 	const risk = riskCapOf({ folder: lotFolder })
+	const reopenRounds = reopenRoundsOf({ folder: lotFolder })
 	return {
 		state: report.state,
 		openQuestion: report.openQuestions[0]?.id ?? null,
@@ -75,7 +77,9 @@ export function readStationRecords(params: {
 		registered: input.registryEntry !== undefined && input.registryEntry !== null,
 		checks,
 		worktreeRecords: holdsRecords({ records }),
-		beyondCap: readBeyondCapRows({ lotFolder }).map((row) => row.round),
+		beyondCap: [...readBeyondCapRows({ lotFolder }).map((row) => row.round), ...reopenRounds],
+		// absent for a lot never reopened
+		...(reopenRounds.length > 0 && { reopenRounds }),
 		timeline: timelineOf({
 			lotFolder,
 			events,

@@ -1,3 +1,4 @@
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	LotCaseEntry,
 	LotMovedEntry,
@@ -36,6 +37,8 @@ export type UnaccountedRedsParams = {
 	moves: readonly LotMovedEntry[]
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	/** The lot store's retirements of reds, read once per command. */
+	retired: readonly RetiredRed[]
 	/** The projects this green runs a file in; undefined when the run cannot say (no probe, not a vitest file). */
 	projectsRunning: (file: string) => readonly string[] | undefined
 }

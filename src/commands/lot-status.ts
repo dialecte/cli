@@ -34,6 +34,7 @@ import {
 	registryOfLotFolder,
 } from '../lib/store/lot-records.ts'
 import { isClosedState, lotState } from '../lib/store/lot-state.ts'
+import { REOPEN_STATUS_SUFFIX } from '../lib/store/reopen-lot.constants.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { scopeChangesText } from '../lib/store/scope-changes.ts'
 import { STACK_STATUS_LINE } from '../lib/store/stack.constants.ts'
@@ -222,6 +223,7 @@ export function lotStatusOfInput(params: {
 		...designStatusOf({ lotFolder }),
 		kept: keepJsonOf({ keep: params.keep }),
 		session: sessionStatusOf({ state: report.state, events, timeline: records.timeline }),
+		...(report.reopened !== undefined && { reopened: report.reopened }),
 	}
 }
 
@@ -410,7 +412,11 @@ export function lotStatusLines(status: LotStatusJson): string[] {
 		status.next === null ? undefined : `next: ${status.next}`,
 		status.also.length > 0 ? `also: ${status.also.join(' | ')}` : undefined,
 	].filter((line): line is string => line !== undefined)
-	const state = `${status.lot} ${status.state} since ${status.since}${status.limit ? ' (limit: run again)' : ''}`
+	const reopened =
+		status.reopened === undefined
+			? ''
+			: fillMessage({ template: REOPEN_STATUS_SUFFIX, values: { reason: status.reopened.reason } })
+	const state = `${status.lot} ${status.state} since ${status.since}${reopened}${status.limit ? ' (limit: run again)' : ''}`
 	const stationLine = stationLineOf(status)
 	// a stacked lot names its parent under the state lines: what it lands on outranks every later line, the also
 	// line given up first when the five are taken

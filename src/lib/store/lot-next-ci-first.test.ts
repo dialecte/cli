@@ -7,6 +7,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
 import { nextCommandsOf } from './lot-next.ts'
 import { lotState } from './lot-state.ts'
+import { REOPEN_FIX_NEXT } from './reopen-lot.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -21,6 +22,14 @@ const LAND = `dialecte lot land ${NAME}`
 const REVIEW = `dialecte lot review ${NAME} --no-open`
 const APPROVE = `dialecte lot approve ${NAME} --by <who>`
 const CLOSE = 'dialecte lot close 2026-11-08-feat-branch'
+
+/** The next line of a failing record: the reopen station, the failing checks named. */
+function fixNextOf(params: { failing: string }): string {
+	return fillMessage({
+		template: REOPEN_FIX_NEXT,
+		values: { failing: params.failing, name: NAME },
+	})
+}
 
 /** A lot ready through its change request #7: its hand-over entry pending and its landing recorded. */
 const READY: LotStateInput = {
@@ -108,7 +117,7 @@ describe('nextCommandsOf: a ready lot landing through its change request', () =>
 					],
 				}),
 			}),
-			next: `fix shard 2, commit through the hook, then ${LAND}`,
+			next: fixNextOf({ failing: 'shard 2' }),
 		},
 		{
 			name: 'row 3: two failing checks → both named',
@@ -121,7 +130,7 @@ describe('nextCommandsOf: a ready lot landing through its change request', () =>
 					],
 				}),
 			}),
-			next: `fix lint, docs, commit through the hook, then ${LAND}`,
+			next: fixNextOf({ failing: 'lint, docs' }),
 		},
 		{
 			name: 'row 4: no record of the landed head → review it, which records the checks',
