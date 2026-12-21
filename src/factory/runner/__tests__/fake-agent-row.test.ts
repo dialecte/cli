@@ -110,6 +110,25 @@ async function disposeWithInitChild(): Promise<unknown> {
 	return { raised, folderExists: existsSync(fake.folder) }
 }
 
+async function disposeWithInitThenLiveChild(): Promise<unknown> {
+	const { pid } = spawnedOf({ source: 'setInterval(()=>{},1000)', detached: true })
+	try {
+		const fake = fakeWithChildOf(1)
+		appendFileSync(join(fake.folder, 'log.jsonl'), `${JSON.stringify({ kind: 'child', pid })}\n`)
+		const raised = raisedCodeOf(function dispose() {
+			fake.dispose()
+		})
+		const childGone = await eventually({
+			check: function isGone() {
+				return !isProcessAlive(pid)
+			},
+		})
+		return { raised, folderExists: existsSync(fake.folder), childGone }
+	} finally {
+		killIfAlive(pid)
+	}
+}
+
 const FORBIDDEN_ROWS: Record<string, CleanupRow> = initIsForbidden()
 	? {
 			'K-2: a pid the caller may not signal (pid 1, EPERM) -> killQuietly rethrows that error': {
@@ -120,6 +139,11 @@ const FORBIDDEN_ROWS: Record<string, CleanupRow> = initIsForbidden()
 				{
 					run: disposeWithInitChild,
 					expected: { raised: 'EPERM', folderExists: false },
+				},
+			'K-6b: dispose with a pid the user may not signal (pid 1) before a live child -> the child is still killed, the folder is removed, the error is raised':
+				{
+					run: disposeWithInitThenLiveChild,
+					expected: { raised: 'EPERM', folderExists: false, childGone: true },
 				},
 		}
 	: {}
