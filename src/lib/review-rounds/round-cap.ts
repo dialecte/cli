@@ -12,6 +12,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
 import { ROUND_STATIONS } from '../store/next-station.constants.ts'
 import { asksIndependentFix, isEnded } from '../store/next-station.ts'
+import { reopenRoundsOf } from '../store/reopen-state.ts'
 import { readBeyondCapRows, snapshotTimeOf } from '../store/station-records.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { verbPrefix } from './review-round-verbs.ts'
@@ -80,6 +81,8 @@ export function beyondCapRefusal(params: {
 }): string | undefined {
 	const { verb, folder, round, riskCap } = params
 	if (round <= riskCap.cap || hasGoAheadRow({ folder, round })) return undefined
+	// a reopen round sits outside the cap (RW-1 4.3)
+	if (reopenRoundsOf({ folder }).includes(round)) return undefined
 	return fillMessage({
 		template: riskCap.effort === undefined ? CAP_REFUSALS.noEffort : CAP_REFUSALS.beyondCap,
 		values: {

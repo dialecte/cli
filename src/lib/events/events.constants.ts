@@ -45,6 +45,7 @@ const STATION_FIELDS: readonly string[] = [
 	'attempt',
 	'agent',
 	'executor',
+	'reopen',
 	'vendor',
 	'model',
 	'tier',

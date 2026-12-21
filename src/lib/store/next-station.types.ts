@@ -69,6 +69,8 @@ export type StationRecords = {
 	worktreeRecords: boolean
 	/** The review rounds a go-ahead row allows above the cap. */
 	beyondCap: number[]
+	/** The reopen round of each reopen transition, in order; absent: none. */
+	reopenRounds?: number[]
 	timeline: TimelineEntry[]
 }
 

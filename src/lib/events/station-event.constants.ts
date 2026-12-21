@@ -39,7 +39,7 @@ export const STATION_COST_FIELDS: readonly string[] = [
 ]
 
 /** The fields only a start carries. */
-export const STATION_START_FIELDS: readonly string[] = ['executor']
+export const STATION_START_FIELDS: readonly string[] = ['executor', 'reopen']
 
 /** Who runs a station (33 D20); `host` when not said. */
 export const STATION_EXECUTORS: readonly string[] = ['host', 'command']

@@ -4,6 +4,7 @@ import type { HandoverEntryState } from '../lib/handover/handover.types.ts'
 import type { Effort, RiskDerivedLine } from '../lib/risk/risk.types.ts'
 import type { KeepJson } from '../lib/store/keep-decisions.types.ts'
 import type { NextStation } from '../lib/store/next-station.types.ts'
+import type { ReopenedReport } from '../lib/store/reopen-lot.types.ts'
 import type { LotScope } from '../lib/store/scope-changes.types.ts'
 import type { BeyondCapRow } from '../lib/store/station-records.types.ts'
 import type {
@@ -93,6 +94,8 @@ export type LotStatusJson = {
 	 * not kept.
 	 */
 	kept: KeepJson
+	/** The lot is reopened (RW-1): when, why, the landing it supersedes and the reopen round; absent otherwise. */
+	reopened?: ReopenedReport
 }
 
 /**

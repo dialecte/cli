@@ -1,5 +1,7 @@
 import type { LotEvent } from '../lib/events/event.types.ts'
 import type { StationRequest } from '../lib/events/station-event.types.ts'
+import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
 import type { LotIdentity, LotStateName } from '../lib/store/store.types.ts'
 
 /** What `lot station` is called with: the folder it runs in, its words, and the clock (injected by the tests only). */
@@ -8,6 +10,8 @@ export type LotStationParams = {
 	/** The words after `lot station`: `<id> start <station> ...`, `<id> end <station> ...` or `<id> --from <file>`. */
 	argv: string[]
 	now?: Date
+	/** Where a reopen takes an approved change request out of the queue; the repository's host when left out. */
+	host?: HostAdapter
 }
 
 /** What a call recorded: a new event or one already there, its run, the command to run next (an end's: none). */
@@ -17,6 +21,8 @@ export type StationOutcome = {
 	next: string | null
 	/** An end recorded with no start found (`started: null`). */
 	alone: boolean
+	/** A start that reopened the lot (or found it reopened): the landing it supersedes and the reopen round. */
+	reopened?: Pick<ReopenedLanding, 'number' | 'head' | 'round'>
 }
 
 /** What deciding a call needs: the request, the lot and its state, the event it would write, the events in the file. */

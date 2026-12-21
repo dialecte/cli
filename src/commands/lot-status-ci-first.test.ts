@@ -13,7 +13,9 @@ import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readLotReport } from '../lib/events/read-lot-report.ts'
 import { LANDING_FILE } from '../lib/handover/land-lot.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { CI_RECORD_FILE } from '../lib/landing/ci-record.constants.ts'
+import { REOPEN_FIX_NEXT } from '../lib/store/reopen-lot.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { lotStatusOf } from './lot-status.ts'
 
@@ -29,6 +31,10 @@ afterEach(function restoreEnvironment() {
 const LAND = `dialecte lot land ${LOT_NAME}`
 const REVIEW = `dialecte lot review ${LOT_NAME} --no-open`
 const APPROVE = `dialecte lot approve ${LOT_NAME} --by <who>`
+const FIX_SHARD_2 = fillMessage({
+	template: REOPEN_FIX_NEXT,
+	values: { failing: 'shard 2', name: LOT_NAME },
+})
 
 /** The read of change request #7 at `head`, in `state`, as `lot review` kept it. */
 function recordCi(params: {
@@ -79,7 +85,7 @@ describe('lot status of a CI-first lot that landed', { timeout: STORE_CASE_TIMEO
 		{
 			name: 'a failing record → the failing check named, fix, commit through the hook, land (never gate --full)',
 			prepare: (lot) => recordCi({ lot, state: 'failing', failing: 'shard 2' }),
-			next: `fix shard 2, commit through the hook, then ${LAND}`,
+			next: FIX_SHARD_2,
 		},
 		{
 			name: 'a green record, no approval → a person approves',
@@ -159,7 +165,7 @@ describe(
 			{
 				name: 'a failing record',
 				prepare: (lot) => recordCi({ lot, state: 'failing', failing: 'shard 2' }),
-				next: `fix shard 2, commit through the hook, then ${LAND}`,
+				next: FIX_SHARD_2,
 			},
 			{
 				name: 'a green record',

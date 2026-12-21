@@ -28,6 +28,7 @@ import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
+import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { approvalSignerRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
@@ -45,7 +46,7 @@ import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LandingRecord } from '../lib/handover/land-lot.types.ts'
 import type { StackRoute } from '../lib/handover/stack-queue.types.ts'
 import type { HostAdapter, HostRefusal, ChangeRequest } from '../lib/host/host.types.ts'
-import type { ApprovalLine, QueueRead } from './lot-approve.types.ts'
+import type { ApprovalLine, QueueRead, ReopenRead } from './lot-approve.types.ts'
 import type { LotPlace } from './lot-describe.types.ts'
 
 export function runLotApprove(params: {
@@ -57,7 +58,7 @@ export function runLotApprove(params: {
 }): CommandResult {
 	const pre = approvePreHostOf({ cwd: params.cwd, argv: params.argv })
 	if ('exitCode' in pre) return pre
-	const { place, by, reason, landing } = pre
+	const { place, by, reason, landing, reopenRead } = pre
 	const host = params.host ?? createHost()
 	const changeRequest = openChangeRequestOf({ host, place, number: landing.number })
 	if ('exitCode' in changeRequest) return changeRequest
@@ -77,6 +78,7 @@ export function runLotApprove(params: {
 		changeRequest,
 		checks,
 		landed: landing.head,
+		reopenRead,
 	})
 	if ('reasons' in readiness) return refusedLine({ place, reasons: readiness.reasons, unrecorded })
 	return recordAndQueue({
@@ -100,7 +102,9 @@ export function runLotApprove(params: {
 
 /**
  * What `lot approve` checks before the host is asked: its arguments, the lot, the approver, a lot still at work, a
- * worktree holding nothing uncommitted, and a landing that is finished. The refusal, or what the verb goes on with.
+ * worktree holding nothing uncommitted, a reopened lot that a review of its head covers, and a landing that is
+ * finished. The refusal, or what the verb goes on with (`reopenRead`: the reopen check's answer, read once for the
+ * readiness).
  */
 export function approvePreHostOf(params: { cwd: string; argv: string[] }):
 	| CommandResult
@@ -109,6 +113,7 @@ export function approvePreHostOf(params: { cwd: string; argv: string[] }):
 			by: string
 			reason: string | undefined
 			landing: LandingRecord
+			reopenRead: ReopenRead
 	  } {
 	const read = readArguments({ argv: params.argv, valueOptions: APPROVE_OPTIONS })
 	if (typeof read === 'string') return { exitCode: 2, output: renderLotUsage() }
@@ -136,9 +141,15 @@ export function approvePreHostOf(params: { cwd: string; argv: string[] }):
 	// the records are read against HEAD: a worktree holding a change not committed is refused before any read or write
 	const uncommitted = uncommittedLineOf({ place })
 	if (uncommitted !== undefined) return uncommitted
+	// a reopened lot waits for a review of its head: refused before the host is asked (earlier than the readiness reasons, so a
+	// reopened lot never costs a host read)
+	const reopenRead: ReopenRead = {
+		reason: reopenReviewReasonOf({ lotFolder: place.lotFolder, worktree: place.worktree }),
+	}
+	if (reopenRead.reason !== undefined) return lineOf({ exitCode: 1, line: reopenRead.reason })
 	const landing = readLanding({ lotFolder: place.lotFolder })
 	if (landing === undefined) return lineOf({ exitCode: 1, line: noLandingLine({ place }) })
-	return { place, by, reason, landing }
+	return { place, by, reason, landing, reopenRead }
 }
 
 /** The refusal of a worktree holding a change not committed; undefined when it holds none. */

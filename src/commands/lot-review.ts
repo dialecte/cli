@@ -24,6 +24,7 @@ import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { DECISIONS_FILE, LEDGER_FILE } from '../lib/review-rounds/review-rounds.constants.ts'
 import { parseRound, readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { readStandardLine } from '../lib/standard/read-standard-line.ts'
+import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { testEvidenceOf } from '../lib/tdd/test-evidence.ts'
 import { unknownFailuresText } from '../lib/tdd/tests-record-rules.ts'
@@ -44,6 +45,7 @@ import type {
 	ChangeRequest,
 	ChangeRequestChecks,
 } from '../lib/host/host.types.ts'
+import type { ReopenRead } from './lot-approve.types.ts'
 import type { LotPlace } from './lot-describe.types.ts'
 
 export function runLotReview(params: {
@@ -53,25 +55,9 @@ export function runLotReview(params: {
 	host?: HostAdapter
 	now?: Date
 }): CommandResult {
-	const read = readArguments({
-		argv: params.argv,
-		valueOptions: LOT_REVIEW_OPTIONS,
-		flags: LOT_REVIEW_FLAGS,
-	})
-	if (typeof read === 'string' || read.words.length !== 1)
-		return { exitCode: 2, output: renderLotUsage() }
-	const takesComments = read.flags.has('comments')
-	const round = parseRound(read.values.get('round'))
-	if (takesComments !== read.values.has('round') || (takesComments && round === undefined))
-		return { exitCode: 2, output: renderLotUsage() }
-	const place = resolveLotPlace({
-		cwd: params.cwd,
-		id: read.words[0],
-		verb: 'review',
-		// it writes ci.jsonl: an id two stores hold names both, nothing recorded
-		mode: 'write',
-	})
-	if ('exitCode' in place) return place
+	const parsed = parseReviewInvocation({ cwd: params.cwd, argv: params.argv })
+	if ('exitCode' in parsed) return parsed
+	const { place, round, open } = parsed
 	const nouns = hostNounsOf({ root: place.worktree })
 	if (round !== undefined)
 		return takeCommentFindings({
@@ -119,9 +105,36 @@ export function runLotReview(params: {
 			...privateLines(place),
 			'',
 			approveLine({ host, place, changeRequest, landed: landing.head, checks }),
-			filesLine({ host, place, changeRequest, open: !read.flags.has('no-open') }),
+			filesLine({ host, place, changeRequest, open }),
 		],
 	})
+}
+
+/** The arguments and the resolved lot, or the refusal that ends the command. */
+function parseReviewInvocation(params: {
+	cwd: string
+	argv: string[]
+}): CommandResult | { place: LotPlace; round: number | undefined; open: boolean } {
+	const read = readArguments({
+		argv: params.argv,
+		valueOptions: LOT_REVIEW_OPTIONS,
+		flags: LOT_REVIEW_FLAGS,
+	})
+	if (typeof read === 'string' || read.words.length !== 1)
+		return { exitCode: 2, output: renderLotUsage() }
+	const takesComments = read.flags.has('comments')
+	const round = parseRound(read.values.get('round'))
+	if (takesComments !== read.values.has('round') || (takesComments && round === undefined))
+		return { exitCode: 2, output: renderLotUsage() }
+	const place = resolveLotPlace({
+		cwd: params.cwd,
+		id: read.words[0],
+		verb: 'review',
+		// it writes ci.jsonl: an id two stores hold names both, nothing recorded
+		mode: 'write',
+	})
+	if ('exitCode' in place) return place
+	return { place, round, open: !read.flags.has('no-open') }
 }
 
 /** Why no change request is shown: the lot never landed (lot land named), or its change request is gone. */
@@ -475,7 +488,13 @@ function approveLine(params: {
 	landed: string
 	checks: ChangeRequestChecks | { refusal: string }
 }): string {
-	const readiness = approvalReadinessOf(params)
+	const reopenRead: ReopenRead = {
+		reason: reopenReviewReasonOf({
+			lotFolder: params.place.lotFolder,
+			worktree: params.place.worktree,
+		}),
+	}
+	const readiness = approvalReadinessOf({ ...params, reopenRead })
 	return 'reasons' in readiness
 		? fillMessage({
 				template: LOT_REVIEW_LINES.approveRefused,
