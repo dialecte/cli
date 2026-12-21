@@ -7,7 +7,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { dirname, extname, join, posix, relative, sep } from 'node:path'
 
-import { FACTORY_FOLDER, SOURCE_EXTENSIONS } from '../import-boundary.constants.ts'
+import {
+	DISALLOWED_SPECIFIER_CHARACTER,
+	FACTORY_FOLDER,
+	SOURCE_EXTENSIONS,
+} from '../import-boundary.constants.ts'
 import { SAMPLE_FILE, SCAN_SAMPLES, VI_MODULE_CALLS } from './crossing-scan.constants.ts'
 
 import ts from 'typescript'
@@ -132,16 +136,16 @@ function classify(params: {
 	manifest: ScanManifest
 }): Classification {
 	const { specifier } = params.read
-	if (specifier.startsWith('node:') || isBuiltin(specifier)) return { kind: 'allowed' }
-	if (/[\\%?#]/.test(specifier)) return { kind: 'crossing', target: specifier }
+	if (isBuiltin(specifier)) return { kind: 'allowed' }
+	if (new RegExp(DISALLOWED_SPECIFIER_CHARACTER).test(specifier) || specifier.includes(':')) {
+		return { kind: 'crossing', target: specifier }
+	}
+	if (specifier.startsWith('/')) return { kind: 'crossing', target: specifier }
 	if (specifier.startsWith('.')) {
 		const target = posix.normalize(posix.join(dirname(params.file), specifier))
 		return target.startsWith(`${FACTORY_FOLDER}/`)
 			? { kind: 'internal' }
 			: { kind: 'crossing', target }
-	}
-	if (specifier.startsWith('/') || specifier.startsWith('file:') || specifier.startsWith('#')) {
-		return { kind: 'crossing', target: specifier }
 	}
 	const packageName = specifier.startsWith('@')
 		? specifier.split('/').slice(0, 2).join('/')

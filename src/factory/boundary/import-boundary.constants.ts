@@ -14,12 +14,34 @@ export const SOURCE_EXTENSIONS: readonly string[] = [
 ]
 
 /**
- * The import shapes refused whatever they point at: an absolute path, a `file:` URL, a backslash, a percent escape (a
- * `%2e%2e` is a parent step to a URL resolver), an empty segment (`//`), a query or hash mark (a resolver cuts the path
- * there), a relative path that is not normalized (`./../`, an inner `/./`, a parent step after any name, a dotted name
- * such as `a.` or `...` included) and a directory (`..`, `../..`).
+ * The one character class a specifier may hold, as a pattern for the characters outside it: ASCII letters and digits,
+ * `_ . / @ -`, and the colon of `node:`. Whitespace, control and non-ASCII characters, escapes, backslashes, query and
+ * hash marks all fall outside it.
  */
-export const NEVER_SHAPES = String.raw`^/|^file:|\\|%|//|[?#]|^\./\.\./|/\./|(^|/)([^./][^/]*|\.[^./][^/]*|\.\.[^/]+)/\.\.(/|$)|(^|/)\.\.?$`
+export const DISALLOWED_SPECIFIER_CHARACTER = String.raw`[^A-Za-z0-9_./@:-]`
+
+/**
+ * A colon anywhere but right after a leading `node` (and only once): `file:`, `data:`, `http:`, a drive letter, an
+ * upper-case `Node:` or a second colon all fall outside the one scheme a specifier may carry.
+ */
+export const COLON_OUTSIDE_NODE_SCHEME = String.raw`^([^:]{0,3}|[^:]{5,}|[^n:][^:]{3}|n[^o:][^:]{2}|no[^d:][^:]|nod[^e:]):|:[^:]*:`
+
+/**
+ * The path shapes refused whatever they point at: an absolute path, an empty segment (`//`), a relative path that is
+ * not normalized (`./../`, an inner `/./`, a parent step after any name, a dotted name such as `a.` or `...` included)
+ * and a directory (`..`, `../..`).
+ */
+export const PATH_SHAPES = String.raw`^/|//|^\./\.\./|/\./|(^|/)([^./][^/]*|\.[^./][^/]*|\.\.[^/]+)/\.\.(/|$)|(^|/)\.\.?$`
+
+/**
+ * The import shapes refused whatever they point at: a character outside the allow-list, a colon outside `node:`, and
+ * a path shape that is not a normalized relative path.
+ */
+export const NEVER_SHAPES = [
+	DISALLOWED_SPECIFIER_CHARACTER,
+	COLON_OUTSIDE_NODE_SCHEME,
+	PATH_SHAPES,
+].join('|')
 
 /** What a refused import says. */
 export const FACTORY_IMPORT_MESSAGE =

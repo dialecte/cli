@@ -15,6 +15,15 @@ const OXLINT_BIN = join(PACKAGE_ROOT, 'node_modules', 'oxlint', 'bin', 'oxlint')
 const PRINT_CONFIG_TIMEOUT = 60_000
 
 type RulePatterns = { patterns: unknown }
+type PrintedOverride = { files: string[]; rules?: Record<string, unknown> }
+
+/** The patterns oxlint printed for an override, or null when it carries no such rule (a failed assertion, not a crash). */
+function printedPatternsOf(override: PrintedOverride): unknown {
+	const rule = override.rules?.['no-restricted-imports']
+	if (!Array.isArray(rule)) return null
+	const [, parameters] = rule as [unknown, RulePatterns[] | undefined]
+	return parameters?.[0]?.patterns ?? null
+}
 
 describe('the package lint configuration', () => {
 	it(
@@ -25,12 +34,7 @@ describe('the package lint configuration', () => {
 				encoding: 'utf8',
 				timeout: PRINT_CONFIG_TIMEOUT - 5_000,
 			})
-			const printed = JSON.parse(run.stdout) as {
-				overrides?: Array<{
-					files: string[]
-					rules: { 'no-restricted-imports': [string, [RulePatterns]] }
-				}>
-			}
+			const printed = JSON.parse(run.stdout) as { overrides?: PrintedOverride[] }
 
 			const built = factoryImportOverrides({
 				packageRoot: PACKAGE_ROOT,
@@ -40,7 +44,7 @@ describe('the package lint configuration', () => {
 			expect(
 				(printed.overrides ?? []).map((override) => ({
 					files: override.files,
-					patterns: override.rules['no-restricted-imports'][1][0].patterns,
+					patterns: printedPatternsOf(override),
 				})),
 			).toEqual(
 				built.map((override) => {

@@ -280,4 +280,49 @@ describe('the factory import boundary judged by oxlint', () => {
 		},
 		OXLINT_CASE_TIMEOUT,
 	)
+
+	it(
+		'a control character (U+007F) outside the allow-list or a scheme other than node: -> refused, while node builtins and packages stay admitted',
+		() => {
+			const root = packageWith({
+				'src/factory/runner/tab-in-segment.ts':
+					"import { x } from './\\t../lib/x.ts'\nexport const v = x",
+				'src/factory/runner/newline-in-segment.ts':
+					"import { x } from './..\\n/lib/x.ts'\nexport const v = x",
+				'src/factory/runner/space-in-segment.ts':
+					"import { x } from '../../factory/a b/x.ts'\nexport const v = x",
+				'src/factory/runner/control-char.ts':
+					"import { x } from '../../factory/\\u007f/x.ts'\nexport const v = x",
+				'src/factory/runner/unicode-dot-leader.ts':
+					"import { x } from '../../factory/\\u2024\\u2024/lib/x.ts'\nexport const v = x",
+				'src/factory/runner/upper-case-file-scheme.ts':
+					"import { x } from 'FILE:/abs/lib/x.ts'\nexport const v = x",
+				'src/factory/runner/data-scheme.ts':
+					"import { x } from 'data:text/javascript,export const x = 1'\nexport const v = x",
+				'src/factory/runner/http-scheme.ts':
+					"import { x } from 'http://example.com/x.js'\nexport const v = x",
+				'src/factory/runner/builtin.ts':
+					"import { readFileSync } from 'node:fs'\nexport const v = readFileSync",
+				'src/factory/runner/builtin-subpath.ts':
+					"import { readFile } from 'node:fs/promises'\nexport const v = readFile",
+				'src/factory/runner/declared-package.ts':
+					"import { parse } from 'yaml'\nexport const v = parse",
+			})
+			const overrides = factoryImportOverrides({ packageRoot: root, pending: [] })
+
+			const refused = refusedFilesOf({ root, overrides })
+
+			expect(refused).toEqual([
+				'src/factory/runner/control-char.ts',
+				'src/factory/runner/data-scheme.ts',
+				'src/factory/runner/http-scheme.ts',
+				'src/factory/runner/newline-in-segment.ts',
+				'src/factory/runner/space-in-segment.ts',
+				'src/factory/runner/tab-in-segment.ts',
+				'src/factory/runner/unicode-dot-leader.ts',
+				'src/factory/runner/upper-case-file-scheme.ts',
+			])
+		},
+		OXLINT_CASE_TIMEOUT,
+	)
 })

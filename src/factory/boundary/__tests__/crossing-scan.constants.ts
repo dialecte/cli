@@ -96,6 +96,26 @@ export const SCAN_SAMPLES: readonly ScanSample[] = [
 		expected: { kind: 'crossing', target: '../../factory/..?x/lib/x.ts' },
 	},
 	{
+		channel: 'tab in a relative path',
+		text: "import { x } from './\\t../lib/x.ts'",
+		expected: { kind: 'crossing', target: './\t../lib/x.ts' },
+	},
+	{
+		channel: 'non-ASCII character in a relative path',
+		text: "import { x } from '../../factory/\\u2024\\u2024/lib/x.ts'",
+		expected: { kind: 'crossing', target: '../../factory/\u2024\u2024/lib/x.ts' },
+	},
+	{
+		channel: 'scheme in any case',
+		text: "import { x } from 'FILE:/abs/lib/x.ts'",
+		expected: { kind: 'crossing', target: 'FILE:/abs/lib/x.ts' },
+	},
+	{
+		channel: 'absolute path',
+		text: "import { x } from '/abs/lib/x.ts'",
+		expected: { kind: 'crossing', target: '/abs/lib/x.ts' },
+	},
+	{
 		channel: 'hash alias',
 		text: "import { x } from '#internal/x'",
 		expected: { kind: 'crossing', target: '#internal/x' },
