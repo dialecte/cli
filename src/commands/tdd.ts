@@ -104,6 +104,7 @@ import {
 } from '../lib/tdd/production-states.ts'
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
+import { readRetiredRedsOf } from '../lib/tdd/retired-reds.ts'
 import { guardCasesOf, guardRunCaseOf, wholeStateReturnOf } from '../lib/tdd/rollback-guard.ts'
 import {
 	ACCEPTED_ONLY_HELPER_ROUTE,
@@ -222,6 +223,7 @@ import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
 import type {
+	CountingReceipts,
 	DeclaredCaseEntry,
 	LotCaseEntry,
 	LotMovedEntry,
@@ -246,6 +248,7 @@ import type {
 	RunnerObserver,
 	RunnerParams,
 	TddContext,
+	UnlistedFile,
 	TddRunAdmission,
 	TddEntry,
 	TddFreeze,
@@ -307,13 +310,7 @@ export async function runTdd(params: {
 		})
 	// the legend needs no package: printed before any is looked up
 	if (subcommand === 'status' && hasFlag(argv, 'legend'))
-		return {
-			exitCode: 0,
-			output: renderLegend({
-				groups: [TDD_LEGEND_TERMS],
-				width: params.columns ?? DEFAULT_CARD_COLUMNS,
-			}),
-		}
+		return legendResultOf(params.columns ?? DEFAULT_CARD_COLUMNS)
 	if (subcommand === 'status' && words.length > 0)
 		return resultOf({ exitCode: 2, lines: [TDD_STATUS_TAKES_NO_WORD] })
 	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })
@@ -336,6 +333,7 @@ export async function runTdd(params: {
 		now: params.now,
 		targets,
 		ledger,
+		retired: readRetiredRedsOf({ root }),
 		...(params.live && {
 			progress: createStepProgress({ live: params.live, clock: createSystemClock() }),
 		}),
@@ -365,6 +363,11 @@ export async function runTdd(params: {
 		}
 	}
 	return await runStatus(context)
+}
+
+/** `status --legend`: the legend of the status terms, wrapped to the width. */
+function legendResultOf(width: number): CommandResult {
+	return { exitCode: 0, output: renderLegend({ groups: [TDD_LEGEND_TERMS], width }) }
 }
 
 /**
@@ -1325,8 +1328,8 @@ async function judgeRed(params: {
 		(receipt) => receipt.kind !== 'refused',
 	)
 	// the receipts the read rule counts: a stale acceptance or revision is no prior proof, a flagged receipt no proof
-	const reading = countingReceipts({
-		ledger,
+	const reading = countingOfCase({
+		context: params.context,
 		testCase: idOf(testCase),
 		acceptances,
 		revisions,
@@ -1615,8 +1618,8 @@ function isLotCarryCandidate(params: {
 	if (params.moved.has(caseLabel(testCase))) return false
 	if (findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' })) return false
 	if (findCaseEntry({ entries: params.revisions, testCase, list: 'revised' })) return false
-	return countingReceipts({
-		ledger: params.context.ledger,
+	return countingOfCase({
+		context: params.context,
 		testCase: idOf(testCase),
 		acceptances: params.acceptances,
 		revisions: params.revisions,
@@ -1745,8 +1748,8 @@ function readMovedCarries(params: {
 	if (params.moves.length === 0) return carries
 	/** The receipts of a case the read rule counts. */
 	function countedOf(testCase: TestCaseId): TddReceipt[] {
-		return countingReceipts({
-			ledger: context.ledger,
+		return countingOfCase({
+			context,
 			testCase,
 			acceptances: params.acceptances,
 			revisions: params.revisions,
@@ -2115,7 +2118,11 @@ async function judgeOnBase(params: {
 		// a red receipt of the case, at any case hash, leaves an accept no evidence: only a new red proves it then
 		const reason = !context.atLotBase
 			? PROVES_NOTHING
-			: lastRedReceiptOf({ ledger: context.ledger, testCase: idOf(testCase) }) === undefined
+			: lastRedReceiptOf({
+						ledger: context.ledger,
+						testCase: idOf(testCase),
+						retired: context.retired,
+				  }) === undefined
 				? PASSES_ON_BASE_TOO
 				: PASSES_ON_BASE_TOO_AFTER_RED
 		return {
@@ -2209,14 +2216,7 @@ async function runGreen(params: {
 	const entries: TddEntry[] = []
 	// a file mocking a module a project sharing modules runs: every case of it refused, the cause named once
 	const mocking = await moduleMockRefusalsOf({ context, files })
-	for (const file of unlisted)
-		lines.push(
-			statusLine({
-				label: 'refused',
-				id: file.file,
-				detail: `cannot list its cases: ${notARed(file.failure)}`,
-			}),
-		)
+	lines.push(...unlisted.map(unlistedLineOf))
 	lines.push(
 		...zeroCaseLines(
 			judgeZeroCaseFiles({
@@ -2254,7 +2254,7 @@ async function runGreen(params: {
 		const movedFile = movedFiles.has(testCase.file)
 		const testFileHash = testCode.get(testCase.file) ?? ''
 		// the last proof the read rule counts: a stale acceptance or revision never stands in for the red
-		const counted = countingReceipts({ ledger, testCase: idOf(testCase), acceptances, revisions })
+		const counted = countingOfCase({ context, testCase: idOf(testCase), acceptances, revisions })
 			.counting.filter((receipt) => PROOF_KINDS.includes(receipt.kind))
 			.at(-1)
 		// a case of a file moved with its bytes holds the base's proof, unless its own stands at the file's bytes now
@@ -2290,7 +2290,7 @@ async function runGreen(params: {
 			declared,
 			testCase,
 			caseHash: testCase.caseHash,
-			counting: countingReceipts({ ledger, testCase: idOf(testCase), acceptances, revisions })
+			counting: countingOfCase({ context, testCase: idOf(testCase), acceptances, revisions })
 				.counting,
 			lot: lotNameOf(params.admission.lotFolder),
 			proven: refusal === undefined && !isTestOnlyProof(proof),
@@ -2307,8 +2307,8 @@ async function runGreen(params: {
 		} else if (proof && isTestOnlyProof(proof)) {
 			// a pass needing no red: recorded again when the production or the test file moved on since its last run
 			if (
-				!isProvenNow({
-					ledger,
+				!isProvenNowInRun({
+					context,
 					testCase: idOf(testCase),
 					testFileHash: base.testFileHash,
 					acceptances,
@@ -2361,6 +2361,7 @@ async function runGreen(params: {
 			moves: params.admission.moves,
 			acceptances,
 			revisions,
+			retired: context.retired,
 			projectsRunning: (file) =>
 				projectsRunningFile({ selection: context.vitestSelection?.peek(), file }),
 		}).map(({ testCase, reason }) =>
@@ -2878,9 +2879,42 @@ function statusLine(params: { label: string; id: string; detail: string }): stri
 	return [params.label.padEnd(7), params.id, params.detail].filter(Boolean).join('  ')
 }
 
+/** The refusal line of a file whose cases could not be listed. */
+function unlistedLineOf(file: UnlistedFile): string {
+	return statusLine({
+		label: 'refused',
+		id: file.file,
+		detail: `cannot list its cases: ${notARed(file.failure)}`,
+	})
+}
+
 /** The parts of a line's detail that are not empty, two spaces apart. */
 function joinParts(parts: readonly string[]): string {
 	return parts.filter(Boolean).join('  ')
+}
+
+/** The receipts of the case split by the read rule, read with the run's ledger and the lot store's retirements. */
+function countingOfCase(params: {
+	context: TddContext
+	testCase: TestCaseId
+	acceptances: readonly LotCaseEntry[]
+	revisions: readonly LotCaseEntry[]
+}): CountingReceipts {
+	const { context, ...asked } = params
+	return countingReceipts({ ledger: context.ledger, retired: context.retired, ...asked })
+}
+
+/** Whether the case is proven now, read with the run's ledger and the lot store's retirements. */
+function isProvenNowInRun(params: {
+	context: TddContext
+	testCase: TestCaseId
+	testFileHash: string
+	acceptances: readonly LotCaseEntry[]
+	revisions: readonly LotCaseEntry[]
+	productionHash: string
+}): boolean {
+	const { context, ...asked } = params
+	return isProvenNow({ ledger: context.ledger, retired: context.retired, ...asked })
 }
 
 function idOf(testCase: TestCaseId): TestCaseId {

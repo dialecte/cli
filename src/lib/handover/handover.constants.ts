@@ -1,4 +1,5 @@
 import { INSTALLED_CLI_BIN_PATH } from '../gate/gate-config.constants.ts'
+import { RETIRED_TO_READ_LABEL } from '../tdd/retired-reds.constants.ts'
 
 import type { AgentTimeTexts } from '../events/attribute-steps.types.ts'
 import type { LotStateName } from '../store/store.types.ts'
@@ -478,6 +479,8 @@ export const TO_READ_MARK = 'to read ↓'
 export const TO_READ_LABELS = {
 	revised: 'revised',
 	gone: 'gone',
+	/** The red of a case that left its file, retired by a person. */
+	retired: RETIRED_TO_READ_LABEL,
 	unused: 'unused',
 	/** A case of the change whose receipts the read rule skips (a stale acceptance or revision). */
 	skipped: 'skipped',

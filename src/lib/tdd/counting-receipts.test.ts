@@ -246,6 +246,7 @@ describe('countingReceipts', () => {
 						testCase: { file: FILE, name: 'A', project: '' },
 						acceptances: row.acceptances,
 						revisions: row.revisions,
+						retired: [],
 					}),
 				),
 			).toEqual({ counting: row.counting, skipped: row.skipped })
@@ -260,6 +261,7 @@ describe('countingReceipts', () => {
 				testCase: { file: FILE, name: 'A', project: '' },
 				acceptances: [],
 				revisions: [],
+				retired: [],
 			}),
 		).toEqual({ counting: [RED], skipped: [] })
 	})

@@ -1,3 +1,4 @@
+import type { RetiredRed } from './retired-reds.types.ts'
 import type { TddLedger, TestCaseId } from './tdd.types.ts'
 
 /**
@@ -57,6 +58,8 @@ export type AcceptEvidenceParams = {
 	storeLines: readonly AcceptStoreLine[]
 	/** The lot's name, for the route a line names; `<lot>` when left out. */
 	lot?: string
+	/** The lot store's retirements of reds; none when left out. */
+	retired?: readonly RetiredRed[]
 }
 
 /**

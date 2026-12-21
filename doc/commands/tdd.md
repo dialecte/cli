@@ -29,7 +29,9 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged; a case with a red receipt that the run gave no verdict in its
           project (its file failed to load there, it was skipped, or its project does not run the
           file) is refused at every green that runs its file, naming the case and the project (exit
-          1, no receipt)
+          1, no receipt); the red of a case that left its file, earned by a wrong test form, is
+          retired by a person with lot gone <case> <reason> --by <person> --lot <lot>: green no
+          longer owes it, and a case put back under that name starts without its earlier receipts
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
@@ -349,6 +351,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     and a pass. A case with a red receipt that the run gave no verdict in its project (its file failed to load
     there, it was skipped, or its project does not run the file) is refused at every green that runs its file,
     naming the case and the project (exit 1, no receipt); a case defined in some projects only is asked in those.
+    The red of a case that left its file, earned by a wrong test form, is retired by a person with
+    `lot gone <case> <reason> --by <person> --lot <lot>`: it is no longer owed, every receipt of the case up to the
+    retirement is skipped as `(retired)` (`status`, the hand-over card), and a case put back under that name starts
+    without them (its own red or accept is needed).
   - `status` prints each case (red, green, unchanged, accepted, missing receipt, test edited after red,
     with its flags), one `skipped  <case>  <receipts>` line per case with receipts the read rule skips
     (below; the gate's details too), the test code changed outside `tdd red`, and the cases the change

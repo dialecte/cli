@@ -2,6 +2,7 @@ import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
 import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
 
@@ -583,6 +584,8 @@ export type TddContext = {
 	now: () => Date
 	targets: TddTargets
 	ledger: TddLedger
+	/** The lot store's retirements of reds, read once per command: every reader of the receipts takes them. */
+	retired: readonly RetiredRed[]
 	base: string
 	/**
 	 * Whether the base is the lot base (`readChange`): only a run there records a base verdict (passes there, written

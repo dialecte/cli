@@ -178,7 +178,8 @@ export type StoreFileNames = Readonly<
 		| 'sentBody'
 		| 'keep'
 		| 'accepts'
-		| 'revisions',
+		| 'revisions'
+		| 'retirements',
 		string
 	>
 >

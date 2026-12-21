@@ -7,7 +7,7 @@ export const GREEN_BALANCE_REASONS = {
 	notRun:
 		'it ran no test at green: its file failed to load, or it was skipped; fix the load, then `tdd green`',
 	leftFile:
-		'its file no longer holds it at green, so its red has no green: put it back, or record its new name with `lot moved <old> <new> <reason>` and run `tdd red`',
+		'its file no longer holds it at green, so its red has no green: put it back, or record its new name with `lot moved <old> <new> <reason>` and run `tdd red`, or, when its red was earned by a wrong test form and the case was dropped, a person retires it: `lot gone <case> <reason> --by <person> --lot <lot>`',
 	projectNotRun:
 		"its project does not run its file at green (see the vitest projects line): restore that project's run, then `tdd green`",
 } as const
