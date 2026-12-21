@@ -97,8 +97,8 @@ function placeOf(source: ConfigSource): { file: string; line: number } {
 
 /**
  * The checks of the effective values against the bounds of the keys resolved and the keys to drop (a value
- * outside its bound, a bound that cannot judge it, a bound that is no bound: fail closed). A bound on a key of the
- * base registry that a filter leaves out is skipped; one on a key no registry holds is a finding only.
+ * outside its bound, a bound that cannot judge it, a bound that is no bound: fail closed). A bound on a key the
+ * call's registry names that the resolution leaves out is skipped; one on a key no registry holds is a finding only.
  */
 export function boundChecksOf(params: {
 	values: readonly ConfigValue[]
