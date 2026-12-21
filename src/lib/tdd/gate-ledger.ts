@@ -106,11 +106,15 @@ function testStepsOf(record: GateRecord): RecordedStep[] {
 	)
 }
 
-/** One record folded: the carried entries it clears go, then the entries it opens are added; the summary is its run. */
+/**
+ * One record folded: the carried entries it clears go, then the entries it opens are added; the summary is its run,
+ * except for a run of steps that all measured the uncommitted work only (`selects: 'uncommitted'`): it folds its
+ * ledger and its time only, the earlier summary standing (none without an earlier part, unless it opened a failure).
+ */
 function foldRecord(params: {
 	part: TestsRecordGate | undefined
 	record: GateRecord
-}): TestsRecordGate {
+}): TestsRecordGate | undefined {
 	const { record } = params
 	const steps = testStepsOf(record)
 	const carried = params.part?.failures ?? []
@@ -118,7 +122,21 @@ function foldRecord(params: {
 		? []
 		: carried.filter((failure) => !clears({ failure, steps }))
 	const opened = steps.flatMap((step) => openedBy({ step, record }))
-	const counted = steps.find((step) => step.counts.tests !== undefined)
+	const failures = mergedFailures({ kept, opened })
+	if (steps.every((step) => step.selects === 'uncommitted')) {
+		if (params.part) return { ...params.part, at: ranAtOf(record), failures }
+		if (opened.length === 0) return undefined
+		return {
+			mode: record.mode,
+			at: ranAtOf(record),
+			head: record.head,
+			stateHash: record.stateHash,
+			failures,
+		}
+	}
+	const counted = steps.find(
+		(step) => step.counts.tests !== undefined && step.selects !== 'uncommitted',
+	)
 	return {
 		mode: record.mode,
 		at: ranAtOf(record),
@@ -126,7 +144,7 @@ function foldRecord(params: {
 		stateHash: record.stateHash,
 		...(counted?.counts.tests && { tests: counted.counts.tests }),
 		...(counted?.counts.testFiles && { testFiles: counted.counts.testFiles }),
-		failures: mergedFailures({ kept, opened }),
+		failures,
 	}
 }
 

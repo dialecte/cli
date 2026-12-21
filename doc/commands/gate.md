@@ -69,6 +69,13 @@ gate - The package's Definition of Done with the real counts
     run is keyed on, and say generated: <files> (each file whose content they changed, a new one
     included) or generated: nothing changed; a failing generator fails the gate with its output, no
     step run; the run is checked and recorded on the regenerated files
+  in a lot's own worktree whose lot base is not HEAD, --fast measures the lot from its lot base,
+    clean tree or not: the tdd step counts the lot's cases and a changed-only vitest step runs the
+    tests the lot's diff affects, and its part is the head's gate; in a review throwaway the tests
+    step only measures from the lot base: the tdd step judges the uncommitted work and says so; a
+    changed-only step the gate cannot rebase runs as written and is uncommitted work only: it opens
+    or clears failures, never stands as the gate; a record answers only the same rebased command, so
+    a record of another command or base runs again
   --hook runs the generators after its scope, design and tdd steps, before any step is answered or
     run, and stages nothing; a failing generator fails the commit with its output, no step run; in a
     CI-first repository the commit must hold the whole working tree, else (a change not staged, an
