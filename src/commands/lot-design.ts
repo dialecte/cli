@@ -15,19 +15,11 @@ import { designNextOf, designStatusJson, designStatusLine } from '../lib/design/
 import {
 	appendDesignLine,
 	designHashOf,
-	hasDesignCopy,
 	readDesignLines,
-	sourceHashOf,
 	writeDesignCopy,
-	designLineFits,
 	writeReviewCopy,
 } from '../lib/design/design-records.ts'
-import {
-	lotDesignNeedOf,
-	lotDesignStandingOf,
-	lotPlanEntryOf,
-} from '../lib/design/design-standing.ts'
-import { designReviewsOf } from '../lib/design/design-verdicts.ts'
+import { lotDesignStandingOf, lotPlanEntryOf } from '../lib/design/design-standing.ts'
 import {
 	DESIGN_LINE_SCHEMA,
 	DESIGN_NEXT_PREFIX,
@@ -36,50 +28,42 @@ import {
 import { realPathOf } from '../lib/file-system.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf } from '../lib/print/print.ts'
-import { forbiddenWordRefusal, isOneLine } from '../lib/review-rounds/option-checks.ts'
+import { isOneLine } from '../lib/review-rounds/option-checks.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { lotRefusalExit } from '../lib/store/lot-exits.ts'
-import {
-	commonFolderOfLotFolder,
-	readCheckedLotState,
-	registryOfLotFolder,
-} from '../lib/store/lot-records.ts'
+import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
-import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
-import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { recordedByOf } from '../lib/store/signer-rules.ts'
 import { APPROVABLE_STATES } from './lot-approve.constants.ts'
+import {
+	blockingTemplateOf,
+	byRefusal,
+	designApprovalReadinessOf,
+	fileRefusalLine,
+	gitNeedOf,
+	hintLines,
+	isRecorded,
+	reviewsOf,
+} from './lot-design-approve-readiness.ts'
 import {
 	DESIGN_FILE_REFUSAL_LINES,
 	DESIGN_FLAGS,
 	DESIGN_REPEATABLE_OPTIONS,
 	SYSTEM_TEMPORARY_ROOTS,
 	DESIGN_VALUE_OPTIONS,
-	DESIGN_VERB,
 	LOT_DESIGN_LINES,
-	REVIEW_FILE_REFUSAL_LINES,
 	REVIEW_NAME_SEPARATOR,
 } from './lot-design.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type {
-	DesignApprovedLine,
-	DesignFileRefusal,
-	DesignFileRefusalKind,
-	DesignLine,
-	DesignNeed,
-	DesignRecordedLine,
-	DesignReviews,
-	DesignStanding,
-	VerdictFile,
-	VerdictStanding,
-} from '../lib/design/design.types.ts'
+import type { DesignReviews, DesignStanding, VerdictStanding } from '../lib/design/design.types.ts'
 import type {
 	DesignFileRoots,
 	DesignLotPlace,
+	DesignApprovalReady,
 	DesignRequest,
 	DesignShowJson,
 	DesignVerdictJson,
@@ -92,52 +76,75 @@ export function runLotDesign(params: {
 	/** The shared temporary folders a design is refused in; default `SYSTEM_TEMPORARY_ROOTS`. */
 	sharedTemporaryRoots?: readonly string[]
 }): CommandResult {
+	const asked = designAskOf({ argv: params.argv })
+	if (asked === undefined) return usage()
+	const { request, json } = asked
+	const place = designLotPlaceOf({ cwd: params.cwd, id: asked.id, json })
+	if ('exitCode' in place) return place
+	const roots: DesignFileRoots = {
+		cwd: params.cwd,
+		sharedTemporaryRoots: params.sharedTemporaryRoots ?? SYSTEM_TEMPORARY_ROOTS,
+	}
+	if (request.kind === 'show') return showStanding({ place, roots, json })
+	const notAtWork = designNotAtWorkOf({ place })
+	if (notAtWork !== undefined) return notAtWork
+	const at = (params.now ?? new Date()).toISOString()
+	if (request.kind === 'record') return recordDesign({ place, roots, file: request.file, at })
+	if (request.kind === 'approve') {
+		const readiness = designApprovalReadinessOf({
+			place,
+			roots,
+			by: request.by,
+			reason: request.reason,
+			verdicts: request.verdicts,
+			at,
+		})
+		return 'refusal' in readiness
+			? readiness.refusal
+			: approveDesign({ place, roots, ready: readiness.ready })
+	}
+	const refusal = byRefusal({ place, by: request.by, reason: request.reason })
+	if (refusal !== undefined) return lineOf({ exitCode: 2, line: refusal })
+	return waiveDesign({ place, roots, by: request.by, reason: request.reason, at })
+}
+
+/** The words `lot design` was given read as one lot id and the one request they make; undefined for a usage error. */
+export function designAskOf(params: {
+	argv: string[]
+}): { id: string; request: DesignRequest; json: boolean } | undefined {
 	const read = readArguments({
 		argv: params.argv,
 		valueOptions: DESIGN_VALUE_OPTIONS,
 		repeatable: DESIGN_REPEATABLE_OPTIONS,
 		flags: DESIGN_FLAGS,
 	})
-	if (typeof read === 'string' || read.words.length !== 1) return usage()
-	const request = requestOf({
+	if (typeof read === 'string' || read.words.length !== 1) return undefined
+	const request = designRequestOf({
 		values: read.values,
 		flags: read.flags,
 		verdicts: read.lists.get('verdict') ?? [],
 	})
-	if (request === undefined) return usage()
-	const place = placeOf({ cwd: params.cwd, id: read.words[0], json: read.flags.has('json') })
-	if ('exitCode' in place) return place
-	const roots: DesignFileRoots = {
-		cwd: params.cwd,
-		sharedTemporaryRoots: params.sharedTemporaryRoots ?? SYSTEM_TEMPORARY_ROOTS,
-	}
-	if (request.kind === 'show') return showStanding({ place, roots, json: read.flags.has('json') })
-	if (!APPROVABLE_STATES.includes(place.state))
-		return lineOf({
-			exitCode: 1,
-			line: fillMessage({
-				template: LOT_DESIGN_LINES.notAtWork,
-				values: { lot: place.lot, state: place.state },
-			}),
-		})
-	const at = (params.now ?? new Date()).toISOString()
-	if (request.kind === 'record') return recordDesign({ place, roots, file: request.file, at })
-	const refusal = byRefusal({ place, by: request.by, reason: request.reason })
-	if (refusal !== undefined) return lineOf({ exitCode: 2, line: refusal })
-	return request.kind === 'approve'
-		? approveDesign({
-				place,
-				roots,
-				by: request.by,
-				reason: request.reason,
-				verdicts: request.verdicts,
-				at,
+	return request === undefined
+		? undefined
+		: { id: read.words[0], request, json: read.flags.has('json') }
+}
+
+/** The refusal of a lot no longer at work (exit 1); undefined for a lot at work. */
+export function designNotAtWorkOf(params: { place: DesignLotPlace }): CommandResult | undefined {
+	const { place } = params
+	return APPROVABLE_STATES.includes(place.state)
+		? undefined
+		: lineOf({
+				exitCode: 1,
+				line: fillMessage({
+					template: LOT_DESIGN_LINES.notAtWork,
+					values: { lot: place.lot, state: place.state },
+				}),
 			})
-		: waiveDesign({ place, roots, by: request.by, reason: request.reason, at })
 }
 
 /** The one request the options make; undefined for none that fits (two at once, a missing or blank value). */
-function requestOf(params: {
+export function designRequestOf(params: {
 	values: Map<string, string>
 	flags: Set<string>
 	verdicts: string[]
@@ -169,7 +176,7 @@ function requestOf(params: {
 }
 
 /** The lot `id` names, with its state and repository; the refusal of an id naming none or a damaged lot. */
-function placeOf(params: {
+export function designLotPlaceOf(params: {
 	cwd: string
 	id: string
 	json: boolean
@@ -286,60 +293,14 @@ function planSpecOf(place: DesignLotPlace): { file: string } | CommandResult {
 	return { file: spec }
 }
 
-/** A design or review file's refusal as the line its kind names says it. */
-function fileRefusalLine(params: {
-	refusal: DesignFileRefusal
-	templates: Record<DesignFileRefusalKind, string>
-}): string {
-	return fillMessage({
-		template: params.templates[params.refusal.refused],
-		values: { file: params.refusal.file },
-	})
-}
-
-/**
- * An approval of the last recorded content for the current need, resting on the saved reviews that pass exactly that
- * content (FIX-design-needs-critic D3); refused with nothing recorded, a changed source, or reviews that do not pass it.
- * Each review is read once: its copy is written from the bytes checked, then the line.
- */
+/** An approval's writes: the review copies, then the approved line, from what `designApprovalReadinessOf` read. */
 function approveDesign(params: {
 	place: DesignLotPlace
 	roots: DesignFileRoots
-	by: string
-	reason: string | undefined
-	verdicts: readonly string[]
-	at: string
+	ready: DesignApprovalReady
 }): CommandResult {
 	const { place, roots } = params
-	const recordedLines = readDesignLines({ lotFolder: place.lotFolder }).filter(isRecorded)
-	const last = recordedLines.at(-1)
-	if (last === undefined)
-		return lineOf({
-			exitCode: 2,
-			line: fillMessage({ template: LOT_DESIGN_LINES.nothingRecorded, values: { lot: place.lot } }),
-		})
-	const recordedRefusal = sourceRefusalOf({ place, last })
-	if (recordedRefusal !== undefined) return lineOf({ exitCode: 2, line: recordedRefusal })
-	const reviews = reviewsOf({
-		last,
-		recordedLines,
-		named: params.verdicts.map(function resolved(file) {
-			return resolve(roots.cwd, file)
-		}),
-		roots,
-	})
-	const refusals = approvalRefusalsOf({ reviews, last, lot: place.lot })
-	if (refusals.length > 0) return resultOf({ exitCode: 2, lines: refusals })
-	const by = recordedByOf({ by: params.by })
-	const line = approvedLineOf({ place, last, reviews, by, reason: params.reason, at: params.at })
-	if (!designLineFits({ line }))
-		return lineOf({
-			exitCode: 2,
-			line: fillMessage({
-				template: LOT_DESIGN_LINES.reviewTooMany,
-				values: { count: String(reviews.standing.ready.length) },
-			}),
-		})
+	const { last, reviews, by, line } = params.ready
 	try {
 		for (const file of reviews.standing.ready)
 			writeReviewCopy({ lotFolder: place.lotFolder, hash: file.hash, text: file.text })
@@ -355,152 +316,6 @@ function approveDesign(params: {
 			values: { lot: place.lot, by, hash: last.hash.slice(0, DESIGN_SHOWN_HASH_LENGTH) },
 		}),
 	})
-}
-
-/** Why the recorded source cannot be approved: it and its copy both gone, or it changed since; undefined when it can. */
-function sourceRefusalOf(params: {
-	place: DesignLotPlace
-	last: DesignRecordedLine
-}): string | undefined {
-	const { place, last } = params
-	const now = sourceHashOf(last.file)
-	// a source gone is no refusal while the stored copy holds the text approved; with the copy gone too, nothing does
-	if (now === undefined && !hasDesignCopy({ lotFolder: place.lotFolder, hash: last.hash }))
-		return fillMessage({
-			template: LOT_DESIGN_LINES.goneWithCopy,
-			values: { file: last.file, lot: place.lot },
-		})
-	if (now !== undefined && now !== last.hash)
-		return fillMessage({
-			template: LOT_DESIGN_LINES.changedSinceRecorded,
-			values: { file: last.file, lot: place.lot },
-		})
-	return undefined
-}
-
-/** The approved line of the last recorded content for the current need, with the reviews passing it. */
-function approvedLineOf(params: {
-	place: DesignLotPlace
-	last: DesignRecordedLine
-	reviews: DesignReviews
-	by: string
-	reason: string | undefined
-	at: string
-}): DesignApprovedLine {
-	return {
-		schema: DESIGN_LINE_SCHEMA,
-		kind: 'approved',
-		at: params.at,
-		by: params.by,
-		...(params.reason !== undefined && { reason: params.reason }),
-		hash: params.last.hash,
-		need: gitNeedOf(params.place).reasons,
-		reviews: params.reviews.standing.ready.map(function reviewOf(file) {
-			return { name: file.name, hash: file.hash }
-		}),
-	}
-}
-
-/** The saved reviews of the last recorded content: its folder's and the `named` ones, against the earlier hashes. */
-function reviewsOf(params: {
-	last: DesignRecordedLine
-	recordedLines: readonly DesignRecordedLine[]
-	named: readonly string[]
-	roots: DesignFileRoots
-}): DesignReviews {
-	const { last } = params
-	return designReviewsOf({
-		folder: dirname(last.file),
-		recorded: last.file,
-		recordedHash: last.hash,
-		earlier: [
-			...new Set(
-				params.recordedLines.map(hashOf).filter(function isEarlier(hash) {
-					return hash !== last.hash
-				}),
-			),
-		],
-		named: params.named,
-		...params.roots,
-	})
-}
-
-/**
- * Every reason the reviews do not let the approval through, at once: each named file refused, naming another hash or
- * naming it without a verdict; each review naming it that does not pass it; or, with none passing it, the folder gone
- * when it is, else the missing line and its hints.
- */
-function approvalRefusalsOf(params: {
-	reviews: DesignReviews
-	last: DesignRecordedLine
-	lot: string
-}): string[] {
-	const { reviews, last, lot } = params
-	const hash = last.hash.slice(0, DESIGN_SHOWN_HASH_LENGTH)
-	const named = [
-		...reviews.refusals.map(function refusedLine(refusal) {
-			return fileRefusalLine({ refusal, templates: REVIEW_FILE_REFUSAL_LINES })
-		}),
-		...reviews.namesOther.map(function otherLine(file) {
-			return fillMessage({
-				template: LOT_DESIGN_LINES.reviewNamesOther,
-				values: { file, hash, lot },
-			})
-		}),
-		...reviews.namedNoVerdict.map(function noVerdictLine(file) {
-			return fillMessage({ template: LOT_DESIGN_LINES.reviewNoVerdict, values: { file, hash } })
-		}),
-	]
-	const folder = dirname(last.file)
-	const { standing } = reviews
-	if (standing.state === 'ready') return named
-	if (standing.state === 'blocked')
-		return [
-			...named,
-			...standing.blocking.map(function blockingLine(file) {
-				return fillMessage({
-					template: blockingTemplateOf({
-						file,
-						templates: {
-							disagree: LOT_DESIGN_LINES.reviewDisagree,
-							'open-fence': LOT_DESIGN_LINES.reviewOpenFence,
-							other: LOT_DESIGN_LINES.reviewBlocking,
-						},
-					}),
-					values: { name: file.name, verdict: file.read.verdict?.written ?? '', hash, lot },
-				})
-			}),
-		]
-	if (reviews.folder === 'gone')
-		return [
-			...named,
-			fillMessage({ template: LOT_DESIGN_LINES.reviewFolderGone, values: { folder } }),
-		]
-	return [
-		...named,
-		fillMessage({ template: LOT_DESIGN_LINES.reviewMissing, values: { hash, lot, folder } }),
-		...hintLines({ standing, hash }),
-	]
-}
-
-/** The hints after a missing verdict: each READY review of an earlier revision, each review naming it without a verdict. */
-function hintLines(params: { standing: VerdictStanding; hash: string }): string[] {
-	const { standing, hash } = params
-	return [
-		...standing.earlierReady.map(function earlierLine(entry) {
-			return fillMessage({
-				template: LOT_DESIGN_LINES.hintEarlierReady,
-				values: {
-					name: entry.name,
-					earlier: entry.hash.slice(0, DESIGN_SHOWN_HASH_LENGTH),
-					hash,
-				},
-			})
-		}),
-		...standing.noVerdict.map(function noVerdictLine(name) {
-			return fillMessage({ template: LOT_DESIGN_LINES.hintNoVerdict, values: { name, hash } })
-		}),
-	]
 }
 
 /** The reviews a standing shows: those of the last recorded content, read from its folder, while it is not approved. */
@@ -552,17 +367,6 @@ function verdictLinesOf(params: { reviews: DesignReviews; standing: DesignStandi
 	]
 }
 
-/** The template of a review that does not pass: its own for lines that disagree or an open fence, else the one naming the verdict. */
-function blockingTemplateOf(params: {
-	file: VerdictFile
-	templates: { disagree: string; 'open-fence': string; other: string }
-}): string {
-	const cause = params.file.read.verdict?.cause
-	return cause === 'disagree' || cause === 'open-fence'
-		? params.templates[cause]
-		: params.templates.other
-}
-
 /** The reviews' verdict as `--json` gives it: the state and the files that decide it. */
 function verdictJsonOf(standing: VerdictStanding): DesignVerdictJson {
 	const files = standing.state === 'ready' ? standing.ready : standing.blocking
@@ -571,10 +375,6 @@ function verdictJsonOf(standing: VerdictStanding): DesignVerdictJson {
 
 function nameOfReview(review: { name: string }): string {
 	return review.name
-}
-
-function hashOf(line: DesignRecordedLine): string {
-	return line.hash
 }
 
 function isBlank(value: string): boolean {
@@ -620,56 +420,12 @@ function waiveDesign(params: {
 	})
 }
 
-/**
- * The refusal of a `--by` or `--reason` holding a forbidden word, or of a `--by` holding what a public record never
- * holds (it reaches `review.jsonl` by kind, and the card); undefined when none.
- */
-function byRefusal(params: {
-	place: DesignLotPlace
-	by: string
-	reason: string | undefined
-}): string | undefined {
-	const { place, by } = params
-	const words = forbiddenWordRefusal({
-		root: commonFolderOfLotFolder(place.lotFolder),
-		verb: DESIGN_VERB,
-		options: [
-			{ option: '--by', text: by },
-			...(params.reason === undefined ? [] : [{ option: '--reason', text: params.reason }]),
-		],
-	})
-	if (words !== undefined) return words
-	const label = publicTextLabel({
-		text: by,
-		root: place.repository,
-		ids: folderPlanEntryIds({ folder: place.lotFolder }),
-	})
-	return label === undefined
-		? undefined
-		: fillMessage({
-				template: PUBLIC_TEXT_REFUSAL,
-				values: { verb: DESIGN_VERB, option: '--by', label },
-			})
-}
-
 /** The lot's design standing, held to the shared areas a refusing verb reads: its base's through git. */
 function gitStandingOf(place: DesignLotPlace): DesignStanding {
 	return lotDesignStandingOf({
 		lotFolder: place.lotFolder,
 		declaredHigh: lotGitDeclaredHighOf({ lotFolder: place.lotFolder }).globs,
 	})
-}
-
-/** The lot's need, held to the shared areas a refusing verb reads: its base's through git. */
-function gitNeedOf(place: DesignLotPlace): DesignNeed {
-	return lotDesignNeedOf({
-		lotFolder: place.lotFolder,
-		declaredHigh: lotGitDeclaredHighOf({ lotFolder: place.lotFolder }).globs,
-	})
-}
-
-function isRecorded(line: DesignLine): line is DesignRecordedLine {
-	return line.kind === 'recorded'
 }
 
 /** A write's answer: its line, the standing after it, and the review record's warning when it could not be written. */

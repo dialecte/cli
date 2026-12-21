@@ -1,0 +1,151 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "person-lines.schema.json",
+	"title": "Dialecte person lines",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema", "queue", "outcome", "open", "closed", "drivers", "damaged"],
+	"properties": {
+		"schema": {
+			"type": "integer",
+			"enum": [1]
+		},
+		"queue": {
+			"type": "string"
+		},
+		"outcome": {
+			"type": "string",
+			"enum": ["read", "damaged", "missing"]
+		},
+		"open": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"closed": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"drivers": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/driver"
+			}
+		},
+		"damaged": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/damaged"
+			}
+		}
+	},
+	"$defs": {
+		"driver": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["driver", "entries"],
+			"properties": {
+				"driver": {
+					"type": "string"
+				},
+				"entries": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/entry"
+					}
+				}
+			}
+		},
+		"entry": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["kind", "lot", "text", "since", "lines", "readiness"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": ["line", "question"]
+				},
+				"lot": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"text": {
+					"type": "string"
+				},
+				"since": {
+					"type": "string"
+				},
+				"lines": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"minimum": 1
+					}
+				},
+				"readiness": {
+					"oneOf": [
+						{
+							"type": "null"
+						},
+						{
+							"$ref": "#/$defs/readiness"
+						}
+					]
+				}
+			}
+		},
+		"readiness": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["state", "verb", "reasons"],
+			"properties": {
+				"state": {
+					"type": "string",
+					"enum": ["ready", "refused", "unchecked"]
+				},
+				"verb": {
+					"oneOf": [
+						{
+							"type": "string",
+							"enum": ["approve", "design-approve"]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"damaged": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["line", "code", "message"],
+			"properties": {
+				"line": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"code": {
+					"type": "string"
+				},
+				"field": {
+					"type": "string"
+				},
+				"message": {
+					"type": "string"
+				}
+			}
+		}
+	}
+}

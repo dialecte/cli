@@ -42,6 +42,7 @@ import {
 import { resolveLotPlace } from './lot-describe.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { LandingRecord } from '../lib/handover/land-lot.types.ts'
 import type { StackRoute } from '../lib/handover/stack-queue.types.ts'
 import type { HostAdapter, HostRefusal, ChangeRequest } from '../lib/host/host.types.ts'
 import type { ApprovalLine, QueueRead } from './lot-approve.types.ts'
@@ -54,38 +55,9 @@ export function runLotApprove(params: {
 	host?: HostAdapter
 	now?: Date
 }): CommandResult {
-	const read = readArguments({ argv: params.argv, valueOptions: APPROVE_OPTIONS })
-	if (typeof read === 'string') return { exitCode: 2, output: renderLotUsage() }
-	const by = read.values.get('by')
-	const reason = read.values.get('reason')
-	if (read.words.length !== 1 || !isOneLine(by) || (reason !== undefined && !isOneLine(reason)))
-		return { exitCode: 2, output: renderLotUsage() }
-	const place = resolveLotPlace({
-		cwd: params.cwd,
-		id: read.words[0],
-		verb: 'approve',
-		mode: 'write',
-	})
-	if ('exitCode' in place) return place
-	const optionRefusal = approverRefusal({ place, by, reason })
-	if (optionRefusal !== undefined) return lineOf({ exitCode: 2, line: optionRefusal })
-	// a lot no longer at work is refused before the host is asked (approvalReadinessOf names it too, for lot review)
-	if (!APPROVABLE_STATES.includes(place.state))
-		return lineOf({
-			exitCode: 1,
-			line: LOT_APPROVE_LINES.notApprovable
-				.replace('{lot}', () => place.lot)
-				.replace('{state}', place.state),
-		})
-	// the records are read against HEAD: a worktree holding a change not committed is refused before any read or write
-	const uncommitted = uncommittedLineOf({ place })
-	if (uncommitted !== undefined) return uncommitted
-	const landing = readLanding({ lotFolder: place.lotFolder })
-	if (landing === undefined)
-		return lineOf({
-			exitCode: 1,
-			line: noLandingLine({ place }),
-		})
+	const pre = approvePreHostOf({ cwd: params.cwd, argv: params.argv })
+	if ('exitCode' in pre) return pre
+	const { place, by, reason, landing } = pre
 	const host = params.host ?? createHost()
 	const changeRequest = openChangeRequestOf({ host, place, number: landing.number })
 	if ('exitCode' in changeRequest) return changeRequest
@@ -124,6 +96,49 @@ export function runLotApprove(params: {
 		},
 		unrecorded,
 	})
+}
+
+/**
+ * What `lot approve` checks before the host is asked: its arguments, the lot, the approver, a lot still at work, a
+ * worktree holding nothing uncommitted, and a landing that is finished. The refusal, or what the verb goes on with.
+ */
+export function approvePreHostOf(params: { cwd: string; argv: string[] }):
+	| CommandResult
+	| {
+			place: LotPlace
+			by: string
+			reason: string | undefined
+			landing: LandingRecord
+	  } {
+	const read = readArguments({ argv: params.argv, valueOptions: APPROVE_OPTIONS })
+	if (typeof read === 'string') return { exitCode: 2, output: renderLotUsage() }
+	const by = read.values.get('by')
+	const reason = read.values.get('reason')
+	if (read.words.length !== 1 || !isOneLine(by) || (reason !== undefined && !isOneLine(reason)))
+		return { exitCode: 2, output: renderLotUsage() }
+	const place = resolveLotPlace({
+		cwd: params.cwd,
+		id: read.words[0],
+		verb: 'approve',
+		mode: 'write',
+	})
+	if ('exitCode' in place) return place
+	const optionRefusal = approverRefusal({ place, by, reason })
+	if (optionRefusal !== undefined) return lineOf({ exitCode: 2, line: optionRefusal })
+	// a lot no longer at work is refused before the host is asked (approvalReadinessOf names it too, for lot review)
+	if (!APPROVABLE_STATES.includes(place.state))
+		return lineOf({
+			exitCode: 1,
+			line: LOT_APPROVE_LINES.notApprovable
+				.replace('{lot}', () => place.lot)
+				.replace('{state}', place.state),
+		})
+	// the records are read against HEAD: a worktree holding a change not committed is refused before any read or write
+	const uncommitted = uncommittedLineOf({ place })
+	if (uncommitted !== undefined) return uncommitted
+	const landing = readLanding({ lotFolder: place.lotFolder })
+	if (landing === undefined) return lineOf({ exitCode: 1, line: noLandingLine({ place }) })
+	return { place, by, reason, landing }
 }
 
 /** The refusal of a worktree holding a change not committed; undefined when it holds none. */
@@ -191,7 +206,7 @@ function approverRefusal(params: {
 }
 
 /** The lot's change request `number`; the line of one the host refuses or cannot find. */
-function openChangeRequestOf(params: {
+export function openChangeRequestOf(params: {
 	host: HostAdapter
 	place: LotPlace
 	number: number
