@@ -55,6 +55,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
                standard error, nothing recorded); the untracked outputs of a skills sync its
                manifests list in the host folders are not production
+  placement - tdd red is refused before any run (exit 1, nothing recorded) while the lot adds a
+              source file outside a test folder that imports a test runner module or test code
+              (directly or through another), none of its receipts holding it yet: it names each file
+              and the module that makes it test code, and the move into a test folder; a declared
+              production folder, a setup file and a file production code of the change imports
+              (directly or through another) are not named
   accept|revised - an entry of the lot file counts only with its lot store evidence (lot accept, lot
                    revised); one without is shown on its case's line and never counted
   base - the change is measured from the lot base: HEAD's fork point from the base branch (the newer
@@ -404,7 +410,13 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `fixtures/`, `__fixtures__/`) or as a snapshot; under a folder the package declares production, only its
     test files, fixtures, snapshots and `*.script.ts` are. A helper beside the test files is production: it is
     judged on the base as production, and moving it into a test folder later reads as a production change. Put
-    a new helper in a test folder from its first commit.
+    a new helper in a test folder from its first commit. `tdd red` refuses, before anything runs or is
+    recorded (exit 1), while the lot adds a source file outside a test folder that imports a test runner
+    module or test code, directly or through another such file, and no receipt holds it yet, naming each
+    file and the move; a file production code of the change imports (directly or through such files), a file
+    in a declared production folder, a setup file and a file a receipt already holds are not named; a helper
+    that imports neither is not seen (it stays production); a declared folder turns its `__tests__/` helpers
+    into production, so declare the narrowest one.
   - A case edited at review after it was proven is declared in `.dialecte/lot.json`
     (`"revised": [{ "case": "<file>::<name>", "reason": "<why>" }]`). It needs an earlier receipt of
     the case (a red, an unchanged, an accepted one), not necessarily a red, or to be a case of the base:

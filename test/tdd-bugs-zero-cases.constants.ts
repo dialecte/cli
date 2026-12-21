@@ -27,7 +27,7 @@ export const NON_VITEST_SPEC_TEXT =
 	'// a browser flow, run by another runner\nexport const flow = 1\n'
 
 /** A helper registering a table's cases (so no test call of the file's own source names them) and the file using it. */
-export const CASES_HELPER = 'src/run-cases.ts'
+export const CASES_HELPER = 'src/__tests__/run-cases.ts'
 export const CASES_HELPER_TEXT = [
 	"import { expect, it } from 'vitest'",
 	'export function runCases(table: readonly (readonly [string, number])[]): void {',
@@ -37,7 +37,7 @@ export const CASES_HELPER_TEXT = [
 ].join('\n')
 export const HELPER_CASES_TEST_TEXT = [
 	"import { describe, it } from 'vitest'",
-	"import { runCases } from './run-cases.ts'",
+	"import { runCases } from './__tests__/run-cases.ts'",
 	"const TABLE = [['one is not two', 1], ['three is not two', 3]] as const",
 	"describe('a table', () => {",
 	'\trunCases(TABLE)',

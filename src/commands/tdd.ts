@@ -80,6 +80,7 @@ import {
 	listOrphanHelpers,
 	listUnchangedDependents,
 } from '../lib/tdd/helper-dependents.ts'
+import { listMisplacedHelpers, misplacedHelperLinesOf } from '../lib/tdd/helper-placement.ts'
 import {
 	confirmAcceptances,
 	findCaseEntry,
@@ -468,6 +469,20 @@ function admitRun(params: {
 	const moves = readMovedEntries(root)
 	if ('failure' in moves)
 		return { refusal: resultOf({ exitCode: 1, lines: [`tdd ${subcommand}: ${moves.failure}`] }) }
+	const resolveModule = createModuleResolver({ root })
+	if (subcommand === 'red') {
+		const helpers = listMisplacedHelpers({
+			root,
+			base: context.base,
+			presence: context.presence,
+			packageJson: context.packageJson,
+			syncOutputs: context.syncOutputs,
+			resolveModule,
+			ledger,
+		})
+		if (helpers.length > 0)
+			return { refusal: resultOf({ exitCode: 1, lines: misplacedHelperLinesOf({ helpers }) }) }
+	}
 	// a red run with no test file still runs for a changed helper differing from its last freeze: it may freeze it
 	const namesNothing = context.targets.files.length === 0 && context.targets.cases.length === 0
 	if (files.length === 0 && !(namesNothing && hasHelperToFreeze({ root, ledger, testCode })))
@@ -480,6 +495,7 @@ function admitRun(params: {
 		lotFolder: ownLotFolderOf({ cwd: root }),
 		moves,
 		configs: readVitestConfigs({ root }),
+		resolveModule,
 	}
 }
 
@@ -560,7 +576,7 @@ async function runRed(params: {
 }): Promise<CommandResult> {
 	const context = withSelectionReader({ context: params.context, files: params.admission.files })
 	const { root } = context
-	const { testCode, changed, files } = params.admission
+	const { testCode, changed, files, resolveModule } = params.admission
 	const lines: string[] = []
 	const entries: TddEntry[] = []
 	const at = context.now().toISOString()
@@ -642,7 +658,6 @@ async function runRed(params: {
 	// what the run saw, for the listing of each file's dependencies below (a pytest file's come from its run)
 	const reported: readonly ReportedModule[] = modules
 	const changedTestCode = [...testCode.keys()]
-	const resolveModule = createModuleResolver({ root })
 	// listed once per file, for the run's files and, when a `revised` entry names a helper, every changed one
 	const listedDependencies = new Map<string, ReturnType<typeof listTestDependencies>>()
 	function dependenciesOf(file: string): ReturnType<typeof listTestDependencies> {
