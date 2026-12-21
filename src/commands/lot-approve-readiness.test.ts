@@ -19,6 +19,7 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendFinding } from '../lib/review-rounds/findings-ledger.ts'
 import { LEDGER_FILE } from '../lib/review-rounds/review-rounds.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { GATE_EVIDENCE_TEXTS } from '../lib/tdd/gate-evidence.constants.ts'
 import { runLotApprove } from './lot-approve.ts'
 import { runLotReview } from './lot-review.ts'
 
@@ -298,7 +299,7 @@ describe(
 			).toEqual({ review: READY_LINE, exitCode: 0, recorded: true })
 		})
 
-		it('a tests record holding a failure → both name it, approve records nothing; a pass of another tree → ready', () => {
+		it('a tests record holding a failure → both name it, approve records nothing; a pass of another tree → refused with the gate route', () => {
 			const failing = landedLot()
 			writeTestsRecord({ lot: failing, failures: [UNKNOWN_FAILURE] })
 			const stale = landedLot()
@@ -310,6 +311,13 @@ describe(
 					queueKind: { kind: 'queue', noun: 'merge queue' },
 				}
 			}
+			const staleReason = `${fillMessage({
+				template: GATE_EVIDENCE_TEXTS.gateStale,
+				values: { mode: 'fast', at: 'T10' },
+			})}${fillMessage({
+				template: GATE_EVIDENCE_TEXTS.route,
+				values: { route: 'fast', worktree: stale.worktree, lot: LOT_NAME },
+			})}`
 			const reason = `tests.json holds failing tests: ${UNKNOWN_FAILURE.unknown}: only a whole-suite pass clears it: run dialecte gate --release in ${failing.worktree} to record a whole-suite pass`
 
 			const approve = runLotApprove({
@@ -332,7 +340,7 @@ describe(
 				review: `approve: would refuse: ${reason}`,
 				approve: `lot approve: ${LOT_NAME} not approved: ${reason}; nothing recorded, nothing queued`,
 				recorded: false,
-				stale: { review: READY_LINE, exitCode: 0, recorded: true },
+				stale: { review: `approve: would refuse: ${staleReason}`, exitCode: 1, recorded: false },
 			})
 		})
 	},

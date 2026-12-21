@@ -16,9 +16,10 @@ export type StepStatus = 'passed' | 'failed' | 'skipped' | 'not-run'
 
 /**
  * How a test step chose its tests: the whole suite, the changed files (`changedOnly`), a scoped selection, or by test
- * name (a name filter in its command: no file ran whole).
+ * name (a name filter in its command: no file ran whole), or only the uncommitted work (a changed-only step the gate
+ * cannot rebase onto the lot base: its run only opens or clears failures, never the part's summary).
  */
-export type TestSelects = 'all' | 'changed' | 'scoped' | 'named'
+export type TestSelects = 'all' | 'changed' | 'scoped' | 'named' | 'uncommitted'
 
 export type StepResult = {
 	step: GateStep

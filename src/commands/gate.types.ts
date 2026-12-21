@@ -1,4 +1,5 @@
 import type { CheckKey, GateRecord } from '../lib/gate-records/gate-records.types.ts'
+import type { FastLotMeasure } from '../lib/gate/changed-from.types.ts'
 import type { HandoverBase, UsedGateBase } from '../lib/gate/gate-base.types.ts'
 import type { GateStep } from '../lib/gate/gate-config.types.ts'
 import type { StepResult } from '../lib/gate/gate.types.ts'
@@ -75,3 +76,6 @@ export type GateReuse = {
 	keyBefore?: CheckKey
 	reused?: { record: GateRecord; key: CheckKey }
 }
+
+/** The setup of a run with how it measures a lot (a `--fast` run in a lot, else none). */
+export type LotSetup = GateSetup & FastLotMeasure

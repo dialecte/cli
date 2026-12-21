@@ -12,7 +12,9 @@ import { readGit } from '../lib/git.ts'
 import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { readPackageJson } from '../lib/package-json.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
+import { gateEvidenceRefusalOf } from '../lib/tdd/gate-evidence.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
@@ -311,12 +313,12 @@ function checksReasons(params: {
 	return [...failing, ...pending]
 }
 
-/** A failing test on the lot's tests record, or a record that does not read, as one reason (D6); none otherwise. */
+/** A failing test on the lot's tests record, a record that does not read, or a gate part approve does not take (`gateEvidenceRefusalOf`: another tree, no test file judged, none), as one reason (D6); none otherwise. */
 function testEvidenceReasons(params: { place: LotPlace }): string[] {
-	const reason = testEvidenceRefusalOf({
-		lotFolder: params.place.lotFolder,
-		worktree: params.place.worktree,
-	})
+	const { lotFolder, worktree, lot } = params.place
+	const reason =
+		testEvidenceRefusalOf({ lotFolder, worktree }) ??
+		gateEvidenceRefusalOf({ lotFolder, worktree, lot, packageJson: readPackageJson(worktree) })
 	return reason === undefined
 		? []
 		: [fillMessage({ template: LOT_APPROVE_LINES.failingTests, values: { reason } })]
