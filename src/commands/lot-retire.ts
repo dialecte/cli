@@ -130,7 +130,7 @@ function writeRetirement(params: {
  * Why the retirement is refused, first match: no red receipt, already covered, still listed; undefined when it
  * stands. `entry` is the case as typed and `lot` the lot's name, both printed in the lines.
  */
-export function retireRefusalOf(params: {
+function retireRefusalOf(params: {
 	ledger: TddLedger
 	retired: readonly RetiredRed[]
 	testCase: TestCaseId

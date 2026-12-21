@@ -1158,8 +1158,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   session or a station), and appends one `retired` line to the lot store's `retirements.jsonl` (the case, the red it
   retires, who, why and when); the ledger and `.dialecte/lot.json` are not rewritten. Without `--by` it is refused,
   naming the line a person runs. It is refused (exit 2, nothing written) when the case holds no red receipt in the
-  lot, its newest red is retired already, or the case is still in its test file (put it right instead); a test file
-  that does not load, or a ledger that does not read, is exit 1. A retirement is append-only: `lot gone --remove` never
+  lot, its newest red is retired already, or the case is still in its test file (put it right instead); a lot file, a
+  ledger or a listing run that cannot be read is exit 1. A retirement is append-only: `lot gone --remove` never
   drops it.
 - `lot accept --remove <case>`, `lot revised --remove <case|file|glob>`, `lot gone --remove <file|glob>` drop the
   entry written exactly so, keeping the rest (a list left empty leaves the file). An entry its list does not hold is

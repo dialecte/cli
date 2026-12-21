@@ -30,10 +30,15 @@ export function readRetiredReds(params: {
 				typeof line.case === 'string' &&
 				typeof line.through === 'string',
 		)
-		.map(function retiredOf({ kind, package: owner, ...retired }): RetiredRed {
-			void kind
-			void owner
-			return retired
+		.map(function retiredOf(line): RetiredRed {
+			return {
+				case: line.case,
+				redAt: line.redAt,
+				through: line.through,
+				reason: line.reason,
+				by: line.by,
+				at: line.at,
+			}
 		})
 }
 
