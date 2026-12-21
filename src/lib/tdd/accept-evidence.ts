@@ -8,11 +8,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { EVENT_LINE_LIMIT } from '../events/events.constants.ts'
-import { appendLine } from '../events/write-event.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { appendStoreLine, readStoreLines } from '../store/store-lines.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { receiptsOf } from './counting-receipts.ts'
+import { retiredCutOf } from './retired-reds.ts'
 import { caseLabel } from './select-cases.ts'
 import {
 	ACCEPT_EVIDENCE_NONE,
@@ -27,6 +27,7 @@ import type {
 	AcceptEvidenceParams,
 	AcceptStoreLine,
 } from './accept-evidence.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type { TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
 
 /** The evidence of an accept of `testCase` at `current`, or the line why it has none. */
@@ -34,7 +35,7 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 	const { testCase, current, ledger } = params
 	const label = caseLabel(testCase)
 	const receipts = receiptsOf({ ledger, testCase })
-	const lastRed = lastRedReceiptOf({ ledger, testCase })
+	const lastRed = lastRedReceiptOf({ ledger, testCase, retired: params.retired })
 	if (lastRed !== undefined)
 		return {
 			none: fillMessage({
@@ -92,9 +93,12 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 export function lastRedReceiptOf(params: {
 	ledger: TddLedger
 	testCase: TestCaseId
+	/** The lot store's retirements of reds: a red at or before the cut of the case is void. None when left out. */
+	retired?: readonly RetiredRed[]
 }): TddReceipt | undefined {
+	const cut = retiredCutOf({ retired: params.retired ?? [], testCase: params.testCase })
 	return receiptsOf(params)
-		.filter((receipt) => receipt.kind === 'red')
+		.filter((receipt) => receipt.kind === 'red' && (cut === undefined || receipt.at > cut))
 		.at(-1)
 }
 
@@ -169,33 +173,6 @@ export function readAcceptLines(params: { lotFolder: string; package: string }):
 /** One line appended to the lot store's `accepts.jsonl`, in one write. */
 export function appendAcceptLine(params: { lotFolder: string; line: AcceptStoreLine }): void {
 	appendStoreLine({ file: join(params.lotFolder, STORE_FILES.accepts), line: params.line })
-}
-
-/** The JSON objects of a JSON-lines store file, oldest first; none without the file. A line that does not parse is skipped. */
-export function readStoreLines<Line>(params: { file: string }): Line[] {
-	if (!existsSync(params.file)) return []
-	return readFileSync(params.file, 'utf8')
-		.split('\n')
-		.flatMap(function parsedOf(text) {
-			if (text.trim() === '') return []
-			try {
-				const parsed: unknown = JSON.parse(text)
-				return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-					? [parsed as Line]
-					: []
-			} catch {
-				return []
-			}
-		})
-}
-
-/** One object appended to a JSON-lines store file as one line, in one write. */
-export function appendStoreLine(params: { file: string; line: object }): void {
-	appendLine({
-		file: params.file,
-		line: Buffer.from(`${JSON.stringify(params.line)}\n`, 'utf8'),
-		limit: EVENT_LINE_LIMIT,
-	})
 }
 
 /** sha256 of a file's bytes, as a store line's `fileHash` records it; undefined when the file is absent. */

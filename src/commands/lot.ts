@@ -2,7 +2,7 @@
  * `dialecte lot exempt <reason>` / `lot accept <case> <reason>` / `lot revised <case|file|glob> <reason>` /
  * `lot gone <file|glob> <reason>` / `lot moved <from> <to> <reason>` / `lot mutation <off|changed|audit|gate>`: writes the lot declaration `.dialecte/lot.json` of the package in the
  * current folder, formatted, keeping what it already holds. An acceptance names one case; a revision a
- * case, a file or a glob; a gone entry a file or a glob, never a case; a moved entry two cases, or a file and the file
+ * case, a file or a glob; a gone entry a file or a glob (`lot gone <case> <reason> --by <who> --lot <lot>` is a person's retirement of a red, run by `runLotRetire`); a moved entry two cases, or a file and the file
  * or glob its cases moved to (`tdd red` carries their red). `lot accept|revised|gone|moved --remove <entry>`
  * drops the entry written exactly so (a list left empty leaves the file): a receipt only ever exempts, so its removal
  * makes tdd and the gate stricter and needs no proof.
@@ -69,6 +69,7 @@ import {
 	readRevisions,
 	verifiedEntriesOf,
 } from '../lib/tdd/lot-declaration.ts'
+import { readRetiredReds } from '../lib/tdd/retired-reds.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
 import { caseLabel } from '../lib/tdd/select-cases.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
@@ -97,6 +98,8 @@ import { runLotLand } from './lot-land.ts'
 import { runLotPrune } from './lot-prune.ts'
 import { lotReport } from './lot-report.ts'
 import { lotResult } from './lot-result.ts'
+import { RETIRE_VERB } from './lot-retire-parts.constants.ts'
+import { runLotRetire } from './lot-retire.ts'
 import { runLotReview } from './lot-review.ts'
 import { LOT_RISK_EFFORT_OPTION, LOT_RISK_VALUE_OPTIONS } from './lot-risk.constants.ts'
 import { runLotRisk } from './lot-risk.ts'
@@ -188,6 +191,8 @@ export async function run(argv: string[]): Promise<void> {
  */
 export async function runLotCommand(params: RunLotCommandParams): Promise<CommandResult> {
 	const [verb, ...words] = params.argv
+	if (isRetirement({ verb, words }))
+		return await runLotRetire({ cwd: params.cwd, words, now: params.now ?? new Date() })
 	if (isCaseListVerb(verb))
 		return await runCaseListVerb({
 			cwd: params.cwd,
@@ -279,8 +284,8 @@ export function runLot(params: {
 	const refusal = placeRefusalOf({ cwd: params.cwd, argv: params.argv })
 	if (refusal !== undefined) return refusal
 	const [verb, ...words] = params.argv
-	// accept and revised read the cases in process: a sync caller cannot wait on them
-	if (isCaseListVerb(verb))
+	// accept, revised and the case form of gone read the cases in process: a sync caller cannot wait on them
+	if (isCaseListVerb(verb) || isRetirement({ verb, words }))
 		return resultOf({
 			exitCode: 2,
 			lines: [fillMessage({ template: LOT_NOT_RUN_BY_RUN_LOT, values: { verb } })],
@@ -398,16 +403,14 @@ function runDeclarationVerb(params: {
 		})
 	if (gone && words[0].trim() === '')
 		return resultOf({ exitCode: 2, lines: [`lot: ${verb} needs a case, a file or a glob first`] })
-	if (gone && namesOneCase(words[0]))
-		return resultOf({
-			exitCode: 2,
-			lines: [
-				`lot: gone names a test file or a glob over test files, not a case: ${JSON.stringify(words[0])}`,
-			],
-		})
 	const read = readLotDeclarationToWrite({ cwd: params.cwd })
 	if ('exitCode' in read) return read
 	return writeDeclared({ read, verb: verb ?? '', words })
+}
+
+/** `lot gone <case> ...`: the retirement of a red, told from the file or glob form by what its first word names. */
+function isRetirement(params: { verb: string | undefined; words: readonly string[] }): boolean {
+	return params.verb === RETIRE_VERB && namesOneCase(params.words[0] ?? '')
 }
 
 /** The case lists whose verbs read the cases in process, run only by `runLotCommand`. */
@@ -559,16 +562,7 @@ async function writeAccept(params: {
 	const lotFolder = ownLotFolderOf({ cwd: root })
 	if (lotFolder === undefined) return noRun
 	const hashes = await readCaseHashes({ root })
-	if ('failure' in hashes)
-		return resultOf({
-			exitCode: 1,
-			lines: [
-				fillMessage({
-					template: LOT_ACCEPT_LISTING_FAILURE,
-					values: { failure: hashes.failure },
-				}),
-			],
-		})
+	if ('failure' in hashes) return acceptListingFailureOf(hashes.failure)
 	const named = namedByEntry({ named: hashes, entry: params.testCase })
 	if (named === undefined) return noRun
 	const { testCase, caseHash } = named
@@ -578,8 +572,7 @@ async function writeAccept(params: {
 		storeLines: readAcceptLines({ lotFolder, package: packagePath }),
 		entry: { case: caseLabel(testCase), reason: params.reason },
 	})
-	const ledgerRead = readLedger(root)
-	const ledger: TddLedger = 'failure' in ledgerRead ? { version: 3, entries: [] } : ledgerRead
+	const ledger = readLedgerOrEmpty(root)
 	const at = now.toISOString()
 	const base = {
 		kind: 'accept' as const,
@@ -611,6 +604,7 @@ async function writeAccept(params: {
 		ledger,
 		storeLines: roundLine === undefined ? storeLines : [...storeLines, roundLine],
 		lot: basename(lotFolder),
+		retired: readRetiredReds({ lotFolder, package: packagePath }),
 	})
 	if ('none' in evidence) return resultOf({ exitCode: 2, lines: [evidence.none] })
 	const line: AcceptStoreLine | undefined =
@@ -630,6 +624,20 @@ async function writeAccept(params: {
 	})
 	if (line !== undefined) appendAcceptLine({ lotFolder, line })
 	return written
+}
+
+/** The ledger of the package, empty when it cannot be read. */
+function readLedgerOrEmpty(root: string): TddLedger {
+	const read = readLedger(root)
+	return 'failure' in read ? { version: LEDGER_VERSION, entries: [] } : read
+}
+
+/** The result of an accept whose cases could not be listed. */
+function acceptListingFailureOf(failure: string): CommandResult {
+	return resultOf({
+		exitCode: 1,
+		lines: [fillMessage({ template: LOT_ACCEPT_LISTING_FAILURE, values: { failure } })],
+	})
 }
 
 /**
@@ -754,7 +762,6 @@ async function writePersonAccept(params: {
 	return written
 }
 
-// dialecte-allow duplicate-read: reads the case's tdd receipts for its route; personSignerRefusal judges the signer and the place
 /**
  * Why a person accept of a case with a red receipt is refused before anything is written (RA), with the case's route;
  * undefined for a case with no red receipt. A person accept never counts for such a case: the evidence reader's first
@@ -773,10 +780,9 @@ function personAcceptRedRefusalOf(params: {
 	by: string
 }): string | undefined {
 	const { root, lotFolder, testCase, caseHash } = params
-	const ledgerRead = readLedger(root)
-	const ledger: TddLedger =
-		'failure' in ledgerRead ? { version: LEDGER_VERSION, entries: [] } : ledgerRead
-	const lastRed = lastRedReceiptOf({ ledger, testCase })
+	const ledger = readLedgerOrEmpty(root)
+	const retired = readRetiredReds({ lotFolder, package: readPackagePrefix({ root }) })
+	const lastRed = lastRedReceiptOf({ ledger, testCase, retired })
 	if (lastRed === undefined) return undefined
 	const receipts = receiptsOf({ ledger, testCase })
 	const afterRed = receipts.slice(receipts.lastIndexOf(lastRed) + 1)
@@ -787,6 +793,7 @@ function personAcceptRedRefusalOf(params: {
 			testCase,
 			acceptances: [],
 			revisions: 'failure' in revisions ? [] : verifiedEntriesOf(revisions),
+			retired,
 		}).counting,
 	)
 	const proof = afterRed

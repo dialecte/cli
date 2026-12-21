@@ -249,6 +249,7 @@ describe('caseStatusOf with the lot file declarations', () => {
 					caseHash: testCase.text,
 					acceptances: testCase.acceptances,
 					revisions: testCase.revisions,
+					retired: [],
 				}),
 			).toBe(testCase.status)
 		})
@@ -271,6 +272,7 @@ function statusWith(params: {
 		caseHash: params.text ?? 'a1',
 		acceptances: params.acceptances,
 		revisions: params.revisions,
+		retired: [],
 	})
 }
 
@@ -338,6 +340,7 @@ describe('caseStatusOf', () => {
 					caseHash: testCase.text,
 					acceptances: [],
 					revisions: [],
+					retired: [],
 				}),
 			).toBe(testCase.status)
 		})

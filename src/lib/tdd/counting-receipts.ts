@@ -2,13 +2,17 @@
  * The receipts of a case that count, and the ones the read rule skips: an `accepted` receipt whose `accept`
  * entry the lot file no longer holds, or that a red then a green of the same case hash precede (an acceptance
  * never overrides a proof, the receipts counted before it deciding); a `red` or `green` flagged `rollback` (production
- * rolled back: it proves nothing); a `revised` receipt whose `revised` entry the lot file no longer holds. Every other
+ * rolled back: it proves nothing); any receipt at or before the cut of a retirement of the case (a person retired
+ * its red: the earlier history is void); a `revised` receipt whose `revised` entry the lot file no longer holds. Every other
  * receipt counts. Nothing of the ledger is rewritten.
  */
 import { counted } from '../counted.ts'
 import { findCaseEntry } from './lot-declaration.ts'
+import { retiredCutOf } from './retired-reds.ts'
 import { SKIPPED_RECEIPT_REASONS } from './tdd.constants.ts'
 
+import type { CountingReceiptsParams } from './counting-receipts.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CountingReceipts,
 	LotCaseEntry,
@@ -21,14 +25,7 @@ import type {
 } from './tdd.types.ts'
 
 /** The receipts of the case split by the read rule, oldest first: those that count and those skipped, with why. */
-export function countingReceipts(params: {
-	ledger: TddLedger
-	testCase: TestCaseId
-	/** The lot file's `accept` entries now. */
-	acceptances: readonly LotCaseEntry[]
-	/** The lot file's `revised` entries now. */
-	revisions: readonly LotCaseEntry[]
-}): CountingReceipts {
+export function countingReceipts(params: CountingReceiptsParams): CountingReceipts {
 	const receipts = receiptsOf(params)
 	const counting: TddReceipt[] = []
 	const skipped: SkippedReceipt[] = []
@@ -48,8 +45,11 @@ function skipReasonOf(params: {
 	testCase: TestCaseId
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	retired: readonly RetiredRed[]
 }): SkippedReceiptReason | undefined {
 	const { receipt, testCase } = params
+	const cut = retiredCutOf({ retired: params.retired, testCase })
+	if (cut !== undefined && receipt.at <= cut) return SKIPPED_RECEIPT_REASONS.retired
 	if (isRollbackReceipt(receipt)) return SKIPPED_RECEIPT_REASONS.rollback
 	if (receipt.kind === 'accepted') {
 		if (!findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' }))

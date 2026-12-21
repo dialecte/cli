@@ -17,21 +17,21 @@ import { pairRuns } from '../events/pair-runs.ts'
 import { readEvents } from '../events/read-events.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackagePrefix } from '../package-path.ts'
+import { appendStoreLine, readStoreLines } from '../store/store-lines.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	acceptEvidenceOf,
 	activeLinesOf,
 	appendAcceptLine,
-	appendStoreLine,
 	caseHashAtFile,
 	fileHashOf,
 	hasConfirmedOfOtherVersion,
 	lastRedReceiptOf,
 	readAcceptLines,
-	readStoreLines,
 } from './accept-evidence.ts'
 import { matchesGlob } from './match-glob.ts'
+import { readRetiredReds } from './retired-reds.ts'
 import { caseLabel } from './select-cases.ts'
 import { isTestFile, readLedger } from './tdd-files.ts'
 import {
@@ -110,7 +110,9 @@ export function readAcceptances(params: {
 			unverified: UNVERIFIED_WHY.noLotStore,
 			unverifiedKind: 'no-lot-store' as const,
 		}))
-	const storeLines = readAcceptLines({ lotFolder, package: readPackagePrefix({ root }) })
+	const packagePrefix = readPackagePrefix({ root })
+	const storeLines = readAcceptLines({ lotFolder, package: packagePrefix })
+	const retired = readRetiredReds({ lotFolder, package: packagePrefix })
 	// a ledger that does not read is the run's failure, never an empty ledger (row 1 would see no red receipt)
 	const ledger = params.ledger ?? readLedger(root)
 	if ('failure' in ledger) return ledger
@@ -130,6 +132,7 @@ export function readAcceptances(params: {
 			current: named.current,
 			ledger,
 			storeLines: lines.map((line) => ({ ...line, case: label })),
+			retired,
 		})
 		if ('evidence' in evidence) return { ...entry, evidence: evidence.evidence }
 		const { current } = named
@@ -142,7 +145,7 @@ export function readAcceptances(params: {
 			unverifiedKind: unverifiedKindOf({
 				lines,
 				current,
-				hasRed: lastRedReceiptOf({ ledger, testCase: named.testCase }) !== undefined,
+				hasRed: lastRedReceiptOf({ ledger, testCase: named.testCase, retired }) !== undefined,
 				changed,
 			}),
 		}

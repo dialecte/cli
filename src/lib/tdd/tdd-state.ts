@@ -10,6 +10,7 @@ import { basename, join } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { readPackageJson } from '../package-json.ts'
+import { readPackagePrefix } from '../package-path.ts'
 import { acceptNoteOf } from './accept-standing.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
@@ -36,6 +37,7 @@ import {
 } from './moved-cases.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
+import { readRetiredReds } from './retired-reds.ts'
 import { acceptedOnlyHelpersOf, helperNoteOf, notFrozenNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { caseLabel, readRunCases } from './select-cases.ts'
@@ -63,6 +65,7 @@ import type { PackageJson } from '../package-json.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
 import type {
 	CaseHashes,
+	CaseStatus,
 	CaseStatusLine,
 	ChangedTestFile,
 	DeclaredCaseEntry,
@@ -75,6 +78,7 @@ import type {
 	TddMoves,
 	TddReceipt,
 	TddState,
+	TestCaseId,
 	TestRunFailure,
 } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
@@ -144,6 +148,8 @@ export async function readTddState(params: {
 	if ('failure' in declared) return declared
 	const acceptances = verifiedEntriesOf(declared.acceptances)
 	const revisions = verifiedEntriesOf(declared.revisions)
+	// the lot store's retirements, read once for the state: green, the hook and the gate read them alike
+	const retired = readRetiredReds({ lotFolder, package: readPackagePrefix({ root }) })
 	// read once for the state: why a changed test file ran no case
 	const zeroCases = judgeZeroCaseFiles({
 		root,
@@ -214,6 +220,7 @@ export async function readTddState(params: {
 			testCase: id,
 			acceptances: declared.acceptances,
 			revisions: declared.revisions,
+			retired,
 		})
 		const status = caseStatusOf({
 			root,
@@ -224,24 +231,18 @@ export async function readTddState(params: {
 			dependencies: dependenciesOf(testCase.file),
 			acceptances,
 			revisions,
+			retired,
 		})
-		const notes = notesOf({
+		const allNotes = caseNotesOf({
+			ledger,
 			declared,
 			testCase: id,
 			status,
+			testFileHash: testCode.get(testCase.file) ?? '',
 			caseHash: testCase.caseHash,
 			counting,
 			lot: lotFolder === undefined ? undefined : basename(lotFolder),
 		})
-		const notFrozen = notFrozenNoteOf({
-			ledger,
-			testCase: id,
-			testFileHash: testCode.get(testCase.file) ?? '',
-			caseHash: testCase.caseHash,
-			status,
-			counting,
-		})
-		const allNotes = [...notes, ...(notFrozen === undefined ? [] : [notFrozen])]
 		return {
 			...id,
 			// a moved case with no receipt yet is the base's case, as a file moved with its bytes
@@ -286,6 +287,37 @@ export async function readTddState(params: {
 		...(hasMoves(moves) && { moves }),
 		...declared,
 	}
+}
+
+/** The notes of a case's line: those of the lot file's entries that name it, then the not-frozen note. */
+function caseNotesOf(params: {
+	ledger: TddLedger
+	declared: Parameters<typeof notesOf>[0]['declared']
+	testCase: TestCaseId
+	status: CaseStatus
+	testFileHash: string
+	caseHash: string
+	counting: readonly TddReceipt[]
+	lot: string | undefined
+}): string[] {
+	const { declared, status, counting, lot } = params
+	const notes = notesOf({
+		declared,
+		testCase: params.testCase,
+		status,
+		caseHash: params.caseHash,
+		counting,
+		lot,
+	})
+	const notFrozen = notFrozenNoteOf({
+		ledger: params.ledger,
+		testCase: params.testCase,
+		testFileHash: params.testFileHash,
+		caseHash: params.caseHash,
+		status,
+		counting,
+	})
+	return [...notes, ...(notFrozen === undefined ? [] : [notFrozen])]
 }
 
 /** The lot file's `accept` and `revised` entries, each checked against the lot store; or why they cannot be read. */

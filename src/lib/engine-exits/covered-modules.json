@@ -1,4 +1,5 @@
 [
+	"src/commands/lot-retire.ts",
 	"src/commands/lot-station.ts",
 	"src/commands/record.ts",
 	"src/lib/review-rounds/snapshot-round.ts",

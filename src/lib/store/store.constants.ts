@@ -1,3 +1,5 @@
+import { RETIREMENTS_FILE } from './retirements.constants.ts'
+
 import type { NextCheckName } from './next-station.types.ts'
 import type {
 	LotStateName,
@@ -59,6 +61,8 @@ export const STORE_FILES: StoreFileNames = {
 	accepts: 'accepts.jsonl',
 	// `lot revised` appends each revision with the test-writer station run it was made in here
 	revisions: 'revisions.jsonl',
+	// `lot gone <case> --by` appends each retirement of a red that left its test file here
+	retirements: RETIREMENTS_FILE,
 }
 
 /** The folder of the store in the repository's git common folder. */

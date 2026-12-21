@@ -28,7 +28,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot exempt <reason>
   dialecte lot accept <case> <reason> | lot accept <case> <reason> --by <who> --lot <lot> | lot accept --remove <case>
   dialecte lot revised <case|file|glob> <reason> | lot revised --remove <case|file|glob>
-  dialecte lot gone <file|glob> <reason> | lot gone --remove <file|glob>
+  dialecte lot gone <file|glob> <reason> | lot gone <case> <reason> --by <who> --lot <lot> | lot gone --remove <file|glob>
   dialecte lot moved <case> <case> <reason> | lot moved <file> <file|glob> <reason> | lot moved --remove <from> <to>
   dialecte lot mutation <off|changed|audit|gate>
   dialecte lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>
@@ -622,7 +622,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          index unique across every store of the store list, a word naming an existing folder is that
          folder
   exempt|accept|revised|gone|moved|mutation - write .dialecte/lot.json at the package root (tab
-                                              JSON), keeping the rest
+                                              JSON), keeping the rest; gone <case> --by writes the
+                                              lot store, not the lot file
   moved - a case of the lot moved by a split or a rename of its file or describe after its red (its
           own title is part of its test call): two cases, or a file (never a glob) and the file or
           glob its cases moved to under the same names, several files into one each with its entry;
@@ -643,6 +644,14 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     nothing written), naming the case's route: none when it is proven, tdd green for a red at this
     version, else putting the test file back, or the test station's lot revised then tdd red (an
     edit that makes it fail when it passes on the base too)
+  gone <case> --by - a person retires the red receipts of a case that left its test file (run from
+    the main checkout of the lot's repository; never an orchestrator, a lot session or a station):
+    every receipt of the case written up to now is skipped (retired), so tdd green owes it no
+    verdict, nothing carries it, and a same-named case put back starts without proof; refused (exit
+    2, nothing written) when the case holds no red receipt in the lot, its newest red is retired
+    already, or the case is still in its test file (put it right instead); the retirement is
+    appended to the lot store's retirements.jsonl, never removed, and a gone <case> without --by is
+    refused, naming the line a person runs
   revised - a file or a glob covers every case of its files
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
             <lot> start test-writer): else refused naming the running station, nothing written; the
@@ -854,8 +863,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            the lot's worktree; scope: where --by says; brief: where --by says; choice: where --by
            says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
            anywhere; status: anywhere; report: anywhere; result: anywhere; wait: anywhere; forecast:
-           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: anywhere; moved:
-           anywhere; mutation: anywhere
+           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: --by from the main
+           checkout, anywhere; moved: anywhere; mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -933,6 +942,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot export`                | anywhere                   |
 | `lot exempt`                | anywhere                   |
 | `lot revised`               | anywhere                   |
+| `lot gone --by`             | from the main checkout     |
 | `lot gone`                  | anywhere                   |
 | `lot moved`                 | anywhere                   |
 | `lot mutation`              | anywhere                   |
@@ -1125,8 +1135,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - `dialecte lot exempt <reason>`, `lot accept <case> <reason>`, `lot revised <case|file|glob> <reason>`,
   `lot gone <file|glob> <reason>` write the lot declaration `.dialecte/lot.json` at the package root (the
   nearest package.json above the current folder) as tab-indented JSON, keeping what it holds; the same
-  case (or file) again replaces its reason. `accept` needs a case `<file>::<name>`; `gone` refuses one
-  (it writes `"gone": [{ "file": "<file or glob>", "reason": "..." }]`).
+  case (or file) again replaces its reason. `accept` needs a case `<file>::<name>`; `gone <file|glob>` writes
+  `"gone": [{ "file": "<file or glob>", "reason": "..." }]` and takes no case (a case is the retirement below).
 - An `accept` needs engine evidence for the case at its hash now, read in this order: a round red (a throwaway on `round-<k>` whose red holds the case: `round-<k>`), the lot
   base's verdict of `tdd red` (the case passes on the lot base: its reason is written `existing behaviour (passes on
   the lot base): <reason>`), a person's accept (`lot accept <case> <reason> --by <who> --lot <lot>`, run from the main
@@ -1142,6 +1152,15 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   store (`accepts.jsonl`, `revisions.jsonl` under the git folder): an entry of `lot.json` counts only with its store
   line, still holding now; a hand-written entry is shown on its case's line and never counted by `tdd red`, `green`,
   `status`, the gate, the commit hook or the card.
+- `lot gone <case> <reason> --by <who> --lot <lot>` is a person's retirement of the red of a case that left its test
+  file (a case renamed after a wrong first test form leaves its first red orphaned: `tdd green` refuses it, nothing
+  carries it). It runs from the main checkout of the lot's repository, from a person (never an orchestrator, a lot
+  session or a station), and appends one `retired` line to the lot store's `retirements.jsonl` (the case, the red it
+  retires, who, why and when); the ledger and `.dialecte/lot.json` are not rewritten. Without `--by` it is refused,
+  naming the line a person runs. It is refused (exit 2, nothing written) when the case holds no red receipt in the
+  lot, its newest red is retired already, or the case is still in its test file (put it right instead); a lot file, a
+  ledger or a listing run that cannot be read is exit 1. A retirement is append-only: `lot gone --remove` never
+  drops it.
 - `lot accept --remove <case>`, `lot revised --remove <case|file|glob>`, `lot gone --remove <file|glob>` drop the
   entry written exactly so, keeping the rest (a list left empty leaves the file). An entry its list does not hold is
   refused, naming the closest entries, nothing written. A receipt only exempts, so removing one makes `tdd` and the

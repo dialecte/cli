@@ -18,6 +18,7 @@ import { isTestFile } from './tdd-files.ts'
 import { PASS_KINDS, PROOF_KINDS, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
 import { skippedAsWrittenReader } from './test-source.ts'
 
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CaseStatus,
 	LotCaseEntry,
@@ -47,6 +48,8 @@ export function caseStatusOf(params: {
 	acceptances: readonly LotCaseEntry[]
 	/** The lot file's `revised` entries now (see `countingReceipts`). */
 	revisions: readonly LotCaseEntry[]
+	/** The lot store's retirements of reds (see `countingReceipts`). */
+	retired: readonly RetiredRed[]
 }): CaseStatus {
 	const { entries } = params.ledger
 	// the receipts the read rule counts: a stale acceptance or revision never stands for a proof
@@ -151,6 +154,7 @@ export function lastRunOf(params: {
 	testFileHash: string
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	retired: readonly RetiredRed[]
 }): TddReceipt | undefined {
 	return countingReceipts(params)
 		.counting.filter(
@@ -174,6 +178,7 @@ export function isProvenNow(params: {
 	testFileHash: string
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	retired: readonly RetiredRed[]
 	productionHash: string
 }): boolean {
 	const last = lastRunOf(params)

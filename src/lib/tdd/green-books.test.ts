@@ -303,6 +303,7 @@ describe('unaccountedRedsOf', () => {
 				moves: row.moves ?? [],
 				acceptances: ACCEPT,
 				revisions: row.revisions ?? [],
+				retired: [],
 				projectsRunning: (file) => (file === FILE ? row.projectsRunning : undefined),
 			})
 			expect(unaccounted.map(({ testCase, reason }) => [caseLabel(testCase), reason])).toEqual(
