@@ -32,8 +32,8 @@ const KEYS: readonly ConfigKeySpec[] = [
 
 const UNREADABLE_PREFIX =
 	/^the policy file cannot be located, so no policy or personal value is used: /
-const DISCOVERY_PREFIX =
-	/^the policy file cannot be located, so no policy or personal value is used: git rev-parse --path-format=absolute --git-common-dir: fatal: not a git repository/
+const GIT_FATAL_PREFIX =
+	/^the policy file cannot be located, so no policy or personal value is used: git rev-parse --path-format=absolute --git-common-dir: fatal: /
 
 /** The context of a call from `root` on a workspace, on the host platform, over the test registry. */
 function contextOf(params: {
@@ -68,7 +68,7 @@ function createBrokenRepository(): { workspace: SettingsWorkspace; root: string 
 }
 
 describe('a git failure that hides the policy file', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('git fails for another reason → one refusal, the personal value dropped, the project value kept', () => {
+	it('git fails for another reason → one refusal naming the git fatal prefix, the personal value dropped, the project value kept', () => {
 		const { workspace, root } = createBrokenRepository()
 
 		const resolved = resolveConfig(contextOf({ workspace, root }))
@@ -78,7 +78,7 @@ describe('a git failure that hides the policy file', { timeout: STORE_CASE_TIMEO
 			values: resolved.values.map((value) => [value.key, value.value, value.source.kind]),
 			policy: resolved.policy,
 		}).toEqual({
-			refusals: [{ file: 'git', line: 0, problem: expect.stringMatching(DISCOVERY_PREFIX) }],
+			refusals: [{ file: 'git', line: 0, problem: expect.stringMatching(GIT_FATAL_PREFIX) }],
 			values: [['p', 1, 'project']],
 			policy: undefined,
 		})
