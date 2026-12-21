@@ -5,6 +5,7 @@ import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
 import { createConfigWorkspace } from '../../../test/config-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
+import { POLICY_SCHEMA_VERSION } from './config.constants.ts'
 import { registryProblemsOf } from './registry-problems.ts'
 import { resolveConfig } from './resolve-config.ts'
 import { sourcesOf } from './sources-of.ts'
@@ -119,26 +120,27 @@ describe('the registry rule on a resolution', { timeout: STORE_CASE_TIMEOUT }, (
 		{
 			name: 'sources leaving the class',
 			spec: testKey({ key: 'a', layer: 'personal', sources: ['project'] }),
-			problem: 'sources project leave its class personal',
+			problem:
+				"'a' sources project leave its class personal (personal, repo, local, environment, flag)",
 			project: undefined,
 		},
 		{
 			name: 'an empty sources',
 			spec: testKey({ key: 'a', layer: 'personal', sources: [] }),
-			problem: 'sources is empty',
+			problem: "'a' sources is empty",
 			project: undefined,
 		},
 		{
 			name: 'a project key naming a variable',
 			spec: testKey({ key: 'a', layer: 'project', environment: 'DIALECTE_TEST_A' }),
 			problem:
-				'names the variable DIALECTE_TEST_A but is a project setting: only a personal setting reads the environment',
+				"'a' names the variable DIALECTE_TEST_A but is a project setting: only a personal setting reads the environment",
 			project: 'schema: 1\na: 1\n',
 		},
 		{
 			name: 'environment in sources with no variable',
 			spec: testKey({ key: 'a', layer: 'personal', sources: ['personal', 'environment'] }),
-			problem: '',
+			problem: "'a' allows the environment layer but names no variable",
 			project: undefined,
 		},
 	])('$name → refused at the key registry, no value for it', ({ spec, problem, project }) => {
@@ -151,15 +153,35 @@ describe('the registry rule on a resolution', { timeout: STORE_CASE_TIMEOUT }, (
 		})
 
 		expect({ refusals: resolved.refusals, values: resolved.values }).toEqual({
-			refusals: expect.arrayContaining([
-				{
-					file: 'the key registry',
-					line: 0,
-					key: 'a',
-					problem: expect.stringContaining(problem),
-				},
-			]),
+			refusals: [{ file: 'the key registry', line: 0, key: 'a', problem }],
 			values: [],
+		})
+	})
+
+	it('a variable naming key whose sources leave out the environment → resolved from its own layers, the variable ignored', () => {
+		const workspace = createConfigWorkspace({ personal: 'schema: 1\na: 1\n' })
+		const spec = testKey({
+			key: 'a',
+			layer: 'personal',
+			environment: 'DIALECTE_TEST_A',
+			sources: ['personal'],
+		})
+
+		const resolved = resolveConfig({
+			...contextOf(workspace),
+			environment: { ...workspace.environment, DIALECTE_TEST_A: '7' },
+			keys: [spec],
+		})
+
+		expect({ values: resolved.values, refusals: resolved.refusals }).toEqual({
+			values: [
+				{
+					key: 'a',
+					value: 1,
+					source: { kind: 'personal', file: expect.any(String), line: 2 },
+				},
+			],
+			refusals: [],
 		})
 	})
 
@@ -171,7 +193,7 @@ describe('the registry rule on a resolution', { timeout: STORE_CASE_TIMEOUT }, (
 				file: 'the key registry',
 				line: 0,
 				key: 'a',
-				problem: expect.stringContaining('sources is empty'),
+				problem: "'a' sources is empty",
 			},
 		])
 	})
@@ -229,7 +251,7 @@ describe('the schemas of the new files', () => {
 			bound: ['max', 'min', 'oneOf'],
 			boundClosed: false,
 			required: ['schema'],
-			version: { const: 1 },
+			version: { const: POLICY_SCHEMA_VERSION },
 			closed: false,
 			boundMinimum: 1,
 			oneOf: {

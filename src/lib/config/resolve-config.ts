@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { checkConfigEntry } from './check-config-entry.ts'
 import { composeRegistry } from './compose-registry.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
@@ -10,9 +11,9 @@ import {
 	DUPLICATE_REPOS_ENTRY_PROBLEM,
 	CONFIG_FILE_KINDS,
 	CONFIG_FILE_LAYERS,
-	FLAG_NOT_ALLOWED_PROBLEM,
-	FLAG_NOT_PERSONAL_PROBLEM,
 	PROJECT_CONFIG_FILE_NAME,
+	REPOSITORY_FINDING_FILE,
+	REPOSITORY_UNREADABLE_PROBLEM,
 } from './config.constants.ts'
 import { personalConfigFileOf } from './personal-config-file-of.ts'
 import { boundChecksOf } from './policy-bounds.ts'
@@ -21,12 +22,13 @@ import { readPolicyFile } from './read-policy-file.ts'
 import { registryProblemsOf } from './registry-problems.ts'
 import { normalizeRepoKey, repoKeyOf } from './repo-key-of.ts'
 import { repositorySettingsFilesOf } from './repository-settings-files.ts'
+import { flagsOf, knownKeysOf } from './resolve-config-flags.ts'
 import { sourcesOf } from './sources-of.ts'
 
 import type {
 	ConfigContext,
 	ConfigEntry,
-	ConfigFlagValue,
+	ConfigFinding,
 	ConfigKeySpec,
 	ConfigClass,
 	ConfigFileKind,
@@ -35,11 +37,10 @@ import type {
 	ConfigSourceKind,
 	ConfigValue,
 	ConfigLayer,
-	PolicyBoundEntry,
-	PolicyIdentity,
+	RepositorySettingsFiles,
 	ResolvedConfig,
 } from './config.types.ts'
-import type { ConfigCheck, ConfigLayerRead } from './resolve-config.types.ts'
+import type { ConfigCheck, ConfigLayerRead, PolicyLayerRead } from './resolve-config.types.ts'
 
 /** The checks of a list of entries and the values of those accepted, each with the source `sourceOf` gives. */
 function readEntries(params: {
@@ -142,34 +143,25 @@ function readLayer(params: {
  * leave out is not judged.
  */
 function readPolicyLayer(params: {
-	file: string | undefined
+	located: RepositorySettingsFiles | undefined
 	keys: readonly ConfigKeySpec[]
+	known: readonly ConfigKeySpec[]
 	judgeSettings: boolean
-}): {
-	read: ConfigLayerRead
-	policy?: PolicyIdentity
-	bounds: PolicyBoundEntry[]
-	failed: boolean
-} {
+}): PolicyLayerRead {
 	const empty = { read: { checks: [], candidates: [] }, bounds: [], failed: false }
-	if (params.file === undefined) return empty
-	const read = readPolicyFile({ file: params.file })
+	const { located } = params
+	if (located?.outcome === 'unreadable') return unreadablePolicyLayer({ reason: located.reason })
+	if (located?.outcome !== 'found') return empty
+	const read = readPolicyFile({ file: located.policyFile })
 	if (read.missing) return empty
 	if (read.findings.length > 0 || read.digest === undefined)
-		return {
-			read: {
-				checks: read.findings.map((finding) => ({ finding, refused: true })),
-				candidates: [],
-			},
-			bounds: [],
-			failed: true,
-		}
+		return failedPolicyLayer({ findings: read.findings })
 	const { file } = read
 	const judged = read.settings.filter(
 		(entry) =>
 			params.judgeSettings &&
 			(params.keys.some((spec) => spec.key === entry.key) ||
-				!CONFIG_KEYS.some((spec) => spec.key === entry.key)),
+				!params.known.some((spec) => spec.key === entry.key)),
 	)
 	const entries = readEntries({
 		entries: judged,
@@ -188,6 +180,29 @@ function readPolicyLayer(params: {
 	}
 }
 
+// dialecte-allow duplicate-read: builds the failed shape of the policy layer; readPolicyLayer reads the file and judges it, the unreadable case below only names the refusal
+/** The policy layer of a policy file that cannot be used: every finding refused, no value, `failed`. */
+function failedPolicyLayer(params: { findings: readonly ConfigFinding[] }): PolicyLayerRead {
+	return {
+		read: {
+			checks: params.findings.map((finding) => ({ finding, refused: true })),
+			candidates: [],
+		},
+		bounds: [],
+		failed: true,
+	}
+}
+
+// dialecte-allow duplicate-read: names the one refusal of a repository git could not locate; the file is never read
+/** The policy layer when git cannot locate the policy file: no policy, one refusal, every personal value dropped. */
+function unreadablePolicyLayer(params: { reason: string }): PolicyLayerRead {
+	const problem = fillMessage({
+		template: REPOSITORY_UNREADABLE_PROBLEM,
+		values: { reason: params.reason },
+	})
+	return failedPolicyLayer({ findings: [{ file: REPOSITORY_FINDING_FILE, line: 0, problem }] })
+}
+
 /** The files to read in order, each with its kind: a file with no place (no repository) is left out. */
 function fileOfKindOf(
 	params: Record<ConfigFileKind, string | undefined>,
@@ -204,46 +219,18 @@ function environmentCandidatesOf(params: {
 	environment: ConfigContext['environment']
 }): ConfigValue[] {
 	return params.keys.flatMap((spec) => {
-		const text = spec.environment === undefined ? undefined : params.environment[spec.environment]
-		return spec.environment === undefined || text === undefined || text === ''
+		const variable = sourcesOf(spec).includes('environment') ? spec.environment : undefined
+		const text = variable === undefined ? undefined : params.environment[variable]
+		return variable === undefined || text === undefined || text === ''
 			? []
 			: [
 					{
 						key: spec.key,
 						value: text,
-						source: { kind: 'environment', variable: spec.environment },
+						source: { kind: 'environment', variable },
 					},
 				]
 	})
-}
-
-/** Why a flag may not set `spec`, undefined when it may. */
-function flagRefusalOf(spec: ConfigKeySpec): string | undefined {
-	if (spec.layer !== 'personal') return FLAG_NOT_PERSONAL_PROBLEM.replace('{key}', spec.key)
-	if (!sourcesOf(spec).includes('flag')) return FLAG_NOT_ALLOWED_PROBLEM.replace('{key}', spec.key)
-	return undefined
-}
-
-/** The checks of the flags given and the candidates of those accepted, from the `flag` source. */
-function flagsOf(params: {
-	flags: readonly ConfigFlagValue[]
-	keys: readonly ConfigKeySpec[]
-}): ConfigLayerRead {
-	const checks: ConfigCheck[] = []
-	const candidates: ConfigValue[] = []
-	for (const { key, value, flag } of params.flags) {
-		const spec = params.keys.find((candidate) => candidate.key === key)
-		if (spec === undefined) continue
-		const refusal = flagRefusalOf(spec)
-		const problem = refusal ?? spec.problemOf(value)
-		if (problem === undefined) {
-			candidates.push({ key, value, source: { kind: 'flag', flag } })
-			continue
-		}
-		const text = refusal ?? `'${key}' ${problem}`
-		checks.push({ finding: { file: flag, line: 0, key, problem: text }, refused: true })
-	}
-	return { checks, candidates }
 }
 
 /** The value of one key: the candidate of the highest source (D5). */
@@ -281,11 +268,14 @@ export function resolveConfig(context: ConfigContext): ResolvedConfig {
 		? repoKeyOf({ root: context.root, platform: context.platform })
 		: undefined
 	const repo = repoKey && { key: repoKey.key, from: repoKey.from }
+	const known = knownKeysOf(context)
 	const layerOf = { keys, repoKey: repo?.key, platform: context.platform }
-	const settingsFiles =
+	const located =
 		layers.includes('policy') || layers.includes('personal')
 			? repositorySettingsFilesOf({ root: context.root })
-			: {}
+			: undefined
+	const settingsFiles: { policyFile?: string; localFile?: string } =
+		located?.outcome === 'found' ? located : {}
 	const files = fileOfKindOf({
 		project: projectFile,
 		personal: personalFile,
@@ -295,12 +285,18 @@ export function resolveConfig(context: ConfigContext): ResolvedConfig {
 		.filter((entry) => layers.includes(CONFIG_FILE_LAYERS[entry.kind]))
 		.map((entry) => readLayer({ ...layerOf, ...entry }))
 	const policyLayer = readPolicyLayer({
-		file: settingsFiles.policyFile,
+		located,
 		keys,
+		known,
 		judgeSettings: layers.includes('policy'),
 	})
 	const resolved = keys.filter((spec) => layers.includes(spec.layer))
-	const flagRead = flagsOf({ flags: context.flags ?? [], keys })
+	const flagRead = flagsOf({
+		flags: context.flags ?? [],
+		keys,
+		known,
+		personalRead: layers.includes('personal'),
+	})
 	const candidates = [
 		...reads.flatMap((read) => read.candidates),
 		...policyLayer.read.candidates,
@@ -315,7 +311,7 @@ export function resolveConfig(context: ConfigContext): ResolvedConfig {
 				values: ranked,
 				bounds: policyLayer.bounds,
 				keys,
-				registry: CONFIG_KEYS,
+				registry: known,
 				policyFile: policyLayer.policy?.file ?? '',
 			})
 		: { checks: [], dropped: new Set<string>() }

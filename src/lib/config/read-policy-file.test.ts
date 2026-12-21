@@ -66,13 +66,28 @@ describe('readPolicyFile', () => {
 	})
 
 	it.each([
-		{ name: 'a comment', text: '{\n  "schema": 1, // note\n  "settings": {}\n}\n', line: 2 },
-		{ name: 'a trailing comma', text: '{\n  "schema": 1,\n  "settings": {},\n}\n', line: 3 },
-		{ name: 'YAML text', text: 'schema: 1\nsettings: {}\n', line: 1 },
-	])('$name → a file-level finding on its line', ({ text, line }) => {
-		expect(readPolicyFile({ file: fileOf(text) })).toMatchObject({
+		{
+			name: 'a comment',
+			text: '{\n  "schema": 1, // note\n  "settings": {}\n}\n',
+			line: 2,
+			reason: 'InvalidCommentToken',
+		},
+		{
+			name: 'a trailing comma',
+			text: '{\n  "schema": 1,\n  "settings": {},\n}\n',
+			line: 3,
+			reason: 'PropertyNameExpected',
+		},
+		{ name: 'YAML text', text: 'schema: 1\nsettings: {}\n', line: 1, reason: 'InvalidSymbol' },
+	])('$name → a file-level finding on its line', ({ text, line, reason }) => {
+		const file = fileOf(text)
+
+		expect(readPolicyFile({ file })).toEqual({
 			missing: false,
-			findings: [{ line }],
+			file,
+			settings: [],
+			bounds: [],
+			findings: [{ file, line, problem: `the policy file must be strict JSON: ${reason}` }],
 		})
 	})
 
@@ -87,8 +102,16 @@ describe('readPolicyFile', () => {
 	})
 
 	it('schema missing → refused, naming schema', () => {
-		expect(readPolicyFile({ file: fileOf('{ "settings": {} }\n') })).toMatchObject({
-			findings: [{ line: 1, key: 'schema', problem: expect.stringMatching(/schema/) }],
+		const file = fileOf('{ "settings": {} }\n')
+
+		expect(readPolicyFile({ file })).toEqual({
+			missing: false,
+			file,
+			settings: [],
+			bounds: [],
+			findings: [
+				{ file, line: 1, key: 'schema', problem: 'schema is missing: write "schema": 1 first' },
+			],
 		})
 	})
 
@@ -105,10 +128,103 @@ describe('readPolicyFile', () => {
 	})
 
 	it('a top-level member other than schema, settings, bounds → a finding on its line', () => {
-		expect(
-			readPolicyFile({ file: fileOf('{\n  "schema": 1,\n  "owners": {}\n}\n') }),
-		).toMatchObject({
-			findings: [{ line: 3, key: 'owners', problem: expect.stringMatching(/owners/) }],
+		const file = fileOf('{\n  "schema": 1,\n  "owners": {}\n}\n')
+
+		expect(readPolicyFile({ file })).toEqual({
+			missing: false,
+			file,
+			settings: [],
+			bounds: [],
+			findings: [
+				{
+					file,
+					line: 3,
+					key: 'owners',
+					problem: "'owners' is not a member of the policy file (schema, settings, bounds)",
+				},
+			],
 		})
+	})
+
+	it('a settings key written twice → one finding on the repeated key, no digest', () => {
+		const file = fileOf(`{
+  "schema": 1,
+  "settings": {
+    "hotFileOwners": { "a/**": { "owner": "x" } },
+    "hotFileOwners": { "b/**": { "owner": "y" } }
+  }
+}
+`)
+
+		expect(readPolicyFile({ file })).toEqual({
+			missing: false,
+			file,
+			settings: [
+				{ key: 'hotFileOwners', value: { 'a/**': { owner: 'x' } }, line: 4 },
+				{ key: 'hotFileOwners', value: { 'b/**': { owner: 'y' } }, line: 5 },
+			],
+			bounds: [],
+			findings: [
+				{
+					file,
+					line: 5,
+					key: 'hotFileOwners',
+					problem: "'hotFileOwners' is written more than once in one object: write it once",
+				},
+			],
+		})
+	})
+
+	it('a top-level member written twice → one finding on the repeated member, no digest', () => {
+		const file = fileOf('{\n  "schema": 1,\n  "schema": 1\n}\n')
+
+		expect(readPolicyFile({ file })).toMatchObject({
+			missing: false,
+			findings: [
+				{
+					file,
+					line: 3,
+					key: 'schema',
+					problem: "'schema' is written more than once in one object: write it once",
+				},
+			],
+		})
+		expect(readPolicyFile({ file })).not.toHaveProperty('digest')
+	})
+
+	it.each([
+		{
+			name: 'a bound written twice',
+			text: '{\n  "schema": 1,\n  "bounds": {\n    "load.budget": {\n      "max": 4,\n      "max": 9\n    }\n  }\n}\n',
+			repeats: [{ line: 6, key: 'max' }],
+		},
+		{
+			name: 'an object inside an array in a setting',
+			text: '{\n  "schema": 1,\n  "settings": {\n    "hotFileOwners": [\n      { "owner": "x",\n        "owner": "y" }\n    ]\n  }\n}\n',
+			repeats: [{ line: 6, key: 'owner' }],
+		},
+		{
+			name: 'a key written three times',
+			text: '{\n  "schema": 1,\n  "settings": {\n    "gate": 1,\n    "gate": 2,\n    "gate": 3\n  }\n}\n',
+			repeats: [
+				{ line: 5, key: 'gate' },
+				{ line: 6, key: 'gate' },
+			],
+		},
+	])('$name → one finding per repeated key on its line, no digest', ({ text, repeats }) => {
+		const file = fileOf(text)
+
+		const read = readPolicyFile({ file })
+
+		expect(read).toMatchObject({
+			missing: false,
+			findings: repeats.map(({ line, key }) => ({
+				file,
+				line,
+				key,
+				problem: `'${key}' is written more than once in one object: write it once`,
+			})),
+		})
+		expect(read).not.toHaveProperty('digest')
 	})
 })

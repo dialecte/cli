@@ -12,7 +12,7 @@ import { resolveConfig } from './resolve-config.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { SettingsWorkspace } from './__tests__/settings-workspace.types.ts'
-import type { ConfigContext } from './config.types.ts'
+import type { ConfigContext, ConfigKeySpec } from './config.types.ts'
 
 /** The context of a call from `root` on a workspace, on the host platform. */
 function contextOf(params: { workspace: SettingsWorkspace; root?: string }): ConfigContext {
@@ -24,6 +24,21 @@ function contextOf(params: { workspace: SettingsWorkspace; root?: string }): Con
 		home: workspace.home,
 	}
 }
+
+const KEYS: readonly ConfigKeySpec[] = [
+	{
+		key: 'p',
+		layer: 'project',
+		description: 'a project setting of the test',
+		problemOf: () => undefined,
+	},
+	{
+		key: 'a',
+		layer: 'personal',
+		description: 'a personal setting of the test',
+		problemOf: () => undefined,
+	},
+]
 
 const OWNERS = { 'a/**': { owner: 'x' } }
 const POLICY = `{
@@ -179,6 +194,59 @@ describe('the policy layer', { timeout: STORE_CASE_TIMEOUT }, () => {
 		})
 	})
 
+	it('a bound path written twice → the refusal on the policy file, personal values dropped, project value kept', () => {
+		const workspace = createSettingsWorkspace({
+			project: 'schema: 1\np: 1\n',
+			personal: 'schema: 1\na: 3\n',
+			policy:
+				'{\n  "schema": 1,\n  "bounds": {\n    "a": { "max": 4 },\n    "a": { "max": 9 }\n  }\n}\n',
+		})
+
+		const resolved = resolveConfig({ ...contextOf({ workspace }), keys: KEYS })
+
+		expect({
+			refusals: resolved.refusals,
+			policy: resolved.policy,
+			values: resolved.values.map((value) => [value.key, value.value, value.source.kind]),
+		}).toEqual({
+			refusals: [
+				{
+					file: realpathSync.native(workspace.policyFile),
+					line: 5,
+					key: 'a',
+					problem: "'a' is written more than once in one object: write it once",
+				},
+			],
+			policy: undefined,
+			values: [['p', 1, 'project']],
+		})
+	})
+
+	it('a policy file refused for its schema → the project layer is kept, personal values dropped', () => {
+		const workspace = createSettingsWorkspace({
+			project: 'schema: 1\np: 1\n',
+			personal: 'schema: 1\na: 3\n',
+			policy: '{\n  "schema": 2\n}\n',
+		})
+
+		const resolved = resolveConfig({ ...contextOf({ workspace }), keys: KEYS })
+
+		expect({
+			refusals: resolved.refusals,
+			values: resolved.values.map((value) => [value.key, value.value, value.source.kind]),
+		}).toEqual({
+			refusals: [
+				{
+					file: realpathSync.native(workspace.policyFile),
+					line: 2,
+					key: 'schema',
+					problem: 'schema 2 is not the version this cli reads (1): upgrade the cli',
+				},
+			],
+			values: [['p', 1, 'project']],
+		})
+	})
+
 	it('a linked worktree reads the same policy file', () => {
 		const workspace = createSettingsWorkspace({ policy: POLICY })
 		const linked = addLinkedWorktree(workspace)
@@ -187,6 +255,49 @@ describe('the policy layer', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect(resolved.values.map((value) => value.source)).toEqual([
 			{ kind: 'policy', file: realpathSync.native(workspace.policyFile), line: 4 },
+		])
+	})
+
+	it('a key the registry refuses, in settings and in a bound → the registry refusal only, no unknown-key finding', () => {
+		const workspace = createSettingsWorkspace({
+			policy:
+				'{\n  "schema": 1,\n  "settings": {\n    "a": 1\n  },\n  "bounds": {\n    "a": { "max": 4 }\n  }\n}\n',
+		})
+		const keys = [{ ...KEYS[1], sources: [] }]
+
+		const resolved = resolveConfig({ ...contextOf({ workspace }), keys })
+
+		expect(resolved.findings).toEqual([
+			{ file: 'the key registry', line: 0, key: 'a', problem: "'a' sources is empty" },
+		])
+	})
+
+	it('a pack key refused for its name or its rule, bounded → the pack refusals only, no unknown-key finding', () => {
+		const workspace = createSettingsWorkspace({
+			policy: '{\n  "schema": 1,\n  "bounds": {\n    "bad": { "max": 4 }\n  }\n}\n',
+		})
+		const bad: ConfigKeySpec = { ...KEYS[0], key: 'bad', environment: 'VAR' }
+
+		const resolved = resolveConfig({
+			...contextOf({ workspace }),
+			keys: KEYS,
+			packs: [{ name: 'first', keys: [KEYS[1], bad] }],
+		})
+
+		expect(resolved.findings).toEqual([
+			{
+				file: 'pack first',
+				line: 0,
+				key: 'a',
+				problem: "'a' is already a registry key: a pack cannot redefine it",
+			},
+			{
+				file: 'pack first',
+				line: 0,
+				key: 'bad',
+				problem:
+					"'bad' names the variable VAR but is a project setting: only a personal setting reads the environment",
+			},
 		])
 	})
 })
