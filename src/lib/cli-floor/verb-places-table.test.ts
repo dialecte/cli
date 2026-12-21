@@ -42,6 +42,7 @@ const GUARDED_VERBS = [
 	'unkeep',
 	'answer',
 	'verify',
+	'renew',
 ]
 
 describe('VERB_PLACES', () => {
@@ -107,5 +108,23 @@ describe('VERB_PLACES', () => {
 				),
 			),
 		).toEqual(NAMELESS.map(() => expect.arrayContaining(['verb'])))
+	})
+
+	it('prime is a plain anywhere row: a reader, run from the worktree or the main checkout', () => {
+		expect(ROWS.filter((row) => row.verb === 'prime')).toEqual([
+			{ command: 'lot', verb: 'prime', place: 'anywhere' },
+		])
+	})
+
+	it('session is a plain anywhere row: the starter may be the lane orchestrator or a runner outside the worktree', () => {
+		expect(ROWS.filter((row) => row.verb === 'session')).toEqual([
+			{ command: 'lot', verb: 'session', place: 'anywhere' },
+		])
+	})
+
+	it("renew is a plain workplace row: the driving session's own act on its lot", () => {
+		expect(ROWS.filter((row) => row.verb === 'renew')).toEqual([
+			{ command: 'lot', verb: 'renew', place: 'workplace' },
+		])
 	})
 })

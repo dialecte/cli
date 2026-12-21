@@ -1,0 +1,262 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "prime.schema.json",
+	"$comment": "Output of `dialecte lot prime <id> --json`, schema version 1.",
+	"title": "The answer of lot prime --json (the session handover read)",
+	"type": "object",
+	"required": [
+		"lot",
+		"state",
+		"since",
+		"effort",
+		"design",
+		"repository",
+		"worktree",
+		"branch",
+		"base",
+		"station",
+		"attempt",
+		"next",
+		"also",
+		"questions",
+		"findings",
+		"scope",
+		"previous",
+		"session",
+		"handedOver",
+		"files",
+		"thenLine"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"lot": { "type": "string" },
+		"state": { "enum": ["working", "ready", "failed", "canceled", "input-required", "committed"] },
+		"since": { "type": "string" },
+		"effort": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+		"design": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+		"repository": { "type": "string" },
+		"worktree": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+		"branch": { "type": "string" },
+		"base": {
+			"type": "object",
+			"required": ["ref", "commit"],
+			"additionalProperties": false,
+			"properties": { "ref": { "type": "string" }, "commit": { "type": "string" } }
+		},
+		"station": { "oneOf": [{ "$ref": "#/$defs/station" }, { "type": "null" }] },
+		"attempt": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+		"next": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+		"also": { "type": "array", "items": { "type": "string" } },
+		"questions": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["id", "audience", "text"],
+				"additionalProperties": false,
+				"properties": {
+					"id": { "type": "string" },
+					"audience": { "type": "string" },
+					"text": { "type": "string" }
+				}
+			}
+		},
+		"findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+		"scope": { "type": "array", "items": { "type": "string" } },
+		"previous": {
+			"type": "object",
+			"required": ["from", "entries"],
+			"additionalProperties": false,
+			"properties": {
+				"from": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+			}
+		},
+		"session": { "$ref": "#/$defs/session" },
+		"handedOver": {
+			"oneOf": [
+				{ "$ref": "#/$defs/handedOver" },
+				{ "$ref": "#/$defs/unreadable" },
+				{ "type": "null" }
+			]
+		},
+		"files": {
+			"type": "object",
+			"required": ["brief", "plan", "design"],
+			"additionalProperties": false,
+			"properties": {
+				"brief": { "type": "string" },
+				"plan": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"design": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+			}
+		},
+		"thenLine": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+	},
+	"$defs": {
+		"entry": {
+			"type": "object",
+			"required": ["at", "text"],
+			"additionalProperties": false,
+			"properties": { "at": { "type": "string" }, "text": { "type": "string" } }
+		},
+		"finding": {
+			"type": "object",
+			"required": ["id", "round", "severity", "at", "text", "state"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "type": "string" },
+				"round": { "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+				"severity": { "type": "string" },
+				"at": { "type": "string" },
+				"text": { "type": "string" },
+				"state": { "type": "string" }
+			}
+		},
+		"station": {
+			"type": "object",
+			"required": ["kind", "station", "check", "step", "round", "why", "unplaced", "noEnd"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {
+					"enum": [
+						"none",
+						"answer",
+						"running",
+						"station",
+						"check",
+						"snapshot",
+						"question",
+						"handover-write",
+						"land",
+						"unknown"
+					]
+				},
+				"station": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"check": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"step": { "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+				"round": { "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+				"why": { "type": "string" },
+				"unplaced": { "type": "integer", "minimum": 0 },
+				"noEnd": { "type": "array", "items": { "type": "string" } }
+			}
+		},
+		"session": {
+			"type": "object",
+			"required": [
+				"started",
+				"steps",
+				"rounds",
+				"stations",
+				"tokens",
+				"budget",
+				"due",
+				"renew",
+				"running"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"started": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["at", "hosts"],
+							"additionalProperties": false,
+							"properties": {
+								"at": { "type": "string" },
+								"hosts": { "type": "array", "items": { "type": "string" } }
+							}
+						},
+						{ "type": "null" }
+					]
+				},
+				"steps": { "type": "integer", "minimum": 0 },
+				"rounds": { "type": "integer", "minimum": 0 },
+				"stations": { "type": "integer", "minimum": 0 },
+				"tokens": {
+					"type": "object",
+					"required": ["value", "exact", "notExact", "stations"],
+					"additionalProperties": false,
+					"properties": {
+						"value": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+						"exact": { "type": "boolean" },
+						"notExact": { "type": "integer", "minimum": 0 },
+						"stations": { "type": "integer", "minimum": 0 }
+					}
+				},
+				"budget": {
+					"type": "object",
+					"required": ["steps", "rounds"],
+					"additionalProperties": false,
+					"properties": {
+						"steps": { "type": "integer", "minimum": 1 },
+						"rounds": { "type": "integer", "minimum": 1 }
+					}
+				},
+				"due": { "oneOf": [{ "enum": ["steps", "rounds"] }, { "type": "null" }] },
+				"renew": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["at", "reason", "due", "forced", "partial"],
+							"additionalProperties": false,
+							"properties": {
+								"at": { "type": "string" },
+								"reason": { "type": "string" },
+								"due": { "oneOf": [{ "enum": ["steps", "rounds"] }, { "type": "null" }] },
+								"forced": { "type": "boolean" },
+								"partial": { "type": "boolean" }
+							}
+						},
+						{ "type": "null" }
+					]
+				},
+				"running": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["run", "station", "at"],
+							"additionalProperties": false,
+							"properties": {
+								"run": { "type": "string" },
+								"station": { "type": "string" },
+								"at": { "type": "string" }
+							}
+						},
+						{ "type": "null" }
+					]
+				}
+			}
+		},
+		"handedOver": {
+			"type": "object",
+			"required": ["partial", "current", "recorded", "last", "uncommitted"],
+			"additionalProperties": false,
+			"properties": {
+				"partial": { "type": "boolean" },
+				"current": { "type": "string" },
+				"recorded": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"last": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["kind", "at"],
+							"additionalProperties": false,
+							"properties": {
+								"kind": { "enum": ["station.end", "check"] },
+								"at": { "type": "string" },
+								"station": { "type": "string" }
+							}
+						},
+						{ "type": "null" }
+					]
+				},
+				"uncommitted": { "type": "integer", "minimum": 0 }
+			}
+		},
+		"unreadable": {
+			"type": "object",
+			"required": ["unreadable"],
+			"additionalProperties": false,
+			"properties": { "unreadable": { "type": "string" } }
+		}
+	}
+}

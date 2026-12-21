@@ -139,6 +139,9 @@ describe('the command map', () => {
 		'dialecte lot status <id> [--json]',
 		'dialecte lot risk <id|folder> [--json]',
 		'dialecte lot risk <id|folder> --effort low|medium|high [--class high|medium|light] --by <who> [--reason <text>]',
+		'dialecte lot prime <id> [--json]',
+		'dialecte lot session <id> start [--host <agent>] [--json]',
+		'dialecte lot renew <id> [--reason <text>] [--force] [--json]',
 	]
 	for (const line of LOT_NEW_LINES)
 		it(`the lot section lists ${line}, in the map and in lot --help`, () => {
@@ -160,10 +163,20 @@ describe('the command map', () => {
 		expect(overlapNotes.map((note) => note.split(' - ')[0])).toEqual(['start', 'scope'])
 	})
 
-	for (const verb of ['start', 'status'])
+	for (const verb of ['start', 'status', 'prime', 'session', 'renew'])
 		it(`the lot section notes ${verb} with a ${verb} - line`, () => {
 			expect((COMMAND_MAP.lot.notes ?? []).some((note) => note.startsWith(`${verb} - `))).toBe(true)
 		})
+
+	it('the lot section notes status with a status - line naming the session', () => {
+		const note = (COMMAND_MAP.lot.notes ?? []).find((candidate) =>
+			candidate.startsWith('status - '),
+		)
+
+		expect(note).toContain('session line')
+		expect(note).toContain('session')
+		expect(note).toContain('--json')
+	})
 
 	const REVIEW_ROUND_LINES = [
 		'dialecte lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>',

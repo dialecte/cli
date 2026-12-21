@@ -32,6 +32,8 @@ export type TimelineEntry =
 			exit?: number
 			/** The hash of the worktree's state the station handed over (D29); absent in older events. */
 			stateHash?: string
+			/** When it ended: the event's `at`. The walk ignores it. */
+			at?: string
 	  }
 	| {
 			kind: 'check'
@@ -40,6 +42,8 @@ export type TimelineEntry =
 			throwaway: boolean
 			/** The hash of the state the check ran on (D29). */
 			stateHash?: string
+			/** When it ended: the event's `at`, or a gate record's `result.at`. The walk ignores it. */
+			at?: string
 	  }
 	| { kind: 'snapshot'; round: number }
 

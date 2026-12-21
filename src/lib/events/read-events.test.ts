@@ -179,6 +179,27 @@ const ROWS: Row[] = [
 		},
 	},
 	{
+		name: 'a lot.session-started event with its hosts → a known kind, no field unknown',
+		content: `${line({ id: 'ev-a', kind: 'lot.session-started', by: 'cli', hosts: ['host-a'] })}\n`,
+		expected: { ids: ['ev-a'], damaged: 0, unknownKinds: 0, unknownFields: 0 },
+	},
+	{
+		name: 'a lot.renew-due event with all its fields → a known kind, no field unknown',
+		content: `${line({
+			id: 'ev-a',
+			kind: 'lot.renew-due',
+			by: 'cli',
+			reason: 'budget',
+			due: 'steps',
+			steps: 2,
+			rounds: 0,
+			forced: false,
+			partial: false,
+			running: null,
+		})}\n`,
+		expected: { ids: ['ev-a'], damaged: 0, unknownKinds: 0, unknownFields: 0 },
+	},
+	{
 		name: 'an empty file → no events, nothing counted',
 		content: '',
 		expected: { ids: [], damaged: 0, unknownKinds: 0, unknownFields: 0 },

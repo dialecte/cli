@@ -1,4 +1,5 @@
 import type { NextCheckName, NextStationKind } from '../lib/store/next-station.types.ts'
+import type { LotStateName } from '../lib/store/store.types.ts'
 
 /** The flags `lot status` takes, without the dashes. */
 export const STATUS_FLAGS: readonly string[] = ['json']
@@ -11,6 +12,9 @@ export const STATUS_USAGE_REASONS = {
 
 /** The most lines the text form of `lot status` prints. */
 export const STATUS_MAX_LINES = 5
+
+/** The states whose status shows the session: its line in the text form and its block in `--json` (CB1 section 4.1). */
+export const SESSION_STATUS_STATES: readonly LotStateName[] = ['working', 'input-required', 'ready']
 
 /** The status line of a lot that changed its scope (FIX-lot-scope D7). */
 export const SCOPE_STATUS_LINE = 'scope: {changes}'

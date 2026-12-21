@@ -106,6 +106,10 @@ export const EVENT_FIELDS_BY_KIND: EventFieldsByKind = {
 	'keep.changed': ['op', 'reason'],
 	// `lot forecast` writes one per forecast run: the verdict counts and the time spent (33CO CO2a)
 	forecast: ['run', 'trigger', 'verdict', 'verdicts', 'durationMs'],
+	// `lot session <id> start` writes one per session it starts (CB1 section 2)
+	'lot.session-started': ['hosts'],
+	// `lot renew` writes one per recorded renewal (CB1 section 2)
+	'lot.renew-due': ['reason', 'due', 'steps', 'rounds', 'forced', 'partial', 'running'],
 }
 
 /** Every field a reader knows: the envelope's and those of every known kind (a field is unknown when none holds it). */

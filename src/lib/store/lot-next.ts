@@ -172,10 +172,7 @@ function stationCommandOf(params: { name: string; station: StationNext }): strin
 	if (next.kind === 'station' && next.station !== null)
 		return `${fillMessage({ template: STATION_NEXT_COMMANDS.start, values: { name, station: next.station } })}${positionOptionOf(next)}`
 	if (next.kind === 'running' && next.station !== null && run !== null)
-		return `${fillMessage({
-			template: STATION_NEXT_COMMANDS.end,
-			values: { name, station: next.station, run },
-		})}${REVIEW_STATIONS.includes(next.station) ? STATION_NEXT_COMMANDS.verdict : ''}`
+		return runningEndCommandOf({ name, station: next.station, run })
 	if (next.kind === 'check' && next.check !== null) return CHECK_NEXT_COMMANDS[next.check]
 	if (next.kind === 'land') return fillMessage({ template: NEXT_COMMANDS.land, values: { name } })
 	if (next.kind === 'snapshot' && next.round !== null)
@@ -183,6 +180,19 @@ function stationCommandOf(params: { name: string; station: StationNext }): strin
 	if (next.kind === 'question' && next.round !== null)
 		return fillMessage({ template: STATION_NEXT_COMMANDS.beyondCap, values: { name, round } })
 	return undefined
+}
+
+/** The command that ends a running station: its end line, with the verdict flag for a review station (D19). */
+export function runningEndCommandOf(params: {
+	name: string
+	station: string
+	run: string
+}): string {
+	const { name, station, run } = params
+	return `${fillMessage({
+		template: STATION_NEXT_COMMANDS.end,
+		values: { name, station, run },
+	})}${REVIEW_STATIONS.includes(station) ? STATION_NEXT_COMMANDS.verdict : ''}`
 }
 
 /** ` --step <k>` or ` --round <r>` when the walk names the station's step or round; empty otherwise. */

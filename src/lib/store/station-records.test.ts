@@ -112,7 +112,7 @@ function endOf(params: {
 	exit?: number
 	stateHash?: string
 }): TimelineEntry {
-	return { kind: 'station.end', ...params }
+	return { kind: 'station.end', ...params, at: expect.any(String) }
 }
 
 function checkOf(params: {
@@ -121,13 +121,7 @@ function checkOf(params: {
 	throwaway?: boolean
 	stateHash?: string
 }): TimelineEntry {
-	return {
-		kind: 'check',
-		check: params.check,
-		passed: params.passed,
-		throwaway: params.throwaway ?? false,
-		...(params.stateHash === undefined ? {} : { stateHash: params.stateHash }),
-	}
+	return { kind: 'check', ...params, throwaway: params.throwaway ?? false, at: expect.any(String) }
 }
 
 const EVENT_CASES: Case[] = [
