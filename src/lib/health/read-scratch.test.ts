@@ -1,8 +1,8 @@
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { FIRST_FILE_TIME } from '../../../test/health-worktrees.constants.ts'
-import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { shortTemporaryFolder, temporaryFolder } from '../../../test/scratch-repository.ts'
 import {
 	COMMIT_INDEX_FOLDER_PREFIX,
 	STATE_INDEX_FOLDER_PREFIX,
@@ -16,9 +16,9 @@ import {
 	REVIEW_INDEX_FOLDER_PREFIX,
 	TRIAL_INDEX_FOLDER_PREFIX,
 } from '../handover/handover.constants.ts'
-import { readScratchFolders } from './read-scratch.ts'
+import { readMachineScratch, readScratchFolders } from './read-scratch.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /** The prefixes of the scratch folders, each from the module that makes the folders. */
 const SCRATCH_PREFIXES_OF_SOURCES: readonly string[] = [
@@ -110,3 +110,55 @@ describe('readScratchFolders', () => {
 		expect(readScratchFolders({ tmp })).toEqual([])
 	})
 })
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+/** A `DIALECTE_SCRATCH` value of 60 bytes under a folder of its own: too long for a hook folder root. */
+function longScratchRoot(): string {
+	return join(temporaryFolder('dialecte-scratch-long-'), 'x'.repeat(60))
+}
+
+/** Whether `readMachineScratch` lists `planted`, with `TMPDIR` in a folder of its own and `DIALECTE_SCRATCH` as given. */
+function listsPlanted(params: { scratch: string; planted: string }): boolean {
+	vi.stubEnv('DIALECTE_SCRATCH', params.scratch)
+	vi.stubEnv('TMPDIR', temporaryFolder('dialecte-scratch-tmpdir-'))
+	return readMachineScratch({ cwd: temporaryFolder('dialecte-scratch-cwd-') }).some(
+		(folder) => folder.path === params.planted,
+	)
+}
+
+describe.skipIf(process.platform === 'win32')(
+	'readMachineScratch reads the live hook root only',
+	() => {
+		it('a hook folder of this process planted in /tmp -> listed with a long DIALECTE_SCRATCH, not with a short one', () => {
+			const planted = mkdtempSync('/tmp/dlt-hook-')
+			try {
+				writeFileSync(
+					join(planted, 'scratch.json'),
+					JSON.stringify({
+						pid: process.pid,
+						startedAt: new Date().toISOString(),
+						command: 'dialecte handover run',
+					}),
+				)
+				expect({
+					short: listsPlanted({ scratch: shortTemporaryFolder('dlt-s-'), planted }),
+					long: listsPlanted({ scratch: longScratchRoot(), planted }),
+				}).toEqual({ short: false, long: true })
+			} finally {
+				rmSync(planted, { recursive: true, force: true })
+			}
+		})
+
+		it('a /tmp/dialecte-rehearse-x folder with a long DIALECTE_SCRATCH -> not listed', () => {
+			const planted = mkdtempSync('/tmp/dialecte-rehearse-')
+			try {
+				expect(listsPlanted({ scratch: longScratchRoot(), planted })).toBe(false)
+			} finally {
+				rmSync(planted, { recursive: true, force: true })
+			}
+		})
+	},
+)

@@ -184,7 +184,9 @@ Flags: `--from`, `--json`, `--root`, `--yes`, `--reclaim`, `--dry-run`, `--older
   and that was made over a day ago goes to the workspace's trash (`.worktrees/_trash`; a root elsewhere, its own
   `dialecte-trash`), one whose process runs, a younger one, one without `scratch.json`, one a link reaches or one a
   process works in (asked last; the processes not known keep it too) is kept with why; a rehearsal
-  hook's temporary folder (`dlt-hook-<random>`) left in the short root is judged the same way - with the
+  hook's temporary folder (`dlt-hook-<random>`) left in the short root is judged the same way (prune looks in the
+  scratch root and in `/tmp` whatever `DIALECTE_SCRATCH` says, so a hook folder left in either is found, while
+  `health` and `inbox` with a short `DIALECTE_SCRATCH` look only there) - with the
   command that removes each (its absolute `cd` first).
   `--yes` runs them after a confirmation on a terminal; without a terminal it refuses, so hand the
   commands (or the `--yes` command) to a person. Right after the confirmation, before the first move, `--yes` takes
