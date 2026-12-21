@@ -34,6 +34,19 @@ export function temporaryFolder(prefix: string): string {
 }
 
 /**
+ * A new empty folder whose path is short enough for the hook folder root rule (at most 56 bytes), removed when the
+ * current test ends: on a POSIX system under `/tmp` (the system's temporary folder, `/var/folders/...` on macOS, is
+ * too long), else under the system's temporary folder.
+ */
+export function shortTemporaryFolder(prefix: string): string {
+	const folder = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', prefix))
+	onTestFinished(function removeFolder() {
+		rmSync(folder, { recursive: true, force: true })
+	})
+	return folder
+}
+
+/**
  * Git reads only a config of the test's own, holding `userName` when given, for the rest of the test: never the
  * machine's global nor system config. It includes the suite's (no background maintenance). The caller restores the
  * environment (`vi.unstubAllEnvs`).

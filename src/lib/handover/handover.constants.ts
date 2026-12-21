@@ -298,14 +298,7 @@ export const HOOK_HEARTBEAT_LABEL = '  … hook running'
 export const REHEARSAL_FOLDER_PREFIX = 'dialecte-rehearse-'
 
 /**
- * Where rehearsal folders are made on a POSIX system: a short path whatever the system's temporary folder
- * (a tool's socket path under the hook's temporary folder must stay within the system's limit of about 100
- * bytes).
- */
-export const POSIX_REHEARSAL_SCRATCH_ROOT = '/tmp'
-
-/**
- * The name prefix of a rehearsal hook's temporary folder (`TMPDIR`) under the short POSIX root: a short path, so a
+ * The name prefix of a rehearsal hook's temporary folder (`TMPDIR`) under the hook folder root (`hookFolderRoot`): a short path, so a
  * tool's socket under it stays within the system's limit of 104 bytes; holds sockets and small files only.
  */
 export const HOOK_TEMPORARY_FOLDER_PREFIX = 'dlt-hook-'

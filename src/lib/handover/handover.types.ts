@@ -486,7 +486,10 @@ export type InterleavingSeam = () => void
 /** A rehearsal's workspace: the repository's main checkout and its `.worktrees/` (the pool and the trash). */
 export type RehearsalPool = { main: string; worktreesFolder: string }
 
-/** Where rehearsal clones are made now, and where earlier cli versions made them (the system's temporary folder). */
+/**
+ * Where rehearsal clones are made now (`scratchRoot`), and the short POSIX root `/tmp` where the default hook folders
+ * and earlier cli versions' clones are (`formerScratchRoot`; on Windows the system's temporary folder).
+ */
 export type ScratchRoots = {
 	scratchRoot: string
 	formerScratchRoot: string

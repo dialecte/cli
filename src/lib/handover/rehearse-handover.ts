@@ -45,7 +45,8 @@ import { createStepProgress } from '../progress/step-progress.ts'
 import { resolveRulesBase } from '../rules-base.ts'
 import { baseBranchReleaseOf } from '../rules/released-changelog.ts'
 import { makeScratchFolder, writeScratchMarker } from '../scratch/make-scratch-folder.ts'
-import { scratchRoot, systemTemporaryFolder } from '../scratch/scratch-root.ts'
+import { hookFolderRoot, scratchRoot, systemTemporaryFolder } from '../scratch/scratch-root.ts'
+import { POSIX_HOOK_FOLDER_ROOT } from '../scratch/scratch.constants.ts'
 import { WORKTREES_FOLDER } from '../workspace.constants.ts'
 import { nodeModulesDetailOf, provideNodeModules } from '../worktree/add-worktree.ts'
 import { checkNodeModules } from '../worktree/check-node-modules.ts'
@@ -55,7 +56,6 @@ import { spawnDetached, trashFolder } from '../worktree/trash.ts'
 import { cloneLotTree, copyRepositoryFiles, removeEmptiedFolders } from './clone-lot-tree.ts'
 import {
 	HOOK_TEMPORARY_FOLDER_PREFIX,
-	POSIX_REHEARSAL_SCRATCH_ROOT,
 	CONTRIB_KEY_PARTS,
 	REHEARSAL_CONTRIB_LINE,
 	REHEARSAL_CONTRIB_UNANSWERABLE,
@@ -460,16 +460,17 @@ function decideLots(params: {
 }
 
 /**
- * The rehearsal hook's temporary folder (`TMPDIR`), made now: on a POSIX system a short folder of its own under
- * `/tmp`, whatever the rehearsal folder's path (a tool's socket under it stays within the system's limit); on
- * Windows the rehearsal folder's `.tmp`. The caller removes it with the rehearsal.
+ * The rehearsal hook's temporary folder (`TMPDIR`), made now: with a `root` (the resolved hook folder root, short by
+ * contract so a tool's socket under it stays within the system's limit) a folder of its own under it; with a null
+ * `root` (Windows) the rehearsal folder's `.tmp`. The caller removes it with the rehearsal.
  */
 export function makeHookTemporaryFolder(params: {
-	platform: NodeJS.Platform
+	root: string | null
 	rehearsalFolder: string
 }): string {
-	if (params.platform !== 'win32') {
-		const folder = mkdtempSync(join(POSIX_REHEARSAL_SCRATCH_ROOT, HOOK_TEMPORARY_FOLDER_PREFIX))
+	if (params.root !== null) {
+		mkdirSync(params.root, { recursive: true })
+		const folder = mkdtempSync(join(params.root, HOOK_TEMPORARY_FOLDER_PREFIX))
 		// its process and start: prune and health tell a leaked hook folder from a running one
 		writeScratchMarker(folder)
 		return folder
@@ -483,7 +484,7 @@ export function makeHookTemporaryFolder(params: {
 function makeHookTemporaryFolderOrClean(params: { rehearsalFolder: string }): string {
 	try {
 		return makeHookTemporaryFolder({
-			platform: process.platform,
+			root: hookFolderRoot({ platform: process.platform, env: process.env }),
 			rehearsalFolder: params.rehearsalFolder,
 		})
 	} catch (error) {
@@ -493,16 +494,17 @@ function makeHookTemporaryFolderOrClean(params: { rehearsalFolder: string }): st
 }
 
 /**
- * Where `worktree prune` looks on this machine: the cli's scratch root (read from `cwd`, the process's by default),
- * where rehearsals and every other scratch folder are made now, and the folder earlier versions made rehearsals in.
+ * Where `worktree prune` looks on this machine: the cli's scratch root (read from `cwd`, the process's by default;
+ * `DIALECTE_SCRATCH` verbatim when set), where scratch folders are made, and the short POSIX root `/tmp` (the default
+ * hook folder root, and where cli versions before the scratch root made rehearsals; on Windows the system temporary
+ * folder). Together they always hold the hook folder root the rehearsal resolves.
  */
 export function machineScratchRoots(params: { cwd?: string } = {}): ScratchRoots {
 	const root = scratchRoot({ cwd: params.cwd })
 	return {
 		scratchRoot: root,
-		// where the rehearsals of earlier versions were made: the short root on POSIX, the temporary folder on Windows
 		formerScratchRoot:
-			process.platform === 'win32' ? systemTemporaryFolder() : POSIX_REHEARSAL_SCRATCH_ROOT,
+			process.platform === 'win32' ? systemTemporaryFolder() : POSIX_HOOK_FOLDER_ROOT,
 		scratchFolderRoot: root,
 	}
 }
