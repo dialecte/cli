@@ -27,8 +27,6 @@ const BASELINE = [
 	'src/lib/store/state-folder.ts',
 	'src/lib/store/store.types.ts',
 	'test/fake-clock.ts',
-	'test/json-schema-faults.ts',
-	'test/json-schema-faults.types.ts',
 ]
 
 describe('the factory folder against its import boundary', () => {

@@ -63,6 +63,4 @@ export const PENDING_CROSSINGS: readonly string[] = [
 	'src/lib/store/state-folder.ts',
 	'src/lib/store/store.types.ts',
 	'test/fake-clock.ts',
-	'test/json-schema-faults.ts',
-	'test/json-schema-faults.types.ts',
 ]

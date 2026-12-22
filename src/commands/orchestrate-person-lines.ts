@@ -14,13 +14,15 @@ import {
 	PERSON_LINES_WORDS,
 } from './orchestrate-person-lines.constants.ts'
 
+import type {
+	OrchestratePersonLines,
+	OrchestratePersonLinesReadiness,
+} from '../factory/json-schema/generated/orchestrate-person-lines.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { PersonQueueEntry, PersonQueueRead } from '../lib/orchestrator/person-queue.types.ts'
 import type {
 	JudgedDriver,
-	LineReadiness,
 	OrchestratePersonLinesParams,
-	PersonLinesJson,
 } from './orchestrate-person-lines.types.ts'
 
 /** The person queue listing: the file read, each open line judged without running it, printed as asked. */
@@ -44,7 +46,7 @@ export function orchestratePersonLines(params: OrchestratePersonLinesParams): Co
 function readinessOf(options: {
 	entry: PersonQueueEntry
 	params: OrchestratePersonLinesParams
-}): LineReadiness | null {
+}): OrchestratePersonLinesReadiness | null {
 	if (options.entry.kind !== 'line') return null
 	return lineReadinessOf({
 		text: options.entry.text,
@@ -58,7 +60,7 @@ function documentOf(options: {
 	queue: string
 	read: PersonQueueRead
 	drivers: JudgedDriver[]
-}): PersonLinesJson {
+}): OrchestratePersonLines {
 	const { read } = options
 	return {
 		schema: PERSON_LINES_JSON_SCHEMA,
@@ -153,7 +155,7 @@ function wordOf(options: { count: number; words: readonly [string, string] }): s
 /** The lines of one entry: its head, then its text, held with its reasons when the verb would refuse it. */
 function entryLinesOf(judged: {
 	entry: PersonQueueEntry
-	readiness: LineReadiness | null
+	readiness: OrchestratePersonLinesReadiness | null
 }): string[] {
 	const { entry, readiness } = judged
 	const head = fillMessage({

@@ -5,7 +5,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import {
 	SIZE_FILE,
 	SIZE_RESIGNED_SOURCE,
@@ -23,12 +22,13 @@ import {
 	writeFiles,
 } from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { GATE_SCOPE_VARIABLES } from '../lib/gate/selection.constants.ts'
 import { runRules } from './rules.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 
 const SCHEMA = JSON.parse(
 	readFileSync(new URL('./rules.schema.json', import.meta.url), 'utf8'),
@@ -148,7 +148,13 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 			const output = outputOf({ root, argv: testCase.argv })
 
 			expect({
-				faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
+				faults: faultLinesOf({
+					faults: schemaFaultsOf({
+						value: output,
+						schema: SCHEMA,
+						schemas: { 'rules.schema.json': SCHEMA },
+					}),
+				}),
 				keys: Object.keys(output as object).sort(),
 			}).toEqual({ faults: [], keys: testCase.expectedKeys })
 		})
@@ -167,7 +173,13 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 		}
 
 		expect({
-			faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
+			faults: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: output,
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
+			}),
 			findings: output.findings
 				.filter((finding) => finding.rule === 'act-repeats-call')
 				.map((finding) => 'functionLine' in finding),
@@ -180,7 +192,13 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 		const output = outputOf({ root: worktree.root, argv: [TEST_FILE] })
 
 		expect({
-			faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
+			faults: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: output,
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
+			}),
 			hasBaseLine: typeof (output as { baseLine?: unknown }).baseLine === 'string',
 		}).toEqual({ faults: [], hasBaseLine: true })
 	})
@@ -210,7 +228,13 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 		}
 
 		expect({
-			faults: schemaFaultsOf({ value: output, schema: SCHEMA }),
+			faults: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: output,
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
+			}),
 			source: output.quality?.base?.source,
 		}).toEqual({ faults: [], source: 'gate' })
 	})
@@ -232,26 +256,47 @@ describe('dialecte rules --json: the schema', { timeout: SCRATCH_GIT_CASE_TIMEOU
 		}
 
 		expect({
-			whole: schemaFaultsOf({ value: whole, schema: SCHEMA }),
-			missing: schemaFaultsOf({
-				value: { files: [], errors: 0, warnings: 0 },
-				schema: SCHEMA,
+			whole: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: whole,
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
 			}),
-			stranger: schemaFaultsOf({
-				value: { ...whole, extra: 1 },
-				schema: SCHEMA,
+			missing: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: { files: [], errors: 0, warnings: 0 },
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
 			}),
-			strangerFindingKey: schemaFaultsOf({
-				value: { ...whole, findings: [{ ...finding, functionLine: 3 }] },
-				schema: SCHEMA,
+			stranger: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: { ...whole, extra: 1 },
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
 			}),
-			type: schemaFaultsOf({
-				value: { ...whole, baseLine: 3 },
-				schema: SCHEMA,
+			strangerFindingKey: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: { ...whole, findings: [{ ...finding, functionLine: 3 }] },
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
 			}),
-			severity: schemaFaultsOf({
-				value: { ...whole, findings: [{ ...finding, severity: 'info' }] },
-				schema: SCHEMA,
+			type: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: { ...whole, baseLine: 3 },
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
+			}),
+			severity: faultLinesOf({
+				faults: schemaFaultsOf({
+					value: { ...whole, findings: [{ ...finding, severity: 'info' }] },
+					schema: SCHEMA,
+					schemas: { 'rules.schema.json': SCHEMA },
+				}),
 			}),
 		}).toEqual({
 			whole: [],

@@ -7,12 +7,13 @@ import { readOrchestratorLog } from './read-orchestrator-log.ts'
 import { renderOrchestratorState } from './render-orchestrator-state.ts'
 
 import type {
-	OrchestratorDamage,
-	OrchestratorDamageCode,
+	OrchestrateStatusDamage,
+	OrchestrateStatusNote,
+} from '../../factory/json-schema/generated/orchestrate-status.schema.generated.ts'
+import type { OrchestratorState } from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
+import type {
 	OrchestratorFaultCode,
-	OrchestratorNote,
 	OrchestratorPaths,
-	OrchestratorState,
 	ReadOrchestratorLogResult,
 	ReadOrchestratorStateParams,
 	ReadOrchestratorStateResult,
@@ -48,7 +49,7 @@ export function readOrchestratorState(
 			notes: [],
 		}
 	}
-	const damage: OrchestratorDamage[] =
+	const damage: OrchestrateStatusDamage[] =
 		log.damaged === 0
 			? []
 			: [
@@ -59,7 +60,7 @@ export function readOrchestratorState(
 					},
 				]
 	const renderNote = renderNoteOf({ paths: params.paths, state, log })
-	const skippedNote: OrchestratorNote[] =
+	const skippedNote: OrchestrateStatusNote[] =
 		log.skipped === 0
 			? []
 			: [
@@ -80,7 +81,7 @@ export function readOrchestratorState(
 /** The state of `state.json`, or its damage row (a workspace mismatch named after `state.json: ` like the others). */
 function loadedState(params: {
 	paths: OrchestratorPaths
-}): { state: OrchestratorState } | { damage: OrchestratorDamage } {
+}): { state: OrchestratorState } | { damage: OrchestrateStatusDamage } {
 	try {
 		return { state: loadOrchestratorState(params) }
 	} catch (error) {
@@ -96,7 +97,7 @@ function renderNoteOf(params: {
 	paths: OrchestratorPaths
 	state: OrchestratorState
 	log: ReadOrchestratorLogResult
-}): OrchestratorNote | undefined {
+}): OrchestrateStatusNote | undefined {
 	let text: string
 	try {
 		text = readFileSync(params.paths.render, 'utf8')
@@ -118,9 +119,8 @@ function renderNoteOf(params: {
 	}
 }
 
-// dialecte-allow duplicate-read: this narrows an orchestrator fault code, not a lot state
 /** The damage code of a fault `loadOrchestratorState` throws: its four codes are damage codes as they are. */
-function stateDamageCodeOf(code: OrchestratorFaultCode): OrchestratorDamageCode {
+function stateDamageCodeOf(code: OrchestratorFaultCode): OrchestrateStatusDamage['code'] {
 	if (
 		code === 'state-missing' ||
 		code === 'state-unreadable' ||

@@ -7,9 +7,6 @@ export const REFERENCE_INDEX_FILE = 'index.md'
 /** The extension of a reference page. */
 export const PAGE_EXTENSION = '.md'
 
-/** The package's oxfmt config, from its root: the pages are formatted as the package formats its files. */
-export const REFERENCE_FORMAT_CONFIG = '.oxfmtrc.json'
-
 /** The prefix of the folder the check formats the expected pages in. */
 export const TEMPORARY_FOLDER_PREFIX = 'dialecte-reference-check-'
 

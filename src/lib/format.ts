@@ -9,6 +9,7 @@
  * and leave the files as written (valid, just unformatted). `--no-format` skips it.
  */
 import { spawnSync } from 'node:child_process'
+import { closeSync, openSync, readSync } from 'node:fs'
 
 import { resolveBin } from './bin.ts'
 import { getArg, hasFlag } from './config.ts'
@@ -16,13 +17,15 @@ import {
 	EXITED_WARNING_END,
 	FAILED_FILES_NAMED,
 	FAILURE_DETAIL_INDENT,
+	FIRST_LINE_BYTES,
+	NODE_SHEBANG,
 	NOT_STARTED_WARNING_END,
 	WARNING_INDENT,
 } from './format.constants.ts'
 import { joinedOf, printLines, printOut, textOf } from './print/print.ts'
 import { relayedTextOf } from './print/relayed.ts'
 
-import type { FormatFilesParams, FormatOpts } from './format.types.ts'
+import type { FormatFilesParams, FormatOpts, FormatterCommand } from './format.types.ts'
 
 export function formatOptsFromArgv(argv: string[]): FormatOpts {
 	return { config: getArg(argv, 'format-config'), skip: hasFlag(argv, 'no-format') }
@@ -36,16 +39,16 @@ export function formatOptsFromArgv(argv: string[]): FormatOpts {
 export function formatFiles(params: FormatFilesParams): boolean {
 	const { root, files, options = {} } = params
 	if (options.skip || !files.length) return true
-	const oxfmt = resolveBin('oxfmt', 'oxfmt', root)
-	if (!oxfmt) {
+	const command = formatterCommandOf({ root, bin: options.bin })
+	if (!command) {
 		printLines({
 			stream: 'stderr',
 			lines: ['  ⚠ oxfmt not found (project nor @dialecte/cli) — emitted files left unformatted'],
 		})
 		return true
 	}
-	const args = [...(options.config ? ['--config', options.config] : []), ...files]
-	const res = spawnSync(oxfmt.path, args, { cwd: root, encoding: 'utf8' })
+	const args = [...command.lead, ...(options.config ? ['--config', options.config] : []), ...files]
+	const res = spawnSync(command.file, args, { cwd: root, encoding: 'utf8' })
 	if (res.status === 0) return true
 	if (res.error) {
 		printLines({
@@ -70,6 +73,39 @@ export function formatFiles(params: FormatFilesParams): boolean {
 		text: relayed.length ? joinedOf([own, relayedTextOf(relayed)]) : own,
 	})
 	return false
+}
+
+/** The formatter given by path, else the project's or the cli's own oxfmt run directly; undefined when none is. */
+function formatterCommandOf(params: { root: string; bin?: string }): FormatterCommand | undefined {
+	if (params.bin) return givenBinCommandOf({ bin: params.bin })
+	const resolved = resolveBin('oxfmt', 'oxfmt', params.root)
+	return resolved ? { file: resolved.path, lead: [] } : undefined
+}
+
+/**
+ * How a formatter given by path is run, by what the file is: a node script (its first line a node shebang) by the
+ * running node, so its exec bit does not matter; anything else (a native binary, a shell script) directly.
+ */
+function givenBinCommandOf(params: { bin: string }): FormatterCommand {
+	const { bin } = params
+	return NODE_SHEBANG.test(firstLineOf({ file: bin }))
+		? { file: process.execPath, lead: [bin] }
+		: { file: bin, lead: [] }
+}
+
+/** The first line of `file`, from its first bytes only; empty when it cannot be read (the spawn then says why). */
+function firstLineOf(params: { file: string }): string {
+	let descriptor: number | undefined
+	try {
+		descriptor = openSync(params.file, 'r')
+		const buffer = Buffer.alloc(FIRST_LINE_BYTES)
+		const read = readSync(descriptor, buffer, 0, FIRST_LINE_BYTES, 0)
+		return buffer.toString('utf8', 0, read).split(/\r?\n/, 1)[0] ?? ''
+	} catch {
+		return ''
+	} finally {
+		if (descriptor !== undefined) closeSync(descriptor)
+	}
 }
 
 /** The files oxfmt was given, as given, the first few named and the others counted. */

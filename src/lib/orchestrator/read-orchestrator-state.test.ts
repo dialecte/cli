@@ -7,12 +7,12 @@ import { readOrchestratorState } from './read-orchestrator-state.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
 import type {
-	OrchestratorEvent,
-	OrchestratorPaths,
 	OrchestratorState,
-	OrchestratorWorkspace,
-} from './orchestrator.types.ts'
+	OrchestratorStateWorkspace,
+} from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
+import type { OrchestratorPaths } from './orchestrator.types.ts'
 
 type StoredFiles = {
 	/** The state.json text, or a directory in its place; none when absent. */
@@ -30,7 +30,7 @@ const EVENT: OrchestratorEvent = {
 	facts: { state: 'working' },
 }
 
-function emptyState(workspace: OrchestratorWorkspace): OrchestratorState {
+function emptyState(workspace: OrchestratorStateWorkspace): OrchestratorState {
 	return {
 		schema: 1,
 		workspace,

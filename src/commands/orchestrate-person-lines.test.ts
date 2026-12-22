@@ -6,7 +6,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import { recordingHost } from '../../test/land-lot.ts'
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
 import { REVIEWER } from '../../test/lot-review.constants.ts'
@@ -14,20 +13,16 @@ import { landedLot } from '../../test/lot-review.ts'
 import { writeQueueFile } from '../../test/person-queue-file.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { orchestratePersonLines } from './orchestrate-person-lines.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 import type { PersonQueueLine } from '../lib/orchestrator/person-queue.types.ts'
 
-const SCHEMA_FILE = join(
-	import.meta.dirname,
-	'..',
-	'lib',
-	'orchestrator',
-	'person-lines.schema.json',
-)
+const SCHEMA_LABEL = 'orchestrate-person-lines.schema.json'
+const SCHEMA_FILE = join(import.meta.dirname, SCHEMA_LABEL)
 const QUESTION = 'accept the cut as recommended?'
 const STOPPED_REASON = `lot approve: ${LOT_NAME} is canceled: only a lot at work is approved`
 const DAMAGED_LINE =
@@ -201,7 +196,9 @@ function expectedJson(params: ReturnType<typeof queueCase>) {
 function faultsOf(value: unknown): string[] {
 	try {
 		const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8')) as JsonSchema
-		return schemaFaultsOf({ value, schema })
+		return faultLinesOf({
+			faults: schemaFaultsOf({ value, schema, schemas: { [SCHEMA_LABEL]: schema } }),
+		})
 	} catch (error) {
 		return [String(error)]
 	}

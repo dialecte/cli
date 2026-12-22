@@ -5,7 +5,6 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import {
 	createScratchRepository,
 	git,
@@ -13,11 +12,12 @@ import {
 	writeFiles,
 } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { runLotRisk } from './lot-risk.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 
 const SCHEMA_URL = new URL('./lot-risk.schema.json', import.meta.url)
 const ROOT_SCHEMA = JSON.parse(readFileSync(SCHEMA_URL, 'utf8')) as JsonSchema
@@ -31,7 +31,13 @@ const EFFORT_MEDIUM =
 
 /** The faults of a value against the schema of `lot risk --json`. */
 function outputFaultsOf(value: unknown): string[] {
-	return schemaFaultsOf({ value, schema: ROOT_SCHEMA })
+	return faultLinesOf({
+		faults: schemaFaultsOf({
+			value,
+			schema: ROOT_SCHEMA,
+			schemas: { 'lot-risk.schema.json': ROOT_SCHEMA },
+		}),
+	})
 }
 
 /** The answer of `lot risk`; a throw is an answer too (exit -1, the message), so a case fails on its assertion. */

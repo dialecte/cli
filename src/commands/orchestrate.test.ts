@@ -1,15 +1,17 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import { snapshotOf } from '../../test/lot-start-workspace.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
+import { CLI_SURFACE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { textOf } from '../lib/print/print.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 
 type OrchestrateParams = {
@@ -77,13 +79,9 @@ const STATE_SCHEMA = join(
 	'orchestrator',
 	'orchestrator-state.schema.json',
 )
-const STATUS_SCHEMA = join(
-	import.meta.dirname,
-	'..',
-	'lib',
-	'orchestrator',
-	'orchestrator-status.schema.json',
-)
+const STATUS_SCHEMA = join(import.meta.dirname, 'orchestrate-status.schema.json')
+const STATE_LABEL = 'orchestrator-state.schema.json'
+const STATUS_LABEL = 'orchestrate-status.schema.json'
 
 const STALE_NOTE: StatusRow = {
 	source: 'render',
@@ -195,7 +193,9 @@ function schemaOf(file: string): JsonSchema | undefined {
 function stateFaultsOf(value: unknown): string[] {
 	const schema = schemaOf(STATE_SCHEMA)
 	if (schema === undefined) return ['$: schema missing']
-	return schemaFaultsOf({ value, schema })
+	return faultLinesOf({
+		faults: schemaFaultsOf({ value, schema, schemas: { [STATE_LABEL]: schema } }),
+	})
 }
 
 /** The faults of `value` against the whole status schema, its references into the state schema resolved. */
@@ -204,7 +204,13 @@ function statusFaultsOf(value: unknown): string[] {
 	const state = schemaOf(STATE_SCHEMA)
 	if (status === undefined || state === undefined) return ['$: schema missing']
 	try {
-		return schemaFaultsOf({ value, schema: status, schemas: [state] })
+		return faultLinesOf({
+			faults: schemaFaultsOf({
+				value,
+				schema: status,
+				schemas: { [STATUS_LABEL]: status, [STATE_LABEL]: state },
+			}),
+		})
 	} catch (error) {
 		return [String(error)]
 	}
@@ -541,8 +547,8 @@ describe('orchestrate status --json, every outcome checked against the whole sta
 						wrongType: ['$.updatedAt: not a string'],
 					},
 					statusSchema: {
-						extra: ['$.unexpected: unknown key'],
-						presentWithDamage: ['$.damage: above maxItems 0'],
+						extra: ['$: matches none of oneOf'],
+						presentWithDamage: ['$: matches none of oneOf'],
 					},
 				})
 			},
@@ -953,86 +959,172 @@ function referencesOf(value: unknown): string[] {
 	})
 }
 
-describe('the status schema', function statusSchemaCases() {
-	it('each outcome branch -> its valid copy accepted, its broken copies refused by the whole status schema', function statusBranches() {
-		const state = JSON.parse(fixture('waiting')) as Record<string, unknown>
-		const workspace = state.workspace
-		const stateDamage = {
-			source: 'state',
-			code: 'state-invalid',
-			message: 'state.json: invalid JSON',
-		}
-		const missingDamage = { source: 'state', code: 'state-missing', message: 'state.json: missing' }
-		const present = {
-			schema: 1,
-			workspace,
-			outcome: 'present',
-			state,
-			statusLine: WAITING_STATUS_LINE,
-			damage: [],
-			notes: [STALE_NOTE],
-		}
-		const missing = {
-			schema: 1,
-			workspace,
-			outcome: 'missing',
-			state: null,
-			statusLine: 'no orchestrator state for cli-123456789abc',
-			damage: [missingDamage],
-			notes: [],
-		}
-		const damaged = {
-			schema: 1,
-			workspace,
-			outcome: 'damaged',
-			state: null,
-			statusLine: 'invalid orchestrator state for cli-123456789abc',
-			damage: [stateDamage],
-			notes: [],
-		}
+/** The faults of `value` against one branch of the status schema's root `oneOf` (its `$defs` kept), by index. */
+function branchFaultsOf(params: { value: unknown; branch: number }): string[] {
+	const status = schemaOf(STATUS_SCHEMA)
+	const state = schemaOf(STATE_SCHEMA)
+	if (status === undefined || state === undefined) return ['$: schema missing']
+	const branches = (status.oneOf ?? []) as JsonSchema[]
+	const schema = { ...branches[params.branch], $defs: status.$defs } as JsonSchema
+	try {
+		return faultLinesOf({
+			faults: schemaFaultsOf({
+				value: params.value,
+				schema,
+				schemas: { 'branch.schema.json': schema, [STATUS_LABEL]: status, [STATE_LABEL]: state },
+			}),
+		})
+	} catch (error) {
+		return [String(error)]
+	}
+}
 
+describe('the status schema', function statusSchemaCases() {
+	const state = JSON.parse(fixture('waiting')) as Record<string, unknown>
+	const workspace = state.workspace
+	const stateDamage = {
+		source: 'state',
+		code: 'state-invalid',
+		message: 'state.json: invalid JSON',
+	}
+	const missingDamage = { source: 'state', code: 'state-missing', message: 'state.json: missing' }
+	const logDamage = { source: 'log', code: 'log-damaged', message: 'log.jsonl: 1 damaged record' }
+	const present = {
+		schema: 1,
+		workspace,
+		outcome: 'present',
+		state,
+		statusLine: WAITING_STATUS_LINE,
+		damage: [],
+		notes: [STALE_NOTE],
+	}
+	const missing = {
+		schema: 1,
+		workspace,
+		outcome: 'missing',
+		state: null,
+		statusLine: 'no orchestrator state for cli-123456789abc',
+		damage: [missingDamage],
+		notes: [],
+	}
+	const damaged = {
+		schema: 1,
+		workspace,
+		outcome: 'damaged',
+		state: null,
+		statusLine: 'invalid orchestrator state for cli-123456789abc',
+		damage: [stateDamage],
+		notes: [],
+	}
+	const damagedWithState = { ...damaged, state, damage: [logDamage] }
+
+	it('each outcome branch -> its valid copy accepted by the whole schema and by exactly one branch', function statusBranches() {
 		expect({
-			accepted: {
+			whole: {
 				present: statusFaultsOf(present),
 				missing: statusFaultsOf(missing),
 				damaged: statusFaultsOf(damaged),
+				damagedWithState: statusFaultsOf(damagedWithState),
 			},
-			refused: {
-				missingWithState: statusFaultsOf({ ...missing, state }).length > 0,
-				missingWithoutDamage: statusFaultsOf({ ...missing, damage: [] }).length > 0,
-				missingWithTwoDamageRows:
-					statusFaultsOf({ ...missing, damage: [missingDamage, stateDamage] }).length > 0,
-				damagedWithoutDamage: statusFaultsOf({ ...damaged, damage: [] }).length > 0,
+			branches: {
+				present: [0, 1, 2].map((branch) => branchFaultsOf({ value: present, branch }).length === 0),
+				missing: [0, 1, 2].map((branch) => branchFaultsOf({ value: missing, branch }).length === 0),
+				damaged: [0, 1, 2].map((branch) => branchFaultsOf({ value: damaged, branch }).length === 0),
+				damagedWithState: [0, 1, 2].map(
+					(branch) => branchFaultsOf({ value: damagedWithState, branch }).length === 0,
+				),
 			},
 		}).toEqual({
-			accepted: { present: [], missing: [], damaged: [] },
-			refused: {
-				missingWithState: true,
-				missingWithoutDamage: true,
-				missingWithTwoDamageRows: true,
-				damagedWithoutDamage: true,
+			whole: { present: [], missing: [], damaged: [], damagedWithState: [] },
+			branches: {
+				present: [true, false, false],
+				missing: [false, true, false],
+				damaged: [false, false, true],
+				damagedWithState: [false, false, true],
 			},
 		})
 	})
 
-	it('its own $defs -> exactly damage and note; state and its shapes taken from orchestrator-state.schema.json by $ref', function statusDefinitions() {
+	it('each broken copy -> refused by the whole schema, none of the branches holding', function brokenCopies() {
+		const broken: Record<string, unknown> = {
+			presentWithDamage: { ...present, damage: [logDamage] },
+			missingWithState: { ...missing, state },
+			missingWithNotes: { ...missing, notes: [STALE_NOTE] },
+			missingWithOtherDamage: { ...missing, damage: [stateDamage] },
+			missingWithoutDamage: { ...missing, damage: [] },
+			missingWithTwoDamageRows: { ...missing, damage: [missingDamage, stateDamage] },
+			damagedWithoutDamage: { ...damaged, damage: [] },
+			presentWithoutState: { ...present, state: null },
+			unknownOutcome: { ...present, outcome: 'unknown' },
+			extraField: { ...present, unexpected: true },
+		}
+
+		expect(
+			Object.fromEntries(
+				Object.entries(broken).map(([name, value]) => [name, statusFaultsOf(value)]),
+			),
+		).toEqual(
+			Object.fromEntries(Object.keys(broken).map((name) => [name, ['$: matches none of oneOf']])),
+		)
+	})
+
+	it('its own $defs -> exactly damage, note and version; the state taken from orchestrator-state.schema.json by $ref', function statusDefinitions() {
 		const status = schemaOf(STATUS_SCHEMA) ?? {}
-		const properties = (status.properties ?? {}) as Record<string, unknown>
+		const branches = (status.oneOf ?? []) as { properties?: { state?: unknown } }[]
 
 		expect({
 			definitions: Object.keys((status.$defs ?? {}) as Record<string, unknown>).sort(),
-			stateReferences: referencesOf(properties.state),
+			branchCount: branches.length,
+			stateReferences: branches.map((branch) => referencesOf(branch.properties?.state)),
 			foreignReferences: referencesOf(status).filter(function isForeign(reference) {
 				return (
 					!reference.startsWith('orchestrator-state.schema.json') &&
 					reference !== '#/$defs/damage' &&
-					reference !== '#/$defs/note'
+					reference !== '#/$defs/note' &&
+					reference !== '#/$defs/version'
 				)
 			}),
 		}).toEqual({
-			definitions: ['damage', 'note'],
-			stateReferences: ['orchestrator-state.schema.json'],
+			definitions: ['damage', 'note', 'version'],
+			branchCount: 3,
+			stateReferences: [['orchestrator-state.schema.json'], [], ['orchestrator-state.schema.json']],
 			foreignReferences: [],
+		})
+	})
+})
+
+/** The test process's environment without `NODE_OPTIONS`, which the runner may set and a child run must not inherit. */
+function environmentWithoutNodeOptions(): Record<string, string | undefined> {
+	const { NODE_OPTIONS: _nodeOptions, ...environment } = process.env
+	return environment
+}
+
+describe('orchestrate status --json as a subprocess', function statusSubprocess() {
+	it('node src/cli.ts orchestrate status --json over a scratch state home -> a valid document, exit 0, empty stderr', function sourceRun() {
+		const stored = storedWaiting()
+
+		const run = spawnSync(
+			process.execPath,
+			[join(import.meta.dirname, '..', 'cli.ts'), 'orchestrate', 'status', '--json'],
+			{
+				encoding: 'utf8',
+				cwd: stored.workspace,
+				env: { ...environmentWithoutNodeOptions(), ...stored.environment, HOME: stored.home },
+				timeout: CLI_SURFACE_CASE_TIMEOUT,
+			},
+		)
+		const json: unknown = (() => {
+			try {
+				return JSON.parse(run.stdout)
+			} catch {
+				return undefined
+			}
+		})()
+
+		expect({ status: run.status, stderr: run.stderr, faults: statusFaultsOf(json) }).toEqual({
+			status: 0,
+			stderr: '',
+			faults: [],
 		})
 	})
 })

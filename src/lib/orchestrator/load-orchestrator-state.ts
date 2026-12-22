@@ -5,7 +5,8 @@ import { orchestratorReadFailure } from './orchestrator-read-failure.ts'
 import { orchestratorWorkspaceMismatch } from './orchestrator-workspace.ts'
 import { parseStateJson } from './parse-state-json.ts'
 
-import type { OrchestratorPaths, OrchestratorState } from './orchestrator.types.ts'
+import type { OrchestratorState } from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
+import type { OrchestratorPaths } from './orchestrator.types.ts'
 
 /**
  * The state `state.json` holds for the selected workspace, read from disk; an `OrchestratorFault` otherwise:

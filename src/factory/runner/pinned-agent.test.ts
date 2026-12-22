@@ -5,13 +5,13 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { schemaFaultsOf } from '../../../test/json-schema-faults.ts'
+import { faultLinesOf, schemaFaultsOf } from '../json-schema/schema-faults.ts'
 import { parsePinnedAgent } from './parse-pinned-agent.ts'
 import { PINNED_AGENTS } from './pinned-agents.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../json-schema/json-schema.types.ts'
 
 const ROW_SCHEMA = JSON.parse(
 	readFileSync(new URL('./pinned-agent.schema.json', import.meta.url), 'utf8'),
@@ -32,7 +32,13 @@ const ROW = {
 
 /** The faults of a value against the row schema. */
 function rowFaultsOf(value: unknown): string[] {
-	return schemaFaultsOf({ value, schema: ROW_SCHEMA })
+	return faultLinesOf({
+		faults: schemaFaultsOf({
+			value,
+			schema: ROW_SCHEMA,
+			schemas: { 'pinned-agent.schema.json': ROW_SCHEMA },
+		}),
+	})
 }
 
 const { command: _command, ...ROW_WITHOUT_COMMAND } = ROW

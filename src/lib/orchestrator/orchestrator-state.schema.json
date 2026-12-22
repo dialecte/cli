@@ -51,7 +51,7 @@
 				"repos": { "type": "array", "items": { "type": "string" } },
 				"holds": { "type": "array", "items": { "type": "string" } },
 				"owns": { "type": "array", "items": { "type": "string" } },
-				"mode": { "type": "string", "enum": ["running", "hold", "paused"] },
+				"mode": { "enum": ["running", "hold", "paused"] },
 				"plan": { "type": "string" },
 				"queue": { "type": "array", "items": { "type": "string" } },
 				"pin": { "type": "string" }
@@ -66,7 +66,6 @@
 				"lane": { "type": "string" },
 				"repo": { "type": "string" },
 				"state": {
-					"type": "string",
 					"enum": ["working", "ready", "failed", "canceled", "input-required", "committed"]
 				},
 				"station": { "type": "string" },
@@ -118,7 +117,7 @@
 			"required": ["item", "by", "since"],
 			"properties": {
 				"item": { "type": "string" },
-				"by": { "type": "string", "enum": ["user", "runner", "overlap"] },
+				"by": { "enum": ["user", "runner", "overlap"] },
 				"since": { "type": "string" },
 				"until": { "type": "string" }
 			}
@@ -129,7 +128,7 @@
 			"required": ["id", "kind", "text"],
 			"properties": {
 				"id": { "type": "string" },
-				"kind": { "type": "string", "enum": ["gate", "question"] },
+				"kind": { "enum": ["gate", "question"] },
 				"text": { "type": "string" },
 				"line": { "type": "string" },
 				"options": { "type": "array", "items": { "type": "string" } }

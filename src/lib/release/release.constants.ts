@@ -15,9 +15,6 @@ export const LOCAL_SPEC_PREFIXES = ['file:', 'link:', 'git+file:', './', '../', 
 /** The folder of the sources whose schemas the build ships. */
 export const SCHEMA_SOURCE_FOLDER = 'src'
 
-/** The ending of a schema file the build ships (`lot-risk.schema.json`). */
-export const SCHEMA_FILE_SUFFIX = '.schema.json'
-
 /** The folder of the output the schemas are copied into (`dist/schemas/<basename>`). */
 export const SHIPPED_SCHEMAS_FOLDER = 'schemas'
 

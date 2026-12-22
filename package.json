@@ -21,6 +21,10 @@
 			"types": "./dist/lookups.d.ts",
 			"default": "./dist/lookups.js"
 		},
+		"./schemas/*.json": "./dist/schemas/*.json",
+		"./schemas/*": {
+			"types": "./dist/schemas/*.d.ts"
+		},
 		"./package.json": "./package.json"
 	},
 	"scripts": {
@@ -35,7 +39,7 @@
 		"test:run": "vitest run",
 		"test:hook": "sh .husky/pre-commit",
 		"skills:check": "node src/cli.ts skills check",
-		"check": "npm run type-check && npm run lint:check && npm run format:check && npm run doc:check",
+		"check": "npm run type-check && npm run lint:check && npm run format:check && npm run doc:check && npm run schema:check",
 		"prepublishOnly": "node src/release-check.ts && npm run build",
 		"prepare": "husky",
 		"doc:dev": "vitepress dev",
@@ -43,6 +47,8 @@
 		"doc:preview": "vitepress preview",
 		"doc:generate": "node src/lib/command-map/command-reference-main.ts",
 		"doc:check": "node src/lib/command-map/command-reference-main.ts --check",
+		"schema:generate": "node src/lib/release/schema-types-main.ts",
+		"schema:check": "node src/lib/release/schema-types-main.ts --check",
 		"host:refresh": "node src/lib/host/refresh-host-contract-main.ts",
 		"host:drift": "node src/lib/host/refresh-host-contract-main.ts --drift"
 	},

@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "person-lines.schema.json",
+	"$id": "orchestrate-person-lines.schema.json",
 	"title": "Dialecte person lines",
 	"type": "object",
 	"additionalProperties": false,
@@ -100,6 +100,7 @@
 			}
 		},
 		"readiness": {
+			"description": "What a person line would do if the person ran it now, judged without running it.\n\n- `ready`: the verb would take it (`reasons` empty).\n- `refused`: the verb would refuse it, or its form is not a line to run; `reasons` holds each reason, one per entry. A line whose form is refused (no `cd <absolute path> &&`, a note, a placeholder, a missing folder) has `verb` null.\n- `unchecked`: the form passed but the verb is not one that is judged; `reasons` is `['not an approve line']`.",
 			"type": "object",
 			"additionalProperties": false,
 			"required": ["state", "verb", "reasons"],
@@ -109,6 +110,7 @@
 					"enum": ["ready", "refused", "unchecked"]
 				},
 				"verb": {
+					"description": "The verb judged; null when none was (a refused form, an unchecked verb).",
 					"oneOf": [
 						{
 							"type": "string",

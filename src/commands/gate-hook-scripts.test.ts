@@ -17,11 +17,11 @@ function readScripts(): Record<string, string> {
 }
 
 describe("the cli's own scripts and commit hook", () => {
-	it('check → type-check, lint:check, format:check and doc:check, no suite', () => {
+	it('check → type-check, lint:check, format:check, doc:check and schema:check, no suite', () => {
 		const { check } = readScripts()
 
 		expect(check).toBe(
-			'npm run type-check && npm run lint:check && npm run format:check && npm run doc:check',
+			'npm run type-check && npm run lint:check && npm run format:check && npm run doc:check && npm run schema:check',
 		)
 	})
 

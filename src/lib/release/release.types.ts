@@ -6,3 +6,6 @@ export type LocalDependency = {
 	/** The spec as written (`file:../core`). */
 	spec: string
 }
+
+/** Two schema files with one basename: their paths under the root in code-unit order, and the refusal naming both. */
+export type SchemaClash = { first: string; second: string; text: string }

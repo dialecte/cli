@@ -22,10 +22,10 @@ const SCHEMA_NAMES = [
 	'lot-renew.schema.json',
 	'lot-risk.schema.json',
 	'lot-session.schema.json',
+	'orchestrate-person-lines.schema.json',
+	'orchestrate-status.schema.json',
 	'orchestrator-event.schema.json',
 	'orchestrator-state.schema.json',
-	'orchestrator-status.schema.json',
-	'person-lines.schema.json',
 	'pinned-agent.schema.json',
 	'policy.schema.json',
 	'prime.schema.json',
@@ -65,7 +65,7 @@ describe('shippedSchemaFilesOf', () => {
 		expect([error?.message].map((message) => message ?? '')).toEqual([
 			expect.stringMatching(
 				new RegExp(
-					`${escapedForRegExp(join('src', 'a', 'same.schema.json'))}.*${escapedForRegExp(join('src', 'b', 'same.schema.json'))}`,
+					`${escapedForRegExp('src/a/same.schema.json')}.*${escapedForRegExp('src/b/same.schema.json')}`,
 					's',
 				),
 			),
