@@ -1,5 +1,4 @@
 import type { GateListName } from '../gate/gate-config.types.ts'
-import type { PackageJson } from '../package-json.types.ts'
 import type { TestsRecordGate } from './tests-record.types.ts'
 
 /**
@@ -21,18 +20,17 @@ export type GateEvidenceReasonParams = {
 	treeHash: string
 	/** The test files the change holds, from its lot base. */
 	testFiles: readonly string[] | undefined
-	/** `undefined` when no gate list can fold a part. */
-	folding: FoldingMode | undefined
+	/** The gate lists that can fold a part. */
+	folding: FoldingMode
 	worktree: string
 	lot: string
 }
 
-/** What `gateEvidenceRefusalOf` reads: the lot, its folder and worktree, and the package's manifest. */
+/** What `gateEvidenceRefusalOf` reads from: the lot, its folder and its worktree. */
 export type GateEvidenceRefusalParams = {
 	lotFolder: string
 	worktree: string
 	lot: string
-	packageJson: PackageJson
 }
 
 /** What the empty route reads: the mode of the part that judged no test file and the lists that fold. */
@@ -40,3 +38,17 @@ export type EmptyRouteParams = {
 	mode: TestsRecordGate['mode']
 	folding: FoldingMode
 }
+
+/** The key of a route text of `GATE_EVIDENCE_TEXTS` that names a command to run. */
+export type RouteKey =
+	| 'testsRoute'
+	| 'headTreeRoute'
+	| 'testFilesRoute'
+	| 'stepSourceRoute'
+	| 'configRoute'
+
+/** What a read answers: its value, or the refusal that names the read that failed. */
+export type ReadResult<Value> = { value: Value } | { refusal: string }
+
+/** What the gate config read answers: the folding mode (undefined when no list folds), or the finding of a config that does not validate. */
+export type FoldingRead = { folding: FoldingMode | undefined } | { invalid: string }

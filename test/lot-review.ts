@@ -18,15 +18,20 @@ import type { LandedLot, LandedLotState } from './lot-review.types.ts'
 /**
  * `changeRequestLot` whose main holds a package.json named `packageName` (the cli's when left out), its landing recorded
  * at the worktree's HEAD, and its draft pull request #7 at `changeRequestHead` (the landed head when left out); the lot in
- * `state` (at work when left out).
+ * `state` (at work when left out). `packageJson`, when given, is main's whole package.json instead.
  */
 export function landedLot(
-	params: { packageName?: string; changeRequestHead?: string; state?: LandedLotState } = {},
+	params: {
+		packageName?: string
+		packageJson?: Record<string, unknown>
+		changeRequestHead?: string
+		state?: LandedLotState
+	} = {},
 ): LandedLot {
 	const lot = changeRequestLot({
 		...stateRecordsOf(params.state),
 		mainFiles: {
-			'package.json': `${JSON.stringify({ name: params.packageName ?? CLI_PACKAGE })}\n`,
+			'package.json': `${JSON.stringify(params.packageJson ?? { name: params.packageName ?? CLI_PACKAGE })}\n`,
 		},
 	})
 	const head = git({ root: lot.worktree, args: ['rev-parse', 'HEAD'] }).trim()
