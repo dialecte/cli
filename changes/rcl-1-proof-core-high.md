@@ -1,0 +1,3 @@
+### Fixed
+
+- A lot whose scope or diff touches any file of the tdd engine folder reads high at `lot start`, in `lot risk` and in the design need: the folder is declared in the package's `dialecte.risk.high` list as one entry. Before, only one file of it was declared, so a lot on any other tdd file read medium and needed no design. Every reader (the start's class, effort and design need, the diff derivation behind `lot risk`, the design views) now holds a lot to the shared areas of the base, the main checkout and the lot worktree (the design views add the lot's base snapshot), so a lot whose base lacks an area the main checkout declares reads high too, and a broken base `package.json` refuses the start like any thrown start.

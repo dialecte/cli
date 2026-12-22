@@ -1,21 +1,22 @@
 /**
  * The risk class of a lot derived now from its work tree (D5): the identity's worktree against its lot base for a
- * store lot, else the work tree of `cwd` against `HEAD`. The declared list is the union of the base's and the root's
- * `package.json` `dialecte.risk.high` (33L1 D30): a diff that drops a glob still counts it.
+ * store lot, else the work tree of `cwd` against `HEAD`. The declared list is the set the lot is held to
+ * (`heldDeclaredHighOf`): the base's, the main checkout's and the worktree's `dialecte.risk.high` (33L1 D30): a diff
+ * that drops a glob still counts it.
  */
 import { mkdirSync } from 'node:fs'
 
 import { compareApiIndexes } from '../api/api-index-diff.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
-import { tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
 import { readIdentity } from '../store/identity.ts'
 import { lotTreeOf } from '../store/lot-tree.ts'
 import { fallbackLotBaseOf } from '../tdd/lot-fallback-base.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
-import { declaredHighOf, readDeclaredHigh } from './declared-high.ts'
+import { readBaseDeclaredHigh } from './base-declared-high.ts'
 import { deriveRiskClass } from './derive-risk-class.ts'
+import { heldDeclaredHighOf } from './held-declared-high.ts'
 import { readRiskDiff } from './read-risk-diff.ts'
 import { appendRiskLine } from './risk-records.ts'
 import {
@@ -23,11 +24,9 @@ import {
 	RISK_NO_BASE_BRANCH,
 	RISK_NO_BASE_REASON,
 	RISK_NOT_DERIVED_LINE,
-	RISK_PACKAGE_FILE,
 	RISK_SCHEMA,
 } from './risk.constants.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
 import type { LotRiskRecord, RiskDerivation, RiskDerivedLine } from './risk.types.ts'
 
 /**
@@ -42,7 +41,10 @@ export function deriveLotRiskClass(params: {
 	if (source === undefined) return undefined
 	const { root, base } = source
 	return deriveRiskClass({
-		declaredHigh: readDeclaredHighOfDiff({ root, base }),
+		declaredHigh: heldDeclaredHighOf({
+			base: readBaseDeclaredHigh({ root, base }),
+			checkouts: checkoutsOf({ folder: params.folder, root }),
+		}),
 		files: readRiskDiff({ root, base }),
 		apiChange: compareApiIndexes({ root, base }),
 	})
@@ -113,28 +115,14 @@ function notDerivedLineOf(params: { error: unknown }): string {
 }
 
 /**
- * The globs declared high by `base`'s `package.json` (none when the base holds none) then those `root`'s adds, each
- * once: a change cannot lower its own class by editing the list.
+ * The checkouts a derivation holds the lot to: the repository's main checkout when the lot has an identity (a lot
+ * cut before an area was declared reads the area main declares since), then the work tree read.
  */
-function readDeclaredHighOfDiff(params: { root: string; base: string }): string[] {
-	return [...new Set([...readBaseDeclaredHigh(params), ...readDeclaredHigh({ root: params.root })])]
-}
-
-/**
- * The globs `base`'s `package.json` declares high, read through git in the repository at `root`; none when the base
- * holds no `package.json`.
- *
- * @intent read the shared areas a lot's base declares, which no file of its tree can narrow
- * @internal
- */
-export function readBaseDeclaredHigh(params: { root: string; base: string }): string[] {
-	const baseText = tryReadGit({
-		root: params.root,
-		args: ['show', `${params.base}:./${RISK_PACKAGE_FILE}`],
-	})
-	return baseText === undefined
-		? []
-		: declaredHighOf({ manifest: JSON.parse(baseText) as PackageJson })
+function checkoutsOf(params: { folder: string; root: string }): string[] {
+	const identity = readIdentity({ lotFolder: params.folder })
+	return identity === undefined || identity.repository === params.root
+		? [params.root]
+		: [identity.repository, params.root]
 }
 
 /**

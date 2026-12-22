@@ -30,9 +30,9 @@ import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { forbiddenWordRefusal, isOneLine } from '../lib/review-rounds/option-checks.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
-import { readDeclaredHigh } from '../lib/risk/declared-high.ts'
-import { readBaseDeclaredHigh } from '../lib/risk/derive-lot-risk-class.ts'
+import { readBaseDeclaredHigh } from '../lib/risk/base-declared-high.ts'
 import { deriveStartRiskClass } from '../lib/risk/derive-risk-class.ts'
+import { heldDeclaredHighOf } from '../lib/risk/held-declared-high.ts'
 import { appendRiskLine, effortOfClass, isEffortBelow } from '../lib/risk/risk-records.ts'
 import {
 	RISK_EFFORT_BELOW_LINE,
@@ -314,7 +314,7 @@ function prepareStartChecks(params: {
 	let derivation: RiskDerivation
 	try {
 		derivation = deriveStartRiskClass({
-			declaredHigh: readDeclaredHigh({ root: brief.repository }),
+			declaredHigh: startDeclaredHighOf({ brief }),
 			scope: brief.scope,
 		})
 	} catch (error) {
@@ -525,6 +525,18 @@ export function askedClassOf(prepared: PreparedStart): RiskClass | undefined {
 }
 
 /**
+ * The shared areas a lot is held to at its start, for its class, default effort and design need alike: the base's
+ * areas through git and the main checkout's (`heldDeclaredHighOf`), so no file narrows them.
+ */
+function startDeclaredHighOf(params: { brief: CheckedBrief }): string[] {
+	const { brief } = params
+	return heldDeclaredHighOf({
+		base: readBaseDeclaredHigh({ root: brief.repository, base: brief.base.commit }),
+		checkouts: [brief.repository],
+	})
+}
+
+/**
  * The lot's design need at its start (DESIGN-GATE section 1), from the brief before any folder exists: its plan
  * entry's kind, its scope, the shared areas its repository declares.
  */
@@ -533,13 +545,7 @@ function startDesignNeedOf(params: { brief: CheckedBrief }): DesignNeed {
 	return designNeedOf({
 		entryKind:
 			brief.planEntry === undefined ? undefined : heldPlanEntryOf(brief.planEntry)?.entry.kind,
-		// the base's areas through git, as the risk class reads them, and the main checkout's: no file narrows them
-		declaredHigh: [
-			...new Set([
-				...readBaseDeclaredHigh({ root: brief.repository, base: brief.base.commit }),
-				...readDeclaredHigh({ root: brief.repository }),
-			]),
-		],
+		declaredHigh: startDeclaredHighOf({ brief }),
 		paths: brief.scope,
 	})
 }
