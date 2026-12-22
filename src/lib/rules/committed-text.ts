@@ -63,6 +63,15 @@ export function readReferencePatterns(root: string): ReferencePattern[] {
  * in either profile.
  */
 export function readListedPatterns(root: string): ReferencePattern[] {
+	return listedPatternsOf({ root, contributor: readProfile(root) === 'contributor' })
+}
+
+/** `readListedPatterns` for a caller that has read the profile already (once per run). */
+export function listedPatternsOf(params: {
+	root: string
+	contributor: boolean
+}): ReferencePattern[] {
+	const { root, contributor } = params
 	const packageJson = readPackageJson(root)
 	const declared = packageJson.dialecte?.referencePatterns ?? []
 	const allowed = packageJson.dialecte?.allowReferences ?? []
@@ -76,7 +85,6 @@ export function readListedPatterns(root: string): ReferencePattern[] {
 		throw new Error(
 			`dialecte.allowReferences: ${refused.join(', ')} can never be allowed (only a tag can); allowable: ${allowable.join(', ')}`,
 		)
-	const contributor = readProfile(root) === 'contributor'
 	const excluded = contributor ? allowed : allowable
 	return [
 		...GENERIC_REFERENCE_PATTERNS.filter((pattern) => !excluded.includes(pattern.label)),
