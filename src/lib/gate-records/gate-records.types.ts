@@ -15,6 +15,13 @@ import type { AllowedCounts } from '../rules/allow-comments.types.ts'
 import type { DuplicateCaseId, JudgedCase } from '../tdd/tdd.types.ts'
 import type { ModeCommandHashes } from './mode-command-hashes.types.ts'
 
+/**
+ * The working state of a worktree: `tree` the git tree it would commit (HEAD's with the changed and untracked
+ * unignored files on top), `nested` the untracked nested repositories below the package (listed as `dir/`),
+ * relative to the package.
+ */
+export type WorkingState = { tree: string; nested: readonly string[] }
+
 /** One step of a gate run as recorded: the hygiene is no step, never recorded. */
 export type RecordedStep = {
 	name: string

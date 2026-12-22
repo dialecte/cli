@@ -10,7 +10,7 @@
 import { basename, join } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
-import { computeStateTree } from '../gate-records/state-hash.ts'
+import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
@@ -51,6 +51,7 @@ import {
 } from './hook-tdd.constants.ts'
 import { tddStepResultOf } from './tdd-step.ts'
 
+import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type {
 	DeclaredCaseEntry,
@@ -79,7 +80,7 @@ export async function runHookTddStep(params: {
 	if (isMergeInProgress(cwd)) return skipped(HOOK_TDD_MERGE_REASON)
 	// the sync outputs read once for the step: never production for any of its readers
 	const syncOutputs = readSyncOutputs(cwd)
-	const differing = listDifferingTddPaths({ ...params, syncOutputs })
+	const { differing, working } = listDifferingTddPaths({ ...params, syncOutputs })
 	if (differing.length > 0)
 		return failed({
 			reason: HOOK_TDD_NOT_THE_COMMIT_REASON.replace('{paths}', () =>
@@ -101,7 +102,13 @@ export async function runHookTddStep(params: {
 	})
 	const result = tddStepResultOf(check)
 	if (result.status !== 'passed') return result
-	const unproven = listStaleCases({ cwd, packageJson, syncOutputs, cases: check.cases ?? [] })
+	const unproven = listStaleCases({
+		cwd,
+		packageJson,
+		syncOutputs,
+		working,
+		cases: check.cases ?? [],
+	})
 	// a folder among the production paths: no production hash, so no case is proven now
 	if ('refusal' in unproven) return failed({ reason: unproven.refusal })
 	if (unproven.length === 0) return result
@@ -154,17 +161,18 @@ export function isMergeInProgress(cwd: string): boolean {
 
 /**
  * The package's paths tdd reads (test code, production) where the working files differ from the commit's tree,
- * relative to the package, sorted: what is staged against what is on disk, untracked files included.
+ * relative to the package, sorted: what is staged against what is on disk, untracked files included; with the
+ * working state read for it, which the production hash then reuses.
  */
 function listDifferingTddPaths(params: {
 	cwd: string
 	packageJson: PackageJson
 	tree: string
 	syncOutputs: SyncOutputs
-}): string[] {
+}): { differing: string[]; working: WorkingState } {
 	const { cwd, packageJson, syncOutputs } = params
-	const working = computeStateTree(cwd)
-	return readGit({
+	const working = computeWorkingState(cwd)
+	const differing = readGit({
 		root: cwd,
 		args: [
 			'diff-tree',
@@ -174,7 +182,7 @@ function listDifferingTddPaths(params: {
 			'--no-renames',
 			'--relative',
 			params.tree,
-			working,
+			working.tree,
 		],
 	})
 		.split('\0')
@@ -185,6 +193,7 @@ function listDifferingTddPaths(params: {
 					isProductionPath({ root: cwd, file, packageJson, syncOutputs })),
 		)
 		.sort()
+	return { differing, working }
 }
 
 /**
@@ -198,6 +207,8 @@ function listStaleCases(params: {
 	cwd: string
 	packageJson: PackageJson
 	syncOutputs: SyncOutputs
+	/** The working state the commit check already read. */
+	working: WorkingState
 	cases: readonly JudgedCase[]
 }): StaleCase[] | { refusal: string } {
 	const closed = params.cases.filter(
@@ -231,6 +242,7 @@ function listStaleCases(params: {
 		root: cwd,
 		packageJson: params.packageJson,
 		syncOutputs: params.syncOutputs,
+		working: params.working,
 	})
 	if (typeof productionHash !== 'string') return productionHash
 	return closed.flatMap(function staleCaseOf(judged): StaleCase[] {
