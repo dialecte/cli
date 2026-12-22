@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { pairRuns } from '../lib/events/pair-runs.ts'
-import { startsByRun, withStartKey } from '../lib/events/paired-key.ts'
+import { startsByRun, startsOf, withStartKey } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
@@ -500,7 +500,7 @@ function decide(call: StationCall): StationDecision {
 		})
 		if (first !== undefined) {
 			if (
-				!sameCompleted({ first, second: event, starts: startsOf(events) }) ||
+				!sameCompleted({ first, second: event, starts: startsOf({ events }) }) ||
 				(request.run !== undefined && request.run !== runOf(first))
 			)
 				return {
@@ -532,16 +532,16 @@ function decide(call: StationCall): StationDecision {
 }
 
 /**
- * An end naming its run: refused when no start of the lot has that id, or when its station, step, round or attempt
+ * An end naming its run: refused when no station start of the lot has that run (the first start `pairRuns` pairs to it),
+ * or when its station, step, round or attempt
  * differs from that start's; a second end of the run is `already` when its host-given fields are the first end's,
  * refused otherwise.
  */
 function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 	const { call, run } = params
-	const start = call.events.find(function isThatStart(each) {
-		return each.kind === 'station.start' && each.id === run
-	})
-	if (start === undefined)
+	const starts = startsOf({ events: call.events })
+	const start = starts.get(run)
+	if (start === undefined || start.kind !== 'station.start')
 		return {
 			refusal: [
 				fillMessage({
@@ -563,7 +563,7 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 		return each.kind === 'station.end' && each.run === run
 	})
 	if (firstEnd !== undefined) {
-		if (!sameCompleted({ first: firstEnd, second: call.event, starts: startsOf(call.events) }))
+		if (!sameCompleted({ first: firstEnd, second: call.event, starts }))
 			return {
 				refusal: [
 					fillMessage({
@@ -589,6 +589,7 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 function endWithoutRun(call: StationCall): StationDecision {
 	const { event, events } = call
 	const { runs } = pairRuns({ events })
+	const starts = startsByRun({ runs })
 	const open = runs
 		.filter(function isOpenStartOfKey(run) {
 			return (
@@ -617,13 +618,13 @@ function endWithoutRun(call: StationCall): StationDecision {
 			],
 		}
 	if (open.length === 1) {
-		const start = startsByRun({ runs }).get(open[0])
+		const start = starts.get(open[0])
 		return {
 			write: orderedOf({ ...withStartKey({ end: event, start }), run: open[0] }),
 			outcome: outcomeOf({ call, recorded: 'new', run: open[0] }),
 		}
 	}
-	const last = retryOf({ call, starts: startsByRun({ runs }) })
+	const last = retryOf({ call, starts })
 	if (last !== undefined)
 		return { outcome: outcomeOf({ call, recorded: 'already', run: runOf(last) }) }
 	return {
@@ -671,11 +672,6 @@ function sameCompleted(params: {
 }): boolean {
 	const [first, second] = completedPair(params)
 	return isDeepStrictEqual(hostGivenOf(first), hostGivenOf(second))
-}
-
-/** The start of each paired run of the events, by run. */
-function startsOf(events: LotEvent[]): Map<string, LotEvent> {
-	return startsByRun({ runs: pairRuns({ events }).runs })
 }
 
 /** The event with `run` right after the envelope (the order a reader sees first). */

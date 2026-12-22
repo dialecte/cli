@@ -2,7 +2,7 @@
 import { basename, join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
-import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
+import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
@@ -266,7 +266,7 @@ export function reopenReviewReasonOf(params: {
 		)
 		.map((end) => ({
 			end,
-			key: pairedKeyOf({ event: end, start: starts.get(String(end.run)) }),
+			key: pairedKeyOf({ event: end, start: startOf({ starts, event: end }) }),
 		}))
 	if (!approvals.some(({ key }) => key.round !== undefined && key.round >= round)) {
 		const roundless = roundlessApprovalOf({ approvals, at: reopen.at })
