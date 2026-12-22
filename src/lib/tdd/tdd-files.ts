@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { gitFolderOf, listRepositoryFiles, readGit, tryReadGit } from '../git.ts'
+import { computeWorkingState } from '../gate-records/state-hash.ts'
+import { gitFolderOf, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { gitBlobIds, readCommittedBytes } from '../handover/committed-bytes.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
@@ -18,12 +19,13 @@ import {
 	STATION_AGENT_FILE_PATTERN,
 } from '../stations/station-agents.constants.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
+import { LS_TREE_ARGS } from './production-hash.constants.ts'
+import { hashProductionTree } from './production-hash.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
 import { listSuiteInfrastructure } from './suite-infrastructure.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import {
 	CONFTEST_FILE_PATTERN,
-	DELETED_PRODUCTION_FILE,
 	FIXTURE_FOLDER_PATTERN,
 	FOLDER_ENTRY_REFUSAL,
 	GENERATED_FILE_PATTERN,
@@ -40,6 +42,7 @@ import {
 import { listRenames, presentTextOf } from './test-code-presence.ts'
 import { testCodeTokens } from './test-code-tokens.ts'
 
+import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type {
 	ChangedTestFile,
@@ -64,16 +67,6 @@ export function hashEntry(params: { root: string; file: string }): HashedEntry {
 	return { hash: createHash('sha256').update(readCommittedBytes(path)).digest('hex') }
 }
 
-/** Whether the entry `path` is there: a file, a folder or a link (a link to nothing included). */
-function entryExists(path: string): boolean {
-	try {
-		lstatSync(path)
-		return true
-	} catch {
-		return false
-	}
-}
-
 export function hashText(text: string): string {
 	return createHash('sha256').update(text).digest('hex')
 }
@@ -95,34 +88,34 @@ export function hashTestCodeText(params: { file: string; text: string }): string
 }
 
 /**
- * sha256 over the production files of the package: each path with the hash of its entry (`hashEntry`), sorted; the
- * refusal of the first folder among them. `files`: the files of the tree, sorted (default: the repository's, tracked
- * and untracked; a tree outside git names its own). `syncOutputs`: the run's sync outputs (`readSyncOutputs`), read
- * once per run by the entry point and passed here, never read here.
+ * sha256 over the production files of the package as they are on disk: git's tree of the working state (HEAD with
+ * the changed and untracked unignored files on top) listed once, each production path with its mode and the blob
+ * git commits for it (`hashProductionTree`); the index is never read and no file is read here. A folder git lists as
+ * one entry (an untracked nested repository, a tracked gitlink) is a refusal naming it. `working`: the working
+ * state the caller already read (`computeWorkingState`), read here when left out. `syncOutputs`: the run's sync
+ * outputs (`readSyncOutputs`), read once per run by the entry point and passed here, never read here.
  */
 export function hashProduction(params: {
 	root: string
 	packageJson: PackageJson
-	files?: readonly string[]
 	syncOutputs: SyncOutputs
+	working?: WorkingState
 }): string | { refusal: string } {
 	const { root, packageJson, syncOutputs } = params
-	const hash = createHash('sha256')
-	for (const file of params.files ?? listRepositoryFiles({ root, folder: '.' })) {
-		if (!isProductionPath({ root, file, packageJson, syncOutputs })) continue
-		const entry = entryExists(join(root, file))
-			? hashEntry({ root, file })
-			: { hash: DELETED_PRODUCTION_FILE }
-		if ('refusal' in entry) return entry
-		hash.update(`${file}\0${entry.hash}\n`)
+	const working = params.working ?? computeWorkingState(root)
+	function isProduction(file: string): boolean {
+		return isProductionPath({ root, file, packageJson, syncOutputs })
 	}
-	return hash.digest('hex')
+	const nested = working.nested.find(isProduction)
+	if (nested !== undefined)
+		return { refusal: FOLDER_ENTRY_REFUSAL.replace('{path}', () => nested.replace(/\/+$/, '')) }
+	return hashProductionTree({ root, tree: working.tree, isProduction })
 }
 
 /**
  * The outputs of a skills sync in the host folders of `root`, read once per run: what each skills folder's manifest
  * lists (`installed` skills; beside the agents folder, its `dialecte-*` station agents and the settings file it
- * created), and the paths git tracks there (one `git ls-files`). A manifest outside these folders is never read.
+ * created), and the paths HEAD holds there (one `git ls-tree`). A manifest outside these folders is never read.
  */
 export function readSyncOutputs(root: string): SyncOutputs {
 	const folders = Object.values(AGENT_SKILL_FOLDERS)
@@ -139,11 +132,19 @@ export function readSyncOutputs(root: string): SyncOutputs {
 		if (manifest.settingsCreated) owned.push(CLAUDE_SETTINGS_FILE)
 	}
 	if (owned.length === 0) return { owned, tracked: new Set() }
-	const tracked = readGit({ root, args: ['ls-files', '-z', '--', ...new Set(owned)] })
+	// Outside a work tree (a fault, a bare repository, a git folder) it fails; only an unborn HEAD holds nothing.
+	if (readGit({ root, args: ['rev-parse', '--is-inside-work-tree'] }).trim() !== 'true') {
+		throw new Error(`${root} is not inside a git work tree`)
+	}
+	if (readHeadOrNone(root) === undefined) return { owned, tracked: new Set() }
+	const tracked = readGit({
+		root,
+		args: [...LS_TREE_ARGS, '--name-only', 'HEAD', '--', ...new Set(owned)],
+	})
 	return { owned, tracked: new Set(tracked.split('\0').filter(Boolean)) }
 }
 
-/** A path a skills sync wrote and git does not track: an owned path itself, or a path under an owned folder. */
+/** A path a skills sync wrote and HEAD does not hold: an owned path itself, or a path under an owned folder. */
 export function isSyncOutput(params: { file: string; syncOutputs: SyncOutputs }): boolean {
 	const { file, syncOutputs } = params
 	if (syncOutputs.tracked.has(file)) return false

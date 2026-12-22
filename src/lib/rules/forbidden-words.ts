@@ -42,18 +42,28 @@ export class ForbiddenWordsListError extends Error {
 
 /**
  * The words of the git config list, then those of the user file not in it already (compared whatever the case), in
- * their order. A missing user file is no list; one that cannot be read throws a `ForbiddenWordsListError`.
+ * their order. A missing user file is no list; one that cannot be read throws a `ForbiddenWordsListError`, unless
+ * `onUnreadable` is given: it is handed that error and the words still read (the git config's) are returned, so a
+ * caller can mask them.
  */
 export function readForbiddenWords(params: {
 	/** The repository whose git config is read. */
 	root: string
 	/** Default: the process's environment. */
 	environment?: Readonly<NodeJS.ProcessEnv>
+	/** Handed the error of a user file that cannot be read, instead of throwing it. */
+	onUnreadable?: (error: ForbiddenWordsListError) => void
 }): string[] {
 	const configured = (readGitConfig({ root: params.root, key: FORBIDDEN_WORDS_KEY }) ?? '')
 		.split(WORD_SEPARATOR)
 		.map((word) => word.trim())
-	const listed = readUserFileWords(forbiddenWordsFileOf({ environment: params.environment }))
+	let listed: string[] = []
+	try {
+		listed = readUserFileWords(forbiddenWordsFileOf({ environment: params.environment }))
+	} catch (error) {
+		if (!(error instanceof ForbiddenWordsListError) || !params.onUnreadable) throw error
+		params.onUnreadable(error)
+	}
 	const words: string[] = []
 	const seen = new Set<string>()
 	for (const word of [...configured, ...listed]) {
@@ -79,7 +89,14 @@ export function forbiddenWordsFileOf(params: {
 /** The reference pattern of the words: whole words, matched whatever the case, each literally; none without a word. */
 export function forbiddenWordPatterns(words: readonly string[]): ReferencePattern[] {
 	if (words.length === 0) return []
-	return [{ label: FORBIDDEN_WORD_LABEL, ...wholeWordsPatternOf({ words }), ignoreCase: true }]
+	return [
+		{
+			label: FORBIDDEN_WORD_LABEL,
+			...wholeWordsPatternOf({ words }),
+			ignoreCase: true,
+			private: true,
+		},
+	]
 }
 
 /**
@@ -90,7 +107,8 @@ export function forbiddenWordPatterns(words: readonly string[]): ReferencePatter
 export function wholeWordsPatternOf(params: {
 	words: readonly string[]
 }): Pick<ReferencePattern, 'source' | 'unicode'> {
-	const alternatives = params.words
+	const alternatives = [...params.words]
+		.sort((first, second) => second.length - first.length)
 		.map((word) => word.replace(REGEX_SPECIAL_PATTERN, '\\$&'))
 		.join('|')
 	return { source: `${WHOLE_WORD_START}(${alternatives})${WHOLE_WORD_END}`, unicode: true }

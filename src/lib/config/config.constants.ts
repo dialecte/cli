@@ -122,9 +122,9 @@ export const REGISTRY_RULE_PROBLEMS = {
 	environmentWithoutVariable: 'allows the environment layer but names no variable',
 } as const
 
-/** A second `repos:` entry naming a repository an earlier one names (D14): `{repo}` its key. */
+/** A second `repos:` entry naming a repository an earlier one names (D14); the repository is never named. */
 export const DUPLICATE_REPOS_ENTRY_PROBLEM =
-	"repos entry '{repo}' names the same repository as an earlier entry: only the first is used"
+	'this repos entry names the same repository as an earlier entry: only the first is used'
 
 /** The sides an owner of a hot file may hold. */
 export const OWNER_SIDES: readonly string[] = ['read', 'write']

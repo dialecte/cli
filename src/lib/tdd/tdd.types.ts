@@ -348,7 +348,7 @@ export type HashedEntry = { hash: string } | { refusal: string }
 
 /**
  * The outputs of a skills sync in the host folders, read once per run: the paths the manifests own (a skill folder,
- * a station agent file, the settings file the sync created) and those of them git tracks (always production).
+ * a station agent file, the settings file the sync created) and those of them HEAD holds (always production).
  */
 export type SyncOutputs = {
 	owned: string[]

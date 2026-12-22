@@ -103,7 +103,7 @@ function readRepos(params: {
 			file,
 			line: repoEntry.line,
 			key: CONFIG_REPOS_KEY,
-			problem: DUPLICATE_REPOS_ENTRY_PROBLEM.replace('{repo}', repoEntry.repo),
+			problem: DUPLICATE_REPOS_ENTRY_PROBLEM,
 		}
 		return { ...read, checks: [{ finding, refused: false }, ...read.checks] }
 	})

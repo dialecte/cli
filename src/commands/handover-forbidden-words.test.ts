@@ -32,7 +32,7 @@ describe(
 	'handover run: the references guard and the forbidden words',
 	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
 	() => {
-		it('contributor, a lot message holding a word → refused at references, the line names the message and the word', async () => {
+		it('contributor, a lot message holding a word → refused at references, the line names the message, the word masked', async () => {
 			configureMachine()
 			const { out } = packageWithLot({ list: FIRST_WORD })
 			replaceLotMessage({ out, message: `feat(a): ship the ${FIRST_WORD}` })
@@ -40,11 +40,14 @@ describe(
 			const run = await runFolder({ out })
 
 			expect(referencesLine(run.text)).toMatch(/^✗ references\b/)
-			expect(run.text).toContain(`${'lot'} 1 message, line 1: forbidden word \`${FIRST_WORD}\``)
+			expect(run.text).toContain(
+				`${'lot'} 1 message, line 1: forbidden word \`(private)\` (column 19)`,
+			)
+			expect(run.text).not.toContain(FIRST_WORD)
 			expect(run.exitCode).toBe(1)
 		})
 
-		it('contributor, a lot file holding a word → refused at references, the line names the file, its line and the word', async () => {
+		it('contributor, a lot file holding a word → refused at references, the line names the file, its line and column, the word masked', async () => {
 			configureMachine()
 			const { root, out } = packageWithLot({ list: FIRST_WORD })
 			replaceLotFile({ root, out, file: SOURCE_FILE, text: textHolding(FIRST_WORD) })
@@ -52,7 +55,10 @@ describe(
 			const run = await runFolder({ out })
 
 			expect(referencesLine(run.text)).toMatch(/^✗ references\b/)
-			expect(run.text).toContain(`${SOURCE_FILE}:2: forbidden word \`${FIRST_WORD}\``)
+			expect(run.text).toMatch(
+				new RegExp(`${SOURCE_FILE}:2: forbidden word \`\\(private\\)\` \\(column \\d+\\)`),
+			)
+			expect(run.text).not.toContain(FIRST_WORD)
 			expect(run.exitCode).toBe(1)
 		})
 

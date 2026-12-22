@@ -21,11 +21,10 @@ import { isAdditiveChange, targetsLackingReadNames } from './additive-change.ts'
 import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
 import { notARed } from './classify-failure.ts'
-import { listTreeFiles } from './package-files.ts'
+import { hashProductionTree } from './production-hash.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { caseLabel, readRunCases } from './select-cases.ts'
 import {
-	hashProduction,
 	isPackageTestCode,
 	isProductionPath,
 	listChangedSince,
@@ -226,11 +225,10 @@ export async function runCasesOnBase(params: {
 		// the base copy's sync outputs, read once for its production hash and its failures' judge
 		const syncOutputs = readSyncOutputs(folder)
 		// the base's production as the base holds it, before any test code is laid over
-		const productionHash = hashProduction({
-			root: folder,
-			packageJson,
-			files: listTreeFiles(folder),
-			syncOutputs,
+		const productionHash = hashProductionTree({
+			root,
+			tree: base,
+			isProduction: (file) => isProductionPath({ root: folder, file, packageJson, syncOutputs }),
 		})
 		if (typeof productionHash !== 'string') return refuseAll({ reason: productionHash.refusal })
 		const overlay = selectBaseOverlay({

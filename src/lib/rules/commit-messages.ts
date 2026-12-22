@@ -15,6 +15,7 @@ import {
 } from './commit-messages.constants.ts'
 import { findReferences, readReferencePatterns } from './committed-text.ts'
 import { wholeWordsPatternOf } from './forbidden-words.ts'
+import { maskPrivateWords, privateMaskerOf } from './mask-private-words.ts'
 
 import type {
 	CommitFault,
@@ -27,7 +28,8 @@ import type { ReferencePattern } from './committed-text.types.ts'
 /**
  * The faults of `commits`, per commit in order: each trailer of its last trailer block whose value holds a signature,
  * then its author, then its committer (as `<name> <<mail>>`), then each match of `patterns` in its whole message. A
- * signature matches whatever the case, only as a whole name or address: no letter, digit or `_` touches it.
+ * signature matches whatever the case, only as a whole name or address: no letter, digit or `_` touches it. A word of
+ * a private list is masked in every field and value.
  */
 export function commitFaults(params: {
 	commits: readonly LotCommit[]
@@ -36,6 +38,10 @@ export function commitFaults(params: {
 	patterns: readonly ReferencePattern[]
 }): CommitFault[] {
 	const signature = signatureExpressionOf(params.signatures)
+	const masker = privateMaskerOf({ patterns: params.patterns })
+	function masked(text: string): string {
+		return maskPrivateWords({ text, masker })
+	}
 	return params.commits.flatMap(function faultsOfCommit(commit) {
 		const { sha } = commit
 		function named(text: string): boolean {
@@ -45,8 +51,8 @@ export function commitFaults(params: {
 			.filter((trailer) => named(trailer.value))
 			.map((trailer) => ({
 				sha,
-				field: COMMIT_FAULT_FIELDS.trailer.replace('{key}', () => trailer.key),
-				value: trailer.value,
+				field: masked(COMMIT_FAULT_FIELDS.trailer.replace('{key}', () => trailer.key)),
+				value: masked(trailer.value),
 			}))
 		const identities = (['author', 'committer'] as const)
 			.map((field) => ({
@@ -55,11 +61,12 @@ export function commitFaults(params: {
 				value: shownIdentity(commit[field]),
 			}))
 			.filter((fault) => named(fault.value))
+			.map((fault) => ({ ...fault, value: masked(fault.value) }))
 		const words = findReferences({ text: commit.message, patterns: params.patterns }).map(
 			(match) => ({
 				sha,
 				field: COMMIT_FAULT_FIELDS.message.replace('{line}', () => String(match.line)),
-				value: match.text,
+				value: masked(match.text),
 			}),
 		)
 		return [...trailers, ...identities, ...words]

@@ -10,7 +10,7 @@ export const HOOK_TDD_NOT_THE_COMMIT_REASON = 'the working files are not the com
 
 /** Under a `HOOK_TDD_NOT_THE_COMMIT_REASON` failure: what to do. */
 export const HOOK_TDD_NOT_THE_COMMIT_HINT =
-	'the receipts prove the working files: commit them, or set the rest aside (git stash push --keep-index --include-untracked)'
+	'the receipts prove the working files: stage them, or set them aside by hand'
 
 /** Why the tdd step fails on cases not proven at the production committed: `{count}` those cases of the lot. */
 export const HOOK_TDD_STALE_REASON =

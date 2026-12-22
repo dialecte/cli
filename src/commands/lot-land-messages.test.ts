@@ -287,7 +287,7 @@ describe('dialecte lot land: the messages of the lot', { timeout: STORE_CASE_TIM
 					committer: PERSON,
 				}),
 				field: 'message line 3',
-				value: () => FORBIDDEN_WORD,
+				value: () => '(private)',
 			},
 	}
 

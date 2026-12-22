@@ -647,7 +647,7 @@ describe(
 			expect(landed).toEqual({
 				exitCode: 1,
 				lines: [
-					`lot land: the change request text holds a forbidden word \`${FIRST_WORD}\` in brief.json lots[0].message: rewrite that record, nothing sent`,
+					`lot land: the change request text holds a forbidden word \`(private)\` in brief.json lots[0].message: rewrite that record, nothing sent`,
 				],
 			})
 			expect(calls).toEqual([])

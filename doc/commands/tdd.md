@@ -260,14 +260,17 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     own inside the same `tdd red`, before any receipt is written; a guard that failed runs once more alone (passing
     alone: `<case> failed once, passed alone (flaky?)`, the run goes on). After that call production is read again:
     moved, the run is refused (`red refused: production changed while the guard cases ran; run tdd red again`).
-  - The production hash reads each production file by its bytes and a link by its target text, as git commits it
-    (never followed). A folder git lists as one entry (an untracked nested repository) refuses `tdd red` and `green`
-    before anything runs or is recorded (exit 2, on standard error: `<path> is a folder git lists as one entry (a
-    nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it`). An untracked
-    path a skills sync wrote in a host folder (a skill its folder's `.dialecte-skills.json` lists, a `dialecte-*`
-    station agent file and the settings file the manifest records as created) is not production; a tracked path
-    always is, and a manifest outside the host folders hides nothing. The manifests and the paths git tracks there
-    are read once per run.
+  - The production hash is taken over git's tree of the working files (HEAD with the changed and untracked
+    unignored files laid on top), listed once: each production path by its mode and the blob git commits for
+    it, a link by its target text (never followed). No production file is read one by one and the index is never
+    read, so a deletion or a rename staged after a green, or a partial commit's index, changes nothing. A folder
+    git lists as one entry (a nested repository, untracked or tracked) refuses `tdd red` and `green` before
+    anything runs or is recorded (exit 2, on standard error: `<path> is a folder git lists as one entry (a
+    nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it`). A path a
+    skills sync wrote in a host folder (a skill its folder's `.dialecte-skills.json` lists, a `dialecte-*`
+    station agent file and the settings file the manifest records as created) is not production until a commit
+    holds it; a path HEAD holds always is, and a manifest outside the host folders hides nothing. The manifests
+    and the paths HEAD holds there are read once per run.
   - The run freezes each test file without a refusal, and a changed helper, fixture or snapshot only when
     a case of a file depending on it went red, or was recorded revised, in that run: what it imports
     (relative, tsconfig `paths` or vite alias, barrels and re-exports followed through test code; a
