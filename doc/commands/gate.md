@@ -351,7 +351,9 @@ each step (`rerun`: files, the files still failing, status, exit code, counts).
 changed since the base (test files, helpers, fixtures, snapshots) must be as the red run that last froze it
 ("test code changed outside tdd red"), and every case of the change red then green, or unchanged; the
 others fail the gate with the list. The flags of the receipts and the deleted cases are printed under the
-step. A case whose accept does not count carries the note that says why and names the route (see `tdd status`); when the failure is "test code changed outside tdd red" and a case of the file is accepted with no `accepted` receipt written, the step adds `accepted, receipt not written: run dialecte tdd red <file>` before its closing line. The lot file may also accept cases without a red - a new test of behaviour that already exists, an honest
+step. A case with a red receipt that its file no longer holds, or whose project the selection no longer runs (and
+that no `lot gone` retires), fails the step with the `refused  <case>  <detail>` line `tdd green` prints and the reason
+`N red case(s) with no verdict in the change`; the commit hook refuses it alike. A case whose accept does not count carries the note that says why and names the route (see `tdd status`); when the failure is "test code changed outside tdd red" and a case of the file is accepted with no `accepted` receipt written, the step adds `accepted, receipt not written: run dialecte tdd red <file>` before its closing line. The lot file may also accept cases without a red - a new test of behaviour that already exists, an honest
 cut of an assertion: `"accept": [{ "case": "<file>::<name> [project]", "reason": "..." }]`. An accepted
 case passes `tdd red` as accepted and does not block its file (a case already proven red then green keeps
 its proof: an acceptance never overrides one, and an accepted receipt counts only while its entry stays in

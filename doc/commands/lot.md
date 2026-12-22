@@ -704,9 +704,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            orchestrator, a lot session or a station); a case with a red receipt is refused: it can
            be proven, and an edited test goes back to the test station (lot station <lot> start
            test-writer, lot revised, tdd red); without evidence, outside the lot's worktree, or
-           signed elsewhere: refused, nothing written; the evidence is appended to the lot store's
-           accepts.jsonl, and an entry without its store line (or whose case changed) is shown and
-           never counted by tdd red, green, status, the gate, the commit hook and the card
+           signed elsewhere: refused, nothing written (a changed test file that lists no case, it
+           fails to load in any project or holds no test, is exit 1, nothing written); the evidence
+           is appended to the lot store's accepts.jsonl, and an entry without its store line (or
+           whose case changed) is shown and never counted by tdd red, green, status, the gate, the
+           commit hook and the card
   accept --by - a person's accept never counts for a case with a red receipt: refused (exit 2,
     nothing written), naming the case's route: none when it is proven, tdd green for a red at this
     version, else putting the test file back, or the test station's lot revised then tdd red (an
@@ -716,9 +718,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     every receipt of the case written up to now is skipped (retired), so tdd green owes it no
     verdict, nothing carries it, and a same-named case put back starts without proof; refused (exit
     2, nothing written) when the case holds no red receipt in the lot, its newest red is retired
-    already, or the case is still in its test file (put it right instead); the retirement is
-    appended to the lot store's retirements.jsonl, never removed, and a gone <case> without --by is
-    refused, naming the line a person runs
+    already, or the case is still in its test file (put it right instead); a changed test file that
+    lists no case (it fails to load in any project, or holds no test) is exit 1, nothing written;
+    the retirement is appended to the lot store's retirements.jsonl, never removed, and a gone
+    <case> without --by is refused, naming the line a person runs
   revised - a file or a glob covers every case of its files
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
             <lot> start test-writer): else refused naming the running station, nothing written; the
@@ -1246,7 +1249,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   retires, who, why and when); the ledger and `.dialecte/lot.json` are not rewritten. Without `--by` it is refused,
   naming the line a person runs. It is refused (exit 2, nothing written) when the case holds no red receipt in the
   lot, its newest red is retired already, or the case is still in its test file (put it right instead); a lot file, a
-  ledger or a listing run that cannot be read is exit 1. A retirement is append-only: `lot gone --remove` never
+  ledger, a changed test file that lists no case (it fails to load in any project) or a listing run that cannot be
+  read is exit 1. A retirement is append-only: `lot gone --remove` never
   drops it.
 - `lot accept --remove <case>`, `lot revised --remove <case|file|glob>`, `lot gone --remove <file|glob>` drop the
   entry written exactly so, keeping the rest (a list left empty leaves the file). An entry its list does not hold is

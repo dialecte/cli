@@ -7,7 +7,7 @@ import { countingReceipts } from './counting-receipts.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
 import { findMovedFroms } from './lot-declaration.ts'
 import { caseLabel, isTargeted } from './select-cases.ts'
-import { PROOF_KINDS } from './tdd.constants.ts'
+import { PROOF_KINDS, REFUSED_LABEL } from './tdd.constants.ts'
 
 import type {
 	GreenBalanceReason,
@@ -56,6 +56,11 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 				return [{ testCase, reason }]
 			})
 	})
+}
+
+/** The `refused` line of an orphaned red: the one text `tdd green`, `tdd status` and the gate print for it. */
+export function unaccountedLine(params: UnaccountedRed): string {
+	return `${REFUSED_LABEL}  ${caseLabel(params.testCase)}  ${balanceDetailOf(params.reason)}`
 }
 
 /** The detail a `refused` line carries for the reason. */

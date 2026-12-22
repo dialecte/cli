@@ -35,8 +35,9 @@ import {
 	VITEST_REVISED_TEST_TEXT,
 } from '../../test/tdd-runners-base-red-workspace.constants.ts'
 import { createBaseRedPackage } from '../../test/tdd-runners-base-red-workspace.ts'
+import { GREEN_BALANCE_REASONS } from '../lib/tdd/green-books.constants.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import { RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
+import { RED_ON_BASE_FLAG, REFUSED_LABEL } from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -441,7 +442,7 @@ describe(
 			})
 		})
 
-		it('a red in both projects, then CI selecting node and a green → no deleted, no unproven line; the hook passes on the node case alone', async () => {
+		it('a red in both projects, then CI selecting node and a green → no deleted, no unproven line; green and the hook refuse the node-extra red as its project not run', async () => {
 			const check: GateStep = countingStep({ counter: createCounter(), name: 'check' })
 			const root = ciPackage({
 				config: TWO_PROJECTS_CONFIG,
@@ -450,20 +451,27 @@ describe(
 			writeFiles({ root, files: { 'src/add.ts': STUB, [ADD_TEST_FILE]: ADD_TEST } })
 			await tdd({ root, argv: ['red'] })
 			writeFiles({ root, files: { 'src/add.ts': IMPLEMENTED, [WORKFLOW_PATH]: NODE_WORKFLOW } })
-			await tdd({ root, argv: ['green'] })
+			const green = await tdd({ root, argv: ['green'] })
 			git({ root, args: ['add', '-A'] })
 
 			const status = await tdd({ root, argv: ['status'] })
 			const hook = await runHookIn({ cwd: root })
 
+			const refusedNodeExtra = `${REFUSED_LABEL}  ${ADD_CASE} [node-extra]  ${GREEN_BALANCE_REASONS.projectNotRun}`
 			expect({
 				statusLines: status.output.split('\n').filter((line) => /^(deleted|unproven)\b/.test(line)),
+				greenExitCode: green.exitCode,
+				greenRefused: green.output.split('\n').filter((line) => line.startsWith(REFUSED_LABEL)),
 				hookExitCode: hook.exitCode,
-				hookFirst: hook.output.split('\n')[0],
+				hookFirst: hook.output.split('\n')[0].startsWith('FAIL  tdd'),
+				hookRefused: hook.output.split('\n').filter((line) => line.startsWith(REFUSED_LABEL)),
 			}).toEqual({
 				statusLines: [],
-				hookExitCode: 0,
-				hookFirst: 'ok    tdd  1 case(s) of the change: 1 red then green',
+				greenExitCode: 1,
+				greenRefused: [refusedNodeExtra],
+				hookExitCode: 1,
+				hookFirst: true,
+				hookRefused: [refusedNodeExtra],
 			})
 		})
 

@@ -73,7 +73,7 @@ import {
 	findDuplicateCaseIds,
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
-import { balanceDetailOf, isFileAsFrozen, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
+import { isFileAsFrozen, unaccountedLine, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
 import {
 	budgetDependents,
 	judgeHelpers,
@@ -1061,15 +1061,18 @@ async function guardGreens(params: {
 	const outside = guards.filter((guard) => !inRun.has(caseLabel(guard.testCase)))
 	const ranOutside = await runGuardCases({ context, changed, guards: outside })
 	if ('failure' in ranOutside) return ranOutside
+	// a guard whose file the guard run cannot list is failing as one whose case failed (BRK-1)
+	const unlistedFiles = new Set(ranOutside.unlisted.map(({ file }) => file))
 	const failing = guards.filter((guard) => {
+		if (unlistedFiles.has(guard.testCase.file)) return true
 		const testCase =
-			inRun.get(caseLabel(guard.testCase)) ?? guardRunCaseOf({ guard, cases: ranOutside })
+			inRun.get(caseLabel(guard.testCase)) ?? guardRunCaseOf({ guard, cases: ranOutside.cases })
 		return testCase?.state === 'failed'
 	})
 	const alone = await runGuardCases({ context, changed, guards: failing })
 	if ('failure' in alone) return alone
 	const passedAlone = failing.filter(
-		(guard) => guardRunCaseOf({ guard, cases: alone })?.state === 'passed',
+		(guard) => guardRunCaseOf({ guard, cases: alone.cases })?.state === 'passed',
 	)
 	const flakyLabels = new Set(passedAlone.map((guard) => caseLabel(guard.testCase)))
 	return {
@@ -1115,9 +1118,9 @@ async function runGuardCases(params: {
 	context: TddContext
 	changed: readonly ChangedTestFile[]
 	guards: readonly GuardCase[]
-}): Promise<RunCase[] | { failure: TestRunFailure }> {
+}): Promise<{ cases: RunCase[]; unlisted: UnlistedFile[] } | { failure: TestRunFailure }> {
 	const { context, guards } = params
-	if (guards.length === 0) return []
+	if (guards.length === 0) return { cases: [], unlisted: [] }
 	const files = [...new Set(guards.map((guard) => guard.testCase.file))]
 	const vitestSelection = await readerCovering({ context, files })
 	const modules = await announcedRun({
@@ -1133,7 +1136,7 @@ async function runGuardCases(params: {
 		syncOutputs: context.syncOutputs,
 		modules,
 		files: params.changed.filter((file) => files.includes(file.file)),
-	}).cases
+	})
 }
 
 /**
@@ -2364,9 +2367,7 @@ async function runGreen(params: {
 			retired: context.retired,
 			projectsRunning: (file) =>
 				projectsRunningFile({ selection: context.vitestSelection?.peek(), file }),
-		}).map(({ testCase, reason }) =>
-			statusLine({ label: 'refused', id: caseLabel(testCase), detail: balanceDetailOf(reason) }),
-		),
+		}).map(unaccountedLine),
 	)
 	appendEntries({ root, entries, production })
 	confirmAcceptances({
@@ -2577,6 +2578,7 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 			(file) =>
 				`cannot list  ${file.file}  ${file.failure.kind}: ${firstLine(file.failure.message)}`,
 		),
+		...state.unaccounted.map(unaccountedLine),
 		...zeroCaseLines({
 			refused: state.zeroCases ?? [],
 			notVitest: state.notVitest ?? [],
