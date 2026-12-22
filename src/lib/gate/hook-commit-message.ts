@@ -13,6 +13,7 @@ import { readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
+import { cleanupModeOf, messageSourceOf } from './commit-message-cleanup.ts'
 import { runHookCommitSetStep } from './hook-commit-set.ts'
 import {
 	COMMIT_MSG_DEFAULT_COMMENT_CHAR,
@@ -39,6 +40,7 @@ export function runCommitMessageGate(params: {
 	cwd: string
 	file: string
 	indexFile: string | undefined
+	gitEditor: string | undefined
 }): CommandResult {
 	const { cwd } = params
 	const text = readMessage(params.file)
@@ -78,7 +80,11 @@ export function runCommitMessageGate(params: {
 	})
 	const declared = run?.declared
 	if (declared === undefined) return resultOf({ exitCode: 0, lines: [] })
-	const title = commitTitleOf({ cwd, text })
+	const cleanup = cleanupModeOf({
+		configured: configOf({ cwd, key: 'commit.cleanup' }),
+		source: messageSourceOf({ gitEditor: params.gitEditor, indexFile: params.indexFile }),
+	})
+	const title = commitTitleOf({ cwd, text, cleanup })
 	if (title === declared.message) return resultOf({ exitCode: 0, lines: [] })
 	return resultOf({
 		exitCode: 1,
@@ -116,9 +122,8 @@ function readMessage(file: string): string | undefined {
  * The title of `text` as git will record the message: cut at the scissors line and stripped of comment lines (each when
  * the configured `commit.cleanup` does), then its first non-blank line without trailing space.
  */
-function commitTitleOf(params: { cwd: string; text: string }): string {
-	const { cwd } = params
-	const cleanup = configOf({ cwd, key: 'commit.cleanup' }) ?? 'default'
+function commitTitleOf(params: { cwd: string; text: string; cleanup: string }): string {
+	const { cwd, cleanup } = params
 	const configured = configOf({ cwd, key: 'core.commentChar' })
 	const commentChar =
 		configured === undefined || configured === 'auto' ? COMMIT_MSG_DEFAULT_COMMENT_CHAR : configured

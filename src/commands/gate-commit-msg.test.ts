@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { FILE, WHOLE_FILES } from '../../test/commit-set-lot.constants.ts'
 import { commitSetLotOf, startHandoverRunIn } from '../../test/commit-set-lot.ts'
+import { runCliProcess } from '../../test/forged-cli-run.ts'
 import { createHookPackage } from '../../test/gate-hook.ts'
 import { addRoundOf, cancelLot } from '../../test/landing-lot.ts'
 import { manifestOf, stageIn } from '../../test/scope-guard-lot.ts'
@@ -29,11 +30,19 @@ function messageFileOf(text: string): string {
 }
 
 /** `gate --commit-msg` in `cwd` for a message holding `text`. */
-function judge(params: { cwd: string; text: string; indexFile?: string }): Promise<CommandResult> {
+function judge(params: {
+	cwd: string
+	text: string
+	indexFile?: string
+	/** The `GIT_EDITOR` git handed the hook: `'vi'` (an editor commit) when left out, `null` for none given. */
+	gitEditor?: string | null
+}): Promise<CommandResult> {
+	const gitEditor = params.gitEditor === undefined ? 'vi' : params.gitEditor
 	return runGate({
 		cwd: params.cwd,
 		argv: ['--commit-msg', messageFileOf(params.text)],
 		...(params.indexFile !== undefined && { indexFile: params.indexFile }),
+		...(gitEditor !== null && { gitEditor }),
 	})
 }
 
@@ -344,13 +353,21 @@ describe(
 				).resolves.toEqual({ exitCode: 0, output: '' })
 			})
 
-		it("a simulated lot's branch -> exit 0", async () => {
+		it("a simulated lot's branch, a title its list does not declare -> exit 0: the simulated lot is skipped", async () => {
 			const lot = commitSetLotOf()
 			writeStoreLot({
 				workspace: lot.workspace,
 				name: '0002-repo-simulated',
-				scope: ['src/in.ts'],
+				scope: ['src/a1.ts', 'src/b1.ts'],
 				branch: 'feat/simulated',
+				repository: lot.root,
+				base: { ref: 'main', commit: lot.repository.cut },
+				brief: {
+					lots: [
+						{ paths: ['src/a1.ts'], message: 'feat: a' },
+						{ paths: ['src/b1.ts'], message: 'feat: b' },
+					],
+				},
 				simulated: true,
 			})
 			const worktree = join(temporaryFolder('dialecte-simulated-branch-'), 'simulated')
@@ -359,8 +376,9 @@ describe(
 				args: ['worktree', 'add', '-q', '-b', 'feat/simulated', worktree, 'main'],
 			})
 			stageIn({ root: worktree, files: { 'src/a1.ts': FILE } })
+			writeFiles({ root: worktree, files: { 'src/b1.ts': FILE } })
 
-			await expect(judge({ cwd: worktree, text: 'anything\n' }).then(viewOf)).resolves.toEqual({
+			await expect(judge({ cwd: worktree, text: 'feat: wrong\n' }).then(viewOf)).resolves.toEqual({
 				exitCode: 0,
 				output: '',
 			})
@@ -403,5 +421,83 @@ describe('gate --commit-msg - a hand-over run commit', { timeout: 240_000 }, () 
 				argv: ['--commit-msg', messageFileOf('feat(read): read answers one\n')],
 			}).then(viewOf),
 		).resolves.toEqual({ exitCode: 0, output: '' })
+	})
+})
+
+describe('gate --commit-msg - the message source git handed the hook', { timeout: 240_000 }, () => {
+	const TEXT = '# x\nfeat: a\n'
+
+	it("GIT_EDITOR ':' (-m, -F, -C), a # line above the title -> exit 1 naming it: nothing strips it", async () => {
+		const lot = declaredLot()
+
+		await expect(
+			judge({ cwd: lot.worktree, text: TEXT, gitEditor: ':' }).then(viewOf),
+		).resolves.toEqual({
+			exitCode: 1,
+			output:
+				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+		})
+	})
+
+	it('commit.cleanup set to a value git does not know (Strip), GIT_EDITOR vi, a # line above the title -> exit 1 naming it: nothing strips it', async () => {
+		const lot = declaredLot()
+		git({ root: lot.worktree, args: ['config', 'commit.cleanup', 'Strip'] })
+
+		await expect(
+			judge({ cwd: lot.worktree, text: TEXT, gitEditor: 'vi' }).then(viewOf),
+		).resolves.toEqual({
+			exitCode: 1,
+			output:
+				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+		})
+	})
+
+	it('GIT_EDITOR vi, a # line above the title -> exit 0: an editor strips it', async () => {
+		const lot = declaredLot()
+
+		await expect(
+			judge({ cwd: lot.worktree, text: TEXT, gitEditor: 'vi' }).then(viewOf),
+		).resolves.toEqual({ exitCode: 0, output: '' })
+	})
+
+	it("no GIT_EDITOR, the worktree's index given -> exit 0: an editor ran", async () => {
+		const lot = declaredLot()
+
+		await expect(
+			judge({
+				cwd: lot.worktree,
+				text: TEXT,
+				gitEditor: null,
+				indexFile: indexFileOf(lot.worktree),
+			}).then(viewOf),
+		).resolves.toEqual({ exitCode: 0, output: '' })
+	})
+
+	it('no GIT_EDITOR and no index file (a hand run), a # line above the title -> exit 1 naming it', async () => {
+		const lot = declaredLot()
+
+		await expect(
+			judge({ cwd: lot.worktree, text: TEXT, gitEditor: null }).then(viewOf),
+		).resolves.toEqual({
+			exitCode: 1,
+			output:
+				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+		})
+	})
+
+	it('the cli process given GIT_EDITOR=vi, a # line above the title -> exit 0: the process hands the value on', async () => {
+		const lot = declaredLot()
+
+		const run = await runCliProcess({
+			argv: ['gate', '--commit-msg', messageFileOf(TEXT)],
+			cwd: lot.worktree,
+			timeout: 120_000,
+			env: { GIT_EDITOR: 'vi' },
+		})
+
+		expect({ exitCode: run.exitCode, stdout: run.stdout.trim() }).toEqual({
+			exitCode: 0,
+			stdout: '',
+		})
 	})
 })

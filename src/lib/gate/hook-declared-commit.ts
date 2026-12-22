@@ -28,31 +28,28 @@ export function declaredCommitOf(params: DeclaredCommitParams): DeclaredCommit {
 		return {
 			kind: 'refused',
 			reason: 'overlap',
-			entry: overlap.later,
-			paths: [overlap.path],
+			earlier: overlap.earlier,
+			later: overlap.later,
+			shared: overlap.shared,
 		}
 
 	const doneSet = new Set(done)
 	const leftSet = new Set(left)
-	const touched = [...new Set([...work, ...left])]
-	const entries = lots.map(function entryOfIndex(_lot, index) {
-		const paths = touched.filter((path) => entryOf({ lots, path }) === index)
-		return {
-			index,
-			paths,
-			state: stateOf({ paths, doneSet, leftSet }),
-			leftPaths: paths.filter((path) => leftSet.has(path)),
-		}
-	})
+	const workSet = new Set(work)
+	const entries = entriesOf({ lots, work, left, doneSet, leftSet })
 
 	const split = entries.find((entry) => entry.state === 'split')
-	if (split)
+	if (split) {
+		const reverted = revertedPathsOf({ paths: split.leftPaths, doneSet, workSet })
+		if (reverted.length > 0)
+			return { kind: 'refused', reason: 'reverted', entry: split.index, paths: reverted }
 		return {
 			kind: 'refused',
 			reason: 'split',
 			entry: split.index,
 			paths: split.leftPaths,
 		}
+	}
 
 	const touching = entries.filter((entry) => entry.state !== 'idle')
 	const firstLeft = touching.findIndex((entry) => entry.state === 'left')
@@ -98,4 +95,35 @@ function stateOf(params: {
 	if (paths.every((path) => doneSet.has(path)) && !paths.some((path) => leftSet.has(path)))
 		return 'committed'
 	return 'split'
+}
+
+/** The left paths staged then changed back to the base on disk: in `done`, not in `work`. */
+function revertedPathsOf(params: {
+	paths: string[]
+	doneSet: Set<string>
+	workSet: Set<string>
+}): string[] {
+	const { paths, doneSet, workSet } = params
+	return paths.filter((path) => doneSet.has(path) && !workSet.has(path))
+}
+
+/** Each entry of the list with the touched paths it owns, its state and the paths it leaves. */
+function entriesOf(params: {
+	lots: BriefLot[]
+	work: string[]
+	left: string[]
+	doneSet: Set<string>
+	leftSet: Set<string>
+}) {
+	const { lots, work, left, doneSet, leftSet } = params
+	const touched = [...new Set([...work, ...left])]
+	return lots.map(function entryOfIndex(_lot, index) {
+		const paths = touched.filter((path) => entryOf({ lots, path }) === index)
+		return {
+			index,
+			paths,
+			state: stateOf({ paths, doneSet, leftSet }),
+			leftPaths: paths.filter((path) => leftSet.has(path)),
+		}
+	})
 }

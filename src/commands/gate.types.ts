@@ -16,6 +16,8 @@ export type GateRunParams = {
 	live?: LiveOutput
 	/** `--hook`: the index file git handed the commit hook (relative: to the worktree top); default: the worktree's own index. */
 	indexFile?: string
+	/** `--commit-msg`: the `GIT_EDITOR` git handed the hook; `:` when no editor ran. */
+	gitEditor?: string
 	/** `--hook`: false when what is committed is unknown (git variables naming another repository): the tests run. */
 	reusable?: boolean
 	/**

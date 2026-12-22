@@ -144,11 +144,24 @@ function runOf(params: { verdict: DeclaredCommit; left: string[] }): CommitSetRu
 function refusalTextOf(verdict: Extract<DeclaredCommit, { kind: 'refused' }>): string {
 	return fillMessage({
 		template: COMMIT_SET_REFUSAL_TEMPLATES[verdict.reason],
-		values: {
-			entry: String((verdict.entry ?? 0) + 1),
-			paths: verdict.paths.join(COMMIT_SET_PATH_SEPARATOR),
-		},
+		values: refusalValuesOf(verdict),
 	})
+}
+
+/** The values a refusal's text names: the shared path and both entries (1-based), or the entry and its paths. */
+function refusalValuesOf(
+	verdict: Extract<DeclaredCommit, { kind: 'refused' }>,
+): Record<string, string> {
+	if (verdict.reason === 'overlap')
+		return {
+			path: verdict.shared,
+			earlier: String(verdict.earlier + 1),
+			later: String(verdict.later + 1),
+		}
+	return {
+		entry: String((verdict.entry ?? 0) + 1),
+		paths: verdict.paths.join(COMMIT_SET_PATH_SEPARATOR),
+	}
 }
 
 /** The brief's commit list, read from the lot folder's `brief.json`; undefined when it does not read. */
@@ -156,6 +169,7 @@ function commitListOf(lotFolder: string): BriefLot[] | undefined {
 	return lotsOf(briefValueOf({ lotFolder, field: 'lots' })).lots
 }
 
+/** The step's run for a lot the step skips: passed over with the reason, no declared commit. */
 function skippedOf(reason: string): CommitSetRun {
 	return {
 		result: resultOf({ status: 'skipped', reason }),
