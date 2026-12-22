@@ -42,56 +42,37 @@ export class ForbiddenWordsListError extends Error {
 
 /**
  * The words of the git config list, then those of the user file not in it already (compared whatever the case), in
- * their order. A missing user file is no list; one that cannot be read throws a `ForbiddenWordsListError`.
+ * their order. A missing user file is no list; one that cannot be read throws a `ForbiddenWordsListError`, unless
+ * `onUnreadable` is given: it is handed that error and the words still read (the git config's) are returned, so a
+ * caller can mask them.
  */
 export function readForbiddenWords(params: {
 	/** The repository whose git config is read. */
 	root: string
 	/** Default: the process's environment. */
 	environment?: Readonly<NodeJS.ProcessEnv>
+	/** Handed the error of a user file that cannot be read, instead of throwing it. */
+	onUnreadable?: (error: ForbiddenWordsListError) => void
 }): string[] {
-	const { words, unreadable } = readForbiddenWordList(params)
-	if (unreadable) throw unreadable
-	return words
-}
-
-/**
- * The words of the git config list always, those of the user file when it reads: a file that cannot be read is
- * answered as `unreadable`, never as no list.
- *
- * @intent keep the words still readable when the list file is not, so a caller can mask them
- */
-export function readForbiddenWordList(params: {
-	/** The repository whose git config is read. */
-	root: string
-	/** Default: the process's environment. */
-	environment?: Readonly<NodeJS.ProcessEnv>
-}): { words: string[]; unreadable?: ForbiddenWordsListError } {
 	const configured = (readGitConfig({ root: params.root, key: FORBIDDEN_WORDS_KEY }) ?? '')
 		.split(WORD_SEPARATOR)
 		.map((word) => word.trim())
 	let listed: string[] = []
-	let unreadable: ForbiddenWordsListError | undefined
 	try {
 		listed = readUserFileWords(forbiddenWordsFileOf({ environment: params.environment }))
 	} catch (error) {
-		if (!(error instanceof ForbiddenWordsListError)) throw error
-		unreadable = error
+		if (!(error instanceof ForbiddenWordsListError) || !params.onUnreadable) throw error
+		params.onUnreadable(error)
 	}
-	return { words: distinctWordsOf([...configured, ...listed]), ...(unreadable && { unreadable }) }
-}
-
-/** `words` without an empty entry nor one already seen (compared whatever the case), in their order. */
-function distinctWordsOf(words: readonly string[]): string[] {
-	const distinct: string[] = []
+	const words: string[] = []
 	const seen = new Set<string>()
-	for (const word of words) {
+	for (const word of [...configured, ...listed]) {
 		const folded = word.toLowerCase()
 		if (word === '' || seen.has(folded)) continue
 		seen.add(folded)
-		distinct.push(word)
+		words.push(word)
 	}
-	return distinct
+	return words
 }
 
 /** Where the user file is: the one `readForbiddenWords` reads, and the one the no-list line names. */

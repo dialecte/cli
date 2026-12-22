@@ -15,7 +15,7 @@ import {
 } from './commit-messages.constants.ts'
 import { findReferences, readReferencePatterns } from './committed-text.ts'
 import { wholeWordsPatternOf } from './forbidden-words.ts'
-import { maskPrivateWords } from './mask-private-words.ts'
+import { maskPrivateWords, privateMaskerOf } from './mask-private-words.ts'
 
 import type {
 	CommitFault,
@@ -38,8 +38,9 @@ export function commitFaults(params: {
 	patterns: readonly ReferencePattern[]
 }): CommitFault[] {
 	const signature = signatureExpressionOf(params.signatures)
+	const masker = privateMaskerOf({ patterns: params.patterns })
 	function masked(text: string): string {
-		return maskPrivateWords({ text, patterns: params.patterns })
+		return maskPrivateWords({ text, masker })
 	}
 	return params.commits.flatMap(function faultsOfCommit(commit) {
 		const { sha } = commit

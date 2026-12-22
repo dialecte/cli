@@ -33,17 +33,17 @@ import {
 } from './check-rules.constants.ts'
 import { isTestShaped } from './check-test-shape-rules.ts'
 import { findUnregisteredRefusals, readCoveredModules } from './check-unregistered-refusal.ts'
-import { privatePatternsOf, readListedPatterns } from './committed-text.ts'
+import { consumerNamePatterns, readListedPatterns } from './committed-text.ts'
 import { createDialecteChangeReader } from './dialecte-change.ts'
 import { readEntryClasses } from './entry-classes.ts'
 import { checkFixtureFiles, judgedAtBase, testFileLengthOf } from './file-lengths.ts'
 import {
 	forbiddenWordPatterns,
 	forbiddenWordsFileOf,
-	readForbiddenWordList,
+	readForbiddenWords,
 } from './forbidden-words.ts'
 import { createImportReading, packagePathOf } from './import-reading.ts'
-import { maskedRulesCheck } from './mask-private-words.ts'
+import { maskedRulesCheck, privateMaskerOf } from './mask-private-words.ts'
 import { readQueryNamesWithNote } from './query-names.ts'
 import { checkReleasedChangelog } from './released-changelog.ts'
 import { sqlKeywordReaderOf } from './sql-literals.ts'
@@ -58,6 +58,7 @@ import type { DialecteScope, FileCheck, RulesCheck } from './check-rules.types.t
 import type { ReferencePattern } from './committed-text.types.ts'
 import type { DialecteChangeEntry } from './dialecte-change.types.ts'
 import type { EntryClasses } from './entry-classes.types.ts'
+import type { ForbiddenWordsListError } from './forbidden-words.ts'
 
 export function checkRules(params: {
 	root: string
@@ -85,10 +86,16 @@ export function checkRules(params: {
 }): RulesCheck {
 	const { root, givenFiles } = params
 	const picked = pickFiles(params)
-	const words = readWordsOf({ root, environment: params.environment })
+	// the profile read once for the run: the words and the consumer names both follow it
+	const contributor = readProfile(root) === 'contributor'
+	const words = readWordsOf({ root, contributor, environment: params.environment })
 	const { files } = picked
 	const recorded = givenFiles.length === 0 && params.changedList === undefined
-	const privatePatterns = privatePatternsOf({ root, wordPatterns: words.patterns })
+	// read once, and only for a run with files: a bad `allowReferences` throws only where a file is judged
+	const listed = files.length === 0 ? undefined : readListedPatterns(root)
+	const masker = privateMaskerOf({
+		patterns: [...(listed ?? (contributor ? consumerNamePatterns(root) : [])), ...words.patterns],
+	})
 	const noList = words.noList === undefined ? {} : { noForbiddenWordsList: words.noList }
 	// over the whole change, before any file is judged: a committed or deletion-only change is judged too
 	const quality =
@@ -101,9 +108,12 @@ export function checkRules(params: {
 					givenFiles: givenFiles.length === 0 ? [] : files,
 					// no record of names nobody could mask
 					record: givenFiles.length === 0 && !words.withheld,
-					privatePatterns,
+					masker,
 				})
-	const judged = files.length === 0 ? undefined : judgeFiles({ ...params, files, words })
+	const judged =
+		listed === undefined
+			? undefined
+			: judgeFiles({ ...params, files, referencePatterns: [...listed, ...words.patterns] })
 	const findings = [
 		...picked.findings,
 		...words.findings,
@@ -130,7 +140,7 @@ export function checkRules(params: {
 			...(quality !== undefined && { quality: quality.result }),
 			...(quality !== undefined && quality.notes.length > 0 && { qualityNotes: quality.notes }),
 		},
-		patterns: privatePatterns,
+		masker,
 		withheld: words.withheld,
 	})
 }
@@ -143,11 +153,11 @@ export function checkRules(params: {
 function judgeFiles(
 	params: Parameters<typeof checkRules>[0] & {
 		files: string[]
-		words: { patterns: ReferencePattern[] }
+		/** The listed patterns and the forbidden words, read once by the run. */
+		referencePatterns: readonly ReferencePattern[]
 	},
 ): { findings: RuleFinding[]; allowed: AllowedCounts[]; fields: Partial<RulesCheck> } {
-	const { root, files, base } = params
-	const referencePatterns = [...readListedPatterns(root), ...params.words.patterns]
+	const { root, files, base, referencePatterns } = params
 	const { names: queryNames, coreGroups, note } = readQueryNamesWithNote({ root })
 	const ranRules = ranRulesOf(queryNames)
 	const scope = dialecteScopeOf({ root, coreGroups })
@@ -310,15 +320,25 @@ function pickFiles(params: {
  * A contributor's forbidden words as patterns, the user file when no list is configured, or the error of a list file
  * that cannot be read (the words still read stay patterns, and the run is `withheld`); a consumer's: nothing.
  */
-function readWordsOf(params: { root: string; environment?: Readonly<NodeJS.ProcessEnv> }): {
+function readWordsOf(params: {
+	root: string
+	contributor: boolean
+	environment?: Readonly<NodeJS.ProcessEnv>
+}): {
 	patterns: ReferencePattern[]
 	findings: RuleFinding[]
 	noList?: string
 	withheld?: true
 } {
-	if (readProfile(params.root) !== 'contributor') return { patterns: [], findings: [] }
-	const { words, unreadable } = readForbiddenWordList(params)
+	if (!params.contributor) return { patterns: [], findings: [] }
+	const unreadables: ForbiddenWordsListError[] = []
+	const words = readForbiddenWords({
+		root: params.root,
+		environment: params.environment,
+		onUnreadable: (error) => unreadables.push(error),
+	})
 	const patterns = forbiddenWordPatterns(words)
+	const [unreadable] = unreadables
 	if (unreadable)
 		return {
 			patterns,

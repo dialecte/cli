@@ -19,7 +19,9 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     the cli helpers only in the cli
   a contributor: no consumer name nor forbidden word (git config dialecte.forbiddenWords and
     $XDG_CONFIG_HOME/dialecte/forbidden-words, else ~/.config/dialecte/forbidden-words; whole words,
-    any case); no list: one line, and the check is not run
+    any case); no list: one line, and the check is not run; a word of a private list prints as
+    (private) in every finding; a list file that cannot be read: only that unreadable-file finding
+    prints, every other finding prints message withheld, and the quality result is left out
   without files: the changed list a scoped gate step hands (DIALECTE_GATE_CHANGED), else the files
     changed against HEAD and the new ones; a file it cannot read or parse is an error
   quality rules: argument-mutation, query-in-loop, long-function on implementation files;

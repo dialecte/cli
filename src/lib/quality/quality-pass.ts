@@ -21,7 +21,7 @@ import {
 
 import type { AllowedCounts } from '../rules/allow-comments.types.ts'
 import type { RuleFinding, RuleName } from '../rules/check-code-rules.types.ts'
-import type { ReferencePattern } from '../rules/committed-text.types.ts'
+import type { PrivateMasker } from '../rules/mask-private-words.types.ts'
 import type { QualityBase, QualityResult, RecordedQuality } from './quality.types.ts'
 
 /**
@@ -36,8 +36,8 @@ export function runQualityPass(params: {
 	base: QualityBase
 	givenFiles: readonly string[]
 	record: boolean
-	/** The private lists' patterns: the record keeps no name of them. */
-	privatePatterns: readonly ReferencePattern[]
+	/** The private lists' masker: the record keeps no name of them. */
+	masker: PrivateMasker
 }): { findings: RuleFinding[]; allowed: AllowedCounts; result: QualityResult; notes: string[] } {
 	const { root } = params
 	const result = checkBaseAware({ root, base: params.base })
@@ -60,7 +60,7 @@ export function runQualityPass(params: {
 			recorded: judged.recorded,
 			allowed: judged.allowed,
 			now: new Date(),
-			privatePatterns: params.privatePatterns,
+			masker: params.masker,
 		})
 	return {
 		findings: judged.findings,

@@ -89,11 +89,13 @@ export function readListedPatterns(root: string): ReferencePattern[] {
 }
 
 /**
- * The tools that consume the package, which its committed text never names: read from the machine's git
- * config (`git config --global dialecte.consumerNames "<name>, <name>"`), so the names themselves are never
- * committed. Whole words, case kept; none when the key is unset.
+ * The names of the tools that consume the package, which its committed text never names, as private patterns: read
+ * from the machine's git config (`git config --global dialecte.consumerNames "<name>, <name>"`), so the names
+ * themselves are never committed. Read apart from the other listed patterns (which can refuse a bad
+ * `allowReferences`), and the caller judges the profile: only a contributor has any. Whole words, case kept; none when
+ * the key is unset.
  */
-function consumerNamePatterns(root: string): ReferencePattern[] {
+export function consumerNamePatterns(root: string): ReferencePattern[] {
 	const names = readConsumerNames(root)
 	if (names.length === 0) return []
 	return [{ label: CONSUMER_NAME_LABEL, ...wholeWordsPatternOf({ words: names }), private: true }]
@@ -130,19 +132,4 @@ export function readMachineLists(root: string): MachineLists | undefined {
 export function isReferenceChecked(file: string): boolean {
 	const extension = file.split('.').at(-1)?.toLowerCase() ?? ''
 	return !REFERENCE_FREE_EXTENSIONS.includes(extension)
-}
-
-/**
- * The patterns of a person's private lists for the package at `root`: a contributor's consumer names with
- * `wordPatterns` (the forbidden words it read); a consumer has none.
- *
- * @intent read the private patterns once, for every masking boundary
- */
-export function privatePatternsOf(params: {
-	root: string
-	wordPatterns: readonly ReferencePattern[]
-}): ReferencePattern[] {
-	const consumerNames =
-		readProfile(params.root) === 'contributor' ? consumerNamePatterns(params.root) : []
-	return [...consumerNames, ...params.wordPatterns]
 }

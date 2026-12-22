@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 
 import { findReferences, isReferenceChecked } from '../rules/committed-text.ts'
-import { maskPrivateWords } from '../rules/mask-private-words.ts'
+import { maskPrivateWords, privateMaskerOf } from '../rules/mask-private-words.ts'
 import { sqlKeywordReaderOf } from '../rules/sql-literals.ts'
 import { readCommittedBytes } from './committed-bytes.ts'
 import { BINARY_PROBE_LENGTH } from './handover.constants.ts'
@@ -20,8 +20,9 @@ export function findLotReferences(params: {
 	referencePatterns: readonly ReferencePattern[]
 }): string[] {
 	const { root, referencePatterns } = params
+	const masker = privateMaskerOf({ patterns: referencePatterns })
 	function shown(text: string): string {
-		return maskPrivateWords({ text, patterns: referencePatterns })
+		return maskPrivateWords({ text, masker })
 	}
 	const found: string[] = []
 	for (const [index, lot] of params.lots.entries()) {

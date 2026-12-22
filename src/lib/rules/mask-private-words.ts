@@ -8,50 +8,51 @@ import type { QualityResult, RecordedQuality } from '../quality/quality.types.ts
 import type { RuleFinding } from './check-code-rules.types.ts'
 import type { RulesCheck } from './check-rules.types.ts'
 import type { ReferencePattern } from './committed-text.types.ts'
+import type { PrivateMasker } from './mask-private-words.types.ts'
 
 /**
- * `text` with every match of a private pattern replaced by the mask; the other patterns are ignored. Where private
- * matches overlap, the longest one wins (a name that starts a phrase of another list masks the whole phrase), whatever
- * the order of the patterns.
+ * The masker of `patterns`: their private ones, each compiled once for every boundary of a run.
+ *
+ * @intent build the masker of a run once, where its patterns are known
+ */
+export function privateMaskerOf(params: { patterns: readonly ReferencePattern[] }): PrivateMasker {
+	return {
+		regexes: params.patterns
+			.filter((pattern) => pattern.private)
+			.map((pattern) => new RegExp(pattern.source, pattern.unicode ? 'giu' : 'gi')),
+	}
+}
+
+/**
+ * `text` with every match of a private pattern replaced by the mask; the other patterns are ignored. Matches that
+ * overlap or touch, whatever their patterns, are masked as one (a name that starts a phrase of another list masks the
+ * whole phrase), so no character of a word is left next to a mask.
  *
  * @intent keep a word of a private list out of any printed or recorded text
  */
-export function maskPrivateWords(params: {
-	text: string
-	patterns: readonly ReferencePattern[]
-}): string {
-	const spans = params.text
-		? compiledPrivatePatterns(params.patterns).flatMap((regex) =>
-				[...params.text.matchAll(regex)]
-					.filter((match) => match[0] !== '')
-					.map((match) => ({ start: match.index, end: match.index + match[0].length })),
-			)
-		: []
-	if (spans.length === 0) return params.text
-	// leftmost first, the longest first among those starting together; one pass, so a mask is never read as a word
-	spans.sort((first, second) => first.start - second.start || second.end - first.end)
+export function maskPrivateWords(params: { text: string; masker: PrivateMasker }): string {
+	const { text } = params
+	if (!text) return text
+	const spans = params.masker.regexes.flatMap((regex) =>
+		[...text.matchAll(regex)]
+			.filter((match) => match[0] !== '')
+			.map((match) => ({ start: match.index, end: match.index + match[0].length })),
+	)
+	if (spans.length === 0) return text
+	spans.sort((first, second) => first.start - second.start)
 	let masked = ''
 	let cursor = 0
-	for (const span of spans) {
-		if (span.start < cursor) continue
-		masked += params.text.slice(cursor, span.start) + PRIVATE_WORD_MASK
-		cursor = span.end
+	let union = { ...spans[0] }
+	for (const span of spans.slice(1)) {
+		if (span.start <= union.end) {
+			union.end = Math.max(union.end, span.end)
+			continue
+		}
+		masked += text.slice(cursor, union.start) + PRIVATE_WORD_MASK
+		cursor = union.end
+		union = { ...span }
 	}
-	return masked + params.text.slice(cursor)
-}
-
-/** The compiled private patterns of a patterns array, read once per array. */
-const compiledPatternsByArray = new WeakMap<readonly ReferencePattern[], RegExp[]>()
-
-/** One global regular expression per private pattern, always whatever the case. */
-function compiledPrivatePatterns(patterns: readonly ReferencePattern[]): RegExp[] {
-	const known = compiledPatternsByArray.get(patterns)
-	if (known) return known
-	const compiled = patterns
-		.filter((pattern) => pattern.private)
-		.map((pattern) => new RegExp(pattern.source, pattern.unicode ? 'giu' : 'gi'))
-	compiledPatternsByArray.set(patterns, compiled)
-	return compiled
+	return masked + text.slice(cursor, union.start) + PRIVATE_WORD_MASK + text.slice(union.end)
 }
 
 /**
@@ -62,12 +63,12 @@ function compiledPrivatePatterns(patterns: readonly ReferencePattern[]): RegExp[
  */
 export function maskedRulesCheck(params: {
 	check: RulesCheck
-	patterns: readonly ReferencePattern[]
+	masker: PrivateMasker
 	withheld?: boolean
 }): RulesCheck {
-	const { check, patterns } = params
+	const { check, masker } = params
 	function maskOf(text: string): string {
-		return maskPrivateWords({ text, patterns })
+		return maskPrivateWords({ text, masker })
 	}
 	const findings = check.findings.map((finding) =>
 		maskedFinding({ finding, maskOf, withheld: params.withheld }),
@@ -80,7 +81,7 @@ export function maskedRulesCheck(params: {
 		...check,
 		findings,
 		...(check.qualityNotes && { qualityNotes: check.qualityNotes.map(maskOf) }),
-		...(check.quality && { quality: maskedQualityNames({ quality: check.quality, patterns }) }),
+		...(check.quality && { quality: maskedQualityNames({ quality: check.quality, masker }) }),
 	}
 }
 
@@ -92,11 +93,11 @@ export function maskedRulesCheck(params: {
  */
 export function maskedQualityNames<Quality extends QualityResult | RecordedQuality>(params: {
 	quality: Quality
-	patterns: readonly ReferencePattern[]
+	masker: PrivateMasker
 }): Quality {
-	const { quality, patterns } = params
+	const { quality, masker } = params
 	function maskOf(text: string): string {
-		return maskPrivateWords({ text, patterns })
+		return maskPrivateWords({ text, masker })
 	}
 	return {
 		...quality,

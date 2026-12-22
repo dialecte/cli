@@ -4,9 +4,9 @@
  * forbidden words list cannot be read.
  */
 import { createScratchRepository, git, isolateGitConfig } from '../../../test/scratch-repository.ts'
-import { privatePatternsOf } from './committed-text.ts'
+import { readListedPatterns } from './committed-text.ts'
 import { forbiddenWordPatterns } from './forbidden-words.ts'
-import { maskedRulesCheck, maskPrivateWords } from './mask-private-words.ts'
+import { maskedRulesCheck, maskPrivateWords, privateMaskerOf } from './mask-private-words.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -58,7 +58,52 @@ describe('maskPrivateWords', () => {
 	]
 
 	it.each(testCases)('$name', ({ patterns, text, expected }) => {
-		expect(maskPrivateWords({ text, patterns: patterns() })).toBe(expected)
+		expect(maskPrivateWords({ text, masker: privateMaskerOf({ patterns: patterns() }) })).toBe(
+			expected,
+		)
+	})
+
+	const spanCases: { name: string; sources: string[]; text: string; expected: string }[] = [
+		{
+			name: 'two private matches that partly overlap → one mask over the union, no character left',
+			sources: ['qzab', 'abyx'],
+			text: 'x qzabyx z',
+			expected: 'x (private) z',
+		},
+		{
+			name: 'a private match inside another → one mask',
+			sources: ['qzabcdyx', 'abcd'],
+			text: 'x qzabcdyx z',
+			expected: 'x (private) z',
+		},
+		{
+			name: 'two private matches that touch → one mask over both',
+			sources: ['qzab', 'cdyx'],
+			text: 'x qzabcdyx z',
+			expected: 'x (private) z',
+		},
+		{
+			name: 'two private matches one space apart → two masks, the space kept',
+			sources: ['qzab', 'cdyx'],
+			text: 'x qzab cdyx z',
+			expected: 'x (private) (private) z',
+		},
+		{
+			name: 'three private matches chained by overlaps and a touch → one mask over the chain',
+			sources: ['qzab', 'abcd', 'cdyx'],
+			text: 'x qzabcdyx z',
+			expected: 'x (private) z',
+		},
+	]
+
+	it.each(spanCases)('$name', ({ sources, text, expected }) => {
+		const patterns = sources.map((source): ReferencePattern => ({
+			label: 'private span',
+			source,
+			private: true,
+		}))
+
+		expect(maskPrivateWords({ text, masker: privateMaskerOf({ patterns }) })).toBe(expected)
 	})
 
 	it('a name of one private list that starts a phrase of another → the whole phrase masked once, whichever list comes first', () => {
@@ -68,17 +113,17 @@ describe('maskPrivateWords', () => {
 		expect({
 			nameFirst: maskPrivateWords({
 				text: 'x qzacme12 qztools1 y',
-				patterns: [...name, ...phrase],
+				masker: privateMaskerOf({ patterns: [...name, ...phrase] }),
 			}),
 			phraseFirst: maskPrivateWords({
 				text: 'x qzacme12 qztools1 y',
-				patterns: [...phrase, ...name],
+				masker: privateMaskerOf({ patterns: [...phrase, ...name] }),
 			}),
 		}).toEqual({ nameFirst: 'x (private) y', phraseFirst: 'x (private) y' })
 	})
 })
 
-describe('privatePatternsOf', () => {
+describe('the private masker of a contributor and of a consumer', () => {
 	/** A package of `profile` whose git config names the consumer `Qzacme12`. */
 	function packageNaming(profile: 'contributor' | 'consumer'): string {
 		isolateGitConfig()
@@ -92,9 +137,9 @@ describe('privatePatternsOf', () => {
 	it('a contributor with a consumer name → the name masked whatever its case', () => {
 		const root = packageNaming('contributor')
 
-		const patterns = privatePatternsOf({ root, wordPatterns: [] })
+		const masker = privateMaskerOf({ patterns: readListedPatterns(root) })
 
-		expect(maskPrivateWords({ text: 'for Qzacme12 and QZACME12.', patterns })).toBe(
+		expect(maskPrivateWords({ text: 'for Qzacme12 and QZACME12.', masker })).toBe(
 			'for (private) and (private).',
 		)
 	})
@@ -103,15 +148,17 @@ describe('privatePatternsOf', () => {
 		const contributor = packageNaming('contributor')
 		const consumer = packageNaming('consumer')
 
-		const patterns = privatePatternsOf({
-			root: contributor,
-			wordPatterns: forbiddenWordPatterns(['qzalpha1']),
+		const masker = privateMaskerOf({
+			patterns: [...readListedPatterns(contributor), ...forbiddenWordPatterns(['qzalpha1'])],
 		})
 
 		expect({
-			contributor: maskPrivateWords({ text: 'for Qzacme12, qzalpha1', patterns }),
-			consumer: privatePatternsOf({ root: consumer, wordPatterns: [] }),
-		}).toEqual({ contributor: 'for (private), (private)', consumer: [] })
+			contributor: maskPrivateWords({ text: 'for Qzacme12, qzalpha1', masker }),
+			consumer: maskPrivateWords({
+				text: 'for Qzacme12',
+				masker: privateMaskerOf({ patterns: readListedPatterns(consumer) }),
+			}),
+		}).toEqual({ contributor: 'for (private), (private)', consumer: 'for Qzacme12' })
 	})
 })
 
@@ -160,7 +207,7 @@ describe('maskedRulesCheck', () => {
 	it('a finding, a quality note, a duplicate and a public entry naming a private word → each masked, the locations kept', () => {
 		const masked = maskedRulesCheck({
 			check: NAMING_CHECK,
-			patterns: forbiddenWordPatterns(['qzalpha1']),
+			masker: privateMaskerOf({ patterns: forbiddenWordPatterns(['qzalpha1']) }),
 		})
 
 		expect(masked).toEqual({
@@ -231,7 +278,7 @@ describe('maskedRulesCheck', () => {
 
 		const masked = maskedRulesCheck({
 			check,
-			patterns: forbiddenWordPatterns(['qzalpha1']),
+			masker: privateMaskerOf({ patterns: forbiddenWordPatterns(['qzalpha1']) }),
 			withheld: true,
 		})
 

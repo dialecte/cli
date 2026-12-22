@@ -36,6 +36,7 @@ import { runRules } from '../../commands/rules.ts'
 import { writeRecord } from '../gate-records/gate-records.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
 import { forbiddenWordPatterns } from '../rules/forbidden-words.ts'
+import { privateMaskerOf } from '../rules/mask-private-words.ts'
 import { readQualityRecord, readQualityStanding, recordQuality } from './quality-record.ts'
 import { QUALITY_RECORD_FILE } from './quality.constants.ts'
 
@@ -330,7 +331,7 @@ describe('the quality record of a private word', { timeout: SCRATCH_GIT_CASE_TIM
 			},
 			allowed: {},
 			now: new Date('2026-12-21T00:00:00.000Z'),
-			privatePatterns: forbiddenWordPatterns(['qzalpha1']),
+			masker: privateMaskerOf({ patterns: forbiddenWordPatterns(['qzalpha1']) }),
 		})
 
 		expect(readQualityRecord(lot.root)).toEqual(
@@ -363,8 +364,15 @@ describe('the quality record of a private word', { timeout: SCRATCH_GIT_CASE_TIM
 		const configHome = temporaryFolder('dialecte-config-')
 		mkdirSync(join(configHome, 'dialecte', 'forbidden-words'), { recursive: true })
 
-		runRules({ cwd: lot.root, argv: [], environment: { XDG_CONFIG_HOME: configHome } })
+		const { exitCode } = runRules({
+			cwd: lot.root,
+			argv: [],
+			environment: { XDG_CONFIG_HOME: configHome },
+		})
 
-		expect(readQualityRecord(lot.root)).toBeUndefined()
+		expect({ exitCode, record: readQualityRecord(lot.root) }).toEqual({
+			exitCode: 1,
+			record: undefined,
+		})
 	})
 })

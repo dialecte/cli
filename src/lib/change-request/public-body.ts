@@ -10,7 +10,7 @@ import {
 	LINE_SUFFIX_PATTERN,
 } from '../review-rounds/review-record.constants.ts'
 import { findReferences } from '../rules/committed-text.ts'
-import { maskPrivateWords } from '../rules/mask-private-words.ts'
+import { maskPrivateWords, privateMaskerOf } from '../rules/mask-private-words.ts'
 import { PATH_OR_LINK_PATTERN, PLAN_ENTRY_ID_LABEL } from '../store/public-text.constants.ts'
 import { planEntryIdIn } from '../store/public-text.ts'
 import {
@@ -117,10 +117,11 @@ export function publicRefusalOf(params: {
 	/** The files of the lot's tree: its committed head's and its base's. */
 	treeFiles: ReadonlySet<string>
 }): PublicRefusal | undefined {
+	const masker = privateMaskerOf({ patterns: params.patterns })
 	function refusalOf(refusal: PublicRefusal): PublicRefusal {
 		return refusal.word === undefined
 			? refusal
-			: { ...refusal, word: maskPrivateWords({ text: refusal.word, patterns: params.patterns }) }
+			: { ...refusal, word: maskPrivateWords({ text: refusal.word, masker }) }
 	}
 	for (const piece of params.pieces) {
 		const path = privatePathIn({
