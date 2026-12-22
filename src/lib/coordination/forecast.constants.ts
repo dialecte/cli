@@ -150,6 +150,25 @@ export const FORECAST_HOLD_TEXTS = {
 	unknown: 'forecast unknown: {reason}',
 } as const
 
+/** The texts of the hot-file owners: why the owner table cannot be read, and how findings are counted. */
+export const HOT_FILE_TEXTS = {
+	unreadable: 'hot-file owners cannot be read: {refusal}',
+	moreFindings: '{finding} (and {count} more)',
+	rebase: 'hot {entries}: the second lot to land rebases',
+	order:
+		'hot {entries}: the owner decides the land order; the other lot waits, or goes ahead with --overlap-ok naming that order',
+	entry: '{path} (owner {owner})',
+	entryWithSide: '{path} (owner {owner}, {side} side)',
+	moreEntries: '{count} more',
+	row: '! {against}: {row}',
+} as const
+
+/** Between two hot entries. */
+export const HOT_ENTRY_SEPARATOR = ', '
+
+/** The keys of a run line that are never written to the record (run-only). */
+export const HOT_LINE_KEYS = ['hot', 'moreHot'] as const
+
 /** The lines the gate prints of its forecast: the verdict, then each comparison it does not clear. */
 export const GATE_FORECAST_TEXTS = {
 	verdict: 'forecast: {verdict}',

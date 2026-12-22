@@ -36,6 +36,7 @@ import {
 	FORECAST_STEP_LIMIT_MS,
 	FORECAST_VERDICT_ORDER,
 } from './forecast.constants.ts'
+import { hotOfPair, hotTableReaderOf, ownPathsReaderOf } from './hot-files.ts'
 import { compareCommits, mergeConflictsOf, verdictOf } from './merge-forecast.ts'
 import { openLotOf } from './open-lot.ts'
 import { snapshotLotWork } from './snapshot.ts'
@@ -49,6 +50,7 @@ import type {
 	ForecastLine,
 	ForecastLotParams,
 	ForecastOutcome,
+	ForecastRunLine,
 	ForecastSettled,
 	ForecastSide,
 	ForecastVerdict,
@@ -100,11 +102,14 @@ export function forecastLot(params: ForecastLotParams): ForecastOutcome {
 		repository: dirname(commonFolderOfLotFolder(lotFolder)),
 	})
 	const of = outcomes.length
-	const lines = outcomes.map((outcome) =>
-		fitForecastLine(
+	const lines = outcomes.map(function runLineOf(outcome): ForecastRunLine {
+		const fitted = fitForecastLine(
 			lineOf({ ...outcome, run, at, of, trigger: params.trigger, main: outcome.main }),
-		),
-	)
+		)
+		if (outcome.hot === undefined) return fitted
+		const moreHot = outcome.hot.more > 0 ? { moreHot: outcome.hot.more } : {}
+		return { ...fitted, hot: outcome.hot.entries, ...moreHot }
+	})
 	return {
 		run,
 		lines,
@@ -179,14 +184,32 @@ function comparisonsOf(params: {
 		self: selfWork,
 		selfMainPaths: conflictPathsOf(againstMain),
 	}
+	const readOwnPaths = ownPathsReaderOf({
+		root: worktree,
+		main: 'commit' in main ? main.commit : '',
+		limitMs,
+	})
+	const readTable = hotTableReaderOf({ root: worktree })
+	const selfSnapshot = 'snapshot' in selfWork ? selfWork.snapshot : ''
 	return [
 		{ against: AGAINST_MAIN, self: sideOf(selfWork), main: mainSide, outcome: againstMain },
-		...others.map((other) => ({
-			against: other.name,
-			self: sideOf(selfWork),
-			...pairOf({ context, other }),
-			main: mainSide,
-		})),
+		...others.map(function pairComparisonOf(other) {
+			const pair = pairOf({ context, other })
+			const hot = hotOfPair({
+				outcome: pair.outcome,
+				self: selfSnapshot,
+				other: pair.other.snapshot ?? '',
+				readOwnPaths,
+				readTable,
+			})
+			return {
+				against: other.name,
+				self: sideOf(selfWork),
+				other: pair.other,
+				...hot,
+				main: mainSide,
+			}
+		}),
 	]
 }
 

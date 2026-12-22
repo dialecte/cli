@@ -1,14 +1,14 @@
 /** `forecast.jsonl`: each line within the store's atomic append, a reader that trusts complete runs only (33CO 4.6). */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
-import { fitForecastLine, readForecastRecord } from './forecast-record.ts'
+import { fitForecastLine, readForecastRecord, recordForecastRun } from './forecast-record.ts'
 import { FORECAST_LINE_LIMIT } from './forecast.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ForecastLine } from './forecast.types.ts'
+import type { ForecastLine, ForecastRunLine } from './forecast.types.ts'
 
 /** A line of run `run` (of `of` lines) against `against`, clean. */
 function lineOf(params: { run: string; of: number; against: string }): ForecastLine {
@@ -99,5 +99,29 @@ describe('the forecast record', () => {
 		)
 
 		expect(readForecastRecord({ lotFolder })).toEqual({ lines: complete, unreadable: 3 })
+	})
+
+	it('a run whose pair line holds hot entries -> the record holds neither hot nor moreHot and still reads as the run', () => {
+		const lotFolder = temporaryFolder('dialecte-forecast-record-hot-')
+		const recorded = lineOf({ run: 'r1', of: 1, against: '0002-repo-b' })
+		const hotLine: ForecastRunLine = {
+			...recorded,
+			hot: [{ path: 'src/a.ts', glob: 'src/*.ts', owner: 'E', side: 'read' }],
+			moreHot: 2,
+		}
+		recordForecastRun({
+			lotFolder,
+			run: { run: 'r1', lines: [hotLine], verdict: 'clean', durationMs: 0, settled: [] },
+			trigger: 'forecast',
+		})
+		const written = readFileSync(join(lotFolder, 'forecast.jsonl'), 'utf8')
+			.trim()
+			.split('\n')
+			.map((text) => Object.keys(JSON.parse(text) as Record<string, unknown>))
+
+		expect({ written, read: readForecastRecord({ lotFolder }) }).toEqual({
+			written: [Object.keys(recorded)],
+			read: { lines: [recorded], unreadable: 0 },
+		})
 	})
 })

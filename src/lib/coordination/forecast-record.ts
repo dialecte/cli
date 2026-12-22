@@ -22,12 +22,14 @@ import {
 	FORECAST_SHARED_CAP,
 	FORECAST_TRIGGERS,
 	FORECAST_VERDICT_ORDER,
+	HOT_LINE_KEYS,
 } from './forecast.constants.ts'
 
 import type {
 	ForecastLine,
 	ForecastRecord,
 	ForecastRun,
+	ForecastRunLine,
 	ForecastTrigger,
 	RecordedForecast,
 } from './forecast.types.ts'
@@ -78,7 +80,7 @@ export function recordForecastRun(params: {
 }): RecordedForecast {
 	const { lotFolder, run } = params
 	try {
-		appendForecastRun({ lotFolder, lines: run.lines })
+		appendForecastRun({ lotFolder, lines: run.lines.map(recordedLineOf) })
 	} catch (error) {
 		return {
 			written: false,
@@ -97,6 +99,13 @@ export function recordForecastRun(params: {
 	return eventNote === undefined
 		? { written: true, notes: [] }
 		: { written: true, notes: [eventNote], eventFailed: true }
+}
+
+/** A run line as the record holds it: the run-only hot keys left out. */
+function recordedLineOf(line: ForecastRunLine): ForecastLine {
+	return Object.fromEntries(
+		Object.entries(line).filter(([key]) => !(HOT_LINE_KEYS as readonly string[]).includes(key)),
+	) as ForecastLine
 }
 
 /** Writes the run's `forecast` event (its trigger, verdict counts and time); the line to print when it could not be. */
