@@ -19,6 +19,7 @@ import { scheduleItems, updateLedger } from '../src/lib/mutation/ledger.ts'
 import { abandonRun, finishRun, startRun } from '../src/lib/mutation/run-store.ts'
 import { deadPid } from './dead-pid.ts'
 import { createFakeClock } from './fake-clock.ts'
+import { writeRecordOf } from './gate-record-fixtures.ts'
 import { gitPathOf } from './gate-records.ts'
 import { HANDOVER_LOT_NAME } from './handover-store-scenario.constants.ts'
 import { storeLotFolder } from './handover-store-scenario.ts'
@@ -40,7 +41,7 @@ import { WRITER_CLI } from './scratch-checks.constants.ts'
 import { git, initializeRepository, temporaryFolder, writeFiles } from './scratch-repository.ts'
 import { createRecordingSpawner } from './worktree-pool.ts'
 
-import type { GateRecord, RulesRecord } from '../src/lib/gate-records/gate-records.types.ts'
+import type { RulesRecord } from '../src/lib/gate-records/gate-records.types.ts'
 import type {
 	MutationRecords,
 	RunCounts,
@@ -214,19 +215,21 @@ function expectExit(params: { name: string; exitCode: number }): void {
 /** The gate and rules records of the tree as it is, written as a gate and a rules run leave them (no command run). */
 export function writeGreenRecords(root: string): void {
 	const stateHash = computeStateHash(root)
-	const gate: GateRecord = {
-		mode: 'fast',
-		at: '2026-11-02T10:00:00.000Z',
-		head: headOf(root),
-		stateHash,
-		steps: [
-			{
-				name: 'check',
-				status: 'passed',
-				counts: { tests: { passed: 4, failed: 0, skipped: 0, total: 4 } },
-			},
-		],
-	}
+	writeRecordOf({
+		root,
+		record: {
+			at: '2026-11-02T10:00:00.000Z',
+			head: headOf(root),
+			stateHash,
+			steps: [
+				{
+					name: 'check',
+					status: 'passed',
+					counts: { tests: { passed: 4, failed: 0, skipped: 0, total: 4 } },
+				},
+			],
+		},
+	})
 	const rules: RulesRecord = {
 		at: '2026-11-02T10:00:00.000Z',
 		head: headOf(root),
@@ -235,7 +238,6 @@ export function writeGreenRecords(root: string): void {
 		errors: 0,
 		warnings: 0,
 	}
-	writeFileSync(gitPathOf({ root, name: 'dialecte-gate-fast.json' }), JSON.stringify(gate, null, 2))
 	writeFileSync(gitPathOf({ root, name: 'dialecte-rules.json' }), JSON.stringify(rules, null, 2))
 }
 

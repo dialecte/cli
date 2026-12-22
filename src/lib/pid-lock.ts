@@ -5,12 +5,19 @@
 import { randomUUID } from 'node:crypto'
 import { linkSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 
-import { LOCK_WRITE_SUFFIX } from './pid-lock.constants.ts'
+import { fillMessage } from './knowledge/standard/fill-message.ts'
+import {
+	LOCK_ASIDE_SUFFIX,
+	LOCK_WRITE_SUFFIX,
+	PID_LOCK_NESTED,
+	PID_LOCK_POLL_MS,
+} from './pid-lock.constants.ts'
 import { LINE_FEED } from './print/print.constants.ts'
 import { isProcessAlive } from './process-alive.ts'
-import { processStartTime } from './process-start-time.ts'
+import { ownProcessStartTime, processStartTime } from './process-start-time.ts'
+import { createSystemClock } from './progress/system-clock.ts'
 
-import type { LockWriter } from './pid-lock.types.ts'
+import type { LockFound, LockWriter, PidLockTake } from './pid-lock.types.ts'
 
 /**
  * Creates the lock file holding `text`; false when one is there. The text is written beside it first, then linked
@@ -107,4 +114,53 @@ export function setStaleLockAside(params: {
 	}
 	rmSync(aside, { force: true })
 	return stale
+}
+
+/**
+ * Takes the lock at `lockPath`, written exclusively naming this process and its start time. A lock whose writer is
+ * gone is set aside and the take tries again; an empty one is waited for, then set aside once the deadline passed; a
+ * live holder is polled until `deadlineMs` passed since the first try, then answered. A lock naming this process
+ * throws `PID_LOCK_NESTED`: a hold never nests.
+ */
+export function takePidLock(params: { lockPath: string; deadlineMs: number }): PidLockTake {
+	const { lockPath } = params
+	const text = `${process.pid}${LINE_FEED}${ownProcessStartTime() ?? ''}${LINE_FEED}`
+	const clock = createSystemClock()
+	const deadline = clock.now() + params.deadlineMs
+	for (;;) {
+		if (createLockFile({ lockPath, text })) return { taken: true }
+		const found = readLockBytes(lockPath)
+		if (found === undefined) continue
+		const passed = clock.now() >= deadline
+		const writer = lockFoundOf({ lockPath, found })
+		if (writer.state === 'gone' || (writer.state === 'empty' && passed)) {
+			setStaleLockAside({ lockPath, found, aside: asidePathOf(lockPath) })
+			continue
+		}
+		if (writer.state === 'running' && passed) return { heldBy: writer.holder }
+		clock.sleep(PID_LOCK_POLL_MS)
+	}
+}
+
+/**
+ * What the lock's bytes `found` name: a running writer, none yet (empty: its writer is between creating and filling
+ * it), or a writer gone. Throws `PID_LOCK_NESTED` when they name this process.
+ */
+function lockFoundOf(params: { lockPath: string; found: Buffer }): LockFound {
+	if (params.found.length === 0) return { state: 'empty' }
+	const writer = lockWriterOfText({ text: params.found.toString('utf8') })
+	if (writer.pid === process.pid && writer.started === ownProcessStartTime()) {
+		throw new Error(fillMessage({ template: PID_LOCK_NESTED, values: { lock: params.lockPath } }))
+	}
+	if (writer.pid === undefined || !isWriterRunning(writer)) return { state: 'gone' }
+	const holder =
+		writer.started === undefined
+			? { pid: writer.pid }
+			: { pid: writer.pid, started: writer.started }
+	return { state: 'running', holder }
+}
+
+/** A name beside the lock no other taker uses: where a stale lock is renamed to be set aside. */
+function asidePathOf(lockPath: string): string {
+	return `${lockPath}.${process.pid}-${randomUUID()}${LOCK_ASIDE_SUFFIX}`
 }

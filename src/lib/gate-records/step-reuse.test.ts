@@ -1,5 +1,6 @@
 /** A step answered by any green record of the same tree and install that ran it as it is now. */
 
+import { storeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import {
 	createScratchRepository,
@@ -26,7 +27,6 @@ import {
 	TREE,
 } from '../../../test/step-reuse.constants.ts'
 import { CONSUMER_NAMES_KEY } from '../rules/committed-text.constants.ts'
-import { storeCheckRecord } from './check-store.ts'
 import { findStepAnswer, hashGateStep } from './step-reuse.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -62,16 +62,17 @@ function storeRecord(params: {
 	key?: Partial<CheckKey>
 	steps: RecordedStep[]
 }): GateRecord {
-	const record: GateRecord = {
-		mode: params.mode ?? 'full',
-		at: params.at ?? FIRST_AT,
-		head: HEAD,
-		stateHash: 'f'.repeat(64),
-		steps: params.steps,
-		key: { ...KEY, ...params.key },
-	}
-	storeCheckRecord({ root: params.root, record })
-	return record
+	return storeRecordOf({
+		root: params.root,
+		record: {
+			mode: params.mode ?? 'full',
+			at: params.at ?? FIRST_AT,
+			head: HEAD,
+			stateHash: 'f'.repeat(64),
+			steps: params.steps,
+			key: { ...KEY, ...params.key },
+		},
+	})
 }
 
 /** What an asker of `stepHash` at `tree` and the `treeKey` of that tree passes to `findStepAnswer`. */

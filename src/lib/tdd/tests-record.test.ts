@@ -6,8 +6,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { gateRecordOf, seqFromAt, withHeldSequence } from '../../../test/gate-record-fixtures.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { gatePartOf } from '../../../test/tests-record-file.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { TESTS_RECORD_SCHEMA } from './tests-record.constants.ts'
 import {
 	readTestsFile,
 	readTestsRecord,
@@ -19,7 +22,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { GateRecord } from '../gate-records/gate-records.types.ts'
 import type { CaseStatusLine } from './tdd.types.ts'
-import type { TestsRecord } from './tests-record.types.ts'
+import type { TddPartSource, TestsRecord, TestsRecordRefresh } from './tests-record.types.ts'
 
 /** A case proven red then green, one accepted, one revised in another project, one red with a flag. */
 const CASES: CaseStatusLine[] = [
@@ -65,9 +68,22 @@ const TDD_PART = {
 	counts: { green: 1, accepted: 1, revised: 1, red: 1 },
 }
 
+/** What tdd green hands the writer for those cases. */
+const TDD_SOURCE: TddPartSource = {
+	at: TDD_PART.at,
+	head: TDD_PART.head,
+	stateHash: TDD_PART.stateHash,
+	cases: CASES,
+}
+
+/** The writer under a hold of the temporary folder, standing as a common dir with no counter and no record. */
+function writeHeld(params: { folder: string } & TestsRecordRefresh): void {
+	withHeldSequence({ commonDir: params.folder }, (held) => writeTestsRecord({ ...params, held }))
+}
+
 /** A gate record of `mode` at `at`; with test counts unless `counted` is false. */
 function gateRecord(params: { mode: 'fast' | 'full'; at: string; counted?: false }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: params.mode,
 		at: params.at,
 		head: 'd'.repeat(40),
@@ -84,23 +100,24 @@ function gateRecord(params: { mode: 'fast' | 'full'; at: string; counted?: false
 								tests: { passed: 40, failed: 0, skipped: 2, total: 42 },
 								testFiles: { passed: 5, failed: 0, total: 5 },
 							},
+							testStep: true as const,
 						},
 					]),
 		],
-	}
+	})
 }
 
 /** The gate part the full record of `at` gives. */
 function gatePart(at: string) {
-	return {
+	return gatePartOf({
 		mode: 'full',
+		seq: seqFromAt(at),
 		at,
 		head: 'd'.repeat(40),
 		stateHash: 'e'.repeat(64),
 		tests: { passed: 40, failed: 0, skipped: 2, total: 42 },
 		testFiles: { passed: 5, failed: 0, total: 5 },
-		failures: [],
-	}
+	})
 }
 
 /** The folder's `tests.json` read as JSON; undefined without the file. */
@@ -119,31 +136,25 @@ describe('writeTestsRecord - the tdd part', () => {
 	it('the cases of tdd green -> each case with its status, the counts by status, the tree; no reason, no skipped receipt', () => {
 		const folder = temporaryFolder('tests-record-')
 
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
 		expect({
 			file: fileOf(folder),
 			leaks: textOf(folder).includes('private'),
-		}).toEqual({ file: { schema: 1, tdd: TDD_PART }, leaks: false })
+		}).toEqual({ file: { schema: TESTS_RECORD_SCHEMA, tdd: TDD_PART }, leaks: false })
 	})
 
 	it('a tdd part written after a gate part -> the gate part kept', () => {
 		const folder = temporaryFolder('tests-record-')
-		writeTestsRecord({
+		writeHeld({
 			folder,
 			gateRecords: [gateRecord({ mode: 'full', at: '2026-11-17T09:00:00.000Z' })],
 		})
 
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
 		expect(fileOf(folder)).toEqual({
-			schema: 1,
+			schema: TESTS_RECORD_SCHEMA,
 			tdd: TDD_PART,
 			gate: gatePart('2026-11-17T09:00:00.000Z'),
 		})
@@ -153,12 +164,9 @@ describe('writeTestsRecord - the tdd part', () => {
 describe('writeTestsRecord - the gate part', () => {
 	it('records of fast and full -> the newest that counted tests, the tdd part kept', () => {
 		const folder = temporaryFolder('tests-record-')
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
-		writeTestsRecord({
+		writeHeld({
 			folder,
 			gateRecords: [
 				gateRecord({ mode: 'fast', at: '2026-11-17T08:00:00.000Z' }),
@@ -168,7 +176,7 @@ describe('writeTestsRecord - the gate part', () => {
 		})
 
 		expect(fileOf(folder)).toEqual({
-			schema: 1,
+			schema: TESTS_RECORD_SCHEMA,
 			tdd: TDD_PART,
 			gate: gatePart('2026-11-17T09:00:00.000Z'),
 		})
@@ -177,7 +185,7 @@ describe('writeTestsRecord - the gate part', () => {
 	it('no record counted tests and no tests.json yet -> no file', () => {
 		const folder = temporaryFolder('tests-record-')
 
-		writeTestsRecord({
+		writeHeld({
 			folder,
 			gateRecords: [gateRecord({ mode: 'fast', at: '2026-11-17T11:00:00.000Z', counted: false })],
 		})
@@ -193,7 +201,7 @@ describe('readTestsRecord', () => {
 
 	for (const [what, text] of [
 		['a torn file', '{"schema":1,"td'],
-		['another schema', '{"schema":2,"tdd":{}}'],
+		['another schema', '{"schema":1,"tdd":{}}'],
 		['no object', '[1,2]'],
 	])
 		it(`${what} -> no record`, () => {
@@ -205,12 +213,9 @@ describe('readTestsRecord', () => {
 
 	it('a written record -> read back as written', () => {
 		const folder = temporaryFolder('tests-record-')
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
-		expect(readTestsRecord({ folder })).toEqual({ schema: 1, tdd: TDD_PART })
+		expect(readTestsRecord({ folder })).toEqual({ schema: TESTS_RECORD_SCHEMA, tdd: TDD_PART })
 	})
 })
 
@@ -221,7 +226,7 @@ function keyedRecord(params: {
 	selects?: 'scoped' | 'all'
 }): GateRecord {
 	const key = '|node| src/a.test.ts'
-	return {
+	return gateRecordOf({
 		mode: params.selects === 'all' ? 'full' : 'fast',
 		at: params.at,
 		head: 'd'.repeat(40),
@@ -237,7 +242,7 @@ function keyedRecord(params: {
 				...(params.failed && { failingKeys: [key], failingCases: [`${key} > group > one`] }),
 			},
 		],
-	}
+	})
 }
 
 /** The failures of the folder's gate part, as their keys (`unknown` for an unknown entry). */
@@ -252,7 +257,7 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 	it('a gate refresh after a run whose test step failed -> one named entry with its case', () => {
 		const folder = temporaryFolder('tests-record-')
 
-		writeTestsRecord({
+		writeHeld({
 			folder,
 			gateRecords: [keyedRecord({ at: '2026-11-24T10:00:00.000Z', failed: true })],
 		})
@@ -265,6 +270,7 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 				head: 'd'.repeat(40),
 				stateHash: 'e'.repeat(64),
 				at: '2026-11-24T10:00:00.000Z',
+				seq: seqFromAt('2026-11-24T10:00:00.000Z'),
 			},
 		])
 	})
@@ -273,7 +279,7 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 		const folder = temporaryFolder('tests-record-')
 		writeFileSync(join(folder, STORE_FILES.tests), '{"schema":1,"ga')
 
-		writeTestsRecord({
+		writeHeld({
 			folder,
 			gateRecords: [keyedRecord({ at: '2026-11-24T10:00:00.000Z', failed: false })],
 		})
@@ -285,10 +291,7 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 		const folder = temporaryFolder('tests-record-')
 		writeFileSync(join(folder, STORE_FILES.tests), 'not json')
 
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
 		const gate = readTestsRecord({ folder })?.gate
 		expect({
@@ -297,10 +300,13 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 		}).toEqual({
 			gate: {
 				mode: null,
+				seq: 0,
 				at: TDD_PART.at,
 				head: TDD_PART.head,
 				stateHash: TDD_PART.stateHash,
-				failures: [{ key: null, unknown: expect.stringContaining('tests.json'), at: TDD_PART.at }],
+				failures: [
+					{ key: null, unknown: expect.stringContaining('tests.json'), at: TDD_PART.at, seq: 0 },
+				],
 			},
 			fault: undefined,
 		})
@@ -310,13 +316,16 @@ describe('writeTestsRecord - the ledger of the gate part', () => {
 		const folder = temporaryFolder('tests-record-')
 		writeFileSync(
 			join(folder, STORE_FILES.tests),
-			JSON.stringify({ schema: 1, gate: { mode: 'fast', at: 'x', head: 'h', stateHash: 7 } }),
+			JSON.stringify({
+				schema: TESTS_RECORD_SCHEMA,
+				gate: { mode: 'fast', at: 'x', head: 'h', stateHash: 7 },
+			}),
 		)
+		const seed = keyedRecord({ at: '2026-11-24T10:00:00.000Z', failed: false })
+		writeHeld({ folder, gateRecords: [seed] })
 
-		writeTestsRecord({
-			folder,
-			gateRecords: [keyedRecord({ at: '2026-11-24T10:00:00.000Z', failed: false, selects: 'all' })],
-		})
+		const pass = keyedRecord({ at: '2026-11-24T11:00:00.000Z', failed: false, selects: 'all' })
+		writeHeld({ folder, gateRecords: [seed, pass] })
 
 		expect(openKeysOf(folder)).toEqual([])
 	})
@@ -329,7 +338,7 @@ describe('readTestsFile', () => {
 
 	for (const [what, text] of [
 		['a torn file', '{"schema":1,"td'],
-		['another schema', '{"schema":2,"tdd":{}}'],
+		['another schema', '{"schema":1,"tdd":{}}'],
 		['no object', '[1,2]'],
 	])
 		it(`${what} -> unreadable, with why`, () => {
@@ -341,19 +350,18 @@ describe('readTestsFile', () => {
 
 	it('a written record -> the record', () => {
 		const folder = temporaryFolder('tests-record-')
-		writeTestsRecord({
-			folder,
-			tdd: { at: TDD_PART.at, head: TDD_PART.head, stateHash: TDD_PART.stateHash, cases: CASES },
-		})
+		writeHeld({ folder, tdd: TDD_SOURCE, seedRecords: [] })
 
-		expect(readTestsFile({ folder })).toEqual({ record: { schema: 1, tdd: TDD_PART } })
+		expect(readTestsFile({ folder })).toEqual({
+			record: { schema: TESTS_RECORD_SCHEMA, tdd: TDD_PART },
+		})
 	})
 })
 
 /** A gate part that holds, with `fields` over it. */
 function recordWithGate(fields: Record<string, unknown>): TestsRecord {
 	return {
-		schema: 1,
+		schema: TESTS_RECORD_SCHEMA,
 		gate: { ...gatePart('2026-11-24T10:00:00.000Z'), ...fields },
 	} as TestsRecord
 }

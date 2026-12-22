@@ -3,15 +3,8 @@
  * newer than the gate record of the worktree's own tree, supersedes that gate record whole; the tdd line is the
  * worktree's, never stale for the merge's tree.
  */
-import { writeFileSync } from 'node:fs'
-
-import { gitPathOf } from '../../../test/gate-records.ts'
-import {
-	FAST_RECORD_FILE,
-	FULL_RECORD_FILE,
-	HOOK_RECORD_FILE,
-	SCRATCH_REPOSITORY_TIMEOUT,
-} from '../../../test/scratch-checks.constants.ts'
+import { storeRecordOf, writeRecordOf } from '../../../test/gate-record-fixtures.ts'
+import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import {
 	createBranchScenario,
 	createCounter,
@@ -23,7 +16,6 @@ import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { runRecap } from '../../commands/recap.ts'
 import { buildCardGateLines } from './card-gates.ts'
 import { hashHookCommand, readTreeKey } from './check-key.ts'
-import { storeCheckRecord } from './check-store.ts'
 import { computeStateTree, hashStateTree } from './state-hash.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -120,17 +112,16 @@ function writeGateRecord(params: {
 	/** The recorded steps; the plain `gate --full` ones by default. */
 	steps?: RecordedStep[]
 }): void {
-	const record: GateRecord = {
-		mode: 'full',
-		at: params.at,
-		head: headOf(params.root),
-		stateHash: hashStateTree(params.tree),
-		steps: params.steps ?? GATE_STEPS,
-	}
-	writeFileSync(
-		gitPathOf({ root: params.root, name: FULL_RECORD_FILE }),
-		`${JSON.stringify(record, null, 2)}\n`,
-	)
+	writeRecordOf({
+		root: params.root,
+		record: {
+			mode: 'full',
+			at: params.at,
+			head: headOf(params.root),
+			stateHash: hashStateTree(params.tree),
+			steps: params.steps ?? GATE_STEPS,
+		},
+	})
 }
 
 /**
@@ -147,21 +138,17 @@ function writeHookRecord(params: {
 	/** The recorded steps; the commit hook's check, test:hook, build by default. */
 	steps?: RecordedStep[]
 }): void {
-	const record: GateRecord = {
-		mode: 'hook',
+	const { root } = params
+	const record = {
+		mode: 'hook' as const,
 		at: params.at,
-		head: headOf(params.root),
+		head: headOf(root),
 		stateHash: hashStateTree(params.tree),
 		steps: params.steps ?? HOOK_STEPS,
 		key: hookKeyOf(params),
-		...(params.rehearsal && { origin: 'rehearsal' as const }),
 	}
-	if (!params.rehearsal)
-		writeFileSync(
-			gitPathOf({ root: params.root, name: HOOK_RECORD_FILE }),
-			`${JSON.stringify(record, null, 2)}\n`,
-		)
-	if (!params.ownOnly) storeCheckRecord({ root: params.root, record })
+	if (!params.rehearsal) writeRecordOf({ root, record, stored: !params.ownOnly })
+	else if (!params.ownOnly) storeRecordOf({ root, record: { ...record, origin: 'rehearsal' } })
 }
 
 function stale(line: CardGateLine): CardGateLine {
@@ -336,20 +323,19 @@ function writeFastRecord(params: {
 	const tddStep: RecordedStep | undefined = params.tddNote
 		? { name: 'tdd', status: 'passed', counts: {}, note: params.tddNote, cases: [] }
 		: undefined
-	const record: GateRecord = {
-		mode: 'fast',
-		at: params.at,
-		head: headOf(params.root),
-		stateHash: hashStateTree(params.tree),
-		steps: [
-			...(tddStep ? [tddStep] : []),
-			...GATE_STEPS.filter((step) => ['check', 'tests'].includes(step.name)),
-		],
-	}
-	writeFileSync(
-		gitPathOf({ root: params.root, name: FAST_RECORD_FILE }),
-		`${JSON.stringify(record, null, 2)}\n`,
-	)
+	writeRecordOf({
+		root: params.root,
+		record: {
+			mode: 'fast',
+			at: params.at,
+			head: headOf(params.root),
+			stateHash: hashStateTree(params.tree),
+			steps: [
+				...(tddStep ? [tddStep] : []),
+				...GATE_STEPS.filter((step) => ['check', 'tests'].includes(step.name)),
+			],
+		},
+	})
 }
 
 describe('buildCardGateLines: a hook record of the merged tree a newer gate record dropped', () => {

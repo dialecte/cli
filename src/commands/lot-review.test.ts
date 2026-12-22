@@ -14,12 +14,14 @@ import {
 import { landedLot } from '../../test/lot-review.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { LANDING_FILE } from '../lib/handover/land-lot.constants.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
 import { appendFinding } from '../lib/review-rounds/findings-ledger.ts'
 import { DECISIONS_FILE, LEDGER_FILE } from '../lib/review-rounds/review-rounds.constants.ts'
 import { STANDARD_FILE } from '../lib/standard/standard.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { TESTS_RECORD_SCHEMA } from '../lib/tdd/tests-record.constants.ts'
 import { runLotReview } from './lot-review.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -238,15 +240,14 @@ describe(
 			const unknown = 'tests.json did not read (it holds no object): its failures cannot be told'
 			writeFileSync(
 				join(lot.lotFolder, STORE_FILES.tests),
-				JSON.stringify({
-					schema: 1,
-					gate: {
+				testsFileText({
+					gate: gatePartOf({
 						mode: null,
 						at: 'T1',
 						head: lot.head,
 						stateHash: '9'.repeat(64),
-						failures: [{ key: null, unknown, at: 'T1' }],
-					},
+						failures: [failureRunOf({ key: null, unknown, at: 'T1' })],
+					}),
 				}),
 			)
 			const { host } = recordingHost({ existing: lot.changeRequest })
@@ -267,8 +268,15 @@ describe(
 			writeFileSync(
 				join(lot.lotFolder, STORE_FILES.tests),
 				JSON.stringify({
-					schema: 1,
-					gate: { mode: null, at: 'T1', head: lot.head, stateHash: '9'.repeat(64), failures: {} },
+					schema: TESTS_RECORD_SCHEMA,
+					gate: {
+						mode: null,
+						seq: 0,
+						at: 'T1',
+						head: lot.head,
+						stateHash: '9'.repeat(64),
+						failures: {},
+					},
 				}),
 			)
 			const { host } = recordingHost({ existing: lot.changeRequest })

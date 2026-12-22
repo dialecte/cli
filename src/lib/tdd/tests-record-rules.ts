@@ -25,28 +25,26 @@ export function testsRecordFault(params: { record: TestsRecord }): string | unde
 	)
 }
 
-/** Whether a gate part fails: an open entry, or, on a part an older cli wrote, a failed test or file counted. */
+/** Whether a gate part fails: an open entry on its ledger. */
 export function gateVerdictOf(gate: TestsRecordGate): 'failing' | 'passing' {
-	if (gate.failures !== undefined) return gate.failures.length > 0 ? 'failing' : 'passing'
-	return (gate.tests?.failed ?? 0) > 0 || (gate.testFiles?.failed ?? 0) > 0 ? 'failing' : 'passing'
+	return gate.failures.length > 0 ? 'failing' : 'passing'
 }
 
 /** The unknown failures of a gate part, as the refusal names them (a part seeded over a damaged `tests.json`). */
 export function unknownFailuresText(gate: TestsRecordGate): string {
-	return (gate.failures ?? [])
+	return gate.failures
 		.flatMap((failure) => (failure.key === null && 'unknown' in failure ? [failure.unknown] : []))
 		.map((why) => fillMessage({ template: TEST_EVIDENCE_TEXTS.unknown, values: { why } }))
 		.join(TEST_EVIDENCE_TEXTS.itemSeparator)
 }
 
-/** The gate part's first faulty field. */
+/** The gate part's first faulty field: its number, then its ledger, then the rest. */
 function gatePartFault(gate: unknown): string | undefined {
 	if (!isObject(gate)) return 'gate'
+	if (!isGateSeq(gate.seq)) return 'seq'
 	const failures = gate.failures
-	if (failures !== undefined && (!Array.isArray(failures) || !failures.every(isFailureEntry)))
-		return 'failures'
-	const holdsUnknown =
-		Array.isArray(failures) && failures.some((entry) => isObject(entry) && 'unknown' in entry)
+	if (!Array.isArray(failures) || !failures.every(isFailureEntry)) return 'failures'
+	const holdsUnknown = failures.some((entry) => isObject(entry) && 'unknown' in entry)
 	if (gate.mode === null ? !holdsUnknown : !isGateMode(gate.mode)) return 'mode'
 	for (const field of PART_STRING_FIELDS) if (typeof gate[field] !== 'string') return field
 	for (const field of GATE_COUNT_FIELDS)
@@ -73,9 +71,9 @@ function tddPartFault(tdd: unknown): string | undefined {
 	return undefined
 }
 
-/** An entry of the ledger as `foldGateRecords` writes it: named, nameless or unknown. */
+/** An entry of the ledger as `foldGateRecords` writes it: named, nameless or unknown, each numbered. */
 function isFailureEntry(entry: unknown): boolean {
-	if (!isObject(entry)) return false
+	if (!isObject(entry) || !isGateSeq(entry.seq)) return false
 	if (entry.key === null && 'unknown' in entry)
 		return typeof entry.unknown === 'string' && typeof entry.at === 'string'
 	const run =
@@ -90,6 +88,11 @@ function isFailureEntry(entry: unknown): boolean {
 		isStringList(entry.ranFiles) &&
 		(entry.failed === null || typeof entry.failed === 'number')
 	)
+}
+
+/** A number of the gate sequence as the part holds it: a non-negative integer (0 before any run). */
+function isGateSeq(value: unknown): boolean {
+	return Number.isInteger(value) && (value as number) >= 0
 }
 
 function isGateMode(value: unknown): boolean {

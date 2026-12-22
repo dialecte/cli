@@ -4,6 +4,7 @@
  * that fold, read from the package's gate config. A config that does not validate, or that no list can fold, is refused
  * by `gateEvidenceRefusalOf` (gate-evidence-closed.test.ts).
  */
+import { gatePartOf } from '../../../test/tests-record-file.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { GATE_EVIDENCE_TEXTS } from './gate-evidence.constants.ts'
 import { emptyRouteOf, foldingModeOf, gateEvidenceReasonOf } from './gate-evidence.ts'
@@ -49,14 +50,13 @@ function part(params: {
 	stateHash: string
 	counts?: Pick<TestsRecordGate, 'tests' | 'testFiles'>
 }): TestsRecordGate {
-	return {
+	return gatePartOf({
 		mode: params.mode,
 		at: AT,
 		head: 'a'.repeat(40),
 		stateHash: params.stateHash,
-		failures: [],
 		...params.counts,
-	}
+	})
 }
 
 /** The route text of a reason: the list to run, then the approve. */

@@ -3,6 +3,7 @@
  * and a DONE card does the same for the hand-over run record of its folder; no record, or a record without
  * `sleptMs`, says nothing.
  */
+import { recordGateOf } from '../../../test/gate-record-fixtures.ts'
 import { cardOf, editedPackage } from '../../../test/handover-profile.ts'
 import { headOf, hooksRepository, writeGreenRecords } from '../../../test/mutation-hooks.ts'
 import { noRepositoryCli } from '../../../test/repository-cli-probe.ts'
@@ -13,7 +14,6 @@ import { SLEPT_DURATION, SLEPT_MS } from '../../../test/step4-cases.constants.ts
 import { buildHandoverCard, handoverCardSections } from '../handover/handover-card.ts'
 import { writeHandoverRunRecord } from '../handover/handover-run-record.ts'
 import { buildCardGateLines } from './card-gates.ts'
-import { recordGate } from './gate-records.ts'
 import { computeStateTree } from './state-hash.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -35,7 +35,7 @@ function sleptRowsOf<Line extends { name: string }>(lines: readonly Line[] | und
 /** A package whose `mode` gate run was recorded with `sleptMs` (none when undefined). */
 function gatedPackage(params: { mode: 'fast' | 'full'; sleptMs?: number }): string {
 	const root = editedPackage({ profile: null })
-	recordGate({
+	recordGateOf({
 		root,
 		mode: params.mode,
 		results: [PASSED_STEP],

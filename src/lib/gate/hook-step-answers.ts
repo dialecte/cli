@@ -5,6 +5,7 @@
  * a covering `--release` one - written by an older cli (no step hashes) answers the test steps while its whole key
  * still matches (in practice only with no lock: older clis keyed the installed lock, this one the tree's).
  */
+import { stepOriginOf } from '../gate-records/check-records.ts'
 import { findReusableRecord, originOfRecord } from '../gate-records/check-store.ts'
 import { RELEASE_RECORD_MODE, SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { reusedResults } from '../gate-records/record-reuse.ts'
@@ -16,7 +17,7 @@ import {
 } from './gate-config.constants.ts'
 import { listHookTestSteps } from './gate-config.ts'
 
-import type { CheckKey, GateRecord, RecordOrigin } from '../gate-records/gate-records.types.ts'
+import type { CheckKey, GateRecord, StepOrigin } from '../gate-records/gate-records.types.ts'
 import type { ModeCommandHashes } from '../gate-records/mode-command-hashes.types.ts'
 import type { GateStep } from './gate-config.types.ts'
 import type { StepResult } from './gate.types.ts'
@@ -25,7 +26,7 @@ import type { HookAnswerParams, HookAnswerPlace, HookAnswers } from './hook-gate
 /** The hook steps a record answers, in list order, each with the run that really ran it and its line. */
 export function answerHookSteps(params: HookAnswerParams): HookAnswers {
 	const results: StepResult[] = []
-	const origins = new Map<string, RecordOrigin>()
+	const origins = new Map<string, StepOrigin>()
 	const lines: string[] = []
 	for (const step of params.steps) {
 		const answer = findHookStepAnswer({ ...params, step })
@@ -38,7 +39,7 @@ export function answerHookSteps(params: HookAnswerParams): HookAnswers {
 	const answeredTest = testSteps.some((step) => origins.has(step.name))
 	const older = answeredTest ? undefined : findOlderCliAnswer(params)
 	if (!older) return { results, origins, lines }
-	const origin = { ...originOfRecord(older.record), mode: older.record.mode }
+	const origin = stepOriginOf(older.record)
 	const olderResults = reusedResults({ record: older.record, steps: testSteps }).filter((result) =>
 		testSteps.some((step) => step.name === result.step.name),
 	)
@@ -59,7 +60,7 @@ export function answerHookSteps(params: HookAnswerParams): HookAnswers {
  */
 function findHookStepAnswer(
 	params: HookAnswerParams & { step: GateStep },
-): { result: StepResult; origin: RecordOrigin } | undefined {
+): { result: StepResult; origin: StepOrigin } | undefined {
 	const { step } = params
 	const stepHash = params.stepHashes.get(step.name)
 	if (stepHash === undefined) return undefined
@@ -76,7 +77,7 @@ function findHookStepAnswer(
 	const [result] = reusedResults({ record: { ...record, steps: [recorded] }, steps: [step] })
 	return {
 		result,
-		origin: recorded.reused ?? { mode: record.mode, ...originOfRecord(record) },
+		origin: recorded.reused ?? stepOriginOf(record),
 	}
 }
 
@@ -96,7 +97,7 @@ function placeOf(params: HookAnswerPlace): {
 }
 
 /** `gate --hook: reused {step} from {mode} {at} (HEAD {head})`, naming the run that really ran the step. */
-function renderStepReusedLine(params: { step: string; origin: RecordOrigin }): string {
+function renderStepReusedLine(params: { step: string; origin: StepOrigin }): string {
 	const { step, origin } = params
 	return GATE_HOOK_STEP_REUSED_LINE.replace('{step}', step)
 		.replace('{mode}', origin.mode ?? '')

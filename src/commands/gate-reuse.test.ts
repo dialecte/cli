@@ -2,7 +2,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { gitPathOf, readRecordFile, rekeyStoredLocks } from '../../test/gate-records.ts'
+import { originOfRun, writeRecordOf } from '../../test/gate-record-fixtures.ts'
+import { readRecordFile, rekeyStoredLocks } from '../../test/gate-records.ts'
 import { FOREIGN_LOCK_HASH } from '../../test/lock-key.constants.ts'
 import {
 	FAST_RECORD_FILE,
@@ -154,7 +155,7 @@ describe('gate: a second run on the same tree', { timeout: SCRATCH_REPOSITORY_TI
 		const first = fastRecordOf(root)
 		await runGateIn({ cwd: root, argv: [] })
 
-		expect(fastRecordOf(root)?.reused).toEqual({ at: first?.at, head: first?.head })
+		expect(fastRecordOf(root)?.reused).toEqual(first && originOfRun(first))
 	})
 
 	it('a file staged after the green run (same tree) → the hygiene still fails the run, steps not run', async () => {
@@ -241,15 +242,12 @@ describe('gate: a run that is not reused', { timeout: SCRATCH_REPOSITORY_TIMEOUT
 	it('a record without key (an older cli wrote it) of the same tree → the steps run; the run after reuses the one that has a key', async () => {
 		const counter = createCounter()
 		const root = countingPackage({ counter })
-		// no command can write a keyless record now: the file an older cli left, by hand
-		const older: GateRecord = {
-			mode: 'fast',
-			at: '2026-01-01T00:00:00.000Z',
-			head: headOf(root),
-			stateHash: computeStateHash(root),
-			steps: [{ name: 'count', status: 'passed', counts: {} }],
-		}
-		writeFileSync(gitPathOf({ root, name: FAST_RECORD_FILE }), `${JSON.stringify(older)}\n`)
+		// no command can write a keyless record now: a numbered one without key, written by hand
+		const steps = [{ name: 'count', status: 'passed' as const, counts: {} }]
+		writeRecordOf({
+			root,
+			record: { head: headOf(root), stateHash: computeStateHash(root), steps },
+		})
 
 		const first = await runGateIn({ cwd: root, argv: [] })
 		const runsAfterFirst = countRuns(counter)

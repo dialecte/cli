@@ -1,3 +1,4 @@
+import type { RecordOrigin } from '../src/lib/gate-records/gate-records.types.ts'
 import type { HealthWindow } from '../src/lib/health/health.types.ts'
 import type { RunSpec } from './health.types.ts'
 
@@ -62,7 +63,12 @@ export const REHEARSAL_PLAN_BEFORE_GREEN_AT = '2026-11-15T02:00:01.000Z'
 export const BEFORE_WINDOW_REHEARSAL_START_AT = '2026-11-14T22:00:00.000Z'
 export const BEFORE_WINDOW_REHEARSAL_END_AT = '2026-11-14T22:10:00.000Z'
 export const BEFORE_WINDOW_REHEARSAL_PLAN_AT = '2026-11-14T22:00:02.000Z'
-export const AN_ORIGIN = { at: '2026-11-15T01:00:00.000Z', head: 'a'.repeat(40) }
+/** A numbered record origin: its time, a full HEAD and the number the fixtures give that time. */
+export const AN_ORIGIN: RecordOrigin = {
+	at: '2026-11-15T01:00:00.000Z',
+	head: 'a'.repeat(40),
+	seq: 1794704400000,
+}
 
 export const BEFORE_WINDOW_EARLIER_GREEN_AT = '2026-11-14T21:00:00.000Z'
 

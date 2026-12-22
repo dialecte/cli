@@ -1,4 +1,4 @@
-import type { RecordOrigin } from '../gate-records/gate-records.types.ts'
+import type { StepOrigin } from '../gate-records/gate-records.types.ts'
 import type { StepCounts } from '../gate/gate.types.ts'
 
 /** What a line of a hook's output is when it is one to show: a warning or an error of a tool the hook runs. */
@@ -59,7 +59,7 @@ export type HookSummaryStep = {
 	failed: boolean
 	counts: StepCounts
 	/** `gate --hook` answered the step from the green `gate --full` record of this time and short HEAD. */
-	reused?: RecordOrigin
+	reused?: StepOrigin
 	/** A passed step whose tests failed in parallel and passed on the serial rerun: the files `gate --hook` named flaky. */
 	flaky?: string[]
 }

@@ -2,6 +2,7 @@
  * guard: the ledger as it was for the records that hold no step skipping files, and what a step that skips files
  * still does on the keys it ran. Hand-built records; the new field is cast, so the file loads at the base.
  */
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { foldGateRecords } from './gate-ledger.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -43,14 +44,14 @@ function record(params: {
 	steps: RecordedStep[]
 	base?: GateRecord['base']
 }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: 'full',
 		at: params.at,
 		head: HEAD,
 		stateHash: TREE,
 		steps: [{ name: 'check', status: 'passed', counts: {} }, ...params.steps],
 		...(params.base && { base: params.base }),
-	}
+	})
 }
 
 const OPENING: RecordedStep = {

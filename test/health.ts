@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { seqFromAt } from './gate-record-fixtures.ts'
 import {
 	COMMAND_ONE,
 	GREEN_AT,
@@ -131,12 +132,13 @@ export function oldShapeSteps(params: { contrib?: boolean } = {}): RecordedStep[
 	return [stepOf({ name: 'check' }), stepOf({ name: 'test:hook' })]
 }
 
-/** A record: old-shape steps unless `steps` is given, the scratch key unless `key` is. */
+/** A record: old-shape steps unless `steps` is given, the scratch key unless `key` is; numbered from its time. */
 export function recordOf(params: RecordParams): GateRecord {
 	const { mode, at, key, steps, reused, origin } = params
 	return {
 		mode,
 		at,
+		seq: seqFromAt(at),
 		head: HEAD,
 		stateHash: RECORD_STATE,
 		steps: steps ?? oldShapeSteps({ contrib: mode === 'contrib' }),

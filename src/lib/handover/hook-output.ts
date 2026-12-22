@@ -48,7 +48,7 @@ import {
 	TEST_STEP_SEGMENT,
 } from './hook-output.constants.ts'
 
-import type { RecordOrigin } from '../gate-records/gate-records.types.ts'
+import type { StepOrigin } from '../gate-records/gate-records.types.ts'
 import type { UsedGateBase } from '../gate/gate-base.types.ts'
 import type { StepCounts } from '../gate/gate.types.ts'
 import type {
@@ -352,7 +352,7 @@ function readFlakyFiles(lines: readonly string[]): string[] {
  * answered every step one by one (no line of a step it ran), the OLDEST run it answered from (the step proven longest ago bounds the evidence).
  * Only the lines before the failed tail marker are read: the relayed tail is the failed step's output.
  */
-function readHookReuse(lines: readonly string[]): RecordOrigin | undefined {
+function readHookReuse(lines: readonly string[]): StepOrigin | undefined {
 	const text = ownHookText(stripVTControlCharacters(lines.join('\n')))
 	const match = GATE_HOOK_REUSED_PATTERN.exec(text)
 	if (match) return { at: match[2], head: match[3] }

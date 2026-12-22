@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+import { hasGateSeq } from '../gate-records/check-records.ts'
 import { GATE_RECORD_FILE } from '../gate-records/gate-records.constants.ts'
 import { MUTATION_RUNS_FOLDER, MUTATION_STORE_FOLDER } from '../mutation/mutation.constants.ts'
 import { isRunEntry } from '../mutation/run-entry.ts'
@@ -62,7 +63,7 @@ export function readRecordTimes(params: { worktree: string }): RecordTimesRead {
  * The gate record of `mode` (`fast`, `full`, `contrib`) of a worktree TOP with its result, read with file reads only
  * beside `readRecordTimes` (whose shape stays its callers'): green when no recorded step has status `failed` (a
  * skipped or not-run step fails nothing), with the state hash it ran on when it carries one. Null when the git folder, the record or its `at` is missing, or the record
- * does not parse.
+ * does not parse or carries no gate sequence number.
  */
 export function readGateRecordResult(params: {
 	worktree: string
@@ -74,6 +75,8 @@ export function readGateRecordResult(params: {
 	const record = jsonOf({
 		path: join(gitFolder, GATE_RECORD_FILE.replace('{mode}', params.mode)),
 	}) as { at?: unknown; steps?: unknown; stateHash?: unknown } | null | undefined
+	// a record without a gate sequence number is no record
+	if (!hasGateSeq(record)) return null
 	const at = record?.at
 	if (typeof at !== 'string') return null
 	const steps = Array.isArray(record?.steps) ? (record.steps as { status?: unknown }[]) : []
@@ -115,6 +118,7 @@ export function readHookHead(params: { worktree: string }): string | undefined {
 	const record = jsonOf({
 		path: join(gitFolder, GATE_RECORD_FILE.replace('{mode}', RECORD_MODES.gateHook)),
 	})
+	if (!hasGateSeq(record)) return undefined
 	const head = (record as { head?: unknown } | undefined)?.head
 	return typeof head === 'string' && head !== '' ? head : undefined
 }
@@ -179,6 +183,8 @@ function gateRecordAt(params: { gitFolder: string; mode: string }): {
 	}
 	const record = parsedOf({ text })
 	if (record === undefined) return { at: null, unreadable: true }
+	// a record without a gate sequence number is no record, never an unreadable one
+	if (!hasGateSeq(record)) return { at: null, unreadable: false }
 	const at = (record as { at?: unknown } | null)?.at
 	return { at: typeof at === 'string' ? at : null, unreadable: false }
 }

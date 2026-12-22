@@ -3,11 +3,11 @@
  * (a failure on a full, release or contrib record, a warning on a fast one), an opted-out step reads its reason as a
  * warning that never blocks; a record written before steps could be unwired is shown as it always was.
  */
+import { recordGateOf } from '../../../test/gate-record-fixtures.ts'
 import { cardOf, editedPackage } from '../../../test/handover-profile.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import { gateLinesOf } from '../../../test/scratch-checks.ts'
 import { UNWIRED_NOT_RUN_REASON } from '../gate/gate-config.constants.ts'
-import { recordGate } from './gate-records.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -60,7 +60,7 @@ const OPTED_OUT_SKILLS: StepResult = {
 /** The card of a package whose `mode` run was recorded with these results. */
 function cardOfRecorded(params: { mode: Exclude<GateMode, 'release'>; results: StepResult[] }) {
 	const root = editedPackage({ profile: null })
-	recordGate({ root, mode: params.mode, results: params.results })
+	recordGateOf({ root, mode: params.mode, results: params.results })
 	return cardOf({ root })
 }
 

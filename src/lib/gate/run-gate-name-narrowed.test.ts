@@ -12,12 +12,12 @@ import {
 	temporaryFolder,
 	writeFiles,
 } from '../../../test/scratch-repository.ts'
+import { failureRunOf } from '../../../test/tests-record-file.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { runGateSteps } from './run-gate.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { NamedTestFailure } from '../tdd/tests-record.types.ts'
 import type { GateStep } from './gate-config.types.ts'
 
 /** The file the stand-in prints a module line for when no test file is named. */
@@ -181,14 +181,14 @@ describe('runGateSteps: a step narrowed by test name', () => {
 	})
 
 	it('the owed pass of a named step, which printed the owed file → the merged step is named with no ran file', async () => {
-		const owedEntry: NamedTestFailure = {
+		const owedEntry = failureRunOf({
 			key: 'src/owed.test.ts',
 			cases: ['src/owed.test.ts > g > c'],
 			mode: 'fast',
 			head: 'h1',
 			stateHash: 's1',
 			at: '2026-12-01T10:00:00.000Z',
-		}
+		})
 
 		const root = packageIn({ mode: 'pass' })
 

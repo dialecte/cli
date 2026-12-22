@@ -6,16 +6,20 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { readGit } from '../git.ts'
+import { replaceWhole } from '../store/publish.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
+import { hasGateSeq } from './check-records.ts'
 import { storeCheckRecord } from './check-store.ts'
 import {
 	GATE_RECORD_FILE,
+	GATE_RECORD_MODES,
 	HOOK_RECORD_MODE,
 	REHEARSAL_ORIGIN,
 	RELEASE_RECORD_MODE,
 	RULES_RECORD_FILE,
 	UNRECORDED_STEPS,
 } from './gate-records.constants.ts'
+import { nextGateSeq } from './gate-sequence.ts'
 import { computeStateHash, hashStateTree } from './state-hash.ts'
 
 import type { StepResult } from '../gate/gate.types.ts'
@@ -23,13 +27,17 @@ import type { AllowedCounts } from '../rules/allow-comments.types.ts'
 import type { CaseStatus, DuplicateCaseId } from '../tdd/tdd.types.ts'
 import type {
 	CheckKey,
+	DraftedGateRecord,
 	GateRecord,
+	GateRecordDraft,
 	GateRecordMode,
-	RecordedRun,
+	GateRecordPaths,
 	RecordedStep,
 	RecordOrigin,
 	RulesRecord,
+	StepOrigin,
 } from './gate-records.types.ts'
+import type { HeldGateSequence } from './gate-sequence.types.ts'
 
 /** Where git keeps `name` for the worktree `root` is in (its own git folder in a linked worktree). */
 function recordPathOf(params: { root: string; name: string }): string {
@@ -42,7 +50,40 @@ function gateRecordName(mode: GateRecordMode): string {
 }
 
 /**
- * A record of the worktree's git folder named `name`, parsed; undefined when none or not JSON.
+ * The record file of every gate record mode of the worktree `root` is in, resolved with one git process: read before
+ * any hold.
+ */
+export function gateRecordPathsOf(root: string): GateRecordPaths {
+	const output = readGit({
+		root,
+		args: [
+			'rev-parse',
+			...GATE_RECORD_MODES.flatMap((mode) => ['--git-path', gateRecordName(mode)]),
+		],
+	})
+	const lines = output.trim().split('\n')
+	return Object.fromEntries(
+		GATE_RECORD_MODES.map((mode, index) => [mode, resolve(root, lines[index].trim())]),
+	) as GateRecordPaths
+}
+
+/**
+ * The one reader of a gate record file: the record, or undefined when the file is missing, does not parse or carries
+ * no gate sequence number (`hasGateSeq`).
+ */
+export function readGateRecordFile(path: string): GateRecord | undefined {
+	if (!existsSync(path)) return undefined
+	try {
+		const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+		return hasGateSeq(parsed) ? (parsed as GateRecord) : undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * A record of the worktree's git folder named `name`, parsed; undefined when none or not JSON. Not for gate records
+ * (`readGateRecordFile`).
  *
  * @intent read one record of the worktree's git folder
  * @internal
@@ -58,7 +99,8 @@ export function readRecord<Parsed>(params: { root: string; name: string }): Pars
 }
 
 /**
- * Writes `record` whole as the record `name` of the worktree's git folder.
+ * Writes `record` whole as the record `name` of the worktree's git folder: the rules and quality records, never a
+ * gate record (`writeGateRecord`).
  *
  * @intent write one record of the worktree's git folder
  * @internal
@@ -73,14 +115,12 @@ function readHead(root: string): string {
 }
 
 /**
- * Records a gate run (or a `dialecte contrib` run) that reached its steps: the tdd step and the configured ones, in run order, with the
- * key of what it checked. A run refused at the hygiene records nothing. A run whose
- * configured steps ran also goes to the repository's store of records by tree (a rehearsal's to the store of the
- * repository it cloned, marked as a rehearsal's); a run answered from a
- * record (`reused`) and a run stopped at its tdd step do not: they checked nothing of the tree. Answers
- * whether the record went to the store, and the state hash the record holds (null when none was written).
+ * Drafts the record of a gate run (or a `dialecte contrib` run) that reached its steps, before the sequence hold: the
+ * tdd step and the configured ones, in run order, with the key of what it checked. A run refused at the hygiene is
+ * drafted as nothing. A run whose configured steps ran goes to the store once written; a run answered from a record
+ * (`reused`) and a run stopped at its tdd step do not: they checked nothing of the tree.
  */
-export function recordGate(params: {
+export function draftGateRecord(params: {
 	root: string
 	mode: Exclude<GateRecordMode, 'hook'>
 	results: StepResult[]
@@ -91,10 +131,8 @@ export function recordGate(params: {
 	 * as current for the state the steps left.
 	 */
 	checkedTree?: string
-	/** The record the run was answered from: its time and HEAD. */
-	reused?: { at: string; head: string }
-	/** The repository whose store holds the record, when the run is a rehearsal's in a scratch clone of it. */
-	storeRoot?: string
+	/** The run the record was answered from: its time, HEAD and number. */
+	reused?: RecordOrigin
 	/** The gate base the run resolved for its scoped steps; absent without one. */
 	base?: GateRecord['base']
 	/** How long the machine slept during the run, when it did (`sleptMsOf`): kept on the record. */
@@ -102,18 +140,13 @@ export function recordGate(params: {
 	/** What each configured step ran as (`hashGateStep`), by step name: kept on the record's steps. */
 	stepHashes?: ReadonlyMap<string, string>
 	/** The steps another run's record answered, by step name: the run that really ran each, kept on its step. */
-	stepOrigins?: ReadonlyMap<string, RecordOrigin>
-	/**
-	 * The absolute git common dir whose store holds the record instead of the repository's own (a rehearsal clone
-	 * given `DIALECTE_CHECK_STORE`): the record is then marked as a rehearsal's.
-	 */
-	checkStore?: string
-}): RecordedRun {
+	stepOrigins?: ReadonlyMap<string, StepOrigin>
+}): DraftedGateRecord | undefined {
 	const refused = params.results.some(
 		(result) => UNRECORDED_STEPS.includes(result.step.name) && result.status === 'failed',
 	)
-	if (refused) return { stored: false, stateHash: null }
-	const record: GateRecord = {
+	if (refused) return undefined
+	const draft: GateRecordDraft = {
 		mode: params.mode,
 		at: new Date().toISOString(),
 		head: readHead(params.root),
@@ -130,21 +163,34 @@ export function recordGate(params: {
 		...(params.key && { key: params.key }),
 		...(params.reused && { reused: params.reused }),
 		...(params.base && { base: params.base }),
-		...((params.storeRoot || params.checkStore) && { origin: REHEARSAL_ORIGIN }),
 		...(params.sleptMs !== undefined && { sleptMs: params.sleptMs }),
 	}
-	writeRecord({ root: params.root, name: gateRecordName(params.mode), record })
 	const tddFailed = params.results.some(
 		(result) => result.step.name === TDD_STEP.name && result.status === 'failed',
 	)
-	const stored = Boolean(params.key) && !params.reused && !tddFailed
-	if (stored)
-		storeCheckRecord({
-			root: params.storeRoot ?? params.root,
-			record,
-			...(params.checkStore && { checkStore: params.checkStore }),
-		})
-	return { stored, stateHash: record.stateHash }
+	return { draft, stored: Boolean(params.key) && !params.reused && !tddFailed }
+}
+
+/**
+ * Writes a drafted gate record under the held sequence: numbered with the sequence's next number, marked as a
+ * rehearsal's when the held store is another repository's, written whole at its mode's record file, then stored when
+ * `stored`. Answers the record written.
+ */
+export function writeGateRecord(params: {
+	held: HeldGateSequence
+	paths: GateRecordPaths
+	draft: GateRecordDraft
+	stored: boolean
+}): GateRecord {
+	const { held, draft } = params
+	const record: GateRecord = {
+		...draft,
+		seq: nextGateSeq(held),
+		...(held.store.rehearsal && { origin: REHEARSAL_ORIGIN }),
+	}
+	replaceWhole({ path: params.paths[draft.mode], text: `${JSON.stringify(record, null, 2)}\n` })
+	if (params.stored) storeCheckRecord({ held, record })
+	return record
 }
 
 /** The state hash a gate record holds: of the tree its key names, else of the tree its steps started on. */
@@ -156,7 +202,7 @@ function stateHashOf(params: { root: string; key?: CheckKey; checkedTree?: strin
 function recordedStepOf(params: {
 	result: StepResult
 	stepHash?: string
-	origin?: RecordOrigin
+	origin?: StepOrigin
 }): RecordedStep {
 	const { result, stepHash, origin } = params
 	return {
@@ -186,13 +232,12 @@ function recordedStepOf(params: {
 }
 
 /**
- * Records a commit's hook as a gate run of the tree it ran on: `key` taken before the commit (the hook runs
- * on the working files), `head` the commit it let through or HEAD when it failed, the steps its summary
- * names with their counts. The record goes to the worktree's git folder and to the store of `storeRoot`
- * (default `root`): a rehearsal stores it in the repository it cloned, marked as a rehearsal's. A record
- * without a key goes to the worktree's git folder only.
+ * Drafts a commit's hook as a gate run of the tree it ran on, before the sequence hold: `key` taken before the commit
+ * (the hook runs on the working files), `head` the commit it let through or HEAD when it failed, the steps its summary
+ * names with their counts. Once written it goes to the store too; a record without a key goes to the worktree's git
+ * folder only.
  */
-export function recordHook(params: {
+export function draftHookRecord(params: {
 	root: string
 	/** The tree the commit records. */
 	tree: string
@@ -201,10 +246,8 @@ export function recordHook(params: {
 	/** The base the hook printed it used, when a hook step is scoped. */
 	base?: GateRecord['base']
 	steps: RecordedStep[]
-	/** The repository whose store holds the record, when the commit ran in a scratch clone of it. */
-	storeRoot?: string
-}): void {
-	const record: GateRecord = {
+}): DraftedGateRecord {
+	const draft: GateRecordDraft = {
 		mode: HOOK_RECORD_MODE,
 		at: new Date().toISOString(),
 		head: readHead(params.root),
@@ -212,10 +255,8 @@ export function recordHook(params: {
 		steps: params.steps,
 		...(params.key && { key: params.key }),
 		...(params.base && { base: params.base }),
-		...(params.storeRoot && { origin: REHEARSAL_ORIGIN }),
 	}
-	writeRecord({ root: params.root, name: gateRecordName(HOOK_RECORD_MODE), record })
-	storeCheckRecord({ root: params.storeRoot ?? params.root, record })
+	return { draft, stored: true }
 }
 
 /** Records a rules run on the changed files. */
@@ -241,8 +282,13 @@ export function recordRules(params: {
 
 /** The gate records of the worktree `root` is in, each mode that has one (a commit hook's among them). */
 export function readGateRecords(root: string): GateRecord[] {
+	return gateRecordsAt(gateRecordPathsOf(root))
+}
+
+/** The fast, full and hook records at the record files `paths` names, each mode that has a numbered one. */
+export function gateRecordsAt(paths: GateRecordPaths): GateRecord[] {
 	const modes: GateRecordMode[] = ['fast', 'full', HOOK_RECORD_MODE]
-	return modes.flatMap((mode) => readRecord<GateRecord>({ root, name: gateRecordName(mode) }) ?? [])
+	return modes.flatMap((mode) => readGateRecordFile(paths[mode]) ?? [])
 }
 
 /**
@@ -296,12 +342,12 @@ function judgedTddStep(params: { root: string; stateHash: string }): RecordedSte
  * `readGateRecords`: a failed release run never turns the card's ordinary gate lines red.
  */
 export function readReleaseRecord(root: string): GateRecord | undefined {
-	return readRecord<GateRecord>({ root, name: gateRecordName(RELEASE_RECORD_MODE) })
+	return readGateRecordFile(recordPathOf({ root, name: gateRecordName(RELEASE_RECORD_MODE) }))
 }
 
 /** The last `dialecte contrib` record of the worktree `root` is in; undefined when none. */
 export function readContribRecord(root: string): GateRecord | undefined {
-	return readRecord<GateRecord>({ root, name: gateRecordName('contrib') })
+	return readGateRecordFile(recordPathOf({ root, name: gateRecordName('contrib') }))
 }
 
 /** The rules record of the worktree `root` is in; undefined when none. */

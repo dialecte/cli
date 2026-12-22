@@ -12,6 +12,7 @@ import {
 import { join, relative } from 'node:path'
 
 import { runLot } from '../src/commands/lot.ts'
+import { seqFromAt } from './gate-record-fixtures.ts'
 import {
 	LEDGER_HEAD,
 	CARDS_LOG_NAME,
@@ -79,7 +80,7 @@ export function writeWorktreeRecords(params: {
 			const steps = params.steps?.[mode]
 			writeFileSync(
 				join(gitFolder, `dialecte-gate-${mode}.json`),
-				JSON.stringify({ mode, at, ...(steps === undefined ? {} : { steps }) }),
+				JSON.stringify({ mode, at, seq: seqFromAt(at), ...(steps === undefined ? {} : { steps }) }),
 			)
 		}
 	if (params.ledger === undefined) return

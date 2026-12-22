@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { createStepLot } from '../../test/step-events-lot.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runGate } from './gate.ts'
 
@@ -72,16 +73,26 @@ function callsOf(state: string): string[] {
 	return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []
 }
 
-/** The lot's `tests.json` replaced by a gate part holding `failures`. */
-function seed(params: { lot: StepLot; failures: object[] }): void {
-	const run = { mode: 'fast', head: 'a'.repeat(40), stateHash: '9'.repeat(64), at: SEEDED_AT }
+/** The lot's `tests.json` replaced by a gate part holding `failures`, each numbered 0 unless it says. */
+function seed(params: { lot: StepLot; failures: Parameters<typeof failureRunOf>[0][] }): void {
+	const run = {
+		mode: 'fast' as const,
+		head: 'a'.repeat(40),
+		stateHash: '9'.repeat(64),
+		at: SEEDED_AT,
+	}
 	writeFileSync(
 		join(params.lot.lotFolder, STORE_FILES.tests),
-		JSON.stringify({ schema: 1, gate: { ...run, failures: params.failures } }),
+		testsFileText({
+			gate: gatePartOf({
+				...run,
+				failures: params.failures.map((failure) => failureRunOf(failure)),
+			}),
+		}),
 	)
 }
 
-function openKey(key: string): object {
+function openKey(key: string): Parameters<typeof failureRunOf>[0] {
 	return {
 		mode: 'fast',
 		head: 'a'.repeat(40),

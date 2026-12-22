@@ -2,10 +2,10 @@
 import { chmodSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { recordGateOf } from '../../../test/gate-record-fixtures.ts'
 import { readRecordFile } from '../../../test/gate-records.ts'
 import { FULL_RECORD_FILE } from '../../../test/scratch-checks.constants.ts'
 import { createScratchRepository } from '../../../test/scratch-repository.ts'
-import { recordGate } from '../gate-records/gate-records.ts'
 import { runGateSteps } from './run-gate.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -82,7 +82,7 @@ describe(
 				packageJson: PACKAGE_JSON,
 			})
 
-			recordGate({ root, mode: 'full', results })
+			recordGateOf({ root, mode: 'full', results })
 
 			await expect(
 				Promise.resolve().then(() =>

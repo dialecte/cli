@@ -24,7 +24,16 @@ import { dirname, join } from 'node:path'
 
 import { computeCommitKey, foldHookBase, hashHookCommand } from '../gate-records/check-key.ts'
 import { HOOK_REUSED_NOTE } from '../gate-records/gate-records.constants.ts'
-import { recordHook } from '../gate-records/gate-records.ts'
+import {
+	draftHookRecord,
+	gateRecordPathsOf,
+	writeGateRecord,
+} from '../gate-records/gate-records.ts'
+import {
+	notOnRecordLine,
+	resolveGateStore,
+	withGateSequence,
+} from '../gate-records/gate-sequence.ts'
 import { HANDOVER_BASE_VARIABLES } from '../gate/gate-base.constants.ts'
 import { FLAKY_NOTE } from '../gate/gate-config.constants.ts'
 import { hasCommitHook } from '../git-hooks.ts'
@@ -56,7 +65,12 @@ import { removeMergeMarker, runMergeLot, undoMerge } from './merge-lot.ts'
 import { syncNodeModules } from './sync-node-modules.ts'
 import { unstageLot } from './unstage-lot.ts'
 
-import type { CheckKey, GateRecord, RecordedStep } from '../gate-records/gate-records.types.ts'
+import type {
+	CheckKey,
+	DraftedGateRecord,
+	GateRecord,
+	RecordedStep,
+} from '../gate-records/gate-records.types.ts'
 import type { HandoverBase } from '../gate/gate-base.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
@@ -232,19 +246,28 @@ export async function commitLots(params: {
 			: []
 		// what the hook reused and ran, under its outcome (none for a hook that is not `gate --hook`)
 		const landing = hookRan ? hookLandingLine({ output: commit.output }) : undefined
-		const hookLines = landing === undefined ? hookOutcome : [...hookOutcome, landing]
 		// after a failed commit HEAD is still the base; a stalled hook proved nothing
-		if (key !== undefined && !commit.stalled)
-			recordHook({
-				root,
-				tree: key.tree,
-				...(scoped ? scopedHookKey({ key, output: commit.output }) : { key }),
-				...(params.storeRoot && { storeRoot: params.storeRoot }),
-				steps: hookSummarySteps({
-					steps: readHookSteps(commit.output),
-					passed: commit.exitCode === 0,
-				}).map(recordedHookStep),
-			})
+		const notOnRecord =
+			key !== undefined && !commit.stalled
+				? recordHookRun({
+						root,
+						storeRoot: params.storeRoot,
+						drafted: draftHookRecord({
+							root,
+							tree: key.tree,
+							...(scoped ? scopedHookKey({ key, output: commit.output }) : { key }),
+							steps: hookSummarySteps({
+								steps: readHookSteps(commit.output),
+								passed: commit.exitCode === 0,
+							}).map(recordedHookStep),
+						}),
+					})
+				: undefined
+		const hookLines = [
+			...hookOutcome,
+			...(landing === undefined ? [] : [landing]),
+			...(notOnRecord === undefined ? [] : [notOnRecord]),
+		]
 		if (commit.exitCode !== 0) {
 			running.finish(...hookLines)
 			// the commit's processes are gone by now (a stalled run settles once its tree is killed)
@@ -316,6 +339,31 @@ function scopedHookKey(params: {
 		},
 		base,
 	}
+}
+
+/**
+ * Writes and stores a commit hook's record under one hold of the repository's gate sequence (or of `storeRoot`'s, a
+ * rehearsal clone's). The not-on-record line when the store or the hold was refused; a commit already made is never
+ * failed or undone by its record.
+ */
+function recordHookRun(params: {
+	root: string
+	storeRoot: string | undefined
+	drafted: DraftedGateRecord
+}): string | undefined {
+	const { root, drafted } = params
+	const store = resolveGateStore({
+		root,
+		...(params.storeRoot && { storeRoot: params.storeRoot }),
+		lotWorktree: false,
+	})
+	if ('refused' in store) return notOnRecordLine(store.refused)
+	const paths = gateRecordPathsOf(root)
+	const hold = withGateSequence({
+		store,
+		run: (held) => writeGateRecord({ held, paths, ...drafted }),
+	})
+	return 'refused' in hold ? notOnRecordLine(hold.refused) : undefined
 }
 
 /** A step of the hook's summary as its gate record holds it. */

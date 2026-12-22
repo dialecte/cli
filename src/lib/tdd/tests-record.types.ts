@@ -1,4 +1,5 @@
-import type { GateRecordMode } from '../gate-records/gate-records.types.ts'
+import type { GateRecord, GateRecordMode } from '../gate-records/gate-records.types.ts'
+import type { HeldGateSequence } from '../gate-records/gate-sequence.types.ts'
 import type { StepCounts } from '../gate/gate.types.ts'
 import type { CaseStatus, CaseStatusLine, ReceiptFlag } from './tdd.types.ts'
 
@@ -25,23 +26,25 @@ export type TestsRecordTdd = {
 }
 
 /**
- * The gate part: the newest folded gate run that ran tests and the tree it ran on, and the failures still open
- * (`foldGateRecords`). `mode` is null only on a part seeded over a `tests.json` that did not read (its one entry
- * unknown); `failures` is absent only on a part an older cli wrote.
+ * The gate part: the last folded gate run that ran tests and the tree it ran on, and the failures still open
+ * (`foldGateRecords`), in the order of the repository's gate sequence. `mode` is null only on a part seeded over a
+ * `tests.json` that did not read (its one entry unknown).
  */
 export type TestsRecordGate = {
 	mode: GateRecordMode | null
-	/** When the newest folded run ran (a reused run: the run that really ran its steps). */
+	/** The number of the last record folded (a seeded part: the highest of the worktree's records, 0 with none). */
+	seq: number
+	/** When the last folded run ran (a reused run: the run that really ran its steps), for display only. */
 	at: string
 	head: string
 	stateHash: string
 	tests?: StepCounts['tests']
 	testFiles?: StepCounts['testFiles']
-	failures?: TestFailure[]
+	failures: TestFailure[]
 }
 
-/** Where and when a failure was seen: the gate run that failed it. */
-type FailureRun = { mode: GateRecordMode; head: string; stateHash: string; at: string }
+/** Where and when a failure was seen: the gate run that failed it, and its number (a reused run: the run it replays). */
+type FailureRun = { mode: GateRecordMode; head: string; stateHash: string; at: string; seq: number }
 
 /** A test key a test step failed, with its cases (each `<key> > <path>`). */
 export type NamedTestFailure = FailureRun & { key: string; cases: string[] }
@@ -53,14 +56,14 @@ export type NamelessTestFailure = FailureRun & {
 	failed: number | null
 }
 
-/** A failure the cli cannot name: an older cli's part failing on its counts, or a `tests.json` that did not read. */
-export type UnknownTestFailure = { key: null; unknown: string; at: string }
+/** A failure the cli cannot name: a `tests.json` that did not read; `seq` the counter's number when it was seeded. */
+export type UnknownTestFailure = { key: null; unknown: string; at: string; seq: number }
 
 /** An open failure of the gate part's ledger. */
 export type TestFailure = NamedTestFailure | NamelessTestFailure | UnknownTestFailure
 
 /** A lot's `tests.json`: each part absent until its writer ran. */
-export type TestsRecord = { schema: 1; tdd?: TestsRecordTdd; gate?: TestsRecordGate }
+export type TestsRecord = { schema: 2; tdd?: TestsRecordTdd; gate?: TestsRecordGate }
 
 /** What the tdd part is written from: the time and tree of the `tdd green`, and the cases of the change. */
 export type TddPartSource = {
@@ -72,3 +75,20 @@ export type TddPartSource = {
 
 /** What the one reader of `tests.json` answers: no file, the record, or why it does not read. */
 export type TestsFileRead = { absent: true } | { record: TestsRecord } | { unreadable: string }
+
+/**
+ * What a write of a lot's `tests.json` refreshes: the tdd part, with the worktree's current gate records (fast, full,
+ * hook and release, read under the hold) a damaged file seeds from; or the gate part, with the records it folds (a
+ * damaged file seeds from them).
+ */
+export type TestsRecordRefresh =
+	| { tdd: TddPartSource; seedRecords: readonly GateRecord[]; gateRecords?: never }
+	| { tdd?: never; seedRecords?: never; gateRecords: readonly GateRecord[] }
+
+/** A write of a lot's `tests.json` under the gate sequence's hold (`held`), in `folder`. */
+export type TestsRecordWrite = {
+	held: HeldGateSequence
+	folder: string
+	/** ISO time of the write; default: now. */
+	now?: string
+} & TestsRecordRefresh

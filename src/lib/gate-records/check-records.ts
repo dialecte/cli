@@ -5,9 +5,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CHECK_KEY_FIELDS } from './gate-records.constants.ts'
+import { CHECK_KEY_FIELDS, FIRST_GATE_SEQ } from './gate-records.constants.ts'
 
-import type { CheckKey, GateRecord, RecordOrigin } from './gate-records.types.ts'
+import type { CheckKey, GateRecord, RecordOrigin, StepOrigin } from './gate-records.types.ts'
 
 /** Every record of `tree` in the check store folder `folder`; none when its file is missing, broken or of another shape. */
 export function readStoredRecords(params: { folder: string; tree: string }): GateRecord[] {
@@ -23,9 +23,25 @@ export function readStoredRecords(params: { folder: string; tree: string }): Gat
 	}
 }
 
-/** The run a record answers for: the record itself, or the run it was answered from in turn. */
+/** The run a record answers for: the record itself, or the run it was answered from in turn, with its number. */
 export function originOfRecord(record: GateRecord): RecordOrigin {
-	return record.reused ?? { at: record.at, head: record.head }
+	return record.reused ?? { at: record.at, head: record.head, seq: record.seq }
+}
+
+/**
+ * The run a record's step answers for, as a step names it: the time and HEAD of the run the record answers for, and
+ * the record's mode; never a number (a step origin carries none).
+ */
+export function stepOriginOf(record: GateRecord): StepOrigin {
+	const { at, head } = record.reused ?? record
+	return { at, head, mode: record.mode }
+}
+
+/** The value carries a gate sequence number: an integer `seq` of at least 1. A record without one is no record. */
+export function hasGateSeq(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return false
+	const { seq } = value as Record<string, unknown>
+	return typeof seq === 'number' && Number.isInteger(seq) && seq >= FIRST_GATE_SEQ
 }
 
 /**
@@ -51,7 +67,7 @@ export function isSameKey(params: { key: CheckKey; other: CheckKey | undefined }
 	)
 }
 
-/** A record as the store holds them: its mode, time, HEAD, steps (each named, with a status and counts) and key. */
+/** A record as the store holds them: its mode, time, HEAD, steps (each named, with a status and counts), key and number. */
 function isStoredRecord(entry: unknown): entry is GateRecord {
 	if (typeof entry !== 'object' || entry === null) return false
 	const record = entry as Record<string, unknown>
@@ -61,7 +77,8 @@ function isStoredRecord(entry: unknown): entry is GateRecord {
 		typeof record.head === 'string' &&
 		Array.isArray(record.steps) &&
 		record.steps.every(isRecordedStep) &&
-		isCheckKey(record.key)
+		isCheckKey(record.key) &&
+		hasGateSeq(record)
 	)
 }
 

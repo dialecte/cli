@@ -12,6 +12,7 @@ import { FORBIDDEN_WORD } from '../../test/lot-describe.constants.ts'
 import { cliTemplate } from '../../test/lot-describe.ts'
 import { cloneRepository, git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { hashStateTree } from '../lib/gate-records/state-hash.ts'
 import { VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
@@ -177,25 +178,24 @@ function writeFailingTests(params: { lotFolder: string; worktree: string; head: 
 	const at = '2026-11-24T10:00:00.000Z'
 	writeFileSync(
 		join(params.lotFolder, STORE_FILES.tests),
-		JSON.stringify({
-			schema: 1,
-			gate: {
+		testsFileText({
+			gate: gatePartOf({
 				mode: 'fast',
 				at,
 				head: params.head,
 				stateHash,
 				tests: { passed: 3, failed: 1, skipped: 0, total: 4 },
 				failures: [
-					{
+					failureRunOf({
 						key: 'src/x.ts',
 						cases: ['src/x.ts > x > answers one'],
 						mode: 'fast',
 						head: params.head,
 						stateHash,
 						at,
-					},
+					}),
 				],
-			},
+			}),
 		}),
 	)
 }

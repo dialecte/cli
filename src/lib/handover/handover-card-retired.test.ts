@@ -2,9 +2,7 @@
  * The card's tdd "to read" list and a retirement: each retirement of a red is listed with its case, who retired it and
  * why, and the head counts it.
  */
-import { writeFileSync } from 'node:fs'
-
-import { gitPathOf } from '../../../test/gate-records.ts'
+import { writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { headOf } from '../../../test/mutation-hooks.ts'
 import { noRepositoryCli } from '../../../test/repository-cli-probe.ts'
 import {
@@ -15,7 +13,6 @@ import {
 	SUM_LABEL,
 } from '../../../test/retire-lot.constants.ts'
 import { retireByHand, strandedLotOf } from '../../../test/retire-lot.ts'
-import { FULL_RECORD_FILE } from '../../../test/scratch-checks.constants.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
@@ -33,9 +30,9 @@ afterEach(function restoreEnvironment() {
 /** The gate record of the lot's tree whose tdd step judged its two cases, as the card reads it. */
 function writeJudgedRecord(stranded: StrandedLot): void {
 	const root = stranded.lot.worktree
-	writeFileSync(
-		gitPathOf({ root, name: FULL_RECORD_FILE }),
-		JSON.stringify({
+	writeRecordOf({
+		root,
+		record: {
 			mode: 'full',
 			at: new Date().toISOString(),
 			head: headOf(root),
@@ -51,8 +48,8 @@ function writeJudgedRecord(stranded: StrandedLot): void {
 					],
 				},
 			],
-		}),
-	)
+		},
+	})
 }
 
 /** The card's tdd lines as plain text, each with its runs of blanks folded to one. */

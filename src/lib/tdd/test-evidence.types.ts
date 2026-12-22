@@ -1,16 +1,8 @@
-import type { GateRecordMode } from '../gate-records/gate-records.types.ts'
 import type { TestFailure } from './tests-record.types.ts'
 
 /** One failure on record, with whether it is of the committed HEAD's tree (`current`; an unknown entry has no tree). */
 export type EvidenceFailure =
 	| { part: 'gate'; failure: TestFailure; current: boolean }
-	| {
-			part: 'gate-counts'
-			mode: GateRecordMode | null
-			head: string
-			current: boolean
-			failed: number
-	  }
 	| { part: 'tdd'; head: string; current: boolean; cases: string[] }
 
 /**

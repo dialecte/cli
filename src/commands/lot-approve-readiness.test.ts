@@ -14,6 +14,7 @@ import {
 } from '../../test/lot-review.constants.ts'
 import { landedLot, stackedLandedLot } from '../../test/lot-review.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { STACK_QUEUE_LINES } from '../lib/handover/stack-queue.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendFinding } from '../lib/review-rounds/findings-ledger.ts'
@@ -27,6 +28,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { LandedLot } from '../../test/lot-review.types.ts'
 import type { ChangeRequestChecks } from '../lib/host/host.types.ts'
+import type { TestFailure } from '../lib/tdd/tests-record.types.ts'
 
 type HostParams = NonNullable<Parameters<typeof recordingHost>[0]>
 
@@ -48,25 +50,24 @@ const TDD_BASE_TORN =
 const STACK_DAMAGED = `${LOT_NAME} is damaged: its stack.json does not read as a stack record`
 
 /** An unknown failure on record: only a whole-suite pass clears it, whatever file the lot's HEAD holds. */
-const UNKNOWN_FAILURE = {
+const UNKNOWN_FAILURE = failureRunOf({
 	key: null,
 	unknown: 'a gate run of an older cli failed 1 test(s) and named none',
 	at: 'T10',
-}
+})
 
 /** The lot's `tests.json`: a gate part of another tree holding `failures`, written whole. */
-function writeTestsRecord(params: { lot: LandedLot; failures: unknown[] }): void {
+function writeTestsRecord(params: { lot: LandedLot; failures: TestFailure[] }): void {
 	writeFileSync(
 		join(params.lot.lotFolder, STORE_FILES.tests),
-		JSON.stringify({
-			schema: 1,
-			gate: {
+		testsFileText({
+			gate: gatePartOf({
 				mode: 'fast',
 				at: 'T10',
 				head: params.lot.head,
 				stateHash: '9'.repeat(64),
 				failures: params.failures,
-			},
+			}),
 		}),
 	)
 }

@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createScratchRepository, git, temporaryFolder } from '../../../test/scratch-repository.ts'
+import { failureRunOf, gatePartOf, testsRecordOf } from '../../../test/tests-record-file.ts'
 import { hashStateTree } from '../gate-records/state-hash.ts'
 import {
 	evidenceRefusalOf,
@@ -13,6 +14,7 @@ import {
 	testEvidenceFrom,
 	testEvidenceOf,
 } from './test-evidence.ts'
+import { TESTS_RECORD_SCHEMA } from './tests-record.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -29,36 +31,36 @@ const WORKTREE = '/work/lot'
 
 /** A named entry of `KEY` (two cases) seen on `stateHash`. */
 function named(stateHash: string, key = KEY): TestFailure {
-	return {
+	return failureRunOf({
 		key,
 		cases: [`${key} > group > one`, `${key} > group > two`],
 		mode: 'fast',
 		head: stateHash === TREE ? HEAD : OLD_HEAD,
 		stateHash,
 		at: 'T10',
-	}
+	})
 }
 
-/** A gate part of `stateHash` holding `failures` (absent: a part an older cli wrote, with `failed` counted). */
+/** A gate part of `stateHash` holding `failures` (none unless given), with `failed` counted. */
 function gate(params: {
 	stateHash: string
 	failures?: TestFailure[]
 	failed?: number
 }): TestsRecordGate {
-	return {
+	return gatePartOf({
 		mode: 'fast',
 		at: 'T10',
 		head: params.stateHash === TREE ? HEAD : OLD_HEAD,
 		stateHash: params.stateHash,
 		tests: { passed: 3, failed: params.failed ?? 0, skipped: 0, total: 3 + (params.failed ?? 0) },
 		...(params.failures !== undefined && { failures: params.failures }),
-	}
+	})
 }
 
 /** The evidence of a record holding `parts`, on the committed tree `TREE`. */
 function evidenceOf(parts: Omit<TestsRecord, 'schema'>): TestEvidence {
 	return testEvidenceFrom({
-		read: { record: { schema: 1, ...parts } },
+		read: { record: testsRecordOf(parts) },
 		treeHash: TREE,
 		heldFiles: HELD,
 	})
@@ -98,7 +100,7 @@ describe('testEvidenceFrom - the evidence table', () => {
 				gate: gate({
 					stateHash: TREE,
 					failures: [
-						{
+						failureRunOf({
 							key: null,
 							mode: 'fast',
 							head: HEAD,
@@ -106,7 +108,7 @@ describe('testEvidenceFrom - the evidence table', () => {
 							at: 'T10',
 							ranFiles: [KEY],
 							failed: 1,
-						},
+						}),
 					],
 				}),
 			},
@@ -117,7 +119,7 @@ describe('testEvidenceFrom - the evidence table', () => {
 			parts: {
 				gate: gate({
 					stateHash: TREE,
-					failures: [{ key: null, unknown: 'tests.json did not read', at: 'T10' }],
+					failures: [failureRunOf({ key: null, unknown: 'tests.json did not read', at: 'T10' })],
 				}),
 			},
 			state: 'failing',
@@ -128,11 +130,6 @@ describe('testEvidenceFrom - the evidence table', () => {
 				tdd: tdd({ stateHash: TREE, red: true }),
 				gate: gate({ stateHash: TREE, failures: [] }),
 			},
-			state: 'failing',
-		},
-		{
-			what: 'an older cli’s part counting a failed test',
-			parts: { gate: gate({ stateHash: OLD_TREE, failed: 1 }) },
 			state: 'failing',
 		},
 		{
@@ -188,7 +185,7 @@ describe('testEvidenceFrom - the evidence table', () => {
 
 	it('a record with a faulty field -> unreadable, naming the field', () => {
 		const faulty = {
-			schema: 1,
+			schema: TESTS_RECORD_SCHEMA,
 			gate: { ...gate({ stateHash: TREE, failures: [] }), stateHash: 7 },
 		} as unknown as TestsRecord
 
@@ -223,13 +220,12 @@ describe('evidenceRefusalOf - the reason', () => {
 		const held = new Set(keys)
 		const evidence = testEvidenceFrom({
 			read: {
-				record: {
-					schema: 1,
+				record: testsRecordOf({
 					gate: gate({
 						stateHash: TREE,
 						failures: keys.map((key) => ({ ...named(TREE, key), cases: [] })),
 					}),
-				},
+				}),
 			},
 			treeHash: TREE,
 			heldFiles: held,
@@ -250,7 +246,7 @@ describe('evidenceRefusalOf - the reason', () => {
 				gate: gate({
 					stateHash: TREE,
 					failures: [
-						{
+						failureRunOf({
 							key: null,
 							mode: 'full',
 							head: HEAD,
@@ -258,7 +254,7 @@ describe('evidenceRefusalOf - the reason', () => {
 							at: 'T10',
 							ranFiles: [KEY],
 							failed,
-						},
+						}),
 					],
 				}),
 			})
@@ -272,16 +268,16 @@ describe('evidenceRefusalOf - the reason', () => {
 	it.each([
 		{
 			what: 'an unknown entry',
-			failure: {
+			failure: failureRunOf({
 				key: null,
 				unknown: 'tests.json did not read (it holds no object): its failures cannot be told',
 				at: 'T10',
-			},
+			}),
 			text: 'tests.json did not read (it holds no object): its failures cannot be told: only a whole-suite pass clears it',
 		},
 		{
 			what: 'a nameless entry whose ran keys HEAD no longer holds',
-			failure: {
+			failure: failureRunOf({
 				key: null,
 				mode: 'fast',
 				head: HEAD,
@@ -289,7 +285,7 @@ describe('evidenceRefusalOf - the reason', () => {
 				at: 'T10',
 				ranFiles: ['src/gone.test.ts'],
 				failed: 1,
-			},
+			}),
 			text: 'the test step failed with no file named (1 failed)',
 		},
 	])('$what -> its text, and the fix names gate --release only', ({ failure, text }) => {
@@ -307,14 +303,6 @@ describe('evidenceRefusalOf - the reason', () => {
 			text: true,
 			fix: true,
 		})
-	})
-
-	it('an older cli’s part counting failures -> its count, no names recorded', () => {
-		const evidence = evidenceOf({ gate: gate({ stateHash: OLD_TREE, failed: 3 }) })
-
-		expect(evidenceRefusalOf({ evidence, worktree: WORKTREE })).toContain(
-			'gate --fast at bbbbbbbbbbbb, another tree: 3 failed (no names recorded)',
-		)
 	})
 
 	it('a red tdd case -> the case and the tdd green fix', () => {
@@ -359,16 +347,6 @@ describe('gateVerdictOf', () => {
 			part: gate({ stateHash: TREE, failures: [], failed: 1 }),
 			verdict: 'passing',
 		},
-		{
-			what: 'an older cli’s part counting a failure',
-			part: gate({ stateHash: TREE, failed: 1 }),
-			verdict: 'failing',
-		},
-		{
-			what: 'an older cli’s part counting none',
-			part: gate({ stateHash: TREE }),
-			verdict: 'passing',
-		},
 	])('$what -> $verdict', ({ part, verdict }) => {
 		expect(gateVerdictOf(part)).toBe(verdict)
 	})
@@ -386,6 +364,7 @@ describe('evidenceRefusalOf - a nameless entry that lost a deleted key', () => {
 						head: HEAD,
 						stateHash: TREE,
 						at: 'T10',
+						seq: 0,
 						ranFiles: [KEY, '|node| src/gone.test.ts'],
 						failed: 1,
 					},
@@ -404,13 +383,14 @@ describe('testEvidenceOf - a package below the repository root', () => {
 		const root = createScratchRepository({ 'pkg/src/a.test.ts': 'a\n', 'pkg/package.json': '{}\n' })
 		const lotFolder = temporaryFolder('dialecte-evidence-lot-')
 		const treeHash = hashStateTree(git({ root, args: ['rev-parse', 'HEAD^{tree}'] }).trim())
-		const entry = { cases: [], mode: 'fast', head: HEAD, stateHash: treeHash, at: 'T10' }
+		const entry = { cases: [], mode: 'fast', head: HEAD, stateHash: treeHash, at: 'T10', seq: 0 }
 		writeFileSync(
 			join(lotFolder, 'tests.json'),
 			JSON.stringify({
-				schema: 1,
+				schema: TESTS_RECORD_SCHEMA,
 				gate: {
 					mode: 'fast',
+					seq: 0,
 					at: 'T10',
 					head: HEAD,
 					stateHash: treeHash,

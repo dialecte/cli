@@ -31,16 +31,16 @@ gate - The package's Definition of Done with the real counts
     whole-suite pass; a step that skips files (--shard, --exclude, --changed, --related, a file
     argument, related) clears the keys of the files it ran and is no whole-suite pass); in a lot's
     own worktree each run (--release included) folds into the gate part of the lot's tests.json,
-    whose ledger keeps a failure open until a newer run ran its key, or a passed step that selects
-    every test covers its project (the step records the project names its command selects), and
-    nothing in that run failed it, or a whole-suite pass (lot land and lot approve refuse while one
-    is open); before its steps a run in a lot's own worktree folds the earlier runs' records first,
-    and refuses (exit 1, nothing run) when that fold cannot be written: it would overwrite the
-    record of its mode; a --fast run in a lot's own worktree then runs each changed-only vitest test
-    step that passed once more on the files the open ledger keys owe (the --changed word removed,
-    those files that HEAD holds appended): a pass clears their keys, a failing owed file fails the
-    step, and no record answers the run while a step would run owed files (scoped steps, --full,
-    --release and --hook run no such pass)
+    whose ledger keeps a failure open until a run numbered after it ran its key, or a passed step
+    that selects every test covers its project (the step records the project names its command
+    selects), and nothing in that run failed it, or a whole-suite pass (lot land and lot approve
+    refuse while one is open); before its steps a run in a lot's own worktree folds the earlier
+    runs' records first, and refuses (exit 1, nothing run) when that fold cannot be written: it
+    would overwrite the record of its mode; a --fast run in a lot's own worktree then runs each
+    changed-only vitest test step that passed once more on the files the open ledger keys owe (the
+    --changed word removed, those files that HEAD holds appended): a pass clears their keys, a
+    failing owed file fails the step, and no record answers the run while a step would run owed
+    files (scoped steps, --full, --release and --hook run no such pass)
   the default lists end with a scoped rules step (dialecte rules); a step whose run starts with the
     word dialecte, or in the cli's own package with node src/cli.ts, runs as the gate's own cli (its
     node and entry file, never node_modules/.bin); in the cli's own package so does an npm run
@@ -86,6 +86,13 @@ gate - The package's Definition of Done with the real counts
     to the commit
   a green record of the same tree, install and steps answers the steps after a fresh tdd step;
     --no-reuse runs them
+  every gate record (fast, full, release, contrib, hook-gate, a hand-over's commit hook) takes the
+    next number of its store's gate sequence (<git common dir>/dialecte-gate-sequence, or the given
+    store's), under one lock held only to number, write and store a record and fold the lot's
+    tests.json; a run that cannot take it within 30 s, or finds that counter missing or damaged
+    while records are numbered, is not on record: its ! line says so and it exits 1 (before its
+    steps: nothing run); in a lot's worktree a given store other than the repository's is refused; a
+    record without a number reads as none
   --full and --release hold the machine awake while they run (macOS: caffeinate -i -w <pid>;
     DIALECTE_KEEP_AWAKE=0 turns it off); a run that spanned a sleep keeps sleptMs on its record and
     the card says it

@@ -12,6 +12,7 @@ import { headOf } from '../../../test/landing-repository.ts'
 import { scopeGuardLotOf } from '../../../test/scope-guard-lot.ts'
 import { git } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../../test/tests-record-file.ts'
 import { hashStateTree } from '../gate-records/state-hash.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { landLot } from './land-lot.ts'
@@ -20,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RecordingHost } from '../../../test/land-lot.types.ts'
 import type { LandingLot } from '../../../test/landing-lot.types.ts'
+import type { TestFailure } from '../tdd/tests-record.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -68,14 +70,17 @@ function passingOn(stateOf: (lot: LandingLot) => string): (lot: LandingLot) => v
 }
 
 /** The lot's `tests.json`, a gate part of `stateHash` holding `failures`, written whole. */
-function writeGatePart(params: { lot: LandingLot; stateHash: string; failures: unknown[] }): void {
+function writeGatePart(params: {
+	lot: LandingLot
+	stateHash: string
+	failures: TestFailure[]
+}): void {
 	const { lot, stateHash } = params
 	const head = headOf(lot.worktree)
 	writeFileSync(
 		join(lot.lotFolder, STORE_FILES.tests),
-		JSON.stringify({
-			schema: 1,
-			gate: {
+		testsFileText({
+			gate: gatePartOf({
 				mode: 'fast',
 				at: '2026-11-24T10:00:00.000Z',
 				head,
@@ -87,21 +92,21 @@ function writeGatePart(params: { lot: LandingLot; stateHash: string; failures: u
 					total: 3 + params.failures.length,
 				},
 				failures: params.failures,
-			},
+			}),
 		}),
 	)
 }
 
 /** An open failure of `src/in.ts` (a file the lot's HEAD holds) seen on `stateHash`. */
 function failureOn(params: { lot: LandingLot; stateHash: string }) {
-	return {
+	return failureRunOf({
 		key: 'src/in.ts',
 		cases: ['src/in.ts > in > adds'],
 		mode: 'fast',
 		head: headOf(params.lot.worktree),
 		stateHash: params.stateHash,
 		at: '2026-11-24T10:00:00.000Z',
-	}
+	})
 }
 
 /** What landing left behind: the entry, the HEAD, the branch on origin, the pull requests opened. */

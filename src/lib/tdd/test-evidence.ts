@@ -14,7 +14,7 @@ import {
 	HEAD_FILES_ARGUMENTS,
 	TEST_EVIDENCE_TEXTS,
 } from './test-evidence.constants.ts'
-import { gateVerdictOf, testsRecordFault } from './tests-record-rules.ts'
+import { testsRecordFault } from './tests-record-rules.ts'
 import { TESTS_FILE_FAULTS } from './tests-record.constants.ts'
 import { readTestsFile } from './tests-record.ts'
 
@@ -121,7 +121,7 @@ export function evidenceRefusalOf(params: {
 
 /**
  * The gate part's failures: each open entry (a named one whose file HEAD no longer holds left out; a nameless one that
- * lost a ran key reads as one with none: only a whole-suite pass clears it), or, on a part an older cli wrote, its failed count.
+ * lost a ran key reads as one with none: only a whole-suite pass clears it).
  */
 function gateFailuresOf(params: {
 	gate: TestsRecordGate
@@ -129,18 +129,6 @@ function gateFailuresOf(params: {
 	heldFiles: ReadonlySet<string>
 }): EvidenceFailure[] {
 	const { gate, treeHash, heldFiles } = params
-	if (gate.failures === undefined) {
-		if (gateVerdictOf(gate) === 'passing') return []
-		return [
-			{
-				part: 'gate-counts',
-				mode: gate.mode,
-				head: gate.head,
-				current: gate.stateHash === treeHash,
-				failed: (gate.tests?.failed ?? 0) || (gate.testFiles?.failed ?? 0),
-			},
-		]
-	}
 	function held(key: string): boolean {
 		return heldFiles.has(fileOfTestKey(key))
 	}
@@ -189,16 +177,6 @@ function itemOf(failure: EvidenceFailure): string {
 			template: TEST_EVIDENCE_TEXTS.tdd,
 			values: { head: shortOf(failure.head), tree, cases: failingDetail(failure.cases) },
 		})
-	if (failure.part === 'gate-counts')
-		return fillMessage({
-			template: TEST_EVIDENCE_TEXTS.counts,
-			values: {
-				mode: failure.mode ?? TEST_EVIDENCE_TEXTS.noMode,
-				head: shortOf(failure.head),
-				tree,
-				failed: String(failure.failed),
-			},
-		})
 	const entry = failure.failure
 	if (entry.key === null && 'unknown' in entry)
 		return fillMessage({ template: TEST_EVIDENCE_TEXTS.unknown, values: { why: entry.unknown } })
@@ -237,15 +215,15 @@ function itemOf(failure: EvidenceFailure): string {
 }
 
 /**
- * The fixes the failures need, each once: a whole-suite run for an unknown entry, an older cli's count or a nameless
- * entry with no ran key left; else the newest gate entry's mode (or `--release`); `tdd green` for red cases.
+ * The fixes the failures need, each once: a whole-suite run for an unknown entry or a nameless entry with no ran key
+ * left; else the newest gate entry's mode (or `--release`); `tdd green` for red cases.
  */
 function fixesOf(params: { failures: readonly EvidenceFailure[]; worktree: string }): string[] {
 	const { failures, worktree } = params
 	const gates = failures.flatMap((failure) => (failure.part === 'gate' ? [failure.failure] : []))
-	const wholeSuite =
-		failures.some((failure) => failure.part === 'gate-counts') ||
-		gates.some((entry) => entry.key === null && ('unknown' in entry || entry.ranFiles.length === 0))
+	const wholeSuite = gates.some(
+		(entry) => entry.key === null && ('unknown' in entry || entry.ranFiles.length === 0),
+	)
 	const newest = gates
 		.flatMap((entry) => ('mode' in entry ? [entry] : []))
 		.sort((one, other) => other.at.localeCompare(one.at))[0]

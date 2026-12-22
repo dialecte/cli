@@ -1,11 +1,10 @@
 /** `reusedResults`: a reused record keeps the projects its origin recorded. */
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { reusedResults } from './record-reuse.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { GateRecord } from './gate-records.types.ts'
-
-const RECORD: GateRecord = {
+const RECORD = gateRecordOf({
 	mode: 'full',
 	at: '2026-11-09T10:00:00.000Z',
 	head: 'a'.repeat(40),
@@ -21,7 +20,7 @@ const RECORD: GateRecord = {
 		},
 		{ name: 'check', status: 'passed', counts: {} },
 	],
-}
+})
 
 describe('reusedResults: the projects of the origin', () => {
 	it('a recorded step with projects → its result keeps them; a step without any has none', () => {

@@ -8,11 +8,11 @@ import { join } from 'node:path'
 
 import { runGate } from '../src/commands/gate.ts'
 import { computeCheckKey, gateCommandHash } from '../src/lib/gate-records/check-key.ts'
-import { recordGate } from '../src/lib/gate-records/gate-records.ts'
 import { resolveConfiguredBase } from '../src/lib/gate/gate-base.ts'
 import { DEFAULT_GATE_STEPS } from '../src/lib/gate/gate-config.constants.ts'
 import { readPackageJson } from '../src/lib/package-json.ts'
 import { shellQuote } from '../src/lib/shell-quote.ts'
+import { recordGateOf } from './gate-record-fixtures.ts'
 import { GATE_OWN_STEPS, STAND_IN_TEST_COUNT } from './rule-gaps-unwired.constants.ts'
 import { createScratchRepository } from './scratch-repository.ts'
 
@@ -88,5 +88,5 @@ export function seedPreUnwiredFullRecord(params: { root: string; skillsWired: bo
 			restored: [],
 		}
 	})
-	recordGate({ root, mode: 'full', results, key })
+	recordGateOf({ root, mode: 'full', results, key })
 }

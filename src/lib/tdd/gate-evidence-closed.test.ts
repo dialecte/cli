@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { findingOf } from '../../../test/gate-config-finding.ts'
 import { createScratchRepository, temporaryFolder } from '../../../test/scratch-repository.ts'
+import { gatePartOf, testsFileText } from '../../../test/tests-record-file.ts'
 import { GATE_NOT_AN_OBJECT } from '../gate/gate-config.constants.ts'
 import { DIALECTE_JSON_PROBLEMS, INVALID_DIALECTE_JSON } from '../gate/step-source.constants.ts'
 import { readStepSource } from '../gate/step-source.ts'
@@ -19,7 +20,6 @@ import {
 	GATE_EVIDENCE_TEXTS,
 } from './gate-evidence.constants.ts'
 import { gateEvidenceRefusalOf } from './gate-evidence.ts'
-import { TESTS_RECORD_SCHEMA } from './tests-record.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -42,23 +42,19 @@ const INVALID_SKIP_PACKAGE: PackageJson = {
 	...VALID_PACKAGE,
 	dialecte: { gate: { skip: { nowhere: 'no such step' } } },
 }
-const STALE_PART: TestsRecordGate = {
+const STALE_PART = gatePartOf({
 	mode: 'fast',
 	at: '2026-12-01T10:00:00.000Z',
 	head: 'a'.repeat(40),
 	stateHash: OTHER_TREE,
-	failures: [],
 	tests: { passed: 4, failed: 0, skipped: 0, total: 4 },
-}
+})
 
 /** A scratch worktree holding `files` and a lot folder whose `tests.json` holds `tests` (a record without a part when left out). */
 function sceneOf(params: { files: Record<string, string>; tests?: string }) {
 	const worktree = createScratchRepository(params.files)
 	const lotFolder = temporaryFolder('dialecte-gate-closed-lot-')
-	writeFileSync(
-		join(lotFolder, STORE_FILES.tests),
-		params.tests ?? JSON.stringify({ schema: TESTS_RECORD_SCHEMA }),
-	)
+	writeFileSync(join(lotFolder, STORE_FILES.tests), params.tests ?? testsFileText({}))
 	return { worktree, lotFolder }
 }
 
@@ -69,7 +65,7 @@ function packageFiles(packageJson: PackageJson): Record<string, string> {
 
 /** A tests record holding the gate part `gate`. */
 function recordWith(gate: TestsRecordGate): string {
-	return JSON.stringify({ schema: TESTS_RECORD_SCHEMA, gate })
+	return testsFileText({ gate })
 }
 
 /** The refusal of a config that does not validate, routed to `file`. */

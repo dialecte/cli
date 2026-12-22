@@ -46,7 +46,7 @@ export type RecordedStep = {
 	 * A step a record of another run answered: the run that really ran it (its time, HEAD and, from `gate --hook`'s
 	 * own records, its mode); a hand-over's hook record names the time and short HEAD its hook's line printed.
 	 */
-	reused?: RecordOrigin
+	reused?: StepOrigin
 	/** A scoped step that wrote a valid selection: what it recorded. */
 	selection?: StepSelection
 	/** The configured step is heavy (true only, never false). */
@@ -71,8 +71,14 @@ export type RecordedStep = {
 	stepHash?: string
 }
 
-/** The run a record names: when it ran (ISO 8601) and its HEAD (full, or the short sha a hook's line printed). */
-export type RecordOrigin = { at: string; head: string; mode?: GateRecordMode }
+/**
+ * The run a step names: when it ran (ISO 8601), its HEAD (full, or the short sha a hook's line printed) and the mode
+ * of its record; no number (a hook's printed line carries none).
+ */
+export type StepOrigin = { at: string; head: string; mode?: GateRecordMode }
+
+/** The run a record answers for: its time and HEAD, and its number in the store's gate sequence. */
+export type RecordOrigin = StepOrigin & { seq: number }
 
 /** What wrote a gate record: `dialecte gate --fast` / `--full`, `dialecte contrib`, or a commit's hook during `handover run`. */
 export type GateRecordMode = GateMode | 'hook' | 'hook-gate' | 'contrib'
@@ -108,6 +114,8 @@ export type RecordedRun = { stored: boolean; stateHash: string | null }
  */
 export type GateRecord = {
 	mode: GateRecordMode
+	/** Its number in the store's gate sequence (`nextGateSeq`), taken under the sequence's lock: the write order. */
+	seq: number
 	/** When it ran, ISO 8601. */
 	at: string
 	/** HEAD as a full sha: for a hook, the commit it let through, or HEAD when it failed. */
@@ -123,7 +131,7 @@ export type GateRecord = {
 	steps: RecordedStep[]
 	/** What the run checked; absent on a record written by an older cli, which is never reused. */
 	key?: CheckKey
-	/** The run answered from the record of `at` and `head` (full sha) instead of running its steps. */
+	/** The run answered from the record of `at`, `head` (full sha) and `seq` instead of running its steps. */
 	reused?: RecordOrigin
 	/** The gate base the run resolved; absent when no scoped step was configured. */
 	base?: UsedGateBase
@@ -204,13 +212,11 @@ export type RecordBaseCheck = 'same' | 'older' | 'moved'
 /** A part of the review line with the status it asks for. */
 export type ReviewLinePart = { status: CardGateStatus; detail: string }
 
-/** What a test hands `storeCheckRecord` to force an order the store must survive; none in production. */
-export type StoreCheckSeam = {
-	/**
-	 * Runs after the writer's first read of the tree's records and BEFORE it takes the tree's lock: another writer
-	 * lands here.
-	 */
-	beforeWrite?: () => void
-	/** The most a writer waits for a live holder of the tree's lock, in milliseconds, before it writes anyway (default `CHECK_STORE_LOCK_WAIT_MS`). A writer that waited out a live holder still writes. */
-	lockWaitMs?: number
-}
+/** A gate record before the hold: everything but its number and its origin, which the write under the hold sets. */
+export type GateRecordDraft = Omit<GateRecord, 'seq' | 'origin'>
+
+/** A drafted gate record, and whether it goes to the store once written. */
+export type DraftedGateRecord = { draft: GateRecordDraft; stored: boolean }
+
+/** The record file of each gate record mode in a worktree's git folder, resolved once. */
+export type GateRecordPaths = Readonly<Record<GateRecordMode, string>>

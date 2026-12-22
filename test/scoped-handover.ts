@@ -7,9 +7,9 @@ import { join } from 'node:path'
 
 import { runHandover } from '../src/commands/handover.ts'
 import { foldHookBase, hashHookCommand, readTreeKey } from '../src/lib/gate-records/check-key.ts'
-import { storeCheckRecord } from '../src/lib/gate-records/check-store.ts'
 import { hashStateTree } from '../src/lib/gate-records/state-hash.ts'
 import { shellQuote } from '../src/lib/shell-quote.ts'
+import { storeRecordOf } from './gate-record-fixtures.ts'
 import { HANDOVER_LOT_NAME } from './handover-store-scenario.constants.ts'
 import { storeLotFolder } from './handover-store-scenario.ts'
 import { noRepositoryCli } from './repository-cli-probe.ts'
@@ -136,7 +136,7 @@ export function readLotCard(params: { root: string; argv?: string[] }) {
  */
 export function storeHookRecordAt(params: { root: string; tree: string; gateBase: string }): void {
 	const { root, tree, gateBase } = params
-	storeCheckRecord({
+	storeRecordOf({
 		root,
 		record: {
 			mode: 'hook',

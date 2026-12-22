@@ -1,5 +1,5 @@
 /** The schema of `tests.json`. */
-export const TESTS_RECORD_SCHEMA = 1
+export const TESTS_RECORD_SCHEMA = 2
 
 /** The progress step of `tdd green` while it reads the cases for the lot's `tests.json`. */
 export const TESTS_RECORD_STEP = 'tdd green: tests.json'
@@ -13,16 +13,13 @@ export const HEAD_ARGUMENTS: readonly string[] = ['rev-parse', 'HEAD']
 /** Why a tdd part is not written in a tree with no commit to name. */
 export const NO_HEAD_REASON = 'no HEAD to name the tree'
 
-/** The unknown entry an older cli's gate part failing on its counts becomes: its failures were never named. */
-export const OLDER_CLI_FAILURE = 'a gate run of an older cli failed {failed} test(s) and named none'
-
 /** The base source of a gate run whose scoped steps select against the empty tree: every file (`gate --release`). */
 export const WHOLE_SUITE_BASE_SOURCE = 'release'
 
 /** Why a `tests.json` does not read, and the unknown failure a damaged one becomes. */
 export const TESTS_FILE_FAULTS = {
 	noObject: 'it holds no object',
-	schema: 'it is no record of schema 1',
+	schema: 'it is no record of schema 2',
 	field: 'its field {field} holds what no writer writes',
 	damaged: 'tests.json did not read ({why}): its failures cannot be told',
 } as const

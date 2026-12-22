@@ -60,9 +60,17 @@ import { partsOf, reuseOf, startStep } from '../lib/events/record-step.ts'
 import { computeCheckKey, gateCommandHash } from '../lib/gate-records/check-key.ts'
 import { findReusableRecord } from '../lib/gate-records/check-store.ts'
 import { HYGIENE_STEP_NAME } from '../lib/gate-records/gate-records.constants.ts'
+import { gateRecordPathsOf, writeGateRecord } from '../lib/gate-records/gate-records.ts'
+import {
+	isLotWorktree,
+	nothingRunLine,
+	notOnRecordLine,
+	resolveGateStore,
+	withGateSequence,
+} from '../lib/gate-records/gate-sequence.ts'
 import { GATE_NO_HEAD_LINE } from '../lib/gate-records/no-head.constants.ts'
 import {
-	recordCheckedRun,
+	draftCheckedRun,
 	renderReuseLine,
 	reusedResults,
 } from '../lib/gate-records/record-reuse.ts'
@@ -127,7 +135,13 @@ import type { GateSource } from '../lib/ci/local-check-steps.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { GateForecast } from '../lib/coordination/forecast.types.ts'
 import type { StepHandle } from '../lib/events/record-step.types.ts'
-import type { CheckKey, GateRecord, RecordedRun } from '../lib/gate-records/gate-records.types.ts'
+import type {
+	CheckKey,
+	DraftedGateRecord,
+	GateRecord,
+	RecordedRun,
+} from '../lib/gate-records/gate-records.types.ts'
+import type { GateRecordPlace, GateSequenceHold } from '../lib/gate-records/gate-sequence.types.ts'
 import type { FastLotMeasure } from '../lib/gate/changed-from.types.ts'
 import type { GateRunBase, UsedGateBase } from '../lib/gate/gate-base.types.ts'
 import type { GateStep, GeneratorChange } from '../lib/gate/gate-config.types.ts'
@@ -278,7 +292,16 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 			: startLongRun({ holdAwake: params.holdAwake, runClocks: params.runClocks })
 	const read = readGateSetup(params)
 	if ('refused' in read) return read.refused
-	const unfolded = refuseUnfolded({ cwd })
+	// the store, the record files and the lot's folder, read once before any hold
+	const lot = testsRecordFolderOf({ cwd })
+	const store = resolveGateStore({
+		root: cwd,
+		...(read.checkStore && { checkStore: read.checkStore }),
+		lotWorktree: isLotWorktree(lot),
+	})
+	if ('refused' in store) return nothingRun({ why: store.refused })
+	const record = { store, paths: gateRecordPathsOf(cwd), lot }
+	const unfolded = refuseUnfolded(record)
 	if (unfolded) return unfolded
 	const setup = { ...read, ...lotMeasureOf({ cwd, argv, mode, setup: read }) }
 	const view = viewOf({ live: params.live })
@@ -315,7 +338,7 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 	const absentLines = [...absentDerivedLines({ setup, mode }), ...setup.leftToCiLines]
 	if (view.progress) for (const line of absentLines) view.live?.writeLine(textOf([line]))
 	const sleptMs = sleptSinceStart?.()
-	const recorded = recordGateRun({ cwd, mode, setup, results, reuse, sleptMs })
+	const recorded = recordGateRun({ cwd, mode, setup, results, reuse, sleptMs, record })
 	endGateEvents({ recorder, argv, worktree, checked, reuse, recorded })
 	// the last step in a lot's worktree: its forecast, a warning only (33CO 4.2, Q6); a release runs none
 	const forecast = mode === 'release' ? undefined : runGateForecast({ cwd })
@@ -331,20 +354,41 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		absentLines,
 		notStored: recorded.notStored,
 		stored: recorded.stored,
+		...(recorded.notOnRecord !== undefined && { notOnRecord: recorded.notOnRecord }),
 		reused: reuse.reused?.record,
 	})
 }
 
+/** A run refused before its steps (a store it may not use, a sequence it cannot hold): exit 1, nothing run. */
+function nothingRun(params: { why: string }): CommandResult {
+	return resultOf({ exitCode: 1, lines: [nothingRunLine({ command: 'gate', why: params.why })] })
+}
+
 /**
- * The records of earlier runs folded into the lot's tests.json first: this run overwrites the record of its mode, so a
- * failure an earlier refresh could not write would be lost; a fold that cannot be written runs nothing (the refusal).
+ * The records of earlier runs folded into the lot's tests.json first, under one hold of the sequence: this run
+ * overwrites the record of its mode, so a failure an earlier refresh could not write would be lost; a fold that cannot
+ * be written, or a hold refused, runs nothing (the refusal).
  */
-function refuseUnfolded(params: { cwd: string }): CommandResult | undefined {
-	const unfolded = refreshGatePart({ cwd: params.cwd })
-	if (unfolded === undefined) return undefined
+function refuseUnfolded(params: GateRecordPlace): CommandResult | undefined {
+	const { lot } = params
+	if (lot === undefined) return undefined
+	const folded =
+		'warning' in lot ? { ran: lot.warning } : foldUnderHold({ ...params, folder: lot.folder })
+	if ('refused' in folded) return nothingRun({ why: folded.refused })
+	if (folded.ran === undefined) return undefined
 	return resultOf({
 		exitCode: 1,
-		lines: [fillMessage({ template: UNFOLDED_GATE_REFUSAL, values: { line: unfolded } })],
+		lines: [fillMessage({ template: UNFOLDED_GATE_REFUSAL, values: { line: folded.ran } })],
+	})
+}
+
+/** The fold of the worktree's records under one hold: its `!` line when it could not be written, or the refusal. */
+function foldUnderHold(
+	params: GateRecordPlace & { folder: string },
+): GateSequenceHold<string | undefined> {
+	return withGateSequence({
+		store: params.store,
+		run: (held) => refreshGatePart({ held, folder: params.folder, paths: params.paths }),
 	})
 }
 
@@ -700,7 +744,8 @@ function endGateEvents(params: {
 /**
  * The run's record, for the card and the repository's store, with the key it was stored under (none when it stored
  * nothing: a reused run, a state changed while it ran) and the lines saying why it was not kept: the working files
- * changed while the steps ran, or no HEAD to key it on.
+ * changed while the steps ran, or no HEAD to key it on. The record is drafted first, then numbered, written, stored
+ * and folded into the lot's tests.json under one hold; a run whose record could not be put on record says why.
  */
 function recordGateRun(params: {
 	cwd: string
@@ -709,7 +754,8 @@ function recordGateRun(params: {
 	results: StepResult[]
 	reuse: GateReuse
 	sleptMs: number | undefined
-}): RecordedRun & { key?: CheckKey; notStored: string[] } {
+	record: GateRecordPlace
+}): RecordedRun & { key?: CheckKey; notStored: string[]; notOnRecord?: string } {
 	const { cwd, mode, setup, reuse, sleptMs } = params
 	const { gateBase } = setup
 	if (reuse.head === undefined)
@@ -720,14 +766,13 @@ function recordGateRun(params: {
 		}
 	const keyAfter =
 		reuse.reused?.key ?? computeCheckKey({ root: cwd, commandHash: setup.commandHash })
-	const { stored, changedWhileRunning, stateHash } = recordCheckedRun({
+	const { drafted, changedWhileRunning } = draftCheckedRun({
 		root: cwd,
 		mode,
 		results: params.results,
 		keyBefore: reuse.keyBefore,
 		keyAfter,
 		...(reuse.reused && { reused: reuse.reused.record }),
-		...(setup.checkStore && { checkStore: setup.checkStore }),
 		...(gateBase && { base: gateBase }),
 		...(sleptMs !== undefined && { sleptMs }),
 		stepHashes: new Map(
@@ -737,16 +782,52 @@ function recordGateRun(params: {
 			]),
 		),
 	})
-	const testsWarning = refreshGatePart({ cwd })
+	const put = putOnRecord({ place: params.record, drafted })
+	const stored = put.written !== undefined && (drafted?.stored ?? false)
 	return {
 		stored,
-		stateHash,
+		stateHash: put.written?.stateHash ?? null,
 		...(stored && { key: keyAfter }),
 		notStored: [
 			...(changedWhileRunning ? [GATE_STATE_CHANGED_LINE] : []),
-			...(testsWarning === undefined ? [] : [testsWarning]),
+			...(put.testsWarning === undefined ? [] : [put.testsWarning]),
 		],
+		...(put.notOnRecord !== undefined && { notOnRecord: put.notOnRecord }),
 	}
+}
+
+/**
+ * Under one hold, in this order: the worktree's current records folded into the lot's tests.json (in a lot's own
+ * worktree); when that fold cannot be written, this run's record is not written (the earlier record stays for the next
+ * fold) and the run is not on record; else the record numbered, written and stored, then folded again. A refused hold
+ * writes nothing: the run is not on record. A run with no record and no lot holds nothing.
+ */
+function putOnRecord(params: { place: GateRecordPlace; drafted: DraftedGateRecord | undefined }): {
+	written?: GateRecord
+	testsWarning?: string
+	notOnRecord?: string
+} {
+	const { drafted } = params
+	const { store, paths, lot } = params.place
+	const folder = lot !== undefined && 'folder' in lot ? lot.folder : undefined
+	if (drafted === undefined && folder === undefined) return {}
+	const hold = withGateSequence({
+		store,
+		run: (held) => {
+			const earlier = folder === undefined ? undefined : refreshGatePart({ held, folder, paths })
+			if (earlier !== undefined) return { notOnRecord: notOnRecordLine(earlier) }
+			const written = drafted && writeGateRecord({ held, paths, ...drafted })
+			const testsWarning =
+				folder === undefined || written === undefined
+					? undefined
+					: refreshGatePart({ held, folder, paths })
+			return {
+				...(written !== undefined && { written }),
+				...(testsWarning !== undefined && { testsWarning }),
+			}
+		},
+	})
+	return 'ran' in hold ? hold.ran : { notOnRecord: notOnRecordLine(hold.refused) }
 }
 
 /**
@@ -765,23 +846,29 @@ function renderGateResult(params: {
 	absentLines: string[]
 	notStored: string[]
 	stored: boolean
+	/** The run is not on record: the line saying why (`GATE_SEQUENCE_NOT_ON_RECORD`); it then exits 1. */
+	notOnRecord?: string
 	reused: GateRecord | undefined
 	forecast?: GateForecast
 }): CommandResult {
 	const { mode, results, reused, forecast } = params
 	const failed = results.find((result) => result.status === 'failed')
-	const exitCode = failed ? 1 : 0
+	const exitCode = failed || params.notOnRecord !== undefined ? 1 : 0
+	const warnings = [
+		...params.notStored,
+		...(params.notOnRecord === undefined ? [] : [params.notOnRecord]),
+	]
 	if (params.json)
 		return {
 			exitCode,
 			output: jsonOf(
 				{
 					mode,
-					ok: !failed,
+					ok: exitCode === 0,
 					...(reused && { reused: true }),
 					stored: params.stored,
 					steps: results,
-					...(params.notStored.length > 0 && { warnings: params.notStored }),
+					...(warnings.length > 0 && { warnings }),
 					...(forecast && { forecast: { verdict: forecast.verdict, lines: forecast.lines } }),
 				},
 				2,
@@ -807,7 +894,7 @@ function renderGateResult(params: {
 		...(tty ? [] : params.absentLines),
 		// the forecast is the run's last step: said after the steps, before the notes and the verdict
 		...(forecast?.text ?? []),
-		...params.notStored,
+		...warnings,
 		failed
 			? `gate --${mode}: failed at ${failed.step.name}`
 			: reused
