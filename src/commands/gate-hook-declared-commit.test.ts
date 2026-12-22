@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { FILE, WHOLE_FILES } from '../../test/commit-set-lot.constants.ts'
-import { commitSetLotOf } from '../../test/commit-set-lot.ts'
+import { commitSetLotOf, startHandoverRunIn } from '../../test/commit-set-lot.ts'
 import { createHookPackage, runHookIn } from '../../test/gate-hook.ts'
 import { addRoundOf, cancelLot } from '../../test/landing-lot.ts'
 import { manifestOf, stageIn } from '../../test/scope-guard-lot.ts'
@@ -404,6 +404,25 @@ describe('gate --hook - the commit-set step on edge commits', { timeout: 240_000
 		await expect(runHookIn({ cwd: orphan }).then(commitSetLineOf)).resolves.toBe(
 			'skip: a first commit: no lot base to judge the commit set against',
 		)
+	})
+})
+
+describe('gate --hook - the commit-set step in a hand-over run', { timeout: 240_000 }, () => {
+	it('a hand-over run commit cutting entry b in two -> skip commit-set: the reviewed folder holds its own list', async () => {
+		const lot = commitSetLotOf()
+		stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE, 'src/b1.ts': FILE } })
+		writeFiles({
+			root: lot.worktree,
+			files: { 'src/b2.ts': FILE, 'src/c.ts': FILE },
+		})
+		startHandoverRunIn(lot)
+
+		const result = await runHookIn({ cwd: lot.worktree })
+
+		expect({ exitCode: result.exitCode, line: commitSetLineOf(result) }).toEqual({
+			exitCode: 0,
+			line: 'skip: a hand-over commit: the reviewed folder holds its own commit list',
+		})
 	})
 })
 

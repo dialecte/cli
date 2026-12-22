@@ -20,6 +20,7 @@ import {
 	GATE_HOOK_TIER_FALLBACK_LINE,
 	GATE_TIER_INVALID,
 } from '../lib/gate/gate-config.constants.ts'
+import { COMMIT_SET_STEP } from '../lib/gate/hook-declared-commit.constants.ts'
 import { DESIGN_STEP } from '../lib/gate/hook-design.constants.ts'
 import { SCOPE_STEP } from '../lib/gate/hook-scope.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
@@ -42,7 +43,7 @@ const MAIN_STEP = 'main-step'
 const LOT_STEP = 'lot-step'
 const TESTS_STEP = 'tests'
 const STEP_LINE = /^(?:ok|FAIL|skip) +(\S+)/
-const GUARD_NAMES: string[] = [SCOPE_STEP.name, DESIGN_STEP.name]
+const GUARD_NAMES: string[] = [SCOPE_STEP.name, DESIGN_STEP.name, COMMIT_SET_STEP.name]
 type GateLists = NonNullable<NonNullable<PackageJson['dialecte']>['gate']>
 
 /** A step counting its runs on its own counter. */

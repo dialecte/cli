@@ -131,7 +131,14 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// commit before any other step
 	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
 	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
-	const guards = runHookGuards({ cwd: params.cwd, packageJson, lot, base, tree, syncOutputs })
+	const guards = runHookGuards({
+		cwd: params.cwd,
+		packageJson,
+		lot,
+		base,
+		tree,
+		syncOutputs,
+	})
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
 	const prepared = prepareHookRun({

@@ -2,11 +2,14 @@
  * A lot whose brief holds a commit list (P-H): the scoped lot of `scopeGuardLotOf` with its stored brief written again
  * with `lots`, so a hook run in its worktree judges the commit against the list.
  */
-import { rmSync } from 'node:fs'
+import { rmSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { writeStoreLot } from './brief-workspace.ts'
 import { ENTRIES } from './commit-set-lot.constants.ts'
 import { scopeGuardLotOf } from './scope-guard-lot.ts'
+import { startLiveHandoverRun } from './scoped-hook-package.ts'
+import { git, temporaryFolder } from './scratch-repository.ts'
 
 import type { ScopeGuardLot } from './scope-guard-lot.types.ts'
 
@@ -35,4 +38,19 @@ export function commitSetLotOf(
 		brief: { lots: entries },
 	})
 	return lot
+}
+
+/**
+ * A hand-over run alive in the lot's worktree: the lock and the run marker are written in the worktree's own git
+ * folder (`startLiveHandoverRun` writes below `<root>/.git`, a file in a linked worktree, so it is handed a folder whose
+ * `.git` is a link to that git folder). The hand-over folder.
+ */
+export function startHandoverRunIn(lot: ScopeGuardLot): string {
+	const gitFolder = git({
+		root: lot.worktree,
+		args: ['rev-parse', '--path-format=absolute', '--git-dir'],
+	}).trim()
+	const frame = temporaryFolder('dialecte-handover-frame-')
+	symlinkSync(gitFolder, join(frame, '.git'))
+	return startLiveHandoverRun({ root: frame })
 }

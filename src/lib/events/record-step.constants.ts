@@ -1,4 +1,5 @@
 import { UNRECORDED_STEPS } from '../gate-records/gate-records.constants.ts'
+import { COMMIT_SET_STEP } from '../gate/hook-declared-commit.constants.ts'
 import { DESIGN_STEP } from '../gate/hook-design.constants.ts'
 import { SCOPE_STEP } from '../gate/hook-scope.constants.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
@@ -17,11 +18,12 @@ export const MARKERS_NOT_WRITTEN_PREFIX = 'markers: not written: '
 export const FOREIGN_STEP_LINE =
 	'events: {step} ran in {worktree}, which links the lot {lot} but is not its worktree: recorded there as step.foreign only'
 
-/** The parts every run lists as run, never counted for `reuse: whole` (the hygiene, the hook's scope, design and tdd steps). */
+/** The parts every run lists as run, never counted for `reuse: whole` (the hygiene, the hook's scope, design, commit-set and tdd steps). */
 export const ALWAYS_RUN_PARTS: readonly string[] = [
 	...UNRECORDED_STEPS,
 	SCOPE_STEP.name,
 	DESIGN_STEP.name,
+	COMMIT_SET_STEP.name,
 	TDD_STEP.name,
 ]
 

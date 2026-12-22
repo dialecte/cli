@@ -13,6 +13,7 @@ export const COMMIT_SET_TEXTS = {
 	simulated: 'a simulated lot: it holds no commit list',
 	firstCommit: 'a first commit: no lot base to judge the commit set against',
 	merge: "a merge commit: the base's own paths are not the lot's; the next commit is judged",
+	handover: 'a hand-over commit: the reviewed folder holds its own commit list',
 	split: 'entry {entry} of the commit list is cut in two: {paths} left out',
 	order: 'entry {entry} of the commit list is left out while a later entry is committed: {paths}',
 	empty:

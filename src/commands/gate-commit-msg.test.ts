@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { FILE, WHOLE_FILES } from '../../test/commit-set-lot.constants.ts'
-import { commitSetLotOf } from '../../test/commit-set-lot.ts'
+import { commitSetLotOf, startHandoverRunIn } from '../../test/commit-set-lot.ts'
 import { createHookPackage } from '../../test/gate-hook.ts'
 import { addRoundOf, cancelLot } from '../../test/landing-lot.ts'
 import { manifestOf, stageIn } from '../../test/scope-guard-lot.ts'
@@ -391,3 +391,17 @@ describe(
 		})
 	},
 )
+
+describe('gate --commit-msg - a hand-over run commit', { timeout: 240_000 }, () => {
+	it("a title the commit list does not declare, a hand-over run alive -> exit 0: the reviewed folder holds the commit's own list", async () => {
+		const lot = declaredLot()
+		startHandoverRunIn(lot)
+
+		await expect(
+			runGate({
+				cwd: lot.worktree,
+				argv: ['--commit-msg', messageFileOf('feat(read): read answers one\n')],
+			}).then(viewOf),
+		).resolves.toEqual({ exitCode: 0, output: '' })
+	})
+})
