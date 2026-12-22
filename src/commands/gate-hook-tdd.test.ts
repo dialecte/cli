@@ -22,6 +22,8 @@ import {
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
+import { ADD_TEST, IMPLEMENTED, STUB } from '../../test/hook-tdd-package.constants.ts'
+import { hookPackage, redThenGreen, tdd } from '../../test/hook-tdd-package.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { createStartWorkspace, entriesOf } from '../../test/lot-start-workspace.ts'
 import { countRuns, countingStep, createCounter } from '../../test/scratch-checks.ts'
@@ -50,7 +52,6 @@ import { ACCEPT_STANDING_NOTES } from '../lib/tdd/accept-standing.constants.ts'
 import { TDD_NEXT_STEPS } from '../lib/tdd/tdd.constants.ts'
 import { runGate } from './gate.ts'
 import { runLot } from './lot.ts'
-import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -58,20 +59,10 @@ import type { RebuiltLot } from '../../test/carry-tdd-workspace.types.ts'
 import type { GateStep } from '../lib/gate/gate-config.types.ts'
 import type { CaseStatus } from '../lib/tdd/tdd.types.ts'
 
-const STUB =
-	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
-const IMPLEMENTED =
-	'export function add(left: number, right: number): number {\n\treturn left + right\n}\n'
 const REFACTORED =
 	'export function add(left: number, right: number): number {\n\treturn right + left\n}\n'
 const BROKEN =
 	'export function add(left: number, right: number): number {\n\treturn left - right\n}\n'
-const ADD_TEST = [
-	"import { add } from './add.ts'",
-	"import { expect, it } from 'vitest'",
-	"it('one plus two → three', () => { expect(add(1, 2)).toBe(3) })",
-	'',
-].join('\n')
 const CASE = 'src/add.test.ts::one plus two → three'
 const NEXT_STEPS =
 	'the test station runs `dialecte tdd red`, the implement station `dialecte tdd green`'
@@ -83,33 +74,6 @@ function headOf(root: string): string {
 
 /** The line under a stale failure: a plain green, measured from the lot base as the hook measures. */
 const GREEN_AGAIN_LINE = 'run `dialecte tdd green` again'
-
-/** A vitest package whose full gate and, when `declared`, hook list run one counting `check` step. */
-function hookPackage(params: { declared: boolean }): { root: string; counter: string } {
-	const counter = createCounter()
-	const check: GateStep = countingStep({ counter, name: 'check' })
-	const root = createVitestPackage({
-		dialecte: { gate: { full: [check], ...(params.declared && { hook: [check] }) } },
-	})
-	return { root, counter }
-}
-
-function tdd(params: { root: string; argv: string[] }) {
-	return runTdd({
-		cwd: params.root,
-		argv: params.argv,
-		now: () => new Date('2026-11-17T12:00:00.000Z'),
-	})
-}
-
-/** The test station's red, then the implement station's green, every file staged for the commit. */
-async function redThenGreen(root: string): Promise<void> {
-	writeFiles({ root, files: { 'src/add.ts': STUB, 'src/add.test.ts': ADD_TEST } })
-	await tdd({ root, argv: ['red'] })
-	writeFileSync(join(root, 'src/add.ts'), IMPLEMENTED)
-	await tdd({ root, argv: ['green'] })
-	git({ root, args: ['add', '-A'] })
-}
 
 describe('gate --hook: the tdd receipts of the commit', { timeout: 240_000 }, () => {
 	it('the cases red then green, the working files the commit → ok tdd, then the declared step', async () => {
@@ -313,7 +277,7 @@ describe(
 				`FAIL  tdd  the working files are not the commit: ${paths}`,
 				'gate --hook: failed at tdd',
 				'--- last lines of tdd ---',
-				'the receipts prove the working files: commit them, or set the rest aside (git stash push --keep-index --include-untracked)',
+				'the receipts prove the working files: stage them, or set them aside by hand',
 			])
 			expect(countRuns(counter)).toBe(0)
 		})
@@ -337,7 +301,7 @@ describe(
 			})
 		})
 
-		it("a tracked file of a skill its folder's sync manifest lists, edited and not staged (control) → FAIL tdd naming it", async () => {
+		it("a staged-only file of a skill its folder's sync manifest lists, edited and not staged → not production: ok tdd, the declared step runs", async () => {
 			const { root, counter } = hookPackage({ declared: true })
 			writeManifest({ root, folder: SYNC_SKILLS_FOLDER, installed: [SYNCED_SKILL] })
 			writeFiles({ root, files: { [SYNCED_SKILL_FILE]: '# synced\n' } })
@@ -351,9 +315,9 @@ describe(
 				first: result.output.split('\n')[0],
 				declared: countRuns(counter),
 			}).toEqual({
-				exitCode: 1,
-				first: `FAIL  tdd  the working files are not the commit: ${SYNCED_SKILL_FILE}`,
-				declared: 0,
+				exitCode: 0,
+				first: 'ok    tdd  1 case(s) of the change: 1 red then green',
+				declared: 1,
 			})
 		})
 
