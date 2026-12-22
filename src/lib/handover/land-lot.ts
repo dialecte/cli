@@ -67,7 +67,7 @@ import {
 	LANDING_LINES,
 	LANDING_SCHEMA,
 	NOT_UNDONE_EXIT_CODE,
-	ORIGIN_BASE_LABEL,
+	ORIGIN_LABEL,
 	PUSH_REJECTED_PATTERN,
 	PUSHED_OUTSIDE_PATTERN,
 } from './land-lot.constants.ts'
@@ -827,7 +827,7 @@ function ontoOrigin(params: { worktree: string; base: string }): OriginMove {
 	})?.trim()
 	if (originTip === undefined) return {}
 	if (isAncestorCommit({ root: worktree, ancestor: originTip, descendant: 'HEAD' })) return {}
-	const label = ORIGIN_BASE_LABEL.replace('{base}', () => base)
+	const label = ORIGIN_LABEL.replace('{branch}', () => base)
 	const shape = lotShapeOf({ worktree, upstream: originTip })
 	if (typeof shape === 'object')
 		return {
@@ -900,6 +900,13 @@ function rebaseOntoOrigin(params: {
 				.replace('{base}', () => base)
 				.replace('{commit}', originTip.slice(0, SHORT_SHA_LENGTH)),
 			wrote: rebased.wrote,
+		}
+	if (rebased.kind === 'failed')
+		return {
+			refusal: LANDING_LINES.rebaseFailed
+				.replace('{base}', () => base)
+				.replace('{reason}', () => rebased.reason),
+			exitCode: 1,
 		}
 	const named = rebased.files.length > 0 ? rebased.files.join(', ') : 'the lot'
 	if (rebased.kind === 'notUndone')

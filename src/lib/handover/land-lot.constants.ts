@@ -15,6 +15,8 @@ export const LANDING_LINES = {
 		'lot land: {worktree} is not on {branch} (HEAD is {head}): switch to it first, nothing pushed',
 	fetchFailed:
 		"lot land: {reason}: nothing pushed (the lot is rebased only onto the host's base branch)",
+	// git refused the rebase before it started (a hook): nothing moved
+	rebaseFailed: 'lot land: rebasing onto origin/{base} failed: {reason}: nothing pushed',
 	conflict:
 		'lot land: rebasing onto origin/{base} conflicts in {files}: the rebase is undone; merge origin/{base} into the lot and resolve, then land again',
 	baseConflict:
@@ -68,8 +70,8 @@ export const LANDING_LINES = {
 	closeLandedKept: '{kept}; to release it: {next}',
 } as const
 
-/** How the landing lines name origin's base branch `{base}`. */
-export const ORIGIN_BASE_LABEL = 'origin/{base}'
+/** How the landing lines name origin's branch `{branch}` (its base, or the lot's own branch). */
+export const ORIGIN_LABEL = 'origin/{branch}'
 
 /** The exit of a landing whose worktree a failed undo leaves mid-move: a person's step before any retry. */
 export const NOT_UNDONE_EXIT_CODE = 2

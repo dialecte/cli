@@ -374,7 +374,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          into it, a merged parent's commits kept and origin/<base> merged into it when behind, the
          host's rewrite merged into it when the lot holds commits beyond the head it last pushed
          (else it is reset onto the rewrite); a conflict names its files, the rebase or merge
-         undone, nothing pushed, exit 2
+         undone, nothing pushed, exit 2 (an undo that fails names the step to run by hand; a lot
+         whose shape git cannot read is refused the same way)
   land - a worktree holding a change not committed (staged, unstaged or untracked, as git status
          lists it: each untracked file on its own, a rename as its two paths, a file outside the
          lot's scope too; an ignored file and the lot declaration are not listed) is refused first
@@ -387,21 +388,22 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          the same check
   land - the lot lands through its change request: its committed HEAD, rebased onto origin/<base>
          when behind, or, for a lot that holds a merge, origin/<base> merged into it (a conflict
-         undone and named, nothing pushed), pushed with a lease, its title and body rendered from
-         the lot's records through the repository's change-request template (its host's path) on the
-         moved head before the push (as lot describe renders them; records that do not render, or a
-         base branch origin does not hold, push nothing), its change request opened with them as a
-         draft or reused (edited when its title or body reads otherwise, a person's part after the
-         kept marker kept), never queued: CI runs on every push and lot approve, a person's step,
-         queues it; a reused change request queued or ready whose head to push no person approved
-         (approvals.jsonl) is taken back out of the queue before the push (the host's auto-merge
-         turned off; a draft again), since an approval is for one head: a rebase or a merge that
-         only moves the sha takes it out too, and every landing checks, so one stopped after its
-         push heals on the next (a refusal there pushes nothing); --draft, from when lot land
-         queued, is refused (exit 2) naming the change; the landing (number, url, branch, pushed
-         tip) recorded in <lot folder>/landing.json (a lot reopened since it landed then gets a
-         ready transition appended, so it reads ready again); a lot already merged (its change
-         request merged, or its tip or its work in origin/<base>: a squash read offline) is
+         undone and named, nothing pushed), an undo that fails named with the step to run by hand
+         (exit 2), a lot whose shape git cannot read refused (nothing pushed), pushed with a lease,
+         its title and body rendered from the lot's records through the repository's change-request
+         template (its host's path) on the moved head before the push (as lot describe renders them;
+         records that do not render, or a base branch origin does not hold, push nothing), its
+         change request opened with them as a draft or reused (edited when its title or body reads
+         otherwise, a person's part after the kept marker kept), never queued: CI runs on every push
+         and lot approve, a person's step, queues it; a reused change request queued or ready whose
+         head to push no person approved (approvals.jsonl) is taken back out of the queue before the
+         push (the host's auto-merge turned off; a draft again), since an approval is for one head:
+         a rebase or a merge that only moves the sha takes it out too, and every landing checks, so
+         one stopped after its push heals on the next (a refusal there pushes nothing); --draft,
+         from when lot land queued, is refused (exit 2) naming the change; the landing (number, url,
+         branch, pushed tip) recorded in <lot folder>/landing.json (a lot reopened since it landed
+         then gets a ready transition appended, so it reads ready again); a lot already merged (its
+         change request merged, or its tip or its work in origin/<base>: a squash read offline) is
          committed: its landed fact written in <lot folder>/landed.json, its hand-over entry
          committed, the commits made since named (they land in a new lot), the close line printed
          (for a lot kept on purpose, its keep and its lot unkeep instead: no line names lot close,
@@ -441,7 +443,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          these commit holds, and the model-name hold of the commit messages, run again on the
          commits each merge or rebase of the landing writes (a merge's own commit, a rebase's
          replayed commits): a refusal undoes every move (git reset --keep to the head the landing
-         started from), nothing pushed
+         started from), nothing pushed (a reset that fails names the head to reset to by hand, exit
+         2)
   land - the lot's commit messages, then its `changes/` entries, are held before the tests.json hold
          (after the commit-trailer hold), and the rendered title and body above the kept part after
          the entry and the moves, before the push: a tier-map model or a vendor or model recorded on

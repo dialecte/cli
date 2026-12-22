@@ -7,6 +7,8 @@ export const STACK_LANDING_LINES = {
 		'lot land: {lot} stacks on {parent}, merged, whose landed fact cannot be written ({reason}): nothing pushed',
 	noParentChangeRequest:
 		'lot land: {lot} stacks on {parent}, which has no {changeRequestNoun} yet: lot land {parent} first, nothing pushed',
+	// git refused the rebase before it started (a hook): nothing moved
+	rebaseFailed: 'lot land: rebasing {lot} onto {onto} failed: {reason}: nothing pushed',
 	conflict:
 		'lot land: rebasing {lot} onto {onto} conflicts in {files}: the rebase is undone, nothing pushed',
 	notUndone:

@@ -23,6 +23,7 @@ import { MERGE_ROLES } from '../landing/merge-into.constants.ts'
 import { mergeInto } from '../landing/merge-into.ts'
 import { rebaseOnto } from '../landing/rebase-onto.ts'
 import { readStack } from '../store/stack.ts'
+import { ORIGIN_LABEL } from './land-lot.constants.ts'
 import { readLanding } from './land-record.ts'
 import { STACK_CONFLICT_EXIT, STACK_LANDING_LINES } from './land-stack.constants.ts'
 
@@ -339,7 +340,7 @@ function offParentCommits(params: {
 	const baseTip = readGit({ root: worktree, args: ['rev-parse', params.originBase] }).trim()
 	if (isAncestorCommit({ root: worktree, ancestor: lotBase.forkPoint, descendant: baseTip }))
 		return { lines: [] }
-	const label = `origin/${params.base}`
+	const label = ORIGIN_LABEL.replace('{branch}', () => params.base)
 	const shape = lotShapeOf({ worktree, upstream: lotBase.forkPoint })
 	if (typeof shape === 'object') return shapeRefusalOf({ lot: params.lot, onto: label, shape })
 	if (shape === 'merge')
@@ -392,14 +393,14 @@ function followHost(params: {
 	pushed: string
 }): StackMove | StackRefusal {
 	const { worktree, remote, pushed } = params
-	const originBranch = `${ORIGIN_BRANCH_REF_PREFIX}${params.branch}`
+	const label = ORIGIN_LABEL.replace('{branch}', () => params.branch)
 	const followed = fillMessage({
 		template: STACK_LANDING_LINES.followed,
 		values: { branch: params.branch, base: params.base, commit: remote.slice(0, SHORT_SHA_LENGTH) },
 	})
 	const head = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
 	if (head === pushed) {
-		const reset = resetKeep({ lot: params.lot, worktree, onto: remote, label: originBranch })
+		const reset = resetKeep({ lot: params.lot, worktree, onto: remote, label })
 		return reset ?? { lease: remote, lines: [followed] }
 	}
 	const moved = movedOnto({
@@ -407,7 +408,7 @@ function followHost(params: {
 		worktree,
 		onto: remote,
 		upstream: pushed,
-		label: `origin/${params.branch}`,
+		label,
 		role: MERGE_ROLES.followHost,
 		rebasedLine: followed,
 	})
@@ -465,7 +466,10 @@ function movedOnto(params: {
 	return { wrote: rebased.wrote, lines: [params.rebasedLine] }
 }
 
-/** `rebaseOnto` of the stacked lot, each answer in the stack's words: a stop that is undone or not, exit 2. */
+/**
+ * `rebaseOnto` of the stacked lot, each answer in the stack's words: a stop that is undone or not, exit 2; a rebase git
+ * refused before it started, exit 1.
+ */
 function stackRebaseOf(params: {
 	lot: string
 	worktree: string
@@ -475,20 +479,25 @@ function stackRebaseOf(params: {
 }): { wrote: string } | StackRefusal {
 	const rebased = rebaseOnto(params)
 	if (rebased.kind === 'done') return { wrote: rebased.wrote }
-	const values = {
-		lot: params.lot,
-		onto: params.label,
-		files: rebased.files.length > 0 ? rebased.files.join(', ') : 'the lot',
-	}
+	const values = { lot: params.lot, onto: params.label }
+	if (rebased.kind === 'failed')
+		return {
+			exitCode: 1,
+			refusal: fillMessage({
+				template: STACK_LANDING_LINES.rebaseFailed,
+				values: { ...values, reason: rebased.reason },
+			}),
+		}
+	const files = rebased.files.length > 0 ? rebased.files.join(', ') : 'the lot'
 	return {
 		exitCode: STACK_CONFLICT_EXIT,
 		refusal:
 			rebased.kind === 'notUndone'
 				? fillMessage({
 						template: STACK_LANDING_LINES.notUndone,
-						values: { ...values, reason: rebased.reason },
+						values: { ...values, files, reason: rebased.reason },
 					})
-				: fillMessage({ template: STACK_LANDING_LINES.conflict, values }),
+				: fillMessage({ template: STACK_LANDING_LINES.conflict, values: { ...values, files } }),
 	}
 }
 
