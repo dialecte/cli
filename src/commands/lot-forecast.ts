@@ -6,7 +6,7 @@
 import { basename, dirname } from 'node:path'
 
 import { recordForecastRun } from '../lib/coordination/forecast-record.ts'
-import { forecastConflictsText } from '../lib/coordination/forecast-view.ts'
+import { forecastConflictsText, forecastHotLineText } from '../lib/coordination/forecast-view.ts'
 import { FORECAST_EXIT_CODES } from '../lib/coordination/forecast.constants.ts'
 import { forecastLot } from '../lib/coordination/forecast.ts'
 import { lotGitDeclaredHighOf } from '../lib/design/base-declared.ts'
@@ -29,7 +29,11 @@ import {
 } from './lot-forecast.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { ForecastLine, ForecastRun } from '../lib/coordination/forecast.types.ts'
+import type {
+	ForecastLine,
+	ForecastRun,
+	ForecastRunLine,
+} from '../lib/coordination/forecast.types.ts'
 import type { LotForecastJson } from './lot-forecast.types.ts'
 
 /** Runs the forecast of the lot `<id>` names, else of the lot of the current worktree. */
@@ -132,7 +136,9 @@ export function forecastTextLines(params: { lot: string; run: ForecastRun }): st
 			template: LOT_FORECAST_TEXTS.header,
 			values: { lot, run: run.run, seconds: (run.durationMs / 1000).toFixed(1) },
 		}),
-		...run.lines.map(lineTextOf),
+		...run.lines.flatMap(function lineTextsOf(line) {
+			return [lineTextOf(line), ...hotTextOf(line)]
+		}),
 		...run.settled.map(function settledLineOf(settled) {
 			return fillMessage({
 				template: LOT_FORECAST_TEXTS.settled,
@@ -145,6 +151,12 @@ export function forecastTextLines(params: { lot: string; run: ForecastRun }): st
 		}),
 		fillMessage({ template: LOT_FORECAST_TEXTS.verdict, values: { verdict: run.verdict } }),
 	]
+}
+
+/** The hot row of a line, as a list of none or one. */
+function hotTextOf(line: ForecastRunLine): string[] {
+	const text = forecastHotLineText(line)
+	return text === undefined ? [] : [text]
 }
 
 /** One comparison as text: against what, its verdict, its conflicts and shared files, or why it is unknown. */

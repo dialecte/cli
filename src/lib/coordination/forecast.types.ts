@@ -1,3 +1,4 @@
+import type { PolicySettings } from '../config/config.types.ts'
 import type { LotIdentity } from '../store/store.types.ts'
 
 /** The verdict of one comparison, and of a lot's forecast (the worst of its comparisons). */
@@ -95,10 +96,22 @@ export type ForecastPairView = { lot: string; line: ForecastLine; from: 'self' |
 /** A lot's forecast as its readers show it (files only): its newest main line, and per other open lot the newer side. */
 export type ForecastView = { main: ForecastLine | undefined; pairs: ForecastPairView[] }
 
+/** One own shared path of a pair that a key of the policy's owner table matches: the key, its owner and side. */
+export type HotFileEntry = { path: string; glob: string; owner: string; side?: 'read' | 'write' }
+
+/** The hot entries of a pair, capped, and how many were left out. */
+export type HotEntries = { entries: HotFileEntry[]; more: number }
+
+/** The policy file's owner table: repository path or glob -> owner (and side). */
+export type HotFileTable = NonNullable<PolicySettings['hotFileOwners']>
+
+/** A line of a run: the recorded shape, and for a pair its hot entries (run-only, never written to the record). */
+export type ForecastRunLine = ForecastLine & { hot?: HotFileEntry[]; moreHot?: number }
+
 /** A forecast run: its id, its lines (one per comparison), the worst verdict and the time it took. */
 export type ForecastRun = {
 	run: string
-	lines: ForecastLine[]
+	lines: ForecastRunLine[]
 	verdict: ForecastVerdict
 	durationMs: number
 	/** The other open lots that merged on the host but were never closed: not compared, they hold nothing. */
@@ -135,6 +148,8 @@ export type Comparison = {
 	other?: ForecastSide
 	main: { ref: string; commit: string | null }
 	outcome: ComparisonOutcome
+	/** The hot entries of a pair line (run-only). */
+	hot?: HotEntries
 }
 
 /** What one merge-tree read runs on: the repository, the two commits and the limit of the step. */
