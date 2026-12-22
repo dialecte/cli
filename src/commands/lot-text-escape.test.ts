@@ -10,6 +10,7 @@ import { transitionOf } from '../../test/store-records.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { ESCAPED_SAFE } from '../../test/unsafe-characters.constants.ts'
 import { escapeReportOf } from '../../test/unsafe-characters.ts'
+import { STATUS_MAX_LINES } from './lot-status.constants.ts'
 import { waitLot } from './lot-wait.ts'
 import { runLot } from './lot.ts'
 
@@ -21,8 +22,8 @@ afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
-/** The lines of the status text of a lot with open questions, as it prints them. */
-const STATUS_LINES = 5
+/** The lines of the status text of a lot with open questions, as it prints them: the five and the session line. */
+const STATUS_LINES = STATUS_MAX_LINES + 1
 
 /** A real lot with two open questions, both holding the hostile text. */
 function lotWithHostileQuestions(): QuestionLot {

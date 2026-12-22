@@ -34,4 +34,20 @@ describe('the covered modules of the keyed refusals', { timeout: STORE_CASE_TIME
 			),
 		).toEqual([])
 	})
+
+	it('the modules of the session read and of the session verbs are covered, by their full paths', () => {
+		const expected = [
+			'src/commands/lot-prime.ts',
+			'src/commands/lot-renew.ts',
+			'src/commands/lot-session.ts',
+			'src/lib/session/lot-session.ts',
+			'src/lib/session/prime.ts',
+		]
+
+		expect(
+			readCoveredList()
+				.filter((entry) => expected.includes(entry))
+				.sort(),
+		).toEqual(expected)
+	})
 })

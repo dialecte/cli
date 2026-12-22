@@ -183,6 +183,10 @@ export const NEXT_COMMANDS = {
 	land: 'dialecte lot land {name}',
 	// the one next of a lot kept on purpose (KEEP 3.6)
 	unkeep: 'dialecte lot unkeep {name} --by <who> --reason <text>',
+	// the driving session's verbs (CB1 section 4.1, D9)
+	prime: 'dialecte lot prime {name}',
+	renew: 'dialecte lot renew {name}',
+	sessionStart: 'dialecte lot session {name} start',
 } as const
 
 /**

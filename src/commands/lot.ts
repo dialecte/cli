@@ -95,7 +95,9 @@ import { lotExport } from './lot-export.ts'
 import { lotForecast } from './lot-forecast.ts'
 import { runLotKeepDecision } from './lot-keep-decision.ts'
 import { runLotLand } from './lot-land.ts'
+import { lotPrime } from './lot-prime.ts'
 import { runLotPrune } from './lot-prune.ts'
+import { lotRenew } from './lot-renew.ts'
 import { lotReport } from './lot-report.ts'
 import { lotResult } from './lot-result.ts'
 import { RETIRE_VERB } from './lot-retire-parts.constants.ts'
@@ -104,6 +106,7 @@ import { runLotReview } from './lot-review.ts'
 import { LOT_RISK_EFFORT_OPTION, LOT_RISK_VALUE_OPTIONS } from './lot-risk.constants.ts'
 import { runLotRisk } from './lot-risk.ts'
 import { runLotScope } from './lot-scope.ts'
+import { lotSession } from './lot-session.ts'
 import {
 	START_EFFORT_ATTEMPTS,
 	START_EFFORT_PROMPT,
@@ -326,6 +329,9 @@ export function runLot(params: {
 		})
 	if (verb === 'answer') return lotAnswer({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'stop') return lotStop({ cwd: params.cwd, argv: words, now: params.now })
+	if (verb === 'prime') return lotPrime({ cwd: params.cwd, argv: words, now: params.now })
+	if (verb === 'session') return lotSession({ cwd: params.cwd, argv: words, now: params.now })
+	if (verb === 'renew') return lotRenew({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'station')
 		return lotStation({ cwd: params.cwd, argv: words, now: params.now, host: params.host })
 	if (verb === 'report') return lotReport({ cwd: params.cwd, argv: words, now: params.now })

@@ -11,7 +11,7 @@ import { readIdentity } from '../store/identity.ts'
 import { lotOfWorktree } from '../store/resolve-lot.ts'
 import { workTreeHolding } from '../store/store-folder.ts'
 import { recordForecastRun } from './forecast-record.ts'
-import { forecastHoldText } from './forecast-view.ts'
+import { forecastHoldText, forecastHotLineText } from './forecast-view.ts'
 import { GATE_FORECAST_TEXTS } from './forecast.constants.ts'
 import { forecastLot } from './forecast.ts'
 
@@ -55,14 +55,18 @@ function gateForecastOf(params: { cwd: string; now?: () => Date }): GateForecast
 	const recorded = recordForecastRun({ lotFolder, run, trigger: 'gate' })
 	const held = run.lines.flatMap((line) => {
 		const hold = forecastHoldText(line)
-		return hold === undefined
-			? []
-			: [
-					fillMessage({
-						template: GATE_FORECAST_TEXTS.held,
-						values: { against: line.against, hold },
-					}),
-				]
+		const hot = forecastHotLineText(line)
+		return [
+			...(hold === undefined
+				? []
+				: [
+						fillMessage({
+							template: GATE_FORECAST_TEXTS.held,
+							values: { against: line.against, hold },
+						}),
+					]),
+			...(hot === undefined ? [] : [hot]),
+		]
 	})
 	return {
 		verdict: run.verdict,

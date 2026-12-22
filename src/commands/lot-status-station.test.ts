@@ -1,8 +1,7 @@
 /**
- * `lot status` from the records (33L1 section 4, "Output", cases 7, 11, 14; D2, D14): the `station` and `rounds`
- * blocks of the JSON, the station's command in `next` with the manual line in `also`, the added text line, and a
- * read that writes nothing. Lots are built by hand in a scratch store (events at named seconds, snapshots, a worktree's
- * ledger and gate records); the walk's own rows are in `next-station.test.ts`.
+ * `lot status` from the records (33L1 section 4, "Output", cases 7, 11, 14; D2, D14): the `station` and `rounds` blocks
+ * of the JSON, the station's command in `next` with the manual line in `also`, the added text line, and a read that
+ * writes nothing. Lots are built by hand in a scratch store; the walk's own rows are in `next-station.test.ts`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +19,7 @@ import {
 	writeSnapshot,
 	writeWorktreePackage,
 } from '../../test/station-records-workspace.ts'
+import { withinStatusLines } from '../../test/status-line-budget.ts'
 import { entryOf, questionTransitionOf, writeRecordFile } from '../../test/store-records.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
@@ -930,7 +930,7 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 				second: result.lines[1]?.startsWith('station ') ? result.lines[1] : null,
 				stationLines: result.lines.filter((line) => line.startsWith('station ')),
 				positionLines: result.lines.filter((line) => /^step \d+ of \d+/.test(line)),
-				within: result.lines.length <= 5,
+				within: withinStatusLines(result.lines),
 				jsonKind:
 					row.jsonKind === undefined
 						? undefined

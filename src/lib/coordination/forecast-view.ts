@@ -18,6 +18,8 @@ import {
 	FORECAST_CONFLICT_TEXTS,
 	FORECAST_HOLD_TEXTS,
 	FORECAST_RANGE_SEPARATOR,
+	HOT_ENTRY_SEPARATOR,
+	HOT_FILE_TEXTS,
 	HOURS_PER_DAY,
 	MINUTE_MS,
 	MINUTES_PER_HOUR,
@@ -29,7 +31,9 @@ import type {
 	ForecastConflict,
 	ForecastLine,
 	ForecastPairView,
+	ForecastRunLine,
 	ForecastView,
+	HotFileEntry,
 } from './forecast.types.ts'
 
 /** The merged view of the lot's forecast; no git is run. */
@@ -102,6 +106,46 @@ export function forecastHoldText(line: ForecastLine): string | undefined {
 	return fillMessage({
 		template: FORECAST_HOLD_TEXTS.conflict,
 		values: { conflicts: forecastConflictsText(line) },
+	})
+}
+
+/**
+ * The row a pair line's hot entries print: the second lot to land rebases on a clean pair, the owner decides the land
+ * order on a held one; undefined for a line without entries.
+ */
+export function forecastHotRowText(line: ForecastRunLine): string | undefined {
+	const hot = line.hot
+	if (hot === undefined || hot.length === 0) return undefined
+	const entries = [
+		...hot.map(hotEntryTextOf),
+		...(line.moreHot
+			? [
+					fillMessage({
+						template: HOT_FILE_TEXTS.moreEntries,
+						values: { count: String(line.moreHot) },
+					}),
+				]
+			: []),
+	].join(HOT_ENTRY_SEPARATOR)
+	return fillMessage({
+		template: line.verdict === 'clean' ? HOT_FILE_TEXTS.rebase : HOT_FILE_TEXTS.order,
+		values: { entries },
+	})
+}
+
+/** The row printed for a pair line, with the lot it is against; undefined for a line without entries. */
+export function forecastHotLineText(line: ForecastRunLine): string | undefined {
+	const row = forecastHotRowText(line)
+	return row === undefined
+		? undefined
+		: fillMessage({ template: HOT_FILE_TEXTS.row, values: { against: line.against, row } })
+}
+
+/** One hot entry as text: its path, its owner, its side when it has one. */
+function hotEntryTextOf(entry: HotFileEntry): string {
+	return fillMessage({
+		template: entry.side ? HOT_FILE_TEXTS.entryWithSide : HOT_FILE_TEXTS.entry,
+		values: { path: entry.path, owner: entry.owner, side: entry.side ?? '' },
 	})
 }
 

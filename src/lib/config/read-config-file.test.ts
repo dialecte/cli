@@ -3,9 +3,13 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import {
+	CONFIG_ALIAS_PROBLEM,
+	CONFIG_COLLECTION_KEY_PROBLEM,
+} from './read-config-file.constants.ts'
 import { readConfigFile } from './read-config-file.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { ConfigFileRead, ConfigFinding } from './config.types.ts'
 
@@ -47,6 +51,15 @@ function withoutFile(read: ConfigFileRead): ConfigFileRead {
 /** A finding on `schema` or at `line`, its wording free. */
 function finding(params: { file: string; line: number; key?: string }): ConfigFinding {
 	return { ...params, problem: expect.stringMatching(/\S/) as unknown as string }
+}
+
+/** The personal read of `file`, or that it threw (a refused file must never throw). */
+function readWithoutThrowing(file: string): { threw: boolean; read?: ConfigFileRead } {
+	try {
+		return { threw: false, read: readConfigFile({ file, layer: 'personal' }) }
+	} catch {
+		return { threw: true }
+	}
 }
 
 describe('readConfigFile', () => {
@@ -215,6 +228,67 @@ describe('readConfigFile', () => {
 			entries: [],
 			repos: [],
 			findings: [finding({ file, line: 0 })],
+		})
+	})
+
+	it.each([
+		{
+			name: 'an alias as a top-level value',
+			text: 'schema: 1\nforbiddenWords: [*qzalias1]\n',
+			secret: 'qzalias1',
+			line: 2,
+			problem: CONFIG_ALIAS_PROBLEM,
+		},
+		{
+			name: 'an alias under repos:',
+			text: 'schema: 1\nrepos:\n  qzrepo12: *qzalias1\n',
+			secret: 'qzalias1',
+			line: 3,
+			problem: CONFIG_ALIAS_PROBLEM,
+		},
+		{
+			name: 'a list as a key under a value',
+			text: 'schema: 1\nload: {[qzkey1234]: 1}\n',
+			secret: 'qzkey1234',
+			line: 2,
+			problem: CONFIG_COLLECTION_KEY_PROBLEM,
+		},
+		{
+			name: 'a list as a top-level key',
+			text: 'schema: 1\n? [qzkey1234]\n: 1\n',
+			secret: 'qzkey1234',
+			line: 2,
+			problem: CONFIG_COLLECTION_KEY_PROBLEM,
+		},
+		{
+			name: 'an unterminated quote',
+			text: 'schema: 1\neditor: "qzquote12\n',
+			secret: 'qzquote12',
+			// the library puts the error at the end of the text, on the line after the quote (as `load: {budget: 4` is refused at its error's own line)
+			line: 3,
+			problem: expect.stringMatching(/^not valid YAML \([A-Z_]+\)$/) as unknown as string,
+		},
+	])('$name → one finding on its line, no entry, no file text, no warning', (row) => {
+		const file = writeText(row.text)
+		const warning = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+		onTestFinished(() => warning.mockRestore())
+
+		const outcome = readWithoutThrowing(file)
+
+		expect({
+			threw: outcome.threw,
+			findings: outcome.read?.missing === false ? outcome.read.findings : null,
+			entries: outcome.read?.missing === false ? outcome.read.entries : null,
+			repos: outcome.read?.missing === false ? outcome.read.repos : null,
+			text: JSON.stringify(outcome.read ?? null).includes(row.secret),
+			warned: warning.mock.calls.length,
+		}).toEqual({
+			threw: false,
+			findings: [{ file, line: row.line, problem: row.problem }],
+			entries: [],
+			repos: [],
+			text: false,
+			warned: 0,
 		})
 	})
 })

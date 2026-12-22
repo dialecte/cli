@@ -68,6 +68,7 @@ import {
 } from '../lib/gate-records/record-reuse.ts'
 import { computeStateTree } from '../lib/gate-records/state-hash.ts'
 import { hashGateStep } from '../lib/gate-records/step-reuse.ts'
+import { changedFromRunsOf, fastLotBaseOf, rebasedStepOf } from '../lib/gate/changed-from.ts'
 import { readEmptyTree, readGivenHandoverBase, resolveGateBase } from '../lib/gate/gate-base.ts'
 import {
 	GATE_BASE_FLAG_LINE,
@@ -125,6 +126,7 @@ import type { CommandResult } from '../lib/command-result.types.ts'
 import type { GateForecast } from '../lib/coordination/forecast.types.ts'
 import type { StepHandle } from '../lib/events/record-step.types.ts'
 import type { CheckKey, GateRecord, RecordedRun } from '../lib/gate-records/gate-records.types.ts'
+import type { FastLotMeasure } from '../lib/gate/changed-from.types.ts'
 import type { GateRunBase, UsedGateBase } from '../lib/gate/gate-base.types.ts'
 import type { GateStep, GeneratorChange } from '../lib/gate/gate-config.types.ts'
 import type { GateMode, StepResult } from '../lib/gate/gate.types.ts'
@@ -132,7 +134,14 @@ import type { OwedLedger } from '../lib/gate/owed-keys.types.ts'
 import type { LiveOutput, RunningStep } from '../lib/progress/step-progress.types.ts'
 import type { Refusal } from '../lib/refusal.types.ts'
 import type { TddBase } from '../lib/tdd/tdd.types.ts'
-import type { GatePhase, GateReuse, GateRunParams, GateSetup, GateView } from './gate.types.ts'
+import type {
+	GatePhase,
+	GateReuse,
+	GateRunParams,
+	GateSetup,
+	GateView,
+	LotSetup,
+} from './gate.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
 	// git hands a commit hook the index it commits; the cli cleared it from its own environment at start. When the
@@ -235,16 +244,11 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		mode === 'fast'
 			? undefined
 			: startLongRun({ holdAwake: params.holdAwake, runClocks: params.runClocks })
-	const setup = readGateSetup(params)
-	if ('refused' in setup) return setup.refused
-	// the records of earlier runs folded into the lot's tests.json first: this run overwrites the record of its mode,
-	// so a failure an earlier refresh could not write would be lost; a fold that cannot be written runs nothing
-	const unfolded = refreshGatePart({ cwd })
-	if (unfolded !== undefined)
-		return resultOf({
-			exitCode: 1,
-			lines: [fillMessage({ template: UNFOLDED_GATE_REFUSAL, values: { line: unfolded } })],
-		})
+	const read = readGateSetup(params)
+	if ('refused' in read) return read.refused
+	const unfolded = refuseUnfolded({ cwd })
+	if (unfolded) return unfolded
+	const setup = { ...read, ...lotMeasureOf({ cwd, argv, mode, setup: read }) }
 	const view = viewOf({ live: params.live })
 	if (view.progress) for (const line of setup.noticeLines) view.live?.writeLine(textOf([line]))
 	// the run's events: its start before any step, its end after the record (D12)
@@ -262,7 +266,6 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		setup,
 		recorder,
 		view,
-		tddBase: sharedTddBaseOf({ cwd, gateBase: setup.gateBase }),
 	})
 	const worktreeFailed = worktree.results.some((result) => result.status === 'failed')
 	const { owed, reuse } = findOwedAndReuse({ cwd, argv, mode, setup, failed: worktreeFailed })
@@ -297,6 +300,19 @@ async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<
 		notStored: recorded.notStored,
 		stored: recorded.stored,
 		reused: reuse.reused?.record,
+	})
+}
+
+/**
+ * The records of earlier runs folded into the lot's tests.json first: this run overwrites the record of its mode, so a
+ * failure an earlier refresh could not write would be lost; a fold that cannot be written runs nothing (the refusal).
+ */
+function refuseUnfolded(params: { cwd: string }): CommandResult | undefined {
+	const unfolded = refreshGatePart({ cwd: params.cwd })
+	if (unfolded === undefined) return undefined
+	return resultOf({
+		exitCode: 1,
+		lines: [fillMessage({ template: UNFOLDED_GATE_REFUSAL, values: { line: unfolded } })],
 	})
 }
 
@@ -393,14 +409,13 @@ async function runWorktreeSteps(params: {
 	cwd: string
 	argv: string[]
 	mode: GateMode
-	/** The run's setup: its package.json for the tdd step, its steps' generators. */
-	setup: GateSetup
+	/** The run's setup: its package.json for the tdd step, its steps' generators, how it measures the lot. */
+	setup: LotSetup
 	recorder: StepHandle
 	view: GateView
-	/** The gate's base when it is the lot base: the tdd step measures from it (one resolution per run). */
-	tddBase: TddBase | undefined
 }): Promise<GatePhase & { generatedLine?: string }> {
 	const { cwd, argv, mode, recorder, view } = params
+	const tddBase = sharedTddBaseOf({ cwd, gateBase: params.setup.gateBase })
 	const phase: GatePhase = { results: [], durations: new Map(), shown: new Set() }
 	if (mode === 'fast') {
 		const finishHygiene = recorder.startPart({ name: HYGIENE_STEP_NAME, heavy: false })
@@ -426,7 +441,8 @@ async function runWorktreeSteps(params: {
 		packageJson: params.setup.source.packageJson,
 		ref: getArg(argv, 'base'),
 		measureLot: mode !== 'fast',
-		...(params.tddBase && { base: params.tddBase }),
+		...(tddBase && { base: tddBase }),
+		...(params.setup.lot && { lot: params.setup.lot }),
 	})
 	phase.durations.set(tdd, finishTdd())
 	phase.results.push(tdd)
@@ -468,7 +484,7 @@ function findReuse(params: {
 	cwd: string
 	argv: string[]
 	mode: GateMode
-	setup: GateSetup
+	setup: LotSetup
 	failed: boolean
 	/** The lot's open ledger entries (a fast run): no record answers while a step would run owed files. */
 	owed?: OwedLedger
@@ -489,10 +505,12 @@ function findReuse(params: {
 					...(params.setup.checkStore && { checkStore: params.setup.checkStore }),
 				})
 			: undefined
+	const answering =
+		found && holdsRebasedSteps({ cwd, record: found, setup: params.setup }) ? found : undefined
 	return {
 		head,
 		...(keyBefore && { keyBefore }),
-		...(found && keyBefore && { reused: { record: found, key: keyBefore } }),
+		...(answering && keyBefore && { reused: { record: answering, key: keyBefore } }),
 	}
 }
 
@@ -508,7 +526,7 @@ function findOwedAndReuse(params: {
 	cwd: string
 	argv: string[]
 	mode: GateMode
-	setup: GateSetup
+	setup: LotSetup
 	failed: boolean
 }): { owed: OwedLedger | undefined; reuse: GateReuse } {
 	const owed = params.mode === 'fast' ? readOwed({ cwd: params.cwd }) : undefined
@@ -545,7 +563,7 @@ function runsOwedFiles(params: { setup: GateSetup; owed?: OwedLedger }): boolean
 async function runListSteps(params: {
 	cwd: string
 	mode: GateMode
-	setup: GateSetup
+	setup: LotSetup
 	recorder: StepHandle
 	view: GateView
 	reuse: GateReuse
@@ -586,6 +604,7 @@ async function runListSteps(params: {
 		// a default step without its npm script fails a full or release run; a fast one says it and goes on
 		failDefaultUnwired: params.mode !== 'fast',
 		...(params.owed && { owed: params.owed }),
+		...(setup.changedRuns && { changedRuns: setup.changedRuns }),
 		// always: the run's events time each part, progress shown or not (D8)
 		announce: function announce(step) {
 			const finishPart = recorder.startPart({ name: step.name, heavy: step.heavy === true })
@@ -654,7 +673,7 @@ function endGateEvents(params: {
 function recordGateRun(params: {
 	cwd: string
 	mode: GateMode
-	setup: GateSetup
+	setup: LotSetup
 	results: StepResult[]
 	reuse: GateReuse
 	sleptMs: number | undefined
@@ -682,7 +701,7 @@ function recordGateRun(params: {
 		stepHashes: new Map(
 			setup.steps.map((step) => [
 				step.name,
-				hashGateStep({ root: cwd, step, gateBase: gateBase?.commit }),
+				hashGateStep({ root: cwd, step: ranStepOf({ step, setup }), gateBase: gateBase?.commit }),
 			]),
 		),
 	})
@@ -806,6 +825,67 @@ function resolveScopeOf(params: {
 			...(resolved.source === 'flag' ? [GATE_BASE_FLAG_LINE] : []),
 		],
 	}
+}
+
+/**
+ * How a `--fast` run measures the lot (`fastLotBaseOf`): its lot base, and - when it has one - the changed-only steps
+ * rebased onto it or marked as not; nothing for other modes, outside a lot, and with the lot base at HEAD.
+ */
+function lotMeasureOf(params: {
+	cwd: string
+	argv: string[]
+	mode: GateMode
+	setup: GateSetup
+}): FastLotMeasure {
+	const { setup } = params
+	if (params.mode !== 'fast') return {}
+	const { packageJson } = setup.source
+	const lot = fastLotBaseOf({
+		cwd: params.cwd,
+		packageJson,
+		gateBase: sharedTddBaseOf({ cwd: params.cwd, gateBase: setup.gateBase }),
+		ref: getArg(params.argv, 'base'),
+	})
+	if (lot === undefined) return {}
+	if ('failure' in lot) return { lot }
+	const changedRuns = changedFromRunsOf({
+		steps: setup.steps,
+		packageJson,
+		commit: lot.lotBase.commit,
+	})
+	return { lot, changedRuns }
+}
+
+/** The step as the run ran it: rebased onto the lot base when the run measures the lot and its command allows it. */
+function ranStepOf(params: { step: GateStep; setup: LotSetup }): GateStep {
+	return rebasedStepOf({ step: params.step, changedRuns: params.setup.changedRuns })
+}
+
+/**
+ * Whether a record found for a lot-measured run ran its changed-only steps as this run does: each under the hash of
+ * the command as rebased now and, for a test step, measuring the uncommitted work only exactly when this run does
+ * (a record of an older cli, or of a run outside the lot, answers none). Any record answers a run not measuring a lot.
+ */
+function holdsRebasedSteps(params: { cwd: string; record: GateRecord; setup: LotSetup }): boolean {
+	const { setup, record } = params
+	const { changedRuns } = setup
+	if (changedRuns === undefined) return true
+	return setup.steps
+		.filter((step) => step.changedOnly === true)
+		.every(function sameRun(step) {
+			const recorded = record.steps.find((candidate) => candidate.name === step.name)
+			const changed = changedRuns.get(step)
+			const unrebased = changed !== undefined && 'note' in changed
+			return (
+				recorded?.stepHash ===
+					hashGateStep({
+						root: params.cwd,
+						step: ranStepOf({ step, setup }),
+						gateBase: setup.gateBase?.commit,
+					}) &&
+				(recorded.testStep !== true || (recorded.selects === 'uncommitted') === unrebased)
+			)
+		})
 }
 
 /**

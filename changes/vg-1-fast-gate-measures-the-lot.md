@@ -1,0 +1,4 @@
+### Changed
+
+- `dialecte gate --fast` in a lot's own worktree now measures the whole lot from its lot base, clean tree or not: its tdd step counts the lot's cases and its changed-only test step runs the tests the lot's diff affects, so the gate part it records stands as the lot's gate. A changed-only step the gate cannot rebase is uncommitted work only: it opens or clears failures but never stands as the gate. In a review throwaway only the tests step measures from the lot base; the tdd step judges the uncommitted work, with a note.
+- `dialecte lot approve` refuses a gate part that ran on another tree, a gate that judged no test file while the change holds test files, and a missing gate when the change holds test files, each naming the `dialecte gate` route to run first. `dialecte lot review` prints the landed head on its tests line when the gate part stands on the landed tree.

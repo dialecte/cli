@@ -39,8 +39,13 @@ import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { scopeChangesText } from '../lib/store/scope-changes.ts'
 import { STACK_STATUS_LINE } from '../lib/store/stack.constants.ts'
 import { stackTextOf } from '../lib/store/stack.ts'
-import { readBeyondCapRows, readStationNext } from '../lib/store/station-records.ts'
+import {
+	readBeyondCapRows,
+	readStationRecords,
+	stationNextOf,
+} from '../lib/store/station-records.ts'
 import { LOT_LINK_SEGMENTS, RUNNERS } from '../lib/store/store.constants.ts'
+import { eventsOf, sessionLinesOf, sessionStatusOf } from './lot-status-session.ts'
 import {
 	CHECK_WORDS,
 	STATION_LINE,
@@ -52,6 +57,7 @@ import {
 } from './lot-status.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { LotEvent } from '../lib/events/event.types.ts'
 import type { StoreEntry } from '../lib/handover/handover.types.ts'
 import type { StatusLanding } from '../lib/landing/lot-landing.types.ts'
 import type { KeepDecision } from '../lib/store/keep-decisions.types.ts'
@@ -161,12 +167,17 @@ export function lotStatusOfInput(params: {
 	entries: readonly StoreEntry[]
 	/** The landing reads beyond the files (the stack line, the worktree as git reads it); files only when left out. */
 	landing?: StatusLanding
+	/** The lot's events when the caller holds them (the station answers from them); read from the file when omitted. */
+	events?: readonly LotEvent[]
 }): LotStatusJson {
 	const { input, lotFolder } = params
 	const { identity } = input
 	const report = lotState(input)
 	const last = input.transitions.at(-1)
-	const station = readStationNext({ input, lotFolder })
+	const events = eventsOf({ lotFolder, events: params.events })
+	// a simulated lot has no walk (no station next), but its stations are recorded: the session block reads them
+	const records = readStationRecords({ lotFolder, input, events })
+	const station = identity.simulated ? null : stationNextOf({ input, records })
 	const { next, also } = nextCommandsOf({
 		input,
 		report,
@@ -211,6 +222,7 @@ export function lotStatusOfInput(params: {
 		...stackStatusOf({ lotFolder, landing: params.landing }),
 		...designStatusOf({ lotFolder }),
 		kept: keepJsonOf({ keep: params.keep }),
+		session: sessionStatusOf({ state: report.state, events, timeline: records.timeline }),
 		...(report.reopened !== undefined && { reopened: report.reopened }),
 	}
 }
@@ -382,8 +394,8 @@ function otherFolderNotes(params: {
 }
 
 /**
- * The text form of a status, five lines at most: the state line, the next station (33L1 D20.2-3), the position, the
- * open questions, the checks when not all present, next and also.
+ * The text form of a status, five lines at most, plus the session line: the state line, the next station (33L1
+ * D20.2-3), the session (CB1 D4), the position, the open questions, the checks when not all present, next and also.
  */
 export function lotStatusLines(status: LotStatusJson): string[] {
 	const { station } = status.position ?? {}
@@ -412,18 +424,25 @@ export function lotStatusLines(status: LotStatusJson): string[] {
 		status.stack === undefined
 			? []
 			: [fillMessage({ template: STACK_STATUS_LINE, values: { stack: status.stack } })]
-	const head = [state, ...(stationLine === undefined ? [] : [stationLine]), ...stackLine]
-	const rest =
-		stackLine.length === 0 ? allRest : allRest.slice(0, Math.max(0, STATUS_MAX_LINES - head.length))
+	// the session line has its own slot (CB1 D4): the limit grows by the line it prints
+	const sessionLines = sessionLinesOf(status)
+	const limit = STATUS_MAX_LINES + sessionLines.length
+	const head = [
+		state,
+		...(stationLine === undefined ? [] : [stationLine]),
+		...sessionLines,
+		...stackLine,
+	]
+	const rest = stackLine.length === 0 ? allRest : allRest.slice(0, Math.max(0, limit - head.length))
 	// the lines given up when every other one is needed: the position first, then the scope changes (a recorded
 	// decision outranks the step count the station line already gives)
 	const changes = scopeChangesText({ scope: status.scope, withReason: false })
 	const scope =
-		changes !== undefined && head.length + rest.length + 1 <= STATUS_MAX_LINES
+		changes !== undefined && head.length + rest.length + 1 <= limit
 			? [fillMessage({ template: SCOPE_STATUS_LINE, values: { changes } })]
 			: []
 	const withPosition =
-		position && head.length + scope.length + rest.length + 1 <= STATUS_MAX_LINES ? [position] : []
+		position && head.length + scope.length + rest.length + 1 <= limit ? [position] : []
 	return [...head, ...withPosition, ...scope, ...rest]
 }
 
@@ -447,7 +466,7 @@ function stationLineOf(status: LotStatusJson): string | undefined {
 }
 
 /** What the station line names (33L1 D20.2): the station, the check, the snapshot, the question, the answer. */
-function stationWhatOf(params: {
+export function stationWhatOf(params: {
 	status: LotStatusJson
 	station: NonNullable<LotStatusJson['station']>
 }): string {

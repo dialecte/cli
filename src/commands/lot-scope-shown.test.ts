@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { startRealLot, writeInto } from '../../test/lot-handover-workspace.ts'
 import { withJson } from '../../test/lot-start-workspace.ts'
+import { withinStatusLines } from '../../test/status-line-budget.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { lotStatusLines } from './lot-status.ts'
 import { runLot } from './lot.ts'
@@ -63,7 +64,7 @@ describe('lot status - the scope', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect({
 			scope: lines.filter((line) => line.startsWith('scope:')),
-			fits: lines.length <= 5,
+			fits: withinStatusLines(lines),
 		}).toEqual({
 			scope: ['scope: dropped src/dataflow/**/*.test.ts; added docs/n.md (by person-a)'],
 			fits: true,
@@ -93,7 +94,7 @@ describe('lot status - the scope', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect({
 			scope: lines.filter((line) => line.startsWith('scope:')),
 			questions: lines.filter((line) => line.startsWith('questions:')).length,
-			fits: lines.length <= 5,
+			fits: withinStatusLines(lines),
 		}).toEqual({ scope: [], questions: 1, fits: true })
 	})
 
@@ -113,7 +114,7 @@ describe('lot status - the scope', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect({
 			position: lines.filter((line) => line.startsWith('step 1 of 2')).length,
 			scope: lines.filter((line) => line.startsWith('scope:')).length,
-			fits: lines.length <= 5,
+			fits: withinStatusLines(lines),
 		}).toEqual({ position: 0, scope: 1, fits: true })
 	})
 

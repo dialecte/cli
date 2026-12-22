@@ -85,3 +85,18 @@ describe('the one list of lot states', () => {
 		])
 	})
 })
+
+describe('NEXT_COMMANDS, the session verbs', () => {
+	it('names prime, runnable with the dialecte word first and the lot name', () => {
+		expect(
+			Object.fromEntries(
+				['prime'].map((key) => [
+					key,
+					(storeConstants.NEXT_COMMANDS as Record<string, string>)[key],
+				]),
+			),
+		).toEqual({
+			prime: 'dialecte lot prime {name}',
+		})
+	})
+})

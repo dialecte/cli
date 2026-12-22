@@ -7,7 +7,8 @@
  * table's own list of characters; a row that quotes the value shows it escaped; a row whose usage line has `--json`
  * holds the JSON form (it holds the forged value as written) or states why it has none. A command or verb of the map
  * with no row fails the case: the rows are derived from the map, never from a list here. The closed rows run the
- * real cli too and assert the same: safe, and the value shown escaped.
+ * real cli too and assert the same: safe, and the value shown escaped. A verb added to the map takes its row in
+ * `test/print-table.constants.ts` in the same change (`lot session` and `lot renew` took theirs with their verbs).
  */
 import { join } from 'node:path'
 

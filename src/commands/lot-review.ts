@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
+import { headStateHashOf } from '../lib/gate-records/state-hash.ts'
 import { readGit } from '../lib/git.ts'
 import { readLanding, unfinishedLandingOf } from '../lib/handover/land-record.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
@@ -405,6 +406,21 @@ function briefOf(folder: string): Record<string, unknown> {
 }
 
 /**
+ * The head the tests line names: the worktree's HEAD when the part's tree is the head's tree (the evidence stands on
+ * the landed head), else the head the part names.
+ */
+function gateHeadOf(params: {
+	part: { head: string; stateHash: string }
+	worktree: string
+}): string {
+	const onLandedTree = headStateHashOf({ root: params.worktree }) === params.part.stateHash
+	const head = onLandedTree
+		? readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim()
+		: params.part.head
+	return head.slice(0, SHORT_SHA_LENGTH)
+}
+
+/**
  * The tests record's tdd counts and gate run, each `not recorded` when absent; a record that does not read, or holds a
  * field its writers never write so, is named unreadable with why, never read further.
  */
@@ -439,7 +455,7 @@ function testsLine(params: { folder: string; worktree: string }): string {
 					})
 				: fillMessage({
 						template: LOT_REVIEW_LINES.gate,
-						values: { mode: part.mode, head: part.head.slice(0, SHORT_SHA_LENGTH) },
+						values: { mode: part.mode, head: gateHeadOf({ part, worktree: params.worktree }) },
 					})
 	return fillMessage({ template: LOT_REVIEW_LINES.tests, values: { tdd, gate } })
 }

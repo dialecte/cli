@@ -1,0 +1,23 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-session.schema.json",
+	"$comment": "Output of `dialecte lot session <id> start --json`, schema version 1.",
+	"title": "The answer of lot session start --json",
+	"type": "object",
+	"required": ["lot", "session", "written", "next"],
+	"additionalProperties": false,
+	"properties": {
+		"lot": { "type": "string" },
+		"session": {
+			"type": "object",
+			"required": ["at", "hosts"],
+			"additionalProperties": false,
+			"properties": {
+				"at": { "type": "string" },
+				"hosts": { "type": "array", "items": { "type": "string" } }
+			}
+		},
+		"written": { "type": "boolean" },
+		"next": { "type": "string" }
+	}
+}

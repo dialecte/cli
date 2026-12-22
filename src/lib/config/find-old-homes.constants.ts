@@ -62,8 +62,8 @@ export const GIT_KEY_PROBLEM =
 /** A git key config.yml already holds: `{gitKey}` the git key. */
 export const GIT_KEY_NOTE = `git config {gitKey}: config.yml already holds it; run git config --unset {gitKey} once every repository is past ${OLD_HOMES_LAST_READER}`
 
-/** A forbidden word config.yml lacks: `{file}` the personal file, `{word}` the first missing word. */
-export const FORBIDDEN_WORDS_FILE_PROBLEM = `this file is no longer read and {file} ${FORBIDDEN_WORDS_CONFIG_KEY} lacks '{word}': add every word of this file there`
+/** A forbidden word config.yml lacks: `{file}` the personal file; the word itself is never printed (the line names it). */
+export const FORBIDDEN_WORDS_FILE_PROBLEM = `this file is no longer read and {file} ${FORBIDDEN_WORDS_CONFIG_KEY} lacks the word on this line: add every word of this file there`
 
 /** A forbidden-words file that cannot be read: `{why}` the system's reason. */
 export const FORBIDDEN_WORDS_FILE_UNREADABLE =

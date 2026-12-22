@@ -170,7 +170,17 @@ export type WorktreeState = {
  * and the round its `fixed <n>` state names (`closedBy`).
  */
 export type ReviewLedgerRow = {
+	/** The finding id cell (`R1-2`). */
+	id: string
 	round: number | undefined
+	/** The severity cell as the ledger spells it (`should fix`), whatever the state. */
+	severity: string
+	/** The `file:line` cell, unescaped. */
+	at: string
+	/** The finding text cell, unescaped. */
+	text: string
+	/** The state cell as written (`open`, `fix to verify`, `fixed 2`, ...). */
+	state: string
 	openSeverity: string | undefined
 	fixedRound: number | undefined
 }

@@ -1,6 +1,7 @@
 /** `lot status`, text form: a ready lot with a registry entry shows the alternative command too. */
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
 import { withLines } from '../../test/lot-start-workspace.ts'
+import { withinStatusLines } from '../../test/status-line-budget.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runLot } from './lot.ts'
 
@@ -29,9 +30,9 @@ describe(
 					expect.stringContaining(`dialecte handover run ${LOT}`),
 				]),
 			})
-			expect(
-				withLines(runLot({ cwd: workspace.repository, argv })).lines.length,
-			).toBeLessThanOrEqual(5)
+			expect(withinStatusLines(withLines(runLot({ cwd: workspace.repository, argv })).lines)).toBe(
+				true,
+			)
 		})
 	},
 )
