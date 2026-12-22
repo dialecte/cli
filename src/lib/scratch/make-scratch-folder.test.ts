@@ -1,10 +1,26 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { makeScratchFolder } from './make-scratch-folder.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+/** While on, a write of `scratch.json` throws; every other write is the real one. */
+const markerWrite = { fails: false }
+const MARKER_WRITE_ERROR = 'disk full while writing the marker'
+
+vi.mock('node:fs', async function partialFs(original) {
+	const actual = await original<typeof import('node:fs')>()
+	return {
+		...actual,
+		writeFileSync: function writeFileSyncOrFail(...args: Parameters<typeof writeFileSync>) {
+			if (markerWrite.fails && String(args[0]).endsWith('scratch.json'))
+				throw new Error(MARKER_WRITE_ERROR)
+			return actual.writeFileSync(...args)
+		},
+	}
+})
 
 /** Where a folder made under `root` sits, and whether its name starts with `purpose`. */
 function placementOf(params: { root: string; purpose: string }): {
@@ -61,6 +77,27 @@ describe('makeScratchFolder', () => {
 			pid: process.pid,
 			startedInCall: true,
 			command: process.argv.slice(1).join(' '),
+		})
+	})
+
+	it('a marker write that throws (writeFileSync fails for scratch.json only) -> no folder left, the error rethrown', () => {
+		const root = temporaryFolder('dialecte-scratch-make-')
+		markerWrite.fails = true
+		let thrown: unknown
+		try {
+			makeScratchFolder({ purpose: 'dialecte-tdd-', env: { DIALECTE_SCRATCH: root } })
+		} catch (error) {
+			thrown = error
+		} finally {
+			markerWrite.fails = false
+		}
+
+		expect({
+			message: thrown instanceof Error ? thrown.message : thrown,
+			left: readdirSync(root),
+		}).toEqual({
+			message: MARKER_WRITE_ERROR,
+			left: [],
 		})
 	})
 })

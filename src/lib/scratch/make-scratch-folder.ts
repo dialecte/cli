@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { scratchRoot } from './scratch-root.ts'
@@ -8,13 +8,20 @@ import type { ScratchContext, ScratchMarker } from './scratch.types.ts'
 
 /**
  * A new folder under the scratch root (made when missing), named `<purpose><random>`, holding `scratch.json` with
- * this process's pid, the time it was made and the command line: what `worktree prune` and `health` read.
+ * this process's pid, the time it was made and the command line: what `worktree prune` and `health` read. A folder
+ * whose marker cannot be written is removed before the error is rethrown.
  */
 export function makeScratchFolder(params: { purpose: string } & ScratchContext): string {
 	const root = params.root ?? scratchRoot({ env: params.env, cwd: params.cwd })
 	mkdirSync(root, { recursive: true })
 	const folder = mkdtempSync(join(root, params.purpose))
-	writeScratchMarker(folder)
+	try {
+		writeScratchMarker(folder)
+	} catch (error) {
+		// the caller never holds the path of a folder whose marker failed: remove it here, then rethrow
+		rmSync(folder, { recursive: true, force: true })
+		throw error
+	}
 	return folder
 }
 

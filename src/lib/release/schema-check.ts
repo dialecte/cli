@@ -4,9 +4,9 @@
  */
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
-	lstatSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -26,6 +26,7 @@ import { FORMAT_CONFIG_FILE } from '../format.constants.ts'
 import { formatFiles } from '../format.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import {
+	GENERATED_UNREADABLE,
 	FIXABLE_FAULT_KINDS,
 	FORMAT_FOLDER_PREFIX,
 	FORMATTER_FAULTS,
@@ -49,6 +50,7 @@ import type {
 	SchemaReading,
 	SchemaWrite,
 } from './schema-check.types.ts'
+import type { Stats } from 'node:fs'
 
 /** The faults of the generated modules of the package at `root`; writes nothing. */
 export function schemaCheckOf(params: SchemaCheckParams): SchemaCheck {
@@ -272,12 +274,21 @@ function generatedOf(params: { reading: SchemaReading }): {
 	}
 }
 
-/** The status of `path` itself (a link is not followed), or undefined when nothing is there. */
-function linkStatOf(params: { path: string }): ReturnType<typeof lstatSync> | undefined {
+/**
+ * The status of `path` itself (a link is not followed): absent only when nothing is there (ENOENT); any other read
+ * error is kept, with its code, so the caller refuses instead of reading an unreadable folder as missing.
+ */
+function linkStatOf(params: {
+	path: string
+}):
+	| { state: 'present'; stat: Stats }
+	| { state: 'absent' }
+	| { state: 'unreadable'; code: string } {
 	try {
-		return lstatSync(params.path)
-	} catch {
-		return undefined
+		return { state: 'present', stat: lstatSync(params.path) }
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code ?? 'unknown'
+		return code === 'ENOENT' ? { state: 'absent' } : { state: 'unreadable', code }
 	}
 }
 
@@ -289,8 +300,19 @@ function generatedFolderOf(params: { root: string; stems: string[] }): {
 	const { root, stems } = params
 	const folder = join(root, GENERATED_FOLDER)
 	const kind = linkStatOf({ path: folder })
-	if (!kind) return { faults: [], orphans: [] }
-	if (!kind.isDirectory())
+	if (kind.state === 'absent') return { faults: [], orphans: [] }
+	if (kind.state === 'unreadable')
+		return {
+			faults: [
+				{
+					kind: 'unreadable',
+					path: GENERATED_FOLDER,
+					detail: GENERATED_UNREADABLE.replace('{code}', kind.code),
+				},
+			],
+			orphans: [],
+		}
+	if (!kind.stat.isDirectory())
 		return { faults: [{ kind: 'stray', path: GENERATED_FOLDER }], orphans: [] }
 	const suffix = SCHEMA_TYPE_TARGETS.source.fileSuffix
 	const entries = readdirSync(folder)

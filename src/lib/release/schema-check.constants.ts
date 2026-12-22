@@ -38,3 +38,6 @@ export const SCHEMA_TYPES_LINES = {
 	fresh: '{folder}: {count} modules match the schemas',
 	written: '{folder}: {written} written, {deleted} deleted',
 } as const
+
+/** The detail of an `unreadable` fault on the generated folder whose status cannot be read: `{code}` the error code. */
+export const GENERATED_UNREADABLE = 'the folder cannot be read ({code})'

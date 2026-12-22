@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import {
 	appendFileSync,
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -691,6 +692,69 @@ describe.each(LINK_ROWS)(
 		})
 	},
 )
+
+const JSON_SCHEMA_FOLDER = dirname(GENERATED)
+/** Listable but not searchable: the schemas elsewhere under `src/` still read, only a status of `generated` fails. */
+const UNSEARCHABLE = 0o600
+const RUNS_AS_ROOT = process.getuid?.() === 0
+
+/** Runs `inspect` on a package whose generated folder cannot be reached (EACCES on its status); the mode is restored after, and the tree compared with what it was. */
+function reachedOf<Result>(params: { inspect: (context: { root: string }) => Result }): {
+	result: Result
+	unchanged: boolean
+} {
+	const root = scratchOf(FRESH_TREE)
+	const before = entriesOf(root)
+	const folder = join(root, JSON_SCHEMA_FOLDER)
+	chmodSync(folder, UNSEARCHABLE)
+	let result: Result
+	try {
+		result = params.inspect({ root })
+	} finally {
+		chmodSync(folder, 0o700)
+	}
+	return { result, unchanged: JSON.stringify(entriesOf(root)) === JSON.stringify(before) }
+}
+
+describe('a generated folder whose status cannot be read (not ENOENT)', () => {
+	it.skipIf(RUNS_AS_ROOT)(
+		'schemaCheckOf -> an unreadable fault at the generated folder naming EACCES, not read as absent',
+		() => {
+			const { result, unchanged } = reachedOf({
+				inspect: ({ root }) => {
+					const check = schemaCheckOf({ root, format: keepsText })
+					return check.faults.filter(({ kind }) => kind === 'unreadable')
+				},
+			})
+
+			expect(result.map(({ path }) => path)).toEqual([GENERATED])
+			expect(result[0]?.detail).toContain('EACCES')
+			expect(unchanged).toBe(true)
+		},
+	)
+
+	it.skipIf(RUNS_AS_ROOT)(
+		'writeSchemaTypes -> the unreadable fault blocks, nothing written or deleted',
+		() => {
+			const { result, unchanged } = reachedOf({
+				inspect: ({ root }) => {
+					const write = writeOf({ root })
+					if ('thrown' in write) return write
+					return {
+						unreadable: write.faults
+							.filter(({ kind }) => kind === 'unreadable')
+							.map(({ path }) => path),
+						written: write.written,
+						deleted: write.deleted,
+					}
+				},
+			})
+
+			expect(result).toEqual({ unreadable: [GENERATED], written: [], deleted: [] })
+			expect(unchanged).toBe(true)
+		},
+	)
+})
 
 describe('schemaCheckOf leaves the package root as it was', () => {
 	it('the formatter is passed the root but runs on files in a scratch folder outside it', () => {
