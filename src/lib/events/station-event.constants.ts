@@ -26,7 +26,7 @@ export const STATION_WORD_FIELDS: readonly string[] = [
 ]
 
 /** The fields holding an integer 1-999. */
-export const STATION_COUNT_FIELDS: readonly string[] = ['step', 'round', 'attempt']
+export const STATION_COUNT_FIELDS = ['step', 'round', 'attempt'] as const
 
 /** The cost fields: only an end carries them; one of them makes an unpaired end a retry candidate. */
 export const STATION_COST_FIELDS: readonly string[] = [

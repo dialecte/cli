@@ -57,12 +57,14 @@ export const REOPEN_LINES = {
 		'lot delta: round {round} is a reopen round: --worktree has no form for it; run dialecte lot delta {lot} --round {round}',
 } as const
 
-/** The refusals of `lot approve` for a reopened lot; `{lot}`, `{reason}` the reopen's, `{round}` the reopen round, `{next}` the next round. */
+/** The refusals of `lot approve` for a reopened lot; `{lot}`, `{reason}` the reopen's, `{round}` the reopen round, `{next}` the next round, `{end}` the id of the approving end that names no round. */
 export const REOPEN_APPROVE_LINES = {
 	reopened:
 		'lot approve: {lot} is reopened ({reason}): dialecte lot land {lot} lands it again first',
 	noReview:
 		'lot approve: {lot} was reopened and no approving review round covers it: dialecte lot status {lot} names the step; the reopen round is {round}',
+	endWithoutRound:
+		'lot approve: {lot} was reopened and no approving review round covers it: the approving reviewer end {end} names no round, so round {round} is not covered: dialecte lot station {lot} end reviewer --round {round} --verdict approve records it with its round',
 	treeMoved:
 		'lot approve: the head\'s tree is not the one reviewed in round {round} (a rebase onto a moved base is the usual cause): dialecte lot verify {lot} --by <who> --note "<why>" records that a person checked it, or the next round: dialecte lot snapshot {lot} --round {next} --beyond-cap --by <who> --reason <text>',
 } as const

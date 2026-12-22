@@ -583,7 +583,11 @@ function suitesOfFlags(params: { suites: string[] }): {
 
 /** True for a field a flag gives as a number. */
 function isNumberField(name: string): boolean {
-	return STATION_COUNT_FIELDS.includes(name) || name === 'duration' || name === 'exit'
+	return (
+		(STATION_COUNT_FIELDS as readonly string[]).includes(name) ||
+		name === 'duration' ||
+		name === 'exit'
+	)
 }
 
 /** A flag's word as a number when it is a decimal, else as it is (the rules then refuse it, naming it). */

@@ -630,21 +630,23 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   station - appends one station event (by: host) to the lot's events.jsonl, never rewriting a line:
             start answers its run and the end command (a review station's names --verdict <word>);
             end pairs with --run, else with the one open start of its station, step, round and
-            attempt (several: refused), else repeats the last such end carrying a cost field with
-            the same fields (already, nothing written), else is recorded alone (started: null);
-            --event <id> again answers the first event (already) or is refused when its fields
-            differ; start is refused on a committed, canceled or failed lot, end is accepted in
-            every state, but an end of reviewer or independent-reviewer without --verdict (and
-            without a non-zero --exit) is refused (exit 2, nothing written), naming the words the
-            walk reads: approve or fix-then-repass, or failed or limit to run it again; a simulated
-            lot writes simulated: true; text fields refuse control, line-break and direction
-            characters, vendor, model, tier, effort and session at most 80 characters, step, round
-            and attempt 1-999, tokens, runs and duration non-negative, at most 50 skills (hash:
-            sha256 of the path or of the synced <folder>/<name>/SKILL.md, else null), a verdict of
-            approve, back, fix-then-repass, fixed, disagreed, answered, failed, limit; a line over
-            4,096 bytes is refused; --from takes the same fields plus phase (start|end) as one JSON
-            object, unknown keys refused, every fault at once; --json { recorded: new|already, run,
-            next }
+            attempt (several: refused), else repeats the last end of its station that agrees with it
+            once both are completed from their starts, with the same fields, when that end carries a
+            cost field (already, nothing written), else is recorded alone (started: null); an end
+            takes its start's step, round and attempt; a field it names must be its start's; --event
+            <id> again answers the first event (already) or is refused when its fields differ
+            (fields compared as completed from the start); start is refused on a committed, canceled
+            or failed lot, end is accepted in every state, but an end of reviewer or
+            independent-reviewer without --verdict (and without a non-zero --exit) is refused (exit
+            2, nothing written), naming the words the walk reads: approve or fix-then-repass, or
+            failed or limit to run it again; a simulated lot writes simulated: true; text fields
+            refuse control, line-break and direction characters, vendor, model, tier, effort and
+            session at most 80 characters, step, round and attempt 1-999, tokens, runs and duration
+            non-negative, at most 50 skills (hash: sha256 of the path or of the synced
+            <folder>/<name>/SKILL.md, else null), a verdict of approve, back, fix-then-repass,
+            fixed, disagreed, answered, failed, limit; a line over 4,096 bytes is refused; --from
+            takes the same fields plus phase (start|end) as one JSON object, unknown keys refused,
+            every fault at once; --json { recorded: new|already, run, next }
   --by - one line, not empty, checked before the lot is read (answer and stop)
   station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
     written): the current round (a reviewer the highest snapshot round, a fixer or adjudicator the

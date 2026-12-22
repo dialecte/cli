@@ -1,3 +1,5 @@
+import { STATION_COUNT_FIELDS } from '../lib/events/station-event.constants.ts'
+
 import type { LotStateName } from '../lib/store/store.types.ts'
 
 /** The lot states a station start is refused on; an end is accepted in every state (a late notice still counts). */
@@ -29,7 +31,7 @@ export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
 ]
 
 /** The fields that pair an end without `--run` with its start, and a retry with the end it repeats. */
-export const STATION_PAIRING_FIELDS: readonly string[] = ['station', 'step', 'round', 'attempt']
+export const STATION_PAIRING_FIELDS: readonly string[] = ['station', ...STATION_COUNT_FIELDS]
 
 /** The skill file inside a synced skill folder. */
 export const SKILL_FILE_NAME = 'SKILL.md'

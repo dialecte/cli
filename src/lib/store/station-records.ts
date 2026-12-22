@@ -6,6 +6,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
+import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { readGateRecordResult, readRecordTimes } from '../events/record-times.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
@@ -31,7 +32,7 @@ import {
 } from './station-records.constants.ts'
 import { STORE_FILES } from './store.constants.ts'
 
-import type { EventRun, LotEvent } from '../events/event.types.ts'
+import type { LotEvent } from '../events/event.types.ts'
 import type { RecordTimesRead } from '../events/record-times.types.ts'
 import type { TddEntryTime } from '../events/unrecorded-steps.types.ts'
 import type { LandingFlowName } from '../landing/flow.types.ts'
@@ -101,13 +102,6 @@ function readLandingFlow(params: { root: string }): LandingFlowName {
 	} catch {
 		return 'hand-over'
 	}
-}
-
-/** The start event of each paired run, by run (an end of that run takes its position, D32). */
-function startsByRun(params: { runs: readonly EventRun[] }): Map<string, LotEvent> {
-	const starts = new Map<string, LotEvent>()
-	for (const { run, start } of params.runs) if (start !== undefined) starts.set(run, start)
-	return starts
 }
 
 /**
@@ -275,8 +269,8 @@ function stateHashOf(carrier: Readonly<Record<string, unknown>>): { stateHash?: 
 }
 
 /**
- * A station start or end with the step, round, verdict and exit it carries; an end that carries neither step nor round
- * takes its paired start's (D32); undefined without a run or a station.
+ * A station start or end with the step, round, verdict and exit it carries; each field an end lacks is its paired
+ * start's (D3); undefined without a run or a station.
  */
 function stationEntryOf(params: {
 	event: LotEvent
@@ -305,13 +299,10 @@ function stationEntryOf(params: {
 	}
 }
 
-/** The step and round an event carries, as fields to spread; none it does not carry. */
-function positionOf(params: { event: LotEvent }): RunPosition {
-	const { event } = params
-	return {
-		...(typeof event.step === 'number' && { step: event.step }),
-		...(typeof event.round === 'number' && { round: event.round }),
-	}
+/** The step and round an event carries, else its start's, as fields to spread; none it does not carry. */
+function positionOf(params: { event: LotEvent; start: LotEvent | undefined }): RunPosition {
+	const { step, round } = pairedKeyOf(params)
+	return { ...(step !== undefined && { step }), ...(round !== undefined && { round }) }
 }
 
 /** The `round-<n>/` snapshots, each at the `at` of its `.state` (33L1 D7), else the mtime of its `.base`. */
@@ -406,15 +397,15 @@ function byTimeAndRank(first: TimedEntry, second: TimedEntry): number {
 	return first.rank - second.rank
 }
 
-/** The position of a station event: its own step or round, else (an end) its paired start's (D32); none when neither carries one. */
+/** The position of a station event: its own step and round, each an end lacks being its paired start's (D3, D32). */
 export function runPositionOf(params: {
 	event: LotEvent
 	starts: ReadonlyMap<string, LotEvent>
 }): RunPosition {
 	const { event } = params
-	const own = positionOf({ event })
-	const start = typeof event.run === 'string' ? params.starts.get(event.run) : undefined
-	return event.kind === 'station.end' && Object.keys(own).length === 0 && start !== undefined
-		? positionOf({ event: start })
-		: own
+	const start =
+		event.kind === 'station.end' && typeof event.run === 'string'
+			? params.starts.get(event.run)
+			: undefined
+	return positionOf({ event, start })
 }
