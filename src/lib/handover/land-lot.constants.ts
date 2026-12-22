@@ -18,9 +18,11 @@ export const LANDING_LINES = {
 	// git refused the rebase before it started (a hook): nothing moved
 	rebaseFailed: 'lot land: rebasing onto origin/{base} failed: {reason}: nothing pushed',
 	conflict:
-		'lot land: rebasing onto origin/{base} conflicts in {files}: the rebase is undone; merge origin/{base} into the lot and resolve, then land again',
-	baseConflict:
-		'lot land: the lot conflicts with origin/{base} in {conflicts}: merge origin/{base} into the lot and resolve, then land again: nothing pushed',
+		"lot land: rebasing onto origin/{base} conflicts in {files}: the rebase is undone; run git rebase origin/{base} yourself, resolve in the lot's own commits, run dialecte tdd green, then land again; never merge origin into the lot",
+	baseConflictLinear:
+		"lot land: the lot conflicts with origin/{base} in {conflicts}: run git rebase origin/{base} yourself, resolve in the lot's own commits, run dialecte tdd green, then land again; never merge origin into the lot: nothing pushed",
+	baseConflictMerged:
+		"lot land: the lot conflicts with origin/{base} in {conflicts}: merge origin/{base} into the lot again and resolve; the review checks the merge's own delta: nothing pushed",
 	forecastUnknown:
 		'lot land: the forecast against origin/{base} cannot run: {reason}: nothing pushed',
 	pairHeld: '! {lot}: {hold}',
@@ -41,6 +43,11 @@ export const LANDING_LINES = {
 	// the reset that undoes the moves failed: never a silent moveUndone (LMS-1)
 	moveNotUndone:
 		'lot land: the moves lot land made could not be undone (git reset --keep {entry} failed: {reason}): reset the worktree to {entry} by hand; nothing pushed',
+	// a commit made on the branch while the landing ran: never reset, never pushed unjudged (LND-1)
+	headMoved:
+		'lot land: a commit landed on {branch} while the landing ran ({expected} → {head}): nothing moved, nothing pushed; the commit stays, dialecte lot land again judges it',
+	headMovedAfter:
+		'lot land: a commit landed on {branch} while the landing ran ({expected} → {head}): nothing pushed; the commit stays on the branch, and so does any move this landing already made; dialecte lot land again judges it',
 	pushed: 'pushed {branch} {commit}',
 	pushRefused: 'lot land: the push of {branch} was refused: {reason}',
 	pushedOutside:
