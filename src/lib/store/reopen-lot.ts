@@ -1,6 +1,8 @@
 /** A landed lot that reopens: the reopen transition, the ready mark a land appends, the reopen rounds (RW-1). */
 import { basename, join } from 'node:path'
 
+import { pairRuns } from '../events/pair-runs.ts'
+import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
@@ -22,6 +24,8 @@ import { openReopenOf } from './reopen-state.ts'
 import { STORE_FILES } from './store.constants.ts'
 import { readTransitions } from './transitions.ts'
 
+import type { LotEvent } from '../events/event.types.ts'
+import type { PairedKey } from '../events/paired-key.types.ts'
 import type { StationRequest } from '../events/station-event.types.ts'
 import type { LandingRecord } from '../handover/land-lot.types.ts'
 import type { HostAdapter } from '../host/host.types.ts'
@@ -118,7 +122,6 @@ function refusedWith(params: { template: string; values: Record<string, string> 
 }
 
 /** The tip the lot merged at as git reads it; undefined when not merged, when git cannot tell, or on a throw (the reopen goes on). */
-// dialecte-allow duplicate-read: reads the landing from git for a start; `lot status` reads its tip through its caller's reader
 function mergedTipOf(params: { lotFolder: string }): string | undefined {
 	try {
 		const landing = readLotLanding(params)
@@ -249,22 +252,32 @@ export function reopenReviewReasonOf(params: {
 			template: REOPEN_APPROVE_LINES.reopened,
 			values: { lot, reason: open.cause.reason },
 		})
-	const round = transitions.filter((transition) => transition.cause.kind === 'reopen').at(-1)
-		?.reopened?.round
-	if (round === undefined) return undefined
-	const approved = readEvents({ file: join(lotFolder, STORE_FILES.events) }).events.some(
-		(event) =>
-			event.kind === 'station.end' &&
-			event.station === 'reviewer' &&
-			event.verdict === 'approve' &&
-			typeof event.round === 'number' &&
-			event.round >= round,
-	)
-	if (!approved)
+	const reopen = transitions.filter((transition) => transition.cause.kind === 'reopen').at(-1)
+	const round = reopen?.reopened?.round
+	if (reopen === undefined || round === undefined) return undefined
+	const { events, runs } = pairRuns({
+		events: readEvents({ file: join(lotFolder, STORE_FILES.events) }).events,
+	})
+	const starts = startsByRun({ runs })
+	const approvals = events
+		.filter(
+			(event) =>
+				event.kind === 'station.end' && event.station === 'reviewer' && event.verdict === 'approve',
+		)
+		.map((end) => ({
+			end,
+			key: pairedKeyOf({ event: end, start: starts.get(String(end.run)) }),
+		}))
+	if (!approvals.some(({ key }) => key.round !== undefined && key.round >= round)) {
+		const roundless = roundlessApprovalOf({ approvals, at: reopen.at })
 		return fillMessage({
-			template: REOPEN_APPROVE_LINES.noReview,
-			values: { lot, round: String(round) },
+			template:
+				roundless === undefined
+					? REOPEN_APPROVE_LINES.noReview
+					: REOPEN_APPROVE_LINES.endWithoutRound,
+			values: { lot, round: String(round), end: roundless?.id ?? '' },
 		})
+	}
 	const late = readLateFixes({
 		folder: lotFolder,
 		root: worktree,
@@ -275,4 +288,15 @@ export function reopenReviewReasonOf(params: {
 		template: REOPEN_APPROVE_LINES.treeMoved,
 		values: { lot, round: String(late.round), next: String(late.round + 1) },
 	})
+}
+
+/** The last approving reviewer end written at or after the reopen's time that names no round, on itself or its start. */
+function roundlessApprovalOf(params: {
+	approvals: readonly { end: LotEvent; key: PairedKey }[]
+	at: string
+}): LotEvent | undefined {
+	const since = Date.parse(params.at)
+	return params.approvals
+		.filter(({ end, key }) => key.round === undefined && Date.parse(end.at) >= since)
+		.at(-1)?.end
 }

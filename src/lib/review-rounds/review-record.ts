@@ -13,6 +13,8 @@ import { join } from 'node:path'
 import { viewDeclaredHighOf } from '../design/declared-sources.ts'
 import { lotDesignStandingOf } from '../design/design-standing.ts'
 import { DESIGN_STATES } from '../design/design.constants.ts'
+import { pairRuns } from '../events/pair-runs.ts'
+import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { tryReadGit } from '../git.ts'
@@ -221,22 +223,22 @@ function stationVerdictRowsOf(params: {
 	const { folder, isPublicWord } = params
 	const file = join(folder, STORE_FILES.events)
 	if (!existsSync(file)) return []
-	const { events } = readEvents({ file })
-	const starts = new Map<string, LotEvent>()
-	for (const event of events) if (event.kind === 'station.start') starts.set(event.id, event)
+	const { events, runs } = pairRuns({ events: readEvents({ file }).events })
+	const starts = startsByRun({ runs })
 	const rows: VerdictRow[] = []
 	for (const end of events) {
-		const { station, verdict, round } = end
+		const { station, verdict } = end
 		if (end.kind !== 'station.end' || typeof station !== 'string') continue
 		if (!REVIEW_STATIONS.includes(station) || typeof verdict !== 'string') continue
 		if (!STATION_VERDICTS.includes(verdict)) continue
 		if ((AGAIN_VERDICTS as readonly string[]).includes(verdict)) continue
 		const start = typeof end.run === 'string' ? starts.get(end.run) : undefined
+		const { round } = pairedKeyOf({ event: end, start })
 		rows.push({
 			schema: REVIEW_RECORD_SCHEMA,
 			kind: 'verdict',
 			at: end.at,
-			by: { kind: 'station', station, ...(typeof round === 'number' && { round }) },
+			by: { kind: 'station', station, ...(round !== undefined && { round }) },
 			...wordOf({ key: 'vendor', end, start, isPublicWord }),
 			...wordOf({ key: 'model', end, start, isPublicWord }),
 			verdict,

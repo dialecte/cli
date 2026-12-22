@@ -6,6 +6,7 @@
 import { join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
+import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -29,7 +30,6 @@ import {
 } from './review-rounds.constants.ts'
 import { snapshotRounds } from './round-names.ts'
 
-import type { LotEvent } from '../events/event.types.ts'
 import type { RiskCap } from '../risk/risk.types.ts'
 import type {
 	RoundAsker,
@@ -292,8 +292,7 @@ function readRoundStory(params: { folder: string }): RoundStory {
 	const { events, runs } = pairRuns({
 		events: readEvents({ file: join(params.folder, STORE_FILES.events) }).events,
 	})
-	const starts = new Map<string, LotEvent>()
-	for (const run of runs) if (run.start !== undefined) starts.set(run.run, run.start)
+	const starts = startsByRun({ runs })
 	const ends: RoundEnd[] = []
 	const open: OpenRoundStart[] = []
 	for (const run of runs)
@@ -308,18 +307,13 @@ function readRoundStory(params: { folder: string }): RoundStory {
 		const start = typeof event.run === 'string' ? starts.get(event.run) : undefined
 		ends.push({
 			station: event.station,
-			round: roundOf(event) ?? (start === undefined ? undefined : roundOf(start)),
+			round: pairedKeyOf({ event, start }).round,
 			verdict: STATION_VERDICTS.find((known) => known === event.verdict),
 			exit: typeof event.exit === 'number' ? event.exit : undefined,
 			at: event.at,
 		})
 	}
 	return { ends, open, snapshots: snapshotRounds(params.folder) }
-}
-
-/** The round an event names; undefined when it names none. */
-function roundOf(event: LotEvent): number | undefined {
-	return typeof event.round === 'number' ? event.round : undefined
 }
 
 /**
