@@ -5,8 +5,14 @@ import type { StepResult } from './gate.types.ts'
 /** What a commit does to an entry of the commit list: touches none, leaves it, commits it whole, or cuts it. */
 export type EntryState = 'idle' | 'left' | 'committed' | 'split'
 
-/** Why a partial commit is refused: it splits an entry, leaves an earlier entry out, holds nothing, or has no judge. */
-export type RefusedReason = 'split' | 'order' | 'empty' | 'no-base' | 'overlap'
+/**
+ * Why a partial commit is refused with an entry and paths: it splits an entry, holds a path staged then changed back
+ * to the lot base on disk, leaves an earlier entry out, holds nothing, or has no judge.
+ */
+export type PathsRefusedReason = 'split' | 'reverted' | 'order' | 'empty' | 'no-base'
+
+/** Why a partial commit is refused: a reason naming an entry and paths, or two entries sharing a path. */
+export type RefusedReason = PathsRefusedReason | 'overlap'
 
 /**
  * The verdict on a commit against the brief's commit list: the whole of the lot's work, a commit the list declares
@@ -17,10 +23,11 @@ export type DeclaredCommit =
 	| { kind: 'declared'; index: number; of: number; message: string }
 	| {
 			kind: 'refused'
-			reason: RefusedReason
+			reason: PathsRefusedReason
 			entry: number | undefined
 			paths: string[]
 	  }
+	| { kind: 'refused'; reason: 'overlap'; earlier: number; later: number; shared: string }
 
 /** The inputs of the verdict: the commit list, the lot's work, what the commit holds, what it leaves, the base kind. */
 export type DeclaredCommitParams = {
@@ -51,3 +58,6 @@ export type CommitSetRun = {
 	result: StepResult
 	declared: DeclaredPartial | undefined
 }
+
+/** Where git's commit message came from, as the environment git hands the `commit-msg` hook tells it. */
+export type MessageSource = 'editor' | 'no-editor' | 'unknown'

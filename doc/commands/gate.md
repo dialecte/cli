@@ -93,11 +93,13 @@ gate - The package's Definition of Done with the real counts
     gives it): on a commit of a lot's branch that the brief's commit list declares (a partial commit
     that leaves out exactly the later entries), the title of the message as git will record it
     (comment lines, the scissors section of commit -v, trailing spaces and blank lines dropped as
-    commit.cleanup says) must be that entry's message, else exit 1 naming the expected message and
-    the entry; a body is free; a fixup! or squash! title is refused (amend is the route); any other
-    commit (whole, refused by gate --hook, no lot, a throwaway, a terminal or simulated lot, a first
-    commit, a merge) exits 0 whatever the title; an unreadable file exits 2; runs alone, not with
-    --hook, --fast, --full or --release (exit 2)
+    git's cleanup does: commit.cleanup when set, else strip when an editor ran and whitespace for
+    -m, -F or -C (GIT_EDITOR=: in the hook); a value outside git's documented set strips nothing; a
+    hand run with neither GIT_EDITOR nor an index file strips nothing) must be that entry's message,
+    else exit 1 naming the expected message and the entry; a body is free; a fixup! or squash! title
+    is refused (amend is the route); any other commit (whole, refused by gate --hook, no lot, a
+    throwaway, a terminal or simulated lot, a first commit, a merge) exits 0 whatever the title; an
+    unreadable file exits 2; runs alone, not with --hook, --fast, --full or --release (exit 2)
   --hook - in a commit hook, no test suite (CI runs it on every push): on a commit of a lot's
            branch, from any worktree, the scope step comes first, whatever dialecte.gate.hook
            declares: the lot's whole work up to the commit (its lot base against the index tree
@@ -115,8 +117,9 @@ gate - The package's Definition of Done with the real counts
            it holds, whole) passes as entry <k> of <n> and skips the tdd step (the receipts prove
            the lot's last commit) and reads the install at the working tree, and any other partial
            commit fails naming the paths left out (and the entry a split cuts in two) (an entry cut
-           in two, an entry committed while an earlier one is left out, no entry held, no base
-           branch, overlapping entries); a throwaway, a terminal or simulated lot, a first commit
+           in two, a staged path changed back to the lot base on disk, an entry committed while an
+           earlier one is left out, no entry held, no base branch, overlapping entries, naming the
+           shared path and both entries); a throwaway, a terminal or simulated lot, a first commit
            and a merge in progress skip it; with "dialecte.gate.hook" declared, the tdd receipts of
            the lot first (every new or changed case since the lot base proven red then green,
            unchanged, accepted or revised, each closed case proven passing at the production as

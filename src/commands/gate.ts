@@ -157,10 +157,15 @@ export async function run(argv: string[]): Promise<void> {
 	// the base a hand-over run hands its hooks: only `--hook` reads it
 	const given = hasFlag(argv, 'hook') ? readGivenHandoverBase(GIVEN_ENVIRONMENT) : {}
 	// a rehearsal clone's gate reads and writes the store of the repository it rehearses: an absolute folder only
-	const store = readGivenCheckStore({
-		environment: GIVEN_ENVIRONMENT,
-		command: `gate --${modeNameOf(argv)}`,
-	})
+	// `--commit-msg` never opens the check store: nothing it judges reads it
+	const store = hasFlag(argv, 'commit-msg')
+		? {}
+		: readGivenCheckStore({
+				environment: GIVEN_ENVIRONMENT,
+				command: `gate --${modeNameOf(argv)}`,
+			})
+	// the editor git handed the commit-msg hook: only `--commit-msg` reads it
+	const gitEditor = hasFlag(argv, 'commit-msg') ? GIVEN_ENVIRONMENT.GIT_EDITOR : undefined
 	// the release base a rehearsal hands its clone's hooks: only `--hook` reads it
 	const releaseBase = hasFlag(argv, 'hook') ? GIVEN_ENVIRONMENT[RELEASE_BASE_VARIABLE] : undefined
 	const result = await runGate({
@@ -169,6 +174,7 @@ export async function run(argv: string[]): Promise<void> {
 		...(releaseBase !== undefined && { releaseBase }),
 		...(!hasFlag(argv, 'json') && { live: openProcessLiveOutput() }),
 		...(indexFile && { indexFile }),
+		...(gitEditor !== undefined && { gitEditor }),
 		...(ignoredGivenRepository && { reusable: false }),
 		...(given.handoverBase && { handoverBase: given.handoverBase }),
 		...(given.ignored && { handoverIgnored: given.ignored }),
@@ -217,12 +223,12 @@ function runCommitMsgMode(params: GateRunParams): CommandResult {
 		cwd: params.cwd,
 		file: getArg(params.argv, 'commit-msg') ?? '',
 		indexFile: params.indexFile,
+		gitEditor: params.gitEditor,
 	})
 }
 
-/** The name of the mode a run is in, for the lines that name it: `commit-msg`, `hook`, else the gate mode. */
+/** The name of the mode a run is in, for the lines that name it: `hook`, else the gate mode. */
 function modeNameOf(argv: string[]): string {
-	if (hasFlag(argv, 'commit-msg')) return 'commit-msg'
 	return hasFlag(argv, 'hook') ? 'hook' : modeOf(argv)
 }
 

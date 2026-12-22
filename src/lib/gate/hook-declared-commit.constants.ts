@@ -1,3 +1,5 @@
+import type { MessageSource, RefusedReason } from './hook-declared-commit.types.ts'
+
 /** The hook's commit-set step (`hook-commit-set.ts`), as its line names it. */
 export const COMMIT_SET_STEP = { name: 'commit-set', run: '' } as const
 
@@ -15,12 +17,15 @@ export const COMMIT_SET_TEXTS = {
 	merge: "a merge commit: the base's own paths are not the lot's; the next commit is judged",
 	handover: 'a hand-over commit: the reviewed folder holds its own commit list',
 	split: 'entry {entry} of the commit list is cut in two: {paths} left out',
+	reverted:
+		'entry {entry} of the commit list: {paths} staged, then changed back to the lot base on disk',
 	order: 'entry {entry} of the commit list is left out while a later entry is committed: {paths}',
 	empty:
 		'the commit holds no entry of the commit list: entry {entry} is the first to commit, {paths} left out',
 	noBase:
 		'no base branch: a partial commit cannot be judged ({paths} left out, the first in entry {entry})',
-	overlap: '{paths} is in two entries of the commit list: commit everything, or fix the brief',
+	overlap:
+		'{path} is in entries {earlier} and {later} of the commit list: commit everything, or fix the brief',
 	wayOut: 'stage the whole of each entry up to one and leave the rest, or commit everything',
 } as const
 
@@ -39,11 +44,12 @@ export const COMMIT_MSG_TEXTS = {
 /** The refusal text of each reason a partial commit is refused. */
 export const COMMIT_SET_REFUSAL_TEMPLATES = {
 	split: COMMIT_SET_TEXTS.split,
+	reverted: COMMIT_SET_TEXTS.reverted,
 	order: COMMIT_SET_TEXTS.order,
 	empty: COMMIT_SET_TEXTS.empty,
 	'no-base': COMMIT_SET_TEXTS.noBase,
 	overlap: COMMIT_SET_TEXTS.overlap,
-} as const
+} as const satisfies Record<RefusedReason, string>
 
 /** What a refusal's paths are joined with. */
 export const COMMIT_SET_PATH_SEPARATOR = ', '
@@ -63,3 +69,19 @@ export const COMMIT_MSG_SEQUENCER_REFS = ['REVERT_HEAD', 'CHERRY_PICK_HEAD']
 /** The scissors line git writes under the comment character `{char}`. */
 export const COMMIT_MSG_SCISSORS_LINE =
 	'{char} ------------------------ >8 ------------------------'
+
+/** The `GIT_EDITOR` git sets when no editor runs. */
+export const COMMIT_MSG_NO_EDITOR = ':'
+
+/** The `commit.cleanup` value that leaves the choice to git. */
+export const COMMIT_MSG_DEFAULT_CLEANUP_NAME = 'default'
+
+/** The `commit.cleanup` values git documents, matched exactly (`default` is read apart). */
+export const COMMIT_MSG_KNOWN_CLEANUPS = ['strip', 'whitespace', 'verbatim', 'scissors']
+
+/** The cleanup git's `default` stands for, per message source. */
+export const COMMIT_MSG_DEFAULT_CLEANUP: Record<MessageSource, string> = {
+	editor: 'strip',
+	'no-editor': 'whitespace',
+	unknown: 'whitespace',
+}

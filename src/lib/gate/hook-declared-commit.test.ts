@@ -131,16 +131,8 @@ const VERDICT_ROWS: VerdictRow[] = [
 		verdict: { kind: 'declared', index: 0, of: 2 },
 	},
 	{
-		title: 'a deleted file of a committed entry left in the tree -> refused split',
-		lots: THREE,
-		work: [A, B1, B2, C],
-		done: [A, B1],
-		left: [B2, C],
-		verdict: { kind: 'refused', reason: 'split', entry: 1 },
-	},
-	{
 		title:
-			'a rename from entry 1 file to entry 2 path, entry 2 left -> both sides counted: declared index 0',
+			'entry 1 committed, a path of entry 2 written and left, entry 3 untouched -> declared index 0',
 		lots: THREE,
 		work: [A, B1],
 		done: [A],
@@ -148,12 +140,21 @@ const VERDICT_ROWS: VerdictRow[] = [
 		verdict: { kind: 'declared', index: 0, of: 3 },
 	},
 	{
-		title: 'an unstaged revert (in done and left, not in work) -> refused split',
+		title: 'a path in done and left, not in work -> refused reverted, entry 0, naming the path',
 		lots: THREE,
 		work: [B1, B2],
 		done: [A, B1, B2],
 		left: [A, C],
-		verdict: { kind: 'refused', reason: 'split', entry: 0 },
+		verdict: { kind: 'refused', reason: 'reverted', entry: 0, paths: [A] },
+	},
+	{
+		title:
+			'an entry with one path unstaged and one staged then changed back -> reverted, naming the second',
+		lots: THREE,
+		work: [A, B1],
+		done: [A, B2],
+		left: [B1, B2, C],
+		verdict: { kind: 'refused', reason: 'reverted', entry: 1, paths: [B2] },
 	},
 	{
 		title:
@@ -194,7 +195,20 @@ const VERDICT_ROWS: VerdictRow[] = [
 		verdict: { kind: 'refused', reason: 'no-base', entry: 1, paths: [B1, B2, C] },
 	},
 	{
-		title: 'an overlapping stored brief, a partial commit -> refused overlap',
+		title:
+			'overlap file/file, both entries name src/a.ts, a partial commit -> overlap src/a.ts, entries 0, 1',
+		lots: [
+			{ paths: [A], message: 'feat(a): the first effect' },
+			{ paths: [A], message: 'feat(b): the second effect' },
+		],
+		work: [A, B1],
+		done: [A],
+		left: [B1],
+		verdict: { kind: 'refused', reason: 'overlap', earlier: 0, later: 1, shared: A },
+	},
+	{
+		title:
+			'overlap folder then file, src/ then src/b1.ts, a partial commit -> overlap src/b1.ts, entries 0, 1',
 		lots: [
 			{ paths: ['src/'], message: 'feat(a): the folder effect' },
 			{ paths: [B1], message: 'feat(b): the file effect' },
@@ -202,7 +216,31 @@ const VERDICT_ROWS: VerdictRow[] = [
 		work: [A, B1],
 		done: [A],
 		left: [B1],
-		verdict: { kind: 'refused', reason: 'overlap', entry: 1, paths: [B1] },
+		verdict: { kind: 'refused', reason: 'overlap', earlier: 0, later: 1, shared: B1 },
+	},
+	{
+		title:
+			'overlap file then folder, src/a.ts then src/, a partial commit -> overlap src/a.ts, entries 0, 1',
+		lots: [
+			{ paths: [A], message: 'feat(a): the file effect' },
+			{ paths: ['src/'], message: 'feat(b): the folder effect' },
+		],
+		work: [A, B1],
+		done: [A],
+		left: [B1],
+		verdict: { kind: 'refused', reason: 'overlap', earlier: 0, later: 1, shared: A },
+	},
+	{
+		title:
+			'overlap folder/folder, src/lib/ then src/, a partial commit -> overlap src/lib/, entries 0, 1',
+		lots: [
+			{ paths: ['src/lib/'], message: 'feat(a): the inner folder effect' },
+			{ paths: ['src/'], message: 'feat(b): the outer folder effect' },
+		],
+		work: ['src/lib/x.ts', B1],
+		done: ['src/lib/x.ts'],
+		left: [B1],
+		verdict: { kind: 'refused', reason: 'overlap', earlier: 0, later: 1, shared: 'src/lib/' },
 	},
 ]
 

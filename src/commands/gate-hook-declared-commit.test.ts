@@ -475,6 +475,35 @@ describe(
 				failedAt: [],
 			})
 		})
+
+		it('entries a and b sharing src/in.ts, a partial commit -> FAIL commit-set naming the shared path and both entries', async () => {
+			const lot = commitSetLotOf({
+				entries: [
+					{ paths: ['src/in.ts', 'src/a1.ts'], message: 'feat: a' },
+					{ paths: ['src/'], message: 'feat: all of src' },
+				],
+			})
+			stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
+			writeFiles({ root: lot.worktree, files: { 'src/b1.ts': FILE } })
+
+			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
+				exitCode: 1,
+				line: 'FAIL: src/in.ts is in entries 1 and 2 of the commit list: commit everything, or fix the brief',
+				failedAt: ['gate --hook: failed at commit-set'],
+			})
+		})
+
+		it('a path staged changed, then written back to the lot base on disk -> FAIL commit-set (reverted) naming entry and path', async () => {
+			const lot = commitSetLotOf({ baseFiles: { 'src/a1.ts': FILE } })
+			stageIn({ root: lot.worktree, files: { 'src/a1.ts': 'export const file = 2\n' } })
+			writeFiles({ root: lot.worktree, files: { 'src/a1.ts': FILE, 'src/b1.ts': FILE } })
+
+			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
+				exitCode: 1,
+				line: 'FAIL: entry 1 of the commit list: src/a1.ts staged, then changed back to the lot base on disk',
+				failedAt: ['gate --hook: failed at commit-set'],
+			})
+		})
 	},
 )
 
@@ -523,6 +552,25 @@ describe(
 			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 				exitCode: 0,
 				line: 'ok: whole commit',
+				failedAt: [],
+			})
+		})
+
+		it('entry a and its staged .dialecte/ record committed, entry b left -> ok commit-set, entry 1 of 2', async () => {
+			const lot = commitSetLotOf({
+				entries: [
+					{ paths: ['src/in.ts', 'src/a1.ts', '.dialecte/'], message: 'feat: a' },
+					{ paths: ['src/b1.ts'], message: 'feat: b' },
+				],
+			})
+			stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
+			writeFiles({ root: lot.worktree, files: { '.dialecte/mutation-records.json': '{}\n' } })
+			git({ root: lot.worktree, args: ['add', '-f', '.dialecte/mutation-records.json'] })
+			writeFiles({ root: lot.worktree, files: { 'src/b1.ts': FILE } })
+
+			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
+				exitCode: 0,
+				line: 'ok: entry 1 of 2: feat: a',
 				failedAt: [],
 			})
 		})
