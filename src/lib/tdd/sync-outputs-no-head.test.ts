@@ -20,3 +20,21 @@ describe('readSyncOutputs without a commit', () => {
 		expect(outputs.owned).toEqual([`${SYNC_SKILLS_FOLDER}/${SYNCED_SKILL}`])
 	})
 })
+
+describe('readSyncOutputs outside a work tree', () => {
+	it('a plain folder outside any git work tree with a sync manifest on disk → throws', () => {
+		const root = temporaryFolder('dialecte-no-repository-')
+		writeManifest({ root, folder: SYNC_SKILLS_FOLDER, installed: [SYNCED_SKILL] })
+
+		expect(() => readSyncOutputs(root)).toThrow()
+	})
+
+	it('a bare repository folder with a sync manifest on disk → throws', () => {
+		const root = temporaryFolder('dialecte-bare-repository-')
+		// dialecte-allow raw-git-repository: a bare repository, which has no work tree and which the scratch helpers never make
+		spawnSync('git', ['init', '-q', '--bare'], { cwd: root })
+		writeManifest({ root, folder: SYNC_SKILLS_FOLDER, installed: [SYNCED_SKILL] })
+
+		expect(() => readSyncOutputs(root)).toThrow()
+	})
+})

@@ -19,6 +19,7 @@ import {
 	STATION_AGENT_FILE_PATTERN,
 } from '../stations/station-agents.constants.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
+import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
 import { listSuiteInfrastructure } from './suite-infrastructure.ts'
@@ -130,10 +131,15 @@ export function readSyncOutputs(root: string): SyncOutputs {
 		)
 		if (manifest.settingsCreated) owned.push(CLAUDE_SETTINGS_FILE)
 	}
-	if (owned.length === 0 || readHeadOrNone(root) === undefined) return { owned, tracked: new Set() }
+	if (owned.length === 0) return { owned, tracked: new Set() }
+	// Outside a work tree (a fault, a bare repository, a git folder) it fails; only an unborn HEAD holds nothing.
+	if (readGit({ root, args: ['rev-parse', '--is-inside-work-tree'] }).trim() !== 'true') {
+		throw new Error(`${root} is not inside a git work tree`)
+	}
+	if (readHeadOrNone(root) === undefined) return { owned, tracked: new Set() }
 	const tracked = readGit({
 		root,
-		args: ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', ...new Set(owned)],
+		args: [...LS_TREE_ARGS, '--name-only', 'HEAD', '--', ...new Set(owned)],
 	})
 	return { owned, tracked: new Set(tracked.split('\0').filter(Boolean)) }
 }
