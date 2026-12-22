@@ -10,7 +10,7 @@ export const STACK_LANDING_LINES = {
 	// git refused the rebase before it started (a hook): nothing moved
 	rebaseFailed: 'lot land: rebasing {lot} onto {onto} failed: {reason}: nothing pushed',
 	conflict:
-		'lot land: rebasing {lot} onto {onto} conflicts in {files}: the rebase is undone, nothing pushed',
+		"lot land: rebasing {lot} onto {onto} conflicts in {files}: the rebase is undone, nothing pushed; run git rebase {onto} in the lot yourself, resolve in the lot's own commits, run dialecte tdd green, then land again",
 	notUndone:
 		'lot land: rebasing {lot} onto {onto} conflicts in {files} and git rebase --abort failed ({reason}): the worktree is mid-rebase, run git rebase --abort there by hand; nothing pushed',
 	resetFailed:

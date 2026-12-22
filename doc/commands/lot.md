@@ -392,18 +392,23 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   land - the lot lands through its change request: its committed HEAD, rebased onto origin/<base>
          when behind, or, for a lot that holds a merge, origin/<base> merged into it (a conflict
          undone and named, nothing pushed), an undo that fails named with the step to run by hand
-         (exit 2), a lot whose shape git cannot read refused (nothing pushed), pushed with a lease,
-         its title and body rendered from the lot's records through the repository's change-request
-         template (its host's path) on the moved head before the push (as lot describe renders them;
-         records that do not render, or a base branch origin does not hold, push nothing), its
-         change request opened with them as a draft or reused (edited when its title or body reads
-         otherwise, a person's part after the kept marker kept), never queued: CI runs on every push
-         and lot approve, a person's step, queues it; a reused change request queued or ready whose
-         head to push no person approved (approvals.jsonl) is taken back out of the queue before the
-         push (the host's auto-merge turned off; a draft again), since an approval is for one head:
-         a rebase or a merge that only moves the sha takes it out too, and every landing checks, so
-         one stopped after its push heals on the next (a refusal there pushes nothing); --draft,
-         from when lot land queued, is refused (exit 2) naming the change; the landing (number, url,
+         (exit 2), a conflict line naming the route of the lot's shape (a linear lot is rebased by
+         hand, resolving in its own commits, then dialecte tdd green and land again, never merged; a
+         lot that holds a merge merges origin/<base> again and its review checks the merge's own
+         delta), a lot whose shape git cannot read refused (nothing pushed), pushed with a lease as
+         exactly the head the landing judged (a commit made on the branch while it runs is refused,
+         nothing pushed, the commit kept: lot land again judges it), its title and body rendered
+         from the lot's records through the repository's change-request template (its host's path)
+         on the moved head before the push (as lot describe renders them; records that do not
+         render, or a base branch origin does not hold, push nothing), its change request opened
+         with them as a draft or reused (edited when its title or body reads otherwise, a person's
+         part after the kept marker kept), never queued: CI runs on every push and lot approve, a
+         person's step, queues it; a reused change request queued or ready whose head to push no
+         person approved (approvals.jsonl) is taken back out of the queue before the push (the
+         host's auto-merge turned off; a draft again), since an approval is for one head: a rebase
+         or a merge that only moves the sha takes it out too, and every landing checks, so one
+         stopped after its push heals on the next (a refusal there pushes nothing); --draft, from
+         when lot land queued, is refused (exit 2) naming the change; the landing (number, url,
          branch, pushed tip) recorded in <lot folder>/landing.json (a lot reopened since it landed
          then gets a ready transition appended, so it reads ready again); a lot already merged (its
          change request merged, or its tip or its work in origin/<base>: a squash read offline) is

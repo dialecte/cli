@@ -102,30 +102,44 @@ import type { LandingChangeEntry } from './landing-names.types.ts'
  * @internal
  */
 export function landLot(params: LandLotParams): LandingResult {
+	// read first, once: the head every hold judges, every move starts from and the push sends (LND-1)
+	const entryHead = tryReadGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] })?.trim() ?? ''
 	const entered = enteredLanding(params)
 	if ('exitCode' in entered) return entered
-	// the head every move of this landing is undone to when a commit a move wrote is refused
-	const entryHead = readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim()
+	const { worktree, branch } = params
+	const first = headMovedRefusal({ worktree, branch, expected: entryHead, kind: 'before' })
+	if (first !== undefined) return first
 	const stacked = stackMoved({ ...params, landing: entered.landing, entryHead })
 	if ('exitCode' in stacked) return stacked
 	const { stack } = stacked
-	const registered = registeredLanding({ ...params, stack })
+	const second = headMovedRefusal({ worktree, branch, expected: stacked.head, kind: 'after' })
+	if (second !== undefined) return second
+	const registered = registeredLanding({ ...params, stack, head: stacked.head })
 	if ('exitCode' in registered) return registered
+	const third = headMovedRefusal({ worktree, branch, expected: stacked.head, kind: 'after' })
+	if (third !== undefined) return third
 	const moved = originMoved({
 		...params,
 		stack,
 		entryHead,
+		head: stacked.head,
 		lines: [...(stack?.lines ?? []), ...registered.lines],
 	})
 	if ('exitCode' in moved) return moved
 	const { lines } = moved
+	const judgedHead = moved.head
+	const fourth = headMovedRefusal({ worktree, branch, expected: judgedHead, kind: 'after' })
+	if (fourth !== undefined) return fourth
 	const held = heldText({ ...params, stack, known: entered.known, lines })
 	if ('exitCode' in held) return held
+	const last = headMovedRefusal({ worktree, branch, expected: judgedHead, kind: 'after' })
+	if (last !== undefined) return last
 	const pushed = dequeueAndPush({
 		...params,
 		changeRequest: entered.known,
 		lease: stack?.lease,
 		lines,
+		judgedHead,
 	})
 	if ('exitCode' in pushed) return pushed
 	return publishLanding({
@@ -137,6 +151,43 @@ export function landLot(params: LandLotParams): LandingResult {
 		lines: pushed.lines,
 		stack,
 	})
+}
+
+/**
+ * The refusal of a landing whose branch is no longer at the head it judged (a commit made while it ran): `before` any
+ * move nothing was moved, `after` one the landing's own moves stay; the commit stays either way (never reset, never
+ * pushed unjudged); undefined while the branch is still at `expected`.
+ */
+function headMovedRefusal(params: {
+	worktree: string
+	branch: string
+	expected: string
+	kind: 'before' | 'after'
+}): LandingResult | undefined {
+	const head = tryReadGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] })?.trim() ?? ''
+	if (head === params.expected) return undefined
+	const template = params.kind === 'before' ? LANDING_LINES.headMoved : LANDING_LINES.headMovedAfter
+	return refused(
+		fillMessage({
+			template,
+			values: {
+				branch: params.branch,
+				expected: params.expected.slice(0, SHORT_SHA_LENGTH),
+				head: head.slice(0, SHORT_SHA_LENGTH),
+			},
+		}),
+	)
+}
+
+/**
+ * `range` (a move's commits: `<onto>..HEAD` or `HEAD^!`) read against `head`, the head the move left: a commit made after
+ * the move is not in the range the holds judge.
+ */
+function rangeAtHead(params: { range: string; head: string }): string {
+	return params.range.replace(
+		/(^|\.\.)HEAD(?=\^!$|$)/,
+		(_match, lead: string) => `${lead}${params.head}`,
+	)
 }
 
 /**
@@ -181,14 +232,21 @@ function enteredLanding(
  */
 function stackMoved(
 	params: LandLotParams & { landing: LandingRecord | undefined; entryHead: string },
-): LandingResult | { stack: StackLanding | undefined } {
+): LandingResult | { stack: StackLanding | undefined; head: string } {
 	const stack = prepareStackLanding(params)
-	if (stack === undefined) return { stack }
+	if (stack === undefined) return { stack, head: params.entryHead }
 	if ('refusal' in stack) return { exitCode: stack.exitCode, lines: [stack.refusal] }
+	// a move that wrote returns the head it left, read at once, before the hold; a no-op returns the head it was given
+	const head =
+		stack.wrote === undefined && stack.lease === undefined
+			? params.entryHead
+			: readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim()
 	const held =
-		stack.wrote === undefined ? undefined : movedCommitsRefusalOf({ ...params, range: stack.wrote })
+		stack.wrote === undefined
+			? undefined
+			: movedCommitsRefusalOf({ ...params, range: rangeAtHead({ range: stack.wrote, head }) })
 	if (held !== undefined) return undoMoves({ ...params, lines: [...stack.lines, ...held] })
-	return { stack }
+	return { stack, head }
 }
 
 /**
@@ -196,7 +254,7 @@ function stackMoved(
  * an open parent), then the lot's registry entry. The entry and the forecast's lines, or the refusal.
  */
 function registeredLanding(
-	params: LandLotParams & { stack: StackLanding | undefined },
+	params: LandLotParams & { stack: StackLanding | undefined; head: string },
 ): LandingResult | { entry: string; lines: string[] } {
 	// a branch the base already holds has nothing to land: refused before any entry, push or change request
 	const empty = nothingBeyondBase(params)
@@ -222,16 +280,23 @@ function originMoved(params: {
 	base: string
 	stack: StackLanding | undefined
 	entryHead: string
+	/** The head the landing judged so far: what a move that did nothing returns. */
+	head: string
 	lines: string[]
-}): LandingResult | { lines: string[] } {
+}): LandingResult | { lines: string[]; head: string } {
 	const { stack } = params
 	const moved: OriginMove = stack !== undefined && !stack.parentMerged ? {} : ontoOrigin(params)
 	if ('refusal' in moved) return { exitCode: moved.exitCode, lines: [moved.refusal] }
 	const lines = moved.line ? [...params.lines, moved.line] : params.lines
-	const held =
-		moved.wrote === undefined ? undefined : movedCommitsRefusalOf({ ...params, range: moved.wrote })
+	if (moved.wrote === undefined) return { lines, head: params.head }
+	// read once right after the move's own git command, before the hold judges `<onto>..<that head>`
+	const head = readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim()
+	const held = movedCommitsRefusalOf({
+		...params,
+		range: rangeAtHead({ range: moved.wrote, head }),
+	})
 	if (held !== undefined) return undoMoves({ ...params, lines: [...lines, ...held] })
-	return { lines }
+	return { lines, head }
 }
 
 /**
@@ -339,9 +404,11 @@ function dequeueAndPush(params: {
 	/** The head the host rewrote origin's branch to (a native stack whose parent merged): the push's lease. */
 	lease: string | undefined
 	lines: readonly string[]
+	/** The head the landing judged: what is dequeued for, pushed and recorded. */
+	judgedHead: string
 }): { head: string; lines: string[] } | LandingResult {
 	const { worktree, branch, base, host } = params
-	const head = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
+	const head = params.judgedHead
 	// an approval is for one head: out of the queue before the push, so no refusal after it leaves a head unapproved
 	const dequeued = dequeueUnapproved({
 		host,
@@ -363,7 +430,7 @@ function dequeueAndPush(params: {
 	if (params.lease !== undefined)
 		recordPushedHead({ lotFolder: params.lotFolder, branch, head: params.lease })
 	const expected = leaseOf({ worktree, branch, base, lotFolder: params.lotFolder })
-	const pushProblem = pushLot({ worktree, branch, expected })
+	const pushProblem = pushLot({ worktree, branch, expected, head })
 	if (pushProblem !== undefined)
 		return {
 			exitCode: 1,
@@ -458,6 +525,7 @@ function approvedHeadsOf(params: { lotFolder: string; number: number }): Set<str
 function landingForecast(params: {
 	worktree: string
 	base: string
+	head: string
 	lotFolder: string
 	now: Date
 	onOpenParent: boolean
@@ -471,13 +539,17 @@ function landingForecast(params: {
  * Why the lot's committed head cannot land on `origin/<base>`: their merge conflicts (files and ranges) or cannot be
  * forecast (fails closed); undefined when it merges clean. Writes no worktree, index or ref.
  */
-function baseConflictRefusal(params: { worktree: string; base: string }): string | undefined {
+function baseConflictRefusal(params: {
+	worktree: string
+	base: string
+	head: string
+}): string | undefined {
 	const { worktree, base } = params
 	const originTip = tryReadGit({
 		root: worktree,
 		args: ['rev-parse', '--verify', '--quiet', `${ORIGIN_BRANCH_REF_PREFIX}${base}^{commit}`],
 	})?.trim()
-	const head = tryReadGit({ root: worktree, args: ['rev-parse', '--verify', 'HEAD'] })?.trim()
+	const { head } = params
 	if (!originTip || !head)
 		return fillMessage({
 			template: LANDING_LINES.forecastUnknown,
@@ -496,8 +568,14 @@ function baseConflictRefusal(params: { worktree: string; base: string }): string
 			values: { base, reason: merged.reason },
 		})
 	if (merged.conflicts.length === 0) return undefined
+	const shape = lotShapeOf({ worktree, upstream: originTip })
+	if (typeof shape === 'object')
+		return LANDING_LINES.shapeUnread
+			.replace('{upstream}', () => `${ORIGIN_BRANCH_REF_PREFIX}${base}`)
+			.replace('{reason}', () => shape.reason)
 	return fillMessage({
-		template: LANDING_LINES.baseConflict,
+		template:
+			shape === 'merge' ? LANDING_LINES.baseConflictMerged : LANDING_LINES.baseConflictLinear,
 		values: { base, conflicts: forecastConflictsText({ conflicts: merged.conflicts }) },
 	})
 }
@@ -957,6 +1035,7 @@ function nothingBeyondBase(params: {
 	worktree: string
 	branch: string
 	base: string
+	head: string
 }): string | undefined {
 	const { worktree } = params
 	const originBase = `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`
@@ -965,9 +1044,9 @@ function nothingBeyondBase(params: {
 		undefined
 	)
 		return undefined
-	if (!isAncestorCommit({ root: worktree, ancestor: 'HEAD', descendant: originBase }))
+	if (!isAncestorCommit({ root: worktree, ancestor: params.head, descendant: originBase }))
 		return undefined
-	const head = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
+	const { head } = params
 	return NOTHING_BEYOND_BASE_LINE.replace('{branch}', () => params.branch)
 		.replace('{base}', () => params.base)
 		.replace('{head}', head.slice(0, SHORT_SHA_LENGTH))
@@ -1022,6 +1101,8 @@ function pushLot(params: {
 	worktree: string
 	branch: string
 	expected: string
+	/** The head the landing judged: the commit sent, never the branch's tip at push time. */
+	head: string
 }): string | undefined {
 	const ref = `refs/heads/${params.branch}`
 	const push = spawnSync(
@@ -1030,9 +1111,8 @@ function pushLot(params: {
 			'push',
 			'--quiet',
 			`--force-with-lease=${ref}:${params.expected}`,
-			'-u',
 			'origin',
-			`${ref}:${ref}`,
+			`${params.head}:${ref}`,
 		],
 		{
 			cwd: params.worktree,
@@ -1041,11 +1121,26 @@ function pushLot(params: {
 			env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
 		},
 	)
-	if (push.status === 0) return undefined
+	if (push.status === 0) {
+		setUpstream(params)
+		return undefined
+	}
 	// git writes `To <remote>` first: the rejected line says why
 	return (
 		PUSH_REJECTED_PATTERN.exec(push.stderr)?.[0]?.trim() ??
 		(push.stderr.trim().split('\n').at(-1) || `exit ${push.status}`)
+	)
+}
+
+/** The branch's upstream set to origin's (a push of a sha sets none); a failure never refuses the landing. */
+function setUpstream(params: { worktree: string; branch: string }): void {
+	spawnSync(
+		'git',
+		['branch', '--quiet', `--set-upstream-to=origin/${params.branch}`, params.branch],
+		{
+			cwd: params.worktree,
+			encoding: 'utf8',
+		},
 	)
 }
 
