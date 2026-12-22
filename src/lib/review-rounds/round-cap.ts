@@ -6,7 +6,7 @@
 import { join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
-import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
+import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -304,7 +304,7 @@ function readRoundStory(params: { folder: string }): RoundStory {
 			open.push({ station: run.start.station, at: run.start.at })
 	for (const event of events) {
 		if (event.kind !== 'station.end' || typeof event.station !== 'string') continue
-		const start = typeof event.run === 'string' ? starts.get(event.run) : undefined
+		const start = startOf({ starts, event })
 		ends.push({
 			station: event.station,
 			round: pairedKeyOf({ event, start }).round,

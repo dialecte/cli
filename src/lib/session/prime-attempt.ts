@@ -1,4 +1,5 @@
 import { pairRuns } from '../events/pair-runs.ts'
+import { startsByRun } from '../events/paired-key.ts'
 import { runPositionOf } from '../store/station-records.ts'
 import { ATTEMPT_STATIONS } from './prime.constants.ts'
 
@@ -13,19 +14,11 @@ export function attemptOf(params: PrimeAttemptParams): number | null {
 	const { station, running } = params
 	if (station === null || station.station === null) return null
 	if (station.kind !== 'station' && station.kind !== 'running') return null
-	const { events } = pairRuns({ events: [...params.events] })
+	const { events, runs } = pairRuns({ events: [...params.events] })
+	const starts = startsByRun({ runs })
 	const recorded =
-		running === null || station.kind !== 'running'
-			? undefined
-			: events.find((event) => event.kind === 'station.start' && event.run === running.run)?.attempt
+		running === null || station.kind !== 'running' ? undefined : starts.get(running.run)?.attempt
 	if (typeof recorded === 'number') return recorded
-	const starts = new Map(
-		events.flatMap((event) =>
-			event.kind === 'station.start' && typeof event.run === 'string'
-				? [[event.run, event] as const]
-				: [],
-		),
-	)
 	const ends = events.filter((event) => event.kind === 'station.end')
 	const lastReview = ends
 		.map((end) => end.station)

@@ -14,7 +14,7 @@ import { viewDeclaredHighOf } from '../design/declared-sources.ts'
 import { lotDesignStandingOf } from '../design/design-standing.ts'
 import { DESIGN_STATES } from '../design/design.constants.ts'
 import { pairRuns } from '../events/pair-runs.ts'
-import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
+import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { tryReadGit } from '../git.ts'
@@ -232,7 +232,7 @@ function stationVerdictRowsOf(params: {
 		if (!REVIEW_STATIONS.includes(station) || typeof verdict !== 'string') continue
 		if (!STATION_VERDICTS.includes(verdict)) continue
 		if ((AGAIN_VERDICTS as readonly string[]).includes(verdict)) continue
-		const start = typeof end.run === 'string' ? starts.get(end.run) : undefined
+		const start = startOf({ starts, event: end })
 		const { round } = pairedKeyOf({ event: end, start })
 		rows.push({
 			schema: REVIEW_RECORD_SCHEMA,

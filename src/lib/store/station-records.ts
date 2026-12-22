@@ -6,7 +6,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { pairRuns } from '../events/pair-runs.ts'
-import { pairedKeyOf, startsByRun } from '../events/paired-key.ts'
+import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { readGateRecordResult, readRecordTimes } from '../events/record-times.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
@@ -403,9 +403,6 @@ export function runPositionOf(params: {
 	starts: ReadonlyMap<string, LotEvent>
 }): RunPosition {
 	const { event } = params
-	const start =
-		event.kind === 'station.end' && typeof event.run === 'string'
-			? params.starts.get(event.run)
-			: undefined
+	const start = event.kind === 'station.end' ? startOf({ starts: params.starts, event }) : undefined
 	return positionOf({ event, start })
 }
