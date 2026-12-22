@@ -242,43 +242,44 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             tree (a part that ran on another tree is refused, as is a gate that judged no test file
             while the change holds test files, or none while it holds some; each names the dialecte
             gate run that clears it (--fast, --full or --release) in the worktree, then lot approve
-            again) and no finding but a nit is open (open, or a fix still to verify), and its text
-            renders over the live body, and a lot reopened after it landed has been reviewed again
-            (refused, before the host is asked, while the lot reads reopened, until lot land lands
-            it again; then when no approving reviewer round at or after the reopen round exists;
-            then when the tree moved since that round and no lot verify or later round covers it);
-            the checks it reads are written to the lot folder's ci.jsonl first, before its approval
-            line and on a refusal too (a refused host read writes nothing), so a refusal after the
-            read keeps that ci.jsonl line and approves nothing; a lot not at work, without a
-            landing, or whose change request the host cannot find (or refuses to read) is refused
-            before the read, nothing written; a closed change request is read, its checks kept in
-            ci.jsonl, then refused; every reason is named at once (the text checked once a stacked
-            lot's route stands; a checks read the host refuses named alone), for a lot at work the
-            same reasons lot review's approve line prints; then appends { schema, at, by, reason?,
-            number, head } to the lot folder's approvals.jsonl, which review.jsonl shows as a
-            person's approve verdict with that head (a change request text rendered on another head,
-            after a later commit or a rebase, leaves it out; the body names it by kind only, never
-            the name; the orchestrator in any casing and spacing is recorded as orchestrator),
-            renders the change request's text again from the records, makes a draft ready and queues
-            it (the host's auto-merge or queue; a lot started with --on whose change request still
-            merges into its parent's branch queues as a stack up to it through the host's stack
-            merge, and only on a host with stacks once the parent's change request, read by the
-            parent's branch, is queued (auto-merge on or in the host's queue), refused otherwise,
-            nothing approved or queued (the checks read kept in ci.jsonl): approve the parent first,
-            or land it again once the parent merged); the only verb that queues, lot land never
-            does; a queue the host refuses after the up-front queue-kind check keeps the approval
-            (exit 1) and the same approval run again answers already approved, writing nothing, and
-            queues; --by orchestrator (in any casing and spacing) approves the cli's own lots only
-            (the package named @dialecte/cli), every other package waits for a person (exit 2); a
-            forbidden word in --by or --reason, or a --by holding what a public record never holds,
-            refused (exit 2) before the host is asked; a lot without a landing names lot land <id>;
-            the queued line names the queue the host answers for the change request's base (queued
-            (<the host's word for its queue>)), nothing when the read is refused or the lot is
-            stacked; a lot queued alone whose host offers neither auto-merge nor a queue is refused,
-            nothing approved, sent or queued (the checks read kept in ci.jsonl), naming what to turn
-            on (the queue kind read once, before the approval; a refused read refuses nothing); a
-            landing that stopped before its change request was recorded (landing.json with a head
-            and no number) names lot land <lot> again
+            again; unreadable gate evidence, a gate config that does not validate or no list that
+            can record the tests refuses too, naming the read) and no finding but a nit is open
+            (open, or a fix still to verify), and its text renders over the live body, and a lot
+            reopened after it landed has been reviewed again (refused, before the host is asked,
+            while the lot reads reopened, until lot land lands it again; then when no approving
+            reviewer round at or after the reopen round exists; then when the tree moved since that
+            round and no lot verify or later round covers it); the checks it reads are written to
+            the lot folder's ci.jsonl first, before its approval line and on a refusal too (a
+            refused host read writes nothing), so a refusal after the read keeps that ci.jsonl line
+            and approves nothing; a lot not at work, without a landing, or whose change request the
+            host cannot find (or refuses to read) is refused before the read, nothing written; a
+            closed change request is read, its checks kept in ci.jsonl, then refused; every reason
+            is named at once (the text checked once a stacked lot's route stands; a checks read the
+            host refuses named alone), for a lot at work the same reasons lot review's approve line
+            prints; then appends { schema, at, by, reason?, number, head } to the lot folder's
+            approvals.jsonl, which review.jsonl shows as a person's approve verdict with that head
+            (a change request text rendered on another head, after a later commit or a rebase,
+            leaves it out; the body names it by kind only, never the name; the orchestrator in any
+            casing and spacing is recorded as orchestrator), renders the change request's text again
+            from the records, makes a draft ready and queues it (the host's auto-merge or queue; a
+            lot started with --on whose change request still merges into its parent's branch queues
+            as a stack up to it through the host's stack merge, and only on a host with stacks once
+            the parent's change request, read by the parent's branch, is queued (auto-merge on or in
+            the host's queue), refused otherwise, nothing approved or queued (the checks read kept
+            in ci.jsonl): approve the parent first, or land it again once the parent merged); the
+            only verb that queues, lot land never does; a queue the host refuses after the up-front
+            queue-kind check keeps the approval (exit 1) and the same approval run again answers
+            already approved, writing nothing, and queues; --by orchestrator (in any casing and
+            spacing) approves the cli's own lots only (the package named @dialecte/cli), every other
+            package waits for a person (exit 2); a forbidden word in --by or --reason, or a --by
+            holding what a public record never holds, refused (exit 2) before the host is asked; a
+            lot without a landing names lot land <id>; the queued line names the queue the host
+            answers for the change request's base (queued (<the host's word for its queue>)),
+            nothing when the read is refused or the lot is stacked; a lot queued alone whose host
+            offers neither auto-merge nor a queue is refused, nothing approved, sent or queued (the
+            checks read kept in ci.jsonl), naming what to turn on (the queue kind read once, before
+            the approval; a refused read refuses nothing); a landing that stopped before its change
+            request was recorded (landing.json with a head and no number) names lot land <lot> again
   approve - a worktree holding a change not committed is refused first (exit 1), after the lot's
             state and before the host is asked or anything is recorded: the same check and line as
             `lot land`; `lot review` gives that one reason alone

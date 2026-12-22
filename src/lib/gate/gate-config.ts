@@ -27,6 +27,7 @@ import {
 	NO_CHECK_JOB,
 	NO_NPM_SCRIPT_REASON,
 	NPM_RUN_PATTERN,
+	GATE_NOT_AN_OBJECT,
 	SKIP_PROBLEMS,
 	SKIP_REASON_MAX_LENGTH,
 } from './gate-config.constants.ts'
@@ -56,6 +57,8 @@ export class GateConfigError extends Error {
 export function validateGateConfig(packageJson: PackageJson): void {
 	const gate = packageJson.dialecte?.gate
 	if (gate === undefined) return
+	if (typeof gate !== 'object' || gate === null || Array.isArray(gate))
+		throw new GateConfigError(GATE_NOT_AN_OBJECT)
 	for (const list of GATE_LIST_NAMES) {
 		if (gate[list] === undefined) continue
 		validateStepList({
