@@ -23,6 +23,8 @@ export const LANDING_LINES = {
 		'lot land: the forecast against origin/{base} cannot run: {reason}: nothing pushed',
 	pairHeld: '! {lot}: {hold}',
 	rebased: 'rebased onto origin/{base} {commit}',
+	rebaseNotUndone:
+		'lot land: rebasing onto origin/{base} conflicts in {files} and git rebase --abort failed ({reason}): the worktree is mid-rebase, run git rebase --abort there by hand; nothing pushed',
 	// a lot that holds a merge takes origin's base by merging it, never by a rebase that drops the merge (LMS-1)
 	merged: 'merged {label} {commit} (the lot holds a merge: kept merge-shaped)',
 	mergeConflict:
@@ -34,6 +36,9 @@ export const LANDING_LINES = {
 		"lot land: the lot's shape against {upstream} cannot be read: {reason}: nothing pushed",
 	// the commit holds refused a commit a move wrote: every move of this landing undone to the entry head
 	moveUndone: 'the moves lot land made are undone; nothing pushed',
+	// the reset that undoes the moves failed: never a silent moveUndone (LMS-1)
+	moveNotUndone:
+		'lot land: the moves lot land made could not be undone (git reset --keep {entry} failed: {reason}): reset the worktree to {entry} by hand; nothing pushed',
 	pushed: 'pushed {branch} {commit}',
 	pushRefused: 'lot land: the push of {branch} was refused: {reason}',
 	pushedOutside:

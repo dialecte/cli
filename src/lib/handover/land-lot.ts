@@ -18,6 +18,7 @@ import { prepareChangeRequest } from '../change-request/change-request-sources.t
 import { FRAGMENT_PATTERN } from '../change-request/change-request.constants.ts'
 import { readSentBody, recordSent, sendWithRecord } from '../change-request/send-with-record.ts'
 import { renderChangeRequest } from '../change-request/sent-body.ts'
+import { firstLineOf } from '../coordination/bounded-git.ts'
 import { recordForecastRun } from '../coordination/forecast-record.ts'
 import { forecastConflictsText, forecastHoldText } from '../coordination/forecast-view.ts'
 import { AGAINST_MAIN, FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
@@ -846,28 +847,45 @@ function rebaseOntoOrigin(params: {
 	const files = readGit({ root: worktree, args: ['diff', '--name-only', '--diff-filter=U'] })
 		.split('\n')
 		.filter(Boolean)
-	spawnSync('git', ['rebase', '--abort'], { cwd: worktree })
+	const named = files.length > 0 ? files.join(', ') : 'the lot'
+	const abort = spawnSync('git', ['rebase', '--abort'], { cwd: worktree, encoding: 'utf8' })
+	if (abort.status !== 0)
+		return {
+			refusal: LANDING_LINES.rebaseNotUndone
+				.replace('{base}', () => base)
+				.replace('{files}', () => named)
+				.replace('{reason}', () => firstLineOf({ ...abort, timedOut: false })),
+			exitCode: NOT_UNDONE_EXIT_CODE,
+		}
 	return {
 		refusal: LANDING_LINES.conflict
 			.replaceAll('{base}', () => base)
-			.replace('{files}', () => (files.length > 0 ? files.join(', ') : 'the lot')),
+			.replace('{files}', () => named),
 		exitCode: 1,
 	}
 }
 
 /**
  * Every move of this landing undone (`git reset --keep` to the head the landing started from), after a commit a move
- * wrote was refused: `lines`, then the moves-undone line, exit 1; nothing pushed.
+ * wrote was refused: `lines`, then the moves-undone line, exit 1; a reset that fails says so (the moves-not-undone
+ * line naming the entry head, exit 2). Nothing pushed either way.
  */
 function undoMoves(params: {
 	worktree: string
 	entryHead: string
 	lines: readonly string[]
 }): LandingResult {
-	spawnSync('git', ['reset', '--quiet', '--keep', params.entryHead], {
+	const reset = spawnSync('git', ['reset', '--quiet', '--keep', params.entryHead], {
 		cwd: params.worktree,
 		encoding: 'utf8',
 	})
+	if (reset.status !== 0) {
+		const entry = params.entryHead.slice(0, SHORT_SHA_LENGTH)
+		const notUndone = LANDING_LINES.moveNotUndone
+			.replaceAll('{entry}', () => entry)
+			.replace('{reason}', () => firstLineOf({ ...reset, timedOut: false }))
+		return { exitCode: NOT_UNDONE_EXIT_CODE, lines: [...params.lines, notUndone] }
+	}
 	return { exitCode: 1, lines: [...params.lines, LANDING_LINES.moveUndone] }
 }
 

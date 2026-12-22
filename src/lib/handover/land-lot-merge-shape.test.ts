@@ -4,16 +4,18 @@
  * move wrote (land's merge commit alone, or the replayed commits of a rebase), a refusal undoing every move.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, writeFileSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
+import { REFUSED_READ } from '../../../test/failing-git.constants.ts'
+import { failGitReadsOf } from '../../../test/failing-git.ts'
 import {
 	landingRepository,
 	landOnOrigin,
 	recordingHost,
 	storeLandingRepository,
 } from '../../../test/land-lot.ts'
-import { mergeResolving } from '../../../test/landing-repository.ts'
+import { commitIn, mergeResolving } from '../../../test/landing-repository.ts'
 import { git, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
@@ -34,9 +36,13 @@ const NOW = new Date('2026-12-22T09:00:00Z')
 /** The lines of a kept merge shape and of an undone move, in their words: their keys do not exist before the change. */
 const MERGED_LINE = 'merged {label} {commit} (the lot holds a merge: kept merge-shaped)'
 const MOVE_UNDONE_LINE = 'the moves lot land made are undone; nothing pushed'
+const MOVE_NOT_UNDONE_LINE =
+	'lot land: the moves lot land made could not be undone (git reset --keep {entry} failed: {reason}): reset the worktree to {entry} by hand; nothing pushed'
+const REBASE_NOT_UNDONE_LINE =
+	'lot land: rebasing onto origin/{base} conflicts in {files} and git rebase --abort failed ({reason}): the worktree is mid-rebase, run git rebase --abort there by hand; nothing pushed'
 
 /** The error the fake git gives for `rev-list --merges`. */
-const SHAPE_ERROR = 'fatal: the merges cannot be listed here'
+const SHAPE_ERROR = REFUSED_READ
 
 /** The first signature of the host table, as the commit holds read it. */
 function firstSignature(): string {
@@ -106,10 +112,14 @@ function isAncestor(params: { repository: LandingRepository; ancestor: string; o
 
 /**
  * The store lot whose merge of `topic` resolved a conflict on `src/x.ts` (`origin/main` when not given, after origin
- * moved `src/x.ts` to `x = 2`), then origin's main moved on `src/other.ts` with `message`; the lot's head and origin's
- * new tip.
+ * moved `src/x.ts` to `x = 2`), then origin's main moved on `tipFiles` (`src/other.ts`) with `message`; the lot's head
+ * and origin's new tip.
  */
-function mergeShapedLot(params: { topic?: 'other-branch'; message?: string }) {
+function mergeShapedLot(params: {
+	topic?: 'other-branch'
+	message?: string
+	tipFiles?: Record<string, string>
+}) {
 	const repository = storeLandingRepository()
 	if (params.topic === 'other-branch') {
 		git({ root: repository.root, args: ['branch', 'topic', 'main'] })
@@ -133,7 +143,7 @@ function mergeShapedLot(params: { topic?: 'other-branch'; message?: string }) {
 	}
 	const tip = landOnOrigin({
 		origin: repository.origin,
-		files: { 'src/other.ts': 'export const other = 1\n' },
+		files: params.tipFiles ?? { 'src/other.ts': 'export const other = 1\n' },
 		message: params.message ?? 'feat(other): other answers one',
 	})
 	return { repository, head: headOf(repository), tip }
@@ -144,31 +154,9 @@ function hostTrailerMessage(): string {
 	return `feat(other): other answers one\n\nCo-authored-by: ${firstSignature()}\n`
 }
 
-/** Puts a `git` first on the PATH that fails `rev-list` with `--merges` and runs the real git for every other call. */
+/** Puts a `git` first on the PATH that fails `rev-list --merges` and runs the real git for every other call. */
 function failMergesList(): void {
-	const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
-	if (real === '') throw new Error('no git on the PATH to stand in front of')
-	const folder = temporaryFolder('dialecte-fake-git-')
-	const script = join(folder, 'git')
-	writeFileSync(
-		script,
-		[
-			'#!/bin/sh',
-			'listing=0; merges=0',
-			'for argument in "$@"; do',
-			'\t[ "$argument" = rev-list ] && listing=1',
-			'\t[ "$argument" = --merges ] && merges=1',
-			'done',
-			'if [ $listing = 1 ] && [ $merges = 1 ]; then',
-			`\tprintf '%s\\n' '${SHAPE_ERROR}' >&2`,
-			'\texit 128',
-			'fi',
-			`exec '${real}' "$@"`,
-			'',
-		].join('\n'),
-	)
-	chmodSync(script, 0o755)
-	vi.stubEnv('PATH', `${folder}${delimiter}${process.env.PATH ?? ''}`)
+	failGitReadsOf({ pattern: 'rev-list --merges' })
 }
 
 /** Whether a line is the commit hold's refusal of a committer naming a coding-agent host. */
@@ -285,3 +273,116 @@ describe('lot land: the commit holds after a move', { timeout: SCRATCH_GIT_CASE_
 		}).toEqual({ exitCode: 1, held: true, last: MOVE_UNDONE_LINE, head, pushed: '' })
 	})
 })
+
+describe(
+	'lot land: a move not undone, and the landings kept',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it("1.10 the refusal of row 1.9 and a failing git reset --keep -> the hold's line then the moves-not-undone line naming the entry head, exit 2, nothing pushed", () => {
+			const repository = storeLandingRepository()
+			landOnOrigin({ origin: repository.origin, files: { 'src/other.ts': 'export {}\n' } })
+			const head = headOf(repository)
+			commitAsHost()
+			failGitReadsOf({ pattern: '--keep' })
+
+			const landed = land(repository)
+
+			vi.unstubAllEnvs()
+			expect({
+				exitCode: landed.exitCode,
+				held: isCommitterRefusal(landed.lines.at(-2) ?? ''),
+				last: landed.lines.at(-1),
+				pushed: pushedHead(repository),
+			}).toEqual({
+				exitCode: 2,
+				held: true,
+				// {entry} is the entry head at 12 characters, as every commit the landing lines name
+				last: MOVE_NOT_UNDONE_LINE.replaceAll('{entry}', head.slice(0, SHORT_SHA_LENGTH)).replace(
+					'{reason}',
+					REFUSED_READ,
+				),
+				pushed: '',
+			})
+		})
+
+		it('1.8 a linear lot whose rebase conflicts where the forecast said clean, and a failing git rebase --abort -> the rebase-not-undone line, exit 2, nothing pushed', () => {
+			const repository = landingRepository()
+			// the lot changes README.md and changes it back: its merge with origin is clean, its rebase conflicts
+			commitIn({ root: repository.worktree, files: { 'README.md': 'lot\n' }, message: 'docs: lot' })
+			commitIn({
+				root: repository.worktree,
+				files: { 'README.md': 'scratch\n' },
+				message: 'docs: back',
+			})
+			landOnOrigin({ origin: repository.origin, files: { 'README.md': 'origin\n' } })
+			failGitReadsOf({ pattern: 'rebase --abort' })
+
+			const landed = land(repository)
+
+			vi.unstubAllEnvs()
+			expect({
+				exitCode: landed.exitCode,
+				lines: landed.lines,
+				pushed: pushedHead(repository),
+			}).toEqual({
+				exitCode: 2,
+				lines: [
+					REBASE_NOT_UNDONE_LINE.replace('{base}', 'main')
+						.replace('{files}', 'README.md')
+						.replace('{reason}', REFUSED_READ),
+				],
+				pushed: '',
+			})
+		})
+
+		it('1.1 a linear lot behind origin -> rebased onto its tip, the rebased line, pushed (pin)', () => {
+			const repository = landingRepository()
+			const tip = landOnOrigin({
+				origin: repository.origin,
+				files: { 'src/other.ts': 'export {}\n' },
+			})
+
+			const landed = land(repository)
+
+			expect({
+				exitCode: landed.exitCode,
+				rebased: landed.lines.includes(
+					`rebased onto origin/main ${tip.slice(0, SHORT_SHA_LENGTH)}`,
+				),
+				linear: git({ root: repository.worktree, args: ['rev-list', '--merges', 'HEAD'] }),
+				pushed: pushedHead(repository),
+			}).toEqual({ exitCode: 0, rebased: true, linear: '', pushed: headOf(repository) })
+		})
+
+		it("1.1 a lot that holds origin's tip -> nothing moved, pushed at its own head (pin)", () => {
+			const repository = landingRepository()
+			const head = headOf(repository)
+
+			const landed = land(repository)
+
+			expect({
+				exitCode: landed.exitCode,
+				moved: landed.lines.some((line) => /^(rebased|merged) /.test(line)),
+				head: headOf(repository),
+				pushed: pushedHead(repository),
+			}).toEqual({ exitCode: 0, moved: false, head, pushed: head })
+		})
+
+		it("1.4 a lot that holds a merge, origin's tip conflicting with it -> the forecast's base conflict, nothing moved, nothing pushed (pin)", () => {
+			const { repository, head } = mergeShapedLot({
+				tipFiles: { 'src/x.ts': 'export const x = 4\n' },
+			})
+
+			const landed = land(repository)
+
+			expect({
+				exitCode: landed.exitCode,
+				conflict: landed.lines.some((line) =>
+					line.startsWith('lot land: the lot conflicts with origin/main in src/x.ts'),
+				),
+				head: headOf(repository),
+				pushed: pushedHead(repository),
+			}).toEqual({ exitCode: 1, conflict: true, head, pushed: '' })
+		})
+	},
+)
