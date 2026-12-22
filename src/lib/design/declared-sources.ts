@@ -6,10 +6,34 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readDeclaredHigh } from '../risk/declared-high.ts'
+import { heldDeclaredHighOf } from '../risk/held-declared-high.ts'
 import { readIdentity } from '../store/identity.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { BASE_DECLARED_SCHEMA } from './design.constants.ts'
+
+/**
+ * The checkouts and the base snapshot a lot is held to as its views read them, the inputs of `heldDeclaredHighOf`: the
+ * repository's main checkout and the lot's worktree when it exists, and the snapshot `lot start` recorded.
+ *
+ * @intent read where a lot's shared areas are declared without starting a process
+ * @internal
+ */
+export function viewSourcesOf(params: { lotFolder: string }): {
+	checkouts: string[]
+	snapshot: string[]
+} {
+	const identity = readIdentity(params)
+	const snapshot = readBaseSnapshot(params)
+	if (identity === undefined) return { checkouts: [], snapshot }
+	const { worktree } = identity
+	return {
+		checkouts: [
+			identity.repository,
+			...(worktree !== null && existsSync(worktree) ? [worktree] : []),
+		],
+		snapshot,
+	}
+}
 
 /**
  * The areas a view holds a lot to: its base snapshot, its main checkout's and its worktree's.
@@ -18,22 +42,7 @@ import { BASE_DECLARED_SCHEMA } from './design.constants.ts'
  * @internal
  */
 export function viewDeclaredHighOf(params: { lotFolder: string }): string[] {
-	const identity = readIdentity(params)
-	const snapshot = readBaseSnapshot(params)
-	if (identity === undefined) return snapshot
-	const { worktree } = identity
-	const roots = [
-		identity.repository,
-		...(worktree !== null && existsSync(worktree) ? [worktree] : []),
-	]
-	return [
-		...new Set([
-			...snapshot,
-			...roots.flatMap(function declaredOf(root) {
-				return readDeclaredHigh({ root })
-			}),
-		]),
-	]
+	return heldDeclaredHighOf(viewSourcesOf(params))
 }
 
 /** The globs of the lot folder's base snapshot; none without it or when it does not read. */

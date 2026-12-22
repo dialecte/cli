@@ -100,3 +100,90 @@ describe('deriveLotRiskClass: the lot base', { timeout: SCRATCH_GIT_CASE_TIMEOUT
 		}).toEqual({ class: 'high', reasonFiles: [OWN_RISKY_FILE] })
 	})
 })
+
+const DECLARING_PACKAGE = `${JSON.stringify({ name: 'demo-package', dialecte: { risk: { high: ['src/risky/**'] } } })}\n`
+const PLAIN_PACKAGE = `${JSON.stringify({ name: 'demo-package' })}\n`
+
+describe(
+	'deriveLotRiskClass: the shared areas a lot is held to',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it('S-6: a lot whose base declares nothing while the main checkout declares the area since the cut -> high for its own file of the area', () => {
+			const workspace = createBriefWorkspace()
+			const { repository } = workspace
+			commitFiles({
+				root: repository,
+				files: { 'package.json': PLAIN_PACKAGE },
+				message: 'chore: package',
+			})
+			const cut = git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+			const worktree = addWorktreeFolder({ workspace, folderName: LOT_NAME })
+			commitFiles({
+				root: worktree,
+				files: { [OWN_RISKY_FILE]: 'export {}\n' },
+				message: 'feat: own',
+			})
+			commitFiles({
+				root: repository,
+				files: { 'package.json': DECLARING_PACKAGE },
+				message: 'chore: declare the area',
+			})
+			const folder = writeStoreLot({
+				workspace,
+				name: LOT_NAME,
+				scope: ['src/'],
+				worktree,
+				repository,
+				base: { ref: 'main', commit: cut },
+			})
+
+			const derivation = deriveLotRiskClass({ folder, cwd: worktree })
+
+			expect({
+				class: derivation?.class,
+				reasonFiles: (derivation?.reasons ?? []).flatMap((reason) =>
+					'file' in reason && typeof reason.file === 'string' ? [reason.file] : [],
+				),
+			}).toEqual({ class: 'high', reasonFiles: [OWN_RISKY_FILE] })
+		})
+
+		it('S-7: a lot whose worktree and main checkout dropped the entry its base declares -> still high for its own file of the area, from the base alone', () => {
+			const workspace = createBriefWorkspace()
+			const { repository } = workspace
+			commitFiles({
+				root: repository,
+				files: { 'package.json': DECLARING_PACKAGE },
+				message: 'chore: package',
+			})
+			const cut = git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+			const worktree = addWorktreeFolder({ workspace, folderName: LOT_NAME })
+			commitFiles({
+				root: worktree,
+				files: { 'package.json': PLAIN_PACKAGE, [OWN_RISKY_FILE]: 'export {}\n' },
+				message: 'feat: own, the entry dropped',
+			})
+			commitFiles({
+				root: repository,
+				files: { 'package.json': PLAIN_PACKAGE },
+				message: 'chore: main drops the entry after the cut',
+			})
+			const folder = writeStoreLot({
+				workspace,
+				name: LOT_NAME,
+				scope: ['src/'],
+				worktree,
+				repository,
+				base: { ref: 'main', commit: cut },
+			})
+
+			const derivation = deriveLotRiskClass({ folder, cwd: worktree })
+
+			expect({
+				class: derivation?.class,
+				reasonFiles: (derivation?.reasons ?? []).flatMap((reason) =>
+					'file' in reason && typeof reason.file === 'string' ? [reason.file] : [],
+				),
+			}).toEqual({ class: 'high', reasonFiles: [OWN_RISKY_FILE] })
+		})
+	},
+)

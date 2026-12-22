@@ -11,13 +11,14 @@ import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { readCommitOrNone } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
-import { readBaseDeclaredHigh } from '../risk/derive-lot-risk-class.ts'
+import { readBaseDeclaredHigh } from '../risk/base-declared-high.ts'
+import { heldDeclaredHighOf } from '../risk/held-declared-high.ts'
 import { readIdentity } from '../store/identity.ts'
 import { recordText, replaceWhole } from '../store/publish.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { fallbackLotBaseOf } from '../tdd/lot-fallback-base.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
-import { viewDeclaredHighOf } from './declared-sources.ts'
+import { viewDeclaredHighOf, viewSourcesOf } from './declared-sources.ts'
 import { BASE_DECLARED_SCHEMA, RECORDED_BASE_NOTE } from './design.constants.ts'
 
 /**
@@ -44,7 +45,7 @@ export function recordBaseDeclared(params: { lotFolder: string; root: string; re
 /**
  * The areas a lot is held to where a refusal may follow: its views' areas and those `base` declares, read through git
  * in the worktree `root` - the base the run resolved (`resolveTddBase`, the lot base the risk class, tdd and the hook
- * read), so the need and the risk class never disagree.
+ * read); the views add the lot's base snapshot, which the risk class does not read.
  *
  * @intent read the shared areas a lot is held to, through git, for a verb that may refuse
  * @internal
@@ -54,12 +55,10 @@ export function gitDeclaredHighOf(params: {
 	root: string
 	base: string
 }): string[] {
-	return [
-		...new Set([
-			...viewDeclaredHighOf(params),
-			...readBaseDeclaredHigh({ root: params.root, base: params.base }),
-		]),
-	]
+	return heldDeclaredHighOf({
+		...viewSourcesOf(params),
+		base: readBaseDeclaredHigh({ root: params.root, base: params.base }),
+	})
 }
 
 /**
