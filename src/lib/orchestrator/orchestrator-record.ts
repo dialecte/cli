@@ -136,13 +136,18 @@ function nodeExpectedTextOf(params: ExpectedTextParams): string {
 	return names.length === 0 ? ORCHESTRATOR_ANY_VALUE_TEXT : joinedOf({ words: names })
 }
 
+/** `item` at one, `items` otherwise. */
+function itemsOf(params: { count: unknown }): string {
+	return params.count === 1 ? 'item' : 'items'
+}
+
 function constraintTextOf(params: { fault: Extract<SchemaValueFault, { kind: 'value' }> }): string {
 	const { fault } = params
 	switch (fault.constraint) {
 		case 'minItems':
-			return `at least ${String(fault.limit)} items`
+			return `at least ${String(fault.limit)} ${itemsOf({ count: fault.limit })}`
 		case 'maxItems':
-			return `at most ${String(fault.limit)} items`
+			return `at most ${String(fault.limit)} ${itemsOf({ count: fault.limit })}`
 		case 'minimum':
 			return `at least ${String(fault.limit)}`
 		case 'minLength':

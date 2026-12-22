@@ -95,3 +95,6 @@ export const OPEN_INDEX_SIGNATURE = '[key: string]: unknown'
 
 /** The binding strength of a type expression, weakest first: a part weaker than its place needs parentheses. */
 export const TYPE_PRECEDENCES = ['union', 'intersection', 'operator', 'atom'] as const
+
+/** A type name that starts with one of these letters takes `an`, any other `a`. */
+export const VOWEL_INITIAL = /^[aeiou]/

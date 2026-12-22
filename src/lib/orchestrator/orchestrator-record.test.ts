@@ -731,3 +731,28 @@ describe('readOrchestratorRecord, log events (matrix 27)', () => {
 		expect(readOf({ text: textOf(row.value), kind: 'event' })).toEqual(faultAnswer(row.expected))
 	})
 })
+
+describe('readOrchestratorRecord, the item count text at a limit of 1', () => {
+	const LIST_LABEL = 'list.schema.json'
+	it.each<{ name: string; schema: JsonSchema; text: string; message: string }>([
+		{
+			name: 'minItems 1, an empty list',
+			schema: { type: 'array', minItems: 1 },
+			text: '[]',
+			message: 'list: expected at least 1 item',
+		},
+		{
+			name: 'maxItems 1, two items',
+			schema: { type: 'array', maxItems: 1 },
+			text: '[1,2]',
+			message: 'list: expected at most 1 item',
+		},
+	])('$name -> the count text in the singular', ({ schema, text, message }) => {
+		try {
+			readOrchestratorRecord({ text, schema, schemas: { [LIST_LABEL]: schema }, root: 'list' })
+			expect.unreachable('the reader accepted the list')
+		} catch (error) {
+			expect(error instanceof Error ? error.message : String(error)).toBe(message)
+		}
+	})
+})

@@ -21,11 +21,8 @@ export const FORMATTER_FAULTS = {
 /** The fault kinds the writer fixes: every other kind blocks writing. */
 export const FIXABLE_FAULT_KINDS = ['missing', 'stale', 'orphan'] as const
 
-/** The prefix of the folder below the root the generated texts are formatted in, removed after. */
+/** The purpose prefix of the scratch folder the generated texts are formatted in, removed after. */
 export const FORMAT_FOLDER_PREFIX = 'schema-types-format-'
-
-/** The package's oxfmt config, from its root, handed to the formatter when it exists. */
-export const FORMAT_CONFIG_FILE = '.oxfmtrc.json'
 
 /** The package of the formatter the cli declares, and its binary. */
 export const OXFMT_PACKAGE = 'oxfmt'

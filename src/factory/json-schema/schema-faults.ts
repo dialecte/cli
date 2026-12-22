@@ -2,6 +2,7 @@
  * The validator over the cli's schema subset: the faults of the schemas themselves, the faults of a value against
  * one of them, and the checker lines of value faults.
  */
+import { VOWEL_INITIAL } from './json-schema.constants.ts'
 import { nodeShapeFaultsOf } from './schema-shape.ts'
 import { valueFaultsOf } from './schema-value.ts'
 
@@ -60,7 +61,7 @@ function faultTextOf(params: { fault: SchemaValueFault }): string {
 		case 'unknown-key':
 			return 'unknown key'
 		case 'type':
-			return `not a ${fault.expected.join(' or ')}`
+			return `not ${articleOf({ word: fault.expected[0] ?? '' })} ${fault.expected.join(' or ')}`
 		case 'enum':
 			return 'not in enum'
 		case 'const':
@@ -70,6 +71,11 @@ function faultTextOf(params: { fault: SchemaValueFault }): string {
 		case 'value':
 			return constraintTextOf({ fault })
 	}
+}
+
+/** `an` before a vowel-initial word, else `a`. */
+function articleOf(params: { word: string }): string {
+	return VOWEL_INITIAL.test(params.word) ? 'an' : 'a'
 }
 
 function constraintTextOf(params: { fault: Extract<SchemaValueFault, { kind: 'value' }> }): string {

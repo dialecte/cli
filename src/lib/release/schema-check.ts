@@ -5,11 +5,10 @@
 import {
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
+	lstatSync,
 	readFileSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
@@ -23,10 +22,11 @@ import {
 import { schemaShapeFaultsOf } from '../../factory/json-schema/schema-faults.ts'
 import { schemaTypeModuleOf } from '../../factory/json-schema/schema-types.ts'
 import { ownBin } from '../bin.ts'
+import { FORMAT_CONFIG_FILE } from '../format.constants.ts'
 import { formatFiles } from '../format.ts'
+import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import {
 	FIXABLE_FAULT_KINDS,
-	FORMAT_CONFIG_FILE,
 	FORMAT_FOLDER_PREFIX,
 	FORMATTER_FAULTS,
 	NOT_A_SCHEMA_OBJECT,
@@ -55,7 +55,11 @@ export function schemaCheckOf(params: SchemaCheckParams): SchemaCheck {
 	return checkOf({ faults: analysisOf(params).faults })
 }
 
-/** Writes the missing and stale modules and deletes the orphans; on any fault writes and deletes nothing. */
+/**
+ * Writes the missing and stale modules and deletes the orphans; on any fault writes and deletes nothing. It writes
+ * only after a fault-free check, so no write follows a link. An I/O failure midway (EACCES, ENOSPC) can leave the
+ * modules written so far (generated files; the next run repairs them).
+ */
 export function writeSchemaTypes(params: SchemaCheckParams): SchemaWrite {
 	const { root } = params
 	const analysis = analysisOf(params)
@@ -91,7 +95,7 @@ export function defaultSchemaFormatOf(params: DefaultSchemaFormatParams): Schema
 
 /** The formatter of the oxfmt the cli declares; a missing one is a failure, never text left as written. */
 function declaredSchemaFormat(): SchemaFormat {
-	const oxfmtPath = ownBin(OXFMT_PACKAGE, OXFMT_PACKAGE)
+	const oxfmtPath = ownBin({ pkg: OXFMT_PACKAGE, binName: OXFMT_PACKAGE })
 	return oxfmtPath ? defaultSchemaFormatOf({ oxfmtPath }) : formatterNotFound
 }
 
@@ -268,6 +272,15 @@ function generatedOf(params: { reading: SchemaReading }): {
 	}
 }
 
+/** The status of `path` itself (a link is not followed), or undefined when nothing is there. */
+function linkStatOf(params: { path: string }): ReturnType<typeof lstatSync> | undefined {
+	try {
+		return lstatSync(params.path)
+	} catch {
+		return undefined
+	}
+}
+
 /** The files of the generated folder: a non-module is stray, a module of no schema file an orphan. */
 function generatedFolderOf(params: { root: string; stems: string[] }): {
 	faults: SchemaCheckFault[]
@@ -275,11 +288,14 @@ function generatedFolderOf(params: { root: string; stems: string[] }): {
 } {
 	const { root, stems } = params
 	const folder = join(root, GENERATED_FOLDER)
-	if (!existsSync(folder)) return { faults: [], orphans: [] }
+	const kind = linkStatOf({ path: folder })
+	if (!kind) return { faults: [], orphans: [] }
+	if (!kind.isDirectory())
+		return { faults: [{ kind: 'stray', path: GENERATED_FOLDER }], orphans: [] }
 	const suffix = SCHEMA_TYPE_TARGETS.source.fileSuffix
 	const entries = readdirSync(folder)
 		.sort()
-		.map((name) => ({ name, isFile: statSync(join(folder, name)).isFile() }))
+		.map((name) => ({ name, isFile: lstatSync(join(folder, name)).isFile() }))
 	const strays = entries.filter((entry) => !entry.isFile || !entry.name.endsWith(suffix))
 	const orphans = entries
 		.filter((entry) => entry.isFile && entry.name.endsWith(suffix))
@@ -295,8 +311,8 @@ function generatedFolderOf(params: { root: string; stems: string[] }): {
 }
 
 /**
- * The modules as the formatter writes them, formatted in a folder of their own below `root` (so the root's config
- * and ignore files apply as they would to the written modules), removed after.
+ * The modules as the formatter writes them, formatted in a scratch folder of their own (the formatter is still
+ * handed `root`, so its config applies as it would to the written modules), removed after.
  */
 function formattedOf(params: {
 	root: string
@@ -305,7 +321,7 @@ function formattedOf(params: {
 }): { ok: true; modules: ExpectedModule[] } | { ok: false; reason: 'failed' | 'not-found' } {
 	const { root, modules, format } = params
 	if (!modules.length) return { ok: true, modules: [] }
-	const folder = mkdtempSync(join(root, FORMAT_FOLDER_PREFIX))
+	const folder = makeScratchFolder({ purpose: FORMAT_FOLDER_PREFIX, cwd: root })
 	try {
 		const files = modules.map(function writtenOf(module) {
 			const file = join(folder, basename(module.path))

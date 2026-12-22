@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 
 import { VERB_PLACES } from '../cli-floor/verb-places.constants.ts'
+import { FORMAT_CONFIG_FILE } from '../format.constants.ts'
 import { formatFiles } from '../format.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { COMMAND_FAMILIES, USAGE_PREFIX } from './command-map.constants.ts'
@@ -15,7 +16,6 @@ import {
 	MARKDOWN_SPECIAL_CHARACTERS,
 	PAGE_EXTENSION,
 	REFERENCE_FOLDER,
-	REFERENCE_FORMAT_CONFIG,
 	REFERENCE_INDEX_FILE,
 	REFERENCE_INDEX_TITLE,
 	RENAMED_COLUMNS,
@@ -204,7 +204,7 @@ function formattedPages(params: { root: string; texts: string[] }): FormattedPag
 
 /** The package's oxfmt config when it has one. */
 function formatOptionsOf(params: { root: string }): { config?: string } {
-	const config = join(params.root, REFERENCE_FORMAT_CONFIG)
+	const config = join(params.root, FORMAT_CONFIG_FILE)
 	return existsSync(config) ? { config } : {}
 }
 

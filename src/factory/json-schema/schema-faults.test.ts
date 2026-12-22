@@ -156,6 +156,12 @@ const KEYWORD_CASES: Record<string, ValueRow> = {
 		faults: [{ kind: 'type', path: [], expected: ['string', 'number', 'null'] }],
 		lines: ['$: not a string or number or null'],
 	},
+	'type array starting with a vowel word: a non-member -> the article of the first name': {
+		value: 'x',
+		schema: { type: ['object', 'null'] },
+		faults: [{ kind: 'type', path: [], expected: ['object', 'null'] }],
+		lines: ['$: not an object or null'],
+	},
 	'type: one name -> its name in the line': {
 		value: 'x',
 		schema: { type: 'number' },
@@ -166,7 +172,7 @@ const KEYWORD_CASES: Record<string, ValueRow> = {
 		value: 1.5,
 		schema: { type: 'integer', minimum: 5 },
 		faults: [{ kind: 'type', path: [], expected: ['integer'] }],
-		lines: ['$: not a integer'],
+		lines: ['$: not an integer'],
 	},
 	'integer: a whole number -> no fault': {
 		value: 2,
@@ -178,25 +184,25 @@ const KEYWORD_CASES: Record<string, ValueRow> = {
 		value: null,
 		schema: { type: 'object', required: ['a'] },
 		faults: [{ kind: 'type', path: [], expected: ['object'] }],
-		lines: ['$: not a object'],
+		lines: ['$: not an object'],
 	},
 	'object: a list -> type fault, no required fault': {
 		value: [],
 		schema: { type: 'object', required: ['a'] },
 		faults: [{ kind: 'type', path: [], expected: ['object'] }],
-		lines: ['$: not a object'],
+		lines: ['$: not an object'],
 	},
 	'object: a string with an allOf part -> only the type fault': {
 		value: 'x',
 		schema: { type: 'object', allOf: [{ required: ['a'] }] },
 		faults: [{ kind: 'type', path: [], expected: ['object'] }],
-		lines: ['$: not a object'],
+		lines: ['$: not an object'],
 	},
 	'array: an object -> type fault, no minItems fault': {
 		value: {},
 		schema: { type: 'array', minItems: 1 },
 		faults: [{ kind: 'type', path: [], expected: ['array'] }],
-		lines: ['$: not a array'],
+		lines: ['$: not an array'],
 	},
 	'minItems: fewer items -> below minItems': {
 		value: [1],

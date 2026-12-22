@@ -8,8 +8,20 @@
  * the formatter); a missing, stale or orphan module is what it fixes, not a fault.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import {
+	appendFileSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
+	realpathSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import { SHIPPED_SCHEMA_CLASH } from './release.constants.ts'
@@ -569,6 +581,145 @@ describe('writeSchemaTypes over a scratch tree (matrix 20a, 20b, 21b)', () => {
 			expect(treeOf(root)).toEqual(files)
 		},
 	)
+})
+
+/**
+ * Every entry under `root` without following a link, by relative path: a file's text, a link as `-> target`, a folder
+ * as an empty text (a dangling link is an entry too).
+ */
+function entriesOf(root: string): Record<string, string> {
+	return Object.fromEntries(
+		readdirSync(root, { recursive: true, encoding: 'utf8' })
+			.sort()
+			.map(function entryOf(path): [string, string] {
+				const stat = lstatSync(join(root, path))
+				if (stat.isSymbolicLink()) return [path, `-> ${readlinkSync(join(root, path))}`]
+				return [path, stat.isFile() ? readFileSync(join(root, path), 'utf8') : '']
+			}),
+	)
+}
+
+/** Whether `file`, with its folder's links resolved, lies under `root` (itself resolved). */
+function isUnder(params: { file: string; root: string }): boolean {
+	const from = relative(
+		realpathSync(params.root),
+		join(realpathSync(dirname(params.file)), params.file.slice(dirname(params.file).length + 1)),
+	)
+	return !from.startsWith('..') && !isAbsolute(from)
+}
+
+const OUTSIDE_TEXT = 'outside the package\n'
+
+/** A link at `path` under `root`, in a generated folder made for it. */
+function linkInGenerated(params: { root: string; target: string; path: string }): void {
+	mkdirSync(join(params.root, GENERATED), { recursive: true })
+	symlinkSync(params.target, join(params.root, params.path))
+}
+
+type LinkRow = {
+	name: string
+	/** Makes the link(s) in `root`; `outside` is a folder beside it holding a file `target.txt`. */
+	link: (params: { root: string; outside: string }) => void
+	strays: FaultView[]
+}
+
+const LINK_ROWS: LinkRow[] = [
+	{
+		name: 'a link to a file named as a generated module',
+		link: ({ root, outside }) =>
+			linkInGenerated({ root, target: join(outside, 'target.txt'), path: ALPHA_PATH }),
+		strays: [{ kind: 'stray', path: ALPHA_PATH }],
+	},
+	{
+		name: 'a dangling link',
+		link: ({ root, outside }) =>
+			linkInGenerated({ root, target: join(outside, 'absent.txt'), path: NOTES_PATH }),
+		strays: [{ kind: 'stray', path: NOTES_PATH }],
+	},
+	{
+		name: 'a generated folder that is itself a link',
+		link: ({ root, outside }) => {
+			mkdirSync(join(root, dirname(GENERATED)), { recursive: true })
+			symlinkSync(outside, join(root, GENERATED))
+		},
+		strays: [{ kind: 'stray', path: GENERATED }],
+	},
+]
+
+/** A scratch package of the two schemas, an `outside` folder beside it, and the row's links. */
+function linkedScratchOf(row: LinkRow): { root: string; outside: string } {
+	const root = scratchOf(SCHEMAS_ONLY)
+	const outside = temporaryFolder('schema-check-outside-')
+	writeFileSync(join(outside, 'target.txt'), OUTSIDE_TEXT)
+	row.link({ root, outside })
+	return { root, outside }
+}
+
+describe.each(LINK_ROWS)(
+	'an entry of the generated folder that is not a regular file: $name',
+	(row) => {
+		it('schemaCheckOf -> a stray fault, nothing written, what the link names untouched', () => {
+			const { root, outside } = linkedScratchOf(row)
+			const before = entriesOf(root)
+			const outsideBefore = entriesOf(outside)
+			const result = checkOf({ root })
+
+			expect(
+				'thrown' in result ? result : result.faults.filter(({ kind }) => kind === 'stray'),
+			).toEqual(row.strays)
+			expect(entriesOf(root)).toEqual(before)
+			expect(entriesOf(outside)).toEqual(outsideBefore)
+		})
+
+		it('writeSchemaTypes -> a stray fault blocks, nothing written or deleted, what the link names untouched', () => {
+			const { root, outside } = linkedScratchOf(row)
+			const before = entriesOf(root)
+			const outsideBefore = entriesOf(outside)
+			const result = writeOf({ root })
+
+			expect(
+				'thrown' in result ? result : result.faults.filter(({ kind }) => kind === 'stray'),
+			).toEqual(row.strays)
+			expect(
+				'thrown' in result ? result : { written: result.written, deleted: result.deleted },
+			).toEqual({
+				written: [],
+				deleted: [],
+			})
+			expect(entriesOf(root)).toEqual(before)
+			expect(entriesOf(outside)).toEqual(outsideBefore)
+		})
+	},
+)
+
+describe('schemaCheckOf leaves the package root as it was', () => {
+	it('the formatter is passed the root but runs on files in a scratch folder outside it', () => {
+		const root = scratchOf(SCHEMAS_ONLY)
+		const before = entriesOf(root)
+		const seen: {
+			root: string
+			files: readonly string[]
+			inside: string[]
+			during: Record<string, string>
+		}[] = []
+		function recordingFormat(params: Parameters<SchemaFormat>[0]): SchemaFormatResult {
+			seen.push({
+				root: params.root,
+				files: params.files,
+				inside: params.files.filter((file) => isUnder({ file, root: params.root })),
+				during: entriesOf(params.root),
+			})
+			return { ok: true }
+		}
+
+		checkOf({ root, format: recordingFormat })
+
+		expect(seen.map((call) => call.root)).toEqual([root])
+		expect(seen.flatMap((call) => call.files).length).toBe(2)
+		expect(seen.flatMap((call) => call.inside)).toEqual([])
+		expect(seen.map((call) => call.during)).toEqual([before])
+		expect(entriesOf(root)).toEqual(before)
+	})
 })
 
 describe('defaultSchemaFormatOf (matrix 21b)', () => {

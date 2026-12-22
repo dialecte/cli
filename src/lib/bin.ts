@@ -15,7 +15,8 @@ import type { ResolvedBin } from './bin.types.ts'
 const requireHere = createRequire(import.meta.url)
 
 /** The CLI's own copy of `pkg`'s `binName`, via Node resolution from this package. */
-export function ownBin(pkg: string, binName: string): string | undefined {
+export function ownBin(params: { pkg: string; binName: string }): string | undefined {
+	const { pkg, binName } = params
 	try {
 		const pjPath = requireHere.resolve(`${pkg}/package.json`)
 		const bin = JSON.parse(readFileSync(pjPath, 'utf8')).bin
@@ -31,6 +32,6 @@ export function ownBin(pkg: string, binName: string): string | undefined {
 export function resolveBin(name: string, pkg: string, root: string): ResolvedBin | null {
 	const consumer = join(root, 'node_modules/.bin', name)
 	if (existsSync(consumer)) return { path: consumer, source: 'consumer' }
-	const own = ownBin(pkg, name)
+	const own = ownBin({ pkg, binName: name })
 	return own ? { path: own, source: 'own' } : null
 }
