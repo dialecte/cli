@@ -245,7 +245,8 @@ function stackMoved(
 		stack.wrote === undefined
 			? undefined
 			: movedCommitsRefusalOf({ ...params, range: rangeAtHead({ range: stack.wrote, head }) })
-	if (held !== undefined) return undoMoves({ ...params, lines: [...stack.lines, ...held] })
+	if (held !== undefined)
+		return undoMoves({ ...params, movedHead: head, lines: [...stack.lines, ...held] })
 	return { stack, head }
 }
 
@@ -277,6 +278,7 @@ function registeredLanding(
 function originMoved(params: {
 	lotFolder: string
 	worktree: string
+	branch: string
 	base: string
 	stack: StackLanding | undefined
 	entryHead: string
@@ -295,7 +297,8 @@ function originMoved(params: {
 		...params,
 		range: rangeAtHead({ range: moved.wrote, head }),
 	})
-	if (held !== undefined) return undoMoves({ ...params, lines: [...lines, ...held] })
+	if (held !== undefined)
+		return undoMoves({ ...params, movedHead: head, lines: [...lines, ...held] })
 	return { lines, head }
 }
 
@@ -1005,14 +1008,26 @@ function rebaseOntoOrigin(params: {
 
 /**
  * Every move of this landing undone (`git reset --keep` to the head the landing started from), after a commit a move
- * wrote was refused: `lines`, then the moves-undone line, exit 1; a reset that fails says so (the moves-not-undone
+ * wrote was refused: `lines`, then the moves-undone line, exit 1 (a branch that moved since the move left it is not
+ * reset: `lines`, then the head-moved line, the lane's commit kept); a reset that fails says so (the moves-not-undone
  * line naming the entry head, exit 2). Nothing pushed either way.
  */
 function undoMoves(params: {
 	worktree: string
+	branch: string
 	entryHead: string
+	/** The head the move left, the one the hold judged: a branch that is anywhere else now holds a commit of the lane. */
+	movedHead: string
 	lines: readonly string[]
 }): LandingResult {
+	// a commit made while the hold ran is the lane's: the reset would drop it, so the landing leaves the branch alone
+	const moved = headMovedRefusal({
+		worktree: params.worktree,
+		branch: params.branch,
+		expected: params.movedHead,
+		kind: 'after',
+	})
+	if (moved !== undefined) return { ...moved, lines: [...params.lines, ...moved.lines] }
 	const reset = spawnSync('git', ['reset', '--quiet', '--keep', params.entryHead], {
 		cwd: params.worktree,
 		encoding: 'utf8',

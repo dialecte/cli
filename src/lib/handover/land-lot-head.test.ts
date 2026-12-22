@@ -26,7 +26,7 @@ import type { LandingRepository, StackedRepository } from '../../../test/land-lo
 import type { ChangeRequest, HostAdapter } from '../host/host.types.ts'
 
 /** What a landing's own steps do once when armed: commit on the lot's branch (a commit made during that step). */
-const intrusion: { text?: () => void; forecast?: () => void } = {}
+const intrusion: { text?: () => void; forecast?: () => void; moved?: () => void } = {}
 
 vi.mock('../change-request/change-request-sources.ts', async (importOriginal) => {
 	const actual =
@@ -60,10 +60,27 @@ vi.mock('../coordination/forecast.ts', async (importOriginal) => {
 	}
 })
 
+vi.mock('../rules/commit-messages.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../rules/commit-messages.ts')>()
+	return {
+		...actual,
+		// the moved-commit hold reads a `range`; the entry holds read from a `base`
+		readLotCommits: function read(params: Parameters<typeof actual.readLotCommits>[0]) {
+			if ('range' in params) {
+				const fire = intrusion.moved
+				intrusion.moved = undefined
+				fire?.()
+			}
+			return actual.readLotCommits(params)
+		},
+	}
+})
+
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 	intrusion.text = undefined
 	intrusion.forecast = undefined
+	intrusion.moved = undefined
 })
 
 const NOW = new Date('2026-12-22T09:00:00Z')
@@ -354,6 +371,38 @@ describe(
 				head: headOf(repository.worktree),
 				pushed: originHead({ ...repository, branch: 'feat/x' }),
 			}).toEqual({ exitCode: 1, head: entry, pushed: '' })
+		})
+
+		it("L-10 a commit made while the moved-commit hold runs, the hold then refusing → the lane's commit survives on the branch, nothing pushed, the refusal is the head-moved line", () => {
+			const repository = storeLandingRepository()
+			landOnOrigin({
+				origin: repository.origin,
+				files: { 'src/other.ts': 'export const other = 1\n' },
+			})
+			const signature = hostSignatures()[0] ?? 'no signature in the host table'
+			vi.stubEnv('GIT_COMMITTER_NAME', signature.includes('@') ? 'Lot Helper' : signature)
+			vi.stubEnv('GIT_COMMITTER_EMAIL', signature.includes('@') ? signature : 'helper@example.test')
+			intrusion.moved = function commitIntruder() {
+				commitIn({ root: repository.worktree, files: INTRUDER, message: 'feat(x): intruder lands' })
+			}
+
+			const landed = land({ repository, host: recordingHost().host })
+
+			expect({
+				exitCode: landed.exitCode,
+				refusal: refusedAsMoved({
+					lines: landed.lines,
+					branch: 'feat/x',
+					phrase: AFTER_A_MOVE,
+				}),
+				pushed: originHead({ ...repository, branch: 'feat/x' }),
+				intruderKept: git({ root: repository.worktree, args: ['log', '-1', '--format=%s'] }).trim(),
+			}).toEqual({
+				exitCode: 1,
+				refusal: true,
+				pushed: '',
+				intruderKept: 'feat(x): intruder lands',
+			})
 		})
 
 		it("L-9 the first landing → the branch's upstream is origin's branch", () => {
