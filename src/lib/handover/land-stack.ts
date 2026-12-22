@@ -18,7 +18,12 @@ import { hostNounsOf } from '../host/select-host.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { lotBaseOf } from '../landing/lot-base.ts'
 import { readLotLanding, recordLanded } from '../landing/lot-landing.ts'
+import { lotShapeOf } from '../landing/lot-shape.ts'
+import { MERGE_ROLES } from '../landing/merge-into.constants.ts'
+import { mergeInto } from '../landing/merge-into.ts'
+import { rebaseOnto } from '../landing/rebase-onto.ts'
 import { readStack } from '../store/stack.ts'
+import { ORIGIN_LABEL } from './land-lot.constants.ts'
 import { readLanding } from './land-record.ts'
 import { STACK_CONFLICT_EXIT, STACK_LANDING_LINES } from './land-stack.constants.ts'
 
@@ -26,9 +31,10 @@ import type { HostAdapter, ChangeRequest } from '../host/host.types.ts'
 import type { LandingState } from '../landing/landing-state.types.ts'
 import type { LotBase } from '../landing/lot-base.types.ts'
 import type { LotLanding } from '../landing/lot-landing.types.ts'
+import type { MergeRole } from '../landing/merge-into.types.ts'
 import type { StackRecord } from '../store/stack.types.ts'
 import type { LandingRecord } from './land-lot.types.ts'
-import type { StackLanding, StackRefusal } from './land-stack.types.ts'
+import type { StackLanding, StackMove, StackRefusal } from './land-stack.types.ts'
 
 /**
  * How the stacked lot in `lotFolder` lands now, its rebase done; undefined for a lot that is not stacked; the refusal
@@ -105,6 +111,7 @@ export function prepareStackLanding(params: {
 		linked: support.stacks && params.landing?.branch === params.branch,
 		parentMerged: false,
 		parentChangeRequest,
+		...(restacked.wrote !== undefined && { wrote: restacked.wrote }),
 		lines: [...note, ...restacked.lines],
 	}
 }
@@ -235,35 +242,31 @@ function recordedParentOf(params: {
 }
 
 /**
- * The lot rebased onto its parent's newest branch tip when it does not hold it: from its fork point, so only its own
- * commits move; the lines saying so, a conflict's refusal.
+ * The lot moved onto its parent's newest branch tip when it does not hold it, from its fork point so only its own
+ * commits move (`movedOnto`): merged when it holds a merge, else rebased; the lines saying so, a refusal.
  */
 function onParentTip(params: {
 	lot: string
 	worktree: string
 	base: LotBase
 	parentBranch: string
-}): { lines: string[] } | StackRefusal {
+}): StackMove | StackRefusal {
 	const { worktree, base } = params
 	const tip = readCommitOrNone({ root: worktree, ref: base.ref })
 	if (tip === undefined || isAncestorCommit({ root: worktree, ancestor: tip, descendant: 'HEAD' }))
 		return { lines: [] }
-	const rebased = rebaseOnto({
+	return movedOnto({
 		lot: params.lot,
 		worktree,
 		onto: tip,
 		upstream: base.forkPoint,
 		label: params.parentBranch,
+		role: MERGE_ROLES.onParentTip,
+		rebasedLine: fillMessage({
+			template: STACK_LANDING_LINES.restacked,
+			values: { parent: params.parentBranch, commit: tip.slice(0, SHORT_SHA_LENGTH) },
+		}),
 	})
-	if (rebased !== undefined) return rebased
-	return {
-		lines: [
-			fillMessage({
-				template: STACK_LANDING_LINES.restacked,
-				values: { parent: params.parentBranch, commit: tip.slice(0, SHORT_SHA_LENGTH) },
-			}),
-		],
-	}
 }
 
 /**
@@ -284,7 +287,7 @@ function offMergedParent(params: {
 }): StackLanding | StackRefusal {
 	const originBase = `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`
 	const rewritten = hostRewriteOf(params)
-	const moved: { lines: string[]; lease?: string } | StackRefusal =
+	const moved: StackMove | StackRefusal =
 		rewritten === undefined
 			? offParentCommits({ ...params, originBase })
 			: followHost({ ...params, remote: rewritten.remote, pushed: rewritten.pushed })
@@ -297,6 +300,7 @@ function offMergedParent(params: {
 		parentMerged: true,
 		parentChangeRequest: params.parentChangeRequest,
 		...(moved.lease !== undefined && { lease: moved.lease }),
+		...(moved.wrote !== undefined && { wrote: moved.wrote }),
 		lines: moved.lines,
 	}
 }
@@ -320,7 +324,8 @@ function hostRewriteOf(params: {
 
 /**
  * The lot rebased `--onto` origin's base from its fork point, unless origin's base holds the fork point (a parent
- * merged with its own commits, or a lot already moved: the base's own rebase does the rest).
+ * merged with its own commits, or a lot already moved: the base's own rebase does the rest). A lot that holds a merge
+ * is not moved: its parent's commits stay, and the move onto origin merges origin's base when it is behind.
  */
 function offParentCommits(params: {
 	lot: string
@@ -330,20 +335,33 @@ function offParentCommits(params: {
 	record: StackRecord
 	lotBase: LotBase
 	parentChangeRequest: ChangeRequest | undefined
-}): { lines: string[] } | StackRefusal {
+}): StackMove | StackRefusal {
 	const { worktree, lotBase } = params
 	const baseTip = readGit({ root: worktree, args: ['rev-parse', params.originBase] }).trim()
 	if (isAncestorCommit({ root: worktree, ancestor: lotBase.forkPoint, descendant: baseTip }))
 		return { lines: [] }
-	const rebased = rebaseOnto({
+	const label = ORIGIN_LABEL.replace('{branch}', () => params.base)
+	const shape = lotShapeOf({ worktree, upstream: lotBase.forkPoint })
+	if (typeof shape === 'object') return shapeRefusalOf({ lot: params.lot, onto: label, shape })
+	if (shape === 'merge')
+		return {
+			lines: [
+				fillMessage({
+					template: STACK_LANDING_LINES.keptMerged,
+					values: { lot: params.lot, base: params.base },
+				}),
+			],
+		}
+	const rebased = stackRebaseOf({
 		lot: params.lot,
 		worktree,
 		onto: baseTip,
 		upstream: lotBase.forkPoint,
-		label: `origin/${params.base}`,
+		label,
 	})
-	if (rebased !== undefined) return rebased
+	if ('refusal' in rebased) return rebased
 	return {
+		wrote: rebased.wrote,
 		lines: [
 			fillMessage({
 				template: STACK_LANDING_LINES.offParent,
@@ -362,8 +380,9 @@ function offParentCommits(params: {
 }
 
 /**
- * The host's rewrite followed: nothing local beyond the last pushed head, the worktree moves to it (`git reset --keep`); more, those commits rebased onto it. Its head is the next push's
- * lease.
+ * The host's rewrite followed: nothing local beyond the last pushed head, the worktree moves to it (`git reset
+ * --keep`); more, those commits moved onto it (`movedOnto`: merged when they hold a merge, else rebased). Its head is
+ * the next push's lease.
  */
 function followHost(params: {
 	lot: string
@@ -372,34 +391,29 @@ function followHost(params: {
 	base: string
 	remote: string
 	pushed: string
-}): { lines: string[]; lease: string } | StackRefusal {
+}): StackMove | StackRefusal {
 	const { worktree, remote, pushed } = params
-	const originBranch = `${ORIGIN_BRANCH_REF_PREFIX}${params.branch}`
+	const label = ORIGIN_LABEL.replace('{branch}', () => params.branch)
+	const followed = fillMessage({
+		template: STACK_LANDING_LINES.followed,
+		values: { branch: params.branch, base: params.base, commit: remote.slice(0, SHORT_SHA_LENGTH) },
+	})
 	const head = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
-	const moved =
-		head === pushed
-			? resetKeep({ lot: params.lot, worktree, onto: remote, label: originBranch })
-			: rebaseOnto({
-					lot: params.lot,
-					worktree,
-					onto: remote,
-					upstream: pushed,
-					label: originBranch,
-				})
-	if (moved !== undefined) return moved
-	return {
-		lease: remote,
-		lines: [
-			fillMessage({
-				template: STACK_LANDING_LINES.followed,
-				values: {
-					branch: params.branch,
-					base: params.base,
-					commit: remote.slice(0, SHORT_SHA_LENGTH),
-				},
-			}),
-		],
+	if (head === pushed) {
+		const reset = resetKeep({ lot: params.lot, worktree, onto: remote, label })
+		return reset ?? { lease: remote, lines: [followed] }
 	}
+	const moved = movedOnto({
+		lot: params.lot,
+		worktree,
+		onto: remote,
+		upstream: pushed,
+		label,
+		role: MERGE_ROLES.followHost,
+		rebasedLine: followed,
+	})
+	if ('refusal' in moved) return moved
+	return { ...moved, lease: remote }
 }
 
 /** `git reset --keep <onto>`: the worktree moved; the refusal, with git's own words, when git cannot move it. */
@@ -428,46 +442,131 @@ function resetKeep(params: {
 }
 
 /**
- * `git rebase --onto <onto> <upstream>` of the worktree's branch: undefined once done; a conflict lists its files, the
- * rebase aborted (the worktree as it was), exit 2.
+ * The lot's commits after `upstream` moved onto `onto`: merged in (`mergeInto`) when they hold a merge, never
+ * linearised; else rebased (`rebasedLine` saying so). The range of the commits the move wrote, or its refusal; a shape
+ * that cannot be read refuses.
  */
-function rebaseOnto(params: {
+function movedOnto(params: {
 	lot: string
 	worktree: string
 	onto: string
 	upstream: string
 	/** How the lines name `onto`. */
 	label: string
-}): StackRefusal | undefined {
-	const { worktree } = params
-	const rebase = spawnSync('git', ['rebase', '--quiet', '--onto', params.onto, params.upstream], {
-		cwd: worktree,
-		encoding: 'utf8',
-	})
-	if (rebase.status === 0) return undefined
-	const files = readGit({ root: worktree, args: ['diff', '--name-only', '--diff-filter=U'] })
-		.split('\n')
-		.filter(Boolean)
-	const abort = spawnSync('git', ['rebase', '--abort'], { cwd: worktree, encoding: 'utf8' })
-	const values = {
-		lot: params.lot,
-		onto: params.label,
-		files: files.length > 0 ? files.join(', ') : 'the lot',
-	}
-	if (abort.status !== 0)
+	role: MergeRole
+	rebasedLine: string
+}): StackMove | StackRefusal {
+	const { lot, worktree, label } = params
+	const shape = lotShapeOf({ worktree, upstream: params.upstream })
+	if (typeof shape === 'object') return shapeRefusalOf({ lot, onto: label, shape })
+	if (shape === 'merge')
+		return stackMergeOf({ lot, worktree, tip: params.onto, role: params.role, label })
+	const rebased = stackRebaseOf(params)
+	if ('refusal' in rebased) return rebased
+	return { wrote: rebased.wrote, lines: [params.rebasedLine] }
+}
+
+/**
+ * `rebaseOnto` of the stacked lot, each answer in the stack's words: a stop that is undone or not, exit 2; a rebase git
+ * refused before it started, exit 1.
+ */
+function stackRebaseOf(params: {
+	lot: string
+	worktree: string
+	onto: string
+	upstream: string
+	label: string
+}): { wrote: string } | StackRefusal {
+	const rebased = rebaseOnto(params)
+	if (rebased.kind === 'done') return { wrote: rebased.wrote }
+	const values = { lot: params.lot, onto: params.label }
+	if (rebased.kind === 'failed')
 		return {
-			exitCode: STACK_CONFLICT_EXIT,
+			exitCode: 1,
 			refusal: fillMessage({
-				template: STACK_LANDING_LINES.notUndone,
-				values: {
-					...values,
-					reason: abort.stderr.trim().split('\n')[0] || `exit ${abort.status}`,
-				},
+				template: STACK_LANDING_LINES.rebaseFailed,
+				values: { ...values, reason: rebased.reason },
 			}),
 		}
+	const files = rebased.files.length > 0 ? rebased.files.join(', ') : 'the lot'
 	return {
 		exitCode: STACK_CONFLICT_EXIT,
-		refusal: fillMessage({ template: STACK_LANDING_LINES.conflict, values }),
+		refusal:
+			rebased.kind === 'notUndone'
+				? fillMessage({
+						template: STACK_LANDING_LINES.notUndone,
+						values: { ...values, files, reason: rebased.reason },
+					})
+				: fillMessage({ template: STACK_LANDING_LINES.conflict, values: { ...values, files } }),
+	}
+}
+
+/**
+ * `mergeInto` of the stacked lot, each answer in the stack's words: the remerged line and the merge commit alone as
+ * what it wrote; a conflict or a merge not undone exits 2 (the stack's code), a failed merge 1.
+ */
+function stackMergeOf(params: {
+	lot: string
+	worktree: string
+	tip: string
+	role: MergeRole
+	label: string
+}): StackMove | StackRefusal {
+	const merged = mergeInto({ worktree: params.worktree, tip: params.tip, role: params.role })
+	const values = { lot: params.lot, label: params.label }
+	switch (merged.kind) {
+		case 'done':
+			return {
+				wrote: 'HEAD^!',
+				lines: [
+					fillMessage({
+						template: STACK_LANDING_LINES.remerged,
+						values: { ...values, commit: params.tip.slice(0, SHORT_SHA_LENGTH) },
+					}),
+				],
+			}
+		case 'conflict':
+			return {
+				exitCode: STACK_CONFLICT_EXIT,
+				refusal: fillMessage({
+					template: STACK_LANDING_LINES.mergeConflict,
+					values: {
+						...values,
+						files: merged.files.length > 0 ? merged.files.join(', ') : 'the lot',
+					},
+				}),
+			}
+		case 'notUndone':
+			return {
+				exitCode: STACK_CONFLICT_EXIT,
+				refusal: fillMessage({
+					template: STACK_LANDING_LINES.mergeNotUndone,
+					values: { ...values, reason: merged.reason },
+				}),
+			}
+		case 'failed':
+			return {
+				exitCode: 1,
+				refusal: fillMessage({
+					template: STACK_LANDING_LINES.mergeFailed,
+					values: { ...values, reason: merged.reason },
+				}),
+			}
+	}
+}
+
+/** The refusal of a stacked lot whose shape against `onto` cannot be read: exit 2, the stack's code. */
+function shapeRefusalOf(params: {
+	lot: string
+	onto: string
+	shape: { reason: string }
+}): StackRefusal {
+	return {
+		exitCode: STACK_CONFLICT_EXIT,
+		refusal: fillMessage({
+			template: STACK_LANDING_LINES.shapeUnread,
+			values: { lot: params.lot, onto: params.onto, reason: params.shape.reason },
+		}),
 	}
 }
 

@@ -15,6 +15,8 @@ export const LANDING_LINES = {
 		'lot land: {worktree} is not on {branch} (HEAD is {head}): switch to it first, nothing pushed',
 	fetchFailed:
 		"lot land: {reason}: nothing pushed (the lot is rebased only onto the host's base branch)",
+	// git refused the rebase before it started (a hook): nothing moved
+	rebaseFailed: 'lot land: rebasing onto origin/{base} failed: {reason}: nothing pushed',
 	conflict:
 		'lot land: rebasing onto origin/{base} conflicts in {files}: the rebase is undone; merge origin/{base} into the lot and resolve, then land again',
 	baseConflict:
@@ -23,6 +25,22 @@ export const LANDING_LINES = {
 		'lot land: the forecast against origin/{base} cannot run: {reason}: nothing pushed',
 	pairHeld: '! {lot}: {hold}',
 	rebased: 'rebased onto origin/{base} {commit}',
+	rebaseNotUndone:
+		'lot land: rebasing onto origin/{base} conflicts in {files} and git rebase --abort failed ({reason}): the worktree is mid-rebase, run git rebase --abort there by hand; nothing pushed',
+	// a lot that holds a merge takes origin's base by merging it, never by a rebase that drops the merge (LMS-1)
+	merged: 'merged {label} {commit} (the lot holds a merge: kept merge-shaped)',
+	mergeConflict:
+		'lot land: merging {label} into the lot conflicts in {files}: the merge is undone; merge {label} into the lot and resolve, then land again',
+	mergeNotUndone:
+		'lot land: merging {label} into the lot stopped and git merge --abort failed ({reason}): the worktree is mid-merge, run git merge --abort there by hand; nothing pushed',
+	mergeFailed: 'lot land: merging {label} into the lot failed: {reason}: nothing pushed',
+	shapeUnread:
+		"lot land: the lot's shape against {upstream} cannot be read: {reason}: nothing pushed",
+	// the commit holds refused a commit a move wrote: every move of this landing undone to the entry head
+	moveUndone: 'the moves lot land made are undone; nothing pushed',
+	// the reset that undoes the moves failed: never a silent moveUndone (LMS-1)
+	moveNotUndone:
+		'lot land: the moves lot land made could not be undone (git reset --keep {entry} failed: {reason}): reset the worktree to {entry} by hand; nothing pushed',
 	pushed: 'pushed {branch} {commit}',
 	pushRefused: 'lot land: the push of {branch} was refused: {reason}',
 	pushedOutside:
@@ -51,6 +69,12 @@ export const LANDING_LINES = {
 	closeLanded: 'close it: dialecte lot close {lot}',
 	closeLandedKept: '{kept}; to release it: {next}',
 } as const
+
+/** How the landing lines name origin's branch `{branch}` (its base, or the lot's own branch). */
+export const ORIGIN_LABEL = 'origin/{branch}'
+
+/** The exit of a landing whose worktree a failed undo leaves mid-move: a person's step before any retry. */
+export const NOT_UNDONE_EXIT_CODE = 2
 
 /** What git says when a lease that expected no branch finds one on origin: it was pushed outside `lot land`. */
 export const PUSHED_OUTSIDE_PATTERN = /stale info|already exists|fetch first/

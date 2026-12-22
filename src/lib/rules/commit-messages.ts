@@ -22,6 +22,7 @@ import type {
 	CommitIdentity,
 	CommitTrailer,
 	LotCommit,
+	LotCommitsRange,
 } from './commit-messages.types.ts'
 import type { ReferencePattern } from './committed-text.types.ts'
 
@@ -79,10 +80,10 @@ export function hostSignatures(): string[] {
 }
 
 /**
- * The commits of `base..HEAD` in `root`, oldest first, as `git log -z` gives them: sha, author, committer, trailers,
- * message.
+ * The commits of `base..HEAD` in `root`, or of `range` as given, oldest first, as `git log -z` gives them: sha,
+ * author, committer, trailers, message.
  */
-export function readLotCommits(params: { root: string; base: string }): LotCommit[] {
+export function readLotCommits(params: { root: string } & LotCommitsRange): LotCommit[] {
 	const output = readGit({
 		root: params.root,
 		args: [
@@ -91,7 +92,7 @@ export function readLotCommits(params: { root: string; base: string }): LotCommi
 			'-z',
 			'--reverse',
 			LOT_COMMITS_FORMAT,
-			`${params.base}..HEAD`,
+			'range' in params ? params.range : `${params.base}..HEAD`,
 		],
 	})
 	const fields = output.split('\0')
@@ -124,15 +125,16 @@ export function readLotCommits(params: { root: string; base: string }): LotCommi
 }
 
 /**
- * The faults of the lot's commits `base..HEAD` in `root`: the host table's signatures, the package's reference
- * patterns and, for a contributor, its machine's forbidden words (`readReferencePatterns`).
+ * The faults of the lot's commits `base..HEAD` (or `range`) in `root`: the host table's signatures, the package's
+ * reference patterns and, for a contributor, its machine's forbidden words (`readReferencePatterns`).
  */
-export function lotCommitFaults(params: {
-	root: string
-	base: string
-	/** The commits of `base..HEAD` when the caller read them already; read here when absent. */
-	commits?: readonly LotCommit[]
-}): CommitFault[] {
+export function lotCommitFaults(
+	params: {
+		root: string
+		/** The commits of the range when the caller read them already; read here when absent. */
+		commits?: readonly LotCommit[]
+	} & LotCommitsRange,
+): CommitFault[] {
 	return commitFaults({
 		commits: params.commits ?? readLotCommits(params),
 		signatures: hostSignatures(),

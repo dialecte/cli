@@ -16,6 +16,8 @@ export type StackLanding = {
 	parentChangeRequest: ChangeRequest | undefined
 	/** The head origin's branch holds after the host's own rewrite: the lease of the next push. */
 	lease?: string
+	/** The revision range of the commits the stack's move wrote, which the commit holds read again; none when it wrote none. */
+	wrote?: string
 	lines: string[]
 }
 
@@ -24,3 +26,6 @@ export type StackRoute = 'native' | 'branch'
 
 /** A stack step's refusal: its line and its exit (2 for a conflict, 1 otherwise). */
 export type StackRefusal = { refusal: string; exitCode: number }
+
+/** What a stack move did: its lines, the range of the commits it wrote, the lease of the next push it sets. */
+export type StackMove = { lines: string[]; wrote?: string; lease?: string }

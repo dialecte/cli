@@ -1,6 +1,7 @@
 /** A repository with a bare origin and a lot worktree on its own branch, and a host that records what it is asked. */
 import { join } from 'node:path'
 
+import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
 import { FIXTURE_TEMPLATE_PATH } from './change-request-template.constants.ts'
 import { cliTemplate } from './lot-describe.ts'
 import { commitEmpty } from './rule-gaps-base-branch.ts'
@@ -145,15 +146,64 @@ export function parentChangeRequest(
 	}
 }
 
-/** A commit pushed to origin's main from another clone (what a queue landing leaves). */
-export function landOnOrigin(params: { origin: string; files?: Record<string, string> }): string {
+/**
+ * A store lot `0001-repo-x` (its `identity.json` written, so the commit holds run), scope `src/`: a brief workspace's
+ * repository whose main holds the pull request template and `src/x.ts` at `x = 0`, pushed to a bare origin, the lot's
+ * worktree on `feat/x` under the workspace's `.worktrees`, one commit ahead (`src/x.ts` at `x = 1`). The caller
+ * restores the environment (`vi.unstubAllEnvs`).
+ */
+export function storeLandingRepository(): LandingRepository {
+	const workspace = createBriefWorkspace()
+	const root = workspace.repository
+	writeFiles({
+		root,
+		files: {
+			[FIXTURE_TEMPLATE_PATH]: cliTemplate(),
+			'package.json': `${JSON.stringify({ name: 'x' })}\n`,
+			'src/x.ts': 'export const x = 0\n',
+		},
+	})
+	git({ root, args: ['add', '-A'] })
+	git({ root, args: ['commit', '-qm', 'chore: the package'] })
+	const origin = join(workspace.workspace, 'origin.git')
+	git({ root: workspace.workspace, args: ['init', '-q', '--bare', '-b', 'main', origin] })
+	git({ root, args: ['remote', 'add', 'origin', origin] })
+	git({ root, args: ['push', '-q', '-u', 'origin', 'main'] })
+	const name = '0001-repo-x'
+	const worktree = join(workspace.workspace, '.worktrees', name)
+	git({ root, args: ['worktree', 'add', '-q', '-b', 'feat/x', worktree, 'main'] })
+	const cut = git({ root, args: ['rev-parse', 'main'] }).trim()
+	writeFiles({ root: worktree, files: { 'src/x.ts': 'export const x = 1\n' } })
+	git({ root: worktree, args: ['commit', '-qam', 'feat(x): x answers one'] })
+	const lotFolder = writeStoreLot({
+		workspace,
+		name,
+		scope: ['src/'],
+		branch: 'feat/x',
+		repository: root,
+		worktree,
+		base: { ref: 'main', commit: cut },
+	})
+	return { root, origin, worktree, lotFolder }
+}
+
+/**
+ * A commit pushed to origin's main from another clone (what a queue landing leaves), its message `message` when
+ * given.
+ */
+export function landOnOrigin(params: {
+	origin: string
+	files?: Record<string, string>
+	message?: string
+}): string {
+	const message = params.message ?? 'feat: landed by the queue'
 	const other = join(temporaryFolder('dialecte-land-other-'), 'other')
 	cloneRepository({ origin: params.origin, into: other })
 	if (params.files) {
 		writeFiles({ root: other, files: params.files })
 		git({ root: other, args: ['add', '-A'] })
-		git({ root: other, args: ['commit', '-qm', 'feat: landed by the queue'] })
-	} else commitEmpty({ root: other, message: 'feat: landed by the queue' })
+		git({ root: other, args: ['commit', '-qm', message] })
+	} else commitEmpty({ root: other, message })
 	git({ root: other, args: ['push', '-q', 'origin', 'main'] })
 	return git({ root: other, args: ['rev-parse', 'HEAD'] }).trim()
 }
