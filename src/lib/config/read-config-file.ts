@@ -5,6 +5,9 @@ import { CONFIG_REPOS_KEY, CONFIG_SCHEMA_KEY, CONFIG_SCHEMA_VERSION } from './co
 import {
 	CONFIG_ALIAS_PROBLEM,
 	CONFIG_COLLECTION_KEY_PROBLEM,
+	CONFIG_REPOS_ENTRY_PROBLEM,
+	CONFIG_SCHEMA_PROBLEM,
+	CONFIG_VALUE_KINDS,
 	CONFIG_YAML_PROBLEM,
 } from './read-config-file.constants.ts'
 
@@ -45,6 +48,17 @@ function keyOfPair(pair: Pair): string {
 function valueOfPair(params: { parsed: ParsedFile; pair: Pair }): unknown {
 	const value = params.pair.value
 	return isNode(value) ? value.toJS(params.parsed.document) : value
+}
+
+/** The kind of a settings value, named in a finding in place of its text. */
+function valueKindOf(value: unknown): string {
+	if (value === null || value === undefined) return CONFIG_VALUE_KINDS.empty
+	if (typeof value === 'number') return CONFIG_VALUE_KINDS.number
+	if (typeof value === 'string') return CONFIG_VALUE_KINDS.text
+	if (typeof value === 'boolean') return CONFIG_VALUE_KINDS.boolean
+	if (Array.isArray(value)) return CONFIG_VALUE_KINDS.list
+	if (Object.getPrototypeOf(value) === Object.prototype) return CONFIG_VALUE_KINDS.mapping
+	return CONFIG_VALUE_KINDS.other
 }
 
 /** The entries of a mapping with the line of each key, `schema` left out when `skipSchema`. */
@@ -94,7 +108,10 @@ function reposOf(params: { parsed: ParsedFile; pair: Pair }): {
 				file,
 				line,
 				key: CONFIG_REPOS_KEY,
-				problem: `repos entry '${repo}' must be a mapping of settings`,
+				problem: CONFIG_REPOS_ENTRY_PROBLEM.replace(
+					'{kind}',
+					valueKindOf(valueOfPair({ parsed, pair: repoPair })),
+				),
 			})
 	}
 	return { repos, findings }
@@ -122,7 +139,10 @@ function schemaFindings(params: { parsed: ParsedFile; map: YAMLMap }): ConfigFin
 			file,
 			line,
 			key,
-			problem: `schema ${JSON.stringify(value) ?? String(value)} is not the version this cli reads (${CONFIG_SCHEMA_VERSION})`,
+			problem: CONFIG_SCHEMA_PROBLEM.replace('{kind}', valueKindOf(value)).replace(
+				'{version}',
+				String(CONFIG_SCHEMA_VERSION),
+			),
 		},
 	]
 }

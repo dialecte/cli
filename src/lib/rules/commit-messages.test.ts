@@ -214,11 +214,11 @@ describe('commitFaults', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 				],
 				expected: () => [],
 			},
-		'a forbidden word in the message → a fault of field message line 3, the word': {
+		'a forbidden word in the message → a fault of field message line 3, the word masked': {
 			commits: () => [
 				commitOf({ message: `feat(x): x answers one\n\nThe ${FORBIDDEN_WORD} note.\n` }),
 			],
-			expected: () => [{ sha: SHA, field: 'message line 3', value: FORBIDDEN_WORD }],
+			expected: () => [{ sha: SHA, field: 'message line 3', value: '(private)' }],
 		},
 	}
 
@@ -288,6 +288,31 @@ describe('the host table', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 		expect(VENDOR_HOSTS.map((host) => signaturesOf(host).length > 0)).toEqual(
 			VENDOR_HOSTS.map(() => true),
 		)
+	})
+
+	it('a host signature in trailers that hold or are keyed by a private word → the faults print the mask, the signature kept', () => {
+		const signature = firstSignature()
+		const commits = [
+			commitWithTrailer({ trailer: { key: 'Co-authored-by', value: `${signature} qzalpha12` } }),
+			commitWithTrailer({
+				sha: 'b'.repeat(40),
+				trailer: { key: 'Qzalpha12-reviewed-by', value: signature },
+			}),
+		]
+
+		const faults = commitFaults({
+			commits,
+			signatures: VENDOR_HOSTS.flatMap(signaturesOf),
+			patterns: forbiddenWordPatterns(['qzalpha12']),
+		})
+
+		expect(faults).toEqual([
+			{ sha: SHA, field: 'trailer Co-authored-by', value: `${signature} (private)` },
+			{ sha: SHA, field: 'message line 5', value: '(private)' },
+			{ sha: 'b'.repeat(40), field: 'trailer (private)-reviewed-by', value: signature },
+			{ sha: 'b'.repeat(40), field: 'message line 5', value: '(private)' },
+		])
+		expect(JSON.stringify(faults).toLowerCase()).not.toContain('qzalpha12')
 	})
 
 	it("the table's signatures → no fault on ordinary people's trailers and identities: no signature is a common word", () => {

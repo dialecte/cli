@@ -13,6 +13,8 @@ export type ReferencePattern = {
 	ignoreCase?: true
 	/** Read with the `u` flag: its source holds Unicode property escapes (whole words of any script). */
 	unicode?: true
+	/** A person's private list: no output holds its matches (the forbidden words, the consumer names). */
+	private?: true
 	/** A package may allow it (`"dialecte": { "allowReferences" }`): a tag, never a citation of a standard. */
 	allowable?: true
 }

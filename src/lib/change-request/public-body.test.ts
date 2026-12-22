@@ -30,7 +30,7 @@ describe('publicRefusalOf refuses what a public body never holds', () => {
 		[
 			'a forbidden word',
 			'Built for Zorbco.',
-			{ record: 'brief.json summary', label: 'forbidden word', word: 'Zorbco' },
+			{ record: 'brief.json summary', label: 'forbidden word', word: '(private)' },
 		],
 		[
 			'a ticket number',
@@ -126,6 +126,21 @@ describe('publicRefusalOf refuses what a public body never holds', () => {
 		expect(refusalOf(text)).toEqual(expected)
 	})
 
+	it('a path token holding a private word, outside the tree → the refusal names the path with the word masked', () => {
+		expect(
+			publicRefusalOf({
+				pieces: [{ record: 'brief.json summary', text: 'see src/qzalpha12.ts' }],
+				patterns: forbiddenWordPatterns(['qzalpha12']),
+				ids: new Set(),
+				treeFiles: TREE_FILES,
+			}),
+		).toEqual({
+			record: 'brief.json summary',
+			label: 'path outside the tree or a link',
+			word: 'src/(private).ts',
+		})
+	})
+
 	it('several pieces → the first refused one, by record', () => {
 		const pieces: PublicPiece[] = [
 			{ record: 'brief.json summary', text: 'Fine.' },
@@ -134,7 +149,7 @@ describe('publicRefusalOf refuses what a public body never holds', () => {
 
 		expect(
 			publicRefusalOf({ pieces, patterns: PATTERNS, ids: new Set(), treeFiles: new Set() }),
-		).toEqual({ record: 'changes/x.md', label: 'forbidden word', word: 'zorbco' })
+		).toEqual({ record: 'changes/x.md', label: 'forbidden word', word: '(private)' })
 	})
 })
 
@@ -314,6 +329,6 @@ describe('publicPiecesOf holds the quality lines', () => {
 				ids: new Set(),
 				treeFiles: TREE_FILES,
 			}),
-		).toEqual(expect.objectContaining({ label: 'forbidden word', word: 'zorbco' }))
+		).toEqual(expect.objectContaining({ label: 'forbidden word', word: '(private)' }))
 	})
 })

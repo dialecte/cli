@@ -63,6 +63,15 @@ export function readReferencePatterns(root: string): ReferencePattern[] {
  * in either profile.
  */
 export function readListedPatterns(root: string): ReferencePattern[] {
+	return listedPatternsOf({ root, contributor: readProfile(root) === 'contributor' })
+}
+
+/** `readListedPatterns` for a caller that has read the profile already (once per run). */
+export function listedPatternsOf(params: {
+	root: string
+	contributor: boolean
+}): ReferencePattern[] {
+	const { root, contributor } = params
 	const packageJson = readPackageJson(root)
 	const declared = packageJson.dialecte?.referencePatterns ?? []
 	const allowed = packageJson.dialecte?.allowReferences ?? []
@@ -76,7 +85,6 @@ export function readListedPatterns(root: string): ReferencePattern[] {
 		throw new Error(
 			`dialecte.allowReferences: ${refused.join(', ')} can never be allowed (only a tag can); allowable: ${allowable.join(', ')}`,
 		)
-	const contributor = readProfile(root) === 'contributor'
 	const excluded = contributor ? allowed : allowable
 	return [
 		...GENERIC_REFERENCE_PATTERNS.filter((pattern) => !excluded.includes(pattern.label)),
@@ -89,14 +97,16 @@ export function readListedPatterns(root: string): ReferencePattern[] {
 }
 
 /**
- * The tools that consume the package, which its committed text never names: read from the machine's git
- * config (`git config --global dialecte.consumerNames "<name>, <name>"`), so the names themselves are never
- * committed. Whole words, case kept; none when the key is unset.
+ * The names of the tools that consume the package, which its committed text never names, as private patterns: read
+ * from the machine's git config (`git config --global dialecte.consumerNames "<name>, <name>"`), so the names
+ * themselves are never committed. Read apart from the other listed patterns (which can refuse a bad
+ * `allowReferences`), and the caller judges the profile: only a contributor has any. Whole words, case kept; none when
+ * the key is unset.
  */
-function consumerNamePatterns(root: string): ReferencePattern[] {
+export function consumerNamePatterns(root: string): ReferencePattern[] {
 	const names = readConsumerNames(root)
 	if (names.length === 0) return []
-	return [{ label: CONSUMER_NAME_LABEL, ...wholeWordsPatternOf({ words: names }) }]
+	return [{ label: CONSUMER_NAME_LABEL, ...wholeWordsPatternOf({ words: names }), private: true }]
 }
 
 /** The consumer names of the machine's git config, trimmed, empty entries dropped; none when the key is unset. */

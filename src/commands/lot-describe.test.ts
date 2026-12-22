@@ -151,7 +151,7 @@ describe('dialecte lot pr', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(bodies[0]?.endsWith(`\n\n${kept}`)).toBe(true)
 	})
 
-	it('a behaviour holding a forbidden word → refused, the word and its record named, nothing asked of the host', () => {
+	it('a behaviour holding a forbidden word → refused, the word masked and its record named, nothing asked of the host', () => {
 		const lot = changeRequestLot({
 			brief: {
 				steps: [
@@ -170,7 +170,7 @@ describe('dialecte lot pr', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(result.exitCode).toBe(1)
 		expect(calls).toEqual([])
 		expect(result.output).toBe(
-			`lot describe: the change request text holds a forbidden word \`${FORBIDDEN_WORD}\` in brief.json steps[0].behaviours[0]: rewrite that record, nothing sent`,
+			`lot describe: the change request text holds a forbidden word \`(private)\` in brief.json steps[0].behaviours[0]: rewrite that record, nothing sent`,
 		)
 	})
 

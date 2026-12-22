@@ -161,7 +161,7 @@ describe('readConfigFile', () => {
 		})
 	})
 
-	it('schema: "1" (a text) → the value printed as JSON, so it is not mistaken for the number', () => {
+	it('schema: "1" (a text) → its kind named, so it is not mistaken for the number', () => {
 		const file = writeText('schema: "1"\neditor: zed\n')
 		const layer = 'personal'
 
@@ -175,7 +175,7 @@ describe('readConfigFile', () => {
 					file,
 					line: 1,
 					key: 'schema',
-					problem: 'schema "1" is not the version this cli reads (1)',
+					problem: 'schema holds a text, not the version this cli reads (1)',
 				},
 			],
 		})
@@ -289,6 +289,65 @@ describe('readConfigFile', () => {
 			repos: [],
 			text: false,
 			warned: 0,
+		})
+	})
+
+	it.each([
+		{
+			name: 'a text',
+			text: 'schema: qzvalue12\neditor: zed\n',
+			problem: 'schema holds a text, not the version this cli reads (1)',
+		},
+		{
+			name: 'a list',
+			text: 'schema: [qzvalue12]\neditor: zed\n',
+			problem: 'schema holds a list, not the version this cli reads (1)',
+		},
+		{
+			name: 'a binary tag (the base64 of qzvalue12)',
+			text: 'schema: !!binary cXp2YWx1ZTEy\neditor: zed\n',
+			problem: 'schema holds another kind of value, not the version this cli reads (1)',
+		},
+	])('schema holding $name → its kind named on its line, never its value', (row) => {
+		const file = writeText(row.text)
+
+		const read = readConfigFile({ file, layer: 'personal' })
+
+		expect({
+			findings: read.missing ? null : read.findings,
+			text: JSON.stringify(read).includes('qzvalue12'),
+		}).toEqual({
+			findings: [{ file, line: 1, key: 'schema', problem: row.problem }],
+			text: false,
+		})
+	})
+
+	it('repos entries that are not mappings → each names its line and the kind it holds, never its repository', () => {
+		const file = writeText('schema: 1\nrepos:\n  qzrepo123: 3\n  qzrepo456: [a]\n')
+
+		const read = readConfigFile({ file, layer: 'personal' })
+
+		expect({
+			repos: read.missing ? null : read.repos,
+			findings: read.missing ? null : read.findings,
+			text: JSON.stringify(read).includes('qzrepo'),
+		}).toEqual({
+			repos: [],
+			findings: [
+				{
+					file,
+					line: 3,
+					key: 'repos',
+					problem: 'a repos entry holds a number, not a mapping of settings',
+				},
+				{
+					file,
+					line: 4,
+					key: 'repos',
+					problem: 'a repos entry holds a list, not a mapping of settings',
+				},
+			],
+			text: false,
 		})
 	})
 })

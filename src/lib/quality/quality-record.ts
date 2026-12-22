@@ -7,9 +7,11 @@ import { computeStateHash } from '../gate-records/state-hash.ts'
  */
 import { isAncestorCommit, readGit } from '../git.ts'
 import { resolveRulesBaseSource } from '../rules-base.ts'
+import { maskedQualityNames } from '../rules/mask-private-words.ts'
 import { resolveQualityBase } from './quality-base.ts'
 import { QUALITY_RECORD_FILE, QUALITY_RECORD_SCHEMA } from './quality.constants.ts'
 
+import type { PrivateMasker } from '../rules/mask-private-words.types.ts'
 import type {
 	LotDocs,
 	QualityBase,
@@ -32,6 +34,8 @@ export function recordQuality(params: {
 	recorded: RecordedQuality
 	allowed: Record<string, number>
 	now: Date
+	/** The private lists' masker: a name of them is masked in the record. */
+	masker: PrivateMasker
 }): void {
 	const { root, recorded } = params
 	const lotDocs = recorded.base.source === 'flag' ? lotDocsOf(readQualityRecord(root)) : undefined
@@ -40,7 +44,7 @@ export function recordQuality(params: {
 		at: params.now.toISOString(),
 		head: readGit({ root, args: ['rev-parse', 'HEAD'] }).trim(),
 		stateHash: computeStateHash(root),
-		...recorded,
+		...maskedQualityNames({ quality: recorded, masker: params.masker }),
 		allowed: params.allowed,
 		...(lotDocs !== undefined && { lotDocs }),
 	}

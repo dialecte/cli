@@ -51,13 +51,14 @@ describe('dialecte rules: forbidden words', { timeout: SCRATCH_REPOSITORY_TIMEOU
 		expect(result.exitCode).toBe(1)
 		expect(result.output.split('\n')).toContainEqual(
 			expect.stringMatching(
-				new RegExp(`^src/a\\.ts:2:\\d+  error  \\S+  forbidden word \`${FIRST_WORD}\``),
+				/^src\/a\.ts:2:\d+ {2}error {2}\S+ {2}forbidden word `\(private\)`: say the behaviour/,
 			),
 		)
+		expect(result.output).not.toContain(FIRST_WORD)
 		expect(result.output).not.toContain(NO_LIST_LINE_START)
 	})
 
-	it('contributor, a word of the user file, in capitals → found as written, case-insensitive', () => {
+	it('contributor, a word of the user file, in capitals → found whatever the case, never printed', () => {
 		configureMachine({ userFileLines: [SECOND_WORD] })
 		const root = editedWith({
 			profile: 'contributor',
@@ -67,7 +68,8 @@ describe('dialecte rules: forbidden words', { timeout: SCRATCH_REPOSITORY_TIMEOU
 		const result = runRules({ cwd: root, argv: [] })
 
 		expect(result.exitCode).toBe(1)
-		expect(result.output).toContain(`forbidden word \`${SECOND_WORD.toUpperCase()}\``)
+		expect(result.output).toContain('forbidden word `(private)`')
+		expect(result.output.toLowerCase()).not.toContain(SECOND_WORD)
 	})
 
 	it('contributor, the word once inside a longer word and once alone → only the lone word is found', () => {
@@ -169,6 +171,121 @@ describe('dialecte rules: forbidden words', { timeout: SCRATCH_REPOSITORY_TIMEOU
 		}).toEqual({ contributor: true, consumer: false })
 	})
 })
+
+/** The word of the cases that name a class: invented, found by no real list. */
+const CLASS_WORD = 'qzalpha1'
+
+/** A finding of `rules --json`, as the cases read it. */
+type JsonFinding = { file: string; line: number; column: number; rule: string; message: string }
+
+/** What `rules --json` prints for the package at `cwd`: its exit code, its findings and its whole output. */
+function jsonFindingsOf(params: { cwd: string }): {
+	exitCode: number
+	findings: JsonFinding[]
+	output: string
+} {
+	const result = runRules({ cwd: params.cwd, argv: ['--json'] })
+	const parsed = JSON.parse(result.output) as { findings: JsonFinding[] }
+	return { exitCode: result.exitCode, findings: parsed.findings, output: result.output }
+}
+
+describe(
+	'dialecte rules: a private word is never printed',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		it('rules --json, a word of the git config in a touched file → its reference message holds the mask, the output never the word', () => {
+			configureMachine()
+			const root = editedWith({
+				profile: 'contributor',
+				list: FIRST_WORD,
+				text: textHolding(FIRST_WORD),
+			})
+
+			const { findings, output } = jsonFindingsOf({ cwd: root })
+
+			expect({
+				messages: findings
+					.filter((finding) => finding.rule === 'committed-text-reference')
+					.map((finding) => finding.message),
+				leaked: output.includes(FIRST_WORD),
+			}).toEqual({
+				messages: [
+					'forbidden word `(private)`: say the behaviour, keep tags and citations in the plan',
+				],
+				leaked: false,
+			})
+		})
+
+		it('a class named by a listed word → the class finding and the reference finding at its line mask it', () => {
+			configureMachine()
+			const root = createContribPackage({ profile: 'contributor', steps: [] })
+			git({ root, args: ['config', FORBIDDEN_WORDS_KEY, CLASS_WORD] })
+			writeFiles({ root, files: { 'src/c.ts': `export class ${CLASS_WORD} {}\n` } })
+
+			const { findings, output } = jsonFindingsOf({ cwd: root })
+
+			expect({
+				atClass: findings
+					.filter((finding) => finding.file === 'src/c.ts')
+					.map((finding) => ({ rule: finding.rule, line: finding.line, message: finding.message }))
+					.sort((first, second) => first.rule.localeCompare(second.rule)),
+				leaked: output.includes(CLASS_WORD),
+			}).toEqual({
+				atClass: [
+					{
+						rule: 'class',
+						line: 1,
+						message: expect.stringMatching(/^class `\(private\)` is no public facade nor store/),
+					},
+					{
+						rule: 'committed-text-reference',
+						line: 1,
+						message:
+							'forbidden word `(private)`: say the behaviour, keep tags and citations in the plan',
+					},
+				],
+				leaked: false,
+			})
+		})
+
+		it('the user list file is a folder, a word in the git config, a class named by it → exit 1, the unreadable-file finding, the class message withheld, no word', () => {
+			const machine = configureMachine({ userFileBroken: 'directory' })
+			const root = createContribPackage({ profile: 'contributor', steps: [] })
+			git({ root, args: ['config', FORBIDDEN_WORDS_KEY, CLASS_WORD] })
+			writeFiles({ root, files: { 'src/c.ts': `export class ${CLASS_WORD} {}\n` } })
+
+			const { exitCode, findings, output } = jsonFindingsOf({ cwd: root })
+
+			expect({
+				exitCode,
+				unreadable: findings
+					.filter((finding) => finding.rule === 'unreadable-file')
+					.map((finding) => finding.file),
+				classes: findings
+					.filter((finding) => finding.rule === 'class')
+					.map((finding) => ({
+						file: finding.file,
+						line: finding.line,
+						column: finding.column,
+						message: finding.message,
+					})),
+				leaked: output.includes(CLASS_WORD),
+			}).toEqual({
+				exitCode: 1,
+				unreadable: [machine.userFile],
+				classes: [
+					{
+						file: 'src/c.ts',
+						line: 1,
+						column: 14,
+						message: 'message withheld: the forbidden words list cannot be read',
+					},
+				],
+				leaked: false,
+			})
+		})
+	},
+)
 
 describe('dialecte contrib: forbidden words', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 	it('contributor, a word in a changed file → exit 1, the rules row failed on that file; the same file with no list passes', async () => {
