@@ -144,7 +144,7 @@ export function readSyncOutputs(root: string): SyncOutputs {
 }
 
 /** A path a skills sync wrote and git does not track: an owned path itself, or a path under an owned folder. */
-function isSyncOutput(params: { file: string; syncOutputs: SyncOutputs }): boolean {
+export function isSyncOutput(params: { file: string; syncOutputs: SyncOutputs }): boolean {
 	const { file, syncOutputs } = params
 	if (syncOutputs.tracked.has(file)) return false
 	return syncOutputs.owned.some((path) => file === path || file.startsWith(`${path}/`))

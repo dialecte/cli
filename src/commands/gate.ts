@@ -93,6 +93,8 @@ import {
 	resolveGateSteps,
 } from '../lib/gate/gate-config.ts'
 import { readGivenCheckStore } from '../lib/gate/given-check-store.ts'
+import { runCommitMessageGate } from '../lib/gate/hook-commit-message.ts'
+import { COMMIT_MSG_TEXTS } from '../lib/gate/hook-declared-commit.constants.ts'
 import { runHookGate } from '../lib/gate/hook-gate.ts'
 import { HEAD_FILES_NUL_ARGUMENTS } from '../lib/gate/owed-keys.constants.ts'
 import { owedPlansOf } from '../lib/gate/owed-keys.ts'
@@ -157,7 +159,7 @@ export async function run(argv: string[]): Promise<void> {
 	// a rehearsal clone's gate reads and writes the store of the repository it rehearses: an absolute folder only
 	const store = readGivenCheckStore({
 		environment: GIVEN_ENVIRONMENT,
-		command: `gate --${hasFlag(argv, 'hook') ? 'hook' : modeOf(argv)}`,
+		command: `gate --${modeNameOf(argv)}`,
 	})
 	// the release base a rehearsal hands its clone's hooks: only `--hook` reads it
 	const releaseBase = hasFlag(argv, 'hook') ? GIVEN_ENVIRONMENT[RELEASE_BASE_VARIABLE] : undefined
@@ -182,12 +184,21 @@ export async function runGate(params: GateRunParams): Promise<CommandResult> {
 	if (unknown) return unknown
 	const refused = refuseModeFlags(params.argv)
 	if (refused) return refused
+	if (hasFlag(params.argv, 'commit-msg')) return runCommitMsgMode(params)
 	if (hasFlag(params.argv, 'hook')) return runHookMode(params)
 	return runModeGate({ ...params, mode: modeOf(params.argv) })
 }
 
 /** The refusal of flags that name two modes at once; undefined when the command line names one at most. */
 function refuseModeFlags(argv: string[]): CommandResult | undefined {
+	if (
+		hasFlag(argv, 'commit-msg') &&
+		(hasFlag(argv, 'hook') ||
+			hasFlag(argv, 'fast') ||
+			hasFlag(argv, 'full') ||
+			hasFlag(argv, 'release'))
+	)
+		return resultOf({ exitCode: 2, lines: [COMMIT_MSG_TEXTS.modeRefusal] })
 	if (
 		hasFlag(argv, 'release') &&
 		(hasFlag(argv, 'fast') || hasFlag(argv, 'full') || hasFlag(argv, 'hook'))
@@ -198,6 +209,21 @@ function refuseModeFlags(argv: string[]): CommandResult | undefined {
 	if (hasFlag(argv, 'fast') && hasFlag(argv, 'full'))
 		return resultOf({ exitCode: 2, lines: ['gate: --fast or --full, not both'] })
 	return undefined
+}
+
+/** `--commit-msg <file>`: the commit-msg hook's judge of the message git hands it. */
+function runCommitMsgMode(params: GateRunParams): CommandResult {
+	return runCommitMessageGate({
+		cwd: params.cwd,
+		file: getArg(params.argv, 'commit-msg') ?? '',
+		indexFile: params.indexFile,
+	})
+}
+
+/** The name of the mode a run is in, for the lines that name it: `commit-msg`, `hook`, else the gate mode. */
+function modeNameOf(argv: string[]): string {
+	if (hasFlag(argv, 'commit-msg')) return 'commit-msg'
+	return hasFlag(argv, 'hook') ? 'hook' : modeOf(argv)
 }
 
 /** The mode of a run that is not `--hook`: `--release`, `--full`, else `--fast`. */

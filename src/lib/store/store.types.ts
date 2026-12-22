@@ -246,6 +246,7 @@ export type RefusalRule =
 	| 'scope'
 	| 'behaviour'
 	| 'lots-outside-scope'
+	| 'lots-overlap'
 	| 'scope-not-covered'
 	| 'overlap'
 	| 'public-text'
@@ -303,3 +304,6 @@ export type StoreListLocation = StateFolderLocation
 
 /** A lot folder's name and the identity it holds, read once. */
 export type LotIdentityEntry = { name: string; identity: LotIdentity }
+
+/** A path of a later commit-list entry that lies inside, or holds, a path of an earlier one (`shared` the inner one). */
+export type CommitListOverlap = { earlier: number; later: number; path: string; shared: string }

@@ -14,7 +14,7 @@ import { readGit, tryReadGit } from '../git.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../store/lot-records.ts'
 import { listLotIdentities, locateStore } from '../store/store-folder.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
-import { isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
+import { isProductionPath } from '../tdd/tdd-files.ts'
 import {
 	DESIGN_STEP,
 	HOOK_DESIGN_TEXTS,
@@ -24,7 +24,7 @@ import {
 import { hasHead, isMergeInProgress } from './hook-tdd.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { TddBase } from '../tdd/tdd.types.ts'
+import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { HookLot } from './hook-design.types.ts'
 
@@ -58,8 +58,10 @@ export function runHookDesignStep(params: {
 	packageJson: PackageJson
 	lot: HookLot | undefined
 	base: TddBase | { failure: string }
+	/** The sync outputs the run read once: never production. */
+	syncOutputs: SyncOutputs
 }): StepResult | undefined {
-	const { cwd, packageJson, base } = params
+	const { cwd, packageJson, base, syncOutputs } = params
 	const held = params.lot
 	if (held === undefined) return undefined
 	if (held.kind === 'throwaway')
@@ -71,8 +73,6 @@ export function runHookDesignStep(params: {
 	const staged = readGit({ root: cwd, args: ['diff', '--cached', '--name-only', '--relative'] })
 		.split('\n')
 		.filter(Boolean)
-	// the sync outputs read once for the step: never production
-	const syncOutputs = readSyncOutputs(cwd)
 	const production = staged.some(function isProduction(file) {
 		return isProductionPath({ root: cwd, file, packageJson, syncOutputs })
 	})
