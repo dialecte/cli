@@ -10,6 +10,7 @@ import { acceptStandingNoteOf } from './accept-standing.ts'
 import { shortMessage } from './classify-failure.ts'
 import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
+import { unaccountedLine } from './green-books.ts'
 import {
 	entryNamesCase,
 	entryNamesFile,
@@ -26,6 +27,7 @@ import {
 	verifiedEntriesOf,
 } from './lot-declaration.ts'
 import { movedLines } from './moved-cases.ts'
+import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
 /**
  * The `tdd` step of `dialecte gate`: every test-code file changed since the base (HEAD: the uncommitted
  * lot; a `--base` ref or `--full`: the whole branch) is as the red run that last froze it left it, and
@@ -335,6 +337,8 @@ async function judgeTddReceipts(params: {
 		),
 		...zeroCaseLines({ refused: zeroCases, notVitest: [], pytestIgnored: [] }),
 	]
+	// the reds tdd green refuses: the same lines, never silent (GB-3)
+	const orphaned = state.unaccounted.map(unaccountedLine)
 	evidence.push(
 		...zeroCaseLines({
 			refused: [],
@@ -364,6 +368,7 @@ async function judgeTddReceipts(params: {
 				),
 				...caseLines,
 				...unlisted,
+				...orphaned,
 				...evidence,
 				TDD_NEXT_STEPS,
 			],
@@ -377,18 +382,19 @@ async function judgeTddReceipts(params: {
 			lines: [
 				...caseLines,
 				...unlisted,
+				...orphaned,
 				...evidence,
 				...receiptNotWrittenLinesOf({ open, unfrozen: state.unfrozen }),
 				...acceptedOnlyHelperLinesOf({ cases: state.cases, unfrozen: state.unfrozen }),
 				TDD_NEXT_STEPS,
 			],
 		}
-	if (open.length || unlisted.length)
+	if (open.length || unlisted.length || orphaned.length)
 		return {
 			status: 'failed',
 			cases,
-			reason: `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}${restingOnRollback.length ? `; ${restingOnRollback.length} of ${state.cases.length} rest on a rollback (receipts not counted)` : ''}`,
-			lines: [...caseLines, ...unlisted, ...evidence, TDD_NEXT_STEPS],
+			reason: `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${orphaned.length ? `; ${fillMessage({ template: ORPHANED_REDS_REASON, values: { count: String(orphaned.length) } })}` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}${restingOnRollback.length ? `; ${restingOnRollback.length} of ${state.cases.length} rest on a rollback (receipts not counted)` : ''}`,
+			lines: [...caseLines, ...unlisted, ...orphaned, ...evidence, TDD_NEXT_STEPS],
 		}
 	const counts = [
 		countStatus({ state, status: 'green' })

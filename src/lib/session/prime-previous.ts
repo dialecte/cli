@@ -1,4 +1,5 @@
 import { pairRuns } from '../events/pair-runs.ts'
+import { startsByRun } from '../events/paired-key.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { CHECK_STEPS } from '../store/station-records.constants.ts'
 import { runPositionOf } from '../store/station-records.ts'
@@ -14,9 +15,7 @@ import type { PrimeEntry, PrimeJson, PrimeRecords } from './prime.types.ts'
  */
 export function previousOf(params: { records: PrimeRecords }): PrimeJson['previous'] {
 	const { events, runs } = pairRuns({ events: [...params.records.events] })
-	const starts = new Map(
-		runs.flatMap((run) => (run.start === undefined ? [] : [[run.run, run.start] as const])),
-	)
+	const starts = startsByRun({ runs })
 	const boundaries = events.flatMap((event, index) =>
 		event.kind === SESSION_STARTED_KIND ? [index] : [],
 	)

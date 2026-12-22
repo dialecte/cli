@@ -405,3 +405,6 @@ export const VITEST_TESTS_LINE = '      Tests  {counts} ({total})'
 
 /** Between the counts of `VITEST_TESTS_LINE`, as vitest writes them. */
 export const VITEST_COUNT_SEPARATOR = ' | '
+
+/** What a `dialecte.gate` that is no object (null, a number, a text, a list) is refused with. */
+export const GATE_NOT_AN_OBJECT = 'dialecte.gate is an object of step lists'

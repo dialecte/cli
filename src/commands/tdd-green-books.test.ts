@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { GREEN_CANNOT_LIST_DETAIL } from '../../test/case-listing-failure.constants.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { GREEN_BALANCE_REASONS } from '../lib/tdd/green-books.constants.ts'
@@ -134,17 +135,23 @@ async function redSubPackage(): Promise<string> {
 	return root
 }
 
-const SUB_B_LINES = [FIVE, FOUR].map((name) => ({
-	status: 'refused',
-	label: labelOf({ file: SUB_FILE, name, project: 'b' }),
-	detail: GREEN_BALANCE_REASONS.notRun,
-}))
+/** A test file failing to load in one project is unlisted: its file line, then every case of both projects refused, in label order. */
+const UNLISTED_SUB_LINES = [
+	{ status: 'refused', label: SUB_FILE, detail: GREEN_CANNOT_LIST_DETAIL },
+	...[FIVE, FOUR].flatMap((name) =>
+		['a', 'b'].map((project) => ({
+			status: 'refused',
+			label: labelOf({ file: SUB_FILE, name, project }),
+			detail: GREEN_BALANCE_REASONS.notRun,
+		})),
+	),
+]
 
 describe(
 	'tdd green refuses a red case that ran no test at green',
 	{ timeout: SCENARIO_TIMEOUT },
 	() => {
-		it('red in projects a and b, the implementation failing to load in b, tdd green → the a cases green, one refused line per b case naming it, exit 1, no receipt for the b cases', async () => {
+		it('red in projects a and b, the implementation failing to load in b, tdd green → the file refused as unlisted and every case of a and b refused, nothing green, exit 1, no receipt', async () => {
 			const root = await redSubPackage()
 			const before = receiptsOf(root).length
 			writeFileSync(join(root, 'src/sub.ts'), SUB_FAILING_IN_B)
@@ -160,25 +167,13 @@ describe(
 					.map((receipt) => `${receipt.kind} ${receipt.project}`),
 			}).toEqual({
 				exitCode: 1,
-				lines: [
-					{
-						status: 'green',
-						label: labelOf({ file: SUB_FILE, name: FIVE, project: 'a' }),
-						detail: '',
-					},
-					{
-						status: 'green',
-						label: labelOf({ file: SUB_FILE, name: FOUR, project: 'a' }),
-						detail: '',
-					},
-					...SUB_B_LINES,
-				],
-				summary: 'tdd green: 2 green, 0 unchanged, 2 refused',
-				added: ['green a', 'green a'],
+				lines: UNLISTED_SUB_LINES,
+				summary: 'tdd green: 0 green, 0 unchanged, 5 refused',
+				added: [],
 			})
 		})
 
-		it('green in both projects, then the implementation failing to load in b and a second tdd green → the b cases refused again, exit 1 (the earlier green does not account for them)', async () => {
+		it('green in both projects, then the implementation failing to load in b and a second tdd green → the file refused as unlisted with every case of a and b, exit 1 (the earlier green does not account for them)', async () => {
 			const root = await redSubPackage()
 			writeFileSync(join(root, 'src/sub.ts'), SUB_LOADING)
 			const first = await tdd({ root, argv: ['green'] })
@@ -192,10 +187,10 @@ describe(
 					exitCode: second.exitCode,
 					refused: caseLines(second.output).filter((line) => line.status === 'refused'),
 				},
-			}).toEqual({ first: 0, second: { exitCode: 1, refused: SUB_B_LINES } })
+			}).toEqual({ first: 0, second: { exitCode: 1, refused: UNLISTED_SUB_LINES } })
 		})
 
-		it('a first green refused for the b cases, then the load fixed and tdd green again → the first exits 1 naming them, the second records all four cases green, exit 0', async () => {
+		it('a first green refused for the unlisted file, then the load fixed and tdd green again → the first exits 1 refusing the unlisted file and every case, the second records all four cases green, exit 0', async () => {
 			const root = await redSubPackage()
 			writeFileSync(join(root, 'src/sub.ts'), SUB_FAILING_IN_B)
 			const first = await tdd({ root, argv: ['green'] })
@@ -213,12 +208,12 @@ describe(
 					statuses: caseLines(second.output).map((line) => line.status),
 				},
 			}).toEqual({
-				first: { exitCode: 1, refused: SUB_B_LINES },
+				first: { exitCode: 1, refused: UNLISTED_SUB_LINES },
 				second: { exitCode: 0, statuses: ['green', 'green', 'green', 'green'] },
 			})
 		})
 
-		it('the b cases refused, tdd green --json → refused is 2 and the lines hold both b lines', async () => {
+		it('the file unlisted, tdd green --json → refused is 5 and the lines hold the file line and every case line of a and b', async () => {
 			const root = await redSubPackage()
 			writeFileSync(join(root, 'src/sub.ts'), SUB_FAILING_IN_B)
 
@@ -228,11 +223,8 @@ describe(
 			expect({
 				exitCode: green.exitCode,
 				refused: report.refused,
-				b: report.lines.filter((line) => line.startsWith('refused ')).length,
-				names: report.lines
-					.filter((line) => line.includes('[b]'))
-					.every((line) => line.includes(GREEN_BALANCE_REASONS.notRun)),
-			}).toEqual({ exitCode: 1, refused: 2, b: 2, names: true })
+				lines: caseLines(report.lines.join('\n')),
+			}).toEqual({ exitCode: 1, refused: 5, lines: UNLISTED_SUB_LINES })
 		})
 
 		it('a red case skipped at green, its file holding another case that runs → the running case green, the skipped one refused as not run, exit 1', async () => {

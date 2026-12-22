@@ -4406,7 +4406,7 @@ describe('handover: the tdd section agrees with the gate', { timeout: 240_000 },
 		})
 	}
 
-	it("receipts of a case the change no longer has (retitled away) → not counted: the card's counts are the gate tdd step's on the same tree", async () => {
+	it("receipts of a case the change no longer has (retitled away) → the gate refuses its red as orphaned; the card's counts stay the gate tdd step's on the same tree", async () => {
 		const root = createVitestPackage({
 			dialecte: { gate: { fast: [{ name: 'check', run: 'true' }] } },
 		})
@@ -4443,10 +4443,16 @@ describe('handover: the tdd section agrees with the gate', { timeout: 240_000 },
 		const rows = tddRowLines(writeHandover({ lotsPath, columns: 80 }).output)
 
 		expect({
-			gate: gate.output.split('\n').filter((line) => /\btdd\b/.test(line)),
+			gate: gate.output
+				.split('\n')
+				.filter((line) => /^(FAIL +tdd|refused )/.test(line))
+				.map((line) => line.split(', so its red')[0]),
 			card: rows,
 		}).toEqual({
-			gate: ['ok    tdd  1 case(s) of the change: 1 red then green'],
+			gate: [
+				'FAIL  tdd  0 of 1 case(s) of the change without a red receipt then a green one; 1 red case(s) with no verdict in the change (tdd green refuses them)',
+				'refused  src/add.test.ts::one plus two gives three  its file no longer holds it',
+			],
 			card: ['1 proven red → green · 0 unchanged'],
 		})
 	})

@@ -72,7 +72,7 @@ export const QUALITY_READ_FAILURES = {
 export const QUALITY_RECORD_FILE = 'dialecte-quality.json'
 
 /** The schema of `dialecte-quality.json`. */
-export const QUALITY_RECORD_SCHEMA = 2
+export const QUALITY_RECORD_SCHEMA = 3
 
 /** The findings of the base-aware rules, as `rules` prints them. */
 export const QUALITY_MESSAGES = {

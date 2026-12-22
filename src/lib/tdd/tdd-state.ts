@@ -9,13 +9,16 @@ import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { acceptNoteOf } from './accept-standing.ts'
+import { CASES_NOT_LISTED_FAILURE } from './case-listing.constants.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
+import { unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
 	findCaseEntry,
@@ -35,6 +38,7 @@ import {
 	movedLines,
 	movedSources,
 } from './moved-cases.ts'
+import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
@@ -53,12 +57,12 @@ import {
 	readLedger,
 	readSyncOutputs,
 } from './tdd-files.ts'
-import { SKIPPED_RECEIPTS_LABEL, UNTITLED_CALL_GONE } from './tdd.constants.ts'
+import { SKIPPED_RECEIPTS_LABEL, UNTITLED_CALL_GONE, ZERO_CASE_REASONS } from './tdd.constants.ts'
 import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
 import { listTestDependencies } from './test-dependencies.ts'
 import { listTestCalls } from './test-source.ts'
 import { readVitestConfigs } from './vitest-configs.ts'
-import { createVitestSelectionReader } from './vitest-selection.ts'
+import { createVitestSelectionReader, projectsRunningFile } from './vitest-selection.ts'
 import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
@@ -101,6 +105,8 @@ export async function readTddState(params: {
 	const changed = listChangedTestFiles({ root, base, presence })
 	const gone = readGoneEntries(root)
 	if ('failure' in gone) return gone
+	const movedEntries = readMovedEntries(root)
+	if ('failure' in movedEntries) return movedEntries
 	// the lot store the entries of the lot file are checked against: none outside the lot's own worktree
 	const lotFolder = ownLotFolderOf({ cwd: root })
 	// a test file moved with its bytes: its cases listed, unchanged, with no receipt to hold
@@ -116,6 +122,7 @@ export async function readTddState(params: {
 			unfrozen,
 			findings: findDeletedCases({ root, base, presence, ledger, changed, gone }),
 			unlisted: [],
+			unaccounted: [],
 			...declared,
 		}
 	}
@@ -281,6 +288,23 @@ export async function readTddState(params: {
 		unfrozen: unfrozenCode,
 		findings,
 		unlisted,
+		// the reds tdd green refuses, over every collected case: the gate and status print them as green does
+		unaccounted: unaccountedRedsOf({
+			ledger,
+			files: listed.map((file) => ({
+				file: file.file,
+				testFileHash: movedHashes.get(file.file) ?? testCode.get(file.file) ?? '',
+				movedFile: movedFiles.has(file.file),
+			})),
+			targets: EVERY_CASE_TARGETED,
+			cases,
+			accounted: new Set(cases.map(caseLabel)),
+			moves: movedEntries,
+			acceptances,
+			revisions,
+			retired,
+			projectsRunning: (file) => projectsRunningFile({ selection: vitestSelection.peek(), file }),
+		}),
 		...(zeroCases.refused.length && { zeroCases: zeroCases.refused }),
 		...(zeroCases.notVitest.length && { notVitest: zeroCases.notVitest }),
 		...(zeroCases.pytestIgnored.length && { pytestIgnored: zeroCases.pytestIgnored }),
@@ -438,6 +462,19 @@ export async function readCaseHashes(params: {
 	if ('failure' in change) return change
 	const state = await readTddState({ root, packageJson, ledger, ...change })
 	if ('failure' in state) return state
+	const notListed = [
+		...state.unlisted.map(({ file }) => file),
+		...(state.zeroCases ?? [])
+			.filter(({ reason }) => reason !== ZERO_CASE_REASONS.allSkipped)
+			.map(({ file }) => file),
+	]
+	if (notListed.length)
+		return {
+			failure: fillMessage({
+				template: CASES_NOT_LISTED_FAILURE,
+				values: { count: String(notListed.length), files: notListed.join(', ') },
+			}),
+		}
 	return new Map(
 		state.cases.flatMap(function hashed(line) {
 			if (line.caseHash === undefined) return []

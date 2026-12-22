@@ -18,9 +18,9 @@ export type LotCommit = {
 /** A commit naming a coding-agent host or holding a forbidden word: where, and the value that names it. */
 export type CommitFault = {
 	sha: string
-	/** `trailer <key>`, `author`, `committer` or `message line <n>` (1-based). */
+	/** `trailer <key>`, `author`, `committer` or `message line <n>` (1-based); a private word in a trailer key masked. */
 	field: string
-	/** The trailer's value, the identity as `<name> <<mail>>`, or the text a pattern matched on the line. */
+	/** The trailer's value, the identity as `<name> <<mail>>`, or the text a pattern matched on the line; a word of a private list masked. */
 	value: string
 }
 

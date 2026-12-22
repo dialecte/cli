@@ -1,5 +1,6 @@
 import { formatTokens } from '../events/format-tokens.ts'
 import { pairRuns } from '../events/pair-runs.ts'
+import { startsByRun } from '../events/paired-key.ts'
 import { lotTokenTotals } from '../events/token-totals.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { ROUND_STATIONS, STEP_STATIONS } from '../store/next-station.constants.ts'
@@ -25,9 +26,7 @@ export function lotSessionOf(params: {
 	const paired = pairRuns({ events: [...params.events] })
 	const order = new Map(paired.events.map((event, index) => [event, index]))
 	const boundary = paired.events.map((event) => event.kind).lastIndexOf('lot.session-started')
-	const starts = new Map(
-		paired.runs.flatMap((run) => (run.start === undefined ? [] : [[run.run, run.start] as const])),
-	)
+	const starts = startsByRun({ runs: paired.runs })
 	const ends = paired.runs.flatMap(function sessionEndOf(run) {
 		const end = run.end
 		const index = end === undefined ? undefined : order.get(end)

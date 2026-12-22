@@ -100,19 +100,6 @@ describe(
 				},
 			},
 			{
-				// the 'without retirement' half pins today's gap: the gate's tdd step is silent on an orphaned red (Q6, GB-3), which GB-2/GB-3 is expected to flip
-				row: "H3: the gate tdd step over the lot of H1, without then with the retirement → passed both times, A4 in no case line and no finding (the without half is today's gap, GB-3)",
-				run: async (): Promise<Seen> => {
-					const stranded = await strandedLotOf({ accepted: true })
-					const without = await stepOver(stranded)
-					retireByHand({ stranded })
-					const withRetirement = await stepOver(stranded)
-
-					const silent = { status: 'passed', a4Judged: [], a4InText: false }
-					return { observed: [without, withRetirement], expected: [silent, silent] }
-				},
-			},
-			{
 				row: 'H4: the gate tdd step over the re-added A4 (same body) holding only retired receipts → A4 judged missing receipt, not passed',
 				run: async (): Promise<Seen> => {
 					const stranded = await readdedLotOf({ accepted: true })

@@ -1,12 +1,13 @@
 /**
  * `lot gone <case> <reason> --by <who> --lot <lot>` refuses, exit 2 (exit 1 when a file will not read), and writes
  * nothing: the case still in its file, no signature, a signer that is no person, the wrong place, no red receipt (with
- * the projects as a hint), a red already retired, a test file that does not load, a ledger that does not read, words
- * that are not the form.
+ * the projects as a hint), a red already retired, cases of the change that cannot be listed (a lot file that does not
+ * read, a test file that does not load), a ledger that does not read, words that are not the form.
  */
 import { realpathSync, writeFileSync } from 'node:fs'
 
 import { UNREADABLE_DECLARATION_TEXT } from '../../test/carry-workspace.constants.ts'
+import { UNCLOSED_CALL_TAIL } from '../../test/case-listing-failure.constants.ts'
 import {
 	A4B_LABEL,
 	A4B_CALL,
@@ -39,6 +40,7 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { linesOf } from '../lib/print/print.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { PERSON_SIGNER_REFUSALS } from '../lib/store/signer-rules.constants.ts'
+import { CASES_NOT_LISTED_FAILURE } from '../lib/tdd/case-listing.constants.ts'
 import { ledgerPath } from '../lib/tdd/tdd-files.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -219,6 +221,29 @@ const ROWS: Refusal[] = [
 				values: { failure: 'failure' in listed ? listed.failure : 'the listing did not fail' },
 			})
 		},
+	},
+	{
+		row: 'X8: a test file does not parse (the cases of the change cannot be listed) → exit 1, listingFailure, nothing written',
+		given: (stranded) =>
+			writeFiles({
+				root: stranded.lot.worktree,
+				files: {
+					[RETIRE_FILE]: `${retireTestOf([SUM_CALL, A4B_CALL])}${UNCLOSED_CALL_TAIL}`,
+				},
+			}),
+		cwd: (stranded) => stranded.lot.start.repository,
+		words: (stranded) => retireWordsOf({ stranded }),
+		exitCode: 1,
+		line: () =>
+			fillMessage({
+				template: RETIRE_LINES.listingFailure,
+				values: {
+					failure: fillMessage({
+						template: CASES_NOT_LISTED_FAILURE,
+						values: { count: '1', files: RETIRE_FILE },
+					}),
+				},
+			}),
 	},
 	{
 		row: 'X15: the ledger does not read at retire time → exit 1, nothing written',

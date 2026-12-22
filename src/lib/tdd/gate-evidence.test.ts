@@ -1,7 +1,8 @@
 /**
  * The gate part read by its tree: a part of another tree, one of this tree that judged no test file of the change, or no
- * part while the change holds test files, is a reason with the route of the first gate list that folds; no list that can
- * fold a part gives none. And the lists that fold, read from the package's gate config.
+ * part while the change holds test files, is a reason with the route of the first gate list that folds. And the lists
+ * that fold, read from the package's gate config. A config that does not validate, or that no list can fold, is refused
+ * by `gateEvidenceRefusalOf` (gate-evidence-closed.test.ts).
  */
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { GATE_EVIDENCE_TEXTS } from './gate-evidence.constants.ts'
@@ -97,7 +98,7 @@ const REASON_ROWS: {
 	label: string
 	gate: TestsRecordGate | undefined
 	testFiles: readonly string[] | undefined
-	folding: FoldingMode | undefined
+	folding: FoldingMode
 	reason: string | undefined
 }[] = [
 	{
@@ -187,20 +188,6 @@ const REASON_ROWS: {
 		reason: undefined,
 	},
 	{
-		label: 'E-7 no list folds, a stale part → none',
-		gate: part({ mode: 'fast', stateHash: OTHER_TREE, counts: COUNTS }),
-		testFiles: [FILE_A],
-		folding: undefined,
-		reason: undefined,
-	},
-	{
-		label: 'E-7 no list folds, no part → none',
-		gate: undefined,
-		testFiles: [FILE_A],
-		folding: undefined,
-		reason: undefined,
-	},
-	{
 		label: 'E-8 test files unknown, no part → none',
 		gate: undefined,
 		testFiles: undefined,
@@ -285,11 +272,6 @@ const FOLDING_ROWS: {
 			dialecte: { gate: { fast: HYGIENE, full: HYGIENE, release: [COUNTING] } },
 		},
 		folding: RELEASE_ONLY,
-	},
-	{
-		label: 'E-15 a gate config that does not validate → none',
-		packageJson: { ...BASE_PACKAGE, dialecte: { gate: { skip: { nowhere: 'no such step' } } } },
-		folding: undefined,
 	},
 ]
 

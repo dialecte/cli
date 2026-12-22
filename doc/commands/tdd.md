@@ -29,9 +29,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged; a case with a red receipt that the run gave no verdict in its
           project (its file failed to load there, it was skipped, or its project does not run the
           file) is refused at every green that runs its file, naming the case and the project (exit
-          1, no receipt); the red of a case that left its file, earned by a wrong test form, is
-          retired by a person with lot gone <case> <reason> --by <person> --lot <lot>: green no
-          longer owes it, and a case put back under that name starts without its earlier receipts
+          1, no receipt; status and the gate print the same refused line); the red of a case that
+          left its file, earned by a wrong test form, is retired by a person with lot gone <case>
+          <reason> --by <person> --lot <lot>: green no longer owes it, and a case put back under
+          that name starts without its earlier receipts
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
@@ -259,14 +260,17 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     own inside the same `tdd red`, before any receipt is written; a guard that failed runs once more alone (passing
     alone: `<case> failed once, passed alone (flaky?)`, the run goes on). After that call production is read again:
     moved, the run is refused (`red refused: production changed while the guard cases ran; run tdd red again`).
-  - The production hash reads each production file by its bytes and a link by its target text, as git commits it
-    (never followed). A folder git lists as one entry (an untracked nested repository) refuses `tdd red` and `green`
-    before anything runs or is recorded (exit 2, on standard error: `<path> is a folder git lists as one entry (a
-    nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it`). An untracked
-    path a skills sync wrote in a host folder (a skill its folder's `.dialecte-skills.json` lists, a `dialecte-*`
-    station agent file and the settings file the manifest records as created) is not production; a tracked path
-    always is, and a manifest outside the host folders hides nothing. The manifests and the paths git tracks there
-    are read once per run.
+  - The production hash is taken over git's tree of the working files (HEAD with the changed and untracked
+    unignored files laid on top), listed once: each production path by its mode and the blob git commits for
+    it, a link by its target text (never followed). No production file is read one by one and the index is never
+    read, so a deletion or a rename staged after a green, or a partial commit's index, changes nothing. A folder
+    git lists as one entry (a nested repository, untracked or tracked) refuses `tdd red` and `green` before
+    anything runs or is recorded (exit 2, on standard error: `<path> is a folder git lists as one entry (a
+    nested repository); tdd hashes files and links only: add it to .git/info/exclude or remove it`). A path a
+    skills sync wrote in a host folder (a skill its folder's `.dialecte-skills.json` lists, a `dialecte-*`
+    station agent file and the settings file the manifest records as created) is not production until a commit
+    holds it; a path HEAD holds always is, and a manifest outside the host folders hides nothing. The manifests
+    and the paths HEAD holds there are read once per run.
   - The run freezes each test file without a refusal, and a changed helper, fixture or snapshot only when
     a case of a file depending on it went red, or was recorded revised, in that run: what it imports
     (relative, tsconfig `paths` or vite alias, barrels and re-exports followed through test code; a
@@ -350,7 +354,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test code as frozen, production changed since its red ("nothing in production changed since red"),
     and a pass. A case with a red receipt that the run gave no verdict in its project (its file failed to load
     there, it was skipped, or its project does not run the file) is refused at every green that runs its file,
-    naming the case and the project (exit 1, no receipt); a case defined in some projects only is asked in those.
+    naming the case and the project (exit 1, no receipt); `status`, the commit hook and the gate's tdd step print
+    the same `refused  <case>  <detail>` line, and the gate and the hook fail on it; a case defined in some projects
+    only is asked in those.
     The red of a case that left its file, earned by a wrong test form, is retired by a person with
     `lot gone <case> <reason> --by <person> --lot <lot>`: it is no longer owed, every receipt of the case up to the
     retirement is skipped as `(retired)` (`status`, the hand-over card), and a case put back under that name starts
@@ -366,7 +372,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test gone and a deleted test file stay `deleted`. A changed test file whose run reports no case prints
     `refused  <file>  <reason>` (the reasons of `red` above), one no runner holds `outside  <file>
     not a test file of a known runner (no vitest config includes it, no node:test import)`. A ledger that cannot be read is refused with its
-    path. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`, and, only
+    path. A case with a red receipt that the change gives no verdict (its file no longer holds it, or its project is
+    no longer run; no retirement) prints the `refused  <case>  <detail>` line `tdd green` prints, after the
+    `cannot list` lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`,
+    `unaccounted: [{ testCase, reason }]` (always, `[]` when none), and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
     files out of the selection).
   - An accept that does not count says why and names its route under the case's line, in `status`, `red`,

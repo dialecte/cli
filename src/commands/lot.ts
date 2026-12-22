@@ -24,6 +24,7 @@ import { closestNames } from '../lib/closest-names.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { approvalDesignOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
+import { startsOf } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { isFolder, realPathOf } from '../lib/file-system.ts'
 import { createHost } from '../lib/host/select-host.ts'
@@ -869,8 +870,8 @@ function runningTestWriterOf(params: {
 	const running = station.next.kind === 'running' ? station.next.station : null
 	const start =
 		running === REVISING_STATION && station.run !== null
-			? readEvents({ file: join(lotFolder, STORE_FILES.events) }).events.find(
-					(event) => event.kind === 'station.start' && event.run === station.run,
+			? startsOf({ events: readEvents({ file: join(lotFolder, STORE_FILES.events) }).events }).get(
+					station.run,
 				)?.at
 			: undefined
 	if (typeof start !== 'string')

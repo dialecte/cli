@@ -100,7 +100,8 @@ export function readRunCases(params: {
 	const cases: RunCase[] = []
 	const unlisted: UnlistedFile[] = []
 	for (const file of params.files) {
-		const testModule = mergeModules(modulesOf({ root, modules: params.modules, file: file.file }))
+		const modules = modulesOf({ root, modules: params.modules, file: file.file })
+		const testModule = mergeModules(modules)
 		if (!testModule) continue
 		const testFile = { path: testModule.file, text: file.text }
 		const isProductionFile = productionFileJudge({
@@ -108,11 +109,15 @@ export function readRunCases(params: {
 			packageJson: params.packageJson,
 			syncOutputs: params.syncOutputs,
 		})
-		if (testModule.errors.length && testModule.cases.length === 0) {
+		// a file that fails to load in any project lists no case: its loading projects never stand for it
+		const unloaded = modules.find(
+			(reported) => reported.errors.length && reported.cases.length === 0,
+		)
+		if (unloaded) {
 			unlisted.push({
 				file: file.file,
 				failure: classifyFailure({
-					error: testModule.errors[0],
+					error: unloaded.errors[0],
 					testFile,
 					atImport: true,
 					isProductionFile,

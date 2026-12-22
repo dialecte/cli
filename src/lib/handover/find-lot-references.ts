@@ -2,6 +2,7 @@
 import { join } from 'node:path'
 
 import { findReferences, isReferenceChecked } from '../rules/committed-text.ts'
+import { maskPrivateWords, privateMaskerOf } from '../rules/mask-private-words.ts'
 import { sqlKeywordReaderOf } from '../rules/sql-literals.ts'
 import { readCommittedBytes } from './committed-bytes.ts'
 import { BINARY_PROBE_LENGTH } from './handover.constants.ts'
@@ -9,18 +10,25 @@ import { BINARY_PROBE_LENGTH } from './handover.constants.ts'
 import type { ReferencePattern } from '../rules/committed-text.types.ts'
 import type { ResolvedLot } from './handover.types.ts'
 
-/** One line per reference found: `<file>:<line>: <label> \`<text>\`` or `lot <n> message, line <l>: ...`. */
+/**
+ * One line per reference found: `<file>:<line>: <label> \`<text>\` (column <c>)` or `lot <n> message, line <l>: ...`,
+ * the text of a private list's word masked.
+ */
 export function findLotReferences(params: {
 	root: string
 	lots: readonly ResolvedLot[]
 	referencePatterns: readonly ReferencePattern[]
 }): string[] {
 	const { root, referencePatterns } = params
+	const masker = privateMaskerOf({ patterns: referencePatterns })
+	function shown(text: string): string {
+		return maskPrivateWords({ text, masker })
+	}
 	const found: string[] = []
 	for (const [index, lot] of params.lots.entries()) {
 		for (const reference of findReferences({ text: lot.message, patterns: referencePatterns }))
 			found.push(
-				`lot ${index + 1} message, line ${reference.line}: ${reference.label} \`${reference.text}\``,
+				`lot ${index + 1} message, line ${reference.line}: ${reference.label} \`${shown(reference.text)}\` (column ${reference.column})`,
 			)
 		for (const file of lot.files) {
 			const content = readCommittedBytes(join(root, file))
@@ -30,7 +38,9 @@ export function findLotReferences(params: {
 			const isSqlKeywordAt = sqlKeywordReaderOf({ file, text })
 			for (const reference of findReferences({ text, patterns: referencePatterns }))
 				if (!isSqlKeywordAt(reference))
-					found.push(`${file}:${reference.line}: ${reference.label} \`${reference.text}\``)
+					found.push(
+						`${file}:${reference.line}: ${reference.label} \`${shown(reference.text)}\` (column ${reference.column})`,
+					)
 		}
 	}
 	return found
