@@ -40,6 +40,7 @@ import { lotShapeOf } from '../landing/lot-shape.ts'
 import { MERGE_ROLES } from '../landing/merge-into.constants.ts'
 import { mergeInto } from '../landing/merge-into.ts'
 import { readOwnCommits } from '../landing/own-commits.ts'
+import { rebaseOnto } from '../landing/rebase-onto.ts'
 import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { COMMIT_FAULT_LANDING_LINE } from '../rules/commit-messages.constants.ts'
@@ -89,7 +90,7 @@ import type { HostAdapter, HostRefusal, ChangeRequest } from '../host/host.types
 import type { LandedFact } from '../landing/landed-record.types.ts'
 import type { LotCommit, LotCommitsRange } from '../rules/commit-messages.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
-import type { LandingRecord, LandingResult, OriginMove } from './land-lot.types.ts'
+import type { LandingRecord, LandingResult, LandLotParams, OriginMove } from './land-lot.types.ts'
 import type { StackLanding } from './land-stack.types.ts'
 import type { LandingChangeEntry } from './landing-names.types.ts'
 
@@ -100,18 +101,52 @@ import type { LandingChangeEntry } from './landing-names.types.ts'
  * @intent land a lot through its change request and the queue
  * @internal
  */
-export function landLot(params: {
-	/** The lot's name, as its change request body and the next line name it. */
-	lot: string
-	worktree: string
-	branch: string
-	base: string
-	lotFolder: string
-	host: HostAdapter
-	now: Date
-	/** The lot's keep (KEEP 3.8): a kept lot's hints name no `lot close`; absent when it is not kept. */
-	keep?: KeepDecision
-}): LandingResult {
+export function landLot(params: LandLotParams): LandingResult {
+	const entered = enteredLanding(params)
+	if ('exitCode' in entered) return entered
+	// the head every move of this landing is undone to when a commit a move wrote is refused
+	const entryHead = readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim()
+	const stacked = stackMoved({ ...params, landing: entered.landing, entryHead })
+	if ('exitCode' in stacked) return stacked
+	const { stack } = stacked
+	const registered = registeredLanding({ ...params, stack })
+	if ('exitCode' in registered) return registered
+	const moved = originMoved({
+		...params,
+		stack,
+		entryHead,
+		lines: [...(stack?.lines ?? []), ...registered.lines],
+	})
+	if ('exitCode' in moved) return moved
+	const { lines } = moved
+	const held = heldText({ ...params, stack, known: entered.known, lines })
+	if ('exitCode' in held) return held
+	const pushed = dequeueAndPush({
+		...params,
+		changeRequest: entered.known,
+		lease: stack?.lease,
+		lines,
+	})
+	if ('exitCode' in pushed) return pushed
+	return publishLanding({
+		...params,
+		known: entered.known,
+		...held.rendered,
+		head: pushed.head,
+		entry: registered.entry,
+		lines: pushed.lines,
+		stack,
+	})
+}
+
+/**
+ * The landing's entry checks, before anything is written: the lot committed and ready, its change request read, a
+ * lot already merged answered as landed, a local hand-over's committed entry, then the holds on its committed work
+ * and its tests on record. The landing record and the known change request, or the answer that ends the landing.
+ */
+function enteredLanding(
+	params: LandLotParams,
+): LandingResult | { landing: LandingRecord | undefined; known: ChangeRequest | undefined } {
 	const { worktree, branch, base, host } = params
 	// first: no later check reads a tree that is not HEAD, and nothing is written for one that is not committed
 	const uncommitted = commitFirstRefusal({ verb: 'land', lot: params.lot, worktree })
@@ -136,52 +171,92 @@ export function landLot(params: {
 	const testsRefusal = testEvidenceRefusalOf({ lotFolder: params.lotFolder, worktree })
 	if (testsRefusal !== undefined)
 		return refused(LANDING_LINES.failingTests.replace('{reason}', () => testsRefusal))
-	// the head every move of this landing is undone to when a commit a move wrote is refused
-	const entryHead = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
-	// a lot started on another lands on it (33CI CI4): rebased onto its parent, or off it once the parent merged
-	const stack = prepareStackLanding({ ...params, landing })
-	if (stack !== undefined && 'refusal' in stack)
-		return { exitCode: stack.exitCode, lines: [stack.refusal] }
+	return { landing, known: known.changeRequest }
+}
+
+/**
+ * A lot started on another lands on it (33CI CI4): moved onto its parent, or off it once the parent merged; the
+ * commits that move wrote held again before the forecast and the entry, a refusal undoing every move. The stack's
+ * answer (undefined for a lot that is not stacked), or the answer that ends the landing.
+ */
+function stackMoved(
+	params: LandLotParams & { landing: LandingRecord | undefined; entryHead: string },
+): LandingResult | { stack: StackLanding | undefined } {
+	const stack = prepareStackLanding(params)
+	if (stack === undefined) return { stack }
+	if ('refusal' in stack) return { exitCode: stack.exitCode, lines: [stack.refusal] }
+	const held =
+		stack.wrote === undefined ? undefined : movedCommitsRefusalOf({ ...params, range: stack.wrote })
+	if (held !== undefined) return undoMoves({ ...params, lines: [...stack.lines, ...held] })
+	return { stack }
+}
+
+/**
+ * Before the move onto origin: a branch the base already holds refused, the forecast against origin's base (none on
+ * an open parent), then the lot's registry entry. The entry and the forecast's lines, or the refusal.
+ */
+function registeredLanding(
+	params: LandLotParams & { stack: StackLanding | undefined },
+): LandingResult | { entry: string; lines: string[] } {
 	// a branch the base already holds has nothing to land: refused before any entry, push or change request
-	const empty = nothingBeyondBase({ worktree, branch, base })
+	const empty = nothingBeyondBase(params)
 	if (empty !== undefined) return refused(empty)
 	const forecast = landingForecast({
 		...params,
-		onOpenParent: stack !== undefined && !stack.parentMerged,
+		onOpenParent: params.stack !== undefined && !params.stack.parentMerged,
 	})
 	if ('refusal' in forecast) return refused(forecast.refusal)
-	const registered = registerLotEntry({ ...params })
+	const registered = registerLotEntry(params)
 	if ('refusal' in registered) return refused(registered.refusal)
-	const { entry } = registered
-	const lines: string[] = [...(stack?.lines ?? []), ...forecast.lines]
-	// a lot on an open parent carries the parent's commits: never moved onto the base before the parent merged
-	const moved: OriginMove =
-		stack !== undefined && !stack.parentMerged ? {} : ontoOrigin({ worktree, base })
+	return { entry: registered.entry, lines: forecast.lines }
+}
+
+/**
+ * The move onto origin's base (`ontoOrigin`), never for a lot on an open parent (it carries the parent's commits);
+ * the commits it wrote held again, a refusal undoing every move of this landing. The lines so far with its own, or
+ * the answer that ends the landing.
+ */
+function originMoved(params: {
+	lotFolder: string
+	worktree: string
+	base: string
+	stack: StackLanding | undefined
+	entryHead: string
+	lines: string[]
+}): LandingResult | { lines: string[] } {
+	const { stack } = params
+	const moved: OriginMove = stack !== undefined && !stack.parentMerged ? {} : ontoOrigin(params)
 	if ('refusal' in moved) return { exitCode: moved.exitCode, lines: [moved.refusal] }
-	if (moved.line) lines.push(moved.line)
-	// the commits the move wrote held again, before anything after it: a refusal undoes every move of this landing
-	const movedHeld =
-		moved.wrote === undefined
-			? undefined
-			: movedCommitsRefusalOf({ lotFolder: params.lotFolder, worktree, range: moved.wrote })
-	if (movedHeld !== undefined)
-		return undoMoves({ worktree, entryHead, lines: [...lines, ...movedHeld] })
-	// a store lot, on the base it now sits on: the base's shared areas recorded again, then its design held (DG2)
-	const baseRef = stack?.textBase ?? `${ORIGIN_BRANCH_REF_PREFIX}${base}`
+	const lines = moved.line ? [...params.lines, moved.line] : params.lines
+	const held =
+		moved.wrote === undefined ? undefined : movedCommitsRefusalOf({ ...params, range: moved.wrote })
+	if (held !== undefined) return undoMoves({ ...params, lines: [...lines, ...held] })
+	return { lines }
+}
+
+/**
+ * On the base the lot now sits on: a store lot's design held (DG2), its change request text rendered against origin's
+ * base, then that title and body held to the model names, before any push. The rendered text, or the refusal after
+ * `lines`.
+ */
+function heldText(
+	params: LandLotParams & {
+		stack: StackLanding | undefined
+		known: ChangeRequest | undefined
+		lines: string[]
+	},
+): LandingResult | { rendered: { text: ChangeRequestText; prepared: PreparedChangeRequest } } {
+	const { worktree, base, lines } = params
+	const baseRef = params.stack?.textBase ?? `${ORIGIN_BRANCH_REF_PREFIX}${base}`
 	const designRefusal = landingDesignRefusalOf({ lotFolder: params.lotFolder, worktree, baseRef })
 	if (designRefusal !== undefined) return { exitCode: 1, lines: [...lines, designRefusal] }
-	// rendered on the rebased head against origin's base (a lot base sees the base's line too); unrendered pushes nothing
-	const rendered = renderedText({
-		...params,
-		baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${base}`,
-		known: known.changeRequest,
-	})
+	// rendered on the moved head against origin's base (a lot base sees the base's line too); unrendered pushes nothing
+	const rendered = renderedText({ ...params, baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${base}` })
 	if ('refusal' in rendered)
 		return {
 			exitCode: 1,
 			lines: [...lines, LANDING_LINES.unrendered.replace('{reason}', () => rendered.refusal)],
 		}
-	// the rendered title and body held to the model names too: after the entry and the rebase, before any push
 	const named = textNameRefusalOf({
 		lotFolder: params.lotFolder,
 		template: rendered.prepared.template,
@@ -193,22 +268,7 @@ export function landLot(params: {
 			exitCode: 1,
 			lines: [...lines, LANDING_LINES.unrendered.replace('{reason}', () => named)],
 		}
-	const pushed = dequeueAndPush({
-		...params,
-		changeRequest: known.changeRequest,
-		lease: stack?.lease,
-		lines,
-	})
-	if ('exitCode' in pushed) return pushed
-	return publishLanding({
-		...params,
-		known: known.changeRequest,
-		...rendered,
-		head: pushed.head,
-		entry,
-		lines: pushed.lines,
-		stack,
-	})
+	return { rendered }
 }
 
 /**
@@ -826,35 +886,28 @@ function mergeOntoOrigin(params: {
 	}
 }
 
-/** A linear lot rebased onto origin's tip; a conflict aborts the rebase and is a refusal. */
+/** A linear lot rebased onto origin's tip (`rebaseOnto`), each answer in the landing's words. */
 function rebaseOntoOrigin(params: {
 	worktree: string
 	base: string
 	originTip: string
 }): OriginMove {
-	const { worktree, base, originTip } = params
-	const rebase = spawnSync('git', ['rebase', '--quiet', originTip], {
-		cwd: worktree,
-		encoding: 'utf8',
-	})
-	if (rebase.status === 0)
+	const { base, originTip } = params
+	const rebased = rebaseOnto({ worktree: params.worktree, onto: originTip, upstream: originTip })
+	if (rebased.kind === 'done')
 		return {
 			line: LANDING_LINES.rebased
 				.replace('{base}', () => base)
 				.replace('{commit}', originTip.slice(0, SHORT_SHA_LENGTH)),
-			wrote: `${originTip}..HEAD`,
+			wrote: rebased.wrote,
 		}
-	const files = readGit({ root: worktree, args: ['diff', '--name-only', '--diff-filter=U'] })
-		.split('\n')
-		.filter(Boolean)
-	const named = files.length > 0 ? files.join(', ') : 'the lot'
-	const abort = spawnSync('git', ['rebase', '--abort'], { cwd: worktree, encoding: 'utf8' })
-	if (abort.status !== 0)
+	const named = rebased.files.length > 0 ? rebased.files.join(', ') : 'the lot'
+	if (rebased.kind === 'notUndone')
 		return {
 			refusal: LANDING_LINES.rebaseNotUndone
 				.replace('{base}', () => base)
 				.replace('{files}', () => named)
-				.replace('{reason}', () => firstLineOf({ ...abort, timedOut: false })),
+				.replace('{reason}', () => rebased.reason),
 			exitCode: NOT_UNDONE_EXIT_CODE,
 		}
 	return {
