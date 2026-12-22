@@ -65,7 +65,7 @@ describe('shippedSchemaFilesOf', () => {
 		expect([error?.message].map((message) => message ?? '')).toEqual([
 			expect.stringMatching(
 				new RegExp(
-					`${escapedForRegExp(join('src', 'a', 'same.schema.json'))}.*${escapedForRegExp(join('src', 'b', 'same.schema.json'))}`,
+					`${escapedForRegExp('src/a/same.schema.json')}.*${escapedForRegExp('src/b/same.schema.json')}`,
 					's',
 				),
 			),

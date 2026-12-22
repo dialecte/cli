@@ -11,7 +11,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from 'node:fs'
-import { basename, join, relative, sep } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { isRecord } from '../../factory/is-record.ts'
 import {
@@ -34,7 +34,7 @@ import {
 	OXFMT_PACKAGE,
 	SCHEMA_CHECK_REASONS,
 } from './schema-check.constants.ts'
-import { schemaClashesOf, schemaSourceFilesOf } from './shipped-schemas.ts'
+import { rootRelativeOf, schemaClashesOf, schemaSourceFilesOf } from './shipped-schemas.ts'
 
 import type { SchemaTypeModule } from '../../factory/json-schema/json-schema.types.ts'
 import type {
@@ -195,17 +195,17 @@ function moduleStateOf(params: {
 	const { root, path, listed } = params
 	if (listed.faulted.includes(path)) return { state: 'faulted' }
 	if (!listed.modules.includes(path)) return { state: 'absent' }
-	return readOf({ read: () => readFileSync(join(root, path), 'utf8') })
+	return readOf({ read: () => checkedOutTextOf({ file: join(root, path) }) })
+}
+
+/** The text of `file` with CRLF line endings read as LF: a checkout that converts line endings holds the same module. */
+function checkedOutTextOf(params: { file: string }): string {
+	return readFileSync(params.file, 'utf8').replaceAll('\r\n', '\n')
 }
 
 /** Whether the module's read text differs from the expected one. */
 function isStale(params: { module: ExpectedModule; state: ModuleState }): boolean {
 	return params.state.state === 'present' && params.state.value !== params.module.text
-}
-
-/** A path under `root` with `/` separators. */
-function rootRelativeOf(params: { root: string; file: string }): string {
-	return relative(params.root, params.file).split(sep).join('/')
 }
 
 /** The schemas of the package: read, parsed, checked against the subset; a clash, a read or a parse fault each. */

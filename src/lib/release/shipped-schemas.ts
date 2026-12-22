@@ -1,6 +1,6 @@
 /** The schemas the build ships beside the bundle: every `src/**\/*.schema.json`, copied to `<outDir>/schemas/`. */
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 
 import {
 	GENERATED_FOLDER,
@@ -65,10 +65,15 @@ export function schemaClashesOf(params: { root: string; files: string[] }): Sche
 	return files.slice(1).flatMap(function clashOf(second, index) {
 		const first = files[index]
 		if (basename(first) !== basename(second)) return []
-		const [left, right] = [first, second].map((file) => relative(root, file)).sort()
+		const [left, right] = [first, second].map((file) => rootRelativeOf({ root, file })).sort()
 		const text = SHIPPED_SCHEMA_CLASH.replace('{first}', left).replace('{second}', right)
 		return [{ first: left, second: right, text }]
 	})
+}
+
+/** A path under `root` with `/` separators, on every platform. */
+export function rootRelativeOf(params: { root: string; file: string }): string {
+	return relative(params.root, params.file).split(sep).join('/')
 }
 
 /** Copies each shipped schema of `root` to `<outDir>/schemas/<basename>` (the folders made). */

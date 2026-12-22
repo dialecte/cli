@@ -245,6 +245,14 @@ describe('schemaCheckOf over a scratch tree (matrix 17-19, 14a, 15)', () => {
 		expect(treeOf(root)).toEqual(files)
 	})
 
+	it('a fresh module checked out with CRLF line endings -> no fault, no line, nothing written', () => {
+		const files = { ...FRESH_TREE, [ALPHA_PATH]: ALPHA_MODULE.replaceAll('\n', '\r\n') }
+		const root = scratchOf(files)
+
+		expect(checkOf({ root })).toEqual({ faults: [], lines: [] })
+		expect(treeOf(root)).toEqual(files)
+	})
+
 	it('a module whose schema is gone -> one orphan line naming the module, nothing written', () => {
 		const files = { ...FRESH_TREE, [GONE_PATH]: ALPHA_MODULE }
 		const root = scratchOf(files)
