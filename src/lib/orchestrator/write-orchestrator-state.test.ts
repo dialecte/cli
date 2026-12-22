@@ -7,7 +7,7 @@ import { writeOrchestratorState } from './write-orchestrator-state.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { OrchestratorState } from './orchestrator.types.ts'
+import type { OrchestratorState } from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
 
 function wholeState(params: { root: string; key: string; updatedAt: string }): OrchestratorState {
 	return {

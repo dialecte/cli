@@ -5,7 +5,11 @@ import { renderOrchestratorState } from './render-orchestrator-state.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { OrchestratorEvent, OrchestratorLot, OrchestratorState } from './orchestrator.types.ts'
+import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
+import type {
+	OrchestratorState,
+	OrchestratorStateLot,
+} from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
 
 /** A whole fixture state of `fixtures/<name>.json`. */
 function fixtureState(name: string): OrchestratorState {
@@ -23,7 +27,7 @@ function fixtureRender(name: string): string {
 	}
 }
 
-const WORKING_LOT: OrchestratorLot = {
+const WORKING_LOT: OrchestratorStateLot = {
 	id: 'working-lot',
 	lane: 'cli',
 	repo: 'cli',
@@ -35,7 +39,7 @@ const WORKING_LOT: OrchestratorLot = {
 }
 
 /** A state of no lane holding `lots`. */
-function lotsState(lots: readonly OrchestratorLot[]): OrchestratorState {
+function lotsState(lots: readonly OrchestratorStateLot[]): OrchestratorState {
 	return {
 		schema: 1,
 		workspace: { root: '/workspace', key: 'workspace-123456789abc' },
@@ -148,7 +152,7 @@ none
 })
 
 describe('renderOrchestratorState, a terminal lot left out of Lots in flight', function renderorchestratorstateATerminalLotLeft() {
-	const TERMINAL_CASES: Record<string, { state: OrchestratorLot['state'] }> = {
+	const TERMINAL_CASES: Record<string, { state: OrchestratorStateLot['state'] }> = {
 		'a committed lot beside a working one -> Lots in flight shows only the working lot': {
 			state: 'committed',
 		},
@@ -161,7 +165,7 @@ describe('renderOrchestratorState, a terminal lot left out of Lots in flight', f
 	}
 
 	it.each(Object.entries(TERMINAL_CASES))('%s', function checksCase(_title, testCase) {
-		const terminal: OrchestratorLot = {
+		const terminal: OrchestratorStateLot = {
 			...WORKING_LOT,
 			id: `${testCase.state}-lot`,
 			state: testCase.state,
@@ -269,13 +273,13 @@ none
 
 describe('renderOrchestratorState, a lot still in flight is kept', function inFlightRows() {
 	it('a ready lot and an input-required lot -> both kept in Lots in flight, in state order', function keepsInFlight() {
-		const ready: OrchestratorLot = {
+		const ready: OrchestratorStateLot = {
 			...WORKING_LOT,
 			id: 'ready-lot',
 			state: 'ready',
 			station: 'land',
 		}
-		const waiting: OrchestratorLot = {
+		const waiting: OrchestratorStateLot = {
 			...WORKING_LOT,
 			id: 'input-required-lot',
 			state: 'input-required',

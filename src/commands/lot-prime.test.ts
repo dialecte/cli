@@ -7,18 +7,18 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { damagedLines, damagedLotIn } from '../../test/damaged-lot-workspace.ts'
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import { indexHashOf, partialLot } from '../../test/lot-prime-workspace.ts'
 import { hashTree } from '../../test/lot-report-workspace.ts'
 import { createStartWorkspace } from '../../test/lot-start-workspace.ts'
 import { timeAtSecond } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { lotPrime } from './lot-prime.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -56,7 +56,16 @@ function shownAndLeft(params: { lot: StationLot; result: CommandResult }) {
 /** The faults of a `--json` prime against the schema, beside the prime itself. */
 function schemaCheckOf(output: string) {
 	const json: unknown = JSON.parse(output)
-	return { faults: schemaFaultsOf({ value: json, schema: SCHEMA }), held: json }
+	return {
+		faults: faultLinesOf({
+			faults: schemaFaultsOf({
+				value: json,
+				schema: SCHEMA,
+				schemas: { 'prime.schema.json': SCHEMA },
+			}),
+		}),
+		held: json,
+	}
 }
 
 describe('lot prime, a real lot with a partial worktree', { timeout: STORE_CASE_TIMEOUT }, () => {

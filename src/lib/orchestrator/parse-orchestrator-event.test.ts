@@ -5,12 +5,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { schemaFaultsOf } from '../../../test/json-schema-faults.ts'
+import { faultLinesOf, schemaFaultsOf } from '../../factory/json-schema/schema-faults.ts'
 import { parseOrchestratorEvent } from './parse-orchestrator-event.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { JsonSchema } from '../../../test/json-schema-faults.types.ts'
+import type { JsonSchema } from '../../factory/json-schema/json-schema.types.ts'
 
 type FaultView = { code: unknown; field: unknown; message: string }
 type ParsedView = { event: unknown } | FaultView
@@ -40,7 +40,15 @@ function schemaValidOf(params: { value: unknown }): boolean | string {
 	if (!existsSync(EVENT_SCHEMA)) return 'orchestrator-event.schema.json missing'
 	const schema = JSON.parse(readFileSync(EVENT_SCHEMA, 'utf8')) as JsonSchema
 	try {
-		return schemaFaultsOf({ value: params.value, schema }).length === 0
+		return (
+			faultLinesOf({
+				faults: schemaFaultsOf({
+					value: params.value,
+					schema,
+					schemas: { 'orchestrator-event.schema.json': schema },
+				}),
+			}).length === 0
+		)
 	} catch (error) {
 		return String(error)
 	}

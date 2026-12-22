@@ -35,8 +35,8 @@ import { lineReadinessOf } from './orchestrate-line-readiness.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { OrchestratePersonLinesReadiness } from '../factory/json-schema/generated/orchestrate-person-lines.schema.generated.ts'
 import type { ChangeRequestChecks, HostAdapter } from '../lib/host/host.types.ts'
-import type { LineReadiness } from './orchestrate-person-lines.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -56,7 +56,7 @@ function readinessOf(params: {
 	host: HostAdapter
 	folder?: string
 	words?: string[]
-}): LineReadiness {
+}): OrchestratePersonLinesReadiness {
 	const folder = params.folder ?? params.lot.workspace.repository
 	return lineReadinessOf({ text: lineText({ folder, words: params.words }), host: params.host })
 }
@@ -77,7 +77,7 @@ function printedOf(params: {
 }
 
 /** A refusal of the approve verb whose reasons are the lines of `output`. */
-function refusedAs(output: string): LineReadiness {
+function refusedAs(output: string): OrchestratePersonLinesReadiness {
 	return { state: 'refused', verb: 'approve', reasons: output.split('\n') }
 }
 

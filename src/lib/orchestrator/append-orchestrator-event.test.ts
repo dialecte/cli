@@ -10,12 +10,12 @@ import { readOrchestratorLog } from './read-orchestrator-log.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
 import type {
-	OrchestratorEvent,
-	OrchestratorPaths,
 	OrchestratorState,
-	OrchestratorWorkspace,
-} from './orchestrator.types.ts'
+	OrchestratorStateWorkspace,
+} from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
+import type { OrchestratorPaths } from './orchestrator.types.ts'
 
 type AppendCase = { paths: OrchestratorPaths; stateHome: string }
 type RefusalView = {
@@ -51,7 +51,7 @@ const INVALID_EVENT = Object.fromEntries(
 	),
 ) as unknown as OrchestratorEvent
 
-function wholeState(workspace: OrchestratorWorkspace): OrchestratorState {
+function wholeState(workspace: OrchestratorStateWorkspace): OrchestratorState {
 	return {
 		schema: 1,
 		workspace,
@@ -124,7 +124,7 @@ function appendCase(): AppendCase {
 
 /** `appendCase` with `state` written as state.json, and the log and render given. */
 function storedCase(params: {
-	state?: (workspace: OrchestratorWorkspace) => unknown
+	state?: (workspace: OrchestratorStateWorkspace) => unknown
 	log?: string
 	render?: string
 }): AppendCase {

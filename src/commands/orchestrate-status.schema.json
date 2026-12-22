@@ -1,0 +1,104 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "orchestrate-status.schema.json",
+	"title": "Dialecte orchestrator status",
+	"description": "The versioned document of `orchestrate status --json`: one branch per outcome.",
+	"oneOf": [
+		{
+			"description": "The state was read: no damage, the notes of the reading.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["schema", "workspace", "outcome", "state", "statusLine", "damage", "notes"],
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"workspace": { "$ref": "orchestrator-state.schema.json#/$defs/workspace" },
+				"outcome": { "const": "present" },
+				"state": { "$ref": "orchestrator-state.schema.json" },
+				"statusLine": { "type": "string" },
+				"damage": { "type": "array", "items": { "$ref": "#/$defs/damage" }, "maxItems": 0 },
+				"notes": { "type": "array", "items": { "$ref": "#/$defs/note" } }
+			}
+		},
+		{
+			"description": "No state.json: the one `state-missing` damage, nothing rendered, so no note.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["schema", "workspace", "outcome", "state", "statusLine", "damage", "notes"],
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"workspace": { "$ref": "orchestrator-state.schema.json#/$defs/workspace" },
+				"outcome": { "const": "missing" },
+				"state": { "type": "null" },
+				"statusLine": { "type": "string" },
+				"damage": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 1,
+					"items": {
+						"allOf": [
+							{ "$ref": "#/$defs/damage" },
+							{ "required": ["code"], "properties": { "code": { "const": "state-missing" } } }
+						]
+					}
+				},
+				"notes": { "type": "array", "items": { "$ref": "#/$defs/note" }, "maxItems": 0 }
+			}
+		},
+		{
+			"description": "Any other damage: the state when it was still parsed, else null.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["schema", "workspace", "outcome", "state", "statusLine", "damage", "notes"],
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"workspace": { "$ref": "orchestrator-state.schema.json#/$defs/workspace" },
+				"outcome": { "const": "damaged" },
+				"state": { "oneOf": [{ "type": "null" }, { "$ref": "orchestrator-state.schema.json" }] },
+				"statusLine": { "type": "string" },
+				"damage": { "type": "array", "items": { "$ref": "#/$defs/damage" }, "minItems": 1 },
+				"notes": { "type": "array", "items": { "$ref": "#/$defs/note" } }
+			}
+		}
+	],
+	"$defs": {
+		"version": {
+			"description": "The status document's schema version.",
+			"const": 1
+		},
+		"damage": {
+			"description": "What makes a reading of the orchestrator folder damaged.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["source", "code", "message"],
+			"properties": {
+				"source": { "enum": ["state", "log"] },
+				"code": {
+					"description": "`state-missing`: no state.json; `state-invalid`: state.json does not parse; `state-unreadable`: state.json cannot be read; `workspace-mismatch`: the state is another workspace's; `log-damaged`: log lines that are not a valid event; `log-unreadable`: the log cannot be read.",
+					"enum": [
+						"state-missing",
+						"state-invalid",
+						"state-unreadable",
+						"workspace-mismatch",
+						"log-damaged",
+						"log-unreadable"
+					]
+				},
+				"message": { "type": "string" }
+			}
+		},
+		"note": {
+			"description": "What a reading notes without being damaged: the render is only a view of state.json, a skipped line is sealed.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["source", "code", "message"],
+			"properties": {
+				"source": { "enum": ["render", "log"] },
+				"code": {
+					"description": "`render-missing`, `render-stale`, `render-unreadable`: the render STATE.md is absent, behind state.json, or cannot be read; `log-skipped`: complete log lines that are not JSON were skipped.",
+					"enum": ["render-missing", "render-stale", "render-unreadable", "log-skipped"]
+				},
+				"message": { "type": "string" }
+			}
+		}
+	}
+}

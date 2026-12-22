@@ -12,6 +12,6 @@
 		"at": { "type": "string" },
 		"kind": { "type": "string" },
 		"subject": { "type": "string" },
-		"facts": { "type": "object" }
+		"facts": { "type": "object", "additionalProperties": true }
 	}
 }

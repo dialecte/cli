@@ -3,11 +3,8 @@ import { readFileSync } from 'node:fs'
 import { OrchestratorFault } from './orchestrator-fault.ts'
 import { parseOrchestratorEvent } from './parse-orchestrator-event.ts'
 
-import type {
-	OrchestratorEvent,
-	ReadOrchestratorLogParams,
-	ReadOrchestratorLogResult,
-} from './orchestrator.types.ts'
+import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
+import type { ReadOrchestratorLogParams, ReadOrchestratorLogResult } from './orchestrator.types.ts'
 
 /**
  * The valid records of `log.jsonl`, in order, duplicates kept, with two counts: `damaged` for a last line without its

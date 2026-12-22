@@ -36,7 +36,7 @@ export function formatOptsFromArgv(argv: string[]): FormatOpts {
 export function formatFiles(params: FormatFilesParams): boolean {
 	const { root, files, options = {} } = params
 	if (options.skip || !files.length) return true
-	const oxfmt = resolveBin('oxfmt', 'oxfmt', root)
+	const oxfmt = options.bin ? { path: options.bin } : resolveBin('oxfmt', 'oxfmt', root)
 	if (!oxfmt) {
 		printLines({
 			stream: 'stderr',

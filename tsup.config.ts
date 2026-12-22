@@ -2,7 +2,10 @@ import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { copyShippedSchemas } from './src/lib/release/shipped-schemas.ts'
+import {
+	copyShippedSchemas,
+	writeShippedSchemaDeclarations,
+} from './src/lib/release/shipped-schemas.ts'
 
 import { defineConfig } from 'tsup'
 
@@ -68,12 +71,13 @@ const CONFIGS: Options[] = [
  * tsup builds these configs at once: a config that cleaned the output folder as its own build started could delete
  * what another one had already written (the tdd reporter, under load). So none cleans; tsup calls this function
  * once, before any build, and it empties the folder they write into (`--out-dir`, else `dist`), then copies the
- * schemas the package ships into it (`<out>/schemas/`; no build cleans, so they stay).
+ * schemas the package ships into it with their declaration modules (`<out>/schemas/`; no build cleans, so they stay).
  */
 export default defineConfig(function configs(options) {
 	const outDir = options.outDir ?? OUT_DIR
 	rmSync(outDir, { recursive: true, force: true })
 	copyShippedSchemas({ root: PACKAGE_ROOT, outDir })
+	writeShippedSchemaDeclarations({ root: PACKAGE_ROOT, outDir })
 	copyPytestPlugin({ outDir })
 	copyShippedCorpus({ outDir })
 	return CONFIGS

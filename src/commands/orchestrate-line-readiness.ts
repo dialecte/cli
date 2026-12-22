@@ -24,17 +24,17 @@ import {
 	LINE_PLACEHOLDER_PATTERN,
 } from './orchestrate-line-readiness.constants.ts'
 
+import type { OrchestratePersonLinesReadiness } from '../factory/json-schema/generated/orchestrate-person-lines.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { JudgedVerb, LineForm } from './orchestrate-line-readiness.types.ts'
-import type { LineReadiness } from './orchestrate-person-lines.types.ts'
 
 export function lineReadinessOf(params: {
 	text: string
 	host?: HostAdapter
 	sharedTemporaryRoots?: readonly string[]
 	now?: Date
-}): LineReadiness {
+}): OrchestratePersonLinesReadiness {
 	const form = formOf({ text: params.text })
 	if ('reason' in form) return { state: 'refused', verb: null, reasons: [form.reason] }
 	const { folder, words } = form
@@ -123,7 +123,7 @@ function refusedBy(params: {
 	verb: JudgedVerb
 	result: CommandResult
 	lotVerb: string
-}): LineReadiness {
+}): OrchestratePersonLinesReadiness {
 	const { result } = params
 	const reasons =
 		result.output === renderLotUsage()

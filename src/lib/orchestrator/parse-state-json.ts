@@ -1,15 +1,22 @@
 import { OrchestratorFault } from './orchestrator-fault.ts'
-import { parseOrchestratorState } from './parse-orchestrator-state.ts'
+import { readOrchestratorRecord } from './orchestrator-record.ts'
+import stateSchema from './orchestrator-state.schema.json' with { type: 'json' }
 
-import type { OrchestratorState, ParseOrchestratorStateParams } from './orchestrator.types.ts'
+import type { OrchestratorState } from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
+import type { ParseOrchestratorStateParams } from './orchestrator.types.ts'
 
 /**
- * The state of a `state.json` text, or a `state-invalid` fault keeping the parser's field and its message after
- * `state.json: `: the one refusal of a state the reader, the append and the writer cannot parse.
+ * The state of a `state.json` text, or a `state-invalid` fault keeping the record reader's field and its message
+ * after `state.json: `: the one refusal of a state the reader, the append and the writer cannot parse.
  */
 export function parseStateJson(params: ParseOrchestratorStateParams): OrchestratorState {
 	try {
-		return parseOrchestratorState(params)
+		return readOrchestratorRecord<OrchestratorState>({
+			text: params.text,
+			schema: stateSchema,
+			schemas: { [stateSchema.$id]: stateSchema },
+			root: 'state',
+		})
 	} catch (error) {
 		if (!(error instanceof OrchestratorFault)) throw error
 		throw new OrchestratorFault({

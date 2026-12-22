@@ -17,7 +17,7 @@ orchestrate - The read-only orchestrator state of a workspace
                 selected by default
   --json - the versioned whole status document { schema, workspace, outcome, state, statusLine,
            damage, notes }, each damage and note with its code; described by
-           orchestrator-status.schema.json (schema 1)
+           orchestrate-status.schema.json (schema 1)
   the state home is $XDG_STATE_HOME when it is absolute, else ~/.local/state; it must be outside the
     workspace
   person-lines - reads the person queue file and lists what still waits on the person, per driver:
@@ -29,7 +29,7 @@ orchestrate - The read-only orchestrator state of a workspace
   --queue - the queue file (relative to the current folder); required, there is no default
   person-lines --json - the versioned document { schema, queue, outcome, open, closed, drivers,
     damaged }, each entry with its readiness (null for a question); described by
-    person-lines.schema.json (schema 1)
+    orchestrate-person-lines.schema.json (schema 1)
 
 exit codes:
   1  status: orchestrator state is missing or damaged (state.json, or a damaged or unreadable log)
@@ -76,8 +76,11 @@ Without a parsed state, the JSON `statusLine` follows the damage code: `no orche
 parsed state it is the first line of the render.
 
 `--json` prints one versioned document, `{ schema, workspace, outcome, state, statusLine, damage, notes }`,
-described by `orchestrator-status.schema.json`; its `state` follows `orchestrator-state.schema.json` and a log
-line follows `orchestrator-event.schema.json` (all three ship in `dist/schemas`). Each damage row and note is
+described by `orchestrate-status.schema.json`: one branch per outcome. Its `state` follows
+`orchestrator-state.schema.json` and a log line follows `orchestrator-event.schema.json`. All three ship in
+`dist/schemas`, published as `@dialecte/cli/schemas/<name>.schema.json`, with their generated types under
+`@dialecte/cli/schemas/<name>.schema` (for example `import type { OrchestrateStatus } from
+'@dialecte/cli/schemas/orchestrate-status.schema'`). Each damage row and note is
 `{ source, code, message }`; the outcome is decided on the codes alone:
 
 | Outcome   | Exit | When                                 |

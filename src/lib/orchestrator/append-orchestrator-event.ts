@@ -7,7 +7,8 @@ import { parseOrchestratorEvent } from './parse-orchestrator-event.ts'
 import { readOrchestratorLog } from './read-orchestrator-log.ts'
 import { renderOrchestratorState } from './render-orchestrator-state.ts'
 
-import type { AppendOrchestratorEventParams, OrchestratorEvent } from './orchestrator.types.ts'
+import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
+import type { AppendOrchestratorEventParams } from './orchestrator.types.ts'
 
 /**
  * Appends one event to `log.jsonl` in one bounded write, then replaces `STATE.md` with the render of `state.json` on

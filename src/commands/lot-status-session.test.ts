@@ -6,7 +6,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { schemaFaultsOf } from '../../test/json-schema-faults.ts'
 import { playedLot } from '../../test/lot-prime-workspace.ts'
 import { sessionStart, sessionTimeOf } from '../../test/lot-session-events.ts'
 import { SESSION_EARLY } from '../../test/lot-session-run.constants.ts'
@@ -15,6 +14,7 @@ import { withJson, withLines } from '../../test/lot-start-workspace.ts'
 import { createStationLot } from '../../test/lot-station-workspace.ts'
 import { playMoves } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { readStoreEntries } from '../lib/handover/handover-store-read.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotStatusOfInput } from './lot-status.ts'
@@ -22,8 +22,8 @@ import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { JsonSchema } from '../../test/json-schema-faults.types.ts'
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
+import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -210,10 +210,13 @@ function schemaFaultsOfSession(session: unknown): string[] {
 	const prime = JSON.parse(
 		readFileSync(new URL('../lib/session/prime.schema.json', import.meta.url), 'utf8'),
 	) as JsonSchema
-	return schemaFaultsOf({
-		value: session,
-		schema: { $ref: 'prime.schema.json#/$defs/session' },
-		schemas: [prime],
+	const sessionDefinition: JsonSchema = { $ref: 'prime.schema.json#/$defs/session' }
+	return faultLinesOf({
+		faults: schemaFaultsOf({
+			value: session,
+			schema: sessionDefinition,
+			schemas: { 'prime.schema.json': prime, 'prime-session.schema.json': sessionDefinition },
+		}),
 	})
 }
 

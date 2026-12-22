@@ -70,3 +70,37 @@ export const answers: CommandOutput[] = [
 	membersRead.output,
 ]
 `
+
+/** The status schema as a package consumer names it: the JSON file and the declaration module beside it. */
+export const STATUS_SCHEMA_JSON_SPECIFIER = '@dialecte/cli/schemas/orchestrate-status.schema.json'
+
+/** The file of the consumer that imports the shipped schema types (`.mts`: an ES module under every resolution). */
+export const SCHEMA_CONSUMER_FILE = 'schema-consumer.mts'
+
+/**
+ * A program that imports the status schema's JSON and its declaration module through the package `exports`: a type
+ * that comes through a sibling import (`state`, from the state schema) must resolve, and each wrong literal must
+ * fail the check, so an unresolved or too wide type is an error.
+ */
+export const SCHEMA_CONSUMER_SOURCE = `import statusSchema from '${STATUS_SCHEMA_JSON_SPECIFIER}' with { type: 'json' }
+import type { OrchestrateStatus } from '@dialecte/cli/schemas/orchestrate-status.schema'
+import type { OrchestratorState } from '@dialecte/cli/schemas/orchestrator-state.schema'
+
+type Present = Extract<OrchestrateStatus, { outcome: 'present' }>
+type Missing = Extract<OrchestrateStatus, { outcome: 'missing' }>
+
+declare const state: OrchestratorState
+declare const present: Present
+
+export const schemaId: string = statusSchema.$id
+export const outcomes: OrchestrateStatus['outcome'][] = ['present', 'missing', 'damaged']
+export const carried: OrchestratorState = present.state
+export const missingState: Missing['state'] = null
+
+// @ts-expect-error 'unknown' is not an outcome
+export const wrongOutcome: OrchestrateStatus['outcome'] = 'unknown'
+// @ts-expect-error the state of a present status is the state document, never a text
+export const wrongState: Present['state'] = 'running'
+// @ts-expect-error a missing status carries no state
+export const stateOfMissing: Missing['state'] = state
+`
