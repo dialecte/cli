@@ -29,3 +29,9 @@ export type CommitTrailer = {
 	key: string
 	value: string
 }
+
+/**
+ * The commits a reader takes: `base` for the lot's own (`base..HEAD`), or `range`, one revision range passed to
+ * `git log` as is (`HEAD^!` for a merge commit alone, `<onto>..HEAD` for the commits a rebase replayed).
+ */
+export type LotCommitsRange = { base: string } | { range: string }

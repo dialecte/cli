@@ -2,7 +2,7 @@
  * A lot lands through its change request (33CI CI3). The worktree is on the lot's branch; origin is fetched (a failure
  * stops the landing). A push carries only commits, so a worktree holding a change not committed is refused first, before any
  * other check or write, naming the paths. A lot already merged (its change request merged, or its tip or its work in the base: the landing state) is committed: its
- * landed fact written, nothing pushed, the close line printed. Otherwise the lot is rebased onto origin's base branch when behind (a conflict undone and named), pushed
+ * landed fact written, nothing pushed, the close line printed. Otherwise the lot is rebased onto origin's base branch when behind, or, for a lot that holds a merge, origin's base merged into it (a conflict undone and named; the commits the move wrote held again, a refusal undoing the move), pushed
  * with a lease pinned to the head its last landing pushed (a branch it never pushed must not exist on origin), its open
  * change request reused or a new one opened (its title and body rendered from the lot's records, `lot describe`'s template; a reused one edited when it
  * reads otherwise), always a draft and never queued (`lot approve`, a person's step, queues it; a push that moves a
@@ -35,6 +35,9 @@ import { writeLanded } from '../landing/landed-record.ts'
 import { readLandingState } from '../landing/landing-state.ts'
 import { workSinceLanding, workSinceLandingText } from '../landing/lost-work.ts'
 import { landedLineOf } from '../landing/lot-landing.ts'
+import { lotShapeOf } from '../landing/lot-shape.ts'
+import { MERGE_ROLES } from '../landing/merge-into.constants.ts'
+import { mergeInto } from '../landing/merge-into.ts'
 import { readOwnCommits } from '../landing/own-commits.ts'
 import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
@@ -61,6 +64,8 @@ import {
 	LANDING_FILE,
 	LANDING_LINES,
 	LANDING_SCHEMA,
+	NOT_UNDONE_EXIT_CODE,
+	ORIGIN_BASE_LABEL,
 	PUSH_REJECTED_PATTERN,
 	PUSHED_OUTSIDE_PATTERN,
 } from './land-lot.constants.ts'
@@ -81,9 +86,9 @@ import type {
 } from '../change-request/change-request.types.ts'
 import type { HostAdapter, HostRefusal, ChangeRequest } from '../host/host.types.ts'
 import type { LandedFact } from '../landing/landed-record.types.ts'
-import type { LotCommit } from '../rules/commit-messages.types.ts'
+import type { LotCommit, LotCommitsRange } from '../rules/commit-messages.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
-import type { LandingRecord, LandingResult } from './land-lot.types.ts'
+import type { LandingRecord, LandingResult, OriginMove } from './land-lot.types.ts'
 import type { StackLanding } from './land-stack.types.ts'
 import type { LandingChangeEntry } from './landing-names.types.ts'
 
@@ -130,6 +135,8 @@ export function landLot(params: {
 	const testsRefusal = testEvidenceRefusalOf({ lotFolder: params.lotFolder, worktree })
 	if (testsRefusal !== undefined)
 		return refused(LANDING_LINES.failingTests.replace('{reason}', () => testsRefusal))
+	// the head every move of this landing is undone to when a commit a move wrote is refused
+	const entryHead = readGit({ root: worktree, args: ['rev-parse', 'HEAD'] }).trim()
 	// a lot started on another lands on it (33CI CI4): rebased onto its parent, or off it once the parent merged
 	const stack = prepareStackLanding({ ...params, landing })
 	if (stack !== undefined && 'refusal' in stack)
@@ -146,11 +153,18 @@ export function landLot(params: {
 	if ('refusal' in registered) return refused(registered.refusal)
 	const { entry } = registered
 	const lines: string[] = [...(stack?.lines ?? []), ...forecast.lines]
-	// a lot on an open parent carries the parent's commits: never rebased onto the base before the parent merged
-	const rebased =
-		stack !== undefined && !stack.parentMerged ? {} : rebaseOnOrigin({ worktree, base })
-	if ('refusal' in rebased) return refused(rebased.refusal)
-	if (rebased.line) lines.push(rebased.line)
+	// a lot on an open parent carries the parent's commits: never moved onto the base before the parent merged
+	const moved: OriginMove =
+		stack !== undefined && !stack.parentMerged ? {} : ontoOrigin({ worktree, base })
+	if ('refusal' in moved) return { exitCode: moved.exitCode, lines: [moved.refusal] }
+	if (moved.line) lines.push(moved.line)
+	// the commits the move wrote held again, before anything after it: a refusal undoes every move of this landing
+	const movedHeld =
+		moved.wrote === undefined
+			? undefined
+			: movedCommitsRefusalOf({ lotFolder: params.lotFolder, worktree, range: moved.wrote })
+	if (movedHeld !== undefined)
+		return undoMoves({ worktree, entryHead, lines: [...lines, ...movedHeld] })
 	// a store lot, on the base it now sits on: the base's shared areas recorded again, then its design held (DG2)
 	const baseRef = stack?.textBase ?? `${ORIGIN_BRANCH_REF_PREFIX}${base}`
 	const designRefusal = landingDesignRefusalOf({ lotFolder: params.lotFolder, worktree, baseRef })
@@ -740,12 +754,11 @@ function closeLandedLineOf(params: { lot: string; keep: KeepDecision | undefined
 }
 
 /**
- * The lot rebased onto `origin/<base>` when it does not hold it; a conflict aborts the rebase and is a refusal.
+ * The lot moved onto `origin/<base>` when it does not hold it: a lot that holds a merge (`lotShapeOf`) gets the tip
+ * merged in (`mergeInto`), never a rebase that would drop the merge's resolution; a linear lot is rebased. A conflict
+ * undoes the move and is a refusal; a shape that cannot be read refuses.
  */
-function rebaseOnOrigin(params: {
-	worktree: string
-	base: string
-}): { line?: string } | { refusal: string } {
+function ontoOrigin(params: { worktree: string; base: string }): OriginMove {
 	const { worktree, base } = params
 	const originTip = tryReadGit({
 		root: worktree,
@@ -753,6 +766,72 @@ function rebaseOnOrigin(params: {
 	})?.trim()
 	if (originTip === undefined) return {}
 	if (isAncestorCommit({ root: worktree, ancestor: originTip, descendant: 'HEAD' })) return {}
+	const label = ORIGIN_BASE_LABEL.replace('{base}', () => base)
+	const shape = lotShapeOf({ worktree, upstream: originTip })
+	if (typeof shape === 'object')
+		return {
+			refusal: LANDING_LINES.shapeUnread
+				.replace('{upstream}', () => label)
+				.replace('{reason}', () => shape.reason),
+			exitCode: 1,
+		}
+	if (shape === 'merge') return mergeOntoOrigin({ worktree, originTip, label })
+	return rebaseOntoOrigin({ worktree, base, originTip })
+}
+
+/** Origin's tip merged into a lot that holds a merge, each answer of `mergeInto` in the landing's words. */
+function mergeOntoOrigin(params: {
+	worktree: string
+	originTip: string
+	label: string
+}): OriginMove {
+	const { label } = params
+	const merged = mergeInto({
+		worktree: params.worktree,
+		tip: params.originTip,
+		role: MERGE_ROLES.ontoOrigin,
+	})
+	switch (merged.kind) {
+		case 'done':
+			return {
+				line: LANDING_LINES.merged
+					.replace('{label}', () => label)
+					.replace('{commit}', params.originTip.slice(0, SHORT_SHA_LENGTH)),
+				wrote: 'HEAD^!',
+			}
+		case 'conflict':
+			return {
+				refusal: LANDING_LINES.mergeConflict
+					.replaceAll('{label}', () => label)
+					.replace('{files}', () =>
+						merged.files.length > 0 ? merged.files.join(', ') : 'the lot',
+					),
+				exitCode: 1,
+			}
+		case 'notUndone':
+			return {
+				refusal: LANDING_LINES.mergeNotUndone
+					.replace('{label}', () => label)
+					.replace('{reason}', () => merged.reason),
+				exitCode: NOT_UNDONE_EXIT_CODE,
+			}
+		case 'failed':
+			return {
+				refusal: LANDING_LINES.mergeFailed
+					.replace('{label}', () => label)
+					.replace('{reason}', () => merged.reason),
+				exitCode: 1,
+			}
+	}
+}
+
+/** A linear lot rebased onto origin's tip; a conflict aborts the rebase and is a refusal. */
+function rebaseOntoOrigin(params: {
+	worktree: string
+	base: string
+	originTip: string
+}): OriginMove {
+	const { worktree, base, originTip } = params
 	const rebase = spawnSync('git', ['rebase', '--quiet', originTip], {
 		cwd: worktree,
 		encoding: 'utf8',
@@ -762,6 +841,7 @@ function rebaseOnOrigin(params: {
 			line: LANDING_LINES.rebased
 				.replace('{base}', () => base)
 				.replace('{commit}', originTip.slice(0, SHORT_SHA_LENGTH)),
+			wrote: `${originTip}..HEAD`,
 		}
 	const files = readGit({ root: worktree, args: ['diff', '--name-only', '--diff-filter=U'] })
 		.split('\n')
@@ -771,7 +851,24 @@ function rebaseOnOrigin(params: {
 		refusal: LANDING_LINES.conflict
 			.replaceAll('{base}', () => base)
 			.replace('{files}', () => (files.length > 0 ? files.join(', ') : 'the lot')),
+		exitCode: 1,
 	}
+}
+
+/**
+ * Every move of this landing undone (`git reset --keep` to the head the landing started from), after a commit a move
+ * wrote was refused: `lines`, then the moves-undone line, exit 1; nothing pushed.
+ */
+function undoMoves(params: {
+	worktree: string
+	entryHead: string
+	lines: readonly string[]
+}): LandingResult {
+	spawnSync('git', ['reset', '--quiet', '--keep', params.entryHead], {
+		cwd: params.worktree,
+		encoding: 'utf8',
+	})
+	return { exitCode: 1, lines: [...params.lines, LANDING_LINES.moveUndone] }
 }
 
 /**
@@ -1030,8 +1127,8 @@ function landingDesignRefusalOf(params: {
  * (SAFE 3.4), then its commits naming no coding-agent host and holding no forbidden word (LEH-SKW A6); the first
  * refusal's lines, or undefined for a folder that is no store lot or work both holds let through. A base that cannot
  * be resolved refuses with its failure; HEAD against HEAD names nothing, so a landing without a lot base fails closed.
- * Read before the stack rebase (the same base: a fetch moves only origin), where the design hold reads after it for
- * the rebased base's shared areas.
+ * The entry check: read before any move (the same base: a fetch moves only origin), where the design hold reads
+ * after it for the moved base's shared areas; the commits a move writes are held again by `movedCommitsRefusalOf`.
  */
 function landingHoldRefusalOf(params: {
 	lotFolder: string
@@ -1045,10 +1142,35 @@ function landingHoldRefusalOf(params: {
 	const scope = landingScopeRefusalOf({ lotFolder, worktree, base: base.commit })
 	if (scope !== undefined) return scope
 	const commits = readLotCommits({ root: worktree, base: base.commit })
-	const faulty = commitFaultRefusalOf({ worktree, base: base.commit, commits })
+	const faulty = commitFaultRefusalOf({ worktree, commits, range: { base: base.commit } })
 	if (faulty !== undefined) return [faulty]
 	const named = landingNameRefusalOf({ lotFolder, worktree, base: base.commit, commits })
 	return named === undefined ? undefined : [named]
+}
+
+/**
+ * The commit holds of a store lot run again on the commits a move wrote (`range`: land's merge commit alone, or the
+ * commits a rebase replayed): no coding-agent host and no forbidden word (`commitFaultRefusalOf`), then no model
+ * name in their messages; the first refusal's lines, or undefined for a folder that is no store lot or commits both
+ * holds let through. The scope and `changes/` holds are not run again: after a merge they would read origin's files.
+ */
+function movedCommitsRefusalOf(params: {
+	lotFolder: string
+	worktree: string
+	range: string
+}): string[] | undefined {
+	const { lotFolder, worktree } = params
+	if (readIdentity({ lotFolder }) === undefined) return undefined
+	const range = { range: params.range }
+	const commits = readLotCommits({ root: worktree, ...range })
+	const faulty = commitFaultRefusalOf({ worktree, commits, range })
+	if (faulty !== undefined) return [faulty]
+	const known = landingNamesOf({ lotFolder })
+	if ('refusal' in known) return [LANDING_LINES.unrendered.replace('{reason}', () => known.refusal)]
+	const fault = commitNameFault({ names: known.names, commits })
+	return fault === undefined
+		? undefined
+		: [nameRefusalOf({ fault, nouns: hostNounsOf({ root: worktree }), lotFolder })]
 }
 
 /**
@@ -1100,18 +1222,18 @@ function landingScopeRefusalOf(params: {
 }
 
 /**
- * The refusal of a landing whose commits since `base` name a coding-agent host or hold a forbidden word: the first
- * fault (`lotCommitFaults`), its commit, field and value; undefined when none does.
+ * The refusal of a landing whose `commits` (read from `range`) name a coding-agent host or hold a forbidden word: the
+ * first fault (`lotCommitFaults`), its commit, field and value; undefined when none does.
  */
 function commitFaultRefusalOf(params: {
 	worktree: string
-	base: string
 	commits: readonly LotCommit[]
+	range: LotCommitsRange
 }): string | undefined {
 	const [fault] = lotCommitFaults({
 		root: params.worktree,
-		base: params.base,
 		commits: params.commits,
+		...params.range,
 	})
 	if (fault === undefined) return undefined
 	return fillMessage({
