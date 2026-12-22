@@ -1,23 +1,39 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { makeScratchFolder } from './make-scratch-folder.ts'
+import { SCRATCH_MARKER_FILE } from './scratch.constants.ts'
 
 import { describe, expect, it, vi } from 'vitest'
 
-/** While on, a write of `scratch.json` throws; every other write is the real one. */
-const markerWrite = { fails: false }
+/**
+ * While `fails` is on, a write of the marker file throws, and the folder it was written in is kept in `folder`; while
+ * `removeFails` is on too, removing that folder throws. Every other write and remove is the real one.
+ */
+const markerWrite: { fails: boolean; removeFails: boolean; folder: string | undefined } = {
+	fails: false,
+	removeFails: false,
+	folder: undefined,
+}
 const MARKER_WRITE_ERROR = 'disk full while writing the marker'
+const REMOVE_ERROR = 'the folder whose marker failed cannot be removed'
 
 vi.mock('node:fs', async function partialFs(original) {
 	const actual = await original<typeof import('node:fs')>()
 	return {
 		...actual,
 		writeFileSync: function writeFileSyncOrFail(...args: Parameters<typeof writeFileSync>) {
-			if (markerWrite.fails && String(args[0]).endsWith('scratch.json'))
+			if (markerWrite.fails && basename(String(args[0])) === SCRATCH_MARKER_FILE) {
+				markerWrite.folder = dirname(String(args[0]))
 				throw new Error(MARKER_WRITE_ERROR)
+			}
 			return actual.writeFileSync(...args)
+		},
+		rmSync: function rmSyncOrFail(...args: Parameters<typeof rmSync>) {
+			if (markerWrite.removeFails && String(args[0]) === markerWrite.folder)
+				throw new Error(REMOVE_ERROR)
+			return actual.rmSync(...args)
 		},
 	}
 })
@@ -98,6 +114,35 @@ describe('makeScratchFolder', () => {
 		}).toEqual({
 			message: MARKER_WRITE_ERROR,
 			left: [],
+		})
+	})
+
+	it('a marker write that throws and a removal of its folder that throws too (writeFileSync fails for the marker, rmSync for that folder) -> an AggregateError holding both errors, the marker error first', () => {
+		const root = temporaryFolder('dialecte-scratch-make-')
+		markerWrite.fails = true
+		markerWrite.removeFails = true
+		let thrown: unknown
+		try {
+			makeScratchFolder({ purpose: 'dialecte-tdd-', env: { DIALECTE_SCRATCH: root } })
+		} catch (error) {
+			thrown = error
+		} finally {
+			markerWrite.fails = false
+			markerWrite.removeFails = false
+			markerWrite.folder = undefined
+		}
+
+		expect({
+			aggregate: thrown instanceof AggregateError,
+			errors:
+				thrown instanceof AggregateError
+					? thrown.errors.map((error: unknown) => (error instanceof Error ? error.message : error))
+					: thrown instanceof Error
+						? thrown.message
+						: thrown,
+		}).toEqual({
+			aggregate: true,
+			errors: [MARKER_WRITE_ERROR, REMOVE_ERROR],
 		})
 	})
 })

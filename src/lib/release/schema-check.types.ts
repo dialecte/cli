@@ -45,7 +45,7 @@ export type SchemaFormatResult = { ok: true } | { ok: false; reason: 'failed' | 
 
 /**
  * Formats the files in place, as the repository's formatter would. `files` are absolute paths of existing files in a
- * temporary folder below `root`.
+ * scratch folder of their own, outside `root`; `root` is handed so the formatter applies the package's config.
  */
 export type SchemaFormat = (params: {
 	root: string
@@ -88,3 +88,28 @@ export type SchemaAnalysis = {
 	/** The orphan modules, by path under the root. */
 	orphans: string[]
 }
+
+/** One raw read of a path: its value, absent (ENOENT), or unreadable with the error code. */
+export type PathRead<Value> =
+	| { state: 'present'; value: Value }
+	| { state: 'absent' }
+	| { state: 'unreadable'; code: string }
+
+/** The generated folder as the check reads it. */
+export type GeneratedFolder =
+	/** The folder cannot be read or is no folder: its one fault, none of its modules judged. */
+	| { state: 'blocked'; fault: SchemaCheckFault }
+	| {
+			state: 'listed'
+			/** A stray or unreadable entry each. */
+			faults: SchemaCheckFault[]
+			/** The paths of those entries: never read. */
+			faulted: string[]
+			/** The paths of the regular module files. */
+			modules: string[]
+			/** The modules of no schema file. */
+			orphans: string[]
+	  }
+
+/** A generated module as found: its text, absent, unreadable, or faulted by the listing (never read). */
+export type ModuleState = PathRead<string> | { state: 'faulted' }

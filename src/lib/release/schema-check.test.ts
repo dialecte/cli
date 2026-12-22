@@ -22,7 +22,8 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import { SHIPPED_SCHEMA_CLASH } from './release.constants.ts'
@@ -31,6 +32,7 @@ import { defaultSchemaFormatOf, schemaCheckOf, writeSchemaTypes } from './schema
 import { describe, expect, it } from 'vitest'
 
 import type {
+	SchemaCheckFault,
 	SchemaCheckFaultKind,
 	SchemaFormat,
 	SchemaFormatResult,
@@ -155,7 +157,7 @@ function scratchOf(files: Record<string, string>): string {
 	return root
 }
 
-/** Every file under `root` with its text, keyed by relative path (a folder is not an entry). */
+/** Every file under `root` with its text, keyed by relative path with `/` separators (a folder is not an entry). */
 function treeOf(root: string): Record<string, string> {
 	return Object.fromEntries(
 		readdirSync(root, { recursive: true, encoding: 'utf8' })
@@ -164,7 +166,7 @@ function treeOf(root: string): Record<string, string> {
 			})
 			.sort()
 			.map(function entryOf(path): [string, string] {
-				return [path, readFileSync(join(root, path), 'utf8')]
+				return [path.split(sep).join('/'), readFileSync(join(root, path), 'utf8')]
 			}),
 	)
 }
@@ -645,6 +647,16 @@ const LINK_ROWS: LinkRow[] = [
 		},
 		strays: [{ kind: 'stray', path: GENERATED }],
 	},
+	{
+		name: 'a folder named as a generated module',
+		link: ({ root }) => mkdirSync(join(root, ALPHA_PATH), { recursive: true }),
+		strays: [{ kind: 'stray', path: ALPHA_PATH }],
+	},
+	{
+		name: 'a link to a folder named as a generated module',
+		link: ({ root, outside }) => linkInGenerated({ root, target: outside, path: ALPHA_PATH }),
+		strays: [{ kind: 'stray', path: ALPHA_PATH }],
+	},
 ]
 
 /** A scratch package of the two schemas, an `outside` folder beside it, and the row's links. */
@@ -696,61 +708,150 @@ describe.each(LINK_ROWS)(
 const JSON_SCHEMA_FOLDER = dirname(GENERATED)
 /** Listable but not searchable: the schemas elsewhere under `src/` still read, only a status of `generated` fails. */
 const UNSEARCHABLE = 0o600
+/** Searchable but not listable: a status of the folder and of each module by name reads, the listing fails (EACCES). */
+const UNLISTABLE = 0o300
+/** Neither listable nor searchable, for a folder; not readable, for a file. */
+const NO_ACCESS = 0o000
 const RUNS_AS_ROOT = process.getuid?.() === 0
+/** A permission row needs POSIX modes and a user the modes bind. */
+const NO_POSIX_PERMISSIONS = RUNS_AS_ROOT || process.platform === 'win32'
 
-/** Runs `inspect` on a package whose generated folder cannot be reached (EACCES on its status); the mode is restored after, and the tree compared with what it was. */
-function reachedOf<Result>(params: { inspect: (context: { root: string }) => Result }): {
+/**
+ * Runs `inspect` on a fresh package after `target` (root-relative) was set to `mode`; the mode is restored after,
+ * and the tree compared with what it was.
+ */
+function reachedOf<Result>(params: {
+	target: string
+	mode: number
+	inspect: (context: { root: string }) => Result
+}): {
 	result: Result
 	unchanged: boolean
 } {
 	const root = scratchOf(FRESH_TREE)
 	const before = entriesOf(root)
-	const folder = join(root, JSON_SCHEMA_FOLDER)
-	chmodSync(folder, UNSEARCHABLE)
+	const target = join(root, params.target)
+	const restored = statSync(target).mode & 0o777
+	chmodSync(target, params.mode)
 	let result: Result
 	try {
 		result = params.inspect({ root })
 	} finally {
-		chmodSync(folder, 0o700)
+		chmodSync(target, restored)
 	}
 	return { result, unchanged: JSON.stringify(entriesOf(root)) === JSON.stringify(before) }
 }
 
+/** The check's faults with their detail, or what it threw. */
+function checkFaultsOf(params: { root: string }): SchemaCheckFault[] | Thrown {
+	try {
+		return schemaCheckOf({ root: params.root, format: keepsText }).faults
+	} catch (error) {
+		return { thrown: String(error) }
+	}
+}
+
+/** The writer's faults with their detail, and what it wrote and deleted, or what it threw. */
+function writeFaultsOf(params: {
+	root: string
+}): { faults: SchemaCheckFault[]; written: string[]; deleted: string[] } | Thrown {
+	try {
+		const { faults, written, deleted } = writeSchemaTypes({ root: params.root, format: keepsText })
+		return { faults, written, deleted }
+	} catch (error) {
+		return { thrown: String(error) }
+	}
+}
+
+/** The one fault an unreadable `path` gives: `unreadable`, its detail naming EACCES. */
+function unreadableAt(path: string): SchemaCheckFault {
+	return { kind: 'unreadable', path, detail: expect.stringContaining('EACCES') }
+}
+
 describe('a generated folder whose status cannot be read (not ENOENT)', () => {
-	it.skipIf(RUNS_AS_ROOT)(
+	it.skipIf(NO_POSIX_PERMISSIONS)(
 		'schemaCheckOf -> an unreadable fault at the generated folder naming EACCES, not read as absent',
 		() => {
 			const { result, unchanged } = reachedOf({
-				inspect: ({ root }) => {
-					const check = schemaCheckOf({ root, format: keepsText })
-					return check.faults.filter(({ kind }) => kind === 'unreadable')
-				},
+				target: JSON_SCHEMA_FOLDER,
+				mode: UNSEARCHABLE,
+				inspect: checkFaultsOf,
 			})
 
-			expect(result.map(({ path }) => path)).toEqual([GENERATED])
-			expect(result[0]?.detail).toContain('EACCES')
+			expect(result).toEqual([unreadableAt(GENERATED)])
 			expect(unchanged).toBe(true)
 		},
 	)
 
-	it.skipIf(RUNS_AS_ROOT)(
+	it.skipIf(NO_POSIX_PERMISSIONS)(
 		'writeSchemaTypes -> the unreadable fault blocks, nothing written or deleted',
 		() => {
 			const { result, unchanged } = reachedOf({
-				inspect: ({ root }) => {
-					const write = writeOf({ root })
-					if ('thrown' in write) return write
-					return {
-						unreadable: write.faults
-							.filter(({ kind }) => kind === 'unreadable')
-							.map(({ path }) => path),
-						written: write.written,
-						deleted: write.deleted,
-					}
-				},
+				target: JSON_SCHEMA_FOLDER,
+				mode: UNSEARCHABLE,
+				inspect: ({ root }) => ({ write: writeFaultsOf({ root }), check: checkFaultsOf({ root }) }),
 			})
 
-			expect(result).toEqual({ unreadable: [GENERATED], written: [], deleted: [] })
+			// the fault that blocks the writer is the one fault the check gives of the same tree
+			expect(result).toEqual({
+				write: { faults: [unreadableAt(GENERATED)], written: [], deleted: [] },
+				check: [unreadableAt(GENERATED)],
+			})
+			expect(unchanged).toBe(true)
+		},
+	)
+})
+
+describe.each([
+	{ name: 'can be searched but not listed (mode 0o300)', mode: UNLISTABLE },
+	{ name: 'can be neither searched nor listed (mode 0o000)', mode: NO_ACCESS },
+])('a generated folder that $name', ({ mode }) => {
+	it.skipIf(NO_POSIX_PERMISSIONS)(
+		'schemaCheckOf -> exactly one unreadable fault at the generated folder naming EACCES, no missing or stale line',
+		() => {
+			const { result, unchanged } = reachedOf({ target: GENERATED, mode, inspect: checkFaultsOf })
+
+			expect(result).toEqual([unreadableAt(GENERATED)])
+			expect(unchanged).toBe(true)
+		},
+	)
+
+	it.skipIf(NO_POSIX_PERMISSIONS)(
+		'writeSchemaTypes -> exactly the one unreadable fault, nothing written or deleted',
+		() => {
+			const { result, unchanged } = reachedOf({ target: GENERATED, mode, inspect: writeFaultsOf })
+
+			expect(result).toEqual({ faults: [unreadableAt(GENERATED)], written: [], deleted: [] })
+			expect(unchanged).toBe(true)
+		},
+	)
+})
+
+describe('a generated module that cannot be read (mode 0o000, its folder readable)', () => {
+	it.skipIf(NO_POSIX_PERMISSIONS)(
+		'schemaCheckOf -> one unreadable fault at the module naming EACCES, not stale, no crash',
+		() => {
+			const { result, unchanged } = reachedOf({
+				target: ALPHA_PATH,
+				mode: NO_ACCESS,
+				inspect: checkFaultsOf,
+			})
+
+			expect(result).toEqual([unreadableAt(ALPHA_PATH)])
+			expect(unchanged).toBe(true)
+		},
+	)
+
+	it.skipIf(NO_POSIX_PERMISSIONS)(
+		'writeSchemaTypes -> the unreadable fault blocks, nothing written or deleted',
+		() => {
+			const { result, unchanged } = reachedOf({
+				target: ALPHA_PATH,
+				mode: NO_ACCESS,
+				inspect: writeFaultsOf,
+			})
+
+			expect(result).toEqual({ faults: [unreadableAt(ALPHA_PATH)], written: [], deleted: [] })
 			expect(unchanged).toBe(true)
 		},
 	)
@@ -806,11 +907,44 @@ describe('defaultSchemaFormatOf (matrix 21b)', () => {
 
 		expect({
 			result: defaultSchemaFormatOf({
-				oxfmtPath: join(PACKAGE_ROOT, 'node_modules', '.bin', 'oxfmt'),
+				// the package's own bin entry (a node script), not the .bin shim, which is a shell script on Windows
+				oxfmtPath: join(PACKAGE_ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt'),
 			})({ root, files: [join(root, 'src/a.ts')] }),
 			text: readFileSync(join(root, 'src/a.ts'), 'utf8'),
 		}).toEqual({ result: { ok: true }, text: 'export type A = {\n\ta: string\n}\n' })
 	})
+
+	it.skipIf(process.platform === 'win32')(
+		'an oxfmt given by path as a node script without its exec bit -> run with the running node, the file formatted; a #!/bin/sh script with its exec bit -> run directly, its marker written',
+		() => {
+			const root = scratchOf({
+				'.oxfmtrc.json': OXFMT_CONFIG,
+				'src/a.ts': 'export type A = {\n  a: string;\n}\n',
+			})
+			const bins = temporaryFolder('schema-check-bin-')
+			const nodeScript = join(bins, 'oxfmt-entry.mjs')
+			const oxfmtCli = pathToFileURL(join(PACKAGE_ROOT, 'node_modules', 'oxfmt', 'dist', 'cli.js'))
+			writeFileSync(nodeScript, `#!/usr/bin/env node\nimport ${JSON.stringify(oxfmtCli.href)}\n`)
+			chmodSync(nodeScript, 0o644)
+			const shellScript = join(bins, 'formatter.sh')
+			const marker = join(bins, 'ran.txt')
+			writeFileSync(shellScript, `#!/bin/sh\nprintf ran > '${marker}'\nexit 0\n`)
+			chmodSync(shellScript, 0o755)
+			const files = [join(root, 'src/a.ts')]
+
+			expect({
+				node: defaultSchemaFormatOf({ oxfmtPath: nodeScript })({ root, files }),
+				text: readFileSync(join(root, 'src/a.ts'), 'utf8'),
+				shell: defaultSchemaFormatOf({ oxfmtPath: shellScript })({ root, files }),
+				marker: existsSync(marker) ? readFileSync(marker, 'utf8') : 'not run',
+			}).toEqual({
+				node: { ok: true },
+				text: 'export type A = {\n\ta: string\n}\n',
+				shell: { ok: true },
+				marker: 'ran',
+			})
+		},
+	)
 })
 
 /** Runs the script over `root` with the arguments, from the package folder. */

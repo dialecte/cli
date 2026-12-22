@@ -26,10 +26,10 @@ import { FORMAT_CONFIG_FILE } from '../format.constants.ts'
 import { formatFiles } from '../format.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import {
-	GENERATED_UNREADABLE,
 	FIXABLE_FAULT_KINDS,
 	FORMAT_FOLDER_PREFIX,
 	FORMATTER_FAULTS,
+	GENERATED_UNREADABLE,
 	NOT_A_SCHEMA_OBJECT,
 	OXFMT_PACKAGE,
 	SCHEMA_CHECK_REASONS,
@@ -40,6 +40,9 @@ import type { SchemaTypeModule } from '../../factory/json-schema/json-schema.typ
 import type {
 	DefaultSchemaFormatParams,
 	ExpectedModule,
+	GeneratedFolder,
+	ModuleState,
+	PathRead,
 	SchemaAnalysis,
 	SchemaCheck,
 	SchemaCheckFault,
@@ -50,7 +53,6 @@ import type {
 	SchemaReading,
 	SchemaWrite,
 } from './schema-check.types.ts'
-import type { Stats } from 'node:fs'
 
 /** The faults of the generated modules of the package at `root`; writes nothing. */
 export function schemaCheckOf(params: SchemaCheckParams): SchemaCheck {
@@ -140,6 +142,13 @@ function analysisOf(params: SchemaCheckParams): SchemaAnalysis {
 	const reading = readingOf({ root })
 	const generated = generatedOf({ reading })
 	const listed = generatedFolderOf({ root, stems: reading.stems })
+	// a folder that cannot be read, or is no folder, is its one fault: none of its modules is judged
+	if (listed.state === 'blocked')
+		return {
+			faults: [...reading.faults, ...generated.faults, listed.fault],
+			toWrite: [],
+			orphans: [],
+		}
 	const faults = [...reading.faults, ...generated.faults, ...listed.faults]
 	const formatted = formattedOf({ root, modules: generated.modules, format })
 	if (!formatted.ok)
@@ -151,12 +160,20 @@ function analysisOf(params: SchemaCheckParams): SchemaAnalysis {
 			toWrite: [],
 			orphans: [],
 		}
-	const toWrite = formatted.modules.filter(function isOutOfDate(module) {
-		return textAt({ root, path: module.path }) !== module.text
+	const judged = formatted.modules.map(function judgedOf(module) {
+		return { module, state: moduleStateOf({ root, path: module.path, listed }) }
 	})
-	const moduleFaults = toWrite.map(function moduleFault(module): SchemaCheckFault {
-		const kind = existsSync(join(root, module.path)) ? 'stale' : 'missing'
-		return { kind, path: module.path }
+	const toWrite = judged
+		.filter(({ module, state }) => state.state === 'absent' || isStale({ module, state }))
+		.map(({ module }) => module)
+	const moduleFaults = judged.flatMap(function moduleFaultsOf({
+		module,
+		state,
+	}): SchemaCheckFault[] {
+		if (state.state === 'absent') return [{ kind: 'missing', path: module.path }]
+		if (state.state === 'unreadable')
+			return [unreadableFaultOf({ path: module.path, code: state.code })]
+		return isStale({ module, state }) ? [{ kind: 'stale', path: module.path }] : []
 	})
 	const orphanFaults = listed.orphans.map((path): SchemaCheckFault => ({ kind: 'orphan', path }))
 	return {
@@ -166,10 +183,24 @@ function analysisOf(params: SchemaCheckParams): SchemaAnalysis {
 	}
 }
 
-/** The file's text, or undefined when there is none. */
-function textAt(params: { root: string; path: string }): string | undefined {
-	const file = join(params.root, params.path)
-	return existsSync(file) ? readFileSync(file, 'utf8') : undefined
+/**
+ * The generated module at `path` as the listing found it: absent when not listed, faulted (never read) when the
+ * listing already faulted it (stray, unreadable status), else its read text, or why it cannot be read.
+ */
+function moduleStateOf(params: {
+	root: string
+	path: string
+	listed: Extract<GeneratedFolder, { state: 'listed' }>
+}): ModuleState {
+	const { root, path, listed } = params
+	if (listed.faulted.includes(path)) return { state: 'faulted' }
+	if (!listed.modules.includes(path)) return { state: 'absent' }
+	return readOf({ read: () => readFileSync(join(root, path), 'utf8') })
+}
+
+/** Whether the module's read text differs from the expected one. */
+function isStale(params: { module: ExpectedModule; state: ModuleState }): boolean {
+	return params.state.state === 'present' && params.state.value !== params.module.text
 }
 
 /** A path under `root` with `/` separators. */
@@ -275,60 +306,76 @@ function generatedOf(params: { reading: SchemaReading }): {
 }
 
 /**
- * The status of `path` itself (a link is not followed): absent only when nothing is there (ENOENT); any other read
- * error is kept, with its code, so the caller refuses instead of reading an unreadable folder as missing.
+ * One raw read of the generated folder or of an entry of it: absent only when nothing is there (ENOENT); any other
+ * error is kept with its code, so the caller faults instead of reading an unreadable path as missing or crashing.
  */
-function linkStatOf(params: {
-	path: string
-}):
-	| { state: 'present'; stat: Stats }
-	| { state: 'absent' }
-	| { state: 'unreadable'; code: string } {
+function readOf<Value>(params: { read: () => Value }): PathRead<Value> {
 	try {
-		return { state: 'present', stat: lstatSync(params.path) }
+		return { state: 'present', value: params.read() }
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code ?? 'unknown'
 		return code === 'ENOENT' ? { state: 'absent' } : { state: 'unreadable', code }
 	}
 }
 
-/** The files of the generated folder: a non-module is stray, a module of no schema file an orphan. */
-function generatedFolderOf(params: { root: string; stems: string[] }): {
-	faults: SchemaCheckFault[]
-	orphans: string[]
-} {
+/** The fault of a path under the generated folder that cannot be read, naming the error code. */
+function unreadableFaultOf(params: { path: string; code: string }): SchemaCheckFault {
+	return {
+		kind: 'unreadable',
+		path: params.path,
+		detail: GENERATED_UNREADABLE.replace('{code}', params.code),
+	}
+}
+
+/**
+ * The generated folder, read once with links never followed: blocked (its one fault) when it cannot be read or is no
+ * folder; else its entries: a non-regular entry or a non-module is stray, an entry whose status cannot be read is
+ * unreadable (both never read), a module of no schema file an orphan. An absent folder lists nothing.
+ */
+function generatedFolderOf(params: { root: string; stems: string[] }): GeneratedFolder {
 	const { root, stems } = params
 	const folder = join(root, GENERATED_FOLDER)
-	const kind = linkStatOf({ path: folder })
-	if (kind.state === 'absent') return { faults: [], orphans: [] }
-	if (kind.state === 'unreadable')
+	const status = readOf({ read: () => lstatSync(folder) })
+	if (status.state === 'unreadable')
 		return {
-			faults: [
-				{
-					kind: 'unreadable',
-					path: GENERATED_FOLDER,
-					detail: GENERATED_UNREADABLE.replace('{code}', kind.code),
-				},
-			],
-			orphans: [],
+			state: 'blocked',
+			fault: unreadableFaultOf({ path: GENERATED_FOLDER, code: status.code }),
 		}
-	if (!kind.stat.isDirectory())
-		return { faults: [{ kind: 'stray', path: GENERATED_FOLDER }], orphans: [] }
+	if (status.state === 'present' && !status.value.isDirectory())
+		return { state: 'blocked', fault: { kind: 'stray', path: GENERATED_FOLDER } }
+	const listing =
+		status.state === 'absent'
+			? { state: 'absent' as const }
+			: readOf({ read: () => readdirSync(folder) })
+	if (listing.state === 'unreadable')
+		return {
+			state: 'blocked',
+			fault: unreadableFaultOf({ path: GENERATED_FOLDER, code: listing.code }),
+		}
 	const suffix = SCHEMA_TYPE_TARGETS.source.fileSuffix
-	const entries = readdirSync(folder)
-		.sort()
-		.map((name) => ({ name, isFile: lstatSync(join(folder, name)).isFile() }))
-	const strays = entries.filter((entry) => !entry.isFile || !entry.name.endsWith(suffix))
-	const orphans = entries
-		.filter((entry) => entry.isFile && entry.name.endsWith(suffix))
-		.filter((entry) => !stems.includes(entry.name.slice(0, -suffix.length)))
-		.map((entry) => `${GENERATED_FOLDER}/${entry.name}`)
+	const entries = (listing.state === 'present' ? [...listing.value].sort() : []).map(
+		function entryOf(name) {
+			const entry = readOf({ read: () => lstatSync(join(folder, name)) })
+			return { name, path: `${GENERATED_FOLDER}/${name}`, entry }
+		},
+	)
+	const faults = entries.flatMap(function entryFaultsOf({ name, path, entry }): SchemaCheckFault[] {
+		if (entry.state === 'unreadable') return [unreadableFaultOf({ path, code: entry.code })]
+		if (entry.state === 'present' && !(entry.value.isFile() && name.endsWith(suffix)))
+			return [{ kind: 'stray', path }]
+		return []
+	})
+	const modules = entries.filter(
+		({ name, entry }) => entry.state === 'present' && entry.value.isFile() && name.endsWith(suffix),
+	)
 	return {
-		faults: strays.map((entry): SchemaCheckFault => ({
-			kind: 'stray',
-			path: `${GENERATED_FOLDER}/${entry.name}`,
-		})),
-		orphans,
+		state: 'listed',
+		faults,
+		faulted: faults.map((fault) => fault.path),
+		modules: modules.map(({ path }) => path),
+		orphans: modules
+			.filter(({ name }) => !stems.includes(name.slice(0, -suffix.length)))
+			.map(({ path }) => path),
 	}
 }
 

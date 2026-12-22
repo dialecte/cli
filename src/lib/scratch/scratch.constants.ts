@@ -10,6 +10,10 @@ export const SYSTEM_SCRATCH_FOLDER = 'dialecte-scratch'
 /** The file of each scratch folder naming the process that made it: prune tells live from leaked by it. */
 export const SCRATCH_MARKER_FILE = 'scratch.json'
 
+/** The message of the error thrown when a folder's marker and then its removal failed: `{folder}` the folder left. */
+export const SCRATCH_FOLDER_LEFT =
+	'the scratch marker could not be written and the folder could not be removed: {folder}'
+
 /** The short POSIX folder a rehearsal hook's temporary folder is made in by default. */
 export const POSIX_HOOK_FOLDER_ROOT = '/tmp'
 

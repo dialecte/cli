@@ -215,7 +215,7 @@ function schemaFaultsOfSession(session: unknown): string[] {
 		faults: schemaFaultsOf({
 			value: session,
 			schema: sessionDefinition,
-			schemas: { 'prime.schema.json': prime, 'prime-session.schema.json': sessionDefinition },
+			schemas: { 'prime.schema.json': prime, '(prime session definition)': sessionDefinition },
 		}),
 	})
 }

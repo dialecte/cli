@@ -2,7 +2,10 @@
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
-import { SCHEMA_FILE_SUFFIX } from '../../factory/json-schema/json-schema.constants.ts'
+import {
+	GENERATED_FOLDER,
+	SCHEMA_FILE_SUFFIX,
+} from '../../factory/json-schema/json-schema.constants.ts'
 import { schemaTypeModulesOf } from '../../factory/json-schema/schema-types.ts'
 import {
 	SCHEMA_SOURCE_FOLDER,
@@ -33,11 +36,27 @@ export function shippedSchemaFilesOf(params: { root: string }): string[] {
 
 /** Every `src/**\/*.schema.json` under `root`, absolute paths, sorted by basename, clashes included. */
 export function schemaSourceFilesOf(params: { root: string }): string[] {
-	const source = join(params.root, SCHEMA_SOURCE_FOLDER)
-	return readdirSync(source, { recursive: true, encoding: 'utf8' })
-		.filter((path) => path.endsWith(SCHEMA_FILE_SUFFIX))
-		.map((path) => join(source, path))
-		.sort(byBasename)
+	const { root } = params
+	return schemaFilesUnder({
+		folder: join(root, SCHEMA_SOURCE_FOLDER),
+		skipped: join(root, GENERATED_FOLDER),
+	}).sort(byBasename)
+}
+
+/**
+ * Every entry named `*.schema.json` under `folder`, a folder so named included (its read is the caller's fault to
+ * report), descending into each folder but `skipped`: the generated modules' folder never holds a schema, and its
+ * read faults are the schema check's to report, not a crash of the listing. A link is listed, never followed.
+ */
+function schemaFilesUnder(params: { folder: string; skipped: string }): string[] {
+	const { folder, skipped } = params
+	return readdirSync(folder, { withFileTypes: true }).flatMap(function schemaFilesAt(entry) {
+		const path = join(folder, entry.name)
+		const own = entry.name.endsWith(SCHEMA_FILE_SUFFIX) ? [path] : []
+		const below =
+			entry.isDirectory() && path !== skipped ? schemaFilesUnder({ folder: path, skipped }) : []
+		return [...own, ...below]
+	})
 }
 
 /** Each pair of `files` (sorted by basename) that shares one basename: both paths under `root`, and the refusal. */
