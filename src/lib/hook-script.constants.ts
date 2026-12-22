@@ -18,3 +18,12 @@ export const RECORD_FILE = 'argv.txt'
 
 /** The file a stand-in cli writes its working folder to, beside itself. */
 export const CWD_FILE = 'cwd.txt'
+
+/** The commit-msg hook, relative to the repository root. */
+export const COMMIT_MSG_HOOK_FILE = '.husky/commit-msg'
+
+/** The arguments the commit-msg hook hands the judge, before the message file git hands the hook. */
+export const COMMIT_MSG_JUDGE_ARGUMENTS = 'gate --commit-msg'
+
+/** The line that lets a merge through the commit-msg hook before it looks for a build. */
+export const COMMIT_MSG_MERGE_LINE = '[ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0'

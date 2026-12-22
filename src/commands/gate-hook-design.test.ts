@@ -201,6 +201,7 @@ describe('gate --hook - the design step', { timeout: 240_000 }, () => {
 			parts: [
 				['scope', 'number'],
 				['design', 'number'],
+				['commit-set', 'number'],
 				['check', 'number'],
 			],
 		})

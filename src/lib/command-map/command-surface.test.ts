@@ -229,6 +229,7 @@ describe('dialecte <command> --help --json', () => {
 					'--declare',
 					'--json',
 					'--hook',
+					'--commit-msg',
 					'--release',
 				],
 			},

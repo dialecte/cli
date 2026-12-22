@@ -17,6 +17,7 @@ import {
 	coversEntry,
 	isInsideEntry,
 	literalPartOf,
+	lotOverlapsOf,
 	normaliseScopeEntry,
 	scopeFaultOf,
 } from './brief-scope.ts'
@@ -137,6 +138,7 @@ export function checkBriefFields(params: { value: unknown }): BriefFieldsResult 
 		...lots.refused,
 		...headlineFaults(lots.lots),
 		...lotScopeFaults({ scope: scope.entries, lots: lots.lots }),
+		...lotsOverlapFaults(lots.lots),
 	]
 	if (refused.length > 0) return { refused, brief: undefined }
 	return {
@@ -693,6 +695,21 @@ function lotScopeFaults(params: {
 			}),
 		)
 	return [...outside, ...uncovered]
+}
+
+/**
+ * A path of the commit list belongs to one entry: the first later entry holding a path inside (or holding) a path of
+ * an earlier entry is refused, naming the path and both entries (a folder entry holds the files below it).
+ */
+function lotsOverlapFaults(lots: BriefLot[] | undefined): Refusal[] {
+	if (!lots) return []
+	return lotOverlapsOf(lots).map((overlap) =>
+		refusalOf({
+			field: `lots[${overlap.later}].paths`,
+			rule: 'lots-overlap',
+			detail: `${overlap.shared} is in lots[${overlap.earlier}] and lots[${overlap.later}]: a path belongs to one commit`,
+		}),
+	)
 }
 
 /** The brief file parsed, or the `shape` refusal of a file that cannot be read or does not parse. */

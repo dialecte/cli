@@ -350,7 +350,7 @@ function briefScopeValueOf(params: { lotFolder: string }): unknown {
 }
 
 /** A field of the lot's `brief.json` as parsed; undefined when the brief is missing or does not parse. */
-function briefValueOf(params: { lotFolder: string; field: string }): unknown {
+export function briefValueOf(params: { lotFolder: string; field: string }): unknown {
 	try {
 		const brief: unknown = JSON.parse(
 			readFileSync(join(params.lotFolder, STORE_FILES.brief), 'utf8'),

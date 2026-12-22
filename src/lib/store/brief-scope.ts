@@ -12,6 +12,8 @@ import {
 	TRAILING_SEPARATORS,
 } from './brief.constants.ts'
 
+import type { CommitListOverlap } from './store.types.ts'
+
 /**
  * The entry with its `./` segments dropped, `//` collapsed and every trailing `/` dropped
  * (`./src//dataflow/` becomes `src/dataflow`).
@@ -68,6 +70,25 @@ export function isInsideEntry(params: { path: string; entry: string }): boolean 
 	const literal = literalPartOf(params.entry)
 	if (isCutInsideName({ entry: params.entry, literal })) return params.path.startsWith(literal)
 	return isOnSegments({ path: params.path, folder: literal.replace(TRAILING_SEPARATORS, '') })
+}
+
+/** Every path of a later entry inside, or holding, a path of an earlier entry: a path belongs to one commit. */
+export function lotOverlapsOf(lots: { paths: string[] }[]): CommitListOverlap[] {
+	return lots.flatMap((lot, later) =>
+		lot.paths.flatMap(function overlapsOfPath(path): CommitListOverlap[] {
+			const earlier = lots.findIndex(
+				(other, index) => index < later && other.paths.some((entry) => touches({ path, entry })),
+			)
+			if (earlier === -1) return []
+			const held = lots[earlier].paths.find((entry) => touches({ path, entry })) ?? path
+			return [{ earlier, later, path, shared: isInsideEntry({ path, entry: held }) ? path : held }]
+		}),
+	)
+}
+
+/** The two paths lie one inside the other. */
+function touches(params: { path: string; entry: string }): boolean {
+	return isInsideEntry(params) || isInsideEntry({ path: params.entry, entry: params.path })
 }
 
 /**

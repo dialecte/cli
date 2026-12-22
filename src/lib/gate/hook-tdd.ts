@@ -31,7 +31,6 @@ import {
 	isPackageTestCode,
 	isProductionPath,
 	readLedger,
-	readSyncOutputs,
 } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
@@ -74,12 +73,12 @@ export async function runHookTddStep(params: {
 	tree: string
 	/** The lot base the hook run resolved once (`resolveTddBase`), shared with its design step. */
 	base: TddBase | { failure: string }
+	/** The sync outputs the run read once (never production for any reader of the step). */
+	syncOutputs: SyncOutputs
 }): Promise<StepResult> {
-	const { cwd, packageJson } = params
+	const { cwd, packageJson, syncOutputs } = params
 	if (!hasHead(cwd)) return skipped(HOOK_TDD_FIRST_COMMIT_REASON)
 	if (isMergeInProgress(cwd)) return skipped(HOOK_TDD_MERGE_REASON)
-	// the sync outputs read once for the step: never production for any of its readers
-	const syncOutputs = readSyncOutputs(cwd)
 	const { differing, working } = listDifferingTddPaths({ ...params, syncOutputs })
 	if (differing.length > 0)
 		return failed({

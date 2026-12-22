@@ -5,6 +5,7 @@ import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { GateRunBase, HandoverBase } from './gate-base.types.ts'
 import type { GateStep } from './gate-config.types.ts'
 import type { StepResult } from './gate.types.ts'
+import type { DeclaredPartial } from './hook-declared-commit.types.ts'
 
 /** Where `gate --hook` looks its steps up: the committed tree, what the tree locks, and the store to read. */
 export type HookAnswerPlace = {
@@ -71,6 +72,8 @@ export type OwnHookSteps = {
 	durations: ReadonlyMap<StepResult, number>
 	/** The line naming why the lot's own tier ran, with how many of `results` are guards: it goes after them. */
 	fallback?: { line: string; guardCount: number }
+	/** The declared commit the commit-set step found: the tdd, install and generator steps below read it. */
+	declared?: DeclaredPartial
 }
 
 /** What `gate --hook` is run with (`runHookGate`). */

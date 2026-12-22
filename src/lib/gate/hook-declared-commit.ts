@@ -1,0 +1,101 @@
+/** The commit-set verdict: which commit of the brief's commit list an index holds (pure). */
+import { isInsideEntry, lotOverlapsOf } from '../store/brief-scope.ts'
+
+import type { BriefLot } from '../store/brief.types.ts'
+import type {
+	DeclaredCommit,
+	DeclaredCommitParams,
+	EntryState,
+} from './hook-declared-commit.types.ts'
+
+/**
+ * The verdict of a commit against the commit list: `whole` when nothing is left out; else the last committed entry
+ * when the left entries are the tail of the touching ones and no entry is cut in two; else a refusal. A scoped path
+ * in no entry belongs to the last entry; a base without a branch or overlapping entries refuse a partial commit.
+ */
+export function declaredCommitOf(params: DeclaredCommitParams): DeclaredCommit {
+	const { lots, work, done, left, baseKind } = params
+	if (left.length === 0) return { kind: 'whole' }
+	if (baseKind === 'head')
+		return {
+			kind: 'refused',
+			reason: 'no-base',
+			entry: entryOf({ lots, path: left[0] }),
+			paths: left,
+		}
+	const [overlap] = lotOverlapsOf(lots)
+	if (overlap)
+		return {
+			kind: 'refused',
+			reason: 'overlap',
+			entry: overlap.later,
+			paths: [overlap.path],
+		}
+
+	const doneSet = new Set(done)
+	const leftSet = new Set(left)
+	const touched = [...new Set([...work, ...left])]
+	const entries = lots.map(function entryOfIndex(_lot, index) {
+		const paths = touched.filter((path) => entryOf({ lots, path }) === index)
+		return {
+			index,
+			paths,
+			state: stateOf({ paths, doneSet, leftSet }),
+			leftPaths: paths.filter((path) => leftSet.has(path)),
+		}
+	})
+
+	const split = entries.find((entry) => entry.state === 'split')
+	if (split)
+		return {
+			kind: 'refused',
+			reason: 'split',
+			entry: split.index,
+			paths: split.leftPaths,
+		}
+
+	const touching = entries.filter((entry) => entry.state !== 'idle')
+	const firstLeft = touching.findIndex((entry) => entry.state === 'left')
+	const gap =
+		firstLeft === -1
+			? undefined
+			: touching.slice(firstLeft).find((entry) => entry.state === 'committed')
+	if (gap)
+		return {
+			kind: 'refused',
+			reason: 'order',
+			entry: touching[firstLeft].index,
+			paths: touching[firstLeft].leftPaths,
+		}
+
+	const committed = touching.filter((entry) => entry.state === 'committed')
+	if (committed.length === 0)
+		return { kind: 'refused', reason: 'empty', entry: touching[0]?.index, paths: left }
+	const index = committed[committed.length - 1].index
+	return {
+		kind: 'declared',
+		index,
+		of: lots.length,
+		message: lots[index].message,
+	}
+}
+
+/** The entry a path belongs to: the first whose paths hold it, the last entry when none does. */
+function entryOf(params: { lots: BriefLot[]; path: string }): number {
+	const { lots, path } = params
+	const found = lots.findIndex((lot) => lot.paths.some((entry) => isInsideEntry({ path, entry })))
+	return found === -1 ? lots.length - 1 : found
+}
+
+function stateOf(params: {
+	paths: string[]
+	doneSet: Set<string>
+	leftSet: Set<string>
+}): EntryState {
+	const { paths, doneSet, leftSet } = params
+	if (paths.length === 0) return 'idle'
+	if (!paths.some((path) => doneSet.has(path))) return 'left'
+	if (paths.every((path) => doneSet.has(path)) && !paths.some((path) => leftSet.has(path)))
+		return 'committed'
+	return 'split'
+}

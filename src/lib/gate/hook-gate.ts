@@ -32,6 +32,7 @@ import { createStepProgress } from '../progress/step-progress.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
+import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { checkInstallMatchesTree } from '../worktree/tree-install.ts'
 import { FULL_OBJECT_ID_PATTERN } from './gate-base.constants.ts'
@@ -60,6 +61,7 @@ import {
 	resolveGateSteps,
 	resolveHookSteps,
 } from './gate-config.ts'
+import { declaredTddSkipOf, runHookCommitSetStep } from './hook-commit-set.ts'
 import { hookLotOf, resolveHookLotBase, runHookDesignStep } from './hook-design.ts'
 import { runHookScopeStep } from './hook-scope.ts'
 import { answerHookSteps } from './hook-step-answers.ts'
@@ -77,7 +79,7 @@ import type { CheckKey, RecordOrigin } from '../gate-records/gate-records.types.
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { Refusal } from '../refusal.types.ts'
-import type { TddBase } from '../tdd/tdd.types.ts'
+import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { GateRunBase, HandoverBase, UsedGateBase } from './gate-base.types.ts'
 import type { BasedGateSteps, GateStep, GeneratorChange } from './gate-config.types.ts'
 import type { StepResult } from './gate.types.ts'
@@ -127,10 +129,24 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	const base = resolveHookLotBase({ cwd: params.cwd, packageJson, lot })
 	// the guards first, whatever the hook list declares: the scope step, then the design step; a refused one stops the
 	// commit before any other step
-	const guards = runHookGuards({ cwd: params.cwd, packageJson, lot, base, tree })
+	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
+	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
+	const guards = runHookGuards({
+		cwd: params.cwd,
+		packageJson,
+		lot,
+		base,
+		tree,
+		syncOutputs,
+	})
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
-	const prepared = prepareHookRun({ ...params, tree, source })
+	const prepared = prepareHookRun({
+		...params,
+		tree,
+		source,
+		declared: guards.declared !== undefined,
+	})
 	if ('result' in prepared) return withNotices({ result: prepared.result, notices })
 	// a live output gets the notices first and every line once: what it printed is never in the result again
 	if (params.live) for (const line of notices) params.live.writeLine(textOf([line]))
@@ -150,6 +166,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		base,
 		guards,
 		fallbackLine,
+		syncOutputs,
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
@@ -192,7 +209,12 @@ async function runHookGenerators(params: {
 		generated === undefined
 			? undefined
 			: (generated.failed ??
-				commitHoldsFailure({ cwd, runs: generated.runs, indexFile: params.indexFile }))
+				commitHoldsFailure({
+					cwd,
+					runs: generated.runs,
+					indexFile: params.indexFile,
+					leftOut: params.own.declared?.left ?? [],
+				}))
 	if (failure === undefined) return undefined
 	if (params.live)
 		for (const line of renderStepLines(failure)) params.live.writeLine(textOf([line]))
@@ -211,10 +233,16 @@ function commitHoldsFailure(params: {
 	cwd: string
 	runs: readonly GeneratorChange[]
 	indexFile: string | undefined
+	/** The paths a declared partial commit leaves out on purpose (its later entries'): not a failure. */
+	leftOut: readonly string[]
 }): StepResult | undefined {
 	const { cwd, runs } = params
+	const leftOut = new Set(params.leftOut)
+	function kept(path: string): boolean {
+		return !leftOut.has(path)
+	}
 	if (landingFlowOf(cwd) === 'ci-first') {
-		const paths = listUncommittedPaths({ root: cwd, indexFile: params.indexFile })
+		const paths = listUncommittedPaths({ root: cwd, indexFile: params.indexFile }).filter(kept)
 		if (paths.length === 0 || runs.length === 0) return undefined
 		return generatorFailureOf({
 			name: runs[0].name,
@@ -224,7 +252,9 @@ function commitHoldsFailure(params: {
 			),
 		})
 	}
-	const rewrote = runs.find((run) => run.changed.length > 0)
+	const rewrote = runs
+		.map((run) => ({ ...run, changed: run.changed.filter(kept) }))
+		.find((run) => run.changed.length > 0)
 	if (rewrote === undefined) return undefined
 	return generatorFailureOf({
 		name: rewrote.name,
@@ -450,6 +480,8 @@ function prepareHookRun(params: {
 	reusable: boolean
 	handoverBase: HandoverBase | undefined
 	handoverIgnored: string | undefined
+	/** True for a declared partial commit: the install is the working files', so its lock is the working tree's. */
+	declared: boolean
 }): (PreparedHookRun & { checkJobLines: readonly string[] }) | { result: CommandResult } {
 	const { cwd } = params
 	const { source } = params
@@ -473,7 +505,9 @@ function prepareHookRun(params: {
 	const { tree } = params
 	// a node_modules that does not install the committed lock: no step runs, no record answers; an index of another
 	// repository is no commit of this one to check (its steps run, keyed on nothing they answer)
-	const installRefusal = params.reusable ? checkInstallMatchesTree({ root: cwd, tree }) : undefined
+	const installRefusal = params.reusable
+		? checkInstallMatchesTree({ root: cwd, tree: params.declared ? computeStateTree(cwd) : tree })
+		: undefined
 	if (installRefusal !== undefined)
 		return { result: { exitCode: 1, output: textOf([`gate --hook: ${installRefusal}`]) } }
 	return {
@@ -642,6 +676,7 @@ async function runOwnHookSteps(params: {
 	guards: OwnHookSteps
 	/** The line naming why the lot's own tier runs, shown once after the guards. */
 	fallbackLine: string | undefined
+	syncOutputs: SyncOutputs
 }): Promise<OwnHookSteps> {
 	const { packageJson, tree } = params.prepared
 	const { results: guardParts, durations: guardDurations } = params.guards
@@ -653,14 +688,31 @@ async function runOwnHookSteps(params: {
 			? undefined
 			: { line: params.fallbackLine, guardCount: guardParts.length }
 	if (fallback && params.live) params.live.writeLine(textOf([fallback.line]))
+	const { declared } = params.guards
 	if (packageJson.dialecte?.gate?.hook === undefined || params.base === undefined)
-		return { results: guardParts, durations: guardDurations, fallback }
+		return { results: guardParts, durations: guardDurations, fallback, declared }
+	// a declared partial commit skips the tdd step: the receipts prove the lot's last commit, never an earlier one's
+	if (declared !== undefined) {
+		const skipped = declaredTddSkipOf(declared)
+		return {
+			results: [...guardParts, skipped],
+			durations: new Map([...guardDurations, [skipped, 0]]),
+			fallback,
+			declared,
+		}
+	}
 	const progress = params.live
 		? createStepProgress({ live: params.live, clock: createSystemClock() })
 		: undefined
 	const running = progress?.start({ name: TDD_STEP.name, detail: HOOK_TDD_STEP_DETAIL })
 	const finishPart = params.recorder.startPart({ name: TDD_STEP.name, heavy: false })
-	const result = await runHookTddStep({ cwd: params.cwd, packageJson, tree, base: params.base })
+	const result = await runHookTddStep({
+		cwd: params.cwd,
+		packageJson,
+		tree,
+		base: params.base,
+		syncOutputs: params.syncOutputs,
+	})
 	const duration = finishPart()
 	running?.finish(...renderStepLines(result).map((line) => textOf([line])))
 	return {
@@ -683,8 +735,9 @@ function ownLinesOf(own: OwnHookSteps): string[] {
 }
 
 /**
- * The hook's guards, timed: the scope step, then the design step when the scope step did not fail; a step that does not
- * apply (no lot being committed) gives no result.
+ * The hook's guards, timed: the scope step, then the design step when the scope step did not fail, then the commit-set
+ * step when neither failed (its declared commit travels with the result); a step that does not apply (no lot being
+ * committed) gives no result.
  */
 function runHookGuards(params: {
 	cwd: string
@@ -692,6 +745,7 @@ function runHookGuards(params: {
 	lot: HookLot | undefined
 	base: TddBase | { failure: string } | undefined
 	tree: string
+	syncOutputs: SyncOutputs
 }): OwnHookSteps {
 	const { cwd, packageJson, lot, base } = params
 	const results: StepResult[] = []
@@ -705,12 +759,24 @@ function runHookGuards(params: {
 	}
 	if (base === undefined) return { results, durations }
 	const designStarted = performance.now()
-	const design = runHookDesignStep({ cwd, packageJson, lot, base })
+	const design = runHookDesignStep({ cwd, packageJson, lot, base, syncOutputs: params.syncOutputs })
 	if (design !== undefined) {
 		results.push(design)
 		durations.set(design, performance.now() - designStarted)
+		if (design.status === 'failed') return { results, durations }
 	}
-	return { results, durations }
+	const setStarted = performance.now()
+	const commitSet = runHookCommitSetStep({
+		cwd,
+		lot,
+		base,
+		tree: params.tree,
+		syncOutputs: params.syncOutputs,
+	})
+	if (commitSet === undefined) return { results, durations }
+	results.push(commitSet.result)
+	durations.set(commitSet.result, performance.now() - setStarted)
+	return { results, durations, declared: commitSet.declared }
 }
 
 /**

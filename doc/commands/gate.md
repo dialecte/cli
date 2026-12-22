@@ -9,6 +9,7 @@ gate - The package's Definition of Done with the real counts
 
   dialecte gate [--fast | --full] [--base <ref>] [--no-reuse] [--declare <path>]... [--json]
   dialecte gate --hook [--no-reuse]
+  dialecte gate --commit-msg <file>
   dialecte gate --release [--base <ref>] [--no-reuse] [--json]
 
   steps from package.json "dialecte": { "gate", "generatedDocs" } or the defaults; --full then runs
@@ -88,6 +89,15 @@ gate - The package's Definition of Done with the real counts
   --full and --release hold the machine awake while they run (macOS: caffeinate -i -w <pid>;
     DIALECTE_KEEP_AWAKE=0 turns it off); a run that spanned a sleep keeps sleptMs on its record and
     the card says it
+  --commit-msg <file> - the commit-msg hook's judge (.husky/commit-msg hands it the message file git
+    gives it): on a commit of a lot's branch that the brief's commit list declares (a partial commit
+    that leaves out exactly the later entries), the title of the message as git will record it
+    (comment lines, the scissors section of commit -v, trailing spaces and blank lines dropped as
+    commit.cleanup says) must be that entry's message, else exit 1 naming the expected message and
+    the entry; a body is free; a fixup! or squash! title is refused (amend is the route); any other
+    commit (whole, refused by gate --hook, no lot, a throwaway, a terminal or simulated lot, a first
+    commit, a merge) exits 0 whatever the title; an unreadable file exits 2; runs alone, not with
+    --hook, --fast, --full or --release (exit 2)
   --hook - in a commit hook, no test suite (CI runs it on every push): on a commit of a lot's
            branch, from any worktree, the scope step comes first, whatever dialecte.gate.hook
            declares: the lot's whole work up to the commit (its lot base against the index tree
@@ -99,18 +109,26 @@ gate - The package's Definition of Done with the real counts
            simulated lot, a first commit and a merge in progress skip it; a damaged lot or a lot
            base that cannot be read fails it; with no base branch it holds the staged change (held
            against HEAD: no base branch); a branch no lot names gives no line; then the design step;
-           with "dialecte.gate.hook" declared, the tdd receipts of the lot first (every new or
-           changed case since the lot base proven red then green, unchanged, accepted or revised,
-           each closed case proven passing at the production as committed: its last run at its test
-           file now passed it there, else listed stale (proven at another production) or refused
-           (its last run refused it), both naming a tdd green run (measured from the lot base), or
-           unproven (no proof receipt: a case moved into a file a red ran before the move) naming a
-           tdd red run; a case skipped as written is never listed; a test file moved with its bytes
-           lists its cases too; a first or merge commit skips it), then the declared steps (the cli:
-           check, then rules on the touched files); without one, every step of --full, a scoped one
-           against the hook base; each step answered by a green record (any mode) of the committed
-           tree and install that ran it as it is now, else run; the running line names the steps it
-           runs
+           then, on a commit of a lot's branch, the commit-set step: the brief's commit list (lots)
+           is the list of the lot's commits, so a whole commit (nothing of the lot's work left out)
+           passes, a partial commit that leaves out exactly the later entries (itself the last entry
+           it holds, whole) passes as entry <k> of <n> and skips the tdd step (the receipts prove
+           the lot's last commit) and reads the install at the working tree, and any other partial
+           commit fails naming the paths left out (and the entry a split cuts in two) (an entry cut
+           in two, an entry committed while an earlier one is left out, no entry held, no base
+           branch, overlapping entries); a throwaway, a terminal or simulated lot, a first commit
+           and a merge in progress skip it; with "dialecte.gate.hook" declared, the tdd receipts of
+           the lot first (every new or changed case since the lot base proven red then green,
+           unchanged, accepted or revised, each closed case proven passing at the production as
+           committed: its last run at its test file now passed it there, else listed stale (proven
+           at another production) or refused (its last run refused it), both naming a tdd green run
+           (measured from the lot base), or unproven (no proof receipt: a case moved into a file a
+           red ran before the move) naming a tdd red run; a case skipped as written is never listed;
+           a test file moved with its bytes lists its cases too; a first or merge commit skips it),
+           then the declared steps (the cli: check, then rules on the touched files); without one,
+           every step of --full, a scoped one against the hook base; each step answered by a green
+           record (any mode) of the committed tree and install that ran it as it is now, else run;
+           the running line names the steps it runs
   --release - alone: "dialecte.gate.release" (default: the --full steps), every scoped step against
               the empty tree (--base feeds only the tdd step); records dialecte-gate-release.json;
               each of its steps answers a hook step of the same step hash (a scoped one at any base:
@@ -144,7 +162,7 @@ exit codes:
 e.g. dialecte gate --full
 ```
 
-Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hook`, `--release`
+Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hook`, `--commit-msg`, `--release`
 <!-- /dialecte-reference -->
 
 - `dialecte gate [--fast | --full] [--base <ref>] [--no-reuse] [--declare <path>]... [--json]` runs the Definition of Done: `--fast` (default) `check`,
