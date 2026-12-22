@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { recordGateOf } from '../../../test/gate-record-fixtures.ts'
 import { readRecordFile } from '../../../test/gate-records.ts'
 import {
 	FAIL_LINE_ONLY_OUTPUT,
@@ -26,7 +27,6 @@ import {
 	initializeRepository,
 	writeFiles,
 } from '../../../test/scratch-repository.ts'
-import { recordGate } from '../gate-records/gate-records.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { REAL_FAILURE_PREFIX } from './gate-config.constants.ts'
 import { runGateSteps } from './run-gate.ts'
@@ -156,7 +156,7 @@ function runsOf(root: string): string[] {
 
 /** What the gate records of the results: its first step as recorded. */
 function recordedStepOf(params: { root: string; result: StepResult }) {
-	recordGate({ root: params.root, mode: 'full', results: [params.result] })
+	recordGateOf({ root: params.root, mode: 'full', results: [params.result] })
 	return readRecordFile<GateRecord>({ root: params.root, name: FULL_RECORD_FILE })?.steps[0]
 }
 

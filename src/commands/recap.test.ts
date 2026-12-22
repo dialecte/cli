@@ -1,6 +1,7 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { writeRecordOf } from '../../test/gate-record-fixtures.ts'
 import { gitPathOf } from '../../test/gate-records.ts'
 import {
 	git,
@@ -16,11 +17,7 @@ import { runRecap } from './recap.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type {
-	GateRecord,
-	RecordedStep,
-	RulesRecord,
-} from '../lib/gate-records/gate-records.types.ts'
+import type { RecordedStep, RulesRecord } from '../lib/gate-records/gate-records.types.ts'
 import type { CaseStatus, LotCaseEntry } from '../lib/tdd/tdd.types.ts'
 
 const USER_NAME = 'Ada Lovelace'
@@ -131,17 +128,8 @@ function writeGateRecord(params: {
 	stateHash: string
 	steps: RecordedStep[]
 }): void {
-	const record: GateRecord = {
-		mode: params.mode,
-		at: params.at,
-		head: headOf(params.root),
-		stateHash: params.stateHash,
-		steps: params.steps,
-	}
-	writeFileSync(
-		gitPathOf({ root: params.root, name: `dialecte-gate-${params.mode}.json` }),
-		JSON.stringify(record, null, 2),
-	)
+	const { root, ...record } = params
+	writeRecordOf({ root, record: { ...record, head: headOf(root) } })
 }
 
 function writeRulesRecord(params: {

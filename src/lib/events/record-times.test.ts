@@ -6,6 +6,7 @@
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { createScratchRepository, git, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { gitFolderAbove } from '../store/store-folder.ts'
@@ -13,6 +14,7 @@ import { readMutationRunFiles, readRecordTimes } from './record-times.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { GateRecordMode } from '../gate-records/gate-records.types.ts'
 import type { TddEntryTime } from './unrecorded-steps.types.ts'
 
 const AT = '2026-11-09T10:00:00.000Z'
@@ -32,17 +34,10 @@ function secondOf(index: number): string {
 }
 
 /** Writes a gate record file by hand into a git folder. */
-function writeGateRecord(params: { gitFolder: string; mode: string; at: string }): void {
-	writeFileSync(
-		join(params.gitFolder, `dialecte-gate-${params.mode}.json`),
-		JSON.stringify({
-			mode: params.mode,
-			at: params.at,
-			head: 'a'.repeat(40),
-			stateHash: 'h',
-			steps: [],
-		}),
-	)
+function writeGateRecord(params: { gitFolder: string; mode: GateRecordMode; at: string }): void {
+	const { gitFolder, mode, at } = params
+	const record = gateRecordOf({ mode, at, head: 'a'.repeat(40), steps: [] })
+	writeFileSync(join(gitFolder, `dialecte-gate-${mode}.json`), JSON.stringify(record))
 }
 
 /** Writes a tdd ledger by hand into a git folder; each entry `{ kind, at }`. */
@@ -98,7 +93,7 @@ describe('readRecordTimes: a real linked worktree', { timeout: STORE_CASE_TIMEOU
 			['release', '2026-11-09T10:03:00.000Z'],
 			['contrib', '2026-11-09T10:04:00.000Z'],
 			['hook', '2026-11-09T10:05:00.000Z'],
-		])
+		] as const)
 			writeGateRecord({ gitFolder, mode, at })
 
 		expect(readRecordTimes({ worktree })).toEqual({

@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { storeRecordOf } from '../../test/gate-record-fixtures.ts'
 import { createScopedStep } from '../../test/scoped-gate-package.ts'
 import {
 	createBranchThatMergedMain,
@@ -43,7 +44,7 @@ import {
 } from '../../test/scratch-checks.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { treeOfWorkingFiles } from '../../test/scratch-tree.ts'
-import { readTreeRecords, storeCheckRecord } from '../lib/gate-records/check-store.ts'
+import { readTreeRecords } from '../lib/gate-records/check-store.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -222,7 +223,7 @@ describe(
 			await seedFullGate(root)
 			const tree = treeOfWorkingFiles(root)
 			const [stored] = readTreeRecords({ root, tree }).filter((record) => record.mode === 'full')
-			storeCheckRecord({
+			storeRecordOf({
 				root,
 				record: { ...stored, base: { commit: 'a'.repeat(40), source: 'base-branch' } },
 			})

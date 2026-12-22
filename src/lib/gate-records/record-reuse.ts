@@ -7,15 +7,15 @@
 import { textOf } from '../print/print.ts'
 import { isSameKey, originOfRecord } from './check-store.ts'
 import { RECORD_REUSED_LINE, SHORT_SHA_LENGTH } from './gate-records.constants.ts'
-import { recordGate } from './gate-records.ts'
+import { draftGateRecord } from './gate-records.ts'
 
 import type { GateStep } from '../gate/gate-config.types.ts'
 import type { StepResult } from '../gate/gate.types.ts'
 import type {
 	CheckKey,
+	DraftedGateRecord,
 	GateRecord,
 	GateRecordMode,
-	RecordedRun,
 	RecordedStep,
 } from './gate-records.types.ts'
 
@@ -74,12 +74,12 @@ export function reusedResults(params: {
 }
 
 /**
- * Records a run with the key of what it checked. A state changed while the steps ran (a step edited a file, an
- * install, a rebuilt dependency) was not the state they checked: the run is then recorded without a key, holding
- * the tree its steps started on (never current for the one they left), and never stored. Answers whether the
- * record went to the store, the state hash it holds (null when none was written) and whether the state changed.
+ * Drafts the record of a run with the key of what it checked, before the sequence hold. A state changed while the
+ * steps ran (a step edited a file, an install, a rebuilt dependency) was not the state they checked: the run is then
+ * drafted without a key, holding the tree its steps started on (never current for the one they left), and never
+ * stored. Answers the draft (none for a run refused at the hygiene) and whether the state changed.
  */
-export function recordCheckedRun(params: {
+export function draftCheckedRun(params: {
 	root: string
 	mode: Exclude<GateRecordMode, 'hook'>
 	results: StepResult[]
@@ -88,36 +88,30 @@ export function recordCheckedRun(params: {
 	keyAfter: CheckKey
 	/** The record that answered the run instead of its steps. */
 	reused?: GateRecord
-	/** The repository whose store holds the record, when the run is a rehearsal's in a scratch clone of it. */
-	storeRoot?: string
-	/** The absolute git common dir whose store holds the record instead (`DIALECTE_CHECK_STORE`): a rehearsal's. */
-	checkStore?: string
 	/** The gate base the run resolved for its scoped steps; absent without one. */
 	base?: GateRecord['base']
 	/** How long the machine slept during the run, when it did. */
 	sleptMs?: number
 	/** What each configured step ran as (`hashGateStep`), by name; a reused run keeps the answering record's instead. */
 	stepHashes?: ReadonlyMap<string, string>
-}): RecordedRun & { changedWhileRunning: boolean } {
+}): { drafted: DraftedGateRecord | undefined; changedWhileRunning: boolean } {
 	const { keyBefore, keyAfter } = params
 	const changedTree =
 		keyBefore !== undefined && !isSameKey({ key: keyBefore, other: keyAfter })
 			? keyBefore.tree
 			: undefined
 	const stepHashes = params.reused ? stepHashesOf(params.reused) : params.stepHashes
-	const recorded = recordGate({
+	const drafted = draftGateRecord({
 		root: params.root,
 		mode: params.mode,
 		results: params.results,
 		...(changedTree === undefined ? { key: keyAfter } : { checkedTree: changedTree }),
 		...(params.reused && { reused: originOfRecord(params.reused) }),
-		...(params.storeRoot && { storeRoot: params.storeRoot }),
-		...(params.checkStore && { checkStore: params.checkStore }),
 		...(params.base && { base: params.base }),
 		...(params.sleptMs !== undefined && { sleptMs: params.sleptMs }),
 		...(stepHashes && { stepHashes }),
 	})
-	return { ...recorded, changedWhileRunning: changedTree !== undefined }
+	return { drafted, changedWhileRunning: changedTree !== undefined }
 }
 
 /** The step hashes a record holds, by step name. */

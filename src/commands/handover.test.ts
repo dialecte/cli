@@ -15,6 +15,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 
 import { createFakeClock } from '../../test/fake-clock.ts'
 import { createFakeTerminal } from '../../test/fake-terminal.ts'
+import { writeRecordOf } from '../../test/gate-record-fixtures.ts'
 import { DEFAULT_PROBE_TIMEOUT_MILLISECONDS } from '../../test/handover-card-probe.constants.ts'
 import { HANDOVER_LOT_NAME } from '../../test/handover-store-scenario.constants.ts'
 import { storeLotFolder } from '../../test/handover-store-scenario.ts'
@@ -70,6 +71,7 @@ import type { GateStep } from '../lib/gate/gate-config.types.ts'
 import type { HandoverProbe, LotsFile } from '../lib/handover/handover.types.ts'
 import type { Clock } from '../lib/progress/clock.types.ts'
 import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
+import type { CaseStatus } from '../lib/tdd/tdd.types.ts'
 
 /**
  * Each case makes repositories and runs git (and hooks, clones, stand-in clis) dozens of times: on a loaded machine
@@ -602,15 +604,20 @@ function recordJudgedCases(root: string): void {
 /** `recordJudgedCases`, a case named in `statuses` (by its name) judged with the status given there. */
 function recordJudgedCasesWith(params: {
 	root: string
-	statuses: Record<string, string>
+	statuses: Record<string, CaseStatus>
 	/** Judge only the cases with these names (the lot's own); every case of the ledger when not given. */
 	only?: readonly string[]
 }): void {
 	const { root } = params
 	const ledger = JSON.parse(readFileSync(join(root, '.git', 'dialecte-tdd.json'), 'utf8')) as {
-		entries: Array<{ kind: string; file: string; name: string; project: string }>
+		entries: Array<{
+			kind: CaseStatus | 'kept' | 'freeze'
+			file: string
+			name: string
+			project: string
+		}>
 	}
-	const statusByLabel = new Map<string, string>()
+	const statusByLabel = new Map<string, CaseStatus>()
 	for (const entry of ledger.entries) {
 		if (entry.kind === 'freeze') continue
 		if (params.only && !params.only.includes(entry.name)) continue
@@ -621,9 +628,9 @@ function recordJudgedCasesWith(params: {
 			params.statuses[entry.name] ?? (entry.kind === 'kept' ? (known ?? 'green') : entry.kind),
 		)
 	}
-	writeFileSync(
-		join(root, '.git', 'dialecte-gate-full.json'),
-		JSON.stringify({
+	writeRecordOf({
+		root,
+		record: {
 			mode: 'full',
 			at: new Date().toISOString(),
 			head: headOf(root),
@@ -636,8 +643,8 @@ function recordJudgedCasesWith(params: {
 					cases: [...statusByLabel].map(([label, status]) => ({ label, status })),
 				},
 			],
-		}),
-	)
+		},
+	})
 }
 
 /** A committed package.json whose gate runs `fast` and `full`. */

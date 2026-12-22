@@ -1,6 +1,7 @@
 [
 	{
 		"mode": "hook-gate",
+		"seq": 1,
 		"at": "2026-11-15T14:31:36.785Z",
 		"head": "abd7e64814c2c9d6a6c581d9bf7964dd056b5766",
 		"stateHash": "efd4680d80503af350ea5b224dd7a4796442c500674a592be592a79213303c3c",
@@ -58,6 +59,7 @@
 	},
 	{
 		"mode": "hook",
+		"seq": 2,
 		"at": "2026-11-15T14:31:37.643Z",
 		"head": "3bc2c0f04c018fecda79703949f179dce74c85f0",
 		"stateHash": "efd4680d80503af350ea5b224dd7a4796442c500674a592be592a79213303c3c",

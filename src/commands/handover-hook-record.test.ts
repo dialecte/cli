@@ -4,8 +4,9 @@ import { chmodSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { createFakeClock } from '../../test/fake-clock.ts'
+import { writeRecordOf } from '../../test/gate-record-fixtures.ts'
 import { ISO_TIME_PATTERN, SHA256_PATTERN } from '../../test/gate-records.constants.ts'
-import { gitPathOf, readRecordFile } from '../../test/gate-records.ts'
+import { readRecordFile } from '../../test/gate-records.ts'
 import { HANDOVER_LOT_NAME } from '../../test/handover-store-scenario.constants.ts'
 import { storeLotFolder } from '../../test/handover-store-scenario.ts'
 import { removeHookLogs } from '../../test/hook-logs.ts'
@@ -19,6 +20,7 @@ import {
 } from '../../test/scratch-repository.ts'
 import { HANDOVER_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { createRecordingSpawner } from '../../test/worktree-pool.ts'
+import { GATE_SEQUENCE_FILE } from '../lib/gate-records/gate-sequence.constants.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
 import { runHandover, runHandoverRun } from './handover.ts'
 
@@ -136,6 +138,7 @@ describe(
 			expect(record).toEqual({
 				mode: 'hook',
 				at: expect.stringMatching(ISO_TIME_PATTERN),
+				seq: 1,
 				head: headOf(root),
 				stateHash: stateBefore,
 				key: {
@@ -200,20 +203,18 @@ describe(
 
 		it('an older fast gate record of the same tree (lint passed, build failed) → the card takes the latest record of each step: ✓ lint from the gate, ✓ build commit hook from the hook', async () => {
 			const { root, out } = prepare(printLines(['', '> demo@1.0.0 build', '> tsup']))
-			const fastRecord: GateRecord = {
-				mode: 'fast',
-				at: '2026-01-01T00:00:00.000Z',
-				head: headOf(root),
-				stateHash: computeStateHash(root),
-				steps: [
-					{ name: 'lint', status: 'passed', counts: {} },
-					{ name: 'build', status: 'failed', counts: {}, reason: 'exited 1' },
-				],
-			}
-			writeFileSync(
-				gitPathOf({ root, name: 'dialecte-gate-fast.json' }),
-				`${JSON.stringify(fastRecord, null, 2)}\n`,
-			)
+			writeRecordOf({
+				root,
+				record: {
+					at: '2026-01-01T00:00:00.000Z',
+					head: headOf(root),
+					stateHash: computeStateHash(root),
+					steps: [
+						{ name: 'lint', status: 'passed', counts: {} },
+						{ name: 'build', status: 'failed', counts: {}, reason: 'exited 1' },
+					],
+				},
+			})
 
 			const result = await runFolder({ out })
 
@@ -235,17 +236,15 @@ describe(
 					'> tsup',
 				]),
 			)
-			const fastRecord: GateRecord = {
-				mode: 'fast',
-				at: '2999-01-01T00:00:00.000Z',
-				head: headOf(root),
-				stateHash: computeStateHash(root),
-				steps: [{ name: 'build', status: 'failed', counts: {}, reason: 'exited 1' }],
-			}
-			writeFileSync(
-				gitPathOf({ root, name: 'dialecte-gate-fast.json' }),
-				`${JSON.stringify(fastRecord, null, 2)}\n`,
-			)
+			writeRecordOf({
+				root,
+				record: {
+					at: '2999-01-01T00:00:00.000Z',
+					head: headOf(root),
+					stateHash: computeStateHash(root),
+					steps: [{ name: 'build', status: 'failed', counts: {}, reason: 'exited 1' }],
+				},
+			})
 
 			const result = await runFolder({ out })
 
@@ -263,17 +262,15 @@ describe(
 			const first = await runFolder({ out })
 			expect(first.exitCode).toBe(0)
 			writeFiles({ root, files: { 'src/write.ts': 'export function write() {}\n' } })
-			const fastRecord: GateRecord = {
-				mode: 'fast',
-				at: '2999-01-01T00:00:00.000Z',
-				head: headOf(root),
-				stateHash: computeStateHash(root),
-				steps: [{ name: 'check', status: 'passed', counts: {} }],
-			}
-			writeFileSync(
-				gitPathOf({ root, name: 'dialecte-gate-fast.json' }),
-				`${JSON.stringify(fastRecord, null, 2)}\n`,
-			)
+			writeRecordOf({
+				root,
+				record: {
+					at: '2999-01-01T00:00:00.000Z',
+					head: headOf(root),
+					stateHash: computeStateHash(root),
+					steps: [{ name: 'check', status: 'passed', counts: {} }],
+				},
+			})
 			const next = storeLotFolder({ root, name: HANDOVER_LOT_NAME })
 			const lotsPath = join(next, 'lots.json')
 			const lotsFile: LotsFile = {
@@ -347,6 +344,31 @@ describe(
 				head: headOf(clone),
 			})
 			expect(readRecordFile<GateRecord>({ root, name: HOOK_RECORD })).toBeUndefined()
+		})
+	},
+)
+
+describe(
+	'handover run: a hook record not numbered',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		it("K-1: the repository's counter damaged, a hook passing → exit 0, HEAD the new commit, the run said not on record, no dialecte-gate-hook.json", async () => {
+			const { root, out } = prepare(printLines(PASSING_HOOK_LINES))
+			writeFileSync(join(root, '.git', GATE_SEQUENCE_FILE), 'abc')
+
+			const result = await runFolder({ out })
+
+			expect({
+				exitCode: result.exitCode,
+				commit: git({ root, args: ['log', '-1', '--format=%s'] }).trim(),
+				notOnRecord: result.text.includes('this run is not on record'),
+				record: readRecordFile<GateRecord>({ root, name: HOOK_RECORD }),
+			}).toEqual({
+				exitCode: 0,
+				commit: 'feat(read): read answers one',
+				notOnRecord: true,
+				record: undefined,
+			})
 		})
 	},
 )

@@ -8,12 +8,8 @@
 
 import { readCiCheckJob } from '../ci/local-check-steps.ts'
 import { computeCheckKey } from '../gate-records/check-key.ts'
-import {
-	isGreenRecord,
-	isSameKey,
-	originOfRecord,
-	readTreeRecords,
-} from '../gate-records/check-store.ts'
+import { stepOriginOf } from '../gate-records/check-records.ts'
+import { isGreenRecord, isSameKey, readTreeRecords } from '../gate-records/check-store.ts'
 import { RELEASE_RECORD_MODE } from '../gate-records/gate-records.constants.ts'
 import { readGateRecords, readReleaseRecord } from '../gate-records/gate-records.ts'
 import { readModeCommandHashes } from '../gate-records/mode-command-hashes.ts'
@@ -23,8 +19,8 @@ import type {
 	CheckKey,
 	GateRecord,
 	GateRecordMode,
-	RecordOrigin,
 	RecordedStep,
+	StepOrigin,
 } from '../gate-records/gate-records.types.ts'
 import type { UsedGateBase } from '../gate/gate-base.types.ts'
 import type { GateStep } from '../gate/gate-config.types.ts'
@@ -90,7 +86,7 @@ export function readFullGateRecords(params: {
 export function findPassedGateStep(params: {
 	gate: FullGateRecords
 	step: GateStep
-}): { recorded: RecordedStep; origin: RecordOrigin } | undefined {
+}): { recorded: RecordedStep; origin: StepOrigin } | undefined {
 	const { step } = params
 	for (const source of params.gate.sources) {
 		const sameCommand = source.steps.some(
@@ -104,7 +100,7 @@ export function findPassedGateStep(params: {
 			const recorded = record.steps.find(
 				(candidate) => candidate.name === step.name && candidate.status === 'passed',
 			)
-			if (recorded) return { recorded, origin: originOfRecord(record) }
+			if (recorded) return { recorded, origin: stepOriginOf(record) }
 		}
 	}
 	return undefined

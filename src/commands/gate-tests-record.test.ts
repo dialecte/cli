@@ -9,7 +9,9 @@ import { addWorktreeFolder } from '../../test/lot-stores.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { STEP_LOT } from '../../test/step-events-lot.constants.ts'
 import { createStepLot } from '../../test/step-events-lot.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { TESTS_RECORD_SCHEMA } from '../lib/tdd/tests-record.constants.ts'
 import { runGate } from './gate.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -38,9 +40,10 @@ describe('gate - tests.json', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		await runGate({ cwd: lot.worktree, argv: [] })
 
 		expect(testsRecordOf(lot.lotFolder)).toEqual({
-			schema: 1,
+			schema: TESTS_RECORD_SCHEMA,
 			gate: {
 				mode: 'fast',
+				seq: expect.any(Number),
 				at: expect.any(String),
 				head: expect.stringMatching(/^[0-9a-f]{40}$/),
 				stateHash: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -124,25 +127,24 @@ describe(
 					head: expect.stringMatching(/^[0-9a-f]{40}$/),
 					stateHash: expect.stringMatching(/^[0-9a-f]{64}$/),
 					at: expect.any(String),
+					seq: expect.any(Number),
 				},
 			])
 		})
 
 		it('an unknown failure on record, then gate --release whose test step passes the whole suite -> no failure left', async () => {
 			const lot = createStepLot({ release: [COUNTED_STEP] })
+			const at = '2026-01-01T00:00:00.000Z'
 			writeFileSync(
 				join(lot.lotFolder, STORE_FILES.tests),
-				JSON.stringify({
-					schema: 1,
-					gate: {
+				testsFileText({
+					gate: gatePartOf({
 						mode: null,
-						at: '2026-01-01T00:00:00.000Z',
+						at,
 						head: 'a'.repeat(40),
 						stateHash: '9'.repeat(64),
-						failures: [
-							{ key: null, unknown: 'tests.json did not read', at: '2026-01-01T00:00:00.000Z' },
-						],
-					},
+						failures: [failureRunOf({ key: null, unknown: 'tests.json did not read', at })],
+					}),
 				}),
 			)
 

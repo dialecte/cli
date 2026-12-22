@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { createStepLot } from '../../test/step-events-lot.ts'
+import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runGate } from './gate.ts'
 
@@ -145,15 +146,19 @@ function owedLot(params: { mode?: OwedMode; failing?: string[] } = {}) {
 
 /** The lot's `tests.json` replaced by a gate part holding one open named key. */
 function seedOpenKey(params: { lot: StepLot; key: string }): void {
-	const run = { mode: 'fast', head: 'a'.repeat(40), stateHash: '9'.repeat(64), at: SEEDED_AT }
+	const run = {
+		mode: 'fast' as const,
+		head: 'a'.repeat(40),
+		stateHash: '9'.repeat(64),
+		at: SEEDED_AT,
+	}
 	writeFileSync(
 		join(params.lot.lotFolder, STORE_FILES.tests),
-		JSON.stringify({
-			schema: 1,
-			gate: {
+		testsFileText({
+			gate: gatePartOf({
 				...run,
-				failures: [{ ...run, key: params.key, cases: [`${params.key} > g > c`] }],
-			},
+				failures: [failureRunOf({ ...run, key: params.key, cases: [`${params.key} > g > c`] })],
+			}),
 		}),
 	)
 }

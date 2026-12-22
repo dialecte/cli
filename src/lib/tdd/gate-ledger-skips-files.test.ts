@@ -2,6 +2,7 @@
  * the ledger never reads a record holding a step that skips files as a whole-suite pass: the carried entries of the
  * files it did not run stay open, the keys of the files it ran still clear.
  */
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { foldGateRecords, isWholeSuitePass } from './gate-ledger.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -30,13 +31,13 @@ function allStep(params: { ranFiles: string[]; skipsFiles?: true }): RecordedSte
 }
 
 function record(params: { at: string; steps: RecordedStep[] }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: 'full',
 		at: params.at,
 		head: HEAD,
 		stateHash: TREE,
 		steps: [{ name: 'check', status: 'passed', counts: {} }, ...params.steps],
-	}
+	})
 }
 
 const OPENING: RecordedStep = {

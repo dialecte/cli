@@ -16,7 +16,7 @@ import {
 	registeredEntryOf,
 } from '../src/lib/handover/handover-store.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
-import { gitPathOf } from './gate-records.ts'
+import { writeRecordOf } from './gate-record-fixtures.ts'
 import {
 	commitLotByHand,
 	plainHandoverFolder,
@@ -35,7 +35,6 @@ import {
 	FINAL_RECORD_LOG_NAME,
 	FINAL_RECORD_NOW,
 	HOOK_RECORD_AT,
-	HOOK_RECORD_NAME,
 	LOT_SOURCE_FILE,
 	PROBE_MARKER_NAME,
 } from './lot-close-final-record.constants.ts'
@@ -188,16 +187,10 @@ function addClosableWorktree(params: {
 
 /** The record the last commit hook of the worktree left (in its own git folder), saying it let `head` through. */
 export function writeHookRecord(params: { worktree: string; head: string }): void {
-	writeFileSync(
-		gitPathOf({ root: params.worktree, name: HOOK_RECORD_NAME }),
-		JSON.stringify({
-			mode: 'hook',
-			at: HOOK_RECORD_AT,
-			head: params.head,
-			stateHash: '',
-			steps: [],
-		}),
-	)
+	writeRecordOf({
+		root: params.worktree,
+		record: { mode: 'hook', at: HOOK_RECORD_AT, head: params.head, stateHash: '', steps: [] },
+	})
 }
 
 /** The hook record of a worktree whose lot is committed: its HEAD is the commit the lot ended at. */

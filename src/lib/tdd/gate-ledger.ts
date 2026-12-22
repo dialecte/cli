@@ -1,14 +1,14 @@
 /**
- * The gate part's ledger of open failures (D2): every gate run that ran tests, folded oldest first after the part's
- * own time, opens the keys a failed test step names and clears a key only when a step ran it or covers it by its
- * recorded selection, and nothing in that run failed it; a whole-suite pass clears every entry. A run that tested
- * nothing, an older run and a hook's run change nothing.
+ * The gate part's ledger of open failures (D2): every gate run that ran tests, numbered after the part's last, folded in
+ * the order of the repository's gate sequence (never by time), opens the keys a failed test step names and clears a key
+ * only when a step ran it or covers it by its recorded selection, and nothing in that run failed it; a whole-suite pass
+ * clears every entry. A record clears only the entries it speaks for: seen on another tree, or before the run it stands
+ * for. A run that tested nothing, a run numbered at or before the part's last and a hook's run change nothing.
  */
 import { NEGATED_PROJECT_PREFIX } from '../gate/step-projects.constants.ts'
 import { projectOfKey } from '../gate/step-projects.ts'
 import { fileOfTestKey } from '../gate/vitest-output.ts'
-import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { OLDER_CLI_FAILURE, WHOLE_SUITE_BASE_SOURCE } from './tests-record.constants.ts'
+import { WHOLE_SUITE_BASE_SOURCE } from './tests-record.constants.ts'
 import { matchesProjectName } from './vitest-selection.ts'
 
 import type { GateRecord, RecordedStep } from '../gate-records/gate-records.types.ts'
@@ -25,32 +25,45 @@ export function foldGateRecords(params: {
 	previous: TestsRecordGate | undefined
 	records: readonly GateRecord[]
 }): TestsRecordGate | undefined {
-	const previous = params.previous && withLedger(params.previous)
-	const after = previous?.at ?? ''
+	const { previous } = params
 	const folded = params.records
-		.filter((record) => record.mode !== 'hook' && testStepsOf(record).length > 0)
-		.filter((record) => ranAtOf(record) > after)
-		.sort((one, other) => ranAtOf(one).localeCompare(ranAtOf(other)))
+		.filter(isFoldable)
+		.filter((record) => previous === undefined || record.seq > previous.seq)
+		.sort((one, other) => one.seq - other.seq)
 	return folded.reduce<TestsRecordGate | undefined>(
 		(part, record) => foldRecord({ part, record }),
 		previous,
 	)
 }
 
-/** A gate part holding only an unknown failure: a `tests.json` that did not read, seeded so no writer drops a failure. */
+/**
+ * The gate part seeded over a `tests.json` that did not read: `seq` the highest number of the worktree's current
+ * records (`records`: fast, full, hook and release), its one unknown entry numbered at the counter (`counter`) or
+ * that highest, whichever is higher; the record so numbered folded into it when it tested something, else its tree and
+ * time those of the record, or the caller's own (`own`) with no record.
+ */
 export function seededGatePart(params: {
 	why: string
-	at: string
-	head: string
-	stateHash: string
+	records: readonly GateRecord[]
+	own: Pick<TestsRecordGate, 'at' | 'head' | 'stateHash'>
+	counter: number
 }): TestsRecordGate {
-	return {
+	const highest = params.records.reduce<GateRecord | undefined>(
+		(found, record) => (found === undefined || record.seq > found.seq ? record : found),
+		undefined,
+	)
+	const seq = highest?.seq ?? 0
+	const { at, head, stateHash } = highest ?? params.own
+	const seed: TestsRecordGate = {
 		mode: null,
-		at: params.at,
-		head: params.head,
-		stateHash: params.stateHash,
-		failures: [{ key: null, unknown: params.why, at: params.at }],
+		seq,
+		at,
+		head,
+		stateHash,
+		failures: [{ key: null, unknown: params.why, at, seq: Math.max(params.counter, seq) }],
 	}
+	if (highest === undefined || !isFoldable(highest)) return seed
+	return foldRecord({ part: seed, record: highest }) ?? seed
 }
 
 /**
@@ -70,46 +83,41 @@ export function isWholeSuitePass(record: GateRecord): boolean {
 	)
 }
 
-/** The part with its ledger: an older cli's part (no `failures`) failing on its counts gets an unknown entry. */
-function withLedger(part: TestsRecordGate): TestsRecordGate {
-	if (part.failures !== undefined) return part
-	const failed = part.tests?.failed ?? 0
-	const failedFiles = part.testFiles?.failed ?? 0
-	if (failed === 0 && failedFiles === 0) return { ...part, failures: [] }
-	return {
-		...part,
-		failures: [
-			{
-				key: null,
-				unknown: fillMessage({
-					template: OLDER_CLI_FAILURE,
-					values: { failed: String(failed || failedFiles) },
-				}),
-				at: part.at,
-			},
-		],
-	}
-}
-
-/** When a record's steps really ran: a reused record's, the run it reused. */
+/** When a record's steps really ran (a reused record's, the run it reused): the part's time, for display only. */
 function ranAtOf(record: GateRecord): string {
 	return record.reused?.at ?? record.at
 }
 
-/** A record's test steps that ran: marked so by a new cli, or, in an older cli's record, those that counted tests. */
+/** The run a record stands for: a reused record's, the run it replays. */
+function ranSeqOf(record: GateRecord): number {
+	return record.reused ? record.reused.seq : record.seq
+}
+
+/** A record's test steps that ran (marked so by the gate). */
 function testStepsOf(record: GateRecord): RecordedStep[] {
-	const marked = record.steps.filter((step) => step.testStep === true)
-	if (marked.length > 0) return marked
-	return record.steps.filter(
-		(step) =>
-			step.counts.tests !== undefined && (step.status === 'passed' || step.status === 'failed'),
-	)
+	return record.steps.filter((step) => step.testStep === true)
+}
+
+/** A record the ledger folds: not a hook's, holding a test step. */
+function isFoldable(record: GateRecord): boolean {
+	return record.mode !== 'hook' && testStepsOf(record).length > 0
 }
 
 /**
- * One record folded: the carried entries it clears go, then the entries it opens are added; the summary is its run,
- * except for a run of steps that all measured the uncommitted work only (`selects: 'uncommitted'`): it folds its
- * ledger and its time only, the earlier summary standing (none without an earlier part, unless it opened a failure).
+ * Whether a record may answer a carried entry: the entry was seen on another tree, or before the run the record stands
+ * for. An unknown entry has no tree: only a run numbered after it answers it.
+ */
+function speaksFor(params: { failure: TestFailure; record: GateRecord }): boolean {
+	const { failure, record } = params
+	const otherTree = 'stateHash' in failure && failure.stateHash !== record.stateHash
+	return otherTree || failure.seq < ranSeqOf(record)
+}
+
+/**
+ * One record folded, the part numbered as the record: the carried entries it speaks for and clears go, then the entries
+ * it opens are added; the summary is its run, except for a run of steps that all measured the uncommitted work only
+ * (`selects: 'uncommitted'`): it folds its ledger, its number and its time only, the earlier summary standing (none
+ * without an earlier part, unless it opened a failure).
  */
 function foldRecord(params: {
 	part: TestsRecordGate | undefined
@@ -117,17 +125,18 @@ function foldRecord(params: {
 }): TestsRecordGate | undefined {
 	const { record } = params
 	const steps = testStepsOf(record)
-	const carried = params.part?.failures ?? []
-	const kept = isWholeSuitePass(record)
-		? []
-		: carried.filter((failure) => !clears({ failure, steps }))
+	const wholeSuite = isWholeSuitePass(record)
+	const kept = (params.part?.failures ?? []).filter(
+		(failure) => !speaksFor({ failure, record }) || !(wholeSuite || clears({ failure, steps })),
+	)
 	const opened = steps.flatMap((step) => openedBy({ step, record }))
 	const failures = mergedFailures({ kept, opened })
 	if (steps.every((step) => step.selects === 'uncommitted')) {
-		if (params.part) return { ...params.part, at: ranAtOf(record), failures }
+		if (params.part) return { ...params.part, seq: record.seq, at: ranAtOf(record), failures }
 		if (opened.length === 0) return undefined
 		return {
 			mode: record.mode,
+			seq: record.seq,
 			at: ranAtOf(record),
 			head: record.head,
 			stateHash: record.stateHash,
@@ -139,6 +148,7 @@ function foldRecord(params: {
 	)
 	return {
 		mode: record.mode,
+		seq: record.seq,
 		at: ranAtOf(record),
 		head: record.head,
 		stateHash: record.stateHash,
@@ -196,7 +206,7 @@ function sameTest(params: { key: string; ranKey: string }): boolean {
 	return key === ranKey || (fileOfTestKey(key) === key && fileOfTestKey(ranKey) === key)
 }
 
-/** The entries a failed test step opens: one per key it names (an older cli's: its failing files), else one nameless. */
+/** The entries a failed test step opens: one per key it names, else one nameless. */
 function openedBy(params: { step: RecordedStep; record: GateRecord }): TestFailure[] {
 	const { step, record } = params
 	if (step.status !== 'failed') return []
@@ -205,8 +215,9 @@ function openedBy(params: { step: RecordedStep; record: GateRecord }): TestFailu
 		head: record.head,
 		stateHash: record.stateHash,
 		at: ranAtOf(record),
+		seq: ranSeqOf(record),
 	}
-	const keys = step.failingKeys ?? (step.ranFiles === undefined ? (step.failing ?? []) : [])
+	const keys = step.failingKeys ?? []
 	if (keys.length === 0) {
 		const nameless: NamelessTestFailure = {
 			key: null,

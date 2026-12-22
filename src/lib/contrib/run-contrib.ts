@@ -34,7 +34,15 @@ import { partsOf, reuseOf, startStep } from '../events/record-step.ts'
 import { computeCheckKey } from '../gate-records/check-key.ts'
 import { findReusableRecord, originOfRecord } from '../gate-records/check-store.ts'
 import { TYPE_BENCH_STEP_PATTERN } from '../gate-records/gate-records.constants.ts'
-import { recordCheckedRun, renderReuseLine, reusedResults } from '../gate-records/record-reuse.ts'
+import { gateRecordPathsOf, writeGateRecord } from '../gate-records/gate-records.ts'
+import {
+	isLotWorktree,
+	nothingRunLine,
+	notOnRecordLine,
+	resolveGateStore,
+	withGateSequence,
+} from '../gate-records/gate-sequence.ts'
+import { draftCheckedRun, renderReuseLine, reusedResults } from '../gate-records/record-reuse.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { resolveConfiguredBase } from '../gate/gate-base.ts'
 import {
@@ -72,6 +80,7 @@ import {
 	releasedChangeMessage,
 	releasedTextsOf,
 } from '../rules/released-changelog.ts'
+import { testsRecordFolderOf } from '../tdd/tests-record.ts'
 import { checkInstallMatchesTree } from '../worktree/tree-install.ts'
 import { contribKeyHash, contribReleaseChangelogOf } from './contrib-key.ts'
 import { resolveContribSteps } from './contrib-steps.ts'
@@ -151,6 +160,19 @@ export async function runContrib(params: {
 	const installRefusal = checkInstallMatchesTree({ root: cwd, tree: stateTree })
 	if (installRefusal !== undefined)
 		return { exitCode: 1, output: textOf([`contrib: ${installRefusal}`]) }
+	// the store the record goes to, read before any row: in a lot's own worktree a given store other than the
+	// repository's is refused, nothing run
+	const store = resolveGateStore({
+		root: cwd,
+		...(params.storeRoot && { storeRoot: params.storeRoot }),
+		...(params.checkStore && { checkStore: params.checkStore }),
+		lotWorktree: isLotWorktree(testsRecordFolderOf({ cwd })),
+	})
+	if ('refused' in store)
+		return {
+			exitCode: 1,
+			output: textOf([nothingRunLine({ command: CONTRIB_COMMAND, why: store.refused })]),
+		}
 	// the run's events: its start before any row, its end after the record (D12); contrib is heavy as a whole
 	const recorder = startStep({ cwd, step: 'contrib', heavy: true, warn: params.warn })
 
@@ -231,27 +253,35 @@ export async function runContrib(params: {
 	const keyAfter = found
 		? keyBefore
 		: withReleaseChangelog({ key: computeCheckKey({ root: cwd, commandHash }), releaseChangelog })
-	const { stored, changedWhileRunning, stateHash } = recordCheckedRun({
+	const { drafted, changedWhileRunning } = draftCheckedRun({
 		root: cwd,
 		mode: CONTRIB_RECORD_MODE,
 		results,
 		keyBefore,
 		keyAfter,
 		...(found && { reused: found }),
-		...(params.storeRoot && { storeRoot: params.storeRoot }),
-		...(params.checkStore && { checkStore: params.checkStore }),
 	})
+	const paths = gateRecordPathsOf(cwd)
+	const hold =
+		drafted &&
+		withGateSequence({ store, run: (held) => writeGateRecord({ held, paths, ...drafted }) })
+	const written = hold && 'ran' in hold ? hold.ran : undefined
+	const stored = Boolean(written) && (drafted?.stored ?? false)
+	const stateHash = written?.stateHash ?? null
+	// a record that could not be numbered: an earlier record of the tree must not stand for this run (exit 1)
+	const notOnRecord = hold && 'refused' in hold ? notOnRecordLine(hold.refused) : undefined
 
 	const mutation = mutationLine(cwd)
 	if (mutation && progress)
 		for (const line of renderContribLines(mutation)) live?.writeLine(textOf([line]))
 	const lines = [...results.map(contribLineOf), ...(mutation ? [mutation] : [])]
 	const failed = lines.filter((line) => line.row.status === 'failed').map((line) => line.row.name)
-	const exitCode = failed.length ? 1 : 0
+	const rowsExit = failed.length ? 1 : 0
+	const exitCode = notOnRecord === undefined ? rowsExit : 1
 	const parts = partsOf({ results, durations, reused: reusedParts })
 	// the key of the record this run stored; none when it stored nothing
 	recorder.end({
-		exit: exitCode,
+		exit: rowsExit,
 		parts,
 		reuse: reuseOf(parts),
 		stateHash,
@@ -266,6 +296,7 @@ export async function runContrib(params: {
 					profile: 'contributor',
 					rows: lines.map((line) => line.row),
 					...(original && { reused: original }),
+					...(notOnRecord !== undefined && { warnings: [notOnRecord] }),
 				},
 				2,
 			),
@@ -284,6 +315,7 @@ export async function runContrib(params: {
 		...(live?.tty || results.some((result) => isReleaseRow(result.step)) ? [] : absentLines),
 		...(mutation && !live?.tty ? renderContribLines(mutation) : []),
 		...(changedWhileRunning ? [GATE_STATE_CHANGED_LINE] : []),
+		...(notOnRecord === undefined ? [] : [notOnRecord]),
 		failed.length
 			? CONTRIB_FAILED_VERDICT.replace('{rows}', failed.join(', '))
 			: found

@@ -5,13 +5,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { gitPathOf } from '../../../test/gate-records.ts'
+import { writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { boxLines, show } from '../../../test/handover-store-scenario.ts'
-import {
-	BRANCH_NAME,
-	FULL_RECORD_FILE,
-	HOOK_RECORD_FILE,
-} from '../../../test/scratch-checks.constants.ts'
+import { BRANCH_NAME } from '../../../test/scratch-checks.constants.ts'
 import {
 	createBranchScenario,
 	createCounter,
@@ -22,14 +18,13 @@ import {
 import { git } from '../../../test/scratch-repository.ts'
 import { HANDOVER_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { hashHookCommand, readTreeKey } from '../gate-records/check-key.ts'
-import { storeCheckRecord } from '../gate-records/check-store.ts'
 import { CHECK_STORE_FOLDER } from '../gate-records/gate-records.constants.ts'
 import { computeStateTree, hashStateTree } from '../gate-records/state-hash.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { JsonCard } from '../../../test/handover-profile.types.ts'
-import type { GateRecord, RecordedStep } from '../gate-records/gate-records.types.ts'
+import type { RecordedStep } from '../gate-records/gate-records.types.ts'
 import type { MergeLotPlan } from './handover.types.ts'
 
 /** The time of the worktree's gate record, and a later one for the hook record of the merged tree. */
@@ -68,28 +63,32 @@ async function provenMergeHandover(): Promise<{ root: string; out: string; merge
 	const mergedTree = git({ root, args: ['merge-tree', '--write-tree', 'HEAD', tip] })
 		.split('\n')[0]
 		.trim()
-	const gate: GateRecord = {
-		mode: 'full',
-		at: GATE_TIME,
-		head: headOf(root),
-		stateHash: hashStateTree(computeStateTree(root)),
-		steps: [TDD_STEP_BEFORE_MERGE, ...HOOK_STEPS],
-	}
-	writeFileSync(gitPathOf({ root, name: FULL_RECORD_FILE }), `${JSON.stringify(gate, null, 2)}\n`)
-	const hook: GateRecord = {
-		mode: 'hook',
-		at: HOOK_TIME,
-		head: headOf(root),
-		stateHash: hashStateTree(mergedTree),
-		steps: HOOK_STEPS,
-		key: {
-			tree: mergedTree,
-			...readTreeKey({ root, tree: mergedTree }),
-			commandHash: hashHookCommand(root),
+	writeRecordOf({
+		root,
+		record: {
+			mode: 'full',
+			at: GATE_TIME,
+			head: headOf(root),
+			stateHash: hashStateTree(computeStateTree(root)),
+			steps: [TDD_STEP_BEFORE_MERGE, ...HOOK_STEPS],
 		},
-	}
-	writeFileSync(gitPathOf({ root, name: HOOK_RECORD_FILE }), `${JSON.stringify(hook, null, 2)}\n`)
-	storeCheckRecord({ root, record: hook })
+	})
+	writeRecordOf({
+		root,
+		record: {
+			mode: 'hook',
+			at: HOOK_TIME,
+			head: headOf(root),
+			stateHash: hashStateTree(mergedTree),
+			steps: HOOK_STEPS,
+			key: {
+				tree: mergedTree,
+				...readTreeKey({ root, tree: mergedTree }),
+				commandHash: hashHookCommand(root),
+			},
+		},
+		stored: true,
+	})
 	const mergeLot: MergeLotPlan = {
 		kind: 'merge',
 		branch: BRANCH_NAME,
@@ -114,19 +113,21 @@ function leaveOnlyAnotherTreeHook(params: { root: string; mergedTree: string }):
 	const stored = join(common, CHECK_STORE_FOLDER, `${params.mergedTree}.json`)
 	mkdirSync(dirname(stored), { recursive: true })
 	writeFileSync(stored, '[]\n')
-	const other: GateRecord = {
-		mode: 'hook',
-		at: HOOK_TIME,
-		head: headOf(root),
-		stateHash: hashStateTree(EMPTY_TREE),
-		steps: HOOK_STEPS,
-		key: {
-			tree: EMPTY_TREE,
-			...readTreeKey({ root, tree: EMPTY_TREE }),
-			commandHash: hashHookCommand(root),
+	writeRecordOf({
+		root,
+		record: {
+			mode: 'hook',
+			at: HOOK_TIME,
+			head: headOf(root),
+			stateHash: hashStateTree(EMPTY_TREE),
+			steps: HOOK_STEPS,
+			key: {
+				tree: EMPTY_TREE,
+				...readTreeKey({ root, tree: EMPTY_TREE }),
+				commandHash: hashHookCommand(root),
+			},
 		},
-	}
-	writeFileSync(gitPathOf({ root, name: HOOK_RECORD_FILE }), `${JSON.stringify(other, null, 2)}\n`)
+	})
 }
 
 describe('the DONE card of a merge hand-over', { timeout: HANDOVER_CASE_TIMEOUT }, () => {

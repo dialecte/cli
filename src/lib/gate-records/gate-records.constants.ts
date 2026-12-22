@@ -144,6 +144,16 @@ export const CHECK_STORE_VARIABLE = 'DIALECTE_CHECK_STORE'
 /** The mode of the record `gate --release` writes (`dialecte-gate-release.json`). */
 export const RELEASE_RECORD_MODE = 'release'
 
+/** Every mode a gate record is written in: one record file of each in a worktree's git folder. */
+export const GATE_RECORD_MODES = [
+	'fast',
+	'full',
+	RELEASE_RECORD_MODE,
+	HOOK_RECORD_MODE,
+	HOOK_GATE_RECORD_MODE,
+	'contrib',
+] as const
+
 /** After a record's detail when its state hash is not the worktree's now. */
 export const TREE_CHANGED_SUFFIX = ' (the tree changed since)'
 
@@ -301,19 +311,6 @@ export const ROUND_FOLDER_PATTERN = /^round-([1-9]\d*)$/
 /** The folder of the records by tree, in the repository's common git folder: `<tree>.json` inside. */
 export const CHECK_STORE_FOLDER = 'dialecte-checks'
 
-/**
- * Added to a tree's file name (`<tree>.json.lock`): the lock a writer of that tree holds. It names its owner on two
- * lines: the process id, then the process's start time (`processStartTime`). A lock whose process is gone, or alive
- * with another start time (the pid was reused), is stale and taken over.
- */
-export const CHECK_STORE_LOCK_SUFFIX = '.lock'
-
-/** How long, in milliseconds, a writer waits for a live holder of its tree's lock before it writes anyway. */
-export const CHECK_STORE_LOCK_WAIT_MS = 5000
-
-/** How long, in milliseconds, a writer pauses between two looks at a live holder's lock. */
-export const CHECK_STORE_LOCK_POLL_MS = 25
-
 /** A check key's `lockHash` when the checked tree holds no package-lock.json. */
 export const NO_LOCK_KEY = 'none'
 
@@ -359,3 +356,6 @@ export const DESIGN_LINE_NAME = 'design'
 
 /** A design line's detail when the design does not let the lot go on: `{words}` its state, `{reasons}`, `{next}`. */
 export const DESIGN_LINE_DETAIL = '{words}{reasons}: {next}'
+
+/** The first number a gate sequence gives: a record numbered below it carries no number. */
+export const FIRST_GATE_SEQ = 1

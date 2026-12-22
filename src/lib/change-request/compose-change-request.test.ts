@@ -1,9 +1,10 @@
-import { GITHUB_NOUNS } from '../host/github/github.constants.ts'
-import { GENERIC_NOUNS } from '../host/host.constants.ts'
 /**
  * The pull request of a lot is its final state rendered from its records through one template: the parts the records
  * hold, "not recorded" for a record missing, never a guess, and never what stays private.
  */
+import { failureRunOf, gatePartOf, testsRecordOf } from '../../../test/tests-record-file.ts'
+import { GITHUB_NOUNS } from '../host/github/github.constants.ts'
+import { GENERIC_NOUNS } from '../host/host.constants.ts'
 import { composeChangeRequest, keptTextOf, titleVersionFault } from './compose-change-request.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -82,8 +83,7 @@ const FULL: ChangeRequestSources = {
 			{ section: 'Changed', text: '- `lot land` uses it.', file: 'changes/x.md' },
 		],
 	},
-	tests: {
-		schema: 1,
+	tests: testsRecordOf({
 		tdd: {
 			at: '2026-11-17T00:00:00Z',
 			head: HEAD,
@@ -95,15 +95,15 @@ const FULL: ChangeRequestSources = {
 			],
 			counts: { green: 2, accepted: 1 },
 		},
-		gate: {
+		gate: gatePartOf({
 			mode: 'full',
 			at: '2026-11-17T00:00:00Z',
 			head: HEAD,
 			stateHash: TREE,
 			tests: { passed: 40, failed: 0, skipped: 2, total: 42 },
 			testFiles: { passed: 5, failed: 0, total: 5 },
-		},
-	},
+		}),
+	}),
 	treeHash: TREE,
 	review: {
 		findings: [
@@ -312,8 +312,7 @@ Closes #12
 		const body = bodyOf({
 			sources: {
 				...FULL,
-				tests: {
-					schema: 1,
+				tests: testsRecordOf({
 					tdd: {
 						at: '2026-11-17T00:00:00Z',
 						head: HEAD,
@@ -324,7 +323,7 @@ Closes #12
 						],
 						counts: { green: 1, red: 1 },
 					},
-				},
+				}),
 			},
 		})
 
@@ -401,7 +400,7 @@ Closes #12
 describe('composeChangeRequest ticks the tests box only on a gate record', () => {
 	it('every case green and no gate record → the box left, saying CI is the proof', () => {
 		const tdd = FULL.tests?.tdd
-		const body = bodyOf({ sources: { ...FULL, tests: { schema: 1, ...(tdd && { tdd }) } } })
+		const body = bodyOf({ sources: { ...FULL, tests: testsRecordOf({ ...(tdd && { tdd }) }) } })
 
 		expect(partOf({ body, heading: 'Checklist' }).split('\n')[0]).toBe(
 			'- [ ] Tests: every case of the change answered by tdd on this tree (green, accepted, revised or unchanged), no gate failure recorded on it (gate: not recorded, CI is the proof)',
@@ -429,6 +428,7 @@ describe('composeChangeRequest reads the gate part’s ledger (D6)', () => {
 					head: HEAD,
 					stateHash: TREE,
 					at: 'T1',
+					seq: 0,
 				},
 			],
 			ticked: '- [ ] Tests:',
@@ -442,7 +442,7 @@ describe('composeChangeRequest reads the gate part’s ledger (D6)', () => {
 		const body = bodyOf({
 			sources: {
 				...FULL,
-				tests: { schema: 1, ...(tdd && { tdd }), ...(flakyGate && { gate: flakyGate }) },
+				tests: testsRecordOf({ ...(tdd && { tdd }), ...(flakyGate && { gate: flakyGate }) }),
 			},
 		})
 
@@ -450,21 +450,21 @@ describe('composeChangeRequest reads the gate part’s ledger (D6)', () => {
 	})
 
 	it('a seeded part (no mode, one unknown entry) → its gate line names the unknown failure, never a null mode', () => {
-		const seeded = {
+		const seeded = gatePartOf({
 			mode: null,
 			at: 'T1',
 			head: HEAD,
 			stateHash: TREE,
 			failures: [
-				{
+				failureRunOf({
 					key: null,
 					unknown: 'tests.json did not read (it holds no object): its failures cannot be told',
 					at: 'T1',
-				},
+				}),
 			],
-		}
+		})
 		const body = bodyOf({
-			sources: { ...FULL, tests: { schema: 1, ...(tdd && { tdd }), gate: seeded } },
+			sources: { ...FULL, tests: testsRecordOf({ ...(tdd && { tdd }), gate: seeded }) },
 		})
 
 		expect(partOf({ body, heading: 'Tests' }).split('\n')[1]).toBe(

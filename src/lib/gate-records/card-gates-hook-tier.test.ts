@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { HOOK_GATE_COMMAND } from '../../../test/gate-hook.constants.ts'
 import { runHookIn } from '../../../test/gate-hook.ts'
-import { gitPathOf } from '../../../test/gate-records.ts'
+import { storeRecordOf, writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import {
 	MAIN_PRE_COMMIT,
 	PRE_COMMIT_NAME,
@@ -18,7 +18,6 @@ import {
 } from '../../../test/hook-tree.constants.ts'
 import { rewritePackageIn, scopeGuardLotOf, stageIn } from '../../../test/scope-guard-lot.ts'
 import { createScopedStep } from '../../../test/scoped-gate-package.ts'
-import { FULL_RECORD_FILE } from '../../../test/scratch-checks.constants.ts'
 import {
 	countingStep,
 	createCounter,
@@ -33,7 +32,6 @@ import { resolveHandoverGateScope } from '../handover/handover-gate-scope.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { buildCardGateLines } from './card-gates.ts'
 import { foldHookBase, hashHookCommand, readIndexTree, readTreeKey } from './check-key.ts'
-import { storeCheckRecord } from './check-store.ts'
 import { GATE_LINE_NAME, HOOK_RECORD_MODE } from './gate-records.constants.ts'
 import { hashStateTree } from './state-hash.ts'
 
@@ -42,7 +40,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ScopeGuardLot } from '../../../test/scope-guard-lot.types.ts'
 import type { GateStep } from '../gate/gate-config.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
-import type { CardGateLine, GateRecord } from './gate-records.types.ts'
+import type { CardGateLine } from './gate-records.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -86,21 +84,23 @@ function keepsFullTestStep(params: { root: string }): boolean {
 	const { root } = params
 	const tree = git({ root, args: ['rev-parse', 'HEAD^{tree}'] }).trim()
 	const before = git({ root, args: ['rev-parse', 'HEAD~1^{tree}'] }).trim()
-	const full: GateRecord = {
-		mode: 'full',
-		at: OWN_GATE_TIME,
-		head: headOf(root),
-		stateHash: hashStateTree(before),
-		steps: [
-			{
-				name: SUITE_STEP_NAME,
-				status: 'passed',
-				counts: { tests: { passed: 9, failed: 0, skipped: 0, total: 9 } },
-			},
-		],
-	}
-	writeFileSync(gitPathOf({ root, name: FULL_RECORD_FILE }), `${JSON.stringify(full, null, 2)}\n`)
-	storeCheckRecord({
+	writeRecordOf({
+		root,
+		record: {
+			mode: 'full',
+			at: OWN_GATE_TIME,
+			head: headOf(root),
+			stateHash: hashStateTree(before),
+			steps: [
+				{
+					name: SUITE_STEP_NAME,
+					status: 'passed',
+					counts: { tests: { passed: 9, failed: 0, skipped: 0, total: 9 } },
+				},
+			],
+		},
+	})
+	storeRecordOf({
 		root,
 		record: {
 			mode: HOOK_RECORD_MODE,
@@ -178,7 +178,7 @@ describe(
 			})
 			const handover = readFolder(out)
 			const tree = treeOfWorkingFiles(lot.worktree)
-			storeCheckRecord({
+			storeRecordOf({
 				root: lot.worktree,
 				record: {
 					mode: HOOK_RECORD_MODE,

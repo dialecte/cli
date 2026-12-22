@@ -18,6 +18,7 @@ import {
 import { landedLot } from '../../test/lot-review.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { gatePartOf } from '../../test/tests-record-file.ts'
 import { LANDING_FILE } from '../lib/handover/land-lot.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { CLI_PACKAGE } from '../lib/skills/cli-invocations.constants.ts'
@@ -97,14 +98,13 @@ function part(params: {
 	head: string
 	counts?: Pick<TestsRecordGate, 'tests' | 'testFiles'>
 }): TestsRecordGate {
-	return {
+	return gatePartOf({
 		mode: params.mode,
 		at: AT,
 		head: params.head,
 		stateHash: params.stateHash,
-		failures: [],
 		...params.counts,
-	}
+	})
 }
 
 /** Green checks on `head`. */

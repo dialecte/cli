@@ -9,11 +9,9 @@ export const TEST_EVIDENCE_TEXTS = {
 	namelessFailed: '{failed} failed',
 	namelessNoCounts: 'no counts',
 	unknown: '{why}: only a whole-suite pass clears it',
-	counts: 'gate --{mode} at {head}, {tree}: {failed} failed (no names recorded)',
 	tdd: 'tdd green at {head}, {tree}: red {cases}',
 	thisTree: 'this tree',
 	anotherTree: 'another tree',
-	noMode: 'unknown',
 	fixSeparator: '; ',
 	fixGate:
 		'fix them, then run dialecte gate --{mode} in {worktree} (or dialecte gate --release) to record a pass (add --no-reuse when a green record answers it); a flake: run it again, a pass recorded flaky in parallel clears it',

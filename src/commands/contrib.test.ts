@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { anyRecordOrigin } from '../../test/gate-record-fixtures.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
 import { startedAt, reportRun } from '../../test/mutation-hooks.ts'
 import { PACKAGE_NAME } from '../../test/mutation-package.constants.ts'
@@ -384,10 +385,7 @@ describe(
 				{ name: 'type-bench', status: 'passed', detail: expect.any(String) },
 				{ name: 'release', status: 'passed', detail: expect.any(String) },
 			])
-			expect(reusedRun.reused).toEqual({
-				at: expect.any(String),
-				head: expect.stringMatching(/^[0-9a-f]+$/),
-			})
+			expect(reusedRun.reused).toEqual(anyRecordOrigin())
 		})
 	},
 )

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { runHandover } from '../src/commands/handover.ts'
 import { computeStateHash } from '../src/lib/gate-records/state-hash.ts'
+import { writeRecordOf } from './gate-record-fixtures.ts'
 import { noRepositoryCli } from './repository-cli-probe.ts'
 import { createScratchRepository, git, temporaryFolder, writeFiles } from './scratch-repository.ts'
 import {
@@ -50,9 +51,9 @@ export function handoverFlagRows(params: { flags: string[] }): string[] {
 			],
 		}),
 	)
-	writeFileSync(
-		join(root, '.git', 'dialecte-gate-full.json'),
-		JSON.stringify({
+	writeRecordOf({
+		root,
+		record: {
 			mode: 'full',
 			at: new Date().toISOString(),
 			head,
@@ -65,8 +66,8 @@ export function handoverFlagRows(params: { flags: string[] }): string[] {
 					cases: [{ label: `${FLAG_CASE_FILE}::${FLAG_CASE_NAME}`, status: 'red' }],
 				},
 			],
-		}),
-	)
+		},
+	})
 	const card = runHandover({
 		probe: noRepositoryCli,
 		argv: [lotsPath],

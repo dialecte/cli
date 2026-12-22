@@ -1,3 +1,4 @@
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { owedFilesOf } from '../gate/owed-keys.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { foldGateRecords } from './gate-ledger.ts'
@@ -7,6 +8,7 @@ import { foldGateRecords } from './gate-ledger.ts'
  */
 import { TEST_EVIDENCE_TEXTS } from './test-evidence.constants.ts'
 import { evidenceRefusalOf, testEvidenceFrom } from './test-evidence.ts'
+import { TESTS_RECORD_SCHEMA } from './tests-record.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -59,14 +61,14 @@ function record(params: {
 	steps: RecordedStep[]
 	base?: GateRecord['base']
 }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: 'full',
 		at: params.at,
 		head: HEAD,
 		stateHash: TREE,
 		steps: [{ name: 'check', status: 'passed', counts: {} }, ...params.steps],
 		...(params.base && { base: params.base }),
-	}
+	})
 }
 
 const FAILED_ALL_ON = { commit: HEAD, source: 'base-branch' } as const
@@ -233,13 +235,14 @@ describe('guard: the ledger and a name-narrowed step', () => {
 			head: HEAD,
 			stateHash: TREE,
 			at: 'T10',
+			seq: 0,
 		} as const
 		const nameless: TestFailure = { key: null, ...run, ranFiles: [], failed: 1 }
 
 		const owed = owedFilesOf({ failures: [nameless], hasFile: () => true })
 		const evidence = testEvidenceFrom({
 			read: {
-				record: { schema: 1, gate: { ...run, failures: [nameless] } },
+				record: { schema: TESTS_RECORD_SCHEMA, gate: { ...run, failures: [nameless] } },
 			},
 			treeHash: TREE,
 			heldFiles: new Set(),

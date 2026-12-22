@@ -2,6 +2,7 @@
  * The gate part's ledger clears an open key by recorded coverage: a passed step that selects all and names the
  * projects its command selects covers the keys of those projects, whatever it printed.
  */
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { testProjectsOf } from '../gate/step-projects.ts'
 import { foldGateRecords } from './gate-ledger.ts'
 
@@ -69,14 +70,14 @@ function record(params: {
 	steps: RecordedStep[]
 	base?: GateRecord['base']
 }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: 'full',
 		at: params.at,
 		head: HEAD_A,
 		stateHash: TREE_A,
 		steps: [{ name: 'check', status: 'passed', counts: {} }, ...params.steps],
 		...(params.base && { base: params.base }),
-	}
+	})
 }
 
 /** The keys of the part's open entries, nameless and unknown ones as `nameless` and `unknown`. */

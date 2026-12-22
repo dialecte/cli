@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runHookIn } from '../../../test/gate-hook.ts'
-import { gitPathOf } from '../../../test/gate-records.ts'
+import { storeRecordOf, writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { writeInstalledLock } from '../../../test/handover-landing.ts'
 import {
 	GATES_ON_ANOTHER_TREE,
@@ -20,20 +20,16 @@ import {
 } from '../../../test/hook-tree.constants.ts'
 import { createHookTreeRepository } from '../../../test/hook-tree.ts'
 import { PACKAGES_A_NEWER } from '../../../test/lock-key.constants.ts'
-import {
-	FULL_RECORD_FILE,
-	SCRATCH_REPOSITORY_TIMEOUT,
-} from '../../../test/scratch-checks.constants.ts'
+import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import { headOf, writeMergeHandover } from '../../../test/scratch-checks.ts'
 import { buildCardGateLines } from './card-gates.ts'
 import { readTreeKey } from './check-key.ts'
-import { storeCheckRecord } from './check-store.ts'
 import { GATE_LINE_NAME, NEVER_RUN_DETAIL } from './gate-records.constants.ts'
 import { hashStateTree } from './state-hash.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { CardGateLine, GateRecord } from './gate-records.types.ts'
+import type { CardGateLine } from './gate-records.types.ts'
 
 /** The lines by step name, so the order the card keeps them in is no part of what a case pins. */
 function byName(lines: readonly CardGateLine[]): CardGateLine[] {
@@ -42,23 +38,22 @@ function byName(lines: readonly CardGateLine[]): CardGateLine[] {
 
 /** The worktree's own `gate --full` record of its tree: the tdd verdict and the steps before the merge. */
 function writeOwnGateRecord(params: { root: string; ownTree: string }): void {
-	const record: GateRecord = {
-		mode: 'full',
-		at: OWN_GATE_TIME,
-		head: headOf(params.root),
-		stateHash: hashStateTree(params.ownTree),
-		steps: OWN_GATE_RECORD_STEPS,
-	}
-	writeFileSync(
-		gitPathOf({ root: params.root, name: FULL_RECORD_FILE }),
-		`${JSON.stringify(record, null, 2)}\n`,
-	)
+	writeRecordOf({
+		root: params.root,
+		record: {
+			mode: 'full',
+			at: OWN_GATE_TIME,
+			head: headOf(params.root),
+			stateHash: hashStateTree(params.ownTree),
+			steps: OWN_GATE_RECORD_STEPS,
+		},
+	})
 }
 
 /** A green commit hook record of `tree`, stored with the hook files hash it was keyed with. */
 function storeHookRecord(params: { root: string; tree: string; commandHash: string }): void {
 	const { root, tree } = params
-	storeCheckRecord({
+	storeRecordOf({
 		root,
 		record: {
 			mode: 'hook',
@@ -101,21 +96,23 @@ describe(
 /** A full record of the worktree's own tree with a passed tests step, and the merged tree's hook record stored. */
 function ownTestsAndMergedHook(): { root: string; mergedTree: string } {
 	const { root, mergedTree, ownTree, mergedHookHash } = createHookTreeRepository()
-	const record: GateRecord = {
-		mode: 'full',
-		at: OWN_GATE_TIME,
-		head: headOf(root),
-		stateHash: hashStateTree(ownTree),
-		steps: [
-			...OWN_GATE_RECORD_STEPS,
-			{
-				name: 'tests',
-				status: 'passed',
-				counts: { tests: { passed: 9, failed: 0, skipped: 0, total: 9 } },
-			},
-		],
-	}
-	writeFileSync(gitPathOf({ root, name: FULL_RECORD_FILE }), `${JSON.stringify(record, null, 2)}\n`)
+	writeRecordOf({
+		root,
+		record: {
+			mode: 'full',
+			at: OWN_GATE_TIME,
+			head: headOf(root),
+			stateHash: hashStateTree(ownTree),
+			steps: [
+				...OWN_GATE_RECORD_STEPS,
+				{
+					name: 'tests',
+					status: 'passed',
+					counts: { tests: { passed: 9, failed: 0, skipped: 0, total: 9 } },
+				},
+			],
+		},
+	})
 	storeHookRecord({ root, tree: mergedTree, commandHash: mergedHookHash })
 	return { root, mergedTree }
 }

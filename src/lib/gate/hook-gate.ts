@@ -19,7 +19,18 @@ import { hasFlag } from '../config.ts'
 import { partsOf, reuseOf, startStep } from '../events/record-step.ts'
 import { hashGateCommand, readIndexTree, readTreeKey } from '../gate-records/check-key.ts'
 import { HOOK_GATE_RECORD_MODE, SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
-import { recordGate } from '../gate-records/gate-records.ts'
+import {
+	draftGateRecord,
+	gateRecordPathsOf,
+	writeGateRecord,
+} from '../gate-records/gate-records.ts'
+import {
+	isLotWorktree,
+	nothingRunLine,
+	notOnRecordLine,
+	resolveGateStore,
+	withGateSequence,
+} from '../gate-records/gate-sequence.ts'
 import { readModeCommandHashes } from '../gate-records/mode-command-hashes.ts'
 import { GATE_NO_HEAD_LINE } from '../gate-records/no-head.constants.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
@@ -34,6 +45,7 @@ import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
+import { testsRecordFolderOf } from '../tdd/tests-record.ts'
 import { checkInstallMatchesTree } from '../worktree/tree-install.ts'
 import { FULL_OBJECT_ID_PATTERN } from './gate-base.constants.ts'
 import { readEmptyTree, resolveGateBase } from './gate-base.ts'
@@ -75,7 +87,8 @@ import { readStepSource } from './step-source.ts'
 import type { GateSource } from '../ci/local-check-steps.types.ts'
 import type { CommandResult } from '../command-result.types.ts'
 import type { StepHandle } from '../events/record-step.types.ts'
-import type { CheckKey, RecordOrigin } from '../gate-records/gate-records.types.ts'
+import type { CheckKey, StepOrigin } from '../gate-records/gate-records.types.ts'
+import type { GateStore } from '../gate-records/gate-sequence.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { Refusal } from '../refusal.types.ts'
@@ -109,6 +122,17 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	const releaseRefusal = releaseBaseRefusalOf({ cwd: params.cwd, releaseBase: params.releaseBase })
 	if (releaseRefusal !== undefined)
 		return withNotices({ result: { exitCode: 1, output: textOf([releaseRefusal]) }, notices })
+	// the store the hook's record goes to, before any step: in a lot's own worktree a given store other than the
+	// repository's stops the commit, nothing run
+	const store = resolveGateStore({
+		root: params.cwd,
+		...(params.checkStore && { checkStore: params.checkStore }),
+		lotWorktree: isLotWorktree(testsRecordFolderOf({ cwd: params.cwd })),
+	})
+	if ('refused' in store) {
+		const line = nothingRunLine({ command: 'gate', why: store.refused })
+		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
+	}
 	// the tree being committed, read once: the scope step holds it, the steps are keyed on it
 	const tree = readIndexTree({
 		root: params.cwd,
@@ -180,7 +204,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	})
 	if (generated !== undefined)
 		return endFailedOwnRun({ own: generated, recorder, live: params.live, notices })
-	return answerOrRunHookSteps({ params, prepared, recorder, own, notices })
+	return answerOrRunHookSteps({ params, prepared, recorder, own, notices, store })
 }
 
 /**
@@ -305,6 +329,8 @@ async function answerOrRunHookSteps(args: {
 	recorder: StepHandle
 	own: OwnHookSteps
 	notices: readonly string[]
+	/** The store the hook's record goes to. */
+	store: GateStore
 }): Promise<CommandResult> {
 	const { params, prepared, recorder, own, notices } = args
 	const { hookSteps, shown, tree } = prepared
@@ -324,13 +350,14 @@ async function answerOrRunHookSteps(args: {
 		stepHashes: prepared.stepHashes,
 		answers,
 		own,
-		checkStore: params.checkStore,
+		store: args.store,
 	}
 	const baseLines = shown?.lines ?? []
 	const based = hookStepsToRun({ cwd: params.cwd, prepared, answers })
 	if (based.steps.length === 0) {
-		endHookRun({ ...recordOf, ran: [], durations: new Map(), ranOnTree: true })
+		const notOnRecord = endHookRun({ ...recordOf, ran: [], durations: new Map(), ranOnTree: true })
 		return renderAnsweredOutput({
+			...(notOnRecord !== undefined && { notOnRecord }),
 			// live, the notices and the own steps' lines are printed already
 			notices: params.live ? [] : [...notices, ...ownLines],
 			baseLines,
@@ -360,13 +387,22 @@ async function answerOrRunHookSteps(args: {
 		...(shown && { scope: { base: shown.base.commit, tree } }),
 		...(params.releaseBase !== undefined && { releaseBase: params.releaseBase }),
 	})
-	endHookRun({ ...recordOf, ran: run.results, durations: run.durations, ranOnTree: run.ranOnTree })
+	const notOnRecord = endHookRun({
+		...recordOf,
+		ran: run.results,
+		durations: run.durations,
+		ranOnTree: run.ranOnTree,
+	})
 	return renderRunOutput({
 		ran: run.results,
 		live,
 		leading,
 		base: shown?.base,
-		headLines: [...based.lines, ...(prepared.hasHead ? [] : [hookNoHeadLine()])],
+		headLines: [
+			...based.lines,
+			...(prepared.hasHead ? [] : [hookNoHeadLine()]),
+			...(notOnRecord === undefined ? [] : [notOnRecord]),
+		],
 	})
 }
 
@@ -444,7 +480,7 @@ function findHookAnswers(params: {
 }): HookAnswers {
 	const { cwd, prepared } = params
 	if (!prepared.hasHead || !params.reusable)
-		return { results: [], origins: new Map<string, RecordOrigin>(), lines: [] }
+		return { results: [], origins: new Map<string, StepOrigin>(), lines: [] }
 	const hashes = readModeCommandHashes({
 		root: cwd,
 		// the lot's own manifest: the full and release lists hash from it, the hook tier is rebuilt from it
@@ -538,6 +574,8 @@ function renderAnsweredOutput(params: {
 	base: UsedGateBase | undefined
 	/** What the CI check job leaves to CI: said after the reused lines. */
 	leftToCiLines: readonly string[]
+	/** The run is not on record: the line saying why, said after the others; the exit stays the steps'. */
+	notOnRecord?: string
 }): CommandResult {
 	const { base } = params
 	const baseLine = base && renderHookBaseLine({ base, selection: GATE_HOOK_SELECTION_WORDS.reused })
@@ -549,6 +587,7 @@ function renderAnsweredOutput(params: {
 			...params.answers.lines,
 			...params.leftToCiLines,
 			...(baseLine ? [baseLine] : []),
+			...(params.notOnRecord === undefined ? [] : [params.notOnRecord]),
 		]),
 	}
 }
@@ -611,6 +650,7 @@ async function runHookSteps(params: {
  * Records the hook's run (mode `hook-gate`, with a HEAD only): every hook step in list order with its step hash, an
  * answered one with the run that really ran it; stored in the given store as a rehearsal's, else the repository's.
  * No record when a step ran on working files other than the committed tree (`ranOnTree` false). Then ends the run's events with the parts the records answered, and the record's state hash when a step ran.
+ * Answers the not-on-record line when the sequence's hold was refused (the exit stays the steps'); undefined else.
  */
 function endHookRun(params: {
 	cwd: string
@@ -624,26 +664,39 @@ function endHookRun(params: {
 	own: OwnHookSteps
 	ran: readonly StepResult[]
 	durations: ReadonlyMap<StepResult, number>
-	checkStore: string | undefined
+	/** The store the record goes to. */
+	store: GateStore
 	/** The working files were the committed tree before the steps ran and after (true when no step ran). */
 	ranOnTree: boolean
-}): void {
+}): string | undefined {
 	const { answers, ran } = params
 	const results = params.steps.flatMap((step) =>
 		[...answers.results, ...ran].filter((result) => result.step.name === step.name),
 	)
-	const recorded =
+	const drafted =
 		params.hasHead && params.ranOnTree
-			? recordGate({
+			? draftGateRecord({
 					root: params.cwd,
 					mode: HOOK_GATE_RECORD_MODE,
 					results,
 					key: params.key,
 					stepHashes: params.stepHashes,
 					stepOrigins: answers.origins,
-					...(params.checkStore && { checkStore: params.checkStore }),
 				})
 			: undefined
+	const paths = drafted && gateRecordPathsOf(params.cwd)
+	const hold =
+		drafted &&
+		paths &&
+		withGateSequence({
+			store: params.store,
+			run: (held) => writeGateRecord({ held, paths, ...drafted }),
+		})
+	const written = hold && 'ran' in hold ? hold.ran : undefined
+	const recorded = written && {
+		stored: drafted?.stored ?? false,
+		stateHash: written.stateHash,
+	}
 	const parts = partsOf({
 		results: [...params.own.results, ...results],
 		durations: new Map([...params.own.durations, ...params.durations]),
@@ -658,6 +711,7 @@ function endHookRun(params: {
 		// the key of the record this run stored; none when it stored nothing
 		...(recorded?.stored && { key: params.key }),
 	})
+	return hold && 'refused' in hold ? notOnRecordLine(hold.refused) : undefined
 }
 
 /**

@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { storeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { ISO_TIME_PATTERN } from '../../../test/gate-records.constants.ts'
 import { readRecordFile } from '../../../test/gate-records.ts'
 import {
@@ -36,7 +37,6 @@ import {
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { commonGitDirOf, treeOfWorkingFiles } from '../../../test/scratch-tree.ts'
 import { hashHookCommand, readTreeKey } from '../gate-records/check-key.ts'
-import { storeCheckRecord } from '../gate-records/check-store.ts'
 import { CHECK_STORE_FOLDER, HOOK_RECORD_MODE } from '../gate-records/gate-records.constants.ts'
 import { hashStateTree } from '../gate-records/state-hash.ts'
 import { REHEARSAL_REASONS } from './handover.constants.ts'
@@ -357,7 +357,7 @@ describe('planRehearsal: a merge lot', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, 
 			],
 			branch: lot.branch,
 		})
-		storeCheckRecord({
+		storeRecordOf({
 			root: worktree,
 			record: {
 				mode: HOOK_RECORD_MODE,

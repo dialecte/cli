@@ -3,6 +3,8 @@
  * writes (a severity, a state, a station, a verdict, a model word, a gate mode, a case status) is refused, naming its
  * record, before anything is sent.
  */
+import { gatePartOf } from '../../../test/tests-record-file.ts'
+import { TESTS_RECORD_SCHEMA } from '../tdd/tests-record.constants.ts'
 import { recordValueFault } from './record-values.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -94,14 +96,14 @@ describe('recordValueFault', () => {
 	it('a gate mode outside the modes → refused naming tests.json', () => {
 		const sources = sourcesWith({
 			tests: {
-				schema: 1,
-				gate: {
+				schema: TESTS_RECORD_SCHEMA,
+				gate: gatePartOf({
 					mode: 'weird' as 'full',
 					at: '',
 					head: '',
 					stateHash: TREE,
 					tests: { passed: 1, failed: 0, skipped: 0, total: 1 },
-				},
+				}),
 			},
 		})
 
@@ -111,7 +113,7 @@ describe('recordValueFault', () => {
 	it('a tdd count of a status tdd never writes → refused naming tests.json', () => {
 		const sources = sourcesWith({
 			tests: {
-				schema: 1,
+				schema: TESTS_RECORD_SCHEMA,
 				tdd: {
 					at: '',
 					head: '',
@@ -128,14 +130,14 @@ describe('recordValueFault', () => {
 	it('a gate part whose ledger is no list → refused naming tests.json and the field', () => {
 		const sources = sourcesWith({
 			tests: {
-				schema: 1,
-				gate: {
+				schema: TESTS_RECORD_SCHEMA,
+				gate: gatePartOf({
 					mode: 'full',
 					at: '',
 					head: '',
 					stateHash: TREE,
 					failures: {} as [],
-				},
+				}),
 			},
 		})
 

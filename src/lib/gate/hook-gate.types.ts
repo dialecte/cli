@@ -1,4 +1,4 @@
-import type { CheckKey, RecordOrigin } from '../gate-records/gate-records.types.ts'
+import type { CheckKey, StepOrigin } from '../gate-records/gate-records.types.ts'
 import type { ModeCommandHashes } from '../gate-records/mode-command-hashes.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
@@ -33,7 +33,7 @@ export type HookAnswers = {
 	/** One result per answered step, in list order. */
 	results: StepResult[]
 	/** The run that really ran each answered step, by name. */
-	origins: ReadonlyMap<string, RecordOrigin>
+	origins: ReadonlyMap<string, StepOrigin>
 	/** The lines the hook prints for them, in list order. */
 	lines: string[]
 }

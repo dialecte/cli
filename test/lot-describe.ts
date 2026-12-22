@@ -14,6 +14,7 @@ import {
 	LOT_SUMMARY,
 } from './lot-describe.constants.ts'
 import { git, writeFiles } from './scratch-repository.ts'
+import { testsFileText } from './tests-record-file.ts'
 
 import type { StoreEntry } from '../src/lib/handover/handover.types.ts'
 import type { Transition } from '../src/lib/store/store.types.ts'
@@ -99,8 +100,7 @@ export function changeRequestLot(
 	const testsTree = params.staleTests ? hashStateTree('another tree') : treeHash
 	writeFileSync(
 		join(lotFolder, 'tests.json'),
-		JSON.stringify({
-			schema: 1,
+		testsFileText({
 			tdd: {
 				at: '2026-11-17T00:00:00Z',
 				head: '0123456789abcdef',

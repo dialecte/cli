@@ -1,14 +1,25 @@
 /**
  * A lot's `tests.json` (33CI CI2a): the public record of its tests, what a change request may show. Its tdd part is the
- * cases of the change with their status (`tdd status`), written by `tdd green`; its gate part the newest gate run of
- * the worktree that ran tests and the ledger of the failures still open (`foldGateRecords`), written by the gate. Each writer replaces its own part and keeps the other; the
- * file is written whole. Never a receipt's reason or message, nor a skipped receipt; a part with no source is absent.
+ * cases of the change with their status (`tdd status`), written by `tdd green`; its gate part the last gate run of the
+ * worktree that ran tests, by the repository's gate sequence, and the ledger of the failures still open
+ * (`foldGateRecords`), written by the gate. Each writer replaces its own part and keeps the other, under the sequence's
+ * hold; the file is written whole. Never a receipt's reason or message, nor a skipped receipt; a part with no source is
+ * absent.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
-import { readGateRecords, readReleaseRecord } from '../gate-records/gate-records.ts'
+import {
+	gateRecordPathsOf,
+	gateRecordsAt,
+	readGateRecordFile,
+} from '../gate-records/gate-records.ts'
+import {
+	currentGateSeq,
+	resolveGateStore,
+	withGateSequence,
+} from '../gate-records/gate-sequence.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
 import { tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -28,7 +39,8 @@ import {
 	WORKTREE_TOP_ARGUMENTS,
 } from './tests-record.constants.ts'
 
-import type { GateRecord } from '../gate-records/gate-records.types.ts'
+import type { GateRecord, GateRecordPaths } from '../gate-records/gate-records.types.ts'
+import type { HeldGateSequence } from '../gate-records/gate-sequence.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { CaseStatusLine } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
@@ -39,21 +51,19 @@ import type {
 	TestsRecordGate,
 	TestsRecordTdd,
 	TddPartSource,
+	TestsRecordRefresh,
+	TestsRecordWrite,
 } from './tests-record.types.ts'
 
 /**
  * Writes the folder's `tests.json` whole: the tdd part from `tdd` when given, the gate part folded from `gateRecords`
  * when given (`foldGateRecords`), each part not given kept as the file holds it. A file that does not read, or holds a
- * field its writers never write so, keeps no part: the gate part is seeded with an unknown failure (`seededGatePart`),
- * so a rewrite never drops a failure it could not read. A record with no part and no file yet is not written.
+ * field its writers never write so, keeps no part: the gate part is seeded from the worktree's current records
+ * (`gateRecords` or `seedRecords`) and the gate sequence's counter, with an unknown failure (`seededGatePart`), so a
+ * rewrite never drops a failure it could not read. A record with no part and no file yet is not written. It runs
+ * under the gate sequence's hold (`held`), so the gate part and the records it folds share one lock.
  */
-export function writeTestsRecord(params: {
-	folder: string
-	tdd?: TddPartSource
-	gateRecords?: readonly GateRecord[]
-	/** ISO time of the write; default: now. */
-	now?: string
-}): void {
+export function writeTestsRecord(params: TestsRecordWrite): void {
 	const path = join(params.folder, STORE_FILES.tests)
 	const read = readTestsFile({ folder: params.folder })
 	const damage = damageOf(read)
@@ -62,8 +72,8 @@ export function writeTestsRecord(params: {
 	const gate = nextGatePart({
 		previous: previous?.gate,
 		damage,
-		tdd: params.tdd,
-		gateRecords: params.gateRecords,
+		refresh: params,
+		held: params.held,
 		now: params.now ?? new Date().toISOString(),
 	})
 	if (tdd === undefined && gate === undefined && !existsSync(path)) return
@@ -76,23 +86,31 @@ export function writeTestsRecord(params: {
 }
 
 /**
- * After a gate run in `cwd`: the gate part of the `tests.json` of the lot whose own worktree holds `cwd`
- * (`testsRecordFolderOf`), from the worktree's gate records. The `!` line a run adds when it could not be written (the run's own record stands);
- * undefined when it was, or when `cwd` is in no lot's worktree.
+ * Under the gate sequence's hold, in a lot's own worktree: the gate part of the lot's `tests.json` in `folder`
+ * (`testsRecordFolderOf`, read before the hold), from the worktree's gate records at `paths` (fast, full, hook and
+ * release). The `!` line a run adds when it could not be written; undefined when it was.
  */
-export function refreshGatePart(params: { cwd: string }): string | undefined {
-	const found = testsRecordFolderOf(params)
-	if (found === undefined || 'warning' in found) return found?.warning
+export function refreshGatePart(params: {
+	held: HeldGateSequence
+	folder: string
+	paths: GateRecordPaths
+}): string | undefined {
 	try {
-		const release = readReleaseRecord(params.cwd)
 		writeTestsRecord({
-			folder: found.folder,
-			gateRecords: [...readGateRecords(params.cwd), ...(release ? [release] : [])],
+			held: params.held,
+			folder: params.folder,
+			gateRecords: currentGateRecordsAt(params.paths),
 		})
 		return undefined
 	} catch (error) {
 		return notWrittenLine((error as Error).message)
 	}
+}
+
+/** The worktree's current gate records at `paths`: fast, full, hook and release, each mode that has a numbered one. */
+function currentGateRecordsAt(paths: GateRecordPaths): GateRecord[] {
+	const release = readGateRecordFile(paths.release)
+	return [...gateRecordsAt(paths), ...(release ? [release] : [])]
 }
 
 /**
@@ -118,8 +136,9 @@ export function testsRecordFolderOf(params: {
 /**
  * After `tdd green` in `root`: the tdd part of the lot's `tests.json` in `folder`, the cases of the change as `tdd status`
  * reads them once the run's receipts are written, and the tree they were read on (its HEAD and state hash). It runs the collect `tdd status` runs, again: a green may target
- * some cases only, the record holds every case of the change. The `!` line a run adds when it could not be written
- * (its receipts stand); undefined when it was.
+ * some cases only, the record holds every case of the change; the reads run first, the write under the gate
+ * sequence's hold of the worktree's own store. The `!` line a run adds when it could not be written, or the hold was
+ * refused (its receipts stand); undefined when it was.
  */
 export async function refreshTddPart(params: {
 	folder: string
@@ -138,17 +157,23 @@ export async function refreshTddPart(params: {
 		if ('failure' in state) return notWrittenLine(state.failure)
 		const head = tryReadGit({ root: read.root, args: [...HEAD_ARGUMENTS] })?.trim()
 		if (head === undefined) return notWrittenLine(NO_HEAD_REASON)
-		writeTestsRecord({
-			folder,
-			tdd: { at: read.at, head, stateHash: computeStateHash(read.root), cases: state.cases },
+		const tdd = { at: read.at, head, stateHash: computeStateHash(read.root), cases: state.cases }
+		// the worktree's own store: tdd green reads no given store, so it is never refused as a lot's
+		const store = resolveGateStore({ root: read.root, lotWorktree: false })
+		if ('refused' in store) return notWrittenLine(store.refused)
+		const paths = gateRecordPathsOf(read.root)
+		const hold = withGateSequence({
+			store,
+			run: (held) =>
+				writeTestsRecord({ held, folder, tdd, seedRecords: currentGateRecordsAt(paths) }),
 		})
-		return undefined
+		return 'refused' in hold ? notWrittenLine(hold.refused) : undefined
 	} catch (error) {
 		return notWrittenLine((error as Error).message)
 	}
 }
 
-/** The folder's `tests.json`; undefined without one, or when it is no record of schema 1 (`readTestsFile`'s view). */
+/** The folder's `tests.json`; undefined without one, or when it is no record of schema 2 (`readTestsFile`'s view). */
 export function readTestsRecord(params: { folder: string }): TestsRecord | undefined {
 	const read = readTestsFile(params)
 	return 'record' in read ? read.record : undefined
@@ -199,38 +224,31 @@ function notWrittenLine(reason: string): string {
 }
 
 /**
- * The gate part to write: a gate refresh folds the records into the previous part (into a seeded one over a damaged
- * file, folding only its newest record: the run that just ended); a tdd refresh keeps the previous part, or seeds one
- * at its own tree over a damaged file.
+ * The gate part to write: a gate refresh folds the records into the previous part; a tdd refresh keeps the previous
+ * part. Over a damaged file, both seed one part by the same rule (`seededGatePart`), from the worktree's current records
+ * and the counter read under the hold; with no record, at the tdd run's tree and time, or the gate's empty tree and now.
  */
 function nextGatePart(params: {
 	previous: TestsRecordGate | undefined
 	damage: string | undefined
-	tdd: TddPartSource | undefined
-	gateRecords: readonly GateRecord[] | undefined
+	refresh: TestsRecordRefresh
+	held: HeldGateSequence
 	now: string
 }): TestsRecordGate | undefined {
-	const { damage, gateRecords } = params
-	if (gateRecords === undefined) {
-		if (damage === undefined || params.tdd === undefined) return params.previous
-		return seededGatePart({
-			why: damage,
-			at: params.tdd.at,
-			head: params.tdd.head,
-			stateHash: params.tdd.stateHash,
-		})
-	}
+	const { damage, refresh } = params
 	if (damage === undefined)
-		return foldGateRecords({ previous: params.previous, records: gateRecords })
-	const newest = [...gateRecords].sort((one, other) => other.at.localeCompare(one.at))[0]
-	const seeded = seededGatePart({
+		return refresh.tdd === undefined
+			? foldGateRecords({ previous: params.previous, records: refresh.gateRecords })
+			: params.previous
+	const counter = currentGateSeq(params.held)
+	if (refresh.tdd !== undefined)
+		return seededGatePart({ why: damage, records: refresh.seedRecords, own: refresh.tdd, counter })
+	return seededGatePart({
 		why: damage,
-		at: '',
-		head: newest?.head ?? '',
-		stateHash: newest?.stateHash ?? '',
+		records: refresh.gateRecords,
+		own: { at: params.now, head: '', stateHash: '' },
+		counter,
 	})
-	const folded = foldGateRecords({ previous: seeded, records: newest ? [newest] : [] }) ?? seeded
-	return folded.at === '' ? { ...folded, at: newest?.at ?? params.now } : folded
 }
 
 /** Why the file's parts cannot be carried over: it does not read, or a field holds what no writer writes. */

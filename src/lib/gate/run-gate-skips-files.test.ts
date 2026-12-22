@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { recordGateOf } from '../../../test/gate-record-fixtures.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import {
 	createScratchRepository,
@@ -12,14 +13,14 @@ import {
 	temporaryFolder,
 	writeFiles,
 } from '../../../test/scratch-repository.ts'
-import { readGateRecords, recordGate } from '../gate-records/gate-records.ts'
+import { failureRunOf } from '../../../test/tests-record-file.ts'
+import { readGateRecords } from '../gate-records/gate-records.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { FLAKY_NOTE } from './gate-config.constants.ts'
 import { runGateSteps } from './run-gate.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { NamedTestFailure } from '../tdd/tests-record.types.ts'
 import type { GateStep } from './gate-config.types.ts'
 
 /** The file the stand-in prints a module line for when no test file is named. */
@@ -170,14 +171,14 @@ describe('runGateSteps: a failed or retried step that skips files', () => {
 
 describe('runGateSteps: the owed pass of a changed-only step', () => {
 	it('the merged step → skipsFiles, the ran files of the step and of the owed run', async () => {
-		const owedEntry: NamedTestFailure = {
+		const owedEntry = failureRunOf({
 			key: OWED_FILE,
 			cases: [`${OWED_FILE} > g > c`],
 			mode: 'fast',
 			head: 'h1',
 			stateHash: 's1',
 			at: '2026-12-01T10:00:00.000Z',
-		}
+		})
 		const root = packageIn({ mode: 'pass' })
 
 		const result = await runOne({
@@ -251,7 +252,7 @@ describe('recordGate: the record a run writes', { timeout: SCRATCH_REPOSITORY_TI
 			packageJson: { scripts: {} },
 		})
 
-		recordGate({ root, mode: 'fast', results })
+		recordGateOf({ root, mode: 'fast', results })
 
 		const steps = readGateRecords(root).flatMap((record) => record.steps)
 		expect(steps.find((step) => step.name === 'tests')).toMatchObject({

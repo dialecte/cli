@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import { writeStoreLot } from '../../../test/brief-workspace.ts'
+import { writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { LOT_NAME } from '../../../test/lot-describe.constants.ts'
 import { changeRequestLot } from '../../../test/lot-describe.ts'
 import {
@@ -43,7 +44,6 @@ import { runRulesIn } from '../../../test/quality-workspace.ts'
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { SOURCE_INDEX_FILE } from '../api/source-functions.constants.ts'
-import { GATE_RECORD_FILE } from '../gate-records/gate-records.constants.ts'
 import { GITHUB_VENDOR } from '../host/github/github-vendor.ts'
 import { GITHUB_NOUNS } from '../host/github/github.constants.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
@@ -56,6 +56,7 @@ import { titleVersionFault } from './compose-change-request.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChangeRequestLot } from '../../../test/lot-describe.types.ts'
+import type { StepStatus } from '../gate/gate.types.ts'
 import type { HostVendorRecord } from '../host/host.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -77,18 +78,16 @@ function writeDocsRecord(params: {
 	stateHash: string
 	status: string
 }): void {
-	const name = GATE_RECORD_FILE.replace('{mode}', 'contrib')
-	const path = git({ root: params.lot.worktree, args: ['rev-parse', '--git-path', name] }).trim()
-	writeFileSync(
-		resolve(params.lot.worktree, path),
-		JSON.stringify({
+	writeRecordOf({
+		root: params.lot.worktree,
+		record: {
 			mode: 'contrib',
 			at: '2026-11-17T00:00:00Z',
 			head: 'h',
 			stateHash: params.stateHash,
-			steps: [{ name: 'docs', status: params.status, counts: {} }],
-		}),
-	)
+			steps: [{ name: 'docs', status: params.status as StepStatus, counts: {} }],
+		},
+	})
 }
 
 describe('readChangeRequestSources', { timeout: STORE_CASE_TIMEOUT }, () => {

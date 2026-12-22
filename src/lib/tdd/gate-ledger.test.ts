@@ -1,6 +1,8 @@
 /**
  * The gate part's ledger of open failures (D2): what opens an entry, what clears it, and what changes nothing.
  */
+import { gateRecordOf, originOf } from '../../../test/gate-record-fixtures.ts'
+import { failureRunOf, gatePartOf } from '../../../test/tests-record-file.ts'
 import { foldGateRecords, seededGatePart } from './gate-ledger.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -64,7 +66,7 @@ function record(params: {
 	base?: GateRecord['base']
 	reused?: GateRecord['reused']
 }): GateRecord {
-	return {
+	return gateRecordOf({
 		mode: params.mode ?? 'fast',
 		at: params.at,
 		head: params.head ?? HEAD_A,
@@ -72,7 +74,7 @@ function record(params: {
 		steps: [{ name: 'check', status: 'passed', counts: {} }, ...params.steps],
 		...(params.base && { base: params.base }),
 		...(params.reused && { reused: params.reused }),
-	}
+	})
 }
 
 /** The keys of the part's open entries, nameless and unknown ones as `nameless` and `unknown`. */
@@ -81,6 +83,12 @@ function openOf(part: TestsRecordGate | undefined): string[] {
 		if (failure.key !== null) return failure.key
 		return 'unknown' in failure ? 'unknown' : 'nameless'
 	})
+}
+
+/** A part seeded over a damaged file with no record, the counter at 9: its unknown entry numbered 9. */
+function seededPart(): TestsRecordGate {
+	const own = { at: 'T09', head: HEAD_A, stateHash: TREE_A }
+	return seededGatePart({ why: 'tests.json is not JSON', records: [], own, counter: 9 })
 }
 
 /** The part a failing fast run of `KEY` at 10:00 leaves. */
@@ -95,6 +103,7 @@ describe('foldGateRecords - a named failure opens, with its run', () => {
 	it('a failed test step naming a key -> one named entry: its key, cases, mode, head, tree and time; the summary is the run', () => {
 		expect(failingPart()).toEqual({
 			mode: 'fast',
+			seq: 10,
 			at: 'T10',
 			head: HEAD_A,
 			stateHash: TREE_A,
@@ -107,6 +116,7 @@ describe('foldGateRecords - a named failure opens, with its run', () => {
 					head: HEAD_A,
 					stateHash: TREE_A,
 					at: 'T10',
+					seq: 10,
 				},
 			],
 		})
@@ -178,7 +188,7 @@ describe('foldGateRecords - what keeps a named failure open', () => {
 				mode: 'full',
 				at: 'T11',
 				steps: [passedStep({ ranFiles: [KEY], selects: 'all' })],
-				reused: { at: 'T09', head: HEAD_A },
+				reused: originOf('T09', HEAD_A),
 			}),
 		},
 	])('a failure of the key, then $what -> kept', ({ next, previousKey }) => {
@@ -218,22 +228,24 @@ describe('foldGateRecords - what clears a named failure', () => {
 	})
 
 	it('a key with no project (an older cli’s), then a |node| run of the same file passing -> cleared', () => {
-		const previous: TestsRecordGate = {
+		const previous = gatePartOf({
 			mode: 'fast',
+			seq: 10,
 			at: 'T10',
 			head: HEAD_A,
 			stateHash: TREE_A,
 			failures: [
-				{
+				failureRunOf({
 					key: 'src/a.test.ts',
 					cases: [],
 					mode: 'fast',
 					head: HEAD_A,
 					stateHash: TREE_A,
 					at: 'T10',
-				},
+					seq: 10,
+				}),
 			],
-		}
+		})
 
 		expect(
 			openOf(
@@ -252,7 +264,7 @@ describe('foldGateRecords - what clears a named failure', () => {
 			head: HEAD_B,
 			stateHash: TREE_B,
 			steps: [passedStep({ ranFiles: [KEY], selects: 'all' })],
-			reused: { at: 'T11', head: HEAD_B },
+			reused: originOf('T11', HEAD_B),
 		})
 
 		expect(foldGateRecords({ previous: failingPart(), records: [next] })).toMatchObject({
@@ -306,6 +318,7 @@ describe('foldGateRecords - nameless and unknown failures', () => {
 				head: HEAD_A,
 				stateHash: TREE_A,
 				at: 'T10',
+				seq: 10,
 				ranFiles: [KEY],
 				failed: 1,
 			},
@@ -351,12 +364,7 @@ describe('foldGateRecords - nameless and unknown failures', () => {
 	})
 
 	it('an unknown entry, then a scoped pass -> kept; then a whole-suite pass with a skipped tdd step -> cleared', () => {
-		const seeded = seededGatePart({
-			why: 'tests.json is not JSON',
-			at: 'T09',
-			head: HEAD_A,
-			stateHash: TREE_A,
-		})
+		const seeded = seededPart()
 		const kept = foldGateRecords({
 			previous: seeded,
 			records: [record({ at: 'T10', steps: [passedStep({ ranFiles: [KEY] })] })],
@@ -406,24 +414,14 @@ describe('foldGateRecords - nameless and unknown failures', () => {
 				}),
 			],
 		})
-		const seeded = seededGatePart({
-			why: 'tests.json is not JSON',
-			at: 'T09',
-			head: HEAD_A,
-			stateHash: TREE_A,
-		})
+		const seeded = seededPart()
 
 		expect(openOf(foldGateRecords({ previous: seeded, records: [coreShaped] }))).toEqual(open)
 	})
 
 	it('a step whose selects reads no known word -> never a whole-suite pass', () => {
 		const odd = { ...passedStep({ ranFiles: [KEY] }), selects: 'some' } as unknown as RecordedStep
-		const seeded = seededGatePart({
-			why: 'tests.json is not JSON',
-			at: 'T09',
-			head: HEAD_A,
-			stateHash: TREE_A,
-		})
+		const seeded = seededPart()
 
 		expect(
 			openOf(
@@ -436,51 +434,41 @@ describe('foldGateRecords - nameless and unknown failures', () => {
 	})
 })
 
-describe('foldGateRecords - a part an older cli wrote', () => {
-	it('no failures field and a failed test counted, then a scoped pass that leaves the file out -> an unknown entry kept', () => {
-		const older: TestsRecordGate = {
+describe('seededGatePart', () => {
+	it('a why, the worktree records numbered 11 (a whole-suite pass) and 12 (a fast run failing the key), the counter at 14 -> the part at 12 with that run folded, the unknown entry at 14', () => {
+		const passing = record({
+			mode: 'full',
+			at: 'T11',
+			steps: [passedStep({ ranFiles: [KEY], selects: 'all' })],
+		})
+		const failing = record({ at: 'T12', steps: [failedStep({ keys: [KEY], ranFiles: [KEY] })] })
+
+		expect(
+			seededGatePart({
+				why: 'tests.json is not JSON',
+				records: [failing, passing],
+				own: { at: 'T09', head: HEAD_B, stateHash: TREE_B },
+				counter: 14,
+			}),
+		).toEqual({
 			mode: 'fast',
-			at: 'T10',
+			seq: 12,
+			at: 'T12',
 			head: HEAD_A,
 			stateHash: TREE_A,
 			tests: FAILED_COUNTS.tests,
-		}
-
-		expect(
-			openOf(
-				foldGateRecords({
-					previous: older,
-					records: [record({ at: 'T11', steps: [passedStep({ ranFiles: [OTHER_KEY] })] })],
-				}),
-			),
-		).toEqual(['unknown'])
-	})
-
-	it('an older cli’s record (counts, failing files, no ran keys) -> opens from its failed step, clears nothing', () => {
-		const olderRecord = record({
-			at: 'T11',
-			steps: [
-				{ name: 'tests', status: 'failed', counts: FAILED_COUNTS, failing: ['src/b.test.ts'] },
+			failures: [
+				{ key: null, unknown: 'tests.json is not JSON', at: 'T12', seq: 14 },
+				{
+					key: KEY,
+					cases: [`${KEY} > group > one`],
+					mode: 'fast',
+					head: HEAD_A,
+					stateHash: TREE_A,
+					at: 'T12',
+					seq: 12,
+				},
 			],
-		})
-
-		expect(openOf(foldGateRecords({ previous: failingPart(), records: [olderRecord] }))).toEqual([
-			KEY,
-			'src/b.test.ts',
-		])
-	})
-})
-
-describe('seededGatePart', () => {
-	it('a why, a time and a tree -> a part with no mode, no counts and one unknown entry', () => {
-		expect(
-			seededGatePart({ why: 'tests.json is not JSON', at: 'T09', head: HEAD_A, stateHash: TREE_A }),
-		).toEqual({
-			mode: null,
-			at: 'T09',
-			head: HEAD_A,
-			stateHash: TREE_A,
-			failures: [{ key: null, unknown: 'tests.json is not JSON', at: 'T09' }],
 		})
 	})
 })

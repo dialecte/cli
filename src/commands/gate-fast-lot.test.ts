@@ -159,9 +159,11 @@ describe(
 			writeFileSync(join(state, FAILING_FILE), '')
 
 			await runGate({ cwd: lot.worktree, argv: [] })
+			const run = readGateRecords(lot.worktree).find((record) => record.mode === 'fast')
 
 			expect(gatePartOf(lot)).toEqual({
 				mode: 'fast',
+				seq: run?.seq,
 				at: expect.any(String),
 				head: git({ root: lot.worktree, args: ['rev-parse', 'HEAD'] }).trim(),
 				stateHash: headStateHashOf({ root: lot.worktree }),

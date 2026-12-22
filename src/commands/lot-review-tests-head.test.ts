@@ -51,6 +51,7 @@ describe('lot review - the head of the gate evidence', { timeout: STORE_CASE_TIM
 				...record,
 				gate: {
 					mode: 'fast',
+					seq: 0,
 					at: '2026-11-17T00:00:00Z',
 					head: PART_HEAD,
 					stateHash: treeOf(lot),

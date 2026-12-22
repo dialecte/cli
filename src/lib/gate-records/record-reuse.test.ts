@@ -1,13 +1,12 @@
 /** `reusedResults`: the steps of a reused record as results, keeping what the record said of each. */
+import { gateRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { reusedResults } from './record-reuse.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { GateRecord } from './gate-records.types.ts'
-
 const FLAKY_FILES = ['src/a.test.ts', 'src/b.test.ts']
 
-const RECORD: GateRecord = {
+const RECORD = gateRecordOf({
 	mode: 'full',
 	at: '2026-11-09T10:00:00.000Z',
 	head: 'a'.repeat(40),
@@ -22,7 +21,7 @@ const RECORD: GateRecord = {
 		},
 		{ name: 'check', status: 'passed', counts: {} },
 	],
-}
+})
 
 describe('reusedResults', () => {
 	it('a recorded step with failing files → its result keeps them; a step without any has none', () => {

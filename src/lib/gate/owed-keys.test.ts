@@ -1,4 +1,5 @@
 /** `owedFilesOf` and `changedOnlyOwedRun`: the files an open ledger owes, and the changed-only command rewritten for them. */
+import { failureRunOf } from '../../../test/tests-record-file.ts'
 import {
 	OWED_DROPPED_FILES_NOTE,
 	OWED_LEFT_OPEN_NOTE,
@@ -16,15 +17,15 @@ const RUN = { mode: 'fast', head: 'h1', stateHash: 's1', at: '2026-12-01T10:00:0
 const VITEST = './node_modules/.bin/vitest'
 
 function named(key: string): TestFailure {
-	return { ...RUN, key, cases: [`${key} > a case`] }
+	return failureRunOf({ ...RUN, key, cases: [`${key} > a case`] })
 }
 
 function nameless(ranFiles: string[]): TestFailure {
-	return { ...RUN, key: null, ranFiles, failed: 1 }
+	return failureRunOf({ ...RUN, key: null, ranFiles, failed: 1 })
 }
 
 function unknown(): TestFailure {
-	return { key: null, unknown: 'tests.json did not read', at: RUN.at }
+	return failureRunOf({ key: null, unknown: 'tests.json did not read', at: RUN.at })
 }
 
 function everyFile(): boolean {

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { FAKE_VITEST } from '../../test/fake-vitest.constants.ts'
+import { storeRecordOf } from '../../test/gate-record-fixtures.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
 import {
 	FAST_RECORD_FILE,
@@ -17,7 +18,6 @@ import {
 	runGateIn,
 } from '../../test/scratch-checks.ts'
 import { computeCheckKey, hashGateCommand } from '../lib/gate-records/check-key.ts'
-import { storeCheckRecord } from '../lib/gate-records/check-store.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -85,7 +85,7 @@ describe(
 			const recorded = readRecordFile<GateRecord>({ root: recorder, name: FAST_RECORD_FILE })
 			if (!recorded) throw new Error('no fast record')
 			const throttledSteps = steps.map((step) => ({ ...step, run: `nice -n 10 ${step.run}` }))
-			storeCheckRecord({
+			storeRecordOf({
 				root: upgraded,
 				record: {
 					...recorded,
@@ -95,7 +95,7 @@ describe(
 					}),
 				},
 			})
-			storeCheckRecord({
+			storeRecordOf({
 				root: control,
 				record: {
 					...recorded,

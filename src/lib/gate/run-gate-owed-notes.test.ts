@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
+import { failureRunOf } from '../../../test/tests-record-file.ts'
 import { FLAKY_NOTE } from './gate-config.constants.ts'
 import {
 	OWED_DROPPED_FILES_NOTE,
@@ -127,11 +128,11 @@ const PLAIN_STEP: GateStep = {
 }
 
 function named(key: string): TestFailure {
-	return { ...RUN, key, cases: [`${key} > g > c`] }
+	return failureRunOf({ ...RUN, key, cases: [`${key} > g > c`] })
 }
 
 function unknown(): TestFailure {
-	return { key: null, unknown: 'tests.json did not read', at: RUN.at }
+	return failureRunOf({ key: null, unknown: 'tests.json did not read', at: RUN.at })
 }
 
 function holdsEveryFile(): boolean {
