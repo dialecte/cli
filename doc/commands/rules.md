@@ -205,5 +205,5 @@ Flags: `--no-base`, `--json`, `--base`
   trailer block (never its body or subject), an author or a committer whose name or mail holds a coding-agent host's
   signature (the exact names, addresses and domains of the host table, matched whole whatever the case), and a forbidden
   word or reference anywhere in the message are each an error on the commit's short sha, naming the field
-  (`trailer <key>`, `author`, `committer`, `message line <n>`) and the value. Outside a store lot no commit is read.
+  (`trailer <key>`, `author`, `committer`, `message line <n>`) and the value (a private list's word masked as (private), in a trailer key too). Outside a store lot no commit is read.
   `lot land` refuses the same faults before anything is pushed.

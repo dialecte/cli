@@ -96,7 +96,7 @@ export function readListedPatterns(root: string): ReferencePattern[] {
 function consumerNamePatterns(root: string): ReferencePattern[] {
 	const names = readConsumerNames(root)
 	if (names.length === 0) return []
-	return [{ label: CONSUMER_NAME_LABEL, ...wholeWordsPatternOf({ words: names }) }]
+	return [{ label: CONSUMER_NAME_LABEL, ...wholeWordsPatternOf({ words: names }), private: true }]
 }
 
 /** The consumer names of the machine's git config, trimmed, empty entries dropped; none when the key is unset. */
@@ -130,4 +130,19 @@ export function readMachineLists(root: string): MachineLists | undefined {
 export function isReferenceChecked(file: string): boolean {
 	const extension = file.split('.').at(-1)?.toLowerCase() ?? ''
 	return !REFERENCE_FREE_EXTENSIONS.includes(extension)
+}
+
+/**
+ * The patterns of a person's private lists for the package at `root`: a contributor's consumer names with
+ * `wordPatterns` (the forbidden words it read); a consumer has none.
+ *
+ * @intent read the private patterns once, for every masking boundary
+ */
+export function privatePatternsOf(params: {
+	root: string
+	wordPatterns: readonly ReferencePattern[]
+}): ReferencePattern[] {
+	const consumerNames =
+		readProfile(params.root) === 'contributor' ? consumerNamePatterns(params.root) : []
+	return [...consumerNames, ...params.wordPatterns]
 }

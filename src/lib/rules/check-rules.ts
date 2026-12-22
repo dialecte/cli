@@ -33,17 +33,17 @@ import {
 } from './check-rules.constants.ts'
 import { isTestShaped } from './check-test-shape-rules.ts'
 import { findUnregisteredRefusals, readCoveredModules } from './check-unregistered-refusal.ts'
-import { readListedPatterns } from './committed-text.ts'
+import { privatePatternsOf, readListedPatterns } from './committed-text.ts'
 import { createDialecteChangeReader } from './dialecte-change.ts'
 import { readEntryClasses } from './entry-classes.ts'
 import { checkFixtureFiles, judgedAtBase, testFileLengthOf } from './file-lengths.ts'
 import {
-	ForbiddenWordsListError,
 	forbiddenWordPatterns,
 	forbiddenWordsFileOf,
-	readForbiddenWords,
+	readForbiddenWordList,
 } from './forbidden-words.ts'
 import { createImportReading, packagePathOf } from './import-reading.ts'
+import { maskedRulesCheck } from './mask-private-words.ts'
 import { readQueryNamesWithNote } from './query-names.ts'
 import { checkReleasedChangelog } from './released-changelog.ts'
 import { sqlKeywordReaderOf } from './sql-literals.ts'
@@ -88,6 +88,7 @@ export function checkRules(params: {
 	const words = readWordsOf({ root, environment: params.environment })
 	const { files } = picked
 	const recorded = givenFiles.length === 0 && params.changedList === undefined
+	const privatePatterns = privatePatternsOf({ root, wordPatterns: words.patterns })
 	const noList = words.noList === undefined ? {} : { noForbiddenWordsList: words.noList }
 	// over the whole change, before any file is judged: a committed or deletion-only change is judged too
 	const quality =
@@ -98,7 +99,9 @@ export function checkRules(params: {
 					base: params.quality,
 					// a given folder judged as the files it holds, as the per-file rules judge it
 					givenFiles: givenFiles.length === 0 ? [] : files,
-					record: givenFiles.length === 0,
+					// no record of names nobody could mask
+					record: givenFiles.length === 0 && !words.withheld,
+					privatePatterns,
 				})
 	const judged = files.length === 0 ? undefined : judgeFiles({ ...params, files, words })
 	const findings = [
@@ -115,17 +118,21 @@ export function checkRules(params: {
 	const warnings = findings.length - errors
 	const allowedField = Object.keys(allowed).length ? { allowed } : {}
 	if (recorded) recordRules({ root, files, errors, warnings, ...allowedField })
-	return {
-		files,
-		errors,
-		warnings,
-		findings,
-		...allowedField,
-		...noList,
-		...judged?.fields,
-		...(quality !== undefined && { quality: quality.result }),
-		...(quality !== undefined && quality.notes.length > 0 && { qualityNotes: quality.notes }),
-	}
+	return maskedRulesCheck({
+		check: {
+			files,
+			errors,
+			warnings,
+			findings,
+			...allowedField,
+			...noList,
+			...judged?.fields,
+			...(quality !== undefined && { quality: quality.result }),
+			...(quality !== undefined && quality.notes.length > 0 && { qualityNotes: quality.notes }),
+		},
+		patterns: privatePatterns,
+		withheld: words.withheld,
+	})
 }
 
 /**
@@ -301,28 +308,28 @@ function pickFiles(params: {
 
 /**
  * A contributor's forbidden words as patterns, the user file when no list is configured, or the error of a list file
- * that cannot be read; a consumer's: nothing.
+ * that cannot be read (the words still read stay patterns, and the run is `withheld`); a consumer's: nothing.
  */
 function readWordsOf(params: { root: string; environment?: Readonly<NodeJS.ProcessEnv> }): {
 	patterns: ReferencePattern[]
 	findings: RuleFinding[]
 	noList?: string
+	withheld?: true
 } {
 	if (readProfile(params.root) !== 'contributor') return { patterns: [], findings: [] }
-	try {
-		const words = readForbiddenWords(params)
-		if (words.length) return { patterns: forbiddenWordPatterns(words), findings: [] }
+	const { words, unreadable } = readForbiddenWordList(params)
+	const patterns = forbiddenWordPatterns(words)
+	if (unreadable)
 		return {
-			patterns: [],
-			findings: [],
-			noList: forbiddenWordsFileOf({ environment: params.environment }),
+			patterns,
+			findings: [unreadableFinding({ file: unreadable.file, message: unreadable.message })],
+			withheld: true,
 		}
-	} catch (error) {
-		if (!(error instanceof ForbiddenWordsListError)) throw error
-		return {
-			patterns: [],
-			findings: [unreadableFinding({ file: error.file, message: error.message })],
-		}
+	if (words.length) return { patterns, findings: [] }
+	return {
+		patterns,
+		findings: [],
+		noList: forbiddenWordsFileOf({ environment: params.environment }),
 	}
 }
 

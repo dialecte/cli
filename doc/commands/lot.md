@@ -181,12 +181,13 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              is refused when its title does not name the new version (read at the lot's own fork
              point: a lot started on an open release lot sets none), naming lot brief; the record
              text is checked first (a reference, a forbidden word, a plan entry id, a link or a path
-             outside the tree refused, naming the word and the record); the open change request
-             (landing.json's, else the branch's newest) is edited only when its title or body reads
-             otherwise, a person's part after the kept marker kept (a body without that heading
-             holding a person's text refused, never dropped); a damaged lot refused; --print prints
-             and sends nothing; no change request yet prints the text and names lot land; --json {
-             title, body, changeRequest, head, sent }
+             outside the tree refused, naming the word (a private list's word masked as (private))
+             and the record); the open change request (landing.json's, else the branch's newest) is
+             edited only when its title or body reads otherwise, a person's part after the kept
+             marker kept (a body without that heading holding a person's text refused, never
+             dropped); a damaged lot refused; --print prints and sends nothing; no change request
+             yet prints the text and names lot land; --json { title, body, changeRequest, head, sent
+             }
   describe - a worktree holding a change not committed (the shapes `lot land` refuses: staged,
              unstaged or untracked, a rename as its two paths) is refused first (exit 1), --print
              too, before the records are read: the line names the sorted paths and the way out,
@@ -433,8 +434,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   land - between the scope hold and the tests.json hold, the lot's commits since its lot base: a
          trailer, an author or a committer naming a coding-agent host (its signatures in the host
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no
-         rebase, nothing pushed) naming the commit, the field and the value, with the way to reword
-         it
+         rebase, nothing pushed) naming the commit, the field and the value (a private list's word
+         masked as (private)), with the way to reword it
   land - the lot's commit messages, then its `changes/` entries, are held before the tests.json hold
          (after the commit-trailer hold), and the rendered title and body above the kept part after
          the entry and the rebase, before the push: a tier-map model or a vendor or model recorded
@@ -1646,7 +1647,7 @@ last landing pushed, a lot must be on its branch, and a lot cut from another lot
 Before anything is written, after the scope hold and before the `tests.json` hold, the lot's commits since its lot base
 are read: a trailer (the last trailer block of a message, never its body), an author or a committer naming a
 coding-agent host (the signatures of the host table), or a forbidden word or reference anywhere in a message, refuses
-(exit 1, nothing pushed, no rebase, no change request) naming the commit, the field and the value, with the way to
+(exit 1, nothing pushed, no rebase, no change request) naming the commit, the field and the value (a private list's word masked as (private), in a trailer key too), with the way to
 reword it; `dialecte rules` reports the same faults as `commit-identity` errors in the lot's worktree.
 
 Right after those, the lot's commit messages (every line, the subject included) and the `changes/` entries it adds or

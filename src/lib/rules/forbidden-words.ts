@@ -50,19 +50,48 @@ export function readForbiddenWords(params: {
 	/** Default: the process's environment. */
 	environment?: Readonly<NodeJS.ProcessEnv>
 }): string[] {
+	const { words, unreadable } = readForbiddenWordList(params)
+	if (unreadable) throw unreadable
+	return words
+}
+
+/**
+ * The words of the git config list always, those of the user file when it reads: a file that cannot be read is
+ * answered as `unreadable`, never as no list.
+ *
+ * @intent keep the words still readable when the list file is not, so a caller can mask them
+ */
+export function readForbiddenWordList(params: {
+	/** The repository whose git config is read. */
+	root: string
+	/** Default: the process's environment. */
+	environment?: Readonly<NodeJS.ProcessEnv>
+}): { words: string[]; unreadable?: ForbiddenWordsListError } {
 	const configured = (readGitConfig({ root: params.root, key: FORBIDDEN_WORDS_KEY }) ?? '')
 		.split(WORD_SEPARATOR)
 		.map((word) => word.trim())
-	const listed = readUserFileWords(forbiddenWordsFileOf({ environment: params.environment }))
-	const words: string[] = []
+	let listed: string[] = []
+	let unreadable: ForbiddenWordsListError | undefined
+	try {
+		listed = readUserFileWords(forbiddenWordsFileOf({ environment: params.environment }))
+	} catch (error) {
+		if (!(error instanceof ForbiddenWordsListError)) throw error
+		unreadable = error
+	}
+	return { words: distinctWordsOf([...configured, ...listed]), ...(unreadable && { unreadable }) }
+}
+
+/** `words` without an empty entry nor one already seen (compared whatever the case), in their order. */
+function distinctWordsOf(words: readonly string[]): string[] {
+	const distinct: string[] = []
 	const seen = new Set<string>()
-	for (const word of [...configured, ...listed]) {
+	for (const word of words) {
 		const folded = word.toLowerCase()
 		if (word === '' || seen.has(folded)) continue
 		seen.add(folded)
-		words.push(word)
+		distinct.push(word)
 	}
-	return words
+	return distinct
 }
 
 /** Where the user file is: the one `readForbiddenWords` reads, and the one the no-list line names. */
@@ -79,7 +108,14 @@ export function forbiddenWordsFileOf(params: {
 /** The reference pattern of the words: whole words, matched whatever the case, each literally; none without a word. */
 export function forbiddenWordPatterns(words: readonly string[]): ReferencePattern[] {
 	if (words.length === 0) return []
-	return [{ label: FORBIDDEN_WORD_LABEL, ...wholeWordsPatternOf({ words }), ignoreCase: true }]
+	return [
+		{
+			label: FORBIDDEN_WORD_LABEL,
+			...wholeWordsPatternOf({ words }),
+			ignoreCase: true,
+			private: true,
+		},
+	]
 }
 
 /**
@@ -90,7 +126,8 @@ export function forbiddenWordPatterns(words: readonly string[]): ReferencePatter
 export function wholeWordsPatternOf(params: {
 	words: readonly string[]
 }): Pick<ReferencePattern, 'source' | 'unicode'> {
-	const alternatives = params.words
+	const alternatives = [...params.words]
+		.sort((first, second) => second.length - first.length)
 		.map((word) => word.replace(REGEX_SPECIAL_PATTERN, '\\$&'))
 		.join('|')
 	return { source: `${WHOLE_WORD_START}(${alternatives})${WHOLE_WORD_END}`, unicode: true }

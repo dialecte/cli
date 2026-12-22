@@ -91,8 +91,6 @@ export function prepareChangeRequest(params: {
 	const read = readSourcesAt(params)
 	if ('refusal' in read) return read
 	const { sources } = read
-	const title = titleVersionFault({ sources, lot: basename(params.lotFolder) })
-	if (title !== undefined) return { refusal: title }
 	const forged = recordValueFault(sources)
 	if (forged !== undefined)
 		return {
@@ -120,6 +118,8 @@ export function prepareChangeRequest(params: {
 				},
 			}),
 		}
+	const title = titleVersionFault({ sources, lot: basename(params.lotFolder) })
+	if (title !== undefined) return { refusal: title }
 	return { template: template.text, sources, nouns: hostNounsOf({ root: params.worktree }) }
 }
 

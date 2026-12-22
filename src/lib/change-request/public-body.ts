@@ -10,6 +10,7 @@ import {
 	LINE_SUFFIX_PATTERN,
 } from '../review-rounds/review-record.constants.ts'
 import { findReferences } from '../rules/committed-text.ts'
+import { maskPrivateWords } from '../rules/mask-private-words.ts'
 import { PATH_OR_LINK_PATTERN, PLAN_ENTRY_ID_LABEL } from '../store/public-text.constants.ts'
 import { planEntryIdIn } from '../store/public-text.ts'
 import {
@@ -116,18 +117,25 @@ export function publicRefusalOf(params: {
 	/** The files of the lot's tree: its committed head's and its base's. */
 	treeFiles: ReadonlySet<string>
 }): PublicRefusal | undefined {
+	function refusalOf(refusal: PublicRefusal): PublicRefusal {
+		return refusal.word === undefined
+			? refusal
+			: { ...refusal, word: maskPrivateWords({ text: refusal.word, patterns: params.patterns }) }
+	}
 	for (const piece of params.pieces) {
 		const path = privatePathIn({
 			text: piece.text,
 			treeFiles: params.treeFiles,
 			committed: piece.committed === true,
 		})
-		if (path !== undefined) return { record: piece.record, label: PRIVATE_PATH_LABEL, word: path }
+		if (path !== undefined)
+			return refusalOf({ record: piece.record, label: PRIVATE_PATH_LABEL, word: path })
 		const reference = findReferences({ text: piece.text, patterns: params.patterns })[0]
 		if (reference !== undefined)
-			return { record: piece.record, label: reference.label, word: reference.text }
+			return refusalOf({ record: piece.record, label: reference.label, word: reference.text })
 		const id = planEntryIdIn({ text: piece.text, ids: params.ids })
-		if (id !== undefined) return { record: piece.record, label: PLAN_ENTRY_ID_LABEL, word: id }
+		if (id !== undefined)
+			return refusalOf({ record: piece.record, label: PLAN_ENTRY_ID_LABEL, word: id })
 	}
 	return undefined
 }
