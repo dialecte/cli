@@ -69,6 +69,7 @@ describe('the timeline entry of a station end (RND-1)', { timeout: STORE_CASE_TI
 			kind: 'station.end',
 			run: KEYED_RUN,
 			station,
+			at: expect.any(String),
 			...expected,
 		})
 	})
