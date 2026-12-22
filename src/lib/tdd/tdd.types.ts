@@ -2,6 +2,7 @@ import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
+import type { UnaccountedRed } from './green-books.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
 import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
@@ -666,6 +667,8 @@ export type TddState = {
 	unfrozen: string[]
 	findings: TddFinding[]
 	unlisted: UnlistedFile[]
+	/** The red-receipted cases of the change's files with no verdict in the change: what `tdd green` refuses; `[]` when none. */
+	unaccounted: UnaccountedRed[]
 	/** The changed test files whose run reports no case, with why (`ZERO_CASE_REASONS`); absent when none. */
 	zeroCases?: ZeroCaseRefusal[]
 	/** The changed test files no vitest config includes: out of the selection; absent when none. */

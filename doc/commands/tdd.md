@@ -29,9 +29,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged; a case with a red receipt that the run gave no verdict in its
           project (its file failed to load there, it was skipped, or its project does not run the
           file) is refused at every green that runs its file, naming the case and the project (exit
-          1, no receipt); the red of a case that left its file, earned by a wrong test form, is
-          retired by a person with lot gone <case> <reason> --by <person> --lot <lot>: green no
-          longer owes it, and a case put back under that name starts without its earlier receipts
+          1, no receipt; status and the gate print the same refused line); the red of a case that
+          left its file, earned by a wrong test form, is retired by a person with lot gone <case>
+          <reason> --by <person> --lot <lot>: green no longer owes it, and a case put back under
+          that name starts without its earlier receipts
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
@@ -350,7 +351,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test code as frozen, production changed since its red ("nothing in production changed since red"),
     and a pass. A case with a red receipt that the run gave no verdict in its project (its file failed to load
     there, it was skipped, or its project does not run the file) is refused at every green that runs its file,
-    naming the case and the project (exit 1, no receipt); a case defined in some projects only is asked in those.
+    naming the case and the project (exit 1, no receipt); `status`, the commit hook and the gate's tdd step print
+    the same `refused  <case>  <detail>` line, and the gate and the hook fail on it; a case defined in some projects
+    only is asked in those.
     The red of a case that left its file, earned by a wrong test form, is retired by a person with
     `lot gone <case> <reason> --by <person> --lot <lot>`: it is no longer owed, every receipt of the case up to the
     retirement is skipped as `(retired)` (`status`, the hand-over card), and a case put back under that name starts
@@ -366,7 +369,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test gone and a deleted test file stay `deleted`. A changed test file whose run reports no case prints
     `refused  <file>  <reason>` (the reasons of `red` above), one no runner holds `outside  <file>
     not a test file of a known runner (no vitest config includes it, no node:test import)`. A ledger that cannot be read is refused with its
-    path. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`, and, only
+    path. A case with a red receipt that the change gives no verdict (its file no longer holds it, or its project is
+    no longer run; no retirement) prints the `refused  <case>  <detail>` line `tdd green` prints, after the
+    `cannot list` lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`,
+    `unaccounted: [{ testCase, reason }]` (always, `[]` when none), and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
     files out of the selection).
   - An accept that does not count says why and names its route under the case's line, in `status`, `red`,
