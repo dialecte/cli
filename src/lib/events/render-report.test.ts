@@ -27,6 +27,7 @@ type ReportedParams = {
 	damaged?: number
 	unknownKinds?: number
 	next?: string | null
+	claimedByGreenAlone?: boolean
 }
 
 /** The report of the lot `0171-scl-subscribe` (committed unless said, 2 steps) over the events, `next` as given. */
@@ -54,6 +55,7 @@ function reportedWith(params: ReportedParams): ReportedLot {
 			records: [],
 			goneWorktrees: [],
 			mutationRuns: [],
+			claimedByGreenAlone: params.claimedByGreenAlone ?? false,
 		}),
 		next: params.next ?? null,
 	}
@@ -464,6 +466,19 @@ describe('renderLotReport: suites', () => {
 			'suites   gate --fast 6 (limit 5: S+R-1) ! · gate --full 1 (limit 1) · tdd red 3 · tdd green 3 · mutation 0 · rehearsal 1',
 			'         reused 1 whole, 1 partly · reruns 1 · fixes on the old code 2 (limit 3) · reported by agents: unit 6',
 		])
+	})
+
+	it('a CI-first lot in events mode with one fast gate → the limit is 0 and names the rule, marked over', () => {
+		expect(
+			((lines) => lines.find((line) => line.startsWith('suites ')))(
+				renderLotReport(
+					reportArgs({
+						events: stepRun({ run: 'g1', step: 'gate-fast', start: '10:00', end: '10:02' }),
+						claimedByGreenAlone: true,
+					}),
+				),
+			),
+		).toContain('gate --fast 1 (limit 0: CI-first: tdd green alone) !')
 	})
 
 	it('a run in a worktree whose cli writes no step events → its count is a lower bound with the reason named', () => {

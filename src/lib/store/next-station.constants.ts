@@ -97,7 +97,7 @@ export const NEXT_STATION_WHY = {
 	independentFixerClaimUnchecked: 'independent review fixer ended, claim unchecked',
 	noFastGate: 'review approved, no fast gate after the last edit',
 	noIndependentSinceEdit: 'no independent review after the last edit',
-	notLanded: 'review approved, fast gate green: land the lot',
+	notLanded: 'review approved: land the lot',
 	noHandover: 'no hand-over written',
 	handoverWritten: 'hand-over written',
 	noStationRecorded: 'no station recorded: record them with lot station',

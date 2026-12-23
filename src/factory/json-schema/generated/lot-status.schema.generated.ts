@@ -24,6 +24,7 @@ export type LotStatusBase = {
 
 export type LotStatusCheckName =
 	| 'tdd-red'
+	| 'tdd-green'
 	| 'tdd-green-and-gate-fast'
 	| 'gate-fast'
 	| 'gate-full'

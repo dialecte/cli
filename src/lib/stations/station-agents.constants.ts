@@ -66,14 +66,14 @@ export const STATIONS: readonly StationDefinition[] = [
 		tier: 'standard',
 		access: 'edit',
 		description:
-			'Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until `dialecte tdd green`, then the fast gate. Give it the brief.',
+			'Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief.',
 	},
 	{
 		name: 'implementer-strong',
 		tier: 'strong',
 		access: 'edit',
 		description:
-			'Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until `dialecte tdd green`, then the fast gate. Give it the brief.',
+			'Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief.',
 	},
 	{
 		name: 'reviewer',

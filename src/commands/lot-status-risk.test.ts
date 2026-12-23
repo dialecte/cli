@@ -35,7 +35,7 @@ type Setup = {
 	moves?: Move[]
 }
 
-/** One step at low effort, the reviewer asking for a fix of round 1, the fixer done, the fast gate passed. */
+/** One step at low effort, the reviewer asking for a fix of round 1, the fixer done, the green passed. */
 const FIXED_AT_ROUND_ONE: Move[] = [
 	{ station: 'test-writer', step: 1 },
 	{ check: 'tdd-red' },
@@ -45,7 +45,7 @@ const FIXED_AT_ROUND_ONE: Move[] = [
 	{ snapshot: 1 },
 	{ station: 'reviewer', round: 1, verdict: 'fix-then-repass' },
 	{ station: 'fixer', round: 1 },
-	{ check: 'gate-fast' },
+	{ check: 'tdd-green' },
 ]
 
 function lotOf(setup: Setup): StationLot {

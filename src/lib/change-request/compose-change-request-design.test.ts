@@ -24,6 +24,7 @@ function reviewPartOf(review: ReviewRecord): string {
 			messages: [],
 			treeHash: 'a'.repeat(64),
 			review,
+			ciOk: false,
 			release: false,
 		},
 		kept: undefined,

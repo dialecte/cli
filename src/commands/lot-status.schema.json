@@ -52,7 +52,14 @@
 			]
 		},
 		"checkName": {
-			"enum": ["tdd-red", "tdd-green-and-gate-fast", "gate-fast", "gate-full", "contrib"]
+			"enum": [
+				"tdd-red",
+				"tdd-green",
+				"tdd-green-and-gate-fast",
+				"gate-fast",
+				"gate-full",
+				"contrib"
+			]
 		},
 		"station": {
 			"description": "The next station the records walk to.",

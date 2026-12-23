@@ -14,13 +14,11 @@ import {
 } from '../../test/lot-review.constants.ts'
 import { landedLot, stackedLandedLot } from '../../test/lot-review.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { failureRunOf, gatePartOf, testsFileText } from '../../test/tests-record-file.ts'
 import { STACK_QUEUE_LINES } from '../lib/handover/stack-queue.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendFinding } from '../lib/review-rounds/findings-ledger.ts'
 import { LEDGER_FILE } from '../lib/review-rounds/review-rounds.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
-import { GATE_EVIDENCE_TEXTS } from '../lib/tdd/gate-evidence.constants.ts'
 import { runLotApprove } from './lot-approve.ts'
 import { runLotReview } from './lot-review.ts'
 
@@ -28,7 +26,6 @@ import { describe, expect, it } from 'vitest'
 
 import type { LandedLot } from '../../test/lot-review.types.ts'
 import type { ChangeRequestChecks } from '../lib/host/host.types.ts'
-import type { TestFailure } from '../lib/tdd/tests-record.types.ts'
 
 type HostParams = NonNullable<Parameters<typeof recordingHost>[0]>
 
@@ -48,29 +45,6 @@ const RENDER_DROPS =
 const TDD_BASE_TORN =
 	'tdd base: stack.json does not read as a stack record; the lot is never measured as one not stacked'
 const STACK_DAMAGED = `${LOT_NAME} is damaged: its stack.json does not read as a stack record`
-
-/** An unknown failure on record: only a whole-suite pass clears it, whatever file the lot's HEAD holds. */
-const UNKNOWN_FAILURE = failureRunOf({
-	key: null,
-	unknown: 'a gate run of an older cli failed 1 test(s) and named none',
-	at: 'T10',
-})
-
-/** The lot's `tests.json`: a gate part of another tree holding `failures`, written whole. */
-function writeTestsRecord(params: { lot: LandedLot; failures: TestFailure[] }): void {
-	writeFileSync(
-		join(params.lot.lotFolder, STORE_FILES.tests),
-		testsFileText({
-			gate: gatePartOf({
-				mode: 'fast',
-				at: 'T10',
-				head: params.lot.head,
-				stateHash: '9'.repeat(64),
-				failures: params.failures,
-			}),
-		}),
-	)
-}
 
 /** Green checks on `head`. */
 function greenOn(head: string): ChangeRequestChecks {
@@ -298,51 +272,6 @@ describe(
 			expect(
 				readyAnswers({ lot, host: { ...host, parent: { ...host.parent, queued: true } } }),
 			).toEqual({ review: READY_LINE, exitCode: 0, recorded: true })
-		})
-
-		it('a tests record holding a failure → both name it, approve records nothing; a pass of another tree → refused with the gate route', () => {
-			const failing = landedLot()
-			writeTestsRecord({ lot: failing, failures: [UNKNOWN_FAILURE] })
-			const stale = landedLot()
-			writeTestsRecord({ lot: stale, failures: [] })
-			function host(lot: LandedLot): HostParams {
-				return {
-					existing: lot.changeRequest,
-					checks: greenOn(lot.head),
-					queueKind: { kind: 'queue', noun: 'merge queue' },
-				}
-			}
-			const staleReason = `${fillMessage({
-				template: GATE_EVIDENCE_TEXTS.gateStale,
-				values: { mode: 'fast', at: 'T10' },
-			})}${fillMessage({
-				template: GATE_EVIDENCE_TEXTS.route,
-				values: { route: 'fast', worktree: stale.worktree, lot: LOT_NAME },
-			})}`
-			const reason = `tests.json holds failing tests: ${UNKNOWN_FAILURE.unknown}: only a whole-suite pass clears it: run dialecte gate --release in ${failing.worktree} to record a whole-suite pass`
-
-			const approve = runLotApprove({
-				cwd: failing.workspace.repository,
-				argv: [LOT_NAME, '--by', REVIEWER],
-				host: recordingHost(host(failing)).host,
-			})
-			const review = runLotReview({
-				cwd: failing.workspace.repository,
-				argv: [LOT_NAME, '--no-open'],
-				host: recordingHost(host(failing)).host,
-			})
-
-			expect({
-				review: review.output.split('\n').find((line) => line.startsWith('approve: ')),
-				approve: approve.output,
-				recorded: existsSync(join(failing.lotFolder, STORE_FILES.approvals)),
-				stale: readyAnswers({ lot: stale, host: host(stale) }),
-			}).toEqual({
-				review: `approve: would refuse: ${reason}`,
-				approve: `lot approve: ${LOT_NAME} not approved: ${reason}; nothing recorded, nothing queued`,
-				recorded: false,
-				stale: { review: `approve: would refuse: ${staleReason}`, exitCode: 1, recorded: false },
-			})
 		})
 	},
 )

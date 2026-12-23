@@ -31,6 +31,8 @@ export const LOT_APPROVE_LINES = {
 	checksFailing: 'checks failing on the head: {names}',
 	checksPending: 'checks pending on the head: {names}',
 	checksNone: 'no check on the head yet',
+	checksNoCiOk:
+		'the {job} check is not among the checks green on the head ({names}): approve needs {job} green on the head',
 	blocking: 'findings open: {rows}',
 	approved:
 		'lot approve: {lot} approved by {by} on {head}, {changeRequestNoun} #{number} queued{via}',

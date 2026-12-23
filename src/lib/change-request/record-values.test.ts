@@ -18,6 +18,7 @@ function sourcesWith(params: Pick<ChangeRequestSources, 'review' | 'tests'>): Ch
 	return {
 		messages: ['feat(x): x'],
 		treeHash: TREE,
+		ciOk: false,
 		release: false,
 		...params,
 	}

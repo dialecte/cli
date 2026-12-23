@@ -9,13 +9,14 @@ import { basename, dirname, join } from 'node:path'
 import { CHANGELOG_FILE, NO_ENTRY_EXTENSION } from '../changelog/changelog.constants.ts'
 import { readSections } from '../changelog/sections.ts'
 import { lotGitDeclaredHighOf } from '../design/base-declared.ts'
-import { readContribRecord, readGateRecords } from '../gate-records/gate-records.ts'
 import { headStateHashOf } from '../gate-records/state-hash.ts'
 import { readCommitOrNone, readFilesAtRevision, readGit, tryReadGit } from '../git.ts'
 import { readLanding } from '../handover/land-record.ts'
 import { HOST_VENDORS } from '../host/host-vendors.constants.ts'
 import { hostNounsOf, vendorOf } from '../host/select-host.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { ciOkGreenOf } from '../landing/ci-ok.ts'
+import { ciEvidenceOf } from '../landing/ci-record.ts'
 import { lotBaseOf } from '../landing/lot-base.ts'
 import { readStackParent } from '../landing/read-stack-parent.ts'
 import { versionAtRevision } from '../package-json-revision.ts'
@@ -40,7 +41,6 @@ import { STORE_FILES } from '../store/store.constants.ts'
 import { readTestsRecord } from '../tdd/tests-record.ts'
 import {
 	ADDED_STATUS,
-	DOCS_STEP,
 	FRAGMENT_PATTERN,
 	HEAD_TREE,
 	CHANGE_REQUEST_LINES,
@@ -223,7 +223,7 @@ function readSourcesAt(params: {
 		declaredHigh: lotGitDeclaredHighOf({ lotFolder: params.lotFolder }).globs,
 	})
 	const changelog = changelogOf({ worktree: params.worktree, changes })
-	const docsPassed = docsPassedOn({ worktree: params.worktree, treeHash })
+	const ciOk = ciOkAtHeadOf(params)
 	const dependsOn = stackParentChangeRequestOf({ lotFolder: params.lotFolder })
 	const overlaps = readLotOverlaps({ lotFolder: params.lotFolder }).overlaps.map((record) => ({
 		lot: record.lot,
@@ -245,7 +245,7 @@ function readSourcesAt(params: {
 		...(standing.effort !== undefined && { effort: standing.effort }),
 		...(overlaps.length > 0 && { overlaps }),
 		...(dependsOn !== undefined && { dependsOn }),
-		...(docsPassed !== undefined && { docsPassed }),
+		ciOk,
 		quality: bodyQualityOf({ worktree: params.worktree, base }),
 		...version,
 	}
@@ -448,18 +448,19 @@ function headText(params: { worktree: string; path: string }): string {
 	)
 }
 
-/** Whether the newest gate or contrib run on the landed tree that ran the docs step passed it; undefined when none did. */
-function docsPassedOn(params: { worktree: string; treeHash: string }): boolean | undefined {
-	const contrib = readContribRecord(params.worktree)
-	const runs = [...readGateRecords(params.worktree), ...(contrib === undefined ? [] : [contrib])]
-		.filter((record) => record.stateHash === params.treeHash)
-		.filter((record) => record.steps.some((step) => step.name === DOCS_STEP))
-		.sort((left, right) => right.at.localeCompare(left.at))
-	return runs[0]?.steps.find((step) => step.name === DOCS_STEP)?.status === 'passed'
-		? true
-		: runs.length === 0
-			? undefined
-			: false
+/**
+ * Whether the `ci-ok` result is green at the worktree's head in the lot's `ci.jsonl` (what a verb read from the host
+ * for the landed change request); false without a landing, a record of that head, or the job.
+ */
+function ciOkAtHeadOf(params: { lotFolder: string; worktree: string }): boolean {
+	const landing = readLanding({ lotFolder: params.lotFolder })
+	if (landing === undefined) return false
+	const evidence = ciEvidenceOf({
+		lotFolder: params.lotFolder,
+		number: landing.number,
+		head: readGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] }).trim(),
+	})
+	return evidence !== undefined && ciOkGreenOf({ checks: evidence.checks })
 }
 
 /** The head's version when it differs from the base's (a base reading none differs); nothing otherwise. */

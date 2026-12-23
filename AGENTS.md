@@ -48,9 +48,10 @@ pass.
 
 Tests first, red before green, co-located with the code.
 
-- Every step: `node src/cli.ts tdd red` then `node src/cli.ts tdd green` for its cases, the tests related to
-  the touched files, `npm run check`, and `node src/cli.ts rules` on the touched files.
-- Every behaviour: `node src/cli.ts gate --fast`.
+- Every step: `node src/cli.ts tdd red`, then one whole `node src/cli.ts tdd green`: in the lot's worktree it runs
+  the package's hook steps (`check`, `rules` on the touched files), then the cases of the changed test files; tests
+  related to changed production run on CI.
+- No local `gate --fast` per step or behaviour: the closing gate is CI on the lot's exact head.
 - Every lot: the full suite runs on CI, on every push of its change request; a commit's hook runs no test: the tdd
   receipts of the lot (every case red then green, its green taken at the production as committed: after a change of
   production, `node src/cli.ts tdd green --base <lot base>` again), then `check` and `rules` on the touched files

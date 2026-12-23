@@ -100,7 +100,7 @@ export function readStationRecords(params: {
  * The landing flow of the tree the lot works in: a missing folder reads as a hand-over, and so does an unreadable
  * workflow file (a read error never throws here).
  */
-function readLandingFlow(params: { root: string }): LandingFlowName {
+export function readLandingFlow(params: { root: string }): LandingFlowName {
 	try {
 		return landingFlowOf(params.root)
 	} catch {
@@ -288,6 +288,7 @@ function timelineEntryOf(params: {
 		check,
 		passed: event.exit === 0,
 		throwaway: event.throwaway === true,
+		...(event.narrowed === true ? { narrowed: true } : {}),
 		...stateHashOf(event),
 	}
 }

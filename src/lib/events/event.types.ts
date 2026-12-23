@@ -22,8 +22,9 @@ export type EventEnvelope = {
 /** The kinds a reader knows, each with the fields it may carry beside the envelope. */
 export type EventFieldsByKind = Readonly<Record<string, readonly string[]>>
 
-/** One event: the envelope and the fields of its kind. */
-export type LotEvent = EventEnvelope & Record<string, unknown>
+/** One event: the envelope and the fields of its kind. A step end's `exit` and `narrowed` are typed. */
+export type LotEvent = EventEnvelope &
+	Record<string, unknown> & { exit?: number; narrowed?: boolean }
 
 /** What a caller gives to make an envelope; the clock and the pid are injectable. */
 export type MakeEnvelopeParams = {

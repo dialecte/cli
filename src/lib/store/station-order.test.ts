@@ -187,6 +187,34 @@ const GROUPS: Group[] = [
 		refused: [TEST_REVIEWER_1, REVIEWER_1],
 	},
 	{
+		label: 'R14: next check tdd-green step 1 of two (the step claim in events mode)',
+		next: nextOf({ kind: 'check', check: 'tdd-green', step: 1 }),
+		steps: 2,
+		allowed: [IMPLEMENTER_1, TEST_WRITER_1],
+		refused: [
+			FIXER,
+			{ station: 'implementer', step: 2 },
+			{ station: 'implementer' },
+			TEST_REVIEWER_1,
+			REVIEWER_1,
+		],
+	},
+	{
+		label:
+			"R22: next check tdd-green of round 1, the round fixer's claim in events mode (two steps)",
+		next: nextOf({ kind: 'check', check: 'tdd-green', round: 1 }),
+		steps: 2,
+		allowed: [{ station: 'fixer', round: 1 }, { station: 'implementer', step: 2 }, TEST_WRITER_1],
+		refused: [{ station: 'implementer' }, { station: 'fixer', round: 2 }, FIXER, REVIEWER_1],
+	},
+	{
+		label:
+			"next check tdd-green with no step and no round, the independent fixer's claim in events mode",
+		next: nextOf({ kind: 'check', check: 'tdd-green' }),
+		allowed: [FIXER, IMPLEMENTER_1, TEST_WRITER_1],
+		refused: [INDEPENDENT],
+	},
+	{
 		label: 'R22: next a failed gate-fast of round 1 (two steps)',
 		next: nextOf({ kind: 'check', check: 'gate-fast', round: 1 }),
 		steps: 2,
@@ -298,7 +326,7 @@ describe('the walk of a strong run', { timeout: STORE_CASE_TIMEOUT }, () => {
 			next: {
 				kind: 'check',
 				station: null,
-				check: 'tdd-green-and-gate-fast',
+				check: 'tdd-green',
 				step: 1,
 				round: null,
 				why: 'implementer step 1 ended, claim unchecked',

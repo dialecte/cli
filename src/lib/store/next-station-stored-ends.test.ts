@@ -208,7 +208,7 @@ const BUILT_ROWS: BuiltRow[] = [
 		],
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
@@ -277,7 +277,7 @@ const STEP_ROWS: StepRow[] = [
 		],
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},

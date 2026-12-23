@@ -25,7 +25,7 @@ import {
 	registryOfLotFolder,
 } from '../store/lot-records.ts'
 import { isClosedState, lotState } from '../store/lot-state.ts'
-import { readStationNext } from '../store/station-records.ts'
+import { readLandingFlow, readStationNext, writesStepEvents } from '../store/station-records.ts'
 import { stationSkipTexts } from '../store/station-skips.ts'
 import { listLotFolderNames } from '../store/store-folder.ts'
 import { DAMAGED_STATE, NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
@@ -121,6 +121,9 @@ export function readLotReport(params: { lotFolder: string; now: Date }): Reporte
 		roundFolders: folderNamesOf({ folder: lotFolder }),
 		records: times.records,
 		goneWorktrees: times.gone,
+		claimedByGreenAlone:
+			writesStepEvents({ events }) &&
+			readLandingFlow({ root: flowRootOf({ identity }) }) === 'ci-first',
 		mutationRuns: readMutationRunFiles({ commonFolder: commonFolderOfLotFolder(lotFolder) }).map(
 			(run) => ({ ...run, worktree: realOf(run.worktree) }),
 		),
@@ -400,6 +403,15 @@ function nextOf(params: {
 	return keep === undefined
 		? NEXT_COMMANDS.prune.replace('{name}', identity.name)
 		: keepNextOf({ name: identity.name, keep })
+}
+
+/**
+ * The folder the lot's landing flow is read from: its worktree while that is on disk, else the repository (a closed lot's
+ * worktree is gone, its identity still names it).
+ */
+function flowRootOf(params: { identity: { worktree: string | null; repository: string } }): string {
+	const { worktree, repository } = params.identity
+	return worktree !== null && existsSync(worktree) ? worktree : repository
 }
 
 /**

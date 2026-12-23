@@ -52,6 +52,7 @@ function paramsOf(
 		records: [],
 		goneWorktrees: [],
 		mutationRuns: [],
+		claimedByGreenAlone: false,
 		...overrides,
 	}
 }
@@ -97,6 +98,14 @@ describe('countSuites: counts and limits (case 25)', () => {
 		expect(
 			countSuites(paramsOf({ events: FIVE, rounds: null })).families['gate-fast'],
 		).toMatchObject({ runs: 5, limit: null, over: false })
+	})
+
+	it('a lot claimed by tdd green alone (CI-first, events mode) → gate-fast limit 0, one run is over', () => {
+		expect(
+			countSuites(paramsOf({ events: FIVE.slice(0, 2), claimedByGreenAlone: true })).families[
+				'gate-fast'
+			],
+		).toMatchObject({ runs: 1, limit: 0, over: true })
 	})
 
 	it('R4-10: a lot of 1 step and 0 rounds → gate-fast limit 1 (S + max(R, 1) - 1), never 0', () => {

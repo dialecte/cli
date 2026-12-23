@@ -42,6 +42,8 @@ const READY: LotStateInput = {
 	landing: { number: 7, url: 'https://host.test/pull/7' },
 }
 
+const CI_OK_PASSED = { name: 'ci-ok', outcome: 'passed', run: '111' } as const
+
 /** The CI evidence of the landed head: the read `state`, its checks, green only for a green state. */
 function evidenceOf(params: {
 	state: CiRecord['state']
@@ -54,7 +56,7 @@ function evidenceOf(params: {
 		number: 7,
 		head: LANDED,
 		state: params.state,
-		checks: params.checks ?? [],
+		checks: params.checks ?? (params.state === 'green' ? [CI_OK_PASSED] : []),
 		green: params.state === 'green',
 	}
 }
@@ -148,6 +150,47 @@ describe('nextCommandsOf: a ready lot landing through its change request', () =>
 			name: 'row 4: a record that found no check → review again',
 			landed: viewOf({ ci: evidenceOf({ state: 'none' }) }),
 			next: REVIEW,
+		},
+		{
+			name: 'W-21 lint alone, no ci-ok → review again, never approve',
+			landed: viewOf({
+				ci: evidenceOf({
+					state: 'green',
+					checks: [{ name: 'lint', outcome: 'passed', run: '111' }],
+				}),
+			}),
+			next: REVIEW,
+		},
+		{
+			name: 'W-21 lint alone with another head approved → review again',
+			landed: viewOf({
+				ci: evidenceOf({
+					state: 'green',
+					checks: [{ name: 'lint', outcome: 'passed', run: '111' }],
+				}),
+				approvedHeads: new Set([NEW_COMMIT]),
+			}),
+			next: REVIEW,
+		},
+		{
+			name: 'ci-ok passed with another check pending → review again, never approve',
+			landed: viewOf({
+				ci: evidenceOf({
+					state: 'pending',
+					checks: [CI_OK_PASSED, { name: 'docs', outcome: 'pending', run: '111' }],
+				}),
+			}),
+			next: REVIEW,
+		},
+		{
+			name: 'W-21 ci-ok green beside a lint check → a person approves',
+			landed: viewOf({
+				ci: evidenceOf({
+					state: 'green',
+					checks: [{ name: 'lint', outcome: 'passed', run: '111' }, CI_OK_PASSED],
+				}),
+			}),
+			next: APPROVE,
 		},
 		{
 			name: 'row 5: green and no approval of the landed head → a person approves',

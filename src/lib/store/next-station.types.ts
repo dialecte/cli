@@ -41,6 +41,8 @@ export type TimelineEntry =
 			check: CheckName
 			passed: boolean
 			throwaway: boolean
+			/** A run narrowed by name: it proves no whole claim (W-17). */
+			narrowed?: boolean
 			/** The hash of the state the check ran on (D29). */
 			stateHash?: string
 			/** When it ended: the event's `at`, or a gate record's `result.at`. The walk ignores it. */
@@ -62,7 +64,7 @@ export type StationRecords = {
 	 * effort line's class); undefined: the cap of the effort.
 	 */
 	raisedCap?: number
-	/** How the repository lands its lots: a CI-first lot closes on the fast gate and `lot land`, a hand-over lot on the full gate. */
+	/** How the repository lands its lots: a CI-first lot closes on its claim (a whole `tdd green`; the fast gate in records mode), the independent review and `lot land`, a hand-over lot on the full gate. */
 	flow: 'ci-first' | 'hand-over'
 	/** The package is a producer (a contrib check is needed). */
 	producer: boolean
@@ -93,6 +95,9 @@ export type PlacedEnd = {
 	/** The state hash of the tree the station handed over (D29); undefined in older events. */
 	stateHash: string | undefined
 }
+
+/** Who makes a claim a check proves: an implementer, or a fixer (a review round's or the independent review's). */
+export type ClaimRole = 'implementer' | 'fixer'
 
 /** A check entry that may count: never a throwaway; with the state hash it ran on, when known (D29). */
 export type CheckPoint = { position: number; passed: boolean; stateHash: string | undefined }

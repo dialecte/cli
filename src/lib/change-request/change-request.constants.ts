@@ -75,9 +75,6 @@ export const ADDED_STATUS = 'A'
 /** The index a lot's name starts with (`<index>-<repository>-<branch>`). */
 export const LOT_INDEX_OF_NAME = /^(\d+)-/
 
-/** The gate or contrib step that builds the documentation. */
-export const DOCS_STEP = 'docs'
-
 /** Why a template is not the renderer's: `{part}` the marker. */
 export const TEMPLATE_FAULTS = {
 	missing: 'missing marker <!-- dialecte:{part} -->',
@@ -113,7 +110,6 @@ export const BODY_LINES = {
 	designBy: ' by {kind}',
 	risk: 'risk class {riskClass} · effort {effort}',
 	noOverlaps: 'none',
-	noGate: 'gate: not recorded, CI is the proof',
 	gateUnknown: 'gate: {unknown}',
 	unindexedLot: 'another lot',
 	overlap: '- {index}: {reason}',
@@ -121,15 +117,11 @@ export const BODY_LINES = {
 
 /** The author's checklist, each box ticked from a record or left for the reviewer. */
 export const CHECKLIST_LINES = {
-	tests:
-		'Tests: every case of the change answered by tdd on this tree (green, accepted, revised or unchanged), no gate failure recorded on it',
+	tests: 'Tests: ci-ok passed on this head',
 	changelog: 'Changelog: a fragment, or a no-entry note with its reason',
-	docs: "Documentation: the gate's docs step passed",
+	docs: 'Documentation: ci-ok passed on this head',
 	version: 'Version: bumped only by a release lot',
 } as const
-
-/** The tdd statuses a finished change may hold: every other one leaves the tests box for the reviewer. */
-export const DONE_CASE_STATUSES: readonly string[] = ['green', 'accepted', 'revised', 'unchanged']
 
 /** Who gave a verdict, as the body names them: by kind, never a person's name. */
 export const REVIEWER_KINDS = {

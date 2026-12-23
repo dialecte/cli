@@ -30,7 +30,13 @@ describe('composeChangeRequest over a schema-1 tests.json', () => {
 
 		const text = composeChangeRequest({
 			template: TEMPLATE,
-			sources: { messages: [], release: false, tests, treeHash: tests?.gate?.stateHash ?? '' },
+			sources: {
+				messages: [],
+				release: false,
+				ciOk: false,
+				tests,
+				treeHash: tests?.gate?.stateHash ?? '',
+			},
 			nouns: GENERIC_NOUNS,
 			kept: undefined,
 		})

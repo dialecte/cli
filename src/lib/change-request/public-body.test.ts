@@ -159,6 +159,7 @@ describe('publicPiecesOf lists the free text of the records', () => {
 			messages: ['fix(x): x'],
 			sections: [{ heading: 'Deviations', text: 'Reads `src/x.ts` once.' }],
 			treeHash: 'a',
+			ciOk: false,
 			release: false,
 		}
 
@@ -180,6 +181,7 @@ describe('publicPiecesOf lists the free text of the records', () => {
 			},
 			overlaps: [{ lot: '0007-repo-other', reason: 'separate lines' }],
 			treeHash: 'a',
+			ciOk: false,
 			release: false,
 		}
 
@@ -200,6 +202,7 @@ describe('publicPiecesOf lists the free text of the records', () => {
 			messages: ['feat(x): x'],
 			changelog: { kind: 'none', reason: 'wording only', file: 'changes/x.none.md' },
 			treeHash: 'a',
+			ciOk: false,
 			release: false,
 		}
 
@@ -277,6 +280,7 @@ describe('publicPiecesOf lists the free cells of the review', () => {
 				],
 			},
 			treeHash: 'a',
+			ciOk: false,
 			release: false,
 		}
 
@@ -301,6 +305,7 @@ describe('publicPiecesOf holds the quality lines', () => {
 		const sources: ChangeRequestSources = {
 			messages: ['feat(x): x'],
 			treeHash: 'a',
+			ciOk: false,
 			release: false,
 			quality: {
 				kind: 'judged',

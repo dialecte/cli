@@ -180,7 +180,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              closed, the verdicts by reviewer kind, never a name; a row value its writer never
              writes refused), the risk class and effort, the overlaps it accepted (the other lot by
              its index, and why), the issue it closes, and the author's checklist ticked from the
-             records; a missing record reads not recorded; a lot that changes package.json's version
+             records (the tests and docs boxes on the ci-ok job green at the head, read from the
+             lot's ci.jsonl: unticked in the body lot land composes, ticked in the one lot approve
+             sends); a missing record reads not recorded; a lot that changes package.json's version
              is refused when its title does not name the new version (read at the lot's own fork
              point: a lot started on an open release lot sets none), naming lot brief; the record
              text is checked first (a reference, a forbidden word, a plan entry id, a link or a path
@@ -241,39 +243,36 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             nothing queued) unless the lot is at work, the change request landing.json names is open
             at the head the lot landed and the worktree is at that head too (an unpushed commit
             refuses), its checks ran on that head and are green (a check run again counts by its
-            newest run; a failing or pending check, or none yet, refuses), the lot's tests.json
-            holds no failing test and reads (as lot land holds it), its gate part ran on the landed
-            tree (a part that ran on another tree is refused, as is a gate that judged no test file
-            while the change holds test files, or none while it holds some; each names the dialecte
-            gate run that clears it (--fast, --full or --release) in the worktree, then lot approve
-            again; unreadable gate evidence, a gate config that does not validate or no list that
-            can record the tests refuses too, naming the read) its walk (read with the lot's state
-            set aside, a ready lot's too) asks for no step station and holds no open run when its
-            first station start carries the ordered mark, and no finding but a nit is open (open, or
-            a fix still to verify), and its text renders over the live body, and a lot reopened
-            after it landed has been reviewed again (refused, before the host is asked, while the
-            lot reads reopened, until lot land lands it again; then when no approving reviewer round
-            at or after the reopen round exists; then when the tree moved since that round and no
-            lot verify or later round covers it); the checks it reads are written to the lot
-            folder's ci.jsonl first, before its approval line and on a refusal too (a refused host
-            read writes nothing), so a refusal after the read keeps that ci.jsonl line and approves
-            nothing; a lot not at work, without a landing, or whose change request the host cannot
-            find (or refuses to read) is refused before the read, nothing written; a closed change
-            request is read, its checks kept in ci.jsonl, then refused; every reason is named at
-            once (the text checked once a stacked lot's route stands; a checks read the host refuses
-            named alone), for a lot at work the same reasons lot review's approve line prints; then
-            appends { schema, at, by, reason?, number, head } to the lot folder's approvals.jsonl,
-            which review.jsonl shows as a person's approve verdict with that head (a change request
-            text rendered on another head, after a later commit or a rebase, leaves it out; the body
-            names it by kind only, never the name; the orchestrator in any casing and spacing is
-            recorded as orchestrator), renders the change request's text again from the records,
-            makes a draft ready and queues it (the host's auto-merge or queue; a lot started with
-            --on whose change request still merges into its parent's branch queues as a stack up to
-            it through the host's stack merge, and only on a host with stacks once the parent's
-            change request, read by the parent's branch, is queued (auto-merge on or in the host's
-            queue), refused otherwise, nothing approved or queued (the checks read kept in
-            ci.jsonl): approve the parent first, or land it again once the parent merged); the only
-            verb that queues, lot land never does; a queue the host refuses after the up-front
+            newest run; a failing or pending check, or none yet, refuses) and hold the ci-ok job
+            green (the suite's evidence: another green check never stands for it, and a host that
+            reads no checks refuses with its reason), the lot's tests.json holds no failing test and
+            reads (as lot land holds it; no gate part is asked for), its walk (read with the lot's
+            state set aside, a ready lot's too) asks for no step station and holds no open run when
+            its first station start carries the ordered mark, and no finding but a nit is open
+            (open, or a fix still to verify), and its text renders over the live body, and a lot
+            reopened after it landed has been reviewed again (refused, before the host is asked,
+            while the lot reads reopened, until lot land lands it again; then when no approving
+            reviewer round at or after the reopen round exists; then when the tree moved since that
+            round and no lot verify or later round covers it); the checks it reads are written to
+            the lot folder's ci.jsonl first, before its approval line and on a refusal too (a
+            refused host read writes nothing), so a refusal after the read keeps that ci.jsonl line
+            and approves nothing; a lot not at work, without a landing, or whose change request the
+            host cannot find (or refuses to read) is refused before the read, nothing written; a
+            closed change request is read, its checks kept in ci.jsonl, then refused; every reason
+            is named at once (the text checked once a stacked lot's route stands; a checks read the
+            host refuses named alone), for a lot at work the same reasons lot review's approve line
+            prints; then appends { schema, at, by, reason?, number, head } to the lot folder's
+            approvals.jsonl, which review.jsonl shows as a person's approve verdict with that head
+            (a change request text rendered on another head, after a later commit or a rebase,
+            leaves it out; the body names it by kind only, never the name; the orchestrator in any
+            casing and spacing is recorded as orchestrator), renders the change request's text again
+            from the records, makes a draft ready and queues it (the host's auto-merge or queue; a
+            lot started with --on whose change request still merges into its parent's branch queues
+            as a stack up to it through the host's stack merge, and only on a host with stacks once
+            the parent's change request, read by the parent's branch, is queued (auto-merge on or in
+            the host's queue), refused otherwise, nothing approved or queued (the checks read kept
+            in ci.jsonl): approve the parent first, or land it again once the parent merged); the
+            only verb that queues, lot land never does; a queue the host refuses after the up-front
             queue-kind check keeps the approval (exit 1) and the same approval run again answers
             already approved, writing nothing, and queues; --by orchestrator (in any casing and
             spacing) approves the cli's own lots only (the package named @dialecte/cli), every other
@@ -484,32 +483,33 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            checks (step events, else the worktree's tdd ledger and gate records), its next is that
            station's command and also keeps the manual line, which lot start prints as its next too;
            the manual line depends on the repository's landing flow: lot land <name> in a CI-first
-           repository, handover write in any other; a CI-first lot's stations close with gate --fast
-           and an independent review, both after the last edit and in either order, then lot land
-           <name> (station lot land (<why>)), never gate --full nor contrib; a ready lot landed
-           through its change request then names, first match: the design's route while its design
-           does not stand (read as lot approve reads it), commit through the hook then land on a
-           change not committed (tracked or untracked, even beside a head that moved), lot land
-           <name> when the worktree is off the landed head, start a test-writer (an implementer for
-           a production-only fix) with --reopen on a failing ci.jsonl read of that head, naming the
-           failing checks, lot review <name> --no-open when none is green or failing yet, lot
-           approve <name> --by <who> when green and not approved at that head, else lot land <name>;
-           a ready CI-first lot whose landing stopped before its change request was recorded names
-           lot land <name>; --json adds station and rounds (review, cap, beyondCap, independent) and
-           effort { level, source, riskClass, below } (source risk-line for an effort recorded by
-           lot risk; an effort below its risk class adds a ! effort <e> below risk class <c> line,
-           ending (by <who>: <reason>) or (no go-ahead recorded)); --json adds forecast { main,
-           pairs }: the newest main line of forecast.jsonl and, per other open lot, the newer of its
-           own line against that lot and that lot's line against it (files only); a lot whose
-           records do not hold reads damaged with its reason and next: lot stop (exit 6); a lot git
-           reads merged (its tip or its work in origin/<base>, a squash included) shows committed,
-           nothing written; --json adds reopened { at, reason, number, head, round } while a lot
-           reads reopened (absent otherwise), and the state line then ends (reopened: <why>); --json
-           adds kept: { reason, by, at } for a lot kept on purpose ({ unreadable: <n> } or {
+           repository, handover write in any other; a CI-first lot's stations close with an
+           independent review after the last edit (a lot whose worktree cli writes no step events
+           keeps the fast gate too, in either order), then lot land <name> (station lot land
+           (<why>)), never gate --full nor contrib; a ready lot landed through its change request
+           then names, first match: the design's route while its design does not stand (read as lot
+           approve reads it), commit through the hook then land on a change not committed (tracked
+           or untracked, even beside a head that moved), lot land <name> when the worktree is off
+           the landed head, start a test-writer (an implementer for a production-only fix) with
+           --reopen on a failing ci.jsonl read of that head, naming the failing checks, lot review
+           <name> --no-open when none is green or failing yet, lot approve <name> --by <who> when
+           ci-ok is green and not approved at that head, else lot land <name>; a ready CI-first lot
+           whose landing stopped before its change request was recorded names lot land <name>;
+           --json adds station and rounds (review, cap, beyondCap, independent) and effort { level,
+           source, riskClass, below } (source risk-line for an effort recorded by lot risk; an
+           effort below its risk class adds a ! effort <e> below risk class <c> line, ending (by
+           <who>: <reason>) or (no go-ahead recorded)); --json adds forecast { main, pairs }: the
+           newest main line of forecast.jsonl and, per other open lot, the newer of its own line
+           against that lot and that lot's line against it (files only); a lot whose records do not
+           hold reads damaged with its reason and next: lot stop (exit 6); a lot git reads merged
+           (its tip or its work in origin/<base>, a squash included) shows committed, nothing
+           written; --json adds reopened { at, reason, number, head, round } while a lot reads
+           reopened (absent otherwise), and the state line then ends (reopened: <why>); --json adds
+           kept: { reason, by, at } for a lot kept on purpose ({ unreadable: <n> } or {
            unreadableFile: <code> } for a keep.jsonl that cannot be trusted, read kept), else null,
            the text unchanged; a ready landing lot kept on purpose names no lot close in also; a
-           land that moved the tree leaves approve refusing with the gate route; writes nothing;
-           exit 2 for an unknown or ambiguous id
+           land that moved the tree leaves approve waiting for ci-ok green on the new head; writes
+           nothing; exit 2 for an unknown or ambiguous id
   prime - the brief of a fresh driving session, read-only: the lot's state, worktree and branch, the
           station the walk names with its attempt, next and also, the open questions and findings,
           the effective scope, what the last session did (the last 40 entries), the session line
@@ -706,15 +706,16 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     <why>, from the main checkout); while a station runs every start is refused naming its end line,
     but the retry of a running non-edit station; a test-writer --step <n> of a brief step always
     starts (the revise route re-walks that step); while a check is next only the station that
-    repairs it starts (tdd red: the step's test-writer; tdd green and the fast gate: the step's
-    implementer or test-writer; a round's fast gate: its fixer, or an implementer or test-writer of
-    a brief step; a closing check: an edit station) and the line names the check and its command;
-    while a snapshot is next only a test-writer re-entry starts and the line names lot snapshot;
-    implementer-strong is the walk's implementer; a name outside the walk's seven stations, a
-    simulated lot, a --reopen start and a walk with no station to compare (a question, an answer, a
-    hand-over, land, none, unknown) are not checked; the lot state, round, running-edit and kind
-    refusals come first; a start the check accepts is written with ordered: true, a field no request
-    sets (a --from file holding ordered is refused, naming it)
+    repairs it starts (tdd red: the step's test-writer; the step's claim (tdd green, and the fast
+    gate in records mode): the step's implementer or test-writer; a round's claim: its fixer, or an
+    implementer or test-writer of a brief step; the independent fixer's claim and a closing check:
+    an edit station) and the line names the check and its command; while a snapshot is next only a
+    test-writer re-entry starts and the line names lot snapshot; implementer-strong is the walk's
+    implementer; a name outside the walk's seven stations, a simulated lot, a --reopen start and a
+    walk with no station to compare (a question, an answer, a hand-over, land, none, unknown) are
+    not checked; the lot state, round, running-edit and kind refusals come first; a start the check
+    accepts is written with ordered: true, a field no request sets (a --from file holding ordered is
+    refused, naming it)
   station skip - a person's signature (from the main checkout of the lot's repository; never an
     orchestrator, a lot session or a station) on the skip of the walk's next test-reviewer (--step
     <n>) or reviewer (--round <n>): appends { schema, at, station, step|round, by, reason }
@@ -1187,13 +1188,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   text form adds an `also:` line when there is one, five lines at most); it
   reads files only, runs no git and writes nothing. A real working lot's next station is walked from its
   records (`nextStation`: per step test-writer, `tdd red`, test-reviewer at medium or high effort,
-  implementer, `tdd green` and `gate --fast`; per review round its snapshot, reviewer, fixer or adjudicator
-  and `gate --fast`, from the highest reviewed round on: a round below it is not asked, and neither is a round
+  implementer, a whole `tdd green` (the claim; a worktree cli that writes no step events keeps `gate --fast` too);
+  per review round its snapshot, reviewer, fixer or adjudicator and the same claim, from the highest reviewed round on: a round below it is not asked, and neither is a round
   with a snapshot and no completed reviewer run below the highest snapshot round, so the walk names no round
   these two rules refuse; then `gate --full` after the last edit station, `contrib` for a producer, the
   independent review, the hand-over to write; the first unmet one wins): the text form prints it after the
   state line, `station implementer step 2 of 3 · round -/2 · effort medium` (`<what>` may be `reviewer
-  round 1`, `tdd green and gate --fast (implementer step 2 ended, claim unchecked)`, `implementer running
+  round 1`, `tdd green (implementer step 2 ended, claim unchecked)`, `implementer running
   since <at> (run <run>)`, `lot snapshot round 2`, `question to the person (round cap 2 reached)`, `handover write (no
   hand-over written)`, `unknown (<why>)`), the position line given up first, and `next` is that station's
   command (`dialecte lot station <name> start implementer --step 2`, `... end <station> --run <run>`, with `--verdict <approve|fix-then-repass>` (`<approve|back>` for the test-reviewer) for a judging station, the
@@ -1204,9 +1205,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `ci-ok` job), `run the stations, then dialecte handover write <lots.json> --out <name>` elsewhere. A station
   is ended by an end with exit 0 or none and a verdict other than `failed` or `limit`; a start with no end
   is running until a later station start comes (an end of another run, a snapshot or a check never
-  closes it: the station's own `tdd red`, `tdd green` and `gate --fast` run inside it), `no end` after; an end that names
+  closes it: the station's own `tdd red` and `tdd green` run inside it), `no end` after; an end that names
   its run and gives no `--step`/`--round` takes its start's; an end of another name, or one with no start
-  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 in
+  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 (a narrowed `tdd green` never proves a claim) in
   the lot's own worktree (never `throwaway`, no later failed run of the kind, no newer failed gate
   record), or by one inside the station's run whose `stateHash` is the one its end recorded (the tree it
   handed over); when the events say the worktree's cli writes no step events, its tdd ledger and green gate
@@ -1610,7 +1611,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     `handover run` (real and rehearsal), `lot delta --worktree` and `worktree add`: the step, whether it is heavy,
     its exit, its time, whether a gate reused records, and per gate step its status, counts, time and selection. A
     step in a worktree that links no lot, or none matching, writes nothing. The `step.end` of `tdd red` and
-    `tdd green` carries `stateHash`, the worktree's state hash after the run (computed only in a lot). A write that fails prints one
+    `tdd green` carries `stateHash`, the worktree's state hash after the run (computed only in a lot); a `tdd green` that named a test file or a case also carries `narrowed: true`. A write that fails prints one
     `events: not recorded: <reason>` line and never changes the step's exit; a step killed after its start writes
     its end as interrupted where it can. Long lists are cut, failing parts first. A step run in a worktree whose
     link names a lot that lives elsewhere (a copied or moved worktree) is written to that lot as `step.foreign`.

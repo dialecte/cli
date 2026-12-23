@@ -209,6 +209,7 @@ export const STATION_NEXT_COMMANDS = {
 /** The command of each check the next station asks for (33L1 D14). */
 export const CHECK_NEXT_COMMANDS: Readonly<Record<LotStatusCheckName, string>> = {
 	'tdd-red': 'dialecte tdd red',
+	'tdd-green': 'dialecte tdd green',
 	'tdd-green-and-gate-fast': 'dialecte tdd green && dialecte gate --fast',
 	'gate-fast': 'dialecte gate --fast',
 	'gate-full': 'dialecte gate --full',

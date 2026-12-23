@@ -80,6 +80,7 @@ function sourcesWith(sections: ChangeRequestSources['sections']): ChangeRequestS
 		messages: ['fix(x): x'],
 		summary: 'X lands.',
 		treeHash: 'a'.repeat(64),
+		ciOk: false,
 		release: false,
 		...(sections !== undefined && { sections }),
 	}

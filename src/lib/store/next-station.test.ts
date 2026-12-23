@@ -122,7 +122,7 @@ function stepDone(step: number): TimelineEntry[] {
 	]
 }
 
-/** Review rounds 1..upTo, each with `fix-then-repass`, its fixer and a passed fast gate; the next snapshot not taken. */
+/** Review rounds 1..upTo, each with `fix-then-repass`, its fixer and a whole passed tdd green; the next snapshot not taken. */
 function fixedRounds(upTo: number): TimelineEntry[] {
 	const entries: TimelineEntry[] = [...stepDone(1)]
 
@@ -131,7 +131,7 @@ function fixedRounds(upTo: number): TimelineEntry[] {
 			snapshot(round),
 			...ended({ station: 'reviewer', round, verdict: 'fix-then-repass' }),
 			...ended({ station: 'fixer', round, verdict: 'fixed' }),
-			checked({ check: 'gate-fast' }),
+			checked({ check: 'tdd-green' }),
 		)
 
 	return entries
@@ -693,31 +693,21 @@ const CASES: Case[] = [
 
 	// Row 8 and cases 1, 2, 9, 14
 	{
-		name: 'case 1, row 8: an implementer end with no green after it: claim unchecked, never reviewer',
+		name: 'case 1, row 8, W-7: an implementer end with no green after it: claim unchecked, tdd green alone, never reviewer',
 		records: { timeline: stepImplemented(1) },
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'row 8: tdd green without the fast gate is not enough',
-		records: { timeline: [...stepImplemented(1), checked({ check: 'tdd-green' })] },
-		expected: {
-			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
-			step: 1,
-			why: 'implementer step 1 ended, claim unchecked',
-		},
-	},
-	{
-		name: 'row 8: the fast gate without tdd green is not enough',
+		name: 'row 8: the fast gate alone is not a claim: tdd green asked',
 		records: { timeline: [...stepImplemented(1), checked({ check: 'gate-fast' })] },
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
@@ -734,7 +724,7 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
@@ -745,24 +735,39 @@ const CASES: Case[] = [
 		expected: { kind: 'snapshot', round: 1, why: 'round 1 not snapshot' },
 	},
 	{
-		name: 'case 2: a passed tdd green then a later failed one: not checked',
-		records: { timeline: [...stepDone(1), checked({ check: 'tdd-green', passed: false })] },
+		name: 'W-1: implementer ended, a whole tdd green after it and no fast gate: the step is done, the round 1 snapshot is next',
+		records: { timeline: [...stepImplemented(1), checked({ check: 'tdd-green' })] },
+		expected: { kind: 'snapshot', round: 1, why: 'round 1 not snapshot' },
+	},
+	{
+		name: 'W-17: a narrowed tdd green after the implementer end does not prove the claim: tdd green asked',
+		records: {
+			timeline: [
+				...stepImplemented(1),
+				{ kind: 'check', check: 'tdd-green', passed: true, throwaway: false, narrowed: true },
+			],
+		},
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'case 2: a later failed fast gate cancels the earlier passed one',
-		records: { timeline: [...stepDone(1), checked({ check: 'gate-fast', passed: false })] },
+		name: 'case 2: a passed tdd green then a later failed one: not checked',
+		records: { timeline: [...stepDone(1), checked({ check: 'tdd-green', passed: false })] },
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
+	},
+	{
+		name: 'case 2: a later failed fast gate is not read: the green after the end is the claim, the round 1 snapshot is next',
+		records: { timeline: [...stepDone(1), checked({ check: 'gate-fast', passed: false })] },
+		expected: { kind: 'snapshot', round: 1, why: 'round 1 not snapshot' },
 	},
 	{
 		name: 'case 2: a failed check then a passed one: checked',
@@ -787,7 +792,7 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
@@ -970,7 +975,7 @@ const CASES: Case[] = [
 		},
 	},
 	{
-		name: 'row 12: fixer ended, no fast gate after it',
+		name: 'row 12, W-2: fixer ended, no tdd green after it: tdd green alone',
 		records: {
 			timeline: [
 				...stepDone(1),
@@ -981,46 +986,59 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'case 14, row 12: a throwaway fast gate from a review never counts',
+		name: 'case 14, row 12: a throwaway tdd green from a review never counts',
 		records: {
 			timeline: [
 				...stepDone(1),
 				snapshot(1),
 				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
 				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
-				checked({ check: 'gate-fast', throwaway: true }),
+				checked({ check: 'tdd-green', throwaway: true }),
 			],
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'row 12: a fast gate before the fixer end does not count',
+		name: 'row 12: a tdd green before the fixer end does not count',
 		records: {
 			timeline: [
 				...stepDone(1),
 				snapshot(1),
 				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
 			],
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
+	},
+	{
+		name: 'W-2: fixer ended, a whole tdd green after it and no fast gate: the round is fixed, the round 2 snapshot is next',
+		records: {
+			timeline: [
+				...stepDone(1),
+				snapshot(1),
+				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
+				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
+				checked({ check: 'tdd-green' }),
+			],
+		},
+		expected: { kind: 'snapshot', round: 2, why: 'round 2 not snapshot' },
 	},
 	{
 		name: 'row 12, 9: fixer checked: the round 2 snapshot (cap 3)',
@@ -1075,7 +1093,7 @@ const CASES: Case[] = [
 
 	// D16-4: the adjudicator
 	{
-		name: 'D16-4: an adjudicator end after the fixer disagreed: the fast gate, round 1',
+		name: 'D16-4: an adjudicator end after the fixer disagreed: tdd green, round 1',
 		records: {
 			timeline: [
 				...disagreedRound(),
@@ -1084,37 +1102,37 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'D16-4: a fast gate between the fixer and adjudicator ends does not count',
+		name: 'D16-4: a tdd green between the fixer and adjudicator ends does not count',
 		records: {
 			timeline: [
 				...stepDone(1),
 				snapshot(1),
 				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
 				...ended({ station: 'fixer', round: 1, verdict: 'disagreed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 				...ended({ station: 'adjudicator', round: 1, verdict: 'fixed' }),
 			],
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
 	},
 	{
-		name: 'D16-4: a fast gate after both ends: the round 2 snapshot',
+		name: 'D16-4: a tdd green after both ends: the round 2 snapshot',
 		records: {
 			timeline: [
 				...disagreedRound(),
 				...ended({ station: 'adjudicator', round: 1, verdict: 'fixed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 			],
 		},
 		expected: { kind: 'snapshot', round: 2, why: 'round 2 not snapshot' },
@@ -1252,7 +1270,7 @@ const CASES: Case[] = [
 		},
 	},
 	{
-		name: 'T1-6: cap 3, fixer round 3 ended with no gate: the fast gate, before the question',
+		name: 'T1-6: cap 3, fixer round 3 ended with no green: tdd green, before the question',
 		records: {
 			timeline: [
 				...fixedRounds(2),
@@ -1263,7 +1281,7 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 3,
 			why: 'fixer round 3 ended, claim unchecked',
 		},
@@ -1294,19 +1312,19 @@ const CASES: Case[] = [
 
 	// T1-8
 	{
-		name: 'T1-8: a failed fast gate after the fixer: the fast gate again, never back to row 8',
+		name: 'T1-8: a failed tdd green after the fixer: tdd green again, never back to row 8',
 		records: {
 			timeline: [
 				...stepDone(1),
 				snapshot(1),
 				...ended({ station: 'reviewer', round: 1, verdict: 'fix-then-repass' }),
 				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
-				checked({ check: 'gate-fast', passed: false }),
+				checked({ check: 'tdd-green', passed: false }),
 			],
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		},
@@ -1471,13 +1489,13 @@ const CASES: Case[] = [
 		expected: { kind: 'station', station: 'fixer', why: 'independent review: fix-then-repass' },
 	},
 	{
-		name: 'case 13, D11: the fixer of the independent review ends with no round: placed, not unplaced, then the fast gate',
+		name: 'case 13, D11: the fixer of the independent review ends with no round: placed, not unplaced, then tdd green',
 		records: {
 			timeline: [...independentFixRequested(), ...ended({ station: 'fixer', verdict: 'fixed' })],
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			why: 'independent review fixer ended, claim unchecked',
 		},
 	},
@@ -1491,17 +1509,17 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			why: 'independent review fixer ended, claim unchecked',
 		},
 	},
 	{
-		name: 'case 13: then the full gate again',
+		name: 'case 13, W-3: a whole tdd green after the independent fixer: the walk is closing, the full gate again',
 		records: {
 			timeline: [
 				...independentFixRequested(),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 			],
 		},
 		expected: {
@@ -1516,7 +1534,7 @@ const CASES: Case[] = [
 			timeline: [
 				...independentFixRequested(),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 				checked({ check: 'gate-full' }),
 			],
 		},
@@ -1528,7 +1546,7 @@ const CASES: Case[] = [
 			timeline: [
 				...independentFixRequested(),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 				checked({ check: 'gate-full' }),
 				checked({ check: 'contrib' }),
 			],
@@ -1545,7 +1563,7 @@ const CASES: Case[] = [
 			timeline: [
 				...independentFixRequested(),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				checked({ check: 'gate-fast' }),
+				checked({ check: 'tdd-green' }),
 				checked({ check: 'gate-full' }),
 				checked({ check: 'contrib' }),
 				...ended({ station: 'independent-reviewer', verdict: 'approve' }),
@@ -1743,24 +1761,21 @@ const CASES: Case[] = [
 		},
 	},
 	{
-		name: 'D29: gate --fast inside the run on another state than the end: not counted, tdd green and gate --fast asked',
+		name: 'D29: tdd green inside the run on another state than the end: not counted, tdd green asked',
 		records: {
 			timeline: [
 				...testsApproved(1),
 				...endedAround({
 					station: 'implementer',
 					step: 1,
-					within: [
-						checked({ check: 'tdd-green', stateHash: 'h2' }),
-						checked({ check: 'gate-fast', stateHash: 'h3' }),
-					],
+					within: [checked({ check: 'tdd-green', stateHash: 'h3' })],
 					stateHash: 'h2',
 				}),
 			],
 		},
 		expected: {
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		},
@@ -1887,7 +1902,7 @@ const CASES: Case[] = [
 		},
 	},
 	{
-		name: 'SN 0511 row 8: step 1 green, its fast gate failed, then the test-writer of step 2: implementer step 1 again',
+		name: 'SN 0511 row 8, W-1: step 1 green, a later failed fast gate not read, then the test-writer of step 2: the test-reviewer of step 2',
 		records: {
 			steps: 2,
 			timeline: [
@@ -1895,14 +1910,31 @@ const CASES: Case[] = [
 				checked({ check: 'tdd-green' }),
 				checked({ check: 'gate-fast', passed: false }),
 				...testWritten(2),
-				checked({ check: 'gate-fast' }),
+			],
+		},
+		expected: {
+			kind: 'station',
+			station: 'test-reviewer',
+			step: 2,
+			why: 'step 2: tests not reviewed',
+		},
+	},
+	{
+		name: 'W-10: step 1 redone with one tdd green after it: step 1 is done, step 2 never got its green, the walk asks the implementer of step 2',
+		records: {
+			steps: 2,
+			timeline: [
+				...stepDone(1),
+				...stepImplemented(2),
+				...ended({ station: 'implementer', step: 1 }),
+				checked({ check: 'tdd-green' }),
 			],
 		},
 		expected: {
 			kind: 'station',
 			station: 'implementer',
-			step: 1,
-			why: 'implementer step 1 ended, claim unchecked; the test-writer start after it closed its window',
+			step: 2,
+			why: 'implementer step 2 ended, claim unchecked; the implementer start after it closed its window',
 		},
 	},
 	{

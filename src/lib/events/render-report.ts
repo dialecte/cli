@@ -26,6 +26,7 @@ import {
 	LEGEND_LABEL,
 	LEGEND_LINES,
 	LIMIT_RULES,
+	NO_FAST_GATE_RULE,
 	MONEY_UNKNOWN_STATIONS,
 	NO_STATIONS_LINE,
 	NOTHING_TEXT,
@@ -42,7 +43,7 @@ import {
 	UNKNOWN_EFFORT_SOURCE,
 	WORKTREE_ADD_SOURCE_TEXTS,
 } from './render-report.constants.ts'
-import { SUITE_FAMILIES } from './unrecorded-steps.constants.ts'
+import { FAST_GATE_FAMILY, SUITE_FAMILIES } from './unrecorded-steps.constants.ts'
 
 import type { LotStatusKept } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RunAttributedStep } from './attribute-steps.types.ts'
@@ -373,7 +374,8 @@ function familyText(params: { family: SuiteFamily; row: SuiteRow }): string {
 	if (row.runs === null)
 		return `${label} ${AT_LEAST_PREFIX}${row.atLeast} (${row.unknownReason ?? UNKNOWN_TEXT})`
 	const interrupted = row.interrupted > 0 ? ` (${row.interrupted} interrupted)` : ''
-	const rule = LIMIT_RULES[family]
+	const rule =
+		family === FAST_GATE_FAMILY && row.limit === 0 ? NO_FAST_GATE_RULE : LIMIT_RULES[family]
 	const limit =
 		row.limit === null ? '' : ` (limit ${row.limit}${rule === undefined ? '' : `: ${rule}`})`
 	return `${label} ${row.runs}${interrupted}${limit}${row.over ? OVER_LIMIT_MARK : ''}`
