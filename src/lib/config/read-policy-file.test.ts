@@ -227,4 +227,15 @@ describe('readPolicyFile', () => {
 		})
 		expect(read).not.toHaveProperty('digest')
 	})
+
+	it('a truncated file → the strict-JSON refusal holds no text of the file', () => {
+		const file = fileOf('{"a": "qzvalueword"')
+
+		const read = readPolicyFile({ file })
+
+		expect({
+			refused: read.missing ? null : read.findings.length > 0,
+			text: JSON.stringify(read).includes('qzvalueword'),
+		}).toEqual({ refused: true, text: false })
+	})
 })

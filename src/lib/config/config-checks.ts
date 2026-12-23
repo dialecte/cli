@@ -1,10 +1,27 @@
 /** The checks of the config keys: each returns what is wrong with a value, undefined when it holds. */
 import { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
-import { OWNER_SIDES } from './config.constants.ts'
+import { CONFIG_SCHEMA_KEY, OWNER_SIDES } from './config.constants.ts'
+
+import type { ConfigFinding } from './config.types.ts'
 
 /** True for a mapping (an object that is neither null nor a list). */
 export function isMapping(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** True for a finding on a whole file (no key, or its `schema`): it refuses every key of that file (D6). */
+export function isFileLevel(finding: ConfigFinding): boolean {
+	return finding.key === undefined || finding.key === CONFIG_SCHEMA_KEY
+}
+
+/** Every text a decoded value holds: its strings, its mapping keys and its numbers as printed (`String(n)`). */
+export function stringsOf(value: unknown): string[] {
+	if (typeof value === 'string') return [value]
+	if (typeof value === 'number') return [String(value)]
+	if (Array.isArray(value)) return value.flatMap(stringsOf)
+	if (isMapping(value))
+		return Object.entries(value).flatMap(([key, inner]) => [key, ...stringsOf(inner)])
+	return []
 }
 
 /** A text. */
@@ -43,7 +60,7 @@ function unknownFieldProblem(params: {
 	const unknown = Object.keys(params.value).find((field) => !params.allowed.includes(field))
 	return unknown === undefined
 		? undefined
-		: `has an unknown field '${unknown}' (allowed: ${params.allowed.join(', ')})`
+		: `has a field outside the allowed ones (${params.allowed.join(', ')})`
 }
 
 /** `{ allow?: string[], patterns?: string[] }`. */

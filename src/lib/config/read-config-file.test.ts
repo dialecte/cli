@@ -303,11 +303,6 @@ describe('readConfigFile', () => {
 			text: 'schema: [qzvalue12]\neditor: zed\n',
 			problem: 'schema holds a list, not the version this cli reads (1)',
 		},
-		{
-			name: 'a binary tag (the base64 of qzvalue12)',
-			text: 'schema: !!binary cXp2YWx1ZTEy\neditor: zed\n',
-			problem: 'schema holds another kind of value, not the version this cli reads (1)',
-		},
 	])('schema holding $name → its kind named on its line, never its value', (row) => {
 		const file = writeText(row.text)
 

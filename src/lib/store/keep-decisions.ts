@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appendLine } from '../events/write-event.ts'
+import { errorCodeOf } from '../file-system.ts'
 import { KEEP_KEYS, KEEP_LINE_LIMIT, KEEP_OPS, KEEP_SCHEMA } from './keep-decisions.constants.ts'
 import { STORE_FILES } from './store.constants.ts'
 
@@ -63,15 +64,6 @@ function readKeepText(params: {
 		// only "no file" reads not kept: every other error fails closed
 		return code === 'ENOENT' ? undefined : { code }
 	}
-}
-
-/** The code of a read error (`EACCES`, `EISDIR`...); `unknown` when it carries none. */
-function errorCodeOf(error: unknown): string {
-	if (typeof error === 'object' && error !== null && 'code' in error) {
-		const { code } = error as { code: unknown }
-		if (typeof code === 'string') return code
-	}
-	return 'unknown'
 }
 
 /** The keep line a text holds (`keep-decision.schema.json`); undefined when it does not read as one. */

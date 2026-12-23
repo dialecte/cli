@@ -70,19 +70,17 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 	})
 
 	it.each([
-		{ bound: '{ "max": 4 }', yaml: 'a: 5', shown: '5', kind: 'max', limit: '4' },
-		{ bound: '{ "min": 2 }', yaml: 'a: 1', shown: '1', kind: 'min', limit: '2' },
+		{ bound: '{ "max": 4 }', yaml: 'a: 5', kind: 'max', limit: '4' },
+		{ bound: '{ "min": 2 }', yaml: 'a: 1', kind: 'min', limit: '2' },
 		{
 			bound: '{ "oneOf": ["x", "y"] }',
 			yaml: 'a: z',
-			shown: '"z"',
 			kind: 'oneOf',
 			limit: '["x","y"]',
 		},
 		{
 			bound: '{ "oneOf": ["x", "y"] }',
 			yaml: 'a: [x, z]',
-			shown: '["x","z"]',
 			kind: 'oneOf',
 			limit: '["x","y"]',
 		},
@@ -101,7 +99,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 					file: workspace.personalFile,
 					line: 2,
 					key: 'a',
-					problem: `'a' is ${row.shown}, outside its policy bound ${row.kind} ${row.limit} (${policyFile}:4)`,
+					problem: `'a' is outside its policy bound ${row.kind} ${row.limit} (${policyFile}:4)`,
 				},
 			],
 			values: [],
@@ -125,7 +123,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 					file: join(realpathSync.native(workspace.root), '.dialecterc.local'),
 					line: 2,
 					key: 'a',
-					problem: `'a' is 5, outside its policy bound max 4 (${policyFile}:4)`,
+					problem: `'a' is outside its policy bound max 4 (${policyFile}:4)`,
 				},
 			],
 		})
@@ -181,7 +179,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 			name: 'max on a value that is no number',
 			bound: '{ "max": 4 }',
 			yaml: 'a: word',
-			problem: `'a' is "word", which max 4 cannot judge (it is not a number)`,
+			problem: `'a' cannot be judged by max 4 (it is not a number)`,
 		},
 		{
 			name: 'min above max',
@@ -242,7 +240,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 				file: workspace.personalFile,
 				line: 2,
 				key: 'a.y',
-				problem: `'a.y' is 9, outside its policy bound max 4 (${policyFile}:4)`,
+				problem: `'a.y' is outside its policy bound max 4 (${policyFile}:4)`,
 			},
 		])
 	})
@@ -277,7 +275,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 					file: 'env DIALECTE_TEST_A',
 					line: 0,
 					key: 'a',
-					problem: `'a' is "z", outside its policy bound oneOf ["x","y"] (${policyFile}:4)`,
+					problem: `'a' is outside its policy bound oneOf ["x","y"] (${policyFile}:4)`,
 				},
 			],
 			values: [],
@@ -302,7 +300,7 @@ describe('policy bounds', { timeout: STORE_CASE_TIMEOUT }, () => {
 					file: workspace.personalFile,
 					line: 2,
 					key: 'load.budget',
-					problem: `'load.budget' is 9, outside its policy bound max 4 (${policyFile}:4)`,
+					problem: `'load.budget' is outside its policy bound max 4 (${policyFile}:4)`,
 				},
 			],
 			findings: 1,

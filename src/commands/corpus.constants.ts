@@ -27,6 +27,7 @@ export const CORPUS_LINES = {
 		'corpus check: every fetched source matches its pins, every licensed entry has its files',
 	problem: '✗ {problem}',
 	added: 'corpus add: {name} written to {file}',
+	unusableFile: 'corpus add: {file}:{line}: {problem}; fix the file first, nothing written',
 	needsName: 'corpus add: needs the corpus name',
 	needsXsd: 'corpus add: needs --xsd <path>',
 	badName: "corpus add: name '{name}' - a corpus name holds no dot",
