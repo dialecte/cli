@@ -64,6 +64,7 @@ import {
 	CARRIED_PASSES_ON_BASE,
 } from '../lib/tdd/carry-over.constants.ts'
 import { lotCarryOf, readCarry } from '../lib/tdd/carry-over.ts'
+import { caseLabel, isCaseForm, ledgerCasesOf } from '../lib/tdd/case-id.ts'
 import { createSkippedAsWrittenReader, frozenHashOf, isProvenNow } from '../lib/tdd/case-status.ts'
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
@@ -84,7 +85,6 @@ import { listMisplacedHelpers, misplacedHelperLinesOf } from '../lib/tdd/helper-
 import {
 	confirmAcceptances,
 	findCaseEntry,
-	namesOneCase,
 	readAcceptances,
 	readDeclaredCases,
 	readRevisions,
@@ -114,10 +114,11 @@ import { acceptedOnlyHelpersOf } from '../lib/tdd/route-notes.ts'
 import { runTestCases, testFileOf } from '../lib/tdd/run-test-cases.ts'
 import {
 	caseHashOfBody,
-	caseLabel,
 	modulesOf,
 	isTargeted,
 	parseTargets,
+	resolveTargets,
+	targetedNames,
 	readRunCases,
 	targetFiles,
 } from '../lib/tdd/select-cases.ts'
@@ -247,6 +248,8 @@ import type {
 	RunDeclarations,
 	RunnerObserver,
 	RunnerParams,
+	GreenRun,
+	RedRun,
 	TddContext,
 	UnlistedFile,
 	TddRunAdmission,
@@ -571,27 +574,78 @@ function hasHelperToFreeze(params: {
 	)
 }
 
+/**
+ * A red's run of the files it can run, then its command-line targets resolved against what the run reported: the run's
+ * failure or the targets' refusal (nothing is recorded before either), else the context holding the resolved targets,
+ * the modules, the cases and how long the head run took.
+ */
+async function runAndResolveRed(params: {
+	admitted: TddContext
+	runnable: readonly ChangedTestFile[]
+}): Promise<RedRun> {
+	const { admitted, runnable } = params
+	const { root } = admitted
+	const clock = createSystemClock()
+	const startedAt = clock.now()
+	const modules = runnable.length
+		? await announcedRun({
+				context: admitted,
+				subcommand: 'red',
+				files: runnable.map((file) => file.file),
+				filter: targetedFilter(admitted.targets),
+				baseTexts: pythonBaseTextsOf(runnable),
+				ownCode: true,
+			})
+		: []
+	const headRunMs = Math.max(1, clock.now() - startedAt)
+	if ('failure' in modules)
+		return { result: runFailureResult({ subcommand: 'red', failure: modules }) }
+	const listed = readRunCases({
+		root,
+		packageJson: admitted.packageJson,
+		syncOutputs: admitted.syncOutputs,
+		modules,
+		files: runnable,
+	})
+	// a target naming no case refuses the run before anything is recorded
+	const targeted = resolveRunTargets({
+		context: admitted,
+		modules,
+		run: listed,
+		runFiles: runnable,
+		skipStands: createSkippedAsWrittenReader({
+			root,
+			texts: new Map(runnable.map((file) => [file.file, file.text])),
+			modules,
+		}),
+	})
+	if ('refusal' in targeted) return { result: targeted.refusal }
+	const context: TddContext = { ...admitted, targets: targeted.targets }
+	return { context, modules, listed, headRunMs }
+}
+
 async function runRed(params: {
 	context: TddContext
 	admission: TddRunAdmission
 	/** What the lot was started from (`lot start --from`); undefined: it carries nothing. */
 	carry: Carry | undefined
 }): Promise<CommandResult> {
-	const context = withSelectionReader({ context: params.context, files: params.admission.files })
-	const { root } = context
+	// `admitted` holds the command line's targets; `context` (after the run) holds the cases the run resolved them to
+	const admitted = withSelectionReader({ context: params.context, files: params.admission.files })
+	const { root } = admitted
 	const { testCode, changed, files, resolveModule } = params.admission
 	const lines: string[] = []
 	const entries: TddEntry[] = []
-	const at = context.now().toISOString()
-	const production = readProductionState(context)
+	const at = admitted.now().toISOString()
+	const production = readProductionState(admitted)
 	// a folder among the production paths cannot be hashed: refused before anything runs or is recorded
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
 	// a red is never taken on production that went back on the lot's greens (LEH-SKW A3): the whole state first
-	const wholeState = wholeStateReturnOf({ ledger: context.ledger, production })
+	const wholeState = wholeStateReturnOf({ ledger: admitted.ledger, production })
 	if (wholeState)
 		return rollbackRefusal({
-			context,
+			context: admitted,
 			admission: params.admission,
 			production,
 			lines: [
@@ -601,7 +655,7 @@ async function runRed(params: {
 				}),
 			],
 		})
-	const movedBack = filesMovedBack({ ledger: context.ledger, current: production })
+	const movedBack = filesMovedBack({ ledger: admitted.ledger, current: production })
 	const focused = files.filter(
 		(file) => findOnlyMarkers({ text: file.text, file: file.file }).length > 0,
 	)
@@ -622,7 +676,7 @@ async function runRed(params: {
 	}
 	// a module mock a project sharing modules between files runs: CI loads the module before the mock
 	const mocking = await moduleMockRefusalsOf({
-		context,
+		context: admitted,
 		files: files.filter((file) => !focused.includes(file)),
 	})
 	for (const refusal of mocking) {
@@ -640,24 +694,9 @@ async function runRed(params: {
 	const runnable = files.filter(
 		(file) => !focused.includes(file) && !mocking.some((refusal) => refusal.file === file.file),
 	)
-	const clock = createSystemClock()
-	const startedAt = clock.now()
-	const modules = runnable.length
-		? await announcedRun({
-				context,
-				subcommand: 'red',
-				files: runnable.map((file) => file.file),
-				filter: targetedFilter(context.targets),
-				baseTexts: pythonBaseTextsOf(runnable),
-				ownCode: true,
-			})
-		: []
-	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
-	const baseContext: TddContext = {
-		...context,
-		headRunMs: Math.max(1, clock.now() - startedAt),
-	}
-	if ('failure' in modules) return runFailureResult({ subcommand: 'red', failure: modules })
+	const redRun = await runAndResolveRed({ admitted, runnable })
+	if ('result' in redRun) return redRun.result
+	const { context, modules, listed, headRunMs } = redRun
 	// what the run saw, for the listing of each file's dependencies below (a pytest file's come from its run)
 	const reported: readonly ReportedModule[] = modules
 	const changedTestCode = [...testCode.keys()]
@@ -671,19 +710,14 @@ async function runRed(params: {
 				file,
 				changedTestCode,
 				resolveModule,
-				packageJson: context.packageJson,
+				packageJson: admitted.packageJson,
 				modules: reported,
 			})
 		listedDependencies.set(file, listed)
 		return listed
 	}
-	const listed = readRunCases({
-		root,
-		packageJson: context.packageJson,
-		syncOutputs: context.syncOutputs,
-		modules,
-		files: runnable,
-	})
+	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
+	const baseContext: TddContext = { ...context, headRunMs }
 	// the greens still green (LEH-SKW A3): a guard case failing in the run and again alone refuses it whole
 	const guard = await guardGreens({
 		context,
@@ -1357,7 +1391,7 @@ async function judgeRed(params: {
 		// a case the lot names revised at review is made red again on purpose; a file or glob entry
 		// records only passing cases revised, so it never excuses a red
 		const revised = findCaseEntry({ entries: revisions, testCase, list: 'revised' })
-		const namedRevised = revised !== undefined && namesOneCase(revised.case)
+		const namedRevised = revised !== undefined && isCaseForm(revised.case)
 		if (prior?.kind === 'green' && prior.productionHash === productionHash && !namedRevised)
 			flags.push('red after green')
 		return {
@@ -1749,6 +1783,7 @@ function readMovedCarries(params: {
 	const { context } = params
 	const carries = new Map<string, MovedCarry>()
 	if (params.moves.length === 0) return carries
+	const known = ledgerCasesOf({ ledger: context.ledger })
 	/** The receipts of a case the read rule counts. */
 	function countedOf(testCase: TestCaseId): TddReceipt[] {
 		return countingOfCase({
@@ -1761,8 +1796,8 @@ function readMovedCarries(params: {
 	for (const testCase of params.cases) {
 		if (testCase.state !== 'passed') continue
 		if (countedOf(idOf(testCase)).some((receipt) => PROOF_KINDS.includes(receipt.kind))) continue
-		const froms = findMovedFroms({ entries: params.moves, testCase }).filter(
-			({ entry }) => namesOneCase(entry.to) || testCase.ofChange,
+		const froms = findMovedFroms({ entries: params.moves, testCase, known }).filter(
+			({ entry }) => isCaseForm(entry.to) || testCase.ofChange,
 		)
 		const carry = movedCarryOf({ ...params, testCase, froms, countedOf })
 		if (carry) carries.set(caseLabel(testCase), carry)
@@ -1806,7 +1841,7 @@ function movedCarryOf(params: {
 				: undefined
 		if (red !== undefined && ownCode?.kind === 'kept') return { kind: 'carry', from, red }
 		// a file entry speaks only where its earlier file held the case's red
-		if (refusal === undefined && (red !== undefined || namesOneCase(entry.to)))
+		if (refusal === undefined && (red !== undefined || isCaseForm(entry.to)))
 			refusal = movedRefusalOf({ red, sameCall, differing, ownCode }).replace(
 				'{from}',
 				() => fromLabel,
@@ -2016,7 +2051,7 @@ async function judgePass(params: {
 	if (revision && prior && prior.caseHash !== testCase.caseHash && awaitsGreen(counted))
 		return await judgeOnBase({ testCase, context: params.context })
 	// a file or glob entry never stands for the green a red case still owes; an exact entry may
-	const covers = revision !== undefined && (namesOneCase(revision.case) || !awaitsGreen(counted))
+	const covers = revision !== undefined && (isCaseForm(revision.case) || !awaitsGreen(counted))
 	// a proven case edited at review passes: the lot's reason stands for a new red
 	if (
 		revision &&
@@ -2173,33 +2208,73 @@ function lastIndexOfKind(params: {
 	return params.receipts.map((receipt) => receipt.kind).lastIndexOf(params.kind)
 }
 
+/**
+ * A green's run of the files, then its command-line targets resolved against what the run reported: the run's failure
+ * or the targets' refusal (nothing is recorded before either), else the context holding the resolved targets, the
+ * modules, the cases, and the reader of a skip this run judges (a case of a moved file skipped though its source is not).
+ */
+async function runAndResolveGreen(params: {
+	admitted: TddContext
+	files: readonly ChangedTestFile[]
+	movedFiles: ReadonlySet<string>
+}): Promise<GreenRun> {
+	const { admitted, files, movedFiles } = params
+	const { root } = admitted
+	const texts = new Map(files.map((file) => [file.file, file.text]))
+	const modules = await announcedRun({
+		context: admitted,
+		subcommand: 'green',
+		baseTexts: pythonBaseTextsOf(files),
+		files: files.map((file) => file.file),
+	})
+	if ('failure' in modules)
+		return { result: runFailureResult({ subcommand: 'green', failure: modules }) }
+	const { cases, unlisted } = readRunCases({
+		root,
+		packageJson: admitted.packageJson,
+		syncOutputs: admitted.syncOutputs,
+		modules,
+		files,
+	})
+	// each file's source parsed once; a pytest case's skip mark from what the run reported
+	const isSkippedAsWritten = createSkippedAsWrittenReader({ root, texts, modules })
+	/** A case of a file moved with its bytes that the run skipped though its source does not (`skipIf(<env>)`). */
+	function isSkippedAtThisRun(testCase: RunCase): boolean {
+		return (
+			movedFiles.has(testCase.file) &&
+			NOT_RUN_CASE_STATES.includes(testCase.state) &&
+			!isSkippedAsWritten(testCase)
+		)
+	}
+	// a target naming no case refuses the run before anything is recorded; a skip this green judges is no refusal
+	const targeted = resolveRunTargets({
+		context: admitted,
+		modules,
+		run: { cases, unlisted },
+		runFiles: files,
+		skipStands: (testCase) => isSkippedAsWritten(testCase) || isSkippedAtThisRun(testCase),
+	})
+	if ('refusal' in targeted) return { result: targeted.refusal }
+	const context: TddContext = { ...admitted, targets: targeted.targets }
+	return { context, modules, cases, unlisted, isSkippedAtThisRun }
+}
+
 async function runGreen(params: {
 	context: TddContext
 	admission: TddRunAdmission
 }): Promise<CommandResult> {
-	const context = withSelectionReader({ context: params.context, files: params.admission.files })
-	const { root, ledger } = context
+	// `admitted` holds the command line's targets; `context` (after the run) holds the cases the run resolved them to
+	const admitted = withSelectionReader({ context: params.context, files: params.admission.files })
+	const { root, ledger } = admitted
 	const { files } = params.admission
 	const movedFiles = new Set(params.admission.moved.map((file) => file.file))
 	// green's own map: a moved file's hash read from its text, as the hook reads it; red's map stays as admitted
 	const testCode = new Map(params.admission.testCode)
 	for (const file of params.admission.moved)
 		testCode.set(file.file, hashTestCodeText({ file: file.file, text: file.text }))
-	const texts = new Map(files.map((file) => [file.file, file.text]))
-	const modules = await announcedRun({
-		context,
-		subcommand: 'green',
-		baseTexts: pythonBaseTextsOf(files),
-		files: files.map((file) => file.file),
-	})
-	if ('failure' in modules) return runFailureResult({ subcommand: 'green', failure: modules })
-	const { cases, unlisted } = readRunCases({
-		root,
-		packageJson: context.packageJson,
-		syncOutputs: context.syncOutputs,
-		modules,
-		files,
-	})
+	const greenRun = await runAndResolveGreen({ admitted, files, movedFiles })
+	if ('result' in greenRun) return greenRun.result
+	const { context, modules, cases, unlisted, isSkippedAtThisRun } = greenRun
 	const declarations = readRunDeclarations({
 		root,
 		lotFolder: params.admission.lotFolder,
@@ -2235,16 +2310,6 @@ async function runGreen(params: {
 	)
 	const duplicates = findDuplicateCaseIds(cases)
 	const memberReasons = memberReasonsOf({ duplicates, cases, files })
-	// each file's source parsed once; a pytest case's skip mark from what the run reported
-	const isSkippedAsWritten = createSkippedAsWrittenReader({ root, texts, modules })
-	/** A case of a file moved with its bytes that the run skipped though its source does not (`skipIf(<env>)`). */
-	function isSkippedAtThisRun(testCase: RunCase): boolean {
-		return (
-			movedFiles.has(testCase.file) &&
-			NOT_RUN_CASE_STATES.includes(testCase.state) &&
-			!isSkippedAsWritten(testCase)
-		)
-	}
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
 	function isJudgedByGreen(testCase: RunCase): boolean {
 		if (!movedFiles.has(testCase.file)) return isJudgedByRun({ testCase, context })
@@ -2613,7 +2678,36 @@ function runFailureResult(params: {
  */
 function targetedFilter(targets: TddTargets): RunnerParams['filter'] {
 	if (targets.cases.length === 0 || targets.files.length > 0) return 'all'
-	return { names: targets.cases.map((testCase) => testCase.name) }
+	return { names: targetedNames(targets) }
+}
+
+/**
+ * The command line's targets resolved against the cases the run reported, or the refusal (exit 2, one line per target
+ * that names no case or whose file the run did not list, nothing recorded).
+ */
+function resolveRunTargets(params: {
+	context: TddContext
+	modules: readonly ReportedModule[]
+	run: { cases: readonly RunCase[]; unlisted: readonly UnlistedFile[] }
+	/** The test files the run was asked to run. */
+	runFiles: readonly ChangedTestFile[]
+	/** A skipped case whose skip stands for this run's judge (judged as today): a target whose every case the run skipped without such a standing skip is refused as skipped. */
+	skipStands: (testCase: RunCase) => boolean
+}): { targets: TddTargets } | { refusal: CommandResult } {
+	const { context, modules } = params
+	const resolved = resolveTargets({
+		targets: context.targets,
+		cases: params.run.cases,
+		skipStands: params.skipStands,
+		unlisted: params.run.unlisted,
+		isRunFile: (file) => params.runFiles.some((runFile) => runFile.file === file),
+		runnerOf: function runnerOfFile(file) {
+			if (params.run.unlisted.some((unlisted) => unlisted.file === file)) return undefined
+			return modulesOf({ root: context.root, modules, file })[0]?.runner
+		},
+	})
+	if ('targets' in resolved) return resolved
+	return { refusal: resultOf({ exitCode: 2, lines: resolved.refusals }) }
 }
 
 /** The cases of the files `filter` asks (default: every one), run by their runners, the run announced first (a start line or a spinner). */

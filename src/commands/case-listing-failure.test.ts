@@ -30,8 +30,8 @@ import {
 } from '../../test/tdd-bugs-zero-cases.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { caseLabel } from '../lib/tdd/case-id.ts'
 import { CASES_NOT_LISTED_FAILURE } from '../lib/tdd/case-listing.constants.ts'
-import { caseLabel } from '../lib/tdd/select-cases.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -44,7 +44,7 @@ function redLabelOf(file: string): string {
 /** What the listing answers, as a row compares it: the failure, or the labels of the map it holds. */
 async function listingOf(root: string): Promise<{ failure: string } | { labels: string[] }> {
 	const listed = await readCaseHashes({ root })
-	return 'failure' in listed ? listed : { labels: [...listed.keys()].sort() }
+	return 'failure' in listed ? listed : { labels: [...listed.hashes.keys()].sort() }
 }
 
 /** The failure naming `files`. */

@@ -18,6 +18,9 @@ import {
 	VITEST_START_BOUND_MS,
 } from '../../test/test-timing.constants.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { shellWord } from '../lib/shell-quote.ts'
+import { ACCEPT_OUTSIDE_LOT_WORKTREE } from './lot.constants.ts'
 import { runLot } from './lot.ts'
 import { runTdd } from './tdd.ts'
 
@@ -116,7 +119,13 @@ describe('dialecte lot', { timeout: 60_000 }, () => {
 	// an accept needs engine evidence, a revision a running test-writer station of a lot; a bare package holds neither
 	// (the writing of entries through a lot is pinned below)
 	for (const { verb, line } of [
-		{ verb: 'accept', line: `${CASE_A}: no tdd red run at this version; run tdd red first` },
+		{
+			verb: 'accept',
+			line: fillMessage({
+				template: ACCEPT_OUTSIDE_LOT_WORKTREE,
+				values: { case: shellWord(CASE_A) },
+			}),
+		},
 		{ verb: 'revised', line: "lot revised changes a lot's tests: run it in a lot worktree" },
 	])
 		it(`${verb} of a case in a package outside any lot → refused (exit 2) with the line ${line}, the lot file untouched`, async () => {
@@ -333,36 +342,57 @@ describe('dialecte lot accept and revised in a lot: each entry merged into the l
 		{ testCase: CASE_A, reason: 'a better reason' },
 	]
 
-	it('revised twice in the test-writer station with two cases → both entries; the same case again → its reason replaced, no duplicate; the other keys stay', async () => {
-		const { root, lot } = createLotVitestPackage()
-		writeFiles({ root, files: { '.dialecte/lot.json': lotText(GONE) } })
+	/** The change's test file holding both declared cases, `CASE_A` and `CASE_B`, each passing on `A_SOURCE`. */
+	const TWO_CASES_TEST = A_TEST.replace(
+		"\tit('one', () => { expect(a()).toBe(1) })",
+		"\tit('one', () => { expect(a()).toBe(1) })\n\tit('two', () => { expect(a() + a()).toBe(2) })",
+	)
 
-		const started = runLot({
-			cwd: root,
-			argv: ['station', lot.name, 'start', 'test-writer'],
-			now: TEST_WRITER_START,
-		})
-		const exitCodes = [started.exitCode]
-		for (const entry of DECLARED) {
-			const revised = await lotCommand({
-				cwd: root,
-				argv: ['revised', entry.testCase, entry.reason],
-				now: REVISED_IN_STATION_AT,
+	// four vitest starts at most: a case listing per revised, and the lot's making
+	it(
+		'revised twice in the test-writer station with two cases the change holds → both entries; the same case again → its reason replaced, no duplicate; the other keys stay',
+		async () => {
+			const { root, lot } = createLotVitestPackage({
+				files: {
+					'src/a.ts': A_SOURCE,
+					// the gone entry's file: on the lot base, removed in the change
+					'src/old.test.ts': "import { it } from 'vitest'\nit('old', () => {})\n",
+				},
 			})
-			exitCodes.push(revised.exitCode)
-		}
+			rmSync(join(root, 'src/old.test.ts'))
+			writeFiles({
+				root,
+				files: { 'src/a.test.ts': TWO_CASES_TEST, '.dialecte/lot.json': lotText(GONE) },
+			})
 
-		expect({ exitCodes, file: readFileSync(lotFile(root), 'utf8') }).toEqual({
-			exitCodes: [0, 0, 0, 0],
-			file: lotText({
-				...GONE,
-				revised: [
-					{ case: CASE_A, reason: 'a better reason' },
-					{ case: CASE_B, reason: 'another reason' },
-				],
-			}),
-		})
-	})
+			const started = runLot({
+				cwd: root,
+				argv: ['station', lot.name, 'start', 'test-writer'],
+				now: TEST_WRITER_START,
+			})
+			const exitCodes = [started.exitCode]
+			for (const entry of DECLARED) {
+				const revised = await lotCommand({
+					cwd: root,
+					argv: ['revised', entry.testCase, entry.reason],
+					now: REVISED_IN_STATION_AT,
+				})
+				exitCodes.push(revised.exitCode)
+			}
+
+			expect({ exitCodes, file: readFileSync(lotFile(root), 'utf8') }).toEqual({
+				exitCodes: [0, 0, 0, 0],
+				file: lotText({
+					...GONE,
+					revised: [
+						{ case: CASE_A, reason: 'a better reason' },
+						{ case: CASE_B, reason: 'another reason' },
+					],
+				}),
+			})
+		},
+		4 * VITEST_START_BOUND_MS,
+	)
 
 	// six vitest starts at most: the red (a run, then the lot base's run for its two ran-green cases), three accepts (a
 	// case listing each), and the lot's making

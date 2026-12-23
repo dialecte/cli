@@ -20,10 +20,11 @@ import { scratchReadRoots } from '../scratch/scratch-roots.ts'
 import { isAdditiveChange, targetsLackingReadNames } from './additive-change.ts'
 import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
+import { caseLabel } from './case-id.ts'
 import { notARed } from './classify-failure.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { runTestCases } from './run-test-cases.ts'
-import { caseLabel, readRunCases } from './select-cases.ts'
+import { readRunCases } from './select-cases.ts'
 import {
 	isPackageTestCode,
 	isProductionPath,

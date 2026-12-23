@@ -18,6 +18,7 @@ import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { createRunBound } from './run-bound.ts'
 import {
 	CASE_NAME_SEPARATOR,
+	QUOTE_CLASSES,
 	REPORT_ENVIRONMENT_VARIABLE,
 	REPORT_LINE_SEPARATOR,
 	REPORTING_RUN_FOLDER_PREFIX,
@@ -89,7 +90,7 @@ export async function runReportingChild(
 /**
  * A runner's name filter (vitest `-t`, node `--test-name-pattern`) matches the titles joined with spaces: the exact
  * names, nothing else. Each separator of a full name matches a space or the separator itself, so a title that holds the
- * separator (`a > b` as one title) still matches its own full name.
+ * separator (`a > b` as one title) still matches its own full name. A quote matches its whole fold group.
  */
 export function namePattern(names: readonly string[]): string {
 	const separator = `(?: |${escapedPattern(CASE_NAME_SEPARATOR)})`
@@ -99,9 +100,14 @@ export function namePattern(names: readonly string[]): string {
 	return `^(?:${alternatives.join('|')})$`
 }
 
-/** `text` as a regular expression that matches it literally. */
+/**
+ * `text` as a regular expression that matches it literally, each quote as the class of its fold group
+ * (`QUOTE_CLASSES`): a name typed with curly quotes still matches the title written with straight ones.
+ */
 function escapedPattern(text: string): string {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+	return [...text]
+		.map((char) => QUOTE_CLASSES.get(char) ?? char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+		.join('')
 }
 
 /** A reporter next to the bundled cli (`<name>.js`), or next to this file in the sources (`<name>.ts`). */

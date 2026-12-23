@@ -11,7 +11,7 @@ import {
 	ACCEPT_PERSON_ROUTE,
 	ACCEPT_STANDING_NOTES,
 } from '../src/lib/tdd/accept-standing.constants.ts'
-import { caseLabel } from '../src/lib/tdd/select-cases.ts'
+import { caseLabel } from '../src/lib/tdd/case-id.ts'
 import { readLedger } from '../src/lib/tdd/tdd-files.ts'
 import { LOT_FILE } from '../src/lib/worktree/worktree.constants.ts'
 import {

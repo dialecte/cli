@@ -529,6 +529,33 @@ async function acceptedOnBase(params: {
 	return { root, lot, lotsPath, acceptExitCodes }
 }
 
+/**
+ * `acceptedOnBase`'s lot holding `titles` and no accept, then its test-writer station started and `entries` (cases
+ * the change holds) declared revised by `lot revised` in it: the lots file and the verbs' exit codes, in order.
+ * Vitest starts: 2 plus one per entry.
+ */
+async function revisedInLot(params: {
+	titles: readonly string[]
+	entries: ReadonlyArray<{ case: string; reason: string }>
+}): Promise<{ root: string; lotsPath: string; verbs: number[] }> {
+	const { root, lot, lotsPath } = await acceptedOnBase({ titles: params.titles, accepted: [] })
+	const started = runLot({
+		cwd: root,
+		argv: ['station', lot.name, 'start', 'test-writer'],
+		now: TEST_WRITER_START,
+	})
+	const verbs = [started.exitCode]
+	for (const entry of params.entries) {
+		const revised = await lotCommand({
+			cwd: root,
+			argv: ['revised', entry.case, entry.reason],
+			now: REVISED_IN_STATION_AT,
+		})
+		verbs.push(revised.exitCode)
+	}
+	return { root, lotsPath, verbs }
+}
+
 /** `receipts` of `src/read.test.ts` added after the ledger's own (earlier lots' receipts, a fixture of the ledger). */
 function appendReceipts(params: {
 	root: string
@@ -1398,8 +1425,9 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 	it(
 		'--json → the tdd lines without their layout (indent, label padding, to-read mark), the runs of spaces inside titles, reasons and paths kept (an accept on the base verdict, a revision in the test-writer station)',
 		async () => {
+			// the second title is the case revised at review: `lot revised` names a case the change holds
 			const { root, lot, lotsPath, acceptExitCodes } = await acceptedOnBase({
-				titles: ['answers one'],
+				titles: ['answers one', ' two  spaces'],
 				accepted: [{ title: 'answers one', reason: 'pins  existing  behaviour' }],
 			})
 			const started = runLot({
@@ -4183,40 +4211,43 @@ describe('handover: the tdd section', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 		])
 	})
 
-	it("a case revised at review in the test-writer station then green again → counted revised only, not proven: the counts are the gate's statuses", async () => {
-		const { root, lotsPath } = prepare({ committed: PLAIN_PACKAGE })
-		const verbs = await reviseInWorktreeLot({
-			root,
-			entries: [
-				{ case: 'src/read.test.ts::read > edited at review', reason: 'the review asked for it' },
-			],
-		})
-		writeLedgerOnly({
-			root,
-			receipts: [
-				{ kind: 'red', name: 'read > proven' },
-				{ kind: 'green', name: 'read > proven' },
-				{ kind: 'red', name: 'read > edited at review' },
-				{ kind: 'green', name: 'read > edited at review' },
-				{ kind: 'revised', name: 'read > edited at review', reason: 'the review asked for it' },
-				{ kind: 'green', name: 'read > edited at review' },
-			],
-		})
-		recordJudgedCasesWith({ root, statuses: { 'read > edited at review': 'revised' } })
+	it(
+		"a case revised at review in the test-writer station then green again → counted revised only, not proven: the counts are the gate's statuses",
+		async () => {
+			const { root, lotsPath, verbs } = await revisedInLot({
+				titles: ['proven', 'edited at review'],
+				entries: [
+					{ case: 'src/read.test.ts::read > edited at review', reason: 'the review asked for it' },
+				],
+			})
+			writeLedgerOnly({
+				root,
+				receipts: [
+					{ kind: 'red', name: 'read > proven' },
+					{ kind: 'green', name: 'read > proven' },
+					{ kind: 'red', name: 'read > edited at review' },
+					{ kind: 'green', name: 'read > edited at review' },
+					{ kind: 'revised', name: 'read > edited at review', reason: 'the review asked for it' },
+					{ kind: 'green', name: 'read > edited at review' },
+				],
+			})
+			recordJudgedCasesWith({ root, statuses: { 'read > edited at review': 'revised' } })
 
-		expect({
-			verbs,
-			rows: tddRowLines(writeHandover({ lotsPath, columns: 80 }).output),
-		}).toEqual({
-			verbs: [0, 0],
-			rows: [
-				'1 proven red → green · 0 unchanged',
-				toReadLine({ head: '1 revised', columns: 80 }),
-				'  revised  src/read.test.ts › read > edited at review',
-				'           the review asked for it',
-			],
-		})
-	})
+			expect({
+				verbs,
+				rows: tddRowLines(writeHandover({ lotsPath, columns: 80 }).output),
+			}).toEqual({
+				verbs: [0, 0],
+				rows: [
+					'1 proven red → green · 0 unchanged',
+					toReadLine({ head: '1 revised', columns: 80 }),
+					'  revised  src/read.test.ts › read > edited at review',
+					'           the review asked for it',
+				],
+			})
+		},
+		evidenceCaseBound(3),
+	)
 
 	it('no case kept → the counts line has no kept part', () => {
 		const { root, lotsPath } = prepare()
@@ -4327,36 +4358,39 @@ describe('handover: the tdd section', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 		])
 	})
 
-	it('a revised case title longer than the row (revised in the test-writer station) → cut after its last whole word with …, the long reason wrapped under the file column', async () => {
-		const name = 'read > a case whose title runs on and on, far past the right edge of the card'
-		const reason =
-			'the review found the case asserted the whole card where only the tdd lines matter, so it was cut down'
-		const { root, lotsPath } = prepare({ committed: PLAIN_PACKAGE })
-		const verbs = await reviseInWorktreeLot({
-			root,
-			entries: [{ case: `src/read.test.ts::${name}`, reason }],
-		})
-		writeLedger({ root, receipts: [{ kind: 'revised', name, reason }] })
+	it(
+		'a revised case title longer than the row (revised in the test-writer station) → cut after its last whole word with …, the long reason wrapped under the file column',
+		async () => {
+			const name = 'read > a case whose title runs on and on, far past the right edge of the card'
+			const reason =
+				'the review found the case asserted the whole card where only the tdd lines matter, so it was cut down'
+			const { root, lotsPath, verbs } = await revisedInLot({
+				titles: [name.slice('read > '.length)],
+				entries: [{ case: `src/read.test.ts::${name}`, reason }],
+			})
+			writeLedger({ root, receipts: [{ kind: 'revised', name, reason }] })
 
-		const rows = tddRowLines(writeHandover({ lotsPath, columns: 80 }).output)
+			const rows = tddRowLines(writeHandover({ lotsPath, columns: 80 }).output)
 
-		expect({
-			verbs,
-			title: rows[1],
-			wrapped: rows.length > 3,
-			underFile: rows.slice(2).every((row) => /^ {11}\S/.test(row)),
-			reason: rows
-				.slice(2)
-				.map((row) => row.trim())
-				.join(' '),
-		}).toEqual({
-			verbs: [0, 0],
-			title: '  revised  src/read.test.ts › read > a case whose title runs on and on, …',
-			wrapped: true,
-			underFile: true,
-			reason,
-		})
-	})
+			expect({
+				verbs,
+				title: rows[1],
+				wrapped: rows.length > 3,
+				underFile: rows.slice(2).every((row) => /^ {11}\S/.test(row)),
+				reason: rows
+					.slice(2)
+					.map((row) => row.trim())
+					.join(' '),
+			}).toEqual({
+				verbs: [0, 0],
+				title: '  revised  src/read.test.ts › read > a case whose title runs on and on, …',
+				wrapped: true,
+				underFile: true,
+				reason,
+			})
+		},
+		evidenceCaseBound(3),
+	)
 
 	it('flags → one line per kind with its count of cases (rollback, red after green, test code changed around it); a case only ever unchanged flagged test code changed around it → counted as noise; rollback and red after green never noise; the red flagged rollback is a skipped to-read row', () => {
 		const flag = 'test code changed around it'

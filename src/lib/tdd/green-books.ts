@@ -2,11 +2,12 @@
  * The green books: which red-receipted cases of a green run got no verdict in their project. Pure: it reads the
  * ledger, the run's cases and labels, and answers the cases to refuse.
  */
+import { caseLabel, ledgerCasesOf } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
 import { findMovedFroms } from './lot-declaration.ts'
-import { caseLabel, isTargeted } from './select-cases.ts'
+import { isTargeted } from './select-cases.ts'
 import { PROOF_KINDS, REFUSED_LABEL } from './tdd.constants.ts'
 
 import type {
@@ -23,14 +24,16 @@ import type { TddLedger, TestCaseId } from './tdd.types.ts'
  */
 export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed[] {
 	const { ledger, cases, accounted } = params
+	const known = ledgerCasesOf({ ledger })
 	// the cases a `moved` entry names the run's cases as the new label of: their red is carried, not owed again
 	const movedFrom = new Set(
 		cases.flatMap((testCase) =>
-			findMovedFroms({ entries: params.moves, testCase }).map(({ from }) => caseLabel(from)),
+			findMovedFroms({ entries: params.moves, testCase, known }).map(({ from }) => caseLabel(from)),
 		),
 	)
 	return params.files.flatMap(function unaccountedOfFile(file) {
-		return caseIdsOf({ ledger, file: file.file })
+		return known
+			.filter((testCase) => testCase.file === file.file)
 			.filter((testCase) => isTargeted({ testCase, targets: params.targets }))
 			.filter(
 				(testCase) => !accounted.has(caseLabel(testCase)) && !movedFrom.has(caseLabel(testCase)),
@@ -83,20 +86,6 @@ export function isFileAsFrozen(params: {
 		frozen === params.testFileHash ||
 		(frozen === undefined && params.proofTestFileHash === params.testFileHash)
 	)
-}
-
-/**
- * The distinct cases the ledger's receipts of the file name, in the order of their first receipt. It reads the ledger,
- * not the run's cases, so `findDuplicateCaseIds` (a duplicate check over run cases) does not apply.
- */
-function caseIdsOf(params: { ledger: TddLedger; file: string }): TestCaseId[] {
-	const ids = new Map<string, TestCaseId>()
-	for (const entry of params.ledger.entries) {
-		if (entry.kind === 'freeze' || entry.file !== params.file) continue
-		const id = { file: entry.file, name: entry.name, project: entry.project }
-		if (!ids.has(caseLabel(id))) ids.set(caseLabel(id), id)
-	}
-	return [...ids.values()]
 }
 
 /** Why the case has no verdict, the first shape that fits. */

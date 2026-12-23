@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import { tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
+import { splitCaseId } from './case-id.ts'
 import {
-	CASE_ARGUMENT_SEPARATOR,
 	DECLARED_PATH_REFUSALS,
 	GLOB_MAGIC_PATTERN,
 	TEST_CODE_PATH_PATTERNS,
@@ -100,7 +100,7 @@ export function declaredPathRefusalOf(params: {
 		})),
 		...params.moved.map((entry) => ({
 			list: 'moved',
-			paths: [entry.from, entry.to].map((side) => side.split(CASE_ARGUMENT_SEPARATOR)[0]),
+			paths: [entry.from, entry.to].map((side) => splitCaseId(side).file),
 			removeWords: [entry.from, entry.to],
 		})),
 	]

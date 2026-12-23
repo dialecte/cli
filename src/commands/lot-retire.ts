@@ -15,11 +15,16 @@ import { readIdentity } from '../lib/store/identity.ts'
 import { requireLot } from '../lib/store/resolve-lot.ts'
 import { mainCheckoutPlaceOf, personSignerRefusal } from '../lib/store/signer-rules.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
+import {
+	caseIdRefusalOf,
+	caseLabel,
+	caseReadingOf,
+	ledgerCasesOf,
+	resolveCaseId,
+} from '../lib/tdd/case-id.ts'
 import { receiptsOf } from '../lib/tdd/counting-receipts.ts'
-import { namedByEntry, caseOfEntry } from '../lib/tdd/lot-declaration.ts'
 import { RETIRED_STORE_KIND } from '../lib/tdd/retired-reds.constants.ts'
 import { appendRetiredLine, readRetiredReds, retiredCutOf } from '../lib/tdd/retired-reds.ts'
-import { caseLabel } from '../lib/tdd/select-cases.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 import {
@@ -58,15 +63,31 @@ export async function runLotRetire(params: {
 	if (seat === undefined) return failureResultOf({ failure: RETIRE_NO_WORKTREE_FAILURE })
 	const ledger = readLedger(seat.root)
 	if ('failure' in ledger) return failureResultOf({ failure: ledger.failure })
+	// the case is read among the package's cases with a red receipt: what a retirement acts on
+	const reds = ledgerCasesOf({ ledger, kind: 'red' })
+	const resolved = resolveCaseId({ written: entry, known: reds, projects: 'exact' })
+	if (!('cases' in resolved))
+		return resultOf({
+			exitCode: 2,
+			lines: [
+				noRedLineOf({
+					ledger,
+					testCase: caseReadingOf({ written: entry, known: reds }),
+					entry,
+					lot: basename(lotFolder),
+				}),
+				caseIdRefusalOf({ written: entry, resolution: resolved, known: reds }),
+			],
+		})
+	const [testCase] = resolved.cases
 	const listed = await readCaseHashes({ root: seat.root })
 	if ('failure' in listed) return failureResultOf({ failure: listed.failure })
-	const testCase = caseOfEntry(entry)
 	const retired = readRetiredReds({ lotFolder, package: seat.packagePath })
 	const refused = retireRefusalOf({
 		ledger,
 		retired,
 		testCase,
-		stillListed: namedByEntry({ named: listed, entry }) !== undefined,
+		stillListed: listed.hashes.has(caseLabel(testCase)),
 		entry,
 		lot: basename(lotFolder),
 	})
@@ -187,7 +208,6 @@ function latestAt(receipts: readonly { at: string }[]): string | undefined {
 		)
 }
 
-// dialecte-allow duplicate-read: the retirement's own exit-1 line (a lot gone failure line), not a tdd subcommand's relayed run failure
 /** Exit 1 with the listing or ledger failure, nothing written. */
 function failureResultOf(params: { failure: string }): CommandResult {
 	return resultOf({

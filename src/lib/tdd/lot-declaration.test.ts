@@ -10,6 +10,7 @@ import {
 	RED_AT,
 	TEST_CASE,
 	LABEL,
+	FILE,
 	ACCEPT_REASON,
 } from '../../../test/accept-standing-fixtures.constants.ts'
 import {
@@ -20,14 +21,20 @@ import {
 } from '../../../test/accept-standing-fixtures.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { appendAcceptLine } from './accept-evidence.ts'
-import { readAcceptances, readGoneEntries, readTddExemption } from './lot-declaration.ts'
+import { appendAcceptLine, fileHashOf } from './accept-evidence.ts'
+import {
+	fileHashCurrentsOf,
+	findCaseEntry,
+	readAcceptances,
+	readGoneEntries,
+	readTddExemption,
+} from './lot-declaration.ts'
 import { ACCEPT_EVIDENCE_NONE, UNVERIFIED_WHY } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { AcceptCurrent, AcceptStoreLine } from './accept-evidence.types.ts'
-import type { TddLedger, UnverifiedKind } from './tdd.types.ts'
+import type { TddLedger, TestCaseId, UnverifiedKind } from './tdd.types.ts'
 
 /** The `<why>` of an entry read where no lot store is reachable (design LEH-SKW A1: never counted). */
 const NO_LOT_STORE = 'no lot store is reachable from this package'
@@ -92,6 +99,9 @@ describe('the lot file is strict', () => {
 		])
 	})
 })
+
+/** A case a run read, at its hashes now. */
+type AcceptCurrentCase = { testCase: TestCaseId; current: AcceptCurrent }
 
 type KindRow = {
 	lines: AcceptStoreLine[]
@@ -236,4 +246,94 @@ describe('the gone entries of the lot file', () => {
 			),
 		})
 	})
+})
+
+/** The entry a hand-written lot file names with no project, for a file two projects run. */
+const WHOLE_ENTRY = `${FILE}::a`
+const PROJECT_CASES: AcceptCurrentCase[] = ['p1', 'p2'].map((project) => ({
+	testCase: { file: FILE, name: 'a', project },
+	current: { caseHash: NOW_HASH, fileHash: FILE_HASH },
+}))
+
+describe('readAcceptances: an entry naming no project', () => {
+	it('names a case two projects run → not-read, neither project accepted', () => {
+		const root = rootWith({ accept: [{ case: WHOLE_ENTRY, reason: ACCEPT_REASON }] })
+		const lotFolder = temporaryFolder('dialecte-lot-store-')
+		appendAcceptLine({
+			lotFolder,
+			line: { ...acceptLineOf({ evidence: 'base', caseHash: NOW_HASH }), case: WHOLE_ENTRY },
+		})
+
+		const read = readAcceptances({
+			root,
+			lotFolder,
+			current: new Map(
+				PROJECT_CASES.map((entry) => [`${FILE}::a [${entry.testCase.project}]`, entry]),
+			),
+			ledger: ledgerOf([]),
+		})
+
+		expect(read).toEqual([
+			{
+				case: WHOLE_ENTRY,
+				reason: ACCEPT_REASON,
+				unverified: UNVERIFIED_WHY.notRead,
+				unverifiedKind: 'not-read',
+			},
+		])
+	})
+})
+
+describe('an entry naming no project, for a case two projects run, is read for neither', () => {
+	it('readAcceptances at the file bytes (fileHashCurrentsOf), a person accept line of the entry → not-read, neither project accepted', () => {
+		const root = rootWith({ accept: [{ case: WHOLE_ENTRY, reason: ACCEPT_REASON }] })
+		mkdirSync(join(root, 'src/dataflow'), { recursive: true })
+		writeFileSync(join(root, FILE), "it('a', () => {})\n")
+		const lotFolder = temporaryFolder('dialecte-lot-store-')
+		const fileHash = fileHashOf({ root, file: FILE })
+		appendAcceptLine({
+			lotFolder,
+			line: {
+				...acceptLineOf({ evidence: 'person', caseHash: NOW_HASH, fileHash }),
+				case: WHOLE_ENTRY,
+			},
+		})
+		const known = PROJECT_CASES.map((entry) => entry.testCase)
+
+		const read = readAcceptances({
+			root,
+			lotFolder,
+			current: fileHashCurrentsOf({
+				root,
+				entries: [{ case: WHOLE_ENTRY, reason: ACCEPT_REASON }],
+				known,
+			}),
+			ledger: ledgerOf(
+				known.map((testCase) => ({
+					...receiptOf({ kind: 'red', caseHash: NOW_HASH, at: RED_AT }),
+					...testCase,
+				})),
+			),
+		})
+
+		expect(read).toEqual([
+			{
+				case: WHOLE_ENTRY,
+				reason: ACCEPT_REASON,
+				unverified: UNVERIFIED_WHY.notRead,
+				unverifiedKind: 'not-read',
+			},
+		])
+	})
+
+	it.each(['accept', 'revised'] as const)(
+		'findCaseEntry, a verified %s entry as its reader returns it, the case of each project → no entry for either',
+		(list) => {
+			const entries = [{ case: WHOLE_ENTRY, reason: ACCEPT_REASON }]
+
+			const found = PROJECT_CASES.map(({ testCase }) => findCaseEntry({ entries, testCase, list }))
+
+			expect(found).toEqual([undefined, undefined])
+		},
+	)
 })

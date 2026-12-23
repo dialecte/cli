@@ -1,3 +1,4 @@
+import { caseLabel } from './case-id.ts'
 import {
 	DUPLICATE_HINT_RENAME,
 	DUPLICATE_HINT_TABLE,
@@ -8,7 +9,7 @@ import {
 import type { DuplicateCaseId, RunCase, TestCaseId } from './tdd.types.ts'
 
 /**
- * The case ids that more than one case of the run holds: cases grouped by file, project and name, whatever
+ * The case ids that more than one case of the run holds: cases grouped by printed id (`caseLabel`), whatever
  * their state; one group per shared id, in the order of its first member.
  */
 export function findDuplicateCaseIds(cases: readonly RunCase[]): DuplicateCaseId[] {
@@ -66,7 +67,7 @@ export function writtenLinesOf(duplicate: DuplicateCaseId): string {
 		.join(', ')
 }
 
-/** One key per case id: file, project and name, NUL apart (no path or title holds a NUL). */
+/** One key per printed case id. */
 function idKeyOf(testCase: TestCaseId): string {
-	return `${testCase.file}\0${testCase.project}\0${testCase.name}`
+	return caseLabel(testCase)
 }

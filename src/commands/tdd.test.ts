@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lotCommand } from '../../test/lot-command.ts'
 import {
 	PROOF_KIND_ACCEPT_REASON,
 	PROOF_KIND_CASE_LABEL,
@@ -34,6 +35,7 @@ import {
 } from '../../test/test-timing.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { shellWord } from '../lib/shell-quote.ts'
+import { CASE_ID_NO_KNOWN, CASE_ID_UNKNOWN } from '../lib/tdd/case-id.constants.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { hashTestCode, hashText } from '../lib/tdd/tdd-files.ts'
 import {
@@ -1617,12 +1619,23 @@ describe('a `revised` entry naming a test helper', { timeout: LOT_TDD_SCENARIO_T
 		expect(freezes(root).at(-1)?.revised).toEqual([HELPER, 'test/other.ts'])
 	})
 
-	it('a `<file>::<name>` entry never names a helper → the helper is not frozen, green refused as without an entry', async () => {
-		const root = await helperEdited({ lot: [{ case: `${HELPER}::EXPECTED`, reason: REASON }] })
+	it('a `<file>::<name>` entry naming a helper → lot revised refuses it, the helper is not frozen, green refused as without an entry', async () => {
+		const root = await helperEdited({ lot: [] })
+		const revised = await lotCommand({
+			cwd: root,
+			argv: ['revised', `${HELPER}::EXPECTED`, REASON],
+		})
 
 		const red = await tdd({ cwd: root, argv: ['red'] })
 		const green = await tdd({ cwd: root, argv: ['green'] })
 
+		expect(revised.exitCode).toBe(2)
+		expect(revised.output).toContain(
+			CASE_ID_UNKNOWN.replace('{written}', `${HELPER}::EXPECTED`).replace(
+				'{nearest}',
+				CASE_ID_NO_KNOWN.replace('{file}', HELPER),
+			),
+		)
 		expect(red.output).not.toContain(`revised  ${HELPER}`)
 		expect(frozenHashes({ root, file: HELPER })).not.toContain(hashTestCode({ root, file: HELPER }))
 		expect(green.exitCode).toBe(1)

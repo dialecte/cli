@@ -5,7 +5,7 @@
  * runner at the base). One-to-one: a case written in several files is moved from none of them.
  */
 import { formatDuration } from '../progress/format-duration.ts'
-import { caseLabel } from './select-cases.ts'
+import { caseLabel } from './case-id.ts'
 import {
 	AMBIGUOUS_MOVE_LINE,
 	BASE_COLLECT_FAILED_LINE,

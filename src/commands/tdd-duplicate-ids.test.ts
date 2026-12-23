@@ -11,8 +11,9 @@ import {
 	CLEAN_TEXT,
 	EACH_ARRAYS_FILE,
 	EACH_ARRAYS_TEXT,
-	EACH_CUT_FILE,
-	EACH_CUT_TEXT,
+	EACH_SAME_FILE,
+	EACH_SAME_TEXT,
+	EACH_SAME_TITLE,
 	GATE_DUPLICATE_LINES,
 	GATE_DUPLICATE_REASON,
 	GATE_FILE,
@@ -72,12 +73,9 @@ function tdd(params: { cwd: string; argv: string[] }) {
 	return runTdd({ cwd: params.cwd, argv: params.argv, now: () => NOW })
 }
 
-/** The cut title vitest gives a `$name` of forty `a` and one more character: quoted, cut, an ellipsis. */
-const CUT_TITLE = /'a+…'/
-
 describe('duplicate case ids through the real vitest', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
-	it('D1: an it.each whose name-field titles are cut to one id → both refused with the shared id, one line each, the table hint, exit 1, no red receipt', async () => {
-		const root = duplicatePackage({ tests: { [EACH_CUT_FILE]: EACH_CUT_TEXT } })
+	it('D1: an it.each whose two rows give one whole title → both refused with the shared id, one line each, the table hint, exit 1, no red receipt', async () => {
+		const root = duplicatePackage({ tests: { [EACH_SAME_FILE]: EACH_SAME_TEXT } })
 
 		const red = await tdd({ cwd: root, argv: ['red'] })
 
@@ -87,7 +85,7 @@ describe('duplicate case ids through the real vitest', { timeout: HELPER_SCENARI
 			count: lines.length,
 			everyLine: lines.every((line) =>
 				new RegExp(
-					`^refused {2}${escapedForRegExp(EACH_CUT_FILE)}::${CUT_TITLE.source} {2}${escapedForRegExp(REASON_START)}(\\d+), \\1\\): ${TABLE_HINT_FRAGMENT}`,
+					`^refused {2}${escapedForRegExp(EACH_SAME_FILE)}::${escapedForRegExp(EACH_SAME_TITLE)} {2}${escapedForRegExp(REASON_START)}(\\d+), \\1\\): ${TABLE_HINT_FRAGMENT}`,
 				).test(line),
 			),
 			sharedId: new Set(lines.map((line) => line.split('  ')[1])).size,
@@ -315,7 +313,7 @@ describe('duplicate case ids through the real vitest', { timeout: HELPER_SCENARI
 		})
 	})
 
-	it('D15: a describe.each whose array-field titles print alike → refused with the table hint, one line per case', async () => {
+	it('D15: a describe.each whose two rows hold the same array → refused with the table hint, one line per case', async () => {
 		const root = duplicatePackage({ tests: { [EACH_ARRAYS_FILE]: EACH_ARRAYS_TEXT } })
 
 		const red = await tdd({ cwd: root, argv: ['red'] })

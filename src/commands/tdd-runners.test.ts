@@ -1314,6 +1314,8 @@ describe(
 				},
 				revised: [ADD_CASE],
 			})
+			// lot revised reads the cases in process, loading the file once: only the loads of tdd red count
+			writeFileSync(log, '')
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 

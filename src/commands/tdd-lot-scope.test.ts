@@ -624,10 +624,24 @@ describe('a case revised at review', { timeout: 240_000 }, () => {
 		])
 	})
 
-	it('an entry naming no case of the change → the same note naming it (like accept), not a failure', async () => {
-		const root = await provenCase({
+	it('an entry whose case left the test file before the gate, naming no case of the change → the same note naming it (like accept), not a failure', async () => {
+		const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
+		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': ADD_TEST } })
+		await tdd({ cwd: root, argv: ['red'] })
+		writeFileSync(join(root, 'src/add.ts'), ADD)
+		await tdd({ cwd: root, argv: ['green'] })
+		// a case written at review and declared revised while it stood, then taken out again before the gate
+		const extra = "\tit('nope', () => { expect(add(2, 2)).toBe(4) })"
+		writeFiles({
+			root,
+			files: { 'src/add.test.ts': ADD_TEST.replace('\n})\n', `\n${extra}\n})\n`) },
+		})
+		await declareInLot({
+			root,
+			lot,
 			revised: [{ case: 'src/add.test.ts::add > nope', reason: 'a typo' }],
 		})
+		writeFiles({ root, files: { 'src/add.test.ts': ADD_TEST } })
 
 		const result = await gate({ cwd: root, argv: ['--declare', 'src/'] })
 

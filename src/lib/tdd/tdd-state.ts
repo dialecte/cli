@@ -13,6 +13,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { acceptNoteOf } from './accept-standing.ts'
+import { caseLabel } from './case-id.ts'
 import { CASES_NOT_LISTED_FAILURE } from './case-listing.constants.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
@@ -44,7 +45,7 @@ import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
 import { acceptedOnlyHelpersOf, helperNoteOf, notFrozenNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
-import { caseLabel, readRunCases } from './select-cases.ts'
+import { readRunCases } from './select-cases.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import {
 	hashChangedTestCode,
@@ -69,6 +70,7 @@ import type { PackageJson } from '../package-json.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
 import type {
 	CaseHashes,
+	CaseListing,
 	CaseStatus,
 	CaseStatusLine,
 	ChangedTestFile,
@@ -123,6 +125,7 @@ export async function readTddState(params: {
 			findings: findDeletedCases({ root, base, presence, ledger, changed, gone }),
 			unlisted: [],
 			unaccounted: [],
+			files: [],
 			...declared,
 		}
 	}
@@ -305,6 +308,7 @@ export async function readTddState(params: {
 			retired,
 			projectsRunning: (file) => projectsRunningFile({ selection: vitestSelection.peek(), file }),
 		}),
+		files: listed.map((file) => file.file),
 		...(zeroCases.refused.length && { zeroCases: zeroCases.refused }),
 		...(zeroCases.notVitest.length && { notVitest: zeroCases.notVitest }),
 		...(zeroCases.pytestIgnored.length && { pytestIgnored: zeroCases.pytestIgnored }),
@@ -448,12 +452,13 @@ function isLotBase(params: { root: string; packageJson: PackageJson; resolved: T
 }
 
 /**
- * The case hash of every case of the change in the package at `root`, by its label: read in process by the reader
- * `tdd status` uses (its ledger, its change at the lot base, `readTddState`); or why the cases cannot be listed.
+ * The cases of the change in the package at `root` (each with its case hash, by its label) and the test files of the
+ * change: read in process by the reader `tdd status` uses (its ledger, its change at the lot base, `readTddState`); or
+ * why the cases cannot be listed, a test file of the change that lists no case among them.
  */
 export async function readCaseHashes(params: {
 	root: string
-}): Promise<CaseHashes | TestRunFailure> {
+}): Promise<CaseListing | TestRunFailure> {
 	const { root } = params
 	const packageJson = readPackageJson(root)
 	const ledger = readLedger(root)
@@ -475,13 +480,14 @@ export async function readCaseHashes(params: {
 				values: { count: String(notListed.length), files: notListed.join(', ') },
 			}),
 		}
-	return new Map(
+	const hashes: CaseHashes = new Map(
 		state.cases.flatMap(function hashed(line) {
 			if (line.caseHash === undefined) return []
 			const testCase = { file: line.file, name: line.name, project: line.project }
 			return [[caseLabel(testCase), { testCase, caseHash: line.caseHash }] as const]
 		}),
 	)
+	return { hashes, files: state.files }
 }
 
 /** Something moved, something is ambiguous, or a base collect ran: the state carries the moves. */

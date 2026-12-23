@@ -25,7 +25,7 @@ import {
 } from '../../test/tdd-store-lot-package.constants.ts'
 import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { caseLabel } from '../lib/tdd/select-cases.ts'
+import { caseLabel } from '../lib/tdd/case-id.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { runLot } from './lot.ts'
 import { runTdd } from './tdd.ts'

@@ -3,8 +3,8 @@
  * the whole production state is one the lot left after a green, and the cases whose green guards the red. Pure: the
  * runs of the guard cases are the red's.
  */
+import { caseLabel } from './case-id.ts'
 import { advancesState } from './production-states.ts'
-import { caseLabel } from './select-cases.ts'
 import { GUARD_RECEIPT_KINDS } from './tdd.constants.ts'
 
 import type {

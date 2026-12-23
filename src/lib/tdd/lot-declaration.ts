@@ -30,12 +30,19 @@ import {
 	lastRedReceiptOf,
 	readAcceptLines,
 } from './accept-evidence.ts'
+import {
+	caseLabel,
+	caseReadingOf,
+	entryCaseOf,
+	entryNamesLabel,
+	isCaseForm,
+	namesCase,
+	sameCaseId,
+} from './case-id.ts'
 import { matchesGlob } from './match-glob.ts'
 import { readRetiredReds } from './retired-reds.ts'
-import { caseLabel } from './select-cases.ts'
 import { isTestFile, readLedger } from './tdd-files.ts'
 import {
-	CASE_ARGUMENT_SEPARATOR,
 	PERSON_ACCEPT_FLAG,
 	REVISING_STATION,
 	UNVERIFIED_ACCEPT_LINE,
@@ -43,13 +50,10 @@ import {
 	UNVERIFIED_WHY,
 	CASE_ENTRY_KEYS,
 	CASE_LIST_SHAPE,
-	CURLY_QUOTE_PATTERN,
-	FOLDED_QUOTES,
 	GONE_ENTRY_KEYS,
 	GONE_LIST_SHAPE,
 	GLOB_MAGIC_PATTERN,
 	LOT_KEYS,
-	PROJECT_SUFFIX_PATTERN,
 	MOVED_ENTRY_KEYS,
 	MOVED_LIST_SHAPE,
 	TDD_EXEMPT_PATTERN,
@@ -233,27 +237,32 @@ function revisionUnverifiedWhy(params: {
 	return undefined
 }
 
-/** The store lines whose case is the entry's, curly and straight quotes compared alike, written as the entry. */
+/** The store lines whose case is the entry's (`sameCaseId`: curly and straight quotes compared alike), written as the entry. */
 export function foldedLinesOf(params: {
 	storeLines: readonly AcceptStoreLine[]
 	entry: LotCaseEntry
 }): AcceptStoreLine[] {
-	const folded = foldQuotes(params.entry.case)
 	return params.storeLines.flatMap((line) =>
-		foldQuotes(line.case) === folded ? [{ ...line, case: params.entry.case }] : [],
+		sameCaseId({ left: line.case, right: params.entry.case })
+			? [{ ...line, case: params.entry.case }]
+			: [],
 	)
 }
 
-/** What a map by case label holds for the case an entry names: exactly, else curly and straight quotes compared alike. */
-export function namedByEntry<Value>(params: {
+/**
+ * What a map by case label holds for the case an entry names: exactly, else the one case it names (`entryCaseOf`: its
+ * printed label, quotes folded); an entry naming several cases or none reads as none, so a hand-written entry never
+ * counts for a case its evidence was not checked at.
+ */
+function namedByEntry<Value extends { testCase: TestCaseId }>(params: {
 	named: ReadonlyMap<string, Value>
 	entry: string
 }): Value | undefined {
 	const exact = params.named.get(params.entry)
 	if (exact !== undefined) return exact
-	const folded = foldQuotes(params.entry)
-	for (const [label, value] of params.named) if (foldQuotes(label) === folded) return value
-	return undefined
+	const known = [...params.named.values()].map((value) => value.testCase)
+	const named = entryCaseOf({ written: params.entry, known })
+	return 'testCase' in named ? params.named.get(caseLabel(named.testCase)) : undefined
 }
 
 /** The reader's line without the case it starts with: the why a consumer shows on that case's line. */
@@ -264,28 +273,24 @@ function whyOf(params: { line: string; label: string }): string {
 	return line
 }
 
-/** The case an entry `<file>::<name>[ [project]]` names. */
-export function caseOfEntry(entry: string): TestCaseId {
-	const [file, ...rest] = entry.split(CASE_ARGUMENT_SEPARATOR)
-	const written = rest.join(CASE_ARGUMENT_SEPARATOR)
-	const project = PROJECT_SUFFIX_PATTERN.exec(written)?.[1]
-	return project === undefined
-		? { file, name: written, project: '' }
-		: { file, name: written.slice(0, -` [${project}]`.length), project }
-}
-
 /**
- * The cases the accept entries name, each at its test file's bytes now (nit N6): what the readers that list no case
- * (the commit hook's tdd step, the hand-over card) check the entries at; a file absent leaves its case out.
+ * The cases the accept entries name, each at its test file's bytes now (nit N6): what a reader that lists no case checks
+ * the entries at. Each entry is read among `known` (`entryCaseOf`): an unread one gets no current, so it counts for no
+ * case; a file absent leaves its case out. An accept of a case with no receipt at all, whose title ends in a bracketed
+ * word (` [x]`), reads as that word's project: the ledger knows no case to name it whole (a narrow edge).
  */
 export function fileHashCurrentsOf(params: {
 	root: string
 	entries: readonly LotCaseEntry[]
+	/** The cases the ledger knows (`ledgerCasesOf`). */
+	known: readonly TestCaseId[]
 }): AcceptCurrents {
 	const currents = new Map<string, { testCase: TestCaseId; current: { fileHash: string } }>()
 	for (const entry of params.entries) {
-		if (!namesOneCase(entry.case)) continue
-		const testCase = caseOfEntry(entry.case)
+		if (!isCaseForm(entry.case)) continue
+		const named = entryCaseOf({ written: entry.case, known: params.known })
+		if ('unread' in named) continue
+		const testCase = 'testCase' in named ? named.testCase : named.reading
 		const fileHash = fileHashOf({ root: params.root, file: testCase.file })
 		if (fileHash !== undefined) currents.set(entry.case, { testCase, current: { fileHash } })
 	}
@@ -419,29 +424,26 @@ export function readMovedEntries(root: string): LotMovedEntry[] | { failure: str
 
 /**
  * Every case the `moved` entries carry the receipts of `testCase` from, with its entry, in the entries' order: a case
- * entry whose `to` is the case's label (its ` [project]` optional), its `from` read in the case's project (a `from`
- * written with another project names another case); a file entry whose `to` (a file or a glob) matches the case's
- * file, its `from` the case's name in that file.
+ * entry whose `to` names the case (`namesCase`: its ` [project]` optional), its `from` read among `known`
+ * (`caseReadingOf`: the printed label first) in the case's project (a `from` of another project names another case); a
+ * file entry whose `to` (a file or a glob) matches the case's file, its `from` the case's name in that file.
  */
 export function findMovedFroms(params: {
 	entries: readonly LotMovedEntry[]
 	testCase: TestCaseId
+	/** The cases the ledger knows (`ledgerCasesOf`). */
+	known: readonly TestCaseId[]
 }): MovedFrom[] {
 	const { testCase } = params
-	const label = caseLabel(testCase)
-	const projectSuffix = testCase.project ? ` [${testCase.project}]` : ''
 	return params.entries.flatMap(function movedFromOf(entry): MovedFrom[] {
-		if (!namesOneCase(entry.to))
+		if (!isCaseForm(entry.to))
 			return matchesGlob({ path: testCase.file, glob: entry.to })
 				? [{ entry, from: { file: entry.from, name: testCase.name, project: testCase.project } }]
 				: []
-		if (entry.to !== label && `${entry.to}${projectSuffix}` !== label) return []
-		const [file, ...rest] = entry.from.split(CASE_ARGUMENT_SEPARATOR)
-		const written = rest.join(CASE_ARGUMENT_SEPARATOR)
-		const project = PROJECT_SUFFIX_PATTERN.exec(written)?.[1]
-		if (project !== undefined && project !== testCase.project) return []
-		const name = project === undefined ? written : written.slice(0, -` [${project}]`.length)
-		return [{ entry, from: { file, name, project: testCase.project } }]
+		if (!namesCase({ written: entry.to, testCase })) return []
+		const from = caseReadingOf({ written: entry.from, known: params.known })
+		if (from.project !== '' && from.project !== testCase.project) return []
+		return [{ entry, from: { file: from.file, name: from.name, project: testCase.project } }]
 	})
 }
 
@@ -463,28 +465,23 @@ export function findCaseEntry<Entry extends LotCaseEntry>(params: {
 }
 
 /**
- * The entry of the list names the case: exactly, curly and straight quotes compared alike, or (`revised` only) by a
- * file or glob matching its file.
+ * The entry of the list names the case: its printed label, quotes folded (`entryNamesLabel`; an entry naming no project
+ * names no case a project runs), or (`revised` only) a file or glob matching its file.
  */
 export function entryNamesCase(params: {
 	entry: string
 	testCase: TestCaseId
 	list: LotCaseList
 }): boolean {
-	if (foldQuotes(params.entry) === foldQuotes(caseLabel(params.testCase))) return true
+	if (entryNamesLabel({ entry: params.entry, testCase: params.testCase })) return true
 	return (
 		params.list === 'revised' && entryNamesFile({ entry: params.entry, file: params.testCase.file })
 	)
 }
 
-/** The text with each curly quote as its straight counterpart (`FOLDED_QUOTES`). */
-function foldQuotes(text: string): string {
-	return text.replace(CURLY_QUOTE_PATTERN, (quote) => FOLDED_QUOTES.get(quote) ?? quote)
-}
-
 /** An entry with no `::` names files: a path or a glob, relative to the package root, matching the file. */
 export function entryNamesFile(params: { entry: string; file: string }): boolean {
-	return !namesOneCase(params.entry) && matchesGlob({ path: params.file, glob: params.entry })
+	return !isCaseForm(params.entry) && matchesGlob({ path: params.file, glob: params.entry })
 }
 
 /**
@@ -538,11 +535,6 @@ export function namesRevisedHelper(params: {
 	helpers: readonly RevisedHelper[]
 }): boolean {
 	return params.helpers.some(({ file }) => entryNamesFile({ entry: params.entry.case, file }))
-}
-
-/** The entry names one case (`<file>::<name>`), not files. */
-export function namesOneCase(entry: string): boolean {
-	return entry.includes(CASE_ARGUMENT_SEPARATOR)
 }
 
 /**
@@ -603,8 +595,8 @@ function isMovedEntry(entry: unknown): entry is LotMovedEntry {
 		reason.trim() !== '' &&
 		from !== '' &&
 		to !== '' &&
-		namesOneCase(from) === namesOneCase(to) &&
-		(namesOneCase(from) || !GLOB_MAGIC_PATTERN.test(from))
+		isCaseForm(from) === isCaseForm(to) &&
+		(isCaseForm(from) || !GLOB_MAGIC_PATTERN.test(from))
 	)
 }
 

@@ -16,7 +16,7 @@ import {
 	REPEATED_SLASHES_PATTERN,
 } from './package-path.constants.ts'
 import { packagePathOf } from './rules/import-reading.ts'
-import { CASE_ARGUMENT_SEPARATOR } from './tdd/tdd.constants.ts'
+import { splitCaseId } from './tdd/case-id.ts'
 
 import type {
 	ReadFilePartParams,
@@ -33,7 +33,7 @@ export function readWrittenPath(params: ReadWrittenParams): WrittenPathAnswer {
 
 /** The same for a case word `file::name [project]`: only the file part is read; the name and project untouched. */
 export function readWrittenCase(params: ReadWrittenParams): WrittenPathAnswer {
-	const { file, rest } = splitCaseWord(params.written)
+	const { file, rest } = splitCaseId(params.written)
 	const answer = readFilePart({ ...params, written: file, shown: params.written })
 	return 'path' in answer ? { path: `${answer.path}${rest}` } : answer
 }
@@ -68,29 +68,19 @@ export function isPackagePath(path: string): boolean {
 	)
 }
 
-// dialecte-allow duplicate-read: rewrites the entry text with its file part cleaned; the others parse an entry into a case or search a list
 /**
  * The file part of a case entry cleaned; the name and project untouched. For entries already stored. It differs from
- * `caseOfEntry` (which parses the entry into file, name and project, and never writes it back): this one returns the
+ * `entryCaseOf` (which reads the entry as a case among the known ones, and never writes it back): this one returns the
  * entry text, whole, with only the file part rewritten.
  */
 export function cleanCaseEntry(entry: string): string {
-	const { file, rest } = splitCaseWord(entry)
+	const { file, rest } = splitCaseId(entry)
 	return `${cleanPackagePath(file)}${rest}`
 }
 
 /** The file part of a word: the part before the first case separator, the whole word when it holds none. */
 export function filePartOf(word: string): string {
-	return splitCaseWord(word).file
-}
-
-/**
- * A case word split on its FIRST separator: the file part, and the rest (the separator, the name and the project)
- * or `''` when the word holds no separator.
- */
-function splitCaseWord(word: string): { file: string; rest: string } {
-	const at = word.indexOf(CASE_ARGUMENT_SEPARATOR)
-	return at === -1 ? { file: word, rest: '' } : { file: word.slice(0, at), rest: word.slice(at) }
+	return splitCaseId(word).file
 }
 
 /** The reading order of design 3.2 on one file part; the refusals name `shown`. */

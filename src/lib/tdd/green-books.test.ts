@@ -1,6 +1,6 @@
+import { caseLabel } from './case-id.ts'
 import { GREEN_BALANCE_REASONS } from './green-books.constants.ts'
 import { balanceDetailOf, unaccountedRedsOf } from './green-books.ts'
-import { caseLabel } from './select-cases.ts'
 import { FROZEN_AFTER_RED } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
