@@ -1,0 +1,16 @@
+{
+	"schema": 1,
+	"effort": "high",
+	"steps": [
+		{
+			"title": "step 1",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 2",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		}
+	]
+}

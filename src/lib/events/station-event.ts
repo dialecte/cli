@@ -7,10 +7,8 @@ import { resolve } from 'node:path'
 
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DISPLAY_ESCAPED_RANGES } from '../print/print.constants.ts'
-import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { STATION_VERB } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
-import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 import { REOPEN_REASON_LIMIT } from '../store/reopen-lot.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
@@ -44,6 +42,7 @@ import {
 	SUITE_SEPARATOR,
 	TOKEN_FLAG_PARTS,
 } from './station-event.constants.ts'
+import { isStationVerdict, wordFaults } from './station-words.ts'
 
 import type { RoundArguments } from '../review-rounds/review-rounds.types.ts'
 import type {
@@ -307,22 +306,18 @@ function valueFaults(params: { values: StationValues }): string[] {
 		for (const name of STATION_START_FIELDS)
 			if (values[name] !== undefined)
 				faults.push(fillMessage({ template: STATION_FAULTS.startField, values: { name } }))
-		faults.push(...reviewEndFaults({ values }))
+		faults.push(...endWordFaults({ values }))
 	}
 	return faults
 }
 
-/** The fault of a review station's end with no verdict and no failing exit (R3): none for any other end. */
-function reviewEndFaults(params: { values: StationValues }): string[] {
+/** The faults of the word of an end by the station word table: none for a start or a field that is no word. */
+function endWordFaults(params: { values: StationValues }): string[] {
 	const { station, verdict, exit } = params.values
-	const isReview = typeof station === 'string' && REVIEW_STATIONS.includes(station)
-	if (!isReview || verdict !== undefined || (exit !== undefined && exit !== 0)) return []
-	return [
-		fillMessage({
-			template: STATION_FAULTS.reviewEndVerdict,
-			values: { station, again: AGAIN_VERDICTS.join(' or ') },
-		}),
-	]
+	if (typeof station !== 'string') return []
+	if (verdict !== undefined && typeof verdict !== 'string') return []
+	if (exit !== undefined && typeof exit !== 'number') return []
+	return wordFaults({ station, verdict, exit })
 }
 
 /** The faults of a station's name: `[a-z][a-z0-9-]*`, at most 60 characters, and none of the report's owner labels. */
@@ -426,7 +421,7 @@ function costFaults(params: { values: StationValues }): string[] {
 		)
 	if (exit !== undefined && !Number.isInteger(exit))
 		faults.push(fillMessage({ template: STATION_FAULTS.exit, values: { value: shown(exit) } }))
-	if (verdict !== undefined && !STATION_VERDICTS.includes(verdict as string))
+	if (verdict !== undefined && !isStationVerdict(verdict as string))
 		faults.push(
 			fillMessage({
 				template: STATION_FAULTS.verdict,

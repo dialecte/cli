@@ -1,7 +1,9 @@
+import { isOwnWord } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import {
 	AGAIN_VERDICTS,
 	EDIT_STATIONS,
+	ENDED_FRAGMENTS,
 	NEXT_STATION_WHY,
 	RECORD_GATE_CHECKS,
 	REVIEW_ROUND_CAPS,
@@ -21,6 +23,7 @@ import type {
 	NextCheckName,
 	NextStation,
 	NextStationKind,
+	PassedRound,
 	PlacedEnd,
 	RoundOutcome,
 	StationName,
@@ -320,8 +323,9 @@ function stepNext(params: { walk: StationWalk; step: number }): NextStation | nu
 			why: whyOf({ name: 'testsNotReviewed', values: { step } }),
 		})
 	if (!isEnded(review)) return againNext({ walk, end: review, step })
+	if (!isOwnWord({ station: review.station, verdict: review.verdict }))
+		return judgedAgainNext({ walk, end: review, subject: `${review.station} step ${step}`, step })
 	if (review.verdict === 'back') return testReviewBackNext({ walk, ends, step, review })
-	if (review.verdict !== 'approve') return unexpectedVerdictNext({ walk, end: review })
 	return implementationNext({
 		walk,
 		ends,
@@ -406,8 +410,15 @@ function implementationNext(params: {
 /** Rows 9-13, round 1 first; `null` when a round is approved. */
 function reviewRoundsNext(walk: StationWalk): NextStation | null {
 	const cap = walk.records.raisedCap ?? capOf({ effort: walk.records.effort })
+	let passed: PlacedEnd | undefined
 	for (let round = 1; ; round += 1) {
-		const outcome = roundNext({ walk, round, cap })
+		const outcome = roundNext({ walk, round, cap, passed })
+		passed = undefined
+		if (isPassedRound(outcome)) {
+			// a passed round reviewed nothing: the loop takes round k+1 by its normal rules
+			passed = outcome.passed
+			continue
+		}
 		if (outcome === 'approved') {
 			// a reopen round after this one takes the walk on at it (RW-1 3.4); none: the loop is done
 			const reopened = (walk.records.reopenRounds ?? [])
@@ -422,8 +433,14 @@ function reviewRoundsNext(walk: StationWalk): NextStation | null {
 }
 
 /** Rows 9, 10, 13 of one round: its snapshot (or the cap question), its reviewer, then its fix. */
-function roundNext(params: { walk: StationWalk; round: number; cap: number }): RoundOutcome {
-	const { walk, round, cap } = params
+function roundNext(params: {
+	walk: StationWalk
+	round: number
+	cap: number
+	/** The previous round's reviewer end when it was passed: it names why this round is the next one. */
+	passed?: PlacedEnd
+}): RoundOutcome {
+	const { walk, round, cap, passed } = params
 	if (!walk.index.snapshots.has(round)) {
 		if (round > cap && !walk.records.beyondCap.includes(round))
 			return nextOf({
@@ -436,7 +453,17 @@ function roundNext(params: { walk: StationWalk; round: number; cap: number }): R
 			walk,
 			kind: 'snapshot',
 			round,
-			why: whyOf({ name: 'notSnapshot', values: { round } }),
+			why:
+				passed === undefined
+					? whyOf({ name: 'notSnapshot', values: { round } })
+					: whyOf({
+							name: 'roundPassed',
+							values: {
+								round: round - 1,
+								ended: endedLineOf({ verdict: passed.verdict }),
+								next: round,
+							},
+						}),
 		})
 	}
 	const ends = walk.index.roundEnds.get(round) ?? []
@@ -450,7 +477,7 @@ function roundNext(params: { walk: StationWalk; round: number; cap: number }): R
 		})
 	if (!isEnded(review)) return againNext({ walk, end: review, round })
 	if (review.verdict === 'approve') return 'approved'
-	if (review.verdict !== 'fix-then-repass') return unexpectedVerdictNext({ walk, end: review })
+	if (!isOwnWord({ station: review.station, verdict: review.verdict })) return { passed: review }
 	return roundFixNext({ walk, ends, round, review })
 }
 
@@ -604,9 +631,9 @@ function independentReviewNext(params: {
 			why,
 		})
 	if (!isEnded(review)) return againNext({ walk, end: review })
-	// no verdict, or a word the row does not read, never reads as done (R2-3, R1-2's rule)
-	if (review.verdict !== 'approve' && review.verdict !== 'fix-then-repass')
-		return unexpectedVerdictNext({ walk, end: review })
+	// no verdict, or a word the row does not read, never reads as done: the review runs again
+	if (!isOwnWord({ station: review.station, verdict: review.verdict }))
+		return judgedAgainNext({ walk, end: review, subject: review.station })
 	return null
 }
 
@@ -760,17 +787,36 @@ function againNext(params: {
 	return stationNext({ walk, station: end.station, step, round, why })
 }
 
-/**
- * A reviewing end whose verdict the table does not read (R1-2): none, or a word of another station. The walk cannot
- * tell what comes next, so it never moves on to a later station.
- */
-function unexpectedVerdictNext(params: { walk: StationWalk; end: PlacedEnd }): NextStation {
-	const { walk, end } = params
-	const why =
-		end.verdict === undefined
-			? whyOf({ name: 'endedWithoutVerdict', values: { station: end.station } })
-			: whyOf({ name: 'endedWithVerdict', values: { station: end.station, verdict: end.verdict } })
-	return nextOf({ walk, kind: 'unknown', why })
+/** The fragment of a `why` that says how an end ended: without a verdict, or with the word it carries. */
+export function endedLineOf(params: { verdict: string | undefined }): string {
+	const { verdict } = params
+	return verdict === undefined
+		? ENDED_FRAGMENTS.withoutVerdict
+		: fillMessage({ template: ENDED_FRAGMENTS.withVerdict, values: { verdict } })
+}
+
+/** Whether a round's outcome is a passed round (its reviewer ended without a word of its row). */
+function isPassedRound(outcome: RoundOutcome): outcome is PassedRound {
+	return typeof outcome === 'object' && 'passed' in outcome
+}
+
+/** A judging end without a word of its row: the same station again, on the live tree (D3b). */
+function judgedAgainNext(params: {
+	walk: StationWalk
+	end: PlacedEnd
+	subject: string
+	step?: number
+}): NextStation {
+	const { walk, end, subject, step } = params
+	return stationNext({
+		walk,
+		station: end.station,
+		step,
+		why: whyOf({
+			name: 'judgedAgain',
+			values: { subject, ended: endedLineOf({ verdict: end.verdict }) },
+		}),
+	})
 }
 
 function stationNext(params: {

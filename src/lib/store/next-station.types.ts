@@ -164,7 +164,10 @@ export type TimelineIndex = {
 export type StationWalk = { records: StationRecords; index: TimelineIndex }
 
 /** A review round's outcome: the next station inside it, or the round approved or fixed and checked. */
-export type RoundOutcome = NextStation | 'approved' | 'fixed'
+export type RoundOutcome = NextStation | 'approved' | 'fixed' | PassedRound
+
+/** A round whose reviewer ended without a word of its row: it reviewed nothing, the loop takes the next round. */
+export type PassedRound = { passed: PlacedEnd }
 
 /** The `why` values of a template, by placeholder. */
 export type WhyValues = Record<string, string | number>

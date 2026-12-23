@@ -286,7 +286,7 @@ describe('lot session start, a station of the lot is open', { timeout: STORE_CAS
 			station: 'reviewer',
 			move: { open: 'reviewer', round: 1 },
 			end: ({ run, name }) =>
-				`dialecte lot station ${name} end reviewer --run ${run} --verdict <word>`,
+				`dialecte lot station ${name} end reviewer --run ${run} --verdict <approve|fix-then-repass>`,
 		},
 	]
 	for (const row of OPEN)

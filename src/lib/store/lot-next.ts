@@ -1,7 +1,7 @@
 /** The exact next command of a lot (33S section 7, D18), with its full name: one rule for `start` and `status`. */
+import { verdictOptionOf } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { landingFlow, landingFlowOf } from '../landing/flow.ts'
-import { REVIEW_STATIONS } from '../review-rounds/review-record.constants.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
 import { REOPEN_FIX_NEXT } from './reopen-lot.constants.ts'
@@ -182,7 +182,7 @@ function stationCommandOf(params: { name: string; station: StationNext }): strin
 	return undefined
 }
 
-/** The command that ends a running station: its end line, with the verdict flag for a review station (D19). */
+/** The command that ends a running station: its end line, with the verdict placeholder for a judging station (D19). */
 export function runningEndCommandOf(params: {
 	name: string
 	station: string
@@ -192,7 +192,7 @@ export function runningEndCommandOf(params: {
 	return `${fillMessage({
 		template: STATION_NEXT_COMMANDS.end,
 		values: { name, station, run },
-	})}${REVIEW_STATIONS.includes(station) ? STATION_NEXT_COMMANDS.verdict : ''}`
+	})}${verdictOptionOf({ station })}`
 }
 
 /** ` --step <k>` or ` --round <r>` when the walk names the station's step or round; empty otherwise. */

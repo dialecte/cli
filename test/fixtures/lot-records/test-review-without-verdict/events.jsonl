@@ -1,0 +1,16 @@
+{"schema":1,"id":"ev-001","at":"2026-12-22T18:27:36.052Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-001","station":"test-writer","step":1}
+{"schema":1,"id":"ev-002","at":"2026-12-22T19:01:13.024Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-001","station":"test-writer","step":1,"stateHash":"a54074e5614d37508f73833e23fac92942cb658172399697a4b854af8e335da5"}
+{"schema":1,"id":"ev-003","at":"2026-12-22T19:01:33.564Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-002","station":"test-reviewer","step":1}
+{"schema":1,"id":"ev-004","at":"2026-12-22T19:07:34.095Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-002","station":"test-reviewer","step":1,"stateHash":"a54074e5614d37508f73833e23fac92942cb658172399697a4b854af8e335da5"}
+{"schema":1,"id":"ev-005","at":"2026-12-22T19:07:44.195Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-003","station":"test-writer","step":1}
+{"schema":1,"id":"ev-006","at":"2026-12-22T19:13:17.998Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-003","station":"test-writer","step":1,"stateHash":"de68823dabad8951776fcd574f0cadcee3e98c9cc15a184942e1a05942c6942a"}
+{"schema":1,"id":"ev-007","at":"2026-12-22T19:13:33.215Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-004","station":"test-reviewer","step":1}
+{"schema":1,"id":"ev-008","at":"2026-12-22T19:17:37.254Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-004","station":"test-reviewer","step":1,"stateHash":"de68823dabad8951776fcd574f0cadcee3e98c9cc15a184942e1a05942c6942a"}
+{"schema":1,"id":"ev-009","at":"2026-12-22T19:17:48.405Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-005","station":"test-writer","step":1}
+{"schema":1,"id":"ev-010","at":"2026-12-22T19:21:32.927Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-005","station":"test-writer","step":1,"stateHash":"5cfd6798785bc768cba813fc7adedb378517c2ee52bc6d3422805013efe72f65"}
+{"schema":1,"id":"ev-011","at":"2026-12-22T19:22:12.437Z","lot":"0171-repo-subscribe","kind":"step.start","run":"run-006","step":"tdd-red","worktree":"/lot-records/worktree","throwaway":false}
+{"schema":1,"id":"ev-012","at":"2026-12-22T19:26:29.356Z","lot":"0171-repo-subscribe","kind":"step.end","run":"run-006","step":"tdd-red","exit":0,"stateHash":"5cfd6798785bc768cba813fc7adedb378517c2ee52bc6d3422805013efe72f65","worktree":"/lot-records/worktree","throwaway":false}
+{"schema":1,"id":"ev-013","at":"2026-12-22T19:27:06.442Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-007","station":"implementer","step":1}
+{"schema":1,"id":"ev-014","at":"2026-12-22T19:52:03.125Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-007","station":"implementer","step":1,"exit":0,"stateHash":"7b18764a501d0ab46263d3849f354f377aaae4b795b65a1513c9c11ccc18105b"}
+{"schema":1,"id":"ev-015","at":"2026-12-22T19:52:33.506Z","lot":"0171-repo-subscribe","kind":"station.start","run":"run-008","station":"test-reviewer","step":1}
+{"schema":1,"id":"ev-016","at":"2026-12-22T19:54:42.291Z","lot":"0171-repo-subscribe","kind":"station.end","run":"run-008","station":"test-reviewer","step":1,"exit":0,"stateHash":"7b18764a501d0ab46263d3849f354f377aaae4b795b65a1513c9c11ccc18105b"}

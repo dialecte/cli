@@ -1,0 +1,36 @@
+{
+	"schema": 1,
+	"effort": "medium",
+	"steps": [
+		{
+			"title": "step 1",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 2",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 3",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 4",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 5",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		},
+		{
+			"title": "step 6",
+			"spec": "## 1. Behaviour",
+			"behaviours": ["one behaviour"]
+		}
+	]
+}

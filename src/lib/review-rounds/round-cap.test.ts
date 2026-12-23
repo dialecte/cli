@@ -32,7 +32,11 @@ afterEach(function restoreEnvironment() {
 type Effort = 'low' | 'medium' | 'high'
 
 /** What a case expects: allowed, one exact line, or a refusal of the verb (the design gives it no text). */
-type Expected = { allowed: true } | { line: string } | { refusedStartingWith: string }
+type Expected =
+	| { allowed: true }
+	| { line: string }
+	| { refusedStartingWith: string }
+	| { matching: RegExp }
 
 type Case = {
 	title: string
@@ -55,6 +59,7 @@ function endOfMove(index: number): string {
 function answerOf(expected: Expected): unknown {
 	if ('allowed' in expected) return undefined
 	if ('line' in expected) return expected.line
+	if ('matching' in expected) return expect.stringMatching(expected.matching)
 	return expect.stringMatching(new RegExp(`^${expected.refusedStartingWith}\\S`))
 }
 
@@ -137,8 +142,19 @@ const STATION_CASES: Case[] = [
 	},
 	{
 		title:
-			'reviewer --round 1 after a reviewer end of round 1 with no verdict and no exit -> completed: run already',
+			'reviewer --round 1 after a reviewer end of round 1 with no verdict and no exit -> passed: round 2 is next, its snapshot named',
 		moves: [{ snapshot: 1 }, { station: 'reviewer', round: 1 }],
+		station: 'reviewer',
+		round: 1,
+		expected: {
+			matching:
+				/^lot station: round 1 was passed \(.+\); round 2 is next: dialecte lot snapshot \S+ --round 2$/,
+		},
+	},
+	{
+		title:
+			'pin: reviewer --round 1 after a reviewer end of round 1 with approve (its own word) -> completed: run already',
+		moves: [{ snapshot: 1 }, { station: 'reviewer', round: 1, verdict: 'approve' }],
 		station: 'reviewer',
 		round: 1,
 		expected: {
@@ -580,6 +596,69 @@ describe(
 					line: expect.toBeOneOf(
 						beyondCapLines({ verb: 'lot finding', lot, round, cap: 2, effort: 'medium' }),
 					),
+				})
+			})
+	},
+)
+
+describe(
+	'roundRefusal - a round start after a passed round (a reviewer end without its own word)',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		type PassedCase = {
+			title: string
+			station: RoundAsker
+			effort: Effort
+			moves: Move[]
+			/** The rest of the line after `round 2 is next: `, per spelling of the lot (its name, its folder). */
+			nextOf: (lot: StationLot) => string[]
+		}
+
+		const PASSED =
+			'lot station: round 1 was passed (reviewer ended with back, no reviewer word); round 2 is next: '
+		const REVIEWER_BACK: Move = { station: 'reviewer', round: 1, verdict: 'back' }
+
+		const PASSED_CASES: PassedCase[] = [
+			{
+				title:
+					'E-R6: reviewer --round 1, round 2 not yet snapshot -> the snapshot of round 2 named',
+				station: 'reviewer',
+				effort: 'medium',
+				moves: [{ snapshot: 1 }, REVIEWER_BACK],
+				nextOf: (lot) =>
+					[lot.name, lot.lotFolder].map((name) => `dialecte lot snapshot ${name} --round 2`),
+			},
+			{
+				title:
+					'E-R6: fixer --round 1, round 2 already snapshot -> the reviewer start of round 2 named',
+				station: 'fixer',
+				effort: 'medium',
+				moves: [{ snapshot: 1 }, REVIEWER_BACK, { snapshot: 2 }],
+				nextOf: (lot) =>
+					[lot.name, lot.lotFolder].map(
+						(name) => `dialecte lot station ${name} start reviewer --round 2`,
+					),
+			},
+			{
+				title:
+					'E-R6: reviewer --round 1 on the cap (effort low: 1), round 2 beyond it -> the cap line of round 2, its go-ahead asked',
+				station: 'reviewer',
+				effort: 'low',
+				moves: [{ snapshot: 1 }, REVIEWER_BACK],
+				nextOf: (lot) =>
+					[lot.name, lot.lotFolder].map(
+						(name) =>
+							`round 2 is beyond the cap of 1 (effort low): a further round needs lot snapshot ${name} --round 2 --beyond-cap --by <person> --reason <text>, from the main checkout`,
+					),
+			},
+		]
+
+		for (const { title, station, effort, moves, nextOf } of PASSED_CASES)
+			it(title, () => {
+				const lot = lotOf({ title, station, effort, moves, round: 1, expected: { allowed: true } })
+
+				expect({ line: roundRefusal({ folder: lot.lotFolder, station, round: 1 }) }).toEqual({
+					line: expect.toBeOneOf(nextOf(lot).map((next) => `${PASSED}${next}`)),
 				})
 			})
 	},

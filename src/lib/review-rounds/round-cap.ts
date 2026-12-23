@@ -9,15 +9,17 @@ import { pairRuns } from '../events/pair-runs.ts'
 import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
+import { isOwnWord } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
 import { ROUND_STATIONS } from '../store/next-station.constants.ts'
-import { asksIndependentFix, isEnded } from '../store/next-station.ts'
+import { asksIndependentFix, endedLineOf, isEnded } from '../store/next-station.ts'
 import { reopenRoundsOf } from '../store/reopen-state.ts'
 import { readBeyondCapRows, snapshotTimeOf } from '../store/station-records.ts'
-import { STORE_FILES } from '../store/store.constants.ts'
+import { STATION_NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
 import { verbPrefix } from './review-round-verbs.ts'
 import {
+	CAP_BODIES,
 	CAP_REFUSALS,
 	CAP_SOURCE_EFFORT,
 	CAP_SOURCE_EFFORT_CLASS,
@@ -59,9 +61,9 @@ export function roundRefusal(params: RoundRefusalParams): RoundRefusal {
 		riskCap: riskCapOf({ folder }),
 	})
 	if (cap !== undefined) return cap
-	if (station === 'reviewer') return reviewerRefusal({ round, story })
-	if (station === 'fixer') return fixerRefusal({ round, story })
-	return adjudicatorRefusal({ round, story })
+	if (station === 'reviewer') return reviewerRefusal({ folder, round, story })
+	if (station === 'fixer') return fixerRefusal({ folder, round, story })
+	return adjudicatorRefusal({ folder, round, story })
 }
 
 /** Whether a station name is one whose start takes a review round (`reviewer`, `fixer`, `adjudicator`). */
@@ -79,20 +81,45 @@ export function beyondCapRefusal(params: {
 	round: number
 	riskCap: RiskCap
 }): string | undefined {
-	const { verb, folder, round, riskCap } = params
+	const { verb, riskCap } = params
+	const values = beyondCapValuesOf(params)
+	if (values === undefined) return undefined
+	return fillMessage({
+		template: riskCap.effort === undefined ? CAP_REFUSALS.noEffort : CAP_REFUSALS.beyondCap,
+		values: { verb, ...values },
+	})
+}
+
+/** The beyond-cap line without its verb, for a refusal that names the cap's go-ahead inside its own line. */
+function beyondCapBodyOf(params: {
+	folder: string
+	round: number
+	riskCap: RiskCap
+}): string | undefined {
+	const values = beyondCapValuesOf(params)
+	if (values === undefined) return undefined
+	return fillMessage({
+		template: params.riskCap.effort === undefined ? CAP_BODIES.noEffort : CAP_BODIES.beyondCap,
+		values,
+	})
+}
+
+/** The values of the beyond-cap line; undefined at or below the cap, with the go-ahead row, or for a reopen round. */
+function beyondCapValuesOf(params: {
+	folder: string
+	round: number
+	riskCap: RiskCap
+}): Record<string, string> | undefined {
+	const { folder, round, riskCap } = params
 	if (round <= riskCap.cap || hasGoAheadRow({ folder, round })) return undefined
 	// a reopen round sits outside the cap (RW-1 4.3)
 	if (reopenRoundsOf({ folder }).includes(round)) return undefined
-	return fillMessage({
-		template: riskCap.effort === undefined ? CAP_REFUSALS.noEffort : CAP_REFUSALS.beyondCap,
-		values: {
-			verb,
-			round: String(round),
-			cap: String(riskCap.cap),
-			capSource: capSourceOf({ riskCap }),
-			folder,
-		},
-	})
+	return {
+		round: String(round),
+		cap: String(riskCap.cap),
+		capSource: capSourceOf({ riskCap }),
+		folder,
+	}
 }
 
 /** Whether a go-ahead row of `round` stands in the folder's `decisions.md`. */
@@ -167,8 +194,12 @@ function findingRefusal(params: {
 }
 
 /** `reviewer --round <n>`: the highest snapshot round, not yet run by a completed reviewer. */
-function reviewerRefusal(params: { round: number; story: RoundStory }): RoundRefusal {
-	const { round, story } = params
+function reviewerRefusal(params: {
+	folder: string
+	round: number
+	story: RoundStory
+}): RoundRefusal {
+	const { folder, round, story } = params
 	const highest = story.snapshots.at(-1)
 	if (highest !== round)
 		return fillMessage({
@@ -179,42 +210,62 @@ function reviewerRefusal(params: { round: number; story: RoundStory }): RoundRef
 				highest: String(highest ?? NO_ROUND_YET),
 			},
 		})
-	return runAlreadyRefusal({ end: lastCompleted({ ends: story.ends, station: 'reviewer', round }) })
+	const reviewed = lastCompleted({ ends: story.ends, station: 'reviewer', round })
+	return (
+		passedRoundRefusal({ folder, story, end: reviewed }) ?? runAlreadyRefusal({ end: reviewed })
+	)
 }
 
 /** `fixer --round <n>`: after a completed reviewer of the highest reviewed round, once per completed run after it (N2). */
-function fixerRefusal(params: { round: number; story: RoundStory }): RoundRefusal {
-	const { round, story } = params
+function fixerRefusal(params: { folder: string; round: number; story: RoundStory }): RoundRefusal {
+	const { folder, round, story } = params
 	const reviewed = lastCompleted({ ends: story.ends, station: 'reviewer', round })
 	if (reviewed === undefined)
 		return fillMessage({
 			template: ROUND_REFUSALS.noReviewer,
 			values: { station: 'fixer', round: String(round) },
 		})
-	const highest = Math.max(
-		...story.ends.flatMap((end) =>
-			end.station === 'reviewer' && end.round !== undefined && isCompleted(end) ? [end.round] : [],
-		),
-	)
-	if (highest !== round)
-		return fillMessage({
-			template: ROUND_REFUSALS.notReviewed,
-			values: { verb: STATION_VERB, round: String(round), highest: String(highest) },
-		})
+	const notReviewed = notHighestReviewedRefusal({ round, story })
+	if (notReviewed !== undefined) return notReviewed
+	const passed = passedRoundRefusal({ folder, story, end: reviewed })
+	if (passed !== undefined) return passed
 	return runAlreadyRefusal({
 		end: lastCompleted({ ends: endsAfter({ story, end: reviewed }), station: 'fixer', round }),
 	})
 }
 
-/** `adjudicator --round <n>`: after a completed reviewer, the last fixer end after it disagreed (N2); once per completed run. */
-function adjudicatorRefusal(params: { round: number; story: RoundStory }): RoundRefusal {
+/** The refusal of a round below the highest completed reviewer round (a later round was already reviewed). */
+function notHighestReviewedRefusal(params: { round: number; story: RoundStory }): RoundRefusal {
 	const { round, story } = params
+	const highest = Math.max(
+		...story.ends.flatMap((end) =>
+			end.station === 'reviewer' && end.round !== undefined && isCompleted(end) ? [end.round] : [],
+		),
+	)
+	if (highest === round) return undefined
+	return fillMessage({
+		template: ROUND_REFUSALS.notReviewed,
+		values: { verb: STATION_VERB, round: String(round), highest: String(highest) },
+	})
+}
+
+/** `adjudicator --round <n>`: after a completed reviewer, the last fixer end after it disagreed (N2); once per completed run. */
+function adjudicatorRefusal(params: {
+	folder: string
+	round: number
+	story: RoundStory
+}): RoundRefusal {
+	const { folder, round, story } = params
 	const reviewed = lastCompleted({ ends: story.ends, station: 'reviewer', round })
 	if (reviewed === undefined)
 		return fillMessage({
 			template: ROUND_REFUSALS.noReviewer,
 			values: { station: 'adjudicator', round: String(round) },
 		})
+	const notReviewed = notHighestReviewedRefusal({ round, story })
+	if (notReviewed !== undefined) return notReviewed
+	const passed = passedRoundRefusal({ folder, story, end: reviewed })
+	if (passed !== undefined) return passed
 	const after = endsAfter({ story, end: reviewed })
 	const fixed = after.filter((end) => end.station === 'fixer' && end.round === round).at(-1)
 	if (fixed?.verdict !== 'disagreed')
@@ -223,6 +274,46 @@ function adjudicatorRefusal(params: { round: number; story: RoundStory }): Round
 			values: { round: String(round) },
 		})
 	return runAlreadyRefusal({ end: lastCompleted({ ends: after, station: 'adjudicator', round }) })
+}
+
+/**
+ * The refusal of a round whose last completed reviewer end carries no word of the reviewer's row (the round was
+ * passed): it names the next round's legal step, never a command that would be refused; undefined for an own word.
+ */
+function passedRoundRefusal(params: {
+	folder: string
+	story: RoundStory
+	end: RoundEnd | undefined
+}): RoundRefusal {
+	const { folder, story, end } = params
+	if (end?.round === undefined || isOwnWord({ station: end.station, verdict: end.verdict }))
+		return undefined
+	const next = end.round + 1
+	return fillMessage({
+		template: ROUND_REFUSALS.passedRound,
+		values: {
+			verb: STATION_VERB,
+			round: String(end.round),
+			ended: endedLineOf({ verdict: end.verdict }),
+			next: String(next),
+			route: nextRoundRouteOf({ folder, story, round: next }),
+		},
+	})
+}
+
+/** The legal step of a round after a passed one: its reviewer start, the cap line asking its go-ahead, or its snapshot. */
+function nextRoundRouteOf(params: { folder: string; story: RoundStory; round: number }): string {
+	const { folder, story, round } = params
+	const values = { name: folder, round: String(round), station: 'reviewer' }
+	if (story.snapshots.includes(round))
+		return fillMessage({
+			template: `${STATION_NEXT_COMMANDS.start}${STATION_NEXT_COMMANDS.round}`,
+			values,
+		})
+	return (
+		beyondCapBodyOf({ folder, round, riskCap: riskCapOf({ folder }) }) ??
+		fillMessage({ template: STATION_NEXT_COMMANDS.snapshot, values })
+	)
 }
 
 /** The `run already` line of a completed end; undefined without one. */

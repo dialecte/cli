@@ -378,14 +378,22 @@ const CASES: Case[] = [
 
 	// A review the walk cannot read never reads as done
 	{
-		name: 'an independent-reviewer end with no verdict: unknown, never land',
+		name: 'an independent-reviewer end with no verdict: the independent review again, never land',
 		records: { timeline: [...reviewApproved(), ...independent()] },
-		expected: { kind: 'unknown', why: 'independent-reviewer ended without a verdict' },
+		expected: {
+			kind: 'station',
+			station: 'independent-reviewer',
+			why: 'independent-reviewer ended without a verdict: run it again',
+		},
 	},
 	{
-		name: 'an independent-reviewer end with an unexpected verdict (fixed): unknown, never land',
+		name: 'an independent-reviewer end with an unexpected verdict (fixed): the independent review again, never land',
 		records: { timeline: [...reviewApproved(), ...independent('fixed')] },
-		expected: { kind: 'unknown', why: 'independent-reviewer ended with fixed' },
+		expected: {
+			kind: 'station',
+			station: 'independent-reviewer',
+			why: 'independent-reviewer ended with fixed: run it again',
+		},
 	},
 ]
 

@@ -54,7 +54,13 @@ export const TEST_REVIEW_BACK_LIMIT = 3
 /** The backs that send the tests to the test-writer again (the limit's own back asks the person). */
 export const TEST_REVIEW_BACK_MAX = TEST_REVIEW_BACK_LIMIT - 1
 
-/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`, `{edit}`. */
+/** The fragments of a line that says how an end ended: without a verdict, or with the word it carries (`{verdict}`). */
+export const ENDED_FRAGMENTS = {
+	withoutVerdict: 'without a verdict',
+	withVerdict: 'with {verdict}',
+} as const
+
+/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`, `{edit}`, `{ended}`, `{subject}`, `{next}`. */
 export const NEXT_STATION_WHY = {
 	lotState: 'lot {state}',
 	questionOpen: 'question {id} open',
@@ -76,8 +82,8 @@ export const NEXT_STATION_WHY = {
 		'independent review fixer ended, claim unchecked; the {edit} after it closed its window',
 	stationAgain: '{station} again: {verdict}',
 	stationAgainExit: '{station} again: exit {exit}',
-	endedWithoutVerdict: '{station} ended without a verdict',
-	endedWithVerdict: '{station} ended with {verdict}',
+	roundPassed: 'reviewer round {round} ended {ended}: round {next} reviews the tree',
+	judgedAgain: '{subject} ended {ended}: run it again',
 	notSnapshot: 'round {round} not snapshot',
 	notReviewed: 'round {round} snapshot, not reviewed',
 	reviewerFix: 'reviewer round {round}: fix-then-repass',

@@ -866,7 +866,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 							'--duration',
 							'12.5',
 							'--exit',
-							'3',
+							'0',
 							'--verdict',
 							'fixed',
 							'--suite',
@@ -881,7 +881,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 			{
 				money: { amount: 1.25, currency: 'eur' },
 				duration: 12.5,
-				exit: 3,
+				exit: 0,
 				verdict: 'fixed',
 				suites: { unit: 3, browser: 0 },
 			},

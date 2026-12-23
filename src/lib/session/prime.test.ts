@@ -359,7 +359,7 @@ describe('primeLines, a station running (D22)', () => {
 			),
 		).toEqual([
 			'session: 2 steps, 0 review rounds: renew due (steps) · tokens n/a · renew after reviewer ends (run run-9)',
-			`then: dialecte lot station ${PRIME_LOT} end reviewer --run run-9 --verdict <word>`,
+			`then: dialecte lot station ${PRIME_LOT} end reviewer --run run-9 --verdict <approve|fix-then-repass>`,
 		])
 	})
 

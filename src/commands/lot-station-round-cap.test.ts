@@ -284,7 +284,7 @@ describe(
 			const first = callAt({ lot, words: ['start', 'adjudicator', '--round', '1'], clock: '10:30' })
 			callAt({
 				lot,
-				words: ['end', 'adjudicator', '--round', '1', '--verdict', 'fixed'],
+				words: ['end', 'adjudicator', '--round', '1', '--verdict', 'answered'],
 				clock: '10:31',
 			})
 			const again = callAt({ lot, words: ['start', 'adjudicator', '--round', '1'], clock: '10:32' })
@@ -345,7 +345,7 @@ describe('lot station end is never refused', { timeout: STORE_CASE_TIMEOUT }, ()
 		{
 			title: 'adjudicator --round 1 with no disagreement recorded',
 			start: ['start', 'adjudicator', '--round', '1'],
-			end: ['end', 'adjudicator', '--round', '1', '--verdict', 'fixed'],
+			end: ['end', 'adjudicator', '--round', '1', '--verdict', 'answered'],
 			station: 'adjudicator',
 			round: 1,
 		},

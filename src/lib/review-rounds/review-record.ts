@@ -16,7 +16,7 @@ import { DESIGN_STATES } from '../design/design.constants.ts'
 import { pairRuns } from '../events/pair-runs.ts'
 import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
-import { STATION_VERDICTS } from '../events/station-event.constants.ts'
+import { isStationVerdict } from '../events/station-words.ts'
 import { tryReadGit } from '../git.ts'
 import { readIdentity } from '../store/identity.ts'
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
@@ -230,7 +230,7 @@ function stationVerdictRowsOf(params: {
 		const { station, verdict } = end
 		if (end.kind !== 'station.end' || typeof station !== 'string') continue
 		if (!REVIEW_STATIONS.includes(station) || typeof verdict !== 'string') continue
-		if (!STATION_VERDICTS.includes(verdict)) continue
+		if (!isStationVerdict(verdict)) continue
 		if ((AGAIN_VERDICTS as readonly string[]).includes(verdict)) continue
 		const start = startOf({ starts, event: end })
 		const { round } = pairedKeyOf({ event: end, start })

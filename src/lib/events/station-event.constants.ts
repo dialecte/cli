@@ -1,3 +1,7 @@
+import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
+
+import type { StationVerdict } from '../store/next-station.types.ts'
+
 /** A station's name: a lowercase letter, then lowercase letters, digits and dashes. */
 export const STATION_NAME_PATTERN = /^[a-z][a-z0-9-]*$/
 
@@ -48,7 +52,7 @@ export const STATION_EXECUTORS: readonly string[] = ['host', 'command']
 export const DEFAULT_EXECUTOR = 'host'
 
 /** The fixed vocabulary of `verdict`. */
-export const STATION_VERDICTS: readonly string[] = [
+export const STATION_VERDICTS = [
 	'approve',
 	'back',
 	'fix-then-repass',
@@ -57,7 +61,32 @@ export const STATION_VERDICTS: readonly string[] = [
 	'answered',
 	'failed',
 	'limit',
+] as const
+
+/**
+ * The one table of the words a new end of each placed station may carry: its own words, then the again words
+ * (`failed`, `limit`: run the station again), which every row holds. A name with no row takes any vocabulary word.
+ */
+export const STATION_WORDS: Readonly<Record<string, readonly StationVerdict[]>> = {
+	'test-writer': ['approve', 'fixed', 'answered', ...AGAIN_VERDICTS],
+	implementer: ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
+	'implementer-strong': ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
+	'test-reviewer': ['approve', 'back', ...AGAIN_VERDICTS],
+	reviewer: ['approve', 'fix-then-repass', ...AGAIN_VERDICTS],
+	'independent-reviewer': ['approve', 'fix-then-repass', ...AGAIN_VERDICTS],
+	fixer: ['fixed', 'disagreed', ...AGAIN_VERDICTS],
+	adjudicator: ['answered', ...AGAIN_VERDICTS],
+}
+
+/** The stations whose end decides where the walk goes and has no default: their end needs a word. */
+export const JUDGING_STATIONS: readonly string[] = [
+	'test-reviewer',
+	'reviewer',
+	'independent-reviewer',
 ]
+
+/** Joins the words of a row in a line. */
+export const WORDS_SEPARATOR = '|'
 
 /** A skill the agent read. */
 export const SKILL_SEEN = 'seen'
@@ -149,8 +178,8 @@ export const STATION_USAGE_FAULTS = {
 } as const
 
 /**
- * The faults of a station event's fields and of its `--from` file; `reviewEndVerdict` is the fault of a review
- * station's end with no verdict and no failing exit (R3), `{again}` the words that run it again.
+ * The faults of a station event's fields and of its `--from` file; `wordOutsideRow`, `judgingNoWord` and `failedRunWord`
+ * are the faults of the station word table, `{again}` the words that run a station again.
  */
 export const STATION_FAULTS = {
 	fromUnreadable: '{verb}: cannot read {file}: {message}',
@@ -162,8 +191,12 @@ export const STATION_FAULTS = {
 	executor: 'executor {value}: {executors}',
 	endField: "{name}: an end field, not a start's",
 	startField: "{name}: a start field, not an end's",
-	reviewEndVerdict:
-		'verdict: an end of {station} gives --verdict <word>: approve or fix-then-repass, or {again} to run it again (or --exit <n> for a run that failed)',
+	wordOutsideRow:
+		'verdict {verdict}: not a {station} word; {station} ends with {words}, or {again} to run it again',
+	judgingNoWord:
+		'verdict: an end of {station} gives --verdict {words}, or {again} to run it again (or --exit <n> alone for a run that failed)',
+	failedRunWord:
+		'verdict {verdict} with exit {exit}: a run that failed carries no verdict; give --exit {exit} alone, or --verdict <word> with exit 0',
 	reportOwnerName: "station {station}: a name the report gives steps ({labels}), not a station's",
 	stationName:
 		'station {station}: a lowercase letter, then lowercase letters, digits and dashes, at most {limit}',

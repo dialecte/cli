@@ -1,3 +1,5 @@
+import type { StationVerdict } from '../store/next-station.types.ts'
+
 /**
  * What asks for a review round (A4): a round station starting (`reviewer`, `fixer`, `adjudicator`,
  * `independent-reviewer`) or a finding written in a round (`finding`).
@@ -18,7 +20,7 @@ export type RoundRefusal = string | undefined
 export type RoundEnd = {
 	station: string
 	round: number | undefined
-	verdict: string | undefined
+	verdict: StationVerdict | undefined
 	exit: number | undefined
 	at: string
 }
