@@ -19,12 +19,7 @@ import { gateRecordPathsOf, gateRecordsAt } from '../gate-records/gate-records.t
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { TESTS_FILE_FAULTS, TESTS_RECORD_SCHEMA } from './tests-record.constants.ts'
-import {
-	readTestsFile,
-	readTestsRecord,
-	refreshGatePart,
-	writeTestsRecord,
-} from './tests-record.ts'
+import { readTestsRecord, refreshGatePart, writeTestsRecord } from './tests-record.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -249,15 +244,3 @@ describe(
 		})
 	},
 )
-
-describe('readTestsFile: schema 2', () => {
-	it('W-11: a tests.json of schema 1 -> unreadable: it is no record of schema 2', () => {
-		const folder = temporaryFolder('tests-record-sequence-')
-		writeFileSync(
-			join(folder, STORE_FILES.tests),
-			`${JSON.stringify({ schema: 1, gate: gatePartOf({ mode: 'fast', at: T10, head: HEAD_A, stateHash: TREE_A }) })}\n`,
-		)
-
-		expect(readTestsFile({ folder })).toEqual({ unreadable: TESTS_FILE_FAULTS.schema })
-	})
-})

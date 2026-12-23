@@ -1,6 +1,12 @@
 /** The schema of `tests.json`. */
 export const TESTS_RECORD_SCHEMA = 2
 
+/** The schema an older cli wrote `tests.json` with, read as its own version (`upgradedFromSchema1`). */
+export const TESTS_RECORD_SCHEMA_1 = 1
+
+/** The number a schema-1 gate part and its entries take: before the gate sequence's first. */
+export const SCHEMA_1_GATE_SEQ = 0
+
 /** The progress step of `tdd green` while it reads the cases for the lot's `tests.json`. */
 export const TESTS_RECORD_STEP = 'tdd green: tests.json'
 
@@ -19,7 +25,7 @@ export const WHOLE_SUITE_BASE_SOURCE = 'release'
 /** Why a `tests.json` does not read, and the unknown failure a damaged one becomes. */
 export const TESTS_FILE_FAULTS = {
 	noObject: 'it holds no object',
-	schema: 'it is no record of schema 2',
+	schema: 'it is no record of schema 1 or 2',
 	field: 'its field {field} holds what no writer writes',
 	damaged: 'tests.json did not read ({why}): its failures cannot be told',
 } as const
