@@ -24,6 +24,7 @@ import {
 	TEXT_FILE_PATTERN,
 } from './check-code-rules.constants.ts'
 import { checkCodeRules } from './check-code-rules.ts'
+import { hostSeamRuleFindings, widenedHostSeamFindings, widensHostSeam } from './check-host-seam.ts'
 import {
 	NUL_SEPARATOR,
 	SCRIPT_FILE_PATTERN,
@@ -196,8 +197,15 @@ function judgeFiles(
 		environment: params.environment,
 		...(params.tree !== undefined && { tree: params.tree }),
 	})
+	const packageFiles = files.map((file) => packagePathOf({ root, file }))
+	// a change to the seam's definition: every other seam file judged once, outside the base's softening
+	const widened =
+		scope !== undefined && widensHostSeam({ packageFiles, packageKind: scope.reader.kind })
+			? widenedHostSeamFindings({ root, reading: scope.reading, judged: new Set(packageFiles) })
+			: []
 	const findings = [
 		...covered.findings,
+		...widened,
 		...released.findings,
 		...checkChangelogEdit({
 			root,
@@ -433,6 +441,7 @@ function checkFile(params: {
 			...(scope && { packageKind: scope.reader.kind }),
 		}),
 		...refusals,
+		...hostSeamRuleFindings({ file, packageFile, sourceFile, packageKind: scope?.reader.kind }),
 		...(testLength.finding ? [testLength.finding] : []),
 	]
 	const fixtures = tested?.rawFixturesOf({ file: packageFile, sourceFile }) ?? []

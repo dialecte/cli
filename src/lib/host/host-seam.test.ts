@@ -5,11 +5,9 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { scanHostSeam } from './host-seam.ts'
-import { HOST_VENDORS } from './host-vendors.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -709,20 +707,5 @@ describe("scanHostSeam: a vendor's printed noun in a source string", () => {
 		expect(scanHostSeam(scanOf({ files: { [path]: text }, vendors: [GITHUB, GITLAB] }))).toEqual(
 			expected.map((finding) => expect.objectContaining(finding)),
 		)
-	})
-})
-
-describe("scanHostSeam on the cli's own sources", () => {
-	it('no vendor tool literal, vendor import or change-request noun outside its place → no finding', () => {
-		const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-		const vendors = HOST_VENDORS.map((vendor) => ({
-			name: vendor.name,
-			tool: vendor.tool,
-			nounWords: vendor.nounWords,
-			nounPathPattern: vendor.nounPathPattern,
-			nouns: vendor.nouns,
-		}))
-
-		expect(scanHostSeam({ root, vendors })).toEqual([])
 	})
 })

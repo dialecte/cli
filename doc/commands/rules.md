@@ -64,6 +64,16 @@ rules - Code-rules self-check of the changed files (syntax tree, not greps)
     entries still covering their modules; limits: a change that only deletes a covered module is not
     judged (the list entry goes stale and is caught at the next run that judges anything), an entry
     differing only in case passes on a case-insensitive file system and covers nothing there
+  host-seam (an error, no opt-out), in the cli package only: a breach of the host seam in a judged
+    file - a vendor's tool literal outside src/lib/host/<vendor>/, an import of a vendor's folder
+    from outside it (but the generic vendor, contract and selection files), a file of
+    src/lib/config/ importing a host file other than host.constants.ts, and a vendor's
+    change-request noun printed in a source string, spelled in an identifier or held in a file path
+    outside the vendor's folders (src/lib/host/<vendor>/, test/fixtures/host-contract/<vendor>/;
+    test files: the noun in identifiers and paths only); never softened by a base, since main holds
+    none; a change to a production file of src/lib/host/ or to a file of the rule judges every seam
+    file of the tree once, each breach reported once; limit: the commit hook and the gate run main's
+    cli, so a change of the vendor list is judged with the new list by CI
   --base <ref>: the files changed from the merge-base of <ref> and HEAD to the worktree are judged
     (deletions left out; uncommitted ones in), that merge-base the base of the softening as a gate
     base would be; files given with it, or a ref naming no commit, exit 2

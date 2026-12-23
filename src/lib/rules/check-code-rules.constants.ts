@@ -52,6 +52,7 @@ export const RULE_NAMES = [
 	'docs-not-updated',
 	'commit-identity',
 	'unregistered-refusal',
+	'host-seam',
 ] as const
 
 /** The quality rules a `dialecte-allow` comment may silence. */
