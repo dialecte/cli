@@ -76,7 +76,7 @@ function anchorEndInLinked(params: { lot: StationLot }): void {
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
 	const ended = stationInLinked({
 		lot: params.lot,
-		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run],
+		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', 'approve'],
 	})
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 }

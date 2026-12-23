@@ -12,6 +12,7 @@ import { startsByRun, startsOf, withStartKey } from '../lib/events/paired-key.ts
 import { readEvents } from '../lib/events/read-events.ts'
 import { STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
+import { verdictOptionOf } from '../lib/events/station-words.ts'
 import { worktreeCliOf } from '../lib/events/worktree-cli.ts'
 import {
 	eventLineOf,
@@ -697,7 +698,7 @@ function outcomeOf(params: {
 			? fillMessage({
 					template: STATION_NEXT_COMMANDS.end,
 					values: { name: call.identity.name, station: call.request.station, run },
-				}) + (REVIEW_STATIONS.includes(call.request.station) ? STATION_NEXT_COMMANDS.verdict : '')
+				}) + verdictOptionOf({ station: call.request.station })
 			: null
 	return { recorded, run, next, alone: false }
 }

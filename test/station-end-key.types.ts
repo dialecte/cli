@@ -35,6 +35,8 @@ export type EndKind = {
 	value: number
 	/** Another value of that field: an end naming it is not its start's. */
 	other: number
+	/** A verdict of the station's row other than the one every end gives (`END_VERDICT`). */
+	otherVerdict: string
 	/** The key of the start, and of a start with no attempt. */
 	key: Record<string, number>
 }

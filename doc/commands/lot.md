@@ -650,37 +650,45 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            prints <name> no longer kept and, for a committed or canceled lot whose worktree or
            branch is left, next: lot prune <name>
   station - appends one station event (by: host) to the lot's events.jsonl, never rewriting a line:
-            start answers its run and the end command (a review station's names --verdict <word>);
-            end pairs with --run, else with the one open start of its station, step, round and
-            attempt (several: refused), else repeats the last end of its station that agrees with it
-            once both are completed from their starts, with the same fields, when that end carries a
-            cost field (already, nothing written), else is recorded alone (started: null); an end
-            takes its start's step, round and attempt; a field it names must be its start's; --event
-            <id> again answers the first event (already) or is refused when its fields differ
-            (fields compared as completed from the start); start is refused on a committed, canceled
-            or failed lot, end is accepted in every state, but an end of reviewer or
-            independent-reviewer without --verdict (and without a non-zero --exit) is refused (exit
-            2, nothing written), naming the words the walk reads: approve or fix-then-repass, or
-            failed or limit to run it again; a simulated lot writes simulated: true; text fields
-            refuse control, line-break and direction characters, vendor, model, tier, effort and
-            session at most 80 characters, step, round and attempt 1-999, tokens, runs and duration
-            non-negative, at most 50 skills (hash: sha256 of the path or of the synced
-            <folder>/<name>/SKILL.md, else null), a verdict of approve, back, fix-then-repass,
-            fixed, disagreed, answered, failed, limit; a line over 4,096 bytes is refused; --from
-            takes the same fields plus phase (start|end) as one JSON object, unknown keys refused,
-            every fault at once; --json { recorded: new|already, run, next }
+            start answers its run and the end command (a judging station's names its words:
+            test-reviewer --verdict <approve|back>, reviewer --verdict <approve|fix-then-repass>,
+            independent-reviewer --verdict <approve|fix-then-repass>); end pairs with --run, else
+            with the one open start of its station, step, round and attempt (several: refused), else
+            repeats the last end of its station that agrees with it once both are completed from
+            their starts, with the same fields, when that end carries a cost field (already, nothing
+            written), else is recorded alone (started: null); an end takes its start's step, round
+            and attempt; a field it names must be its start's; --event <id> again answers the first
+            event (already) or is refused when its fields differ (fields compared as completed from
+            the start); start is refused on a committed, canceled or failed lot, end is accepted in
+            every state, but an end is refused (exit 2, nothing written) for a word outside its
+            station's row (test-writer approve|fixed|answered; implementer
+            approve|fixed|answered|back; implementer-strong approve|fixed|answered|back;
+            test-reviewer approve|back; reviewer approve|fix-then-repass; independent-reviewer
+            approve|fix-then-repass; fixer fixed|disagreed; adjudicator answered, each row also
+            taking failed or limit to run the station again), for a judging station (test-reviewer,
+            reviewer, independent-reviewer) without a word and without a non-zero --exit, and for a
+            word other than failed or limit with a non-zero --exit (a failed run carries no
+            verdict); a simulated lot writes simulated: true; text fields refuse control, line-break
+            and direction characters, vendor, model, tier, effort and session at most 80 characters,
+            step, round and attempt 1-999, tokens, runs and duration non-negative, at most 50 skills
+            (hash: sha256 of the path or of the synced <folder>/<name>/SKILL.md, else null), a
+            verdict of approve, back, fix-then-repass, fixed, disagreed, answered, failed, limit; a
+            line over 4,096 bytes is refused; --from takes the same fields plus phase (start|end) as
+            one JSON object, unknown keys refused, every fault at once; --json { recorded:
+            new|already, run, next }
   --by - one line, not empty, checked before the lot is read (answer and stop)
   station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
     written): the current round (a reviewer the highest snapshot round, a fixer or adjudicator the
     highest reviewed round after a completed reviewer run of it), not run already (a failed or limit
     run restarts), an adjudicator only after the fixer's disagreement, within the cap or its
     go-ahead (the independent review's rounds allowed, and one reopen round per reopen); a repeated
-    --event answers its first event; an end is refused only for a review station's missing verdict
+    --event answers its first event; an end is refused only for a word outside its row, a judging
+    station's missing word or a word with a non-zero exit
   station start - refused (exit 2, nothing written) while an edit station of the lot (test-writer,
     implementer, fixer) is open, the walk's running start: the line names it and its end, dialecte
     lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
-    repeated --event answer come first; an end is refused only for a review station's missing
-    verdict
+    repeated --event answer come first; an end is refused only for a word outside its row, a judging
+    station's missing word or a word with a non-zero exit
   station start test-writer|implementer|fixer - refused (exit 2, nothing written) while uncommitted
     files the station writes (test code; production; a fixer both; markdown outside test code is
     free; deletions are not counted) changed after the last station end (its stateTree against the
@@ -1122,7 +1130,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   round 1`, `tdd green and gate --fast (implementer step 2 ended, claim unchecked)`, `implementer running
   since <at> (run <run>)`, `lot snapshot round 2`, `question to the person (round cap 2 reached)`, `handover write (no
   hand-over written)`, `unknown (<why>)`), the position line given up first, and `next` is that station's
-  command (`dialecte lot station <name> start implementer --step 2`, `... end <station> --run <run>`, with `--verdict <word>` for a review station, the
+  command (`dialecte lot station <name> start implementer --step 2`, `... end <station> --run <run>`, with `--verdict <approve|fix-then-repass>` (`<approve|back>` for the test-reviewer) for a judging station, the
   check's command, `dialecte lot snapshot <name> --round <r>`, at the cap its `--beyond-cap` form), `also`
   keeping the manual line; a hand-over to write and an unknown position keep the manual line. The manual line
   follows the repository's landing flow, as `lot start` prints it too: `run the stations, then dialecte lot land
@@ -1137,9 +1145,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   record), or by one inside the station's run whose `stateHash` is the one its end recorded (the tree it
   handed over); when the events say the worktree's cli writes no step events, its tdd ledger and green gate
   records after the end stand in (a later green record of a gate mode covers every earlier claim of that
-  mode), else `unknown (the worktree's cli records no steps)`. A reviewer or test-reviewer end approves only
-  with `approve`: none or another word reads `unknown (<station> ended without a verdict)` or `unknown
-  (<station> ended with <word>)`. `--json` adds `station` (`{ kind, station, check, step, round, why,
+  mode), else `unknown (the worktree's cli records no steps)`. A reviewer round whose end carries no word of
+  its row is passed: `next` names the next round (its snapshot, its reviewer, or the cap question). A
+  test-reviewer or independent-reviewer end without its word is named again (run it again). `--json` adds `station` (`{ kind, station, check, step, round, why,
   unplaced, noEnd }`, `null` for a simulated lot) and `rounds` (`{ review, cap, effort, steps, beyondCap:
   [{ round, by, reason }], independent }`, `effort` the level the cap is taken from or `null`, `steps` the
   brief's count; the text form prints from them) and `effort` (`{ level, source, riskClass, below }`,
@@ -1511,7 +1519,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`), `--money <amount> <currency>`,
     `--duration`, `--exit`, `--verdict` and `--suite <name>=<runs>` for suites the agent ran itself. Nothing but
     the station is required; a field nobody gave stays unknown. `start` answers a `run` and the `end` command to
-    run (with `--verdict <word>` for a review station); `end` pairs with `--run` (an end that gives no `--step`/`--round` then takes its start's), else with the one open start of its station whose step, round and attempt match
+    run (with its words as `--verdict <approve|fix-then-repass>`, `<approve|back>` for the test-reviewer, for a judging station); `end` pairs with `--run` (an end that gives no `--step`/`--round` then takes its start's), else with the one open start of its station whose step, round and attempt match
     the ones it gives (several: refused), else is recorded alone. `--event <id>` makes a retry safe: the same id
     with the same fields answers the first event (`already`) and writes nothing, other fields are refused.
     `start` is refused on a committed, canceled or failed lot, `end` is accepted in every state. A `start` of
@@ -1519,7 +1527,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     written): a reviewer takes the highest snapshot round, a fixer or an adjudicator the highest reviewed round after
     a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts), an
     adjudicator needs the fixer's disagreement, and a round above the cap needs its go-ahead (the independent
-    review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused only for a review station (`reviewer`, `independent-reviewer`) without `--verdict` or a non-zero `--exit`. An `end`
+    review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused only for a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
     (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
     names `shared` and `outside` are the report's own labels and are refused. A `start` of a test-writer, implementer or

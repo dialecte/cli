@@ -53,7 +53,7 @@ describe('lot station end: the state tree (ST-1)', { timeout: STORE_CASE_TIMEOUT
 		const run = recordAnchorEnd({ lot })
 		writeFiles({ root: lot.worktree, files: { 'src/b.ts': 'export const b = 2\n' } })
 
-		const again = station(lot, ['end', 'test-reviewer', '--run', run])
+		const again = station(lot, ['end', 'test-reviewer', '--run', run, '--verdict', 'approve'])
 
 		expect({ exitCode: again.exitCode, ends: rawEndLines({ lot }).length }).toEqual({
 			exitCode: 0,

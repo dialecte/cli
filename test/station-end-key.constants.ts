@@ -26,9 +26,8 @@ export const BEFORE_REOPEN = '2026-11-30T09:00:00.000Z'
 export const START_VENDOR = 'vendor-a'
 export const START_MODEL = 'model-a'
 
-/** The verdict every end of the shape matrix gives (a cost field, so a retry without `--run` can repeat it), and another. */
+/** The verdict every end of the shape matrix gives (a cost field, so a retry without `--run` can repeat it); each kind holds another. */
 export const END_VERDICT = 'approve'
-export const OTHER_END_VERDICT = 'back'
 
 /** The host event id of the `--event` rows. */
 export const END_EVENT = 'h-1'
@@ -46,6 +45,7 @@ export const END_KINDS: readonly EndKind[] = [
 		field: 'step',
 		value: 2,
 		other: 1,
+		otherVerdict: 'back',
 		key: { step: 2 },
 	},
 	{
@@ -56,6 +56,7 @@ export const END_KINDS: readonly EndKind[] = [
 		field: 'round',
 		value: 1,
 		other: 2,
+		otherVerdict: 'fix-then-repass',
 		key: { round: 1 },
 	},
 	{
@@ -66,6 +67,7 @@ export const END_KINDS: readonly EndKind[] = [
 		field: 'attempt',
 		value: 2,
 		other: 3,
+		otherVerdict: 'back',
 		key: { attempt: 2 },
 	},
 ]

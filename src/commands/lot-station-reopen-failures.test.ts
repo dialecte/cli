@@ -92,7 +92,11 @@ const ROWS: Row[] = [
 				before: function anchorEndAndNewTestFile() {
 					startIn({ lot, words: ['start', 'test-reviewer', '--step', '1'], now: VERB_NOW })
 					const run = String(startRunOf(lot))
-					startIn({ lot, words: ['end', 'test-reviewer', '--run', run], now: VERB_NOW })
+					startIn({
+						lot,
+						words: ['end', 'test-reviewer', '--run', run, '--verdict', 'approve'],
+						now: VERB_NOW,
+					})
 					writeFiles({ root: lot.worktree, files: { [NEW_TEST_FILE]: NEW_TEST_TEXT } })
 				},
 			})

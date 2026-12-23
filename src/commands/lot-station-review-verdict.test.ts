@@ -1,8 +1,9 @@
 /**
  * The end of a review station needs a verdict, and the end commands the verbs print name it: `end reviewer` and
  * `end independent-reviewer` with no `--verdict` (from argv or from a `--from` file) are refused with exit 2 and
- * nothing written; an `--exit` other than 0 and a test-reviewer's end stay accepted; the `next:` line after a review
- * start and the `next` of `lot status --json` end with `--run <run> --verdict <word>`.
+ * nothing written, and so is a test-reviewer's end with no verdict at exit 0; an `--exit` other than 0 stays accepted;
+ * the `next:` line after the start of a judging station and the `next` of `lot status --json` end with its words in a
+ * placeholder that cannot run when pasted.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -103,48 +104,60 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 		}).toEqual({ exitCode: 0, appended: ['station.end'] })
 	})
 
-	it('end test-reviewer for the first step with no verdict -> exit 0, one end written', () => {
+	it('end test-reviewer for the first step with no verdict -> exit 2 naming approve|back, nothing written', () => {
 		const lot = lotAfterSnapshot()
 		station(lot, ['start', 'test-reviewer', '--step', '1'])
 		const count = eventsOf(lot).length
 
-		const ended = station(lot, ['end', 'test-reviewer', '--step', '1'])
+		const refused = station(lot, ['end', 'test-reviewer', '--step', '1'])
 
 		expect({
-			exitCode: ended.exitCode,
-			appended: eventsOf(lot)
-				.slice(count)
-				.map((event) => event.kind),
-		}).toEqual({ exitCode: 0, appended: ['station.end'] })
+			exitCode: refused.exitCode,
+			namesWords: refused.output.includes('approve|back'),
+			appended: eventsOf(lot).length - count,
+		}).toEqual({ exitCode: 2, namesWords: true, appended: 0 })
 	})
 })
 
-describe('the end commands printed for a review station', { timeout: STORE_CASE_TIMEOUT }, () => {
-	type StartRow = { station: string; words: string[] }
+describe('the end commands printed for a judging station', { timeout: STORE_CASE_TIMEOUT }, () => {
+	type StartRow = { station: string; words: string[]; placeholder: string }
 
 	const STARTS: StartRow[] = [
-		{ station: 'reviewer', words: ['start', 'reviewer', '--round', '1'] },
-		{ station: 'independent-reviewer', words: ['start', 'independent-reviewer'] },
+		{
+			station: 'reviewer',
+			words: ['start', 'reviewer', '--round', '1'],
+			placeholder: '<approve\\|fix-then-repass>',
+		},
+		{
+			station: 'independent-reviewer',
+			words: ['start', 'independent-reviewer'],
+			placeholder: '<approve\\|fix-then-repass>',
+		},
+		{
+			station: 'test-reviewer',
+			words: ['start', 'test-reviewer', '--step', '1'],
+			placeholder: '<approve\\|back>',
+		},
 	]
 
 	for (const row of STARTS)
-		it(`start ${row.station} -> the next line ends with its run and --verdict <word>`, () => {
+		it(`start ${row.station} -> the next line ends with its run and --verdict ${row.placeholder.replaceAll('\\', '')}`, () => {
 			const lot = lotAfterSnapshot()
 
 			const started = station(lot, row.words)
 
 			expect(nextLineOf(started.output)).toMatch(
-				new RegExp(`--run ${lastRunOf(lot)} --verdict <word>$`),
+				new RegExp(`--run ${lastRunOf(lot)} --verdict ${row.placeholder}$`),
 			)
 		})
 
-	it('a reviewer start open for the first round -> lot status --json next ends with --verdict <word>', () => {
+	it('a reviewer start open for the first round -> lot status --json next ends with --verdict <approve|fix-then-repass>', () => {
 		const lot = lotAfterSnapshot()
 		station(lot, ['start', 'reviewer', '--round', '1'])
 
 		const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
 		const next = (JSON.parse(status.output) as { next: string }).next
 
-		expect(next).toMatch(/ --verdict <word>$/)
+		expect(next).toMatch(/ --verdict <approve\|fix-then-repass>$/)
 	})
 })

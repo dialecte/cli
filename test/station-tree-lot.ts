@@ -27,7 +27,14 @@ export function recordAnchorEnd(params: { lot: StationLot }): string {
 	const started = station(lot, ['start', STATION_TREE_ANCHOR_STATION, '--step', '1'])
 	const run = /--run (\S+)/.exec(started.output)?.[1]
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = station(lot, ['end', STATION_TREE_ANCHOR_STATION, '--run', run])
+	const ended = station(lot, [
+		'end',
+		STATION_TREE_ANCHOR_STATION,
+		'--run',
+		run,
+		'--verdict',
+		'approve',
+	])
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 	return run
 }

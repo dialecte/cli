@@ -4,7 +4,7 @@
  * nothing written); an end with no start is recorded alone, keeping exactly what it named. One column each for a step
  * station (S), a round station (R) and another station whose start carries `--attempt 2` (K).
  */
-import { END_KINDS, OTHER_END_VERDICT } from '../../test/station-end-key.constants.ts'
+import { END_KINDS } from '../../test/station-end-key.constants.ts'
 import {
 	callIn,
 	endEventsOf,
@@ -81,7 +81,7 @@ const ROWS: Row[] = [
 
 			const retried = callIn({
 				lot,
-				words: endWords({ kind, verdict: OTHER_END_VERDICT, tail: ['--run', run] }),
+				words: endWords({ kind, verdict: kind.otherVerdict, tail: ['--run', run] }),
 			})
 
 			return {
