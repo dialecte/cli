@@ -159,8 +159,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     - `<id> names <ids>, which the run skipped (a name filter, a runtime skip condition or a skip mark)`; a case skipped
       as written keeps its handling, and `green` judges a runtime skip of a file moved with its bytes, so it is no refusal
       there;
-    - `<file>: its cases cannot be listed (<load error>)` when the file is one of the run's but failed to load (the same
-      line the lot verbs print);
+    - `<file>: its cases cannot be listed (<load error>)` when the file is one of the run's but failed to load (the lot
+      verbs instead fail with `lot <verb>: <count> test file(s) of the change list no case: <files>`, exit 1);
     - `<id>: the run never named its file` when the file is one of the run's but the run named none of it, with no load
       error (the config does not run it, say).
   - vitest projects: `red`, `green` and the collect behind `status`, the gate and the hook run each vitest test file

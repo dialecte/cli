@@ -35,7 +35,9 @@ import { run as tdd } from './commands/tdd.ts'
 import { run as text } from './commands/text.ts'
 import { run as worktree } from './commands/worktree.ts'
 
-/** Literal keys (`satisfies`, no annotation): the command map's names are derived from them. */
+import type { ListedCommandName, RenamedCommandName } from './lib/command-map/command-map.types.ts'
+
+/** Literal keys (`satisfies`, no annotation): the excess-key check holds them to the definitions' names. */
 export const COMMANDS = {
 	coverage,
 	bench,
@@ -74,8 +76,8 @@ export const COMMANDS = {
 	text,
 	corpus,
 	config,
-} satisfies Record<string, (argv: string[]) => Promise<void>>
+} satisfies Record<ListedCommandName | RenamedCommandName, (argv: string[]) => Promise<void>>
 
-/** The registered commands by any name: `COMMANDS` keeps literal keys for the command map, a word read is a string. */
+/** The registered commands by any name: a word read is a string. */
 export const COMMANDS_BY_NAME: Readonly<Record<string, (argv: string[]) => Promise<void>>> =
 	COMMANDS

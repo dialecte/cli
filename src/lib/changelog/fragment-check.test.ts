@@ -1,4 +1,5 @@
 /** A visible change brings its changelog fragment: a README, command page or command-map edit adds `changes/<name>.md` (or a note). */
+import PACKAGE_JSON from '../../../package.json' with { type: 'json' }
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
 import { createScratchRepository, git, writeFiles } from '../../../test/scratch-repository.ts'
 import { checkChangeFragment } from './fragment-check.ts'
@@ -71,6 +72,23 @@ describe('checkChangeFragment', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		expect(checkChangeFragment(changeOf({ asking, files }))).toEqual({
 			status: 'failed',
 			reason: failed,
+		})
+	})
+
+	it.each<[string, string]>([
+		[
+			'definition file edited, no fragment, refused',
+			'src/lib/command-map/definitions/lot.constants.ts',
+		],
+		['registry file edited, no fragment, refused', COMMAND_MAP],
+	])('%s', (_title, file) => {
+		const changed = changeOf({
+			changelog: PACKAGE_JSON.dialecte.changelog,
+			files: { [file]: 'export const LOT = {}\n' },
+		})
+		expect(checkChangeFragment(changed)).toEqual({
+			status: 'failed',
+			reason: `${file} changed with no changelog fragment: write changes/<lot>.md, or changes/<lot>.none.md saying why no entry`,
 		})
 	})
 

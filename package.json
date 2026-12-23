@@ -190,7 +190,8 @@
 		"stepEvents": 1,
 		"changelog": {
 			"asking": [
-				"src/lib/command-map/command-map.constants.ts"
+				"src/lib/command-map/command-map.constants.ts",
+				"src/lib/command-map/definitions/"
 			]
 		}
 	}

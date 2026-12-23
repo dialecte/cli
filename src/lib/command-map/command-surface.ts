@@ -7,14 +7,14 @@ import {
 	ZERO_CONFIG_USAGE,
 } from './command-map.constants.ts'
 
-import type { CommandEntry, CommandSurface } from './command-map.types.ts'
+import type { CommandDefinition, CommandSurface } from './command-map.types.ts'
 
 /**
  * The verbs and flags of one command, derived from its usage lines: a verb is the bare word right after the
  * command's name, a flag every `--name` of a line (`[zero-config flags]` expanded), each once, in first-seen
  * order.
  */
-export function commandSurfaceOf(params: { name: string; entry: CommandEntry }): CommandSurface {
+export function commandSurfaceOf(params: CommandDefinition): CommandSurface {
 	const { name, entry } = params
 	const verbs = entry.usage.map((line) => verbOf({ name, line }))
 	const flags = entry.usage.flatMap((line) => flagsOf(line))

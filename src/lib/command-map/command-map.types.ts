@@ -1,4 +1,4 @@
-import type { COMMANDS } from '../../cli.constants.ts'
+import type { COMMAND_DEFINITIONS } from './command-map.constants.ts'
 import type { RENAMED_FORMS } from './renamed.constants.ts'
 
 /** The families the help groups the commands in, in the order it prints them. */
@@ -25,16 +25,19 @@ export type CommandEntry = {
 	notes?: string[]
 }
 
+/** A command's help definition: its name, written once, and its help entry. */
+export type CommandDefinition<Name extends string = string> = { name: Name; entry: CommandEntry }
+
 /** The commands that answer only that they were renamed: no family, no help line. */
 export type RenamedCommandName = 'record' | 'review' | 'recap'
 
-/** The commands the help lists: every registered command but the renamed ones. */
-export type ListedCommandName = Exclude<keyof typeof COMMANDS, RenamedCommandName>
+/** The commands the help lists: the names their definitions declare. */
+export type ListedCommandName = (typeof COMMAND_DEFINITIONS)[number]['name']
 
 /** What the map holds for a renamed command: the form that replaced it. */
 export type RenamedEntry = { renamedTo: string }
 
-/** The declared map: one entry per command of `COMMANDS`, a renamed one carrying only `renamedTo`. */
+/** The map: one entry per listed command, from its definition, then the renamed ones carrying only `renamedTo`. */
 export type CommandMap = Record<ListedCommandName, CommandEntry> &
 	Record<RenamedCommandName, RenamedEntry>
 

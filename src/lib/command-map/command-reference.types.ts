@@ -1,10 +1,7 @@
-import type { CommandEntry, RenamedWords } from './command-map.types.ts'
-
-/** A listed command as the reference pages render it. */
-export type ReferenceCommand = { name: string; entry: CommandEntry }
+import type { CommandDefinition, RenamedWords } from './command-map.types.ts'
 
 /** What the reference pages are rendered from: the listed commands in help order and the renamed forms. */
-export type ReferenceSource = { commands: ReferenceCommand[]; renamed: RenamedWords[] }
+export type ReferenceSource = { commands: readonly CommandDefinition[]; renamed: RenamedWords[] }
 
 /** One page of the reference: its path from the package root, its title line and its generated block. */
 export type ReferencePage = { path: string; title: string; block: string }

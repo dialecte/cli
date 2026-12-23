@@ -27,18 +27,17 @@ import { allRenamedWords, newFormUsageOf } from './renamed-answer.ts'
 import { listedCommands, renderCommandSection } from './render-help.ts'
 import { renderVerbPlacesSection } from './verb-places-section.ts'
 
-import type { RenamedWords } from './command-map.types.ts'
+import type { CommandDefinition, RenamedWords } from './command-map.types.ts'
 import type {
 	FormattedPages,
 	ReferenceCheck,
-	ReferenceCommand,
 	ReferenceFault,
 	ReferencePage,
 	ReferenceSource,
 } from './command-reference.types.ts'
 
 /** A command's generated block: its summary, its help as `dialecte <command> --help` prints it, verbs and flags. */
-export function renderCommandBlock(params: ReferenceCommand): string {
+export function renderCommandBlock(params: CommandDefinition): string {
 	const section = renderCommandSection(params)
 	const fence = fenceFor(section)
 	const { verbs, flags } = commandSurfaceOf(params)
