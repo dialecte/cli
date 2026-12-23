@@ -317,7 +317,13 @@ describe(
 					const file = realpathSync(join(repository, 'DESIGN.md'))
 					// a design in a temporary folder is refused as wiped: point the system's temporary folder elsewhere
 					isolateTemporaryFolders()
-					runLot({ cwd: repository, argv: ['design', LOT, '--from', file] })
+					// the repository lives in /tmp on some systems, where the command refuses a design as wiped
+					const recorded = runLot({
+						cwd: repository,
+						argv: ['design', LOT, '--from', file],
+						sharedTemporaryRoots: [],
+					})
+					expect(recorded.exitCode, recorded.output).toBe(0)
 				},
 				commitFirstFile(text) {
 					writeFiles({ root: repository, files: { [FIRST_FILE]: text } })
