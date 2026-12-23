@@ -168,6 +168,8 @@ export const ROUND_REFUSALS = {
 	noReviewer:
 		'lot station: {station} for round {round} needs a completed reviewer run of round {round}',
 	runAlready: '{verb}: round {round} was run already ({station} completed at {at})',
+	passedRound:
+		'{verb}: round {round} was passed (reviewer ended {ended}, no reviewer word); round {next} is next: {route}',
 	noDisagreement:
 		"lot station: adjudicator for round {round} needs the fixer's disagreement in round {round}",
 	beyondIndependent:
@@ -186,6 +188,14 @@ export const ROUNDS_LIST_SEPARATOR = ', '
 /** The card's flag of a ledger row whose `fixed <n>` names no round that verified something (LEH-SKW A5, D4). */
 export const FIXED_NO_SUCH_ROUND_FLAG = 'fixed {round} (no such round)'
 
+/** The cap lines without their verb: what a refusal names beyond its own verb (`{verb}: ` + the body). */
+export const CAP_BODIES = {
+	beyondCap:
+		'round {round} is beyond the cap of {cap} ({capSource}): a further round needs lot snapshot {folder} --round {round} --beyond-cap --by <person> --reason <text>, from the main checkout',
+	noEffort:
+		'round {round} is beyond the cap of {cap} (no effort recorded): dialecte lot risk {folder} --effort low|medium|high --by <who>',
+} as const
+
 /**
  * The refusals of a round above the cap, and of a decision read as a go-ahead; `{verb}` the verb refused. `beyondCap`:
  * a round above the cap of a recorded effort refused without the go-ahead. `noEffort`: a round above the cap of 1
@@ -194,10 +204,8 @@ export const FIXED_NO_SUCH_ROUND_FLAG = 'fixed {round} (no such round)'
  * beyond-cap go-ahead (LEH-SKW A4).
  */
 export const CAP_REFUSALS = {
-	beyondCap:
-		'{verb}: round {round} is beyond the cap of {cap} ({capSource}): a further round needs lot snapshot {folder} --round {round} --beyond-cap --by <person> --reason <text>, from the main checkout',
-	noEffort:
-		'{verb}: round {round} is beyond the cap of {cap} (no effort recorded): dialecte lot risk {folder} --effort low|medium|high --by <who>',
+	beyondCap: `{verb}: ${CAP_BODIES.beyondCap}`,
+	noEffort: `{verb}: ${CAP_BODIES.noEffort}`,
 	withinCap: 'lot snapshot: round {round} is within the cap of {cap}: drop --beyond-cap',
 	choiceGoAhead:
 		'lot choice: a beyond-cap go-ahead is written by lot snapshot {folder} --round <n> --beyond-cap --by <person> --reason <text>',

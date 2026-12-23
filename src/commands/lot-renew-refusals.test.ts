@@ -161,7 +161,7 @@ describe('lot renew, a station of the lot is open', { timeout: STORE_CASE_TIMEOU
 			name: 'a reviewer start open',
 			open: 'reviewer',
 			end: ({ run, name }) =>
-				`dialecte lot station ${name} end reviewer --run ${run} --verdict <word>`,
+				`dialecte lot station ${name} end reviewer --run ${run} --verdict <approve|fix-then-repass>`,
 		},
 	]
 	for (const row of OPEN)

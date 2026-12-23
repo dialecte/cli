@@ -1497,19 +1497,27 @@ const CASES: Case[] = [
 	},
 
 	{
-		name: 'R2-3 (D30): an independent-reviewer end with no verdict: unknown, never the hand-over',
+		name: 'R2-3 (D30): an independent-reviewer end with no verdict: the independent review again, never the hand-over',
 		records: { timeline: [...contribPassed(), ...ended({ station: 'independent-reviewer' })] },
-		expected: { kind: 'unknown', why: 'independent-reviewer ended without a verdict' },
+		expected: {
+			kind: 'station',
+			station: 'independent-reviewer',
+			why: 'independent-reviewer ended without a verdict: run it again',
+		},
 	},
 	{
-		name: 'R2-3 (D30): an independent-reviewer end with an unexpected verdict (fixed): unknown, never the hand-over',
+		name: 'R2-3 (D30): an independent-reviewer end with an unexpected verdict (fixed): the independent review again, never the hand-over',
 		records: {
 			timeline: [
 				...contribPassed(),
 				...ended({ station: 'independent-reviewer', verdict: 'fixed' }),
 			],
 		},
-		expected: { kind: 'unknown', why: 'independent-reviewer ended with fixed' },
+		expected: {
+			kind: 'station',
+			station: 'independent-reviewer',
+			why: 'independent-reviewer ended with fixed: run it again',
+		},
 	},
 
 	// Row 16b and case 13 (D11)
@@ -1684,14 +1692,18 @@ const CASES: Case[] = [
 
 	// R1-2 (D28): an end approves only with the verdict approve
 	{
-		name: 'R1-2: a reviewer end with no verdict: unknown, never the full gate',
+		name: 'R1-2: a reviewer end with no verdict: the round is passed, the snapshot of round 2 next, never the full gate',
 		records: {
 			timeline: [...stepDone(1), snapshot(1), ...ended({ station: 'reviewer', round: 1 })],
 		},
-		expected: { kind: 'unknown', why: 'reviewer ended without a verdict' },
+		expected: {
+			kind: 'snapshot',
+			round: 2,
+			why: 'reviewer round 1 ended without a verdict: round 2 reviews the tree',
+		},
 	},
 	{
-		name: 'R1-2: a reviewer end with an unexpected verdict (fixed): unknown, never the full gate',
+		name: 'R1-2: a reviewer end with an unexpected verdict (fixed): the round is passed, the snapshot of round 2 next, never the full gate',
 		records: {
 			timeline: [
 				...stepDone(1),
@@ -1699,24 +1711,38 @@ const CASES: Case[] = [
 				...ended({ station: 'reviewer', round: 1, verdict: 'fixed' }),
 			],
 		},
-		expected: { kind: 'unknown', why: 'reviewer ended with fixed' },
+		expected: {
+			kind: 'snapshot',
+			round: 2,
+			why: 'reviewer round 1 ended with fixed: round 2 reviews the tree',
+		},
 	},
 	{
-		name: 'R1-2: a test-reviewer end with no verdict: unknown, never the implementer',
+		name: 'R1-2: a test-reviewer end with no verdict: the test-reviewer again, never the implementer',
 		records: {
 			timeline: [...testWritten(1), ...ended({ station: 'test-reviewer', step: 1 })],
 		},
-		expected: { kind: 'unknown', why: 'test-reviewer ended without a verdict' },
+		expected: {
+			kind: 'station',
+			station: 'test-reviewer',
+			step: 1,
+			why: 'test-reviewer step 1 ended without a verdict: run it again',
+		},
 	},
 	{
-		name: 'R1-2: a test-reviewer end with an unexpected verdict (fixed): unknown, never the implementer',
+		name: 'R1-2: a test-reviewer end with an unexpected verdict (fixed): the test-reviewer again, never the implementer',
 		records: {
 			timeline: [
 				...testWritten(1),
 				...ended({ station: 'test-reviewer', step: 1, verdict: 'fixed' }),
 			],
 		},
-		expected: { kind: 'unknown', why: 'test-reviewer ended with fixed' },
+		expected: {
+			kind: 'station',
+			station: 'test-reviewer',
+			step: 1,
+			why: 'test-reviewer step 1 ended with fixed: run it again',
+		},
 	},
 
 	// R1-7 (D29): a check inside the station's run counts when its state hash is the end's
