@@ -1,24 +1,30 @@
-import type { MessageSource, RefusedReason } from './hook-declared-commit.types.ts'
+import type {
+	CleanupFrom,
+	CleanupMode,
+	MessageSource,
+	RefusedReason,
+} from './hook-declared-commit.types.ts'
 
 /** The hook's commit-set step (`hook-commit-set.ts`), as its line names it. */
 export const COMMIT_SET_STEP = { name: 'commit-set', run: '' } as const
 
 /**
  * The texts of the hook's commit-set step: `{state}` a lot's state, `{index}` an entry's place in the list, `{of}`
- * its length, `{message}` an entry's message, `{paths}` paths, `{entry}` the entry a path belongs to.
+ * its length, `{message}` an entry's message, `{paths}` paths, `{entry}` the entry a path belongs to, `{path}` the path two entries share,
+ * `{earlier}` and `{later}` the two entries holding it.
  */
 export const COMMIT_SET_TEXTS = {
 	whole: 'whole commit',
 	declared: 'entry {index} of {of}: {message}',
 	throwaway: "a review throwaway: its round's fixes are held when they reach the lot's branch",
 	terminal: 'a {state} lot: terminal, nothing lands from it',
-	simulated: 'a simulated lot: it holds no commit list',
+	simulated: 'a simulated lot: a rehearsal, its commit list is not judged',
 	firstCommit: 'a first commit: no lot base to judge the commit set against',
 	merge: "a merge commit: the base's own paths are not the lot's; the next commit is judged",
 	handover: 'a hand-over commit: the reviewed folder holds its own commit list',
 	split: 'entry {entry} of the commit list is cut in two: {paths} left out',
 	reverted:
-		'entry {entry} of the commit list: {paths} staged, then changed back to the lot base on disk',
+		'entry {entry} of the commit list: {paths} staged in a state the disk does not hold (on disk as the lot base)',
 	order: 'entry {entry} of the commit list is left out while a later entry is committed: {paths}',
 	empty:
 		'the commit holds no entry of the commit list: entry {entry} is the first to commit, {paths} left out',
@@ -33,13 +39,37 @@ export const COMMIT_SET_TEXTS = {
 export const COMMIT_SET_TDD_REASON =
 	"entry {index} of {of} of the brief's commit list: the receipts prove the lot's last commit"
 
-/** `gate --commit-msg`: its refusals and the fault of a title: `{file}` the message file, `{title}` the one given. */
+/**
+ * `gate --commit-msg`: its refusals and the fault of a title: `{file}` the message file, `{title}` the one given,
+ * `{index}` the entry's place in the list, `{of}` its length, `{message}` the entry's message, `{mode}` the cleanup
+ * read, `{why}` where it comes from.
+ */
 export const COMMIT_MSG_TEXTS = {
 	modeRefusal: 'gate: --commit-msg runs alone, not with --hook, --fast, --full or --release',
 	unreadable: 'gate --commit-msg: cannot read the message file {file}',
 	title:
-		"gate --commit-msg: the title is `{title}`, entry {index} of {of} of the brief's commit list is committed here; expected: {message}",
+		"gate --commit-msg: the title is `{title}`, entry {index} of {of} of the brief's commit list is committed here; expected: {message} (read under cleanup {mode}: {why}; a --cleanup flag is not visible to the hook)",
 } as const
+
+/** Why the cleanup was read, per origin that names the configured value: `{configured}` the value, `{signal}` the source's signal. */
+export const COMMIT_MSG_CLEANUP_WHY: Record<Exclude<CleanupFrom, 'default'>, string> = {
+	config: 'commit.cleanup={configured}',
+	'config-no-editor': 'commit.cleanup={configured}, scissors only with an editor ({signal})',
+	'config-unknown': 'commit.cleanup={configured} is not a git value',
+}
+
+/** The signal the hook read when no editor runs, per message source. */
+export const COMMIT_MSG_SOURCE_SIGNAL: Record<Exclude<MessageSource, 'editor'>, string> = {
+	'no-editor': 'GIT_EDITOR=:',
+	unknown: 'no editor known: a hand run',
+}
+
+/** Why git's default cleanup was read, per message source: the signal the hook read, never a claim beyond it. */
+export const COMMIT_MSG_DEFAULT_WHY: Record<MessageSource, string> = {
+	editor: "git's default with an editor (GIT_EDITOR not ':')",
+	'no-editor': "git's default without an editor (GIT_EDITOR=:)",
+	unknown: 'no editor known (a hand run)',
+}
 
 /** The refusal text of each reason a partial commit is refused. */
 export const COMMIT_SET_REFUSAL_TEMPLATES = {
@@ -58,10 +88,14 @@ export const COMMIT_SET_PATH_SEPARATOR = ', '
 export const COMMIT_MSG_DEFAULT_COMMENT_CHAR = '#'
 
 /** `commit.cleanup` modes that keep the message's comment lines as written. */
-export const COMMIT_MSG_KEEPS_COMMENTS = ['verbatim', 'whitespace', 'scissors']
+export const COMMIT_MSG_KEEPS_COMMENTS: readonly CleanupMode[] = [
+	'verbatim',
+	'whitespace',
+	'scissors',
+]
 
 /** `commit.cleanup` modes that leave a scissors section in the message. */
-export const COMMIT_MSG_KEEPS_SCISSORS = ['verbatim', 'whitespace']
+export const COMMIT_MSG_KEEPS_SCISSORS: readonly CleanupMode[] = ['verbatim', 'whitespace']
 
 /** The refs git keeps while a revert or a cherry-pick commits: the message is git's own, no lot commit. */
 export const COMMIT_MSG_SEQUENCER_REFS = ['REVERT_HEAD', 'CHERRY_PICK_HEAD']
@@ -77,10 +111,15 @@ export const COMMIT_MSG_NO_EDITOR = ':'
 export const COMMIT_MSG_DEFAULT_CLEANUP_NAME = 'default'
 
 /** The `commit.cleanup` values git documents, matched exactly (`default` is read apart). */
-export const COMMIT_MSG_KNOWN_CLEANUPS = ['strip', 'whitespace', 'verbatim', 'scissors']
+export const COMMIT_MSG_KNOWN_CLEANUPS = [
+	'strip',
+	'whitespace',
+	'verbatim',
+	'scissors',
+] as const satisfies readonly CleanupMode[]
 
 /** The cleanup git's `default` stands for, per message source. */
-export const COMMIT_MSG_DEFAULT_CLEANUP: Record<MessageSource, string> = {
+export const COMMIT_MSG_DEFAULT_CLEANUP: Record<MessageSource, CleanupMode> = {
 	editor: 'strip',
 	'no-editor': 'whitespace',
 	unknown: 'whitespace',

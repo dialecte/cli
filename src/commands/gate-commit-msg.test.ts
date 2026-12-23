@@ -8,6 +8,14 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
+import {
+	declaredLot,
+	indexFileOf,
+	judge,
+	messageFileOf,
+	refusedOf,
+	viewOf,
+} from '../../test/commit-msg-judge.ts'
 import { FILE, WHOLE_FILES } from '../../test/commit-set-lot.constants.ts'
 import { commitSetLotOf, startHandoverRunIn } from '../../test/commit-set-lot.ts'
 import { runCliProcess } from '../../test/forged-cli-run.ts'
@@ -18,49 +26,6 @@ import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.
 import { runGate } from './gate.ts'
 
 import { describe, expect, it } from 'vitest'
-
-import type { ScopeGuardLot } from '../../test/scope-guard-lot.types.ts'
-import type { CommandResult } from '../lib/command-result.types.ts'
-
-/** The message file git would hand the hook: `text` in a folder of its own. */
-function messageFileOf(text: string): string {
-	const file = join(temporaryFolder('dialecte-message-'), 'COMMIT_EDITMSG')
-	writeFileSync(file, text)
-	return file
-}
-
-/** `gate --commit-msg` in `cwd` for a message holding `text`. */
-function judge(params: {
-	cwd: string
-	text: string
-	indexFile?: string
-	/** The `GIT_EDITOR` git handed the hook: `'vi'` (an editor commit) when left out, `null` for none given. */
-	gitEditor?: string | null
-}): Promise<CommandResult> {
-	const gitEditor = params.gitEditor === undefined ? 'vi' : params.gitEditor
-	return runGate({
-		cwd: params.cwd,
-		argv: ['--commit-msg', messageFileOf(params.text)],
-		...(params.indexFile !== undefined && { indexFile: params.indexFile }),
-		...(gitEditor !== null && { gitEditor }),
-	})
-}
-
-/** A lot with entry a staged and entries b and c left out: the commit the list declares as entry 1 of 3. */
-function declaredLot(): ScopeGuardLot {
-	const lot = commitSetLotOf()
-	stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-	writeFiles({
-		root: lot.worktree,
-		files: { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE },
-	})
-	return lot
-}
-
-/** The exit and the whole output of a result, what a row compares. */
-function viewOf(result: CommandResult): { exitCode: number; output: string } {
-	return { exitCode: result.exitCode, output: result.output }
-}
 
 describe('gate --commit-msg - a commit the commit list declares', { timeout: 240_000 }, () => {
 	type TitleRow = { title: string; text: string }
@@ -87,7 +52,7 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 			})
 		})
 
-	it('a configured commit.cleanup=verbatim keeps a comment line as the title -> the title is read as git records it', async () => {
+	it('a configured commit.cleanup=verbatim keeps a comment line in the title paragraph -> the subject is read as git records it', async () => {
 		const lot = declaredLot()
 		git({ root: lot.worktree, args: ['config', 'commit.cleanup', 'verbatim'] })
 
@@ -95,8 +60,11 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 			judge({ cwd: lot.worktree, text: '# a comment\nfeat: a\n' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `# a comment`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: '# a comment feat: a',
+				mode: 'verbatim',
+				why: 'commit.cleanup=verbatim',
+			}),
 		})
 	})
 
@@ -107,8 +75,11 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 			judge({ cwd: lot.worktree, text: 'feat: something else\n' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `feat: something else`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: 'feat: something else',
+				mode: 'strip',
+				why: "git's default with an editor (GIT_EDITOR not ':')",
+			}),
 		})
 	})
 
@@ -119,8 +90,11 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 			judge({ cwd: lot.worktree, text: 'fixup! feat: a\n' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `fixup! feat: a`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: 'fixup! feat: a',
+				mode: 'strip',
+				why: "git's default with an editor (GIT_EDITOR not ':')",
+			}),
 		})
 	})
 
@@ -131,8 +105,11 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 			judge({ cwd: lot.worktree, text: '\n# a comment\nfeat: other\n' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `feat: other`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: 'feat: other',
+				mode: 'strip',
+				why: "git's default with an editor (GIT_EDITOR not ':')",
+			}),
 		})
 	})
 
@@ -148,11 +125,6 @@ describe('gate --commit-msg - a commit the commit list declares', { timeout: 240
 		).resolves.toMatchObject({ exitCode: 1, output: expect.stringContaining('entry 1 of 3') })
 	})
 })
-
-/** The path of the index of the worktree `root`. */
-function indexFileOf(root: string): string {
-	return git({ root, args: ['rev-parse', '--path-format=absolute', '--git-path', 'index'] }).trim()
-}
 
 describe('gate --commit-msg - the call', { timeout: 240_000 }, () => {
 	it('no file given -> exit 2, the usage refusal naming the option', async () => {
@@ -281,10 +253,6 @@ describe(
 			exitCode: number
 			output: string
 		}
-		function REFUSED(title: string): string {
-			return `gate --commit-msg: the title is \`${title}\`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a`
-		}
-
 		const CONFIG_ROWS: ConfigRow[] = [
 			{
 				title: 'core.commentChar=; strips a ; comment line before the title -> exit 0',
@@ -294,25 +262,40 @@ describe(
 				output: '',
 			},
 			{
-				title: 'core.commentChar=; keeps a # line as the title -> exit 1 naming it',
+				title:
+					'core.commentChar=; keeps a # line in the title paragraph -> exit 1 naming the subject',
 				config: ['core.commentChar', ';'],
 				text: '# not a comment here\nfeat: a\n',
 				exitCode: 1,
-				output: REFUSED('# not a comment here'),
+				output: refusedOf({
+					title: '# not a comment here feat: a',
+					mode: 'strip',
+					why: "git's default with an editor (GIT_EDITOR not ':')",
+				}),
 			},
 			{
-				title: 'commit.cleanup=whitespace keeps a comment line as the title -> exit 1 naming it',
+				title:
+					'commit.cleanup=whitespace keeps a comment line in the title paragraph -> exit 1 naming the subject',
 				config: ['commit.cleanup', 'whitespace'],
 				text: '# kept\nfeat: a\n',
 				exitCode: 1,
-				output: REFUSED('# kept'),
+				output: refusedOf({
+					title: '# kept feat: a',
+					mode: 'whitespace',
+					why: 'commit.cleanup=whitespace',
+				}),
 			},
 			{
-				title: 'commit.cleanup=scissors keeps a comment line as the title -> exit 1 naming it',
+				title:
+					'commit.cleanup=scissors keeps a comment line in the title paragraph -> exit 1 naming the subject',
 				config: ['commit.cleanup', 'scissors'],
 				text: '# kept\nfeat: a\n',
 				exitCode: 1,
-				output: REFUSED('# kept'),
+				output: refusedOf({
+					title: '# kept feat: a',
+					mode: 'scissors',
+					why: 'commit.cleanup=scissors',
+				}),
 			},
 			{
 				title: 'commit.cleanup=strip strips a comment line before the title -> exit 0',
@@ -427,19 +410,22 @@ describe('gate --commit-msg - a hand-over run commit', { timeout: 240_000 }, () 
 describe('gate --commit-msg - the message source git handed the hook', { timeout: 240_000 }, () => {
 	const TEXT = '# x\nfeat: a\n'
 
-	it("GIT_EDITOR ':' (-m, -F, -C), a # line above the title -> exit 1 naming it: nothing strips it", async () => {
+	it("GIT_EDITOR ':' (-m, -F, -C), a # line opens the title paragraph -> exit 1 naming the subject: nothing strips it", async () => {
 		const lot = declaredLot()
 
 		await expect(
 			judge({ cwd: lot.worktree, text: TEXT, gitEditor: ':' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: '# x feat: a',
+				mode: 'whitespace',
+				why: "git's default without an editor (GIT_EDITOR=:)",
+			}),
 		})
 	})
 
-	it('commit.cleanup set to a value git does not know (Strip), GIT_EDITOR vi, a # line above the title -> exit 1 naming it: nothing strips it', async () => {
+	it('commit.cleanup set to a value git does not know (Strip), GIT_EDITOR vi, a # line opens the title paragraph -> exit 1 naming the subject: nothing strips it', async () => {
 		const lot = declaredLot()
 		git({ root: lot.worktree, args: ['config', 'commit.cleanup', 'Strip'] })
 
@@ -447,8 +433,11 @@ describe('gate --commit-msg - the message source git handed the hook', { timeout
 			judge({ cwd: lot.worktree, text: TEXT, gitEditor: 'vi' }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: '# x feat: a',
+				mode: 'whitespace',
+				why: 'commit.cleanup=Strip is not a git value',
+			}),
 		})
 	})
 
@@ -473,15 +462,18 @@ describe('gate --commit-msg - the message source git handed the hook', { timeout
 		).resolves.toEqual({ exitCode: 0, output: '' })
 	})
 
-	it('no GIT_EDITOR and no index file (a hand run), a # line above the title -> exit 1 naming it', async () => {
+	it('no GIT_EDITOR and no index file (a hand run), a # line opens the title paragraph -> exit 1 naming the subject', async () => {
 		const lot = declaredLot()
 
 		await expect(
 			judge({ cwd: lot.worktree, text: TEXT, gitEditor: null }).then(viewOf),
 		).resolves.toEqual({
 			exitCode: 1,
-			output:
-				"gate --commit-msg: the title is `# x`, entry 1 of 3 of the brief's commit list is committed here; expected: feat: a",
+			output: refusedOf({
+				title: '# x feat: a',
+				mode: 'whitespace',
+				why: 'no editor known (a hand run)',
+			}),
 		})
 	})
 

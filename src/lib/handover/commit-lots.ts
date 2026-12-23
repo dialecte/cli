@@ -37,6 +37,7 @@ import {
 import { HANDOVER_BASE_VARIABLES } from '../gate/gate-base.constants.ts'
 import { FLAKY_NOTE } from '../gate/gate-config.constants.ts'
 import { hasCommitHook } from '../git-hooks.ts'
+import { subjectOf } from '../git-subject.ts'
 import { readGit } from '../git.ts'
 import { textOf } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
@@ -61,6 +62,7 @@ import {
 } from './hook-output.ts'
 import { INSTALL_REFUSAL_EXIT_CODE } from './install-guard.constants.ts'
 import { guardInstall } from './install-guard.ts'
+import { lotCommitMessageOf } from './lot-commit-message.ts'
 import { removeMergeMarker, runMergeLot, undoMerge } from './merge-lot.ts'
 import { syncNodeModules } from './sync-node-modules.ts'
 import { unstageLot } from './unstage-lot.ts'
@@ -140,7 +142,7 @@ export async function commitLots(params: {
 		if (index < commits.length) continue
 		const number = index + 1
 		const paths = [...lot.files, ...lot.deletedFiles].sort()
-		const subject = lot.message.trim().split('\n')[0]
+		const subject = subjectOf(lotCommitMessageOf(lot.message))
 		// off a terminal the hook's lines, streamed under the start line, say what runs
 		const running = progress.start({
 			name: lot.merge
@@ -220,7 +222,7 @@ export async function commitLots(params: {
 			command: 'git',
 			args: ['commit', '-q', ...(skipsHook ? ['--no-verify'] : []), '-F', '-'],
 			cwd: root,
-			input: `${lot.message.trim()}\n`,
+			input: `${lotCommitMessageOf(lot.message)}\n`,
 			prefix: HOOK_OUTPUT_PREFIX,
 			heartbeatLabel: HOOK_HEARTBEAT_LABEL,
 			write,

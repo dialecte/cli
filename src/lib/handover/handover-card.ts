@@ -42,6 +42,7 @@ import {
 	readJudgedMoves,
 } from '../gate-records/gate-records.ts'
 import { computeStateTree, hashStateTree } from '../gate-records/state-hash.ts'
+import { subjectOf } from '../git-subject.ts'
 import { mainCheckoutOf } from '../git.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -140,6 +141,7 @@ import {
 } from './handover.constants.ts'
 import { readInstallLine } from './install-guard.ts'
 import { isEmptyDeclaration } from './is-empty-declaration.ts'
+import { lotCommitMessageOf } from './lot-commit-message.ts'
 import { commitSizeOf, treeDiffSizeOf, workingTreeSizeOf } from './lot-size.ts'
 import { checkedTree, mergedBranchesOf, ownLotTreeOf } from './lot-trees.ts'
 import { readStoreLotLine } from './store-lot-guard.ts'
@@ -345,7 +347,7 @@ export function buildHandoverCard(params: {
 	tdd.lines.push(...packageLotFileLines({ root }))
 	const lots = params.lots.map(function cardLot(lot, index): CardLot {
 		const commit = params.commits[index]
-		const subject = lot.message.trim().split('\n')[0]
+		const subject = subjectOf(lotCommitMessageOf(lot.message))
 		const state = commit ? { commit } : { pending: true as const }
 		if (lot.merge) {
 			const size = mergeSizeOf({ merge: lot.merge, root, commitRoot, commit })

@@ -144,7 +144,7 @@ const VERDICT_ROWS: VerdictRow[] = [
 		lots: THREE,
 		work: [B1, B2],
 		done: [A, B1, B2],
-		left: [A, C],
+		left: [A],
 		verdict: { kind: 'refused', reason: 'reverted', entry: 0, paths: [A] },
 	},
 	{
@@ -153,7 +153,7 @@ const VERDICT_ROWS: VerdictRow[] = [
 		lots: THREE,
 		work: [A, B1],
 		done: [A, B2],
-		left: [B1, B2, C],
+		left: [B1, B2],
 		verdict: { kind: 'refused', reason: 'reverted', entry: 1, paths: [B2] },
 	},
 	{
