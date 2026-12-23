@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
 import { SOURCE_FOLDER } from '../api/source-functions.constants.ts'
-import { listSourceFiles } from '../api/source-functions.ts'
+import { isSourceFilePath, listSourceFiles } from '../api/source-functions.ts'
 import { createImportReading } from '../rules/import-reading.ts'
 import { positionOf } from '../rules/syntax-nodes.ts'
 import { TEXT_COLLATOR } from '../skills/api-index.constants.ts'
@@ -24,48 +24,88 @@ import {
 
 import ts from 'typescript'
 
+import type { ImportReading } from '../rules/import-reading.types.ts'
 import type { HostSeamFinding, HostSeamVendor, PlacedHostSeamFinding } from './host-seam.types.ts'
+import type { HostVendorRecord } from './host.types.ts'
 
 /**
- * The breaches of the host seam in `root`, read from the syntax tree so no comment or text counts: in `src/` (tests
- * excluded), a vendor's tool literal outside `src/lib/host/<name>/`, a file importing a vendor's folder (but the
- * vendor's own files and `VENDOR_IMPORTERS`), and a file of `src/lib/config/` importing anything of `src/lib/host/` but
- * `host.constants.ts`, and a string literal or template part printing a vendor's change-request noun outside its folder;
- * in `src/` and `test/` (tests included), a vendor's change-request noun in an identifier or a file name outside the
- * vendor's folders (`src/lib/host/<name>/`, `test/fixtures/host-contract/<name>/`).
+ * The breaches of the host seam in `root`, read from the syntax tree so no comment or text counts: each production
+ * file of `src/` and each TypeScript file of `src/` and `test/` judged by `hostSeamFindingsOf`, but the files of
+ * `skip` (already judged by the caller). `reading` is the caller's import reading, so a file it parsed is not parsed
+ * again; without one the scan makes its own.
  */
 export function scanHostSeam(params: {
 	root: string
 	vendors: readonly HostSeamVendor[]
+	reading?: ImportReading
+	skip?: ReadonlySet<string>
 }): HostSeamFinding[] {
 	const { root, vendors } = params
-	const reading = createImportReading({ root })
-	const sources = new Set(existsSync(join(root, SOURCE_FOLDER)) ? listSourceFiles(root) : [])
+	const reading = params.reading ?? createImportReading({ root })
+	const skip = params.skip ?? new Set<string>()
+	const sources = existsSync(join(root, SOURCE_FOLDER)) ? listSourceFiles(root) : []
 	const files = [...new Set([...sources, ...nounFilesOf(root)])].sort(TEXT_COLLATOR.compare)
 	return files.flatMap(function findingsOfFile(file) {
+		if (skip.has(file)) return []
 		const sourceFile = reading.sourceOf(file)
 		if (sourceFile === undefined) return []
-		return fileFindingsOf({
-			file,
-			sourceFile,
-			vendors,
-			seam: sources.has(file),
-			noun: !isVendorOwned({ file, vendors }),
-		})
+		return hostSeamFindingsOf({ file, sourceFile, vendors })
+	})
+}
+
+/**
+ * The breaches of the host seam in one file (a `/` path from the package root), by position: in a production file of
+ * `src/`, a vendor's tool literal outside `src/lib/host/<name>/`, an import of a vendor's folder (but from the vendor's
+ * own files and `VENDOR_IMPORTERS`), an import by a file of `src/lib/config/` of anything of `src/lib/host/` but
+ * `host.constants.ts`, and a string literal or template part printing a vendor's change-request noun outside its
+ * folders; in a TypeScript file of `src/` or `test/` (tests included), a vendor's change-request noun in an identifier
+ * or in the file's name outside the vendor's folders (`src/lib/host/<name>/`, `test/fixtures/host-contract/<name>/`).
+ * Any other file holds none.
+ */
+export function hostSeamFindingsOf(params: {
+	file: string
+	sourceFile: ts.SourceFile
+	vendors: readonly HostSeamVendor[]
+}): HostSeamFinding[] {
+	const { file, sourceFile, vendors } = params
+	const seam = isSourceFilePath(file)
+	if (!seam && !isNounFile(file)) return []
+	return fileFindingsOf({
+		file,
+		sourceFile,
+		vendors,
+		seam,
+		noun: !isVendorOwned({ file, vendors }),
+	})
+}
+
+/** The seam's view of the runtime vendors: each one's folder name, tool and change-request nouns. */
+export function seamVendorsOf(vendors: readonly HostVendorRecord[]): HostSeamVendor[] {
+	return vendors.map(function seamVendorOf(vendor) {
+		return {
+			name: vendor.name,
+			tool: vendor.tool,
+			nounWords: vendor.nounWords,
+			nounPathPattern: vendor.nounPathPattern,
+			nouns: vendor.nouns,
+		}
 	})
 }
 
 /** The TypeScript files of `src/` and `test/`, tests included, as `/` paths from the root. */
 function nounFilesOf(root: string): string[] {
-	return listPackageFiles(root).filter(function isNounFile(file) {
-		return (
-			NOUN_FOLDERS.some(function holds(folder) {
-				return isInside({ file, folder })
-			}) &&
-			NOUN_FILE_PATTERN.test(file) &&
-			existsSync(join(root, file))
-		)
+	return listPackageFiles(root).filter(function isNounFileOnDisk(file) {
+		return isNounFile(file) && existsSync(join(root, file))
 	})
+}
+
+/** Whether the file is one the noun scan parses: a TypeScript file of `src/` or `test/`, tests included. */
+function isNounFile(file: string): boolean {
+	return (
+		NOUN_FOLDERS.some(function holds(folder) {
+			return isInside({ file, folder })
+		}) && NOUN_FILE_PATTERN.test(file)
+	)
 }
 
 /** Whether the file lies in one of a vendor's own folders: its host folder or its contract fixtures. */
