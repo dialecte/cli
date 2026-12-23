@@ -1,0 +1,18 @@
+{
+	"schema": 1,
+	"tdd": {
+		"at": "2026-11-16T23:54:29.346Z",
+		"head": "cb33eee409c951b0c5665a043608521e90dec7c2",
+		"stateHash": "78998b6f1300c6eee55217470f624c168a331276703aef11612a335b7aba4d1e",
+		"cases": [
+			{
+				"file": "test/rehearsal-removals.test.ts",
+				"name": "runIn and a rehearsal > --rehearse in a pooled workspace → its background removal recorded with the run, no detached process started",
+				"status": "accepted"
+			}
+		],
+		"counts": {
+			"accepted": 1
+		}
+	}
+}

@@ -1,0 +1,114 @@
+{
+	"schema": 1,
+	"tdd": {
+		"at": "2026-12-22T20:13:16.473Z",
+		"head": "0b2d8ac96d8f5887f54a1c0cbbea35016bd103fc",
+		"stateHash": "db497ef97e0cc27681d268da6027e14150cdd1c3505ef6102d0351bf75c48c8c",
+		"cases": [
+			{
+				"file": "src/lib/handover/land-lot-conflict-text.test.ts",
+				"name": "lot land: a conflict refusal names the route of the lot shape > 'T-1 a linear lot whose rebase onto or…' -> its prefix kept, the by-hand rebase route, never merging origin into the lot",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/handover/land-lot-conflict-text.test.ts",
+				"name": "lot land: a conflict refusal names the route of the lot shape > 'T-2 a linear lot whose forecast confl…' -> its prefix kept, the by-hand rebase route, never merging origin into the lot",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/handover/land-lot-conflict-text.test.ts",
+				"name": "lot land: a conflict refusal names the route of the lot shape > T-3 a lot that holds a merge whose forecast conflicts with origin -> merge origin into the lot again and resolve, the review checks the merge's own delta, the prefix kept",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/handover/land-lot-conflict-text.test.ts",
+				"name": "lot land: a stack rebase conflict names the by-hand route > T-6 a child whose rebase onto the parent's new tip conflicts -> the line names running git rebase onto the parent in the lot, resolving, tdd green, landing again, exit 2",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged > L-1 a commit made during the entry holds → refused before any write: nothing pushed, no landing recorded",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged > L-1b a commit made during the stack probe, the stack move a no-op → refused at the next checkpoint: nothing pushed, the commit stays",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged > L-1c a commit made during the forecast, origin ahead → refused before the rebase: nothing pushed, the commit stays the branch's tip",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged > L-2 a commit made after the move, during the text holds → refused: nothing pushed, the lane's commit stays on the branch (no reset)",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged > L-3 a commit made after the last check, while the host is asked about the queue → origin holds the judged head and landing.json records it",
+				"status": "green",
+				"flags": ["test code changed around it"]
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-4 no commit during the landing → the judged head is the pushed head, recorded",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-5 a merge-shaped lot, no commit during the landing → the merged head is the pushed head, recorded",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-6 a lot on an open stack parent, no move → the pushed head is the entry head",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-7 a stack landing whose parent merged (the lot moved off it) → the head after the move is the pushed head, recorded",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-8 a commit the landing moved refused by the identity hold → reset to the entry head, nothing pushed",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-10 a commit made while the moved-commit hold runs, the hold then refusing → the lane's commit survives on the branch, nothing pushed, the refusal is the head-moved line",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/handover/land-lot-head.test.ts",
+				"name": "landLot: the head it judged, landings that stay as they were > L-9 the first landing → the branch's upstream is origin's branch",
+				"status": "accepted"
+			}
+		],
+		"counts": {
+			"green": 6,
+			"revised": 4,
+			"accepted": 6
+		}
+	},
+	"gate": {
+		"mode": "fast",
+		"at": "2026-12-22T23:50:18.795Z",
+		"head": "d1508cf7b5edd6d72b61d27ca249c4a52e1afdec",
+		"stateHash": "db497ef97e0cc27681d268da6027e14150cdd1c3505ef6102d0351bf75c48c8c",
+		"tests": {
+			"passed": 4850,
+			"failed": 1,
+			"skipped": 0,
+			"total": 4851
+		},
+		"testFiles": {
+			"passed": 328,
+			"failed": 1,
+			"total": 329
+		},
+		"failures": []
+	}
+}

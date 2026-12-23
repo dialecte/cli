@@ -31,11 +31,13 @@ import { foldGateRecords, seededGatePart } from './gate-ledger.ts'
 import { readLedger } from './tdd-files.ts'
 import { readTddState } from './tdd-state.ts'
 import { isObject, testsRecordFault } from './tests-record-rules.ts'
+import { gatePartPlacedAt, upgradedFromSchema1 } from './tests-record-schema-1.ts'
 import {
 	HEAD_ARGUMENTS,
 	NO_HEAD_REASON,
 	TESTS_FILE_FAULTS,
 	TESTS_RECORD_SCHEMA,
+	TESTS_RECORD_SCHEMA_1,
 	WORKTREE_TOP_ARGUMENTS,
 } from './tests-record.constants.ts'
 
@@ -60,14 +62,16 @@ import type {
  * when given (`foldGateRecords`), each part not given kept as the file holds it. A file that does not read, or holds a
  * field its writers never write so, keeps no part: the gate part is seeded from the worktree's current records
  * (`gateRecords` or `seedRecords`) and the gate sequence's counter, with an unknown failure (`seededGatePart`), so a
- * rewrite never drops a failure it could not read. A record with no part and no file yet is not written. It runs
+ * rewrite never drops a failure it could not read. A schema-1 file's gate part is first placed at the counter
+ * (`gatePartPlacedAt`), so no record already numbered answers it. A record with no part and no file yet is not written. It runs
  * under the gate sequence's hold (`held`), so the gate part and the records it folds share one lock.
  */
 export function writeTestsRecord(params: TestsRecordWrite): void {
 	const path = join(params.folder, STORE_FILES.tests)
 	const read = readTestsFile({ folder: params.folder })
 	const damage = damageOf(read)
-	const previous = damage === undefined && 'record' in read ? read.record : undefined
+	const previous =
+		damage === undefined && 'record' in read ? placedRecord({ read, held: params.held }) : undefined
 	const tdd = params.tdd === undefined ? previous?.tdd : tddPartOf(params.tdd)
 	const gate = nextGatePart({
 		previous: previous?.gate,
@@ -173,13 +177,13 @@ export async function refreshTddPart(params: {
 	}
 }
 
-/** The folder's `tests.json`; undefined without one, or when it is no record of schema 2 (`readTestsFile`'s view). */
+/** The folder's `tests.json`; undefined without one, or when it is no record of schema 1 or 2 (`readTestsFile`'s view). */
 export function readTestsRecord(params: { folder: string }): TestsRecord | undefined {
 	const read = readTestsFile(params)
 	return 'record' in read ? read.record : undefined
 }
 
-/** The one reader of the folder's `tests.json`: absent, the record, or why it does not read. */
+/** The one reader of the folder's `tests.json`: absent, the record (a schema-1 one read as its own version), or why it does not read. */
 export function readTestsFile(params: { folder: string }): TestsFileRead {
 	const path = join(params.folder, STORE_FILES.tests)
 	if (!existsSync(path)) return { absent: true }
@@ -190,6 +194,8 @@ export function readTestsFile(params: { folder: string }): TestsFileRead {
 		return { unreadable: (error as Error).message }
 	}
 	if (!isObject(parsed)) return { unreadable: TESTS_FILE_FAULTS.noObject }
+	if (parsed.schema === TESTS_RECORD_SCHEMA_1)
+		return { record: upgradedFromSchema1(parsed) as TestsRecord, unsequenced: true }
 	if (parsed.schema !== TESTS_RECORD_SCHEMA) return { unreadable: TESTS_FILE_FAULTS.schema }
 	return { record: parsed as TestsRecord }
 }
@@ -249,6 +255,19 @@ function nextGatePart(params: {
 		own: { at: params.now, head: '', stateHash: '' },
 		counter,
 	})
+}
+
+/** The record a write starts from: an unsequenced one's gate part placed at the held sequence's counter first. */
+function placedRecord(params: {
+	read: { record: TestsRecord; unsequenced?: true }
+	held: HeldGateSequence
+}): TestsRecord {
+	const { record, unsequenced } = params.read
+	if (unsequenced !== true || record.gate === undefined) return record
+	return {
+		...record,
+		gate: gatePartPlacedAt({ gate: record.gate, seq: currentGateSeq(params.held) }),
+	}
 }
 
 /** Why the file's parts cannot be carried over: it does not read, or a field holds what no writer writes. */

@@ -1,0 +1,122 @@
+{
+	"schema": 1,
+	"tdd": {
+		"at": "2026-11-23T08:54:23.113Z",
+		"head": "978e20e56c4981e093d41933e114663d7f49aff4",
+		"stateHash": "7048ff5b6fdba1f6dce61d12ea5688698c6d333699711b147793df0c57b889ad",
+		"cases": [
+			{
+				"file": "src/commands/lot-approve-design.test.ts",
+				"name": "lot approve - the design > a design missing -> its reasons hold design missing and why",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-design.test.ts",
+				"name": "lot approve - the design > a design approved for the need -> no design reason",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a stacked lot whose parent is open an…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a stacked lot whose parent merged → b…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a stacked lot on a host without stack…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a body holding a person\\'s text the r…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a should-fix finding open and a body …'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a stacked lot with a should-fix findi…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'a torn stack record and a should-fix …'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > 'the host refusing the checks read → b…'",
+				"status": "revised",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > lot review of a stacked lot → the host only read: the change request, its checks, the parent, its stacks and queue state",
+				"status": "green",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > a ready lot on a host with a merge queue → lot review prints the approve command, lot approve queues",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-readiness.test.ts",
+				"name": "one reader of what lot approve would refuse: lot review and lot approve agree > a ready stacked lot whose parent is queued → lot review prints the approve command, lot approve queues the stack",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-stack.test.ts",
+				"name": "dialecte lot approve of a stacked lot > the parent queued, host with stacks → the stack queued up to it, never auto-merge",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-approve-stack.test.ts",
+				"name": "dialecte lot approve of a stacked lot > the parent queued, the host offering no queue → the stack queued all the same, the queue kind never read",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-approve-stack.test.ts",
+				"name": "dialecte lot approve of a stacked lot > the parent not queued → refused naming the parent, nothing recorded, nothing queued",
+				"status": "unchanged"
+			}
+		],
+		"counts": {
+			"accepted": 4,
+			"revised": 8,
+			"green": 1,
+			"unchanged": 3
+		}
+	},
+	"gate": {
+		"mode": "fast",
+		"at": "2026-11-23T08:39:26.549Z",
+		"head": "978e20e56c4981e093d41933e114663d7f49aff4",
+		"stateHash": "1c74a1d9545b772fdc3a970002156cf782612280038e117ed6b825574cdb66e2",
+		"tests": {
+			"passed": 2836,
+			"failed": 1,
+			"skipped": 0,
+			"total": 2837
+		},
+		"testFiles": {
+			"passed": 208,
+			"failed": 0,
+			"total": 208
+		}
+	}
+}

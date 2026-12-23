@@ -201,7 +201,7 @@ describe('readTestsRecord', () => {
 
 	for (const [what, text] of [
 		['a torn file', '{"schema":1,"td'],
-		['another schema', '{"schema":1,"tdd":{}}'],
+		['another schema', '{"schema":3,"tdd":{}}'],
 		['no object', '[1,2]'],
 	])
 		it(`${what} -> no record`, () => {
@@ -338,7 +338,7 @@ describe('readTestsFile', () => {
 
 	for (const [what, text] of [
 		['a torn file', '{"schema":1,"td'],
-		['another schema', '{"schema":1,"tdd":{}}'],
+		['another schema', '{"schema":3,"tdd":{}}'],
 		['no object', '[1,2]'],
 	])
 		it(`${what} -> unreadable, with why`, () => {

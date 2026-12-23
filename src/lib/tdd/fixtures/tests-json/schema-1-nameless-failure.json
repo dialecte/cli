@@ -1,0 +1,973 @@
+{
+	"schema": 1,
+	"tdd": {
+		"at": "2026-12-23T02:44:29.241Z",
+		"head": "131a8fb0d77f26e8d28c38087265c9e5ed9485a4",
+		"stateHash": "55d8bbc3740934e6b3cec6e551551fd2c4d5af1825a160bbbfa4acc54570dff1",
+		"cases": [
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '5.4 two step sites the stored brief l…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '5.5 an old export still declared at t…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '5.5 an old export gone at the landed …'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '6.1 an export star in the old export …'",
+				"status": "green",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '6.2 the old export file absent at the…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '5.3 a lot started without the table, …'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-approve-wiring.test.ts",
+				"name": "dialecte lot approve - the wiring sites > '5.3 a design recorded without the tab…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/commands/lot-brief-wiring.test.ts",
+				"name": "dialecte lot brief - the wiring sites > '5.1 a new brief leaving two bound sit…'",
+				"status": "green"
+			},
+			{
+				"file": "src/commands/lot-brief-wiring.test.ts",
+				"name": "dialecte lot brief - the wiring sites > '5.2 a site unbound in the stored brie…'",
+				"status": "green"
+			},
+			{
+				"file": "src/commands/lot-brief-wiring.test.ts",
+				"name": "dialecte lot brief - the wiring sites > '5.3 a lot started without the table -…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/commands/lot-brief-wiring.test.ts",
+				"name": "dialecte lot brief - the wiring sites > '5.3 a design recorded after the start…'",
+				"status": "green"
+			},
+			{
+				"file": "src/commands/lot-design-route.test.ts",
+				"name": "lot approve: a design edited after its approval > a design approved, then its source edited -> lot approve's reason names it stale and lot design --from, then approve again",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-design-route.test.ts",
+				"name": "a landed lot whose design was edited after its approval > a landed lot, CI green, not approved, its design edited after approval -> lot status next is the design route, not approve",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-design-route.test.ts",
+				"name": "a landed lot whose design was edited after its approval > the same lot -> the lot report's next is the design's route",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-design-route.test.ts",
+				"name": "a landed lot whose design was edited after its approval > the same lot -> the inbox row's next is the design's route",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/lot-design-route.test.ts",
+				"name": "a landed lot whose design was edited after its approval > the same lot, its design not edited -> lot status, the lot report, the files-only status and the inbox keep the approve line",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 brief, unbound site -> lot brief …'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 brief, shared behaviour -> replac…'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 brief, full step unbound -> repla…'",
+				"status": "green"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 brief, shared fault note -> lot b…'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 approve, unbound sites -> lot bri…'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 approve, full step unbound -> rep…'",
+				"status": "green"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 approve, old export kept -> commi…'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 approve, table fault -> lot desig…'",
+				"status": "missing receipt"
+			},
+			{
+				"file": "src/commands/wiring-route-contract.test.ts",
+				"name": "dialecte wiring routes - each printed route is taken > '6.3 approve, site outside scope -> lo…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a valid brief > passes and gives the base commit, the plan, the hashes and the normalised scope",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a valid brief > the repository is the real main checkout",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a valid brief > reads a relative brief path against the given cwd",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a valid brief > creates nothing: no store, no list line, no worktree folder, no ref",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the case-insensitive volume > an injected true is the checked brief’s flag",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the case-insensitive volume > an injected false is the checked brief’s flag",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the case-insensitive volume > probes the repository path when nothing is injected",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a brief file that is not a brief > 'not JSON' -> shape, nothing checked further",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a brief file that is not a brief > 'an array' -> shape, nothing checked further",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: a brief file that is not a brief > 'empty' -> shape, nothing checked further",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'a path relative to the brief file’s f…'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'an absolute path'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'a bare name, resolved in the workspace'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > a bare name is never read relative to the brief file: the workspace’s repository, not a folder beside the brief",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > no workspace: a bare name resolves in the folder above the brief folder’s repository (D10)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > a linked worktree given: its main checkout is taken",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'a folder that is not a repository' -> repository",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'a path that does not exist' -> repository",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the repository forms > 'a bare name the workspace does not ho…' -> repository",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"a..b\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"bad name\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"feat/x.lock\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"trail/\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"a~b\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"a:b\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > \"@\" is not a branch name -> branch-name",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > an existing ref with no lot -> branch-exists",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > an existing ref that a real lot’s identity names -> branch-exists naming that lot (case 5)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > an existing ref that only a simulated lot names -> branch-exists without that lot",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the branch > a branch a lot names but no ref holds -> accepted",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the base > \"no-such-ref\" does not resolve -> base (case 6)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the base > \"main~5\" does not resolve -> base (case 6)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the base > \"refs/heads/nope\" does not resolve -> base (case 6)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the base > \"v9.9.9\" does not resolve -> base (case 6)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the base > a branch, a tag, HEAD and a full commit all resolve; the commit and the ref as given are recorded",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > a plan that does not exist -> plan",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > a plan that exists but cannot be read -> plan",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > a plan that is a folder -> plan",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > a plan in a folder below the brief file’s, resolved against it",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 3. Subscribe' -> refused: false (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 4. Unsubscribe' -> refused: false (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '##  3. Subscribe' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 3. Subscribe ' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 3.  Subscribe' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 3. Subscribe and more' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 3. Subscr' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '### 3. Subscribe' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec 'Subscribe one data set.' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: the plan and its headings > spec '## 5. Missing' -> refused: true (case 7)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: every fault at once > four faults give four refusals in one run",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: every fault at once > five faults across the fields, the branch, the base and the plan give five refusals (case 2)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: every fault at once > a refused brief creates nothing, and a misspelt key is a shape refusal (case 1)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: every fault at once > a shape fault that blocks a check skips only that check (D9)",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-check.test.ts",
+				"name": "checkBrief: every fault at once > a repository that is not one still lets the branch name be checked",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.1 pass: bound, at base, in scope'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.1 no behaviour names the site'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.2 bare word does not bind'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.2 a longer backticked name does not…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.3 only step 1 names a step 2 site'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.3 only step 2 names a step 1 site'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.3 one site, two rows: step 2 alone'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.3 pass: each step names its own row'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.4 two sites in one behaviour'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.4 one site bound alone, the other s…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.4 pass: one behaviour per site'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.4 two sites, one in each step: bound'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 the file declares another name'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 the file is absent at the base'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 the name only in a comment'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 the name only as a method'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 pass: a const declaration'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.5 pass: a type declaration'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.6 the site file is outside the scope'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.6 pass: a plain scope entry holds it'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.6 the old export file is outside'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-bound.test.ts",
+				"name": "checkBrief: lot start binds each row site > '3.6 pass: a folder entry holds the ol…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.1 pass: the site is the old declara…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 pass: a site in the old file usin…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 pass: imported with a .js specifi…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 pass: imported with no extension'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 pass: imported as a type'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.2 the old file does not declare the…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.2 the old file is absent at the base'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.2 the old file is a script'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.2 the old file is a document'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the declaration only imports the …'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the name only in a comment'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the name only in a string'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the name only as a member access'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the file imports the name from an…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the file imports another name fro…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the file declares a name of its o…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the site has the old name in anot…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 a site in the old file not using …'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 the file imports the name as a de…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 a same-named file in another fold…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-compile.test.ts",
+				"name": "checkBrief: lot start binds each compile site > '4.3 pass: one import of two names'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.1 other feature, step past the coun…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.1 bare step past the count: refused'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.1 own feature, step past the count:…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.2 step 9 of a brief of two: names s…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.2 the last step is not past the cou…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.3 header only'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.3 only another feature site row'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.3 only another feature rows, site a…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.3 only a bare out row: passes'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.3 only an out row of this feature: …'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.4 scope folder cannot be judged: na…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.4 a scope glob the wiring check can…'",
+				"status": "green",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.4 scope holds a production file: na…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.4 test file and production file: na…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.4 scope of test files only: passes'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 scope file exists at the base: na…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 one new file and one at the base:…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 scope folder cannot be judged: na…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 scope file absent at the base: pa…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 a test file at the base is not pr…'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.5 a scope glob the wiring check can…'",
+				"status": "green",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.6 simulated, no row for the brief: …'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.6 simulated, step past the count: r…'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.6 simulated, false none row: refused'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-rows.test.ts",
+				"name": "checkBrief: the rows a brief takes and the none row > '2.6 simulated, no fault: no refusal'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.1 no heading'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.1 heading of level three'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.1 heading in other letters'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 second heading'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 header column renamed'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 header of five columns'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 header of seven columns'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 header columns in another order'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.2 no header, a row first'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 site without backticks'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 site with a space'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 site of two identifiers'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 file without backticks'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 file absolute'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 file with a dotdot'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 file a dash on a site'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 file on a none row'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 none row with another note'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 step not a number'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 step zero'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 step with an empty number'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 step with an empty feature'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 bound unknown'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 bound a dash on a step'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 bound row on an out row'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 old export on a row bound'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 old export of the wrong form'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 old export without backticks'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.4 pipes in a note, then a bad step'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.4 backtick pipe in a note, bad bound'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.4 backtick pipe in a file, bad step'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.4 pipes in a note pass'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.5 same site twice in step one'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.5 same site in two steps passes'",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.6 out row with an empty note'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.6 out row with a blank note'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.6 other feature out row, empty note'",
+				"status": "revised"
+			},
+			{
+				"file": "src/lib/store/brief-wiring-table.test.ts",
+				"name": "checkBrief: the wiring sites table > '1.3 every valid form passes'",
+				"status": "accepted"
+			}
+		],
+		"counts": {
+			"revised": 54,
+			"accepted": 29,
+			"green": 38,
+			"unchanged": 58,
+			"missing receipt": 6
+		}
+	},
+	"gate": {
+		"mode": "fast",
+		"at": "2026-12-23T01:21:39.454Z",
+		"head": "131a8fb0d77f26e8d28c38087265c9e5ed9485a4",
+		"stateHash": "4c9dde3ae070f3c8ff94e41e1751b83a6ba5d0954ed04ccd089895a2a79f50dd",
+		"tests": {
+			"passed": 5068,
+			"failed": 0,
+			"skipped": 0,
+			"total": 5068
+		},
+		"testFiles": {
+			"passed": 332,
+			"failed": 0,
+			"total": 332
+		},
+		"failures": [
+			{
+				"key": null,
+				"mode": "fast",
+				"head": "131a8fb0d77f26e8d28c38087265c9e5ed9485a4",
+				"stateHash": "4c9dde3ae070f3c8ff94e41e1751b83a6ba5d0954ed04ccd089895a2a79f50dd",
+				"at": "2026-12-23T01:21:39.454Z",
+				"ranFiles": ["src/commands/lot-describe.test.ts"],
+				"failed": 1
+			}
+		]
+	}
+}

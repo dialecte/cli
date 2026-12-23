@@ -1,0 +1,295 @@
+{
+	"schema": 2,
+	"tdd": {
+		"at": "2026-12-23T03:32:19.968Z",
+		"head": "581d6cbf0d1c1f391416f65eacd34db5663eade8",
+		"stateHash": "1d9ca22ef492373b48bfb86c93c003af18bb990073dd4f1453a4f9ec33f55a9c",
+		"cases": [
+			{
+				"file": "src/commands/gate-owed-schema-1.test.ts",
+				"name": "gate --fast over a schema-1 tests.json > a named entry whose file HEAD holds -> its file run once as owed, the pass clearing the entry",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/change-request/change-request-schema-1.test.ts",
+				"name": "composeChangeRequest over a schema-1 tests.json > an empty ledger with counts, landing its gate part`s tree -> the gate line holds its run`s counts",
+				"status": "green",
+				"flags": ["red on base"]
+			},
+			{
+				"file": "src/lib/tdd/test-evidence-schema-1.test.ts",
+				"name": "testEvidenceFrom: a schema-1 tests.json > 'an empty ledger, judged on its gate p…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/test-evidence-schema-1.test.ts",
+				"name": "testEvidenceFrom: a schema-1 tests.json > 'an empty ledger, judged on a tree nei…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/test-evidence-schema-1.test.ts",
+				"name": "testEvidenceFrom: a schema-1 tests.json > one named entry, judged on its tree with its file held -> failing on that key, this tree, numbered 0",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/test-evidence-schema-1.test.ts",
+				"name": "testEvidenceFrom: a schema-1 tests.json > 'no ledger and a test failed -> failin…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/test-evidence-schema-1.test.ts",
+				"name": "testEvidenceFrom: a schema-1 tests.json > 'no ledger and a test file failed -> f…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1-write.test.ts",
+				"name": "writeTestsRecord over a schema-1 tests.json > an empty ledger, then a tdd refresh -> schema 2, the gate part carried numbered 0, no unknown entry, the tdd part written",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1-write.test.ts",
+				"name": "writeTestsRecord over a schema-1 tests.json > a tdd part only, then a gate refresh of a numbered pass -> a gate part of that run, the tdd part kept",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1-write.test.ts",
+				"name": "writeTestsRecord over a schema-1 tests.json > a named entry, then a pass numbered 5 on that entry`s own tree that ran its key -> the entry cleared, the part numbered 5",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'an empty ledger with counts -> schema…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a ledger holding one named entry -> t…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a ledger holding one nameless entry -…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a ledger holding one unknown entry ->…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'an empty ledger whose counts still sh…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a gate part with no ledger, nothing f…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a gate part with no ledger, a test fa…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > 'a gate part with no ledger, a test fi…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > a record with a tdd part only -> schema 2, the tdd part as written, no gate part",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: a schema-1 tests.json reads as its own version > a ledger entry missing its time -> read, and judged by the one rule: the field failures",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: only a file that truly does not read is unreadable > 'a schema 3 -> no record of schema 1 o…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "readTestsFile: only a file that truly does not read is unreadable > 'no schema -> no record of schema 1 or…'",
+				"status": "green"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-schema-1.test.ts",
+				"name": "the readers of a schema-1 tests.json write nothing > testEvidenceOf, then readTestsRecord -> the file keeps its bytes",
+				"status": "accepted"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-sequence.test.ts",
+				"name": "tests.json over a damaged file, gate refresh: seeded at the highest record, its entry at the counter > 'W-9': 'a fast record (4, at T12) and a reuse…', a refresh, then a second -> the seeded part, unchanged by the second",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-sequence.test.ts",
+				"name": "tests.json over a damaged file, gate refresh: seeded at the highest record, its entry at the counter > 'W-9b': 'a whole-suite fast pass (4, at T12) a…', a refresh, then a second -> the seeded part, unchanged by the second",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record-sequence.test.ts",
+				"name": "tests.json over a damaged file, tdd refresh: the same seed > W-10: a whole-suite full pass (3) and a fast run failing the key (4), the counter at 4, a tdd refresh, then a gate refresh -> seeded at 4: the key open and the unknown entry open at 4; the gate refresh folds nothing more",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the tdd part > the cases of tdd green -> each case with its status, the counts by status, the tree; no reason, no skipped receipt",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the tdd part > a tdd part written after a gate part -> the gate part kept",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the gate part > records of fast and full -> the newest that counted tests, the tdd part kept",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the gate part > no record counted tests and no tests.json yet -> no file",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsRecord > a folder without tests.json -> no record",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsRecord > a torn file -> no record",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsRecord > another schema -> no record",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsRecord > no object -> no record",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsRecord > a written record -> read back as written",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the ledger of the gate part > a gate refresh after a run whose test step failed -> one named entry with its case",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the ledger of the gate part > a tests.json that is not JSON, then a gate refresh of a scoped pass -> an unknown entry, never cleared by it",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the ledger of the gate part > a tests.json that is not JSON, then a tdd refresh -> a seeded gate part: no mode, the refresh’s tree and time, one unknown entry",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "writeTestsRecord - the ledger of the gate part > a faulty field, then a whole-suite pass -> no failure left",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsFile > a folder without tests.json -> absent",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsFile > a torn file -> unreadable, with why",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsFile > another schema -> unreadable, with why",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsFile > no object -> unreadable, with why",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "readTestsFile > a written record -> the record",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'a stateHash that is no string' -> the field 'stateHash'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'a mode no gate writes' -> the field 'mode'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'no mode on a part without an unknown …' -> the field 'mode'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'failures that are no list' -> the field 'failures'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'an entry of a mode no gate writes' -> the field 'failures'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'a nameless entry without its ran keys' -> the field 'failures'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > 'counts that are no numbers' -> the field 'tests'",
+				"status": "unchanged"
+			},
+			{
+				"file": "src/lib/tdd/tests-record.test.ts",
+				"name": "testsRecordFault > a record as the writers write it -> no fault",
+				"status": "unchanged"
+			}
+		],
+		"counts": {
+			"green": 22,
+			"accepted": 1,
+			"unchanged": 29
+		}
+	},
+	"gate": {
+		"mode": "fast",
+		"seq": 7,
+		"at": "2026-12-23T03:37:50.476Z",
+		"head": "581d6cbf0d1c1f391416f65eacd34db5663eade8",
+		"stateHash": "1d9ca22ef492373b48bfb86c93c003af18bb990073dd4f1453a4f9ec33f55a9c",
+		"tests": {
+			"passed": 150,
+			"failed": 0,
+			"skipped": 0,
+			"total": 150
+		},
+		"testFiles": {
+			"passed": 16,
+			"failed": 0,
+			"total": 16
+		},
+		"failures": []
+	}
+}
