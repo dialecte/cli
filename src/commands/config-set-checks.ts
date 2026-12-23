@@ -145,7 +145,8 @@ function hiddenListRefusal(params: {
 	const { resolved, located, context } = params
 	if (resolved.values.some((value) => value.key === FORBIDDEN_WORDS_CONFIG_KEY)) return undefined
 	const spec = specOf(FORBIDDEN_WORDS_CONFIG_KEY)
-	if (spec === undefined) return undefined
+	if (spec === undefined)
+		throw new Error(`the registry holds no ${FORBIDDEN_WORDS_CONFIG_KEY} entry`)
 	const hiding = notSetFindingsOf({ spec, resolved, located, context }).find(
 		(finding) => finding.refused,
 	)

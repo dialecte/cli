@@ -2,11 +2,11 @@
 import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 
+import { CONFIG_USAGE_LINES } from '../../test/config-call.constants.ts'
+import { createSetWorkspace } from '../../test/config-call.ts'
 import { CLI_SOURCE } from '../../test/handover-store-scenario.constants.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { CONFIG_USAGE_LINES } from './__tests__/config-call.constants.ts'
-import { createSetWorkspace } from './__tests__/config-call.ts'
 import {
 	KEPT_VARIABLES,
 	MESSAGE_WORD,
@@ -108,5 +108,26 @@ describe('the line printed for an unexpected failure', () => {
 
 	it.each(CASES)('$name → one line naming its kind, the word absent', ({ error, line }) => {
 		expect(failureLineOf(error)).toBe(line)
+	})
+})
+
+describe('the no-settings line pattern, on either path separator', () => {
+	const CASES = [
+		{
+			name: 'posix paths',
+			line: 'no settings (project /work/repo/.dialecterc, personal /home/me/dialecte/config.yml)',
+			folders: ['/work/repo', '/home/me'],
+		},
+		{
+			name: 'windows paths',
+			line: 'no settings (project C:\\work\\repo\\.dialecterc, personal C:\\Users\\me\\dialecte\\config.yml)',
+			folders: ['C:\\work\\repo', 'C:\\Users\\me'],
+		},
+	]
+
+	it.each(CASES)('$name → both folders are captured', ({ line, folders }) => {
+		const match = NO_SETTINGS_PATTERN.exec(line)
+
+		expect(match && [match[1], match[2]]).toEqual(folders)
 	})
 })

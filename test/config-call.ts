@@ -1,13 +1,13 @@
+import { createSettingsWorkspace } from '../src/lib/config/__tests__/settings-workspace.ts'
 /** The helpers of the `config` tests: the call of `runConfig` on a workspace, its answers and the output an action leaves. */
-import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
-import { createSettingsWorkspace } from '../../lib/config/__tests__/settings-workspace.ts'
+import { HOST_PLATFORM } from './config-workspace.constants.ts'
 
-import type { CommandResult } from '../../lib/command-result.types.ts'
+import type { RunConfigParams } from '../src/commands/config.types.ts'
+import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type {
 	SettingsWorkspace,
 	SettingsWorkspaceParams,
-} from '../../lib/config/__tests__/settings-workspace.types.ts'
-import type { RunConfigParams } from '../config.types.ts'
+} from '../src/lib/config/__tests__/settings-workspace.types.ts'
 import type { CapturedOutput, ConfigCallParams } from './config-call.types.ts'
 
 /** What `runConfig` is called with on a workspace: on the host platform unless the case says another machine. */

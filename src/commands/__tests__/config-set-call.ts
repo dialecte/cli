@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import { answerOf } from './config-call.ts'
+import { answerOf } from '../../../test/config-call.ts'
 import { FIX_FIRST_PATTERN } from './config-set-call.constants.ts'
 
 import type { CommandResult } from '../../lib/command-result.types.ts'

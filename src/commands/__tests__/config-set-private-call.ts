@@ -3,11 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
+import { callOf, outputOf } from '../../../test/config-call.ts'
 import { CLI_SOURCE } from '../../../test/handover-store-scenario.constants.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { readConfigFile } from '../../lib/config/read-config-file.ts'
 import { runConfig } from '../config.ts'
-import { callOf, outputOf } from './config-call.ts'
 import { setAnswerOf } from './config-set-call.ts'
 import {
 	LIST_UNREADABLE_PATTERN,

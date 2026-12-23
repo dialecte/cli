@@ -2,9 +2,9 @@
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { callOf, outputOf } from '../../../test/config-call.ts'
 import { createScratchRepository, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { runConfig } from '../config.ts'
-import { callOf, outputOf } from './config-call.ts'
 import { SECRET_WORD } from './config-set-private-call.constants.ts'
 
 import type { SettingsWorkspace } from '../../lib/config/__tests__/settings-workspace.types.ts'

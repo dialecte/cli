@@ -2,13 +2,13 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { CONFIG_USAGE_LINES } from '../../test/config-call.constants.ts'
 import { HOST_PLATFORM, WORKSPACE_REPO_KEY } from '../../test/config-workspace.constants.ts'
 import { createConfigWorkspace } from '../../test/config-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { GIT_KEY_NOTE } from '../lib/config/find-old-homes.constants.ts'
 import { personalConfigFileOf } from '../lib/config/personal-config-file-of.ts'
 import { comparablePathOf } from '../lib/config/repo-key-of.ts'
-import { CONFIG_USAGE_LINES } from './__tests__/config-call.constants.ts'
 import { runConfig } from './config.ts'
 
 import { describe, expect, it } from 'vitest'

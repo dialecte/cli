@@ -2,9 +2,9 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { callOf, createSetWorkspace } from '../../test/config-call.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { addLinkedWorktree } from '../lib/config/__tests__/settings-workspace.ts'
-import { callOf, createSetWorkspace } from './__tests__/config-call.ts'
 import {
 	LOCAL_FILE_HEADER,
 	LOCAL_FILE_NAME,

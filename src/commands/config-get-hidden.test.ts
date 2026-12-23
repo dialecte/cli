@@ -1,6 +1,6 @@
+import { callOf, createSetWorkspace, jsonAnswerOf } from '../../test/config-call.ts'
 /** `dialecte config get` names the refusals that hide a key: its local file, the policy file, git. */
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { callOf, createSetWorkspace, jsonAnswerOf } from './__tests__/config-call.ts'
 import {
 	OTHER_SCHEMA_FILE,
 	OTHER_SCHEMA_POLICY,

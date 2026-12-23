@@ -1,4 +1,4 @@
-import type { ConfigWorkspace } from '../../../test/config-workspace.types.ts'
+import type { ConfigWorkspace } from './config-workspace.types.ts'
 
 /** What `callOf` takes: the workspace a call runs on and its words. */
 export type ConfigCallParams = {

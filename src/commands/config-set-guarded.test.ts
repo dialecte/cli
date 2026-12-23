@@ -2,8 +2,8 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { callOf, createSetWorkspace } from '../../test/config-call.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { callOf, createSetWorkspace } from './__tests__/config-call.ts'
 import { setAnswerOf, textOrAbsent, writtenLineOf } from './__tests__/config-set-call.ts'
 import {
 	escapedOf,

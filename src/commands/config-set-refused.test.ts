@@ -2,10 +2,10 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { CONFIG_USAGE_LINES } from '../../test/config-call.constants.ts'
+import { callOf, createSetWorkspace } from '../../test/config-call.ts'
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { CONFIG_USAGE_LINES } from './__tests__/config-call.constants.ts'
-import { callOf, createSetWorkspace } from './__tests__/config-call.ts'
 import { GIT_UNREADABLE_PATTERN, LOCAL_FILE_NAME } from './__tests__/config-set-call.constants.ts'
 import {
 	fixFirstOf,

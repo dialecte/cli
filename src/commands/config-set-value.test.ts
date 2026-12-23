@@ -1,9 +1,9 @@
 /** `dialecte config set` never reads the value text as YAML: JSON when it is JSON, else the text itself, written back equal. */
 import { existsSync } from 'node:fs'
 
+import { CONFIG_USAGE_LINES } from '../../test/config-call.constants.ts'
+import { callOf, createSetWorkspace } from '../../test/config-call.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { CONFIG_USAGE_LINES } from './__tests__/config-call.constants.ts'
-import { callOf, createSetWorkspace } from './__tests__/config-call.ts'
 import {
 	otherFilesOf,
 	setAnswerOf,

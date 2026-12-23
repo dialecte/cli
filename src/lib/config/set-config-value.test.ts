@@ -319,6 +319,34 @@ describe('setConfigValue, a file it cannot read safely', { timeout: STORE_CASE_T
 			})
 		},
 	)
+
+	it.skipIf(process.platform === 'win32')(
+		'a .dialecterc.local that is a link to a file of schema 1 → refused as a link, the link and the target bytes unchanged',
+		() => {
+			const targetText = 'schema: 1\neditor: code\n'
+			const target = fileOf({ name: 'decoy/config.yml', text: targetText })
+			const link = join(temporaryFolder('dialecte-config-link-'), '.dialecterc.local')
+			symlinkSync(target, link)
+
+			const outcome = answerOf({ file: link, layer: 'local' })
+
+			expect({
+				outcome,
+				pointsTo: linkTargetOf(link),
+				target: textOf(target),
+			}).toEqual({
+				outcome: {
+					refused: {
+						file: link,
+						line: 0,
+						problem: expect.stringContaining('is a symbolic link, so nothing') as unknown as string,
+					},
+				},
+				pointsTo: target,
+				target: targetText,
+			})
+		},
+	)
 })
 
 describe(

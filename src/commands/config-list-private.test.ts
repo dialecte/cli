@@ -1,8 +1,8 @@
+import { callOf, createSetWorkspace, answerOf } from '../../test/config-call.ts'
 import { WORKSPACE_REPO_KEY } from '../../test/config-workspace.constants.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 /** `dialecte config list` names a private list and its source, never its words; `get` still prints it. */
 import { PRIVATE_WORD_MASK } from '../lib/rules/mask-private-words.constants.ts'
-import { callOf, createSetWorkspace, answerOf } from './__tests__/config-call.ts'
 import {
 	CONSUMER_NAMES_LINE,
 	FORBIDDEN_WORDS_LINE,

@@ -1,6 +1,6 @@
+import { callOf, createSetWorkspace } from '../../test/config-call.ts'
 /** `dialecte config set` judges the value against the policy bound and refuses on a policy file it cannot read. */
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { callOf, createSetWorkspace } from './__tests__/config-call.ts'
 import {
 	realPathOf,
 	setAnswerOf,

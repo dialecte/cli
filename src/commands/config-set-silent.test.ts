@@ -2,9 +2,9 @@
 import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { createSetWorkspace } from '../../test/config-call.ts'
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { createSetWorkspace } from './__tests__/config-call.ts'
 import { SECRET_WORD } from './__tests__/config-set-private-call.constants.ts'
 import { capturedSetOf, leaksWord } from './__tests__/config-set-private-call.ts'
 

@@ -2,9 +2,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { outputOf } from '../../../test/config-call.ts'
 import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
-import { outputOf } from '../../commands/__tests__/config-call.ts'
 import { createSettingsWorkspace } from './__tests__/settings-workspace.ts'
 import {
 	TAG_REFUSAL_TEXT,

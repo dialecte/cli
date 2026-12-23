@@ -1,6 +1,6 @@
+import { createSetWorkspace } from '../../test/config-call.ts'
 /** `dialecte config set` prints no value in a refusal of the local file or the policy: the word is nowhere. */
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { createSetWorkspace } from './__tests__/config-call.ts'
 import { realPathOf } from './__tests__/config-set-call.ts'
 import {
 	FOLDER_CASES,

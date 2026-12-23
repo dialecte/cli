@@ -1,7 +1,7 @@
+import { createSetWorkspace } from '../../test/config-call.ts'
 /** `dialecte config set` judges the value against the forbidden words (raw and decoded), fails closed on an unreadable list, and prints no value. */
 import { WORKSPACE_REPO_KEY } from '../../test/config-workspace.constants.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { createSetWorkspace } from './__tests__/config-call.ts'
 import { otherFilesOf, realPathOf, textOrAbsent } from './__tests__/config-set-call.ts'
 import {
 	FORBIDDEN_WORD_LINE,

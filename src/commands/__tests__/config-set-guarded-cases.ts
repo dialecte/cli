@@ -1,6 +1,6 @@
 /** The ways the local file or the policy refuse a write, as cases: shared by the guarded `config set` tests. */
 
-import { createSetWorkspace } from './config-call.ts'
+import { createSetWorkspace } from '../../../test/config-call.ts'
 import { realPathOf } from './config-set-call.ts'
 import {
 	exposedWorkspaceOf,

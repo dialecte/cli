@@ -6,7 +6,7 @@ export const KEPT_VARIABLES = ['PATH', 'GIT_CONFIG_GLOBAL'] as const
 
 /** The line of `config list` with no setting anywhere: the two files it names, in a pattern. */
 export const NO_SETTINGS_PATTERN =
-	/^no settings \(project (.+)\/\.dialecterc, personal (.+)\/dialecte\/config\.yml\)$/
+	/^no settings \(project (.+)[\\/]\.dialecterc, personal (.+)[\\/]dialecte[\\/]config\.yml\)$/
 
 /** The summary of `config` in the help, exactly as the map writes it. */
 export const CONFIG_SUMMARY =
