@@ -45,8 +45,13 @@ export function viewDeclaredHighOf(params: { lotFolder: string }): string[] {
 	return heldDeclaredHighOf(viewSourcesOf(params))
 }
 
-/** The globs of the lot folder's base snapshot; none without it or when it does not read. */
-function readBaseSnapshot(params: { lotFolder: string }): string[] {
+/**
+ * The globs of the lot folder's base snapshot; none without it or when it does not read.
+ *
+ * @intent read the base snapshot a lot's start recorded, from the file only
+ * @internal
+ */
+export function readBaseSnapshot(params: { lotFolder: string }): string[] {
 	const file = join(params.lotFolder, STORE_FILES.baseDeclared)
 	if (!existsSync(file)) return []
 	try {

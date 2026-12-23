@@ -91,6 +91,8 @@ export type PreparedStart = {
 	goAhead: StartGoAhead | undefined
 	/** The class of the brief's scope over the repository's declared list. */
 	derivation: RiskDerivation
+	/** The shared areas the start read once (the base's through git, the main checkout's): class and design need use them. */
+	declaredHigh: string[]
 	/** `--on <lot>`: the open lot the start sits on, and its branch tip the lot's branch starts at. */
 	stack: StartStack | undefined
 	/** The first `keep` line of a start with `--keep` or a brief `keep` (KEEP 3.4); none without. */

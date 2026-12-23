@@ -45,7 +45,8 @@ export function recordBaseDeclared(params: { lotFolder: string; root: string; re
 /**
  * The areas a lot is held to where a refusal may follow: its views' areas and those `base` declares, read through git
  * in the worktree `root` - the base the run resolved (`resolveTddBase`, the lot base the risk class, tdd and the hook
- * read); the views add the lot's base snapshot, which the risk class does not read.
+ * read); the views add the lot's base snapshot, which the risk class now holds too, so every reader that reads git
+ * composes the same set.
  *
  * @intent read the shared areas a lot is held to, through git, for a verb that may refuse
  * @internal

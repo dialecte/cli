@@ -4,6 +4,7 @@ import { addWorktreeFolder } from '../../../test/lot-stores.ts'
 import { commitFiles } from '../../../test/rules-lot-worktree.ts'
 import { git } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { recordBaseDeclared } from '../design/base-declared.ts'
 import { deriveLotRiskClass } from './derive-lot-risk-class.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -103,6 +104,7 @@ describe('deriveLotRiskClass: the lot base', { timeout: SCRATCH_GIT_CASE_TIMEOUT
 
 const DECLARING_PACKAGE = `${JSON.stringify({ name: 'demo-package', dialecte: { risk: { high: ['src/risky/**'] } } })}\n`
 const PLAIN_PACKAGE = `${JSON.stringify({ name: 'demo-package' })}\n`
+const OTHER_PACKAGE = `${JSON.stringify({ name: 'demo-package', dialecte: { risk: { high: ['src/other/**'] } } })}\n`
 
 describe(
 	'deriveLotRiskClass: the shared areas a lot is held to',
@@ -175,6 +177,48 @@ describe(
 				repository,
 				base: { ref: 'main', commit: cut },
 			})
+
+			const derivation = deriveLotRiskClass({ folder, cwd: worktree })
+
+			expect({
+				class: derivation?.class,
+				reasonFiles: (derivation?.reasons ?? []).flatMap((reason) =>
+					'file' in reason && typeof reason.file === 'string' ? [reason.file] : [],
+				),
+			}).toEqual({ class: 'high', reasonFiles: [OWN_RISKY_FILE] })
+		})
+
+		it('S-8: a lot whose start snapshot holds an area main dropped after the cut, rebased onto main, every live source declaring another area -> still high for its own file of the area, from the snapshot', () => {
+			const workspace = createBriefWorkspace()
+			const { repository } = workspace
+			commitFiles({
+				root: repository,
+				files: { 'package.json': DECLARING_PACKAGE },
+				message: 'chore: package',
+			})
+			const cut = git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+			const worktree = addWorktreeFolder({ workspace, folderName: LOT_NAME })
+			const folder = writeStoreLot({
+				workspace,
+				name: LOT_NAME,
+				scope: ['src/'],
+				worktree,
+				repository,
+				// the recorded base declares nothing: only the lot's snapshot holds the area
+				base: { ref: 'main', commit: workspace.commit },
+			})
+			recordBaseDeclared({ lotFolder: folder, root: repository, ref: cut })
+			commitFiles({
+				root: worktree,
+				files: { [OWN_RISKY_FILE]: 'export {}\n' },
+				message: 'feat: own',
+			})
+			commitFiles({
+				root: repository,
+				files: { 'package.json': OTHER_PACKAGE },
+				message: 'chore: main declares another area and drops the first',
+			})
+			git({ root: worktree, args: ['rebase', '-q', 'main'] })
 
 			const derivation = deriveLotRiskClass({ folder, cwd: worktree })
 

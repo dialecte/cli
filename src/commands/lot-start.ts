@@ -201,7 +201,6 @@ export function prepareStart(params: {
 	}
 }
 
-// dialecte-allow duplicate-read: the body of prepareStart, which names the settled lots on its exits
 /** The checks of `prepareStart`; an exit after the brief check carries what the settle of the met lots found. */
 function prepareStartChecks(params: {
 	cwd: string
@@ -312,11 +311,10 @@ function prepareStartChecks(params: {
 			settle: checked.settle,
 		}
 	let derivation: RiskDerivation
+	let declaredHigh: string[]
 	try {
-		derivation = deriveStartRiskClass({
-			declaredHigh: startDeclaredHighOf({ brief }),
-			scope: brief.scope,
-		})
+		declaredHigh = startDeclaredHighOf({ brief })
+		derivation = deriveStartRiskClass({ declaredHigh, scope: brief.scope })
 	} catch (error) {
 		return { exit: thrownOutput({ error, json }), settle: checked.settle }
 	}
@@ -333,6 +331,7 @@ function prepareStartChecks(params: {
 			effortFlag: effortFlag as BriefEffort | undefined,
 			goAhead,
 			derivation,
+			declaredHigh,
 			stack,
 			keep,
 			carry,
@@ -538,14 +537,15 @@ function startDeclaredHighOf(params: { brief: CheckedBrief }): string[] {
 
 /**
  * The lot's design need at its start (DESIGN-GATE section 1), from the brief before any folder exists: its plan
- * entry's kind, its scope, the shared areas its repository declares.
+ * entry's kind, its scope, the shared areas the start already read (`prepared.declaredHigh`, one read for the class
+ * and the need alike).
  */
-function startDesignNeedOf(params: { brief: CheckedBrief }): DesignNeed {
-	const { brief } = params
+function startDesignNeedOf(params: { brief: CheckedBrief; declaredHigh: string[] }): DesignNeed {
+	const { brief, declaredHigh } = params
 	return designNeedOf({
 		entryKind:
 			brief.planEntry === undefined ? undefined : heldPlanEntryOf(brief.planEntry)?.entry.kind,
-		declaredHigh: startDeclaredHighOf({ brief }),
+		declaredHigh,
 		paths: brief.scope,
 	})
 }
@@ -592,7 +592,7 @@ function finishStartChecked(params: {
 		})
 	const riskLines = [
 		...riskLinesOf({ effort, derivation, goAhead: prepared.goAhead }),
-		designNeedLine(startDesignNeedOf({ brief })),
+		designNeedLine(startDesignNeedOf({ brief, declaredHigh: prepared.declaredHigh })),
 		...startOverlapLinesOf({ brief, goAhead: prepared.goAhead, now: prepared.now }),
 		...clearedOverlapLinesOf({ brief }),
 	]

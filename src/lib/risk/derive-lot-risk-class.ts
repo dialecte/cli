@@ -1,12 +1,14 @@
 /**
  * The risk class of a lot derived now from its work tree (D5): the identity's worktree against its lot base for a
  * store lot, else the work tree of `cwd` against `HEAD`. The declared list is the set the lot is held to
- * (`heldDeclaredHighOf`): the base's, the main checkout's and the worktree's `dialecte.risk.high` (33L1 D30): a diff
- * that drops a glob still counts it.
+ * (`heldDeclaredHighOf`): the base's, the main checkout's, the worktree's and the lot's base snapshot
+ * `dialecte.risk.high` (33L1 D30): a diff that drops a glob still counts it, and so does a main that dropped it
+ * since the cut.
  */
 import { mkdirSync } from 'node:fs'
 
 import { compareApiIndexes } from '../api/api-index-diff.ts'
+import { readBaseSnapshot } from '../design/declared-sources.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
@@ -44,6 +46,7 @@ export function deriveLotRiskClass(params: {
 		declaredHigh: heldDeclaredHighOf({
 			base: readBaseDeclaredHigh({ root, base }),
 			checkouts: checkoutsOf({ folder: params.folder, root }),
+			snapshot: readBaseSnapshot({ lotFolder: params.folder }),
 		}),
 		files: readRiskDiff({ root, base }),
 		apiChange: compareApiIndexes({ root, base }),
