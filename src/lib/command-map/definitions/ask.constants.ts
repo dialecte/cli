@@ -1,0 +1,39 @@
+/** The help definition of `dialecte ask`: its name, written once, and its help entry. */
+import { defineCommand } from '../define-command.ts'
+
+/** `dialecte ask`: its help entry. */
+export const ASK_DEFINITION = defineCommand({
+	name: 'ask',
+	entry: {
+		family: 'Discover',
+		summary:
+			'Answer a question about a dialecte: a fact recorded before, the definition, the catalogues and api indexes, else the slices of the standard for readers',
+		usage: [
+			'dialecte ask "<question>" [--about [<Parent>/]<Tag>[@<attr>] | --code <code> | --method <path>] [--kind <kind>] [--decision] [--package <name>] [--effort low|medium|high] [--lot <id|folder>] [--limit <n>] [--no-facts] [--no-standard] [--person-only] [--json]',
+			'dialecte ask pack <ask-id> [--out <dir>] [--outside] [--web] [--lot <id|folder>] [--json]',
+			'dialecte ask verdict <ask-id> [<report.json>...] [--missing <letter>]... [--adjudicator] [--lot <id|folder>] [--json]',
+			'dialecte ask answer <ask-id> "<answer>" --by <who> [--verdict yes|no|depends|value] [--cite <file id>:<from>-<to> --quote "<quote>"] [--lot <id|folder>] [--json]',
+		],
+		notes: [
+			'the ladder - rung 0 a fact of the same question (reused at its effort or above), rung 1 the definition (a structural question: children, parents, required, values, default, fixed, type, variants, documentation), rung 2 the catalogues (a code) and the api indexes (a method), rung 3 the slices of the standard found from the angles of the question',
+			'--about [<Parent>/]<Tag>[@<attr>], --code, --method name the subject; --kind forces the kind; --decision skips rung 1 (a choice the definition does not make)',
+			'--decision reads the definition as the boundary of what is valid (boundary: <answer> (definition), never the answer): a stored schema fact is a candidate only; a standard or person fact answers inside it; one naming what the XSD rejects is cut to the boundary (a list) or takes its answer, and a ! conflict: line flags it (standard-vs-xsd, exit 0): the XSD wins, fix it and ask again',
+			'an answer from rung 1 or 2 is recorded as a fact in $XDG_DATA_HOME/dialecte/facts at the ask effort; --no-facts reads and records none',
+			'an ask is a folder A-<n> holding ask.json (the --json object, schema: 1, with boundary and conflict): with --lot <id|folder> in <lot folder>/asks/ (a store lot by index, name or folder, or a hand-over folder outside every repository), inside a lot worktree in its lot, else in <state home>/dialecte/asks/ (an absolute $XDG_STATE_HOME, else ~/.local/state)',
+			'the events (ask.parsed, ask.rung, ask.fact, ask.state, ask.pack, ask.answer) go to the lot events.jsonl, else <state home>/dialecte/asks/events.jsonl; they hold the question length and key hash, never its text; ask.state says conflict: true|false, never what conflicts; ask.pack the round, the readers and skipped; ask.answer rung 6, the reader miss and citeRefused, never the answer or a quote',
+			'the documents - the DIALECTE_STANDARD folder whose id matches the dialecte standard name; without one the ask goes to outside readers (--no-standard is refused while documents are readable)',
+			'--effort - a lot ask takes the lot effort; elsewhere --effort, else medium',
+			'pack - the next round of readers of an ask (the ask folder keeps request.json beside ask.json: what the ask read): rounds/round-<r>/ gets reader-<A|B|C>.md and .json (the slices with their line numbers, the report schema, a nonce each) and pack.json; A reads by rank, B by angle family, C (high) as B without the top slice, each up to 1,500 non-noise lines; a later round gives no slice a reader of the same letter had; pack again on an open round prints the same briefs; --out copies them; --outside [--web] for an ask without documents',
+			'verdict - checks the reports of the open round, one report file per reader the round gave (refused ones too; else exit 2, nothing recorded) (each cite inside a slice given to its reader, each quote in its lines, each nonce used once: rounds/round-<r>/used/<nonce>) and writes rounds/round-<r>/verdict.json; reports agree on the verdict, the value and a shared line or clause: low 2 readers 1 round, medium 2 readers 2 rounds, high 3 readers 3 rounds (a verified dissent is another round); nothing verified searches again while something is left, up to 5 rounds; an agreed answer is recorded as a fact (the union of the verified cites, the shortest answer; a --decision ask held inside the boundary); outside readers answer in one round, all agreeing, recorded unchecked by source (model, web) unless the definition says otherwise',
+			'the adjudicator - at high, readers that never agree or a polarity conflict go to the adjudicator: ask pack writes rounds/round-<r>/adjudicator.md and .json (the reports with their checks, the union of their cited ranges, a nonce); its report goes through the same checks with ask verdict <id> <report.json> --adjudicator: verified, the fact (rung 5); else a person',
+			'answer - the person answers an ask that is not answered, or confirms one the outside readers answered (a person fact superseding the outside one, unchecked while the ask read no documents; <ask>/confirm.json marks it confirmed; a second confirmation refused) (rung 6); --verdict yes|no|depends|value keeps that verdict on the person fact (value: the answer as the value), else it says person; a person fact by <who> (unchecked: true when the ask read no documents, or under --person-only), answer.json in the ask folder; --cite (with --quote) is checked as a reader cite and recorded as a reader miss (given or not to a reader, and the round), a refused cite named (citeRefused) while the answer is still recorded; an ask of a store lot that reaches the person raises one question on the lot (its text <ask-id>: <question>, at most 500 characters, the full text in its details), and lot answer on it records the same person fact; in a hand-over folder or outside a lot the ask answer command is printed',
+			"the lot note - after ask, verdict and answer, a lot's standard.json is recomputed from every ask's latest state (consulted; outside when any ask past rung 2 went outside, every ask listed, with confirmed: true and ending (all confirmed) when a person answered or confirmed each outside ask, else (all unchecked)), under <lot folder>/standard.json.lock; a lot whose asks all stopped at rungs 0-2 records nothing; a verdict run holds rounds/round-<r>/verdict.claim while it runs, a second run on that round is refused; ask verdict and ask answer hold <ask>/ask.claim, so one of them records the ask's fact, the other is refused (in progress); a retry after a crash closes the ask on the fact already recorded",
+		],
+		exitCodes: [
+			'1  no rung answers and a person answers next (--person-only) · pack: nothing new to give (the round skipped, the adjudicator or the person next) · verdict: the person next (no agreement, nothing found, the adjudicator refused)',
+			'2  usage · an unknown --about tag or attribute (the closest named) · several dialectes without --package · two standard folders of one key · --no-standard with documents · --effort other than the lot effort · a --lot folder inside a repository · pack: an unknown or answered ask, no request.json, a file changed since the ask, --outside on a documents ask or the reverse · verdict: an answered ask, no round open, a closed round, every report of another ask or round or unreadable, --adjudicator on an ask not waiting for it, a round another verdict run holds (nothing recorded) · answer: an unknown or answered ask, no --by, --cite without --quote (nothing recorded)',
+			'3  readers answer next: dialecte ask pack <id> (the slices of the documents, or --outside without them) · verdict: another round, or the adjudicator (dialecte ask pack <id> writes its brief)',
+		],
+		example: 'dialecte ask "children of Bay"',
+	},
+})

@@ -1,6 +1,7 @@
 import { jsonOf, textOf } from '../print/print.ts'
-/** The help the cli prints, rendered from the declared command map. */
+/** The help the cli prints, rendered from the command definitions. */
 import {
+	COMMAND_DEFINITIONS,
 	COMMAND_FAMILIES,
 	COMMAND_MAP,
 	FAMILY_COLUMN_WIDTH,
@@ -18,7 +19,12 @@ import { commandSurfaceOf } from './command-surface.ts'
 import { allRenamedWords } from './renamed-answer.ts'
 
 import type { PrintedText } from '../print/print.types.ts'
-import type { CommandEntry, HelpJson, HelpJsonCommand, RenamedEntry } from './command-map.types.ts'
+import type {
+	CommandDefinition,
+	CommandEntry,
+	HelpJson,
+	HelpJsonCommand,
+} from './command-map.types.ts'
 
 /** The global help: the title, one line per family, the footer lines and the notes of every command. */
 export function renderGlobalHelp(): PrintedText {
@@ -44,7 +50,7 @@ export function renderGlobalHelp(): PrintedText {
 }
 
 /** One command's section: summary, usage lines, exit codes when they differ, example. */
-export function renderCommandSection(params: { name: string; entry: CommandEntry }): PrintedText {
+export function renderCommandSection(params: CommandDefinition): PrintedText {
 	const { name, entry } = params
 	const notes = entry.notes ?? []
 	return textOf([
@@ -70,15 +76,31 @@ export function renderHelpJson(): PrintedText {
 }
 
 /** One command's entry as `dialecte <command> --help --json` prints it: the shape of `--help --json`. */
-export function renderCommandJson(params: { name: string; entry: CommandEntry }): PrintedText {
+export function renderCommandJson(params: CommandDefinition): PrintedText {
 	const json: Omit<HelpJson, 'renamed'> = { commands: [helpJsonCommandOf(params)] }
 	return jsonOf(json, 2)
 }
 
-/** A command as `--help --json` prints it: its name, its entry, the verbs and flags derived from its usage. */
-function helpJsonCommandOf(params: { name: string; entry: CommandEntry }): HelpJsonCommand {
+/**
+ * A command as `--help --json` prints it: its name, its entry, the verbs and flags derived from its usage, in the
+ * declared key order whatever order its definition is written in; every key required, so a new entry key is placed
+ * here before it type-checks.
+ */
+function helpJsonCommandOf(params: CommandDefinition): HelpJsonCommand {
+	const { name, entry } = params
 	const { verbs, flags } = commandSurfaceOf(params)
-	return { name: params.name, ...params.entry, verbs, flags }
+	const declared: { [Key in keyof Required<HelpJsonCommand>]: HelpJsonCommand[Key] } = {
+		name,
+		family: entry.family,
+		summary: entry.summary,
+		usage: entry.usage,
+		notes: entry.notes,
+		exitCodes: entry.exitCodes,
+		example: entry.example,
+		verbs,
+		flags,
+	}
+	return declared
 }
 
 /** What `lot` answers to no verb or an unknown one: every usage line of the map's lot section, after `lot: `. */
@@ -118,17 +140,7 @@ export function listedEntryOf(name: string): CommandEntry | undefined {
 	return listedCommands().find((command) => command.name === name)?.entry
 }
 
-/** The commands the help lists, in family order, each family in the map's order. */
-export function listedCommands(): Array<{ name: string; entry: CommandEntry }> {
-	const listed = Object.entries(COMMAND_MAP)
-		.filter((pair): pair is [string, CommandEntry] => isListed(pair[1]))
-		.map(([name, entry]) => ({ name, entry }))
-	return COMMAND_FAMILIES.flatMap((family) =>
-		listed.filter((command) => command.entry.family === family),
-	)
-}
-
-/** Whether an entry of the map is listed: it has a family; a renamed one has none. */
-function isListed(entry: CommandEntry | RenamedEntry): entry is CommandEntry {
-	return 'family' in entry
+/** The commands the help lists, in help order: the registry as it is. */
+export function listedCommands(): readonly CommandDefinition[] {
+	return COMMAND_DEFINITIONS
 }

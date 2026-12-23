@@ -16,12 +16,13 @@ import { listedCommands } from './render-help.ts'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { ReferenceCommand, ReferenceSource } from './command-reference.types.ts'
+import type { CommandDefinition } from './command-map.types.ts'
+import type { ReferenceSource } from './command-reference.types.ts'
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, '..', '..', '..')
 const MAIN = join(import.meta.dirname, 'command-reference-main.ts')
 
-const GATE: ReferenceCommand = {
+const GATE: CommandDefinition = {
 	name: 'gate',
 	entry: {
 		family: 'Check',
@@ -33,7 +34,7 @@ const GATE: ReferenceCommand = {
 	},
 }
 
-const API: ReferenceCommand = {
+const API: CommandDefinition = {
 	name: 'api',
 	entry: {
 		family: 'Discover',
