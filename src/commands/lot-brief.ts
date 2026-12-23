@@ -23,6 +23,8 @@ import { replaceWhole } from '../lib/store/publish.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { NEXT_BRIEF_SUFFIX, STORE_FILES } from '../lib/store/store.constants.ts'
 import { appendTransition } from '../lib/store/transitions.ts'
+import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
+import { wiringBriefChangeOf } from '../lib/wiring/wiring-reads.ts'
 import {
 	LOT_BRIEF_LINES,
 	LOT_BRIEF_VALUE_OPTIONS,
@@ -31,6 +33,7 @@ import {
 } from './lot-brief.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { ParsedBrief } from '../lib/store/brief.types.ts'
 
 export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
 	// read as every signing verb reads its line: the last value wins, every word after `--` is no option
@@ -58,13 +61,13 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 		return refused(LOT_BRIEF_LINES.unreadable.replace('{path}', () => from))
 	const parsed = parsedOf(newText)
 	if (parsed === undefined) return refused(LOT_BRIEF_LINES.unread.replace('{path}', () => from))
-	const fault = briefFaultLine({
+	const fault = briefFaultLines({
 		old: JSON.parse(oldText) as unknown,
 		next: parsed,
 		root: checked.input.identity.repository,
 		lotFolder,
 	})
-	if (fault !== undefined) return refused(fault)
+	if (fault.refusals.length > 0) return { exitCode: 1, output: textOf(fault.refusals) }
 	const changed = publicFieldsChanged({ old: JSON.parse(oldText) as unknown, next: parsed })
 	if (changed.length === 0)
 		return { exitCode: 0, output: textOf([LOT_BRIEF_LINES.unchanged.replace('{lot}', () => lot)]) }
@@ -82,6 +85,7 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 	return {
 		exitCode: 0,
 		output: textOf([
+			...fault.notes,
 			LOT_BRIEF_LINES.rewritten
 				.replace('{lot}', () => lot)
 				.replace('{fields}', () => changed.join(', '))
@@ -91,17 +95,19 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 }
 
 /**
- * Why the new brief is refused: a field only the start sets changed, a field check, or a public-text check of the
- * start (`briefTextFaults`); undefined when it passes.
+ * Why the new brief is refused, as lines: a field only the start sets changed, a field check, a public-text check of
+ * the start (`briefTextFaults`, its first fault), or every wiring fault the new brief makes that the stored one lacks
+ * (one line per site); no line when it passes. The wiring faults both briefs share are notes, the brief is written.
  */
-function briefFaultLine(params: {
+function briefFaultLines(params: {
 	old: unknown
 	next: Record<string, unknown>
 	root: string
 	lotFolder: string
-}): string | undefined {
+}): { refusals: string[]; notes: string[] } {
 	const fixed = fixedFieldChanged({ old: params.old, next: params.next })
-	if (fixed !== undefined) return LOT_BRIEF_LINES.fixedField.replace('{field}', () => fixed)
+	if (fixed !== undefined)
+		return { refusals: [LOT_BRIEF_LINES.fixedField.replace('{field}', () => fixed)], notes: [] }
 	const fields = checkBriefFields({ value: params.next })
 	const faults =
 		fields.brief === undefined
@@ -112,10 +118,36 @@ function briefFaultLine(params: {
 					ids: folderPlanEntryIds({ folder: params.lotFolder }),
 				})
 	const [first] = faults
-	if (first === undefined) return undefined
-	return LOT_BRIEF_LINES.refused.replace('{detail}', () =>
-		first.detail.startsWith(first.field) ? first.detail : `${first.field}: ${first.detail}`,
-	)
+	if (first !== undefined)
+		return {
+			refusals: [
+				LOT_BRIEF_LINES.refused.replace('{detail}', () =>
+					first.detail.startsWith(first.field) ? first.detail : `${first.field}: ${first.detail}`,
+				),
+			],
+			notes: [],
+		}
+	return wiringLinesOfBrief({ ...params, next: fields.brief })
+}
+
+/** The wiring lines of a new brief that passes the other checks: refusals for what it makes worse, notes for the rest. */
+function wiringLinesOfBrief(params: {
+	old: unknown
+	next: ParsedBrief | undefined
+	lotFolder: string
+}): { refusals: string[]; notes: string[] } {
+	const lot = basename(params.lotFolder)
+	const change = wiringBriefChangeOf({
+		lotFolder: params.lotFolder,
+		stored: checkBriefFields({ value: params.old }).brief,
+		next: params.next,
+	})
+	return {
+		refusals: wiringLinesOf({ faults: change.added, verb: 'brief', lot }).map((line) =>
+			LOT_BRIEF_LINES.refused.replace('{detail}', () => line),
+		),
+		notes: wiringLinesOf({ faults: change.shared, verb: 'brief', lot, shared: true }),
+	}
 }
 
 /**

@@ -12,6 +12,10 @@ import { onDiskPathOf, realPathOf } from '../file-system.ts'
 import { branchExists, mainCheckoutOf, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
+import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
+import { wiringPathsOf } from '../wiring/wiring-reads.ts'
+import { wiringTableOf } from '../wiring/wiring-sites.ts'
+import { WIRING_START_FULL_TEXT } from '../wiring/wiring.constants.ts'
 import { findWorkspace } from '../workspace.ts'
 import {
 	coversEntry,
@@ -79,6 +83,7 @@ import { SIMULATED_FINDING_RULES, STORE_FILES } from './store.constants.ts'
 import { readTransitions } from './transitions.ts'
 
 import type { MetLotsSettled } from '../landing/met-lots.types.ts'
+import type { WiringBriefFault } from '../wiring/wiring.types.ts'
 import type {
 	BriefEffort,
 	BriefFieldsResult,
@@ -224,6 +229,7 @@ export function checkBrief(params: {
 		...base.refused,
 		...plan.refused,
 		...specHeadingFaults({ steps: value.steps, planText: plan.text }),
+		...wiringFaults({ plan, fields, value, repository, base }),
 		...publicTextFaults({ fields, repository: repository.main, value, briefFolder }),
 		...overlaps.refused,
 	]
@@ -918,6 +924,47 @@ function specHeadingFaults(params: { steps: unknown; planText: string | undefine
 				detail: `"${step.spec}" is no heading line of the plan`,
 			}),
 		]
+	})
+}
+
+/**
+ * The plan's wiring sites table (WIR-1 D1, D2): one `wiring` refusal per fault of its form; a table without fault is
+ * judged against the brief (the rows it takes, the `none` row). Skipped while the plan, the brief, the repository or
+ * the base is unknown.
+ */
+function wiringFaults(params: {
+	plan: { text: string | undefined }
+	fields: BriefFieldsResult
+	/** The brief as written: its scope keeps a folder's trailing `/`, which the parsed scope drops. */
+	value: Record<string, unknown>
+	repository: { main: string | undefined }
+	base: { commit: string | undefined }
+}): Refusal[] {
+	const { brief } = params.fields
+	const planText = params.plan.text
+	const root = params.repository.main
+	const commit = params.base.commit
+	const scope = Array.isArray(params.value.scope) ? (params.value.scope as string[]) : []
+	if (planText === undefined) return []
+	const table = wiringTableOf({ text: planText })
+	const faults: WiringBriefFault[] =
+		table.faults.length > 0 || !brief || !root || !commit
+			? table.faults
+			: wiringFaultsOf({
+					rows: table.rows,
+					feature: brief.feature,
+					steps: brief.steps.length,
+					scope,
+					paths: wiringPathsOf({ root, commit, scope, rows: table.rows }),
+					behaviours: brief.steps.map((step) => step.behaviours),
+				})
+	return faults.map(function refusalOfFault(fault) {
+		const field = fault.step === undefined ? 'plan' : `steps[${fault.step}]`
+		const detail =
+			fault.full === true && fault.values !== undefined
+				? fillMessage({ template: WIRING_START_FULL_TEXT, values: fault.values })
+				: fault.detail
+		return refusalOf({ field, rule: 'wiring', detail })
 	})
 }
 

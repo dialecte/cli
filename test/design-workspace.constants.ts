@@ -1,13 +1,14 @@
 /** The texts and paths of the `lot design` cases. */
+import { PLAN_WIRING_TABLE_TEXT } from './brief-workspace.constants.ts'
 
 /** Where a case writes the lot's design: a file of the lot's repository, so inside a git work tree. */
 export const DESIGN_PATH = 'plans/DESIGN.md'
 
 /** The design's first content. */
-export const DESIGN_TEXT = '# Design\n\nThe records move into one reader.\n'
+export const DESIGN_TEXT = `# Design\n\nThe records move into one reader.\n${PLAN_WIRING_TABLE_TEXT}`
 
 /** The design's content after an edit. */
-export const EDITED_DESIGN_TEXT = '# Design\n\nThe records move into two readers.\n'
+export const EDITED_DESIGN_TEXT = `# Design\n\nThe records move into two readers.\n${PLAN_WIRING_TABLE_TEXT}`
 
 /** The shared area the cases' repository declares (`dialecte.risk.high`): the lot's `src/` scope is broader than it. */
 export const DECLARED_GLOB = 'src/lib/store/**'

@@ -250,6 +250,7 @@ export type RefusalRule =
 	| 'scope-not-covered'
 	| 'overlap'
 	| 'public-text'
+	| 'wiring'
 
 /** One refusal of a brief: the field it concerns, the rule token, what is wrong (the overlap's lot is named here). */
 export type Refusal = { field: string; rule: RefusalRule; detail: string }

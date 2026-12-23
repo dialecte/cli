@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import {
 	PLAN_HEADING,
 	PLAN_TEXT,
+	PLAN_WIRING_TABLE_TEXT,
 	RELATIVE_REPOSITORY,
 } from '../../../test/brief-workspace.constants.ts'
 import {
@@ -360,11 +361,12 @@ describe('checkBrief: the plan and its headings', { timeout: STORE_CASE_TIMEOUT 
 	it('a plan in a folder below the brief file’s, resolved against it', () => {
 		const workspace = createBriefWorkspace()
 		mkdirSync(join(workspace.briefFolder, 'docs'))
-		writeFileSync(join(workspace.briefFolder, 'docs', 'plan.md'), '# Other\n\n## 3. Subscribe\n')
+		const otherPlan = `# Other\n\n## 3. Subscribe\n${PLAN_WIRING_TABLE_TEXT}`
+		writeFileSync(join(workspace.briefFolder, 'docs', 'plan.md'), otherPlan)
 		const brief = briefWith({ plan: 'docs/plan.md' })
 		expect(checkBrief(checkArgumentsOf({ workspace, brief }))).toMatchObject({
 			refused: [],
-			checked: { plan: { text: '# Other\n\n## 3. Subscribe\n' } },
+			checked: { plan: { text: otherPlan } },
 		})
 	})
 
