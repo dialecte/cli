@@ -6,12 +6,15 @@ import type {
 	DeclaredCommit,
 	DeclaredCommitParams,
 	EntryState,
+	ListedEntry,
 } from './hook-declared-commit.types.ts'
 
 /**
  * The verdict of a commit against the commit list: `whole` when nothing is left out; else the last committed entry
  * when the left entries are the tail of the touching ones and no entry is cut in two; else a refusal. A scoped path
- * in no entry belongs to the last entry; a base without a branch or overlapping entries refuse a partial commit.
+ * in no entry belongs to the last entry. The refusals: an entry cut in two (`split`); a cut entry's path staged in a
+ * state the disk does not hold (`reverted`); an earlier entry left out while a later one is committed (`order`);
+ * nothing of the list committed (`empty`); no base branch (`no-base`); overlapping entries (`overlap`).
  */
 export function declaredCommitOf(params: DeclaredCommitParams): DeclaredCommit {
 	const { lots, work, done, left, baseKind } = params
@@ -84,6 +87,7 @@ function entryOf(params: { lots: BriefLot[]; path: string }): number {
 	return found === -1 ? lots.length - 1 : found
 }
 
+/** An entry's state: `idle` with no touched path, `left` with none staged, `committed` with all staged and none left, else `split`. */
 function stateOf(params: {
 	paths: string[]
 	doneSet: Set<string>
@@ -114,7 +118,7 @@ function entriesOf(params: {
 	left: string[]
 	doneSet: Set<string>
 	leftSet: Set<string>
-}) {
+}): ListedEntry[] {
 	const { lots, work, left, doneSet, leftSet } = params
 	const touched = [...new Set([...work, ...left])]
 	return lots.map(function entryOfIndex(_lot, index) {

@@ -7,8 +7,10 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
+import { subjectOf } from '../git-subject.ts'
 import { GIT_READ_ENVIRONMENT } from '../git.constants.ts'
 import { isAncestorCommit, readGit } from '../git.ts'
+import { lotCommitMessageOf } from './lot-commit-message.ts'
 
 import type { CommittedLots, MergeLot, ResolvedLot } from './handover.types.ts'
 
@@ -69,7 +71,7 @@ function describeMergeMismatch(params: {
 		root,
 		args: ['log', '-1', '--format=%s%n%P%n%T', commit],
 	}).split('\n')
-	if (subject !== params.lot.message.trim().split('\n')[0]) return 'another subject'
+	if (subject !== subjectOf(lotCommitMessageOf(params.lot.message))) return 'another subject'
 	const [, second, third] = parents.split(' ')
 	if (second !== merge.tip || third !== undefined)
 		return `not a merge of the recorded tip ${merge.tip.slice(0, 12)}`
@@ -88,7 +90,7 @@ function describeMismatch(params: {
 	const { root, commit, lot } = params
 	if (lot.merge) return describeMergeMismatch({ root, commit, lot, merge: lot.merge })
 	const message = readGit({ root, args: ['log', '-1', '--format=%B', commit] }).trim()
-	if (message !== lot.message.trim()) return 'another message'
+	if (message !== lotCommitMessageOf(lot.message)) return 'another message'
 	const changed = readGit({
 		root,
 		args: ['diff-tree', '--no-commit-id', '--name-only', '-r', '--no-renames', commit],

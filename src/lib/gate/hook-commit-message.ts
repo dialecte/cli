@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { readGateSource } from '../ci/local-check-steps.ts'
 import { resultOf } from '../command-result.ts'
 import { readIndexTree } from '../gate-records/check-key.ts'
+import { subjectOf } from '../git-subject.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
@@ -16,17 +17,21 @@ import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { cleanupModeOf, messageSourceOf } from './commit-message-cleanup.ts'
 import { runHookCommitSetStep } from './hook-commit-set.ts'
 import {
+	COMMIT_MSG_CLEANUP_WHY,
 	COMMIT_MSG_DEFAULT_COMMENT_CHAR,
+	COMMIT_MSG_DEFAULT_WHY,
 	COMMIT_MSG_KEEPS_COMMENTS,
 	COMMIT_MSG_KEEPS_SCISSORS,
 	COMMIT_MSG_SEQUENCER_REFS,
 	COMMIT_MSG_SCISSORS_LINE,
+	COMMIT_MSG_SOURCE_SIGNAL,
 	COMMIT_MSG_TEXTS,
 } from './hook-declared-commit.constants.ts'
 import { hookLotOf, resolveHookLotBase } from './hook-design.ts'
 import { readStepSource } from './step-source.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
+import type { CleanupMode, CommitCleanup, MessageSource } from './hook-declared-commit.types.ts'
 
 /**
  * The commit-msg verdict for the message file `file`, judged against the commit the index (`indexFile`, else the
@@ -59,13 +64,13 @@ export function runCommitMessageGate(params: {
 	const stepSource = readStepSource(cwd)
 	// a gate config the cli cannot run stopped the commit in `pre-commit`
 	if (lot === undefined || 'refusal' in stepSource) return resultOf({ exitCode: 0, lines: [] })
-	const source = readGateSource({
+	const gateSource = readGateSource({
 		root: cwd,
 		packageJson: stepSource.packageJson,
 	})
 	const base = resolveHookLotBase({
 		cwd,
-		packageJson: source.hookPackageJson ?? source.packageJson,
+		packageJson: gateSource.hookPackageJson ?? gateSource.packageJson,
 		lot,
 	})
 	const run = runHookCommitSetStep({
@@ -80,12 +85,11 @@ export function runCommitMessageGate(params: {
 	})
 	const declared = run?.declared
 	if (declared === undefined) return resultOf({ exitCode: 0, lines: [] })
-	const cleanup = cleanupModeOf({
-		configured: configOf({ cwd, key: 'commit.cleanup' }),
-		source: messageSourceOf({ gitEditor: params.gitEditor, indexFile: params.indexFile }),
-	})
-	const title = commitTitleOf({ cwd, text, cleanup })
+	const source = messageSourceOf({ gitEditor: params.gitEditor, indexFile: params.indexFile })
+	const cleanup = cleanupModeOf({ configured: configOf({ cwd, key: 'commit.cleanup' }), source })
+	const title = commitTitleOf({ cwd, text, cleanup: cleanup.mode })
 	if (title === declared.message) return resultOf({ exitCode: 0, lines: [] })
+	const why = cleanupWhyOf({ cleanup, source })
 	return resultOf({
 		exitCode: 1,
 		lines: [
@@ -93,12 +97,27 @@ export function runCommitMessageGate(params: {
 				template: COMMIT_MSG_TEXTS.title,
 				values: {
 					title,
+					mode: cleanup.mode,
+					why,
 					index: String(declared.index + 1),
 					of: String(declared.of),
 					message: declared.message,
 				},
 			}),
 		],
+	})
+}
+
+/** Why the cleanup was read, the sentence the refusal's clause names: the configured value, or git's default for the source. */
+function cleanupWhyOf(params: { cleanup: CommitCleanup; source: MessageSource }): string {
+	const { cleanup, source } = params
+	if (cleanup.from === 'default') return COMMIT_MSG_DEFAULT_WHY[source]
+	return fillMessage({
+		template: COMMIT_MSG_CLEANUP_WHY[cleanup.from],
+		values: {
+			configured: cleanup.configured ?? '',
+			signal: source === 'editor' ? '' : COMMIT_MSG_SOURCE_SIGNAL[source],
+		},
 	})
 }
 
@@ -119,10 +138,10 @@ function readMessage(file: string): string | undefined {
 }
 
 /**
- * The title of `text` as git will record the message: cut at the scissors line and stripped of comment lines (each when
- * the configured `commit.cleanup` does), then its first non-blank line without trailing space.
+ * The subject git will record for `text`: cut at the scissors line when the configured cleanup does and a line follows
+ * it, stripped of comment lines when it does, then git's subject (`subjectOf`).
  */
-function commitTitleOf(params: { cwd: string; text: string; cleanup: string }): string {
+function commitTitleOf(params: { cwd: string; text: string; cleanup: CleanupMode }): string {
 	const { cwd, cleanup } = params
 	const configured = configOf({ cwd, key: 'core.commentChar' })
 	const commentChar =
@@ -133,18 +152,15 @@ function commitTitleOf(params: { cwd: string; text: string; cleanup: string }): 
 	})
 	const lines = params.text.split('\n')
 	const cut = lines.indexOf(scissors)
+	// git cuts where a newline follows the scissors line: a last line without one stays in the message
+	const cutsHere = cut !== -1 && cut < lines.length - 1
 	const kept =
-		COMMIT_MSG_KEEPS_SCISSORS.includes(cleanup) || cut === -1 ? lines : lines.slice(0, cut)
+		COMMIT_MSG_KEEPS_SCISSORS.includes(cleanup) || !cutsHere ? lines : lines.slice(0, cut)
 	const message = kept.join('\n')
 	const stripped = COMMIT_MSG_KEEPS_COMMENTS.includes(cleanup)
 		? message
 		: stripComments({ cwd, message })
-	return (
-		stripped
-			.split('\n')
-			.map((line) => line.trimEnd())
-			.find((line) => line !== '') ?? ''
-	)
+	return subjectOf(stripped)
 }
 
 /** `message` without its comment lines, as `git stripspace --strip-comments` leaves it (it reads the comment character). */

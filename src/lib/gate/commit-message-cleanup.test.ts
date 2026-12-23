@@ -3,7 +3,7 @@ import { cleanupModeOf, messageSourceOf } from './commit-message-cleanup.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { MessageSource } from './hook-declared-commit.types.ts'
+import type { CommitCleanup, MessageSource } from './hook-declared-commit.types.ts'
 
 type SourceRow = {
 	title: string
@@ -16,7 +16,7 @@ type CleanupRow = {
 	title: string
 	configured: string | undefined
 	source: MessageSource
-	mode: string
+	expected: CommitCleanup
 }
 
 const INDEX = '/repo/.git/index'
@@ -78,96 +78,133 @@ describe('messageSourceOf', () => {
 
 describe('cleanupModeOf', () => {
 	it.each<CleanupRow>([
-		{ title: 'unset, editor -> strip', configured: undefined, source: 'editor', mode: 'strip' },
 		{
-			title: 'unset, no-editor -> whitespace',
+			title: 'unset, editor -> strip, default',
+			configured: undefined,
+			source: 'editor',
+			expected: { mode: 'strip', from: 'default', configured: undefined },
+		},
+		{
+			title: 'unset, no-editor -> whitespace, default',
 			configured: undefined,
 			source: 'no-editor',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'default', configured: undefined },
 		},
 		{
-			title: 'unset, unknown -> whitespace',
+			title: 'unset, unknown -> whitespace, default',
 			configured: undefined,
 			source: 'unknown',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'default', configured: undefined },
 		},
-		{ title: 'default, editor -> strip', configured: 'default', source: 'editor', mode: 'strip' },
 		{
-			title: 'default, no-editor -> whitespace',
+			title: 'default, editor -> strip, default',
+			configured: 'default',
+			source: 'editor',
+			expected: { mode: 'strip', from: 'default', configured: 'default' },
+		},
+		{
+			title: 'default, no-editor -> whitespace, default',
 			configured: 'default',
 			source: 'no-editor',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'default', configured: 'default' },
 		},
 		{
-			title: 'default, unknown -> whitespace',
+			title: 'default, unknown -> whitespace, default',
 			configured: 'default',
 			source: 'unknown',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'default', configured: 'default' },
 		},
-		{ title: 'strip, editor -> strip', configured: 'strip', source: 'editor', mode: 'strip' },
-		{ title: 'strip, no-editor -> strip', configured: 'strip', source: 'no-editor', mode: 'strip' },
-		{ title: 'strip, unknown -> strip', configured: 'strip', source: 'unknown', mode: 'strip' },
 		{
-			title: 'whitespace, editor -> whitespace',
+			title: 'strip, editor -> strip, config',
+			configured: 'strip',
+			source: 'editor',
+			expected: { mode: 'strip', from: 'config', configured: 'strip' },
+		},
+		{
+			title: 'strip, no-editor -> strip, config',
+			configured: 'strip',
+			source: 'no-editor',
+			expected: { mode: 'strip', from: 'config', configured: 'strip' },
+		},
+		{
+			title: 'strip, unknown -> strip, config',
+			configured: 'strip',
+			source: 'unknown',
+			expected: { mode: 'strip', from: 'config', configured: 'strip' },
+		},
+		{
+			title: 'whitespace, editor -> whitespace, config',
 			configured: 'whitespace',
 			source: 'editor',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'config', configured: 'whitespace' },
 		},
 		{
-			title: 'whitespace, no-editor -> whitespace',
+			title: 'whitespace, no-editor -> whitespace, config',
 			configured: 'whitespace',
 			source: 'no-editor',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'config', configured: 'whitespace' },
 		},
 		{
-			title: 'whitespace, unknown -> whitespace',
+			title: 'whitespace, unknown -> whitespace, config',
 			configured: 'whitespace',
 			source: 'unknown',
-			mode: 'whitespace',
+			expected: { mode: 'whitespace', from: 'config', configured: 'whitespace' },
 		},
 		{
-			title: 'scissors, editor -> scissors',
-			configured: 'scissors',
-			source: 'editor',
-			mode: 'scissors',
-		},
-		{
-			title: 'scissors, no-editor -> scissors',
-			configured: 'scissors',
-			source: 'no-editor',
-			mode: 'scissors',
-		},
-		{
-			title: 'scissors, unknown -> scissors',
-			configured: 'scissors',
-			source: 'unknown',
-			mode: 'scissors',
-		},
-		{
-			title: 'verbatim, editor -> verbatim',
+			title: 'verbatim, editor -> verbatim, config',
 			configured: 'verbatim',
 			source: 'editor',
-			mode: 'verbatim',
+			expected: { mode: 'verbatim', from: 'config', configured: 'verbatim' },
 		},
 		{
-			title: 'verbatim, no-editor -> verbatim',
+			title: 'verbatim, no-editor -> verbatim, config',
 			configured: 'verbatim',
 			source: 'no-editor',
-			mode: 'verbatim',
+			expected: { mode: 'verbatim', from: 'config', configured: 'verbatim' },
 		},
 		{
-			title: 'verbatim, unknown -> verbatim',
+			title: 'verbatim, unknown -> verbatim, config',
 			configured: 'verbatim',
 			source: 'unknown',
-			mode: 'verbatim',
+			expected: { mode: 'verbatim', from: 'config', configured: 'verbatim' },
 		},
-	])('$title', ({ configured, source, mode }) => {
-		expect(cleanupModeOf({ configured, source })).toBe(mode)
-	})
-})
-
-describe('cleanupModeOf - a configured value git does not know', () => {
-	it('Strip (not matched exactly), editor -> whitespace: nothing strips', () => {
-		expect(cleanupModeOf({ configured: 'Strip', source: 'editor' })).toBe('whitespace')
+		{
+			title: 'scissors, editor -> scissors, config',
+			configured: 'scissors',
+			source: 'editor',
+			expected: { mode: 'scissors', from: 'config', configured: 'scissors' },
+		},
+		{
+			title: 'scissors, no-editor -> whitespace, config-no-editor',
+			configured: 'scissors',
+			source: 'no-editor',
+			expected: { mode: 'whitespace', from: 'config-no-editor', configured: 'scissors' },
+		},
+		{
+			title: 'scissors, unknown -> whitespace, config-no-editor',
+			configured: 'scissors',
+			source: 'unknown',
+			expected: { mode: 'whitespace', from: 'config-no-editor', configured: 'scissors' },
+		},
+		{
+			title: 'Strip, editor -> whitespace, config-unknown',
+			configured: 'Strip',
+			source: 'editor',
+			expected: { mode: 'whitespace', from: 'config-unknown', configured: 'Strip' },
+		},
+		{
+			title: 'Strip, no-editor -> whitespace, config-unknown',
+			configured: 'Strip',
+			source: 'no-editor',
+			expected: { mode: 'whitespace', from: 'config-unknown', configured: 'Strip' },
+		},
+		{
+			title: 'Strip, unknown -> whitespace, config-unknown',
+			configured: 'Strip',
+			source: 'unknown',
+			expected: { mode: 'whitespace', from: 'config-unknown', configured: 'Strip' },
+		},
+	])('$title', ({ configured, source, expected }) => {
+		expect(cleanupModeOf({ configured, source })).toEqual(expected)
 	})
 })

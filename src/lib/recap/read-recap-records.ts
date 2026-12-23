@@ -13,10 +13,12 @@ import {
 } from '../gate-records/card-gates.ts'
 import { readGateRecords, readJudgedCases, readRulesRecord } from '../gate-records/gate-records.ts'
 import { computeStateTree, hashStateTree } from '../gate-records/state-hash.ts'
+import { subjectOf } from '../git-subject.ts'
 import { mainCheckoutOf, readGitConfig } from '../git.ts'
 import { archivedDeclarationsOf, currentArchiveOf } from '../handover/archived-declarations.ts'
 import { findCommittedLots } from '../handover/find-committed-lots.ts'
 import { revisionOf } from '../handover/list-handovers.ts'
+import { lotCommitMessageOf } from '../handover/lot-commit-message.ts'
 import { checkedTree, mergedBranchesOf } from '../handover/lot-trees.ts'
 import { readDecisions } from '../review-rounds/decisions-file.ts'
 import { DECISIONS_FILE, LEDGER_FILE } from '../review-rounds/review-rounds.constants.ts'
@@ -126,7 +128,7 @@ function readCommits(params: {
 	const commits = branchRewritten ? [] : (found?.commits ?? [])
 	return {
 		commits: lots.map(function commitOf(lot, index) {
-			const subject = lot.message.trim().split('\n')[0]
+			const subject = subjectOf(lotCommitMessageOf(lot.message))
 			return commits[index] ? { subject, commit: commits[index] } : { subject }
 		}),
 		branchRewritten,

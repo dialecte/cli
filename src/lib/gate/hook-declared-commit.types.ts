@@ -6,13 +6,21 @@ import type { StepResult } from './gate.types.ts'
 export type EntryState = 'idle' | 'left' | 'committed' | 'split'
 
 /**
- * Why a partial commit is refused with an entry and paths: it splits an entry, holds a path staged then changed back
- * to the lot base on disk, leaves an earlier entry out, holds nothing, or has no judge.
+ * Why a partial commit is refused with an entry and paths: it splits an entry, holds a path staged in a state the disk
+ * does not hold (on disk as the lot base), leaves an earlier entry out, holds nothing, or has no judge.
  */
 export type PathsRefusedReason = 'split' | 'reverted' | 'order' | 'empty' | 'no-base'
 
 /** Why a partial commit is refused: a reason naming an entry and paths, or two entries sharing a path. */
 export type RefusedReason = PathsRefusedReason | 'overlap'
+
+/** An entry of the commit list as the verdict reads it: its place, the touched paths it owns, its state and the paths it leaves. */
+export type ListedEntry = {
+	index: number
+	paths: string[]
+	state: EntryState
+	leftPaths: string[]
+}
 
 /**
  * The verdict on a commit against the brief's commit list: the whole of the lot's work, a commit the list declares
@@ -61,3 +69,16 @@ export type CommitSetRun = {
 
 /** Where git's commit message came from, as the environment git hands the `commit-msg` hook tells it. */
 export type MessageSource = 'editor' | 'no-editor' | 'unknown'
+
+/** The cleanups git applies to a commit message (`commit.cleanup`). */
+export type CleanupMode = 'strip' | 'whitespace' | 'verbatim' | 'scissors'
+
+/** Where the cleanup the hook read comes from: the config, the config narrowed to what git does without an editor, an unknown config value, or git's default. */
+export type CleanupFrom = 'config' | 'config-no-editor' | 'config-unknown' | 'default'
+
+/** The cleanup the hook read: its mode, where it comes from, and the configured `commit.cleanup` value, when one is set. */
+export type CommitCleanup = {
+	mode: CleanupMode
+	from: CleanupFrom
+	configured: string | undefined
+}

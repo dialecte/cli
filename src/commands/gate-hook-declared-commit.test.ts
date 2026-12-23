@@ -252,7 +252,7 @@ describe('gate --hook - the commit-set step skips', { timeout: 240_000 }, () => 
 		stageIn({ root: worktree, files: { 'src/a1.ts': FILE } })
 
 		await expect(runHookIn({ cwd: worktree }).then(commitSetLineOf)).resolves.toBe(
-			'skip: a simulated lot: it holds no commit list',
+			'skip: a simulated lot: a rehearsal, its commit list is not judged',
 		)
 	})
 })
@@ -500,7 +500,7 @@ describe(
 
 			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 				exitCode: 1,
-				line: 'FAIL: entry 1 of the commit list: src/a1.ts staged, then changed back to the lot base on disk',
+				line: 'FAIL: entry 1 of the commit list: src/a1.ts staged in a state the disk does not hold (on disk as the lot base)',
 				failedAt: ['gate --hook: failed at commit-set'],
 			})
 		})
