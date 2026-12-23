@@ -152,6 +152,14 @@ describe('dialecte lot approve - the wiring sites', { timeout: STORE_CASE_TIMEOU
 			reasons: [[HEADING]],
 		},
 		{
+			name: '5.3 a start without the table, a design with it, then a design without it -> a reason naming the heading',
+			plan: PLAN_WITHOUT_WIRING_TEXT,
+			designs: [ROW_PLAN, PLAN_WITHOUT_WIRING_TEXT],
+			behaviours: [bindingOf(FIRST), bindingOf(SECOND)],
+			head: { [FIRST_FILE]: `export function ${FIRST}(): void {}\n` },
+			reasons: [[HEADING]],
+		},
+		{
 			name: '5.4 a site file dropped from the scope afterwards -> an outside-scope reason',
 			plan: ROW_PLAN,
 			designs: [],

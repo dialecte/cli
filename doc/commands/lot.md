@@ -1817,8 +1817,11 @@ guard fails naming the floor.
 ## Wiring sites
 
 A design's plan holds one `## Wiring sites` table that says where the work is wired: every production site (a
-function, class, constant or type declared at the first column of a file) the lot adds or changes, and the step of the
-brief that binds it. The heading line is written once, above a header of six columns:
+function, class, constant or type declared at the first column of a file) already declared at the base that the lot
+changes or must rewire, and the step of the brief that binds it. A site the lot adds is not declared at the base and
+is refused ("is not declared in `<file>` at the base"): a lot that only adds new files writes one `none` row with `new
+files only`; new files beside changed sites take no row. The heading line is written once, above a header of six
+columns:
 
 ```
 | Site | File | Step | Bound | Old export | Note |

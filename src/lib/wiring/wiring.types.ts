@@ -84,6 +84,8 @@ export type WiringSource = {
 	recorded: boolean
 	/** The plan copy (the start's source). */
 	planText: string | undefined
+	/** Whether the plan copy or any recorded design's copy held the `## Wiring sites` heading. */
+	earlierTable: boolean
 }
 
 /** Which verb prints the lines. */

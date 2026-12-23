@@ -119,19 +119,24 @@ export function wiringPathsOf(params: {
 export function wiringSourceOf(params: { lotFolder: string }): WiringSource {
 	const { lotFolder } = params
 	const planText = textOf(join(lotFolder, STORE_FILES.plan))
-	const last = readDesignLines({ lotFolder })
-		.filter((line): line is DesignRecordedLine => line.kind === 'recorded')
-		.at(-1)
-	if (last === undefined) return { text: planText, recorded: false, planText }
-	const copy = join(lotFolder, STORE_FILES.designCopies, `${last.hash}${DESIGN_COPY_EXTENSION}`)
-	return { text: textOf(copy), recorded: true, planText }
+	const recorded = readDesignLines({ lotFolder }).filter(
+		(line): line is DesignRecordedLine => line.kind === 'recorded',
+	)
+	const copyTexts = recorded.map((line) =>
+		textOf(join(lotFolder, STORE_FILES.designCopies, `${line.hash}${DESIGN_COPY_EXTENSION}`)),
+	)
+	const earlierTable = [planText, ...copyTexts].some(
+		(text) => text !== undefined && hasWiringHeading({ text }),
+	)
+	if (recorded.length === 0) return { text: planText, recorded: false, planText, earlierTable }
+	return { text: copyTexts.at(-1), recorded: true, planText, earlierTable }
 }
 
 /**
  * The wiring faults of `brief` against the lot's table, read from the lot folder: its effective scope (the written
  * entries minus the dropped ones, plus what a scope change added), its base, and with `head` the landed head. A lot
- * whose source holds no table and never had one (a plan copy without the heading, no design recorded, or a design
- * without it after a start without it) reads nothing; a design without the heading after a start that had one reads
+ * whose source holds no table and never had one (a plan copy without the heading, no design recorded, or no copy that
+ * ever held it) reads nothing; a design without the heading after the plan or an earlier design had one reads
  * the missing table.
  */
 export function wiringLotFaultsOf(params: {
@@ -161,8 +166,7 @@ function wiringLotReadsOf(params: {
 	const source = wiringSourceOf({ lotFolder })
 	if (identity === undefined || source.text === undefined) return undefined
 	const hasTable = hasWiringHeading({ text: source.text })
-	if (!hasTable && !(source.recorded && hasWiringHeading({ text: source.planText ?? '' })))
-		return undefined
+	if (!hasTable && !(source.recorded && source.earlierTable)) return undefined
 	const table = wiringTableOf({ text: source.text })
 	if (table.faults.length > 0) return { faults: table.faults }
 	const scope = effectiveWrittenScopeOf({ lotFolder })
