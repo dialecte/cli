@@ -10,6 +10,12 @@ export type ConfigClass = 'project' | 'policy' | 'personal'
 /** The YAML files the reader handles. */
 export type ConfigFileKind = 'project' | 'personal' | 'local'
 
+/** The settings files the cli writes: every one but the committed `.dialecterc`. */
+export type WritableConfigFile = Exclude<ConfigFileKind, 'project'>
+
+/** What the writer answers: the value is written, or the file is refused (its finding; nothing written, never any text of the file). */
+export type SetConfigOutcome = { written: true } | { refused: ConfigFinding }
+
 /** The classes whose home is a YAML settings file (the policy file is JSON). */
 export type ConfigLayer = Exclude<ConfigClass, 'policy'>
 
@@ -23,6 +29,8 @@ export type ConfigKeySpec = {
 	/** The variable that wins over every file. */
 	environment?: string
 	description: string
+	/** A list of words `list` names by its source, never prints. */
+	private?: true
 	/** What is wrong with a value, undefined when it holds. */
 	problemOf: (value: unknown) => string | undefined
 }

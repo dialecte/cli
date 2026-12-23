@@ -57,7 +57,8 @@
 			"additionalProperties": false,
 			"properties": {
 				"key": { "type": "string" },
-				"value": { "$comment": "Any value." },
+				"value": { "$comment": "Any value; null for a private list (hidden true)." },
+				"hidden": { "enum": [true] },
 				"source": { "$ref": "#/$defs/source" }
 			}
 		},

@@ -189,7 +189,7 @@ describe('config --json - the schema', { timeout: STORE_CASE_TIMEOUT }, () => {
 			value: { ...WHOLE_CHECK, findings: [{ ...WHOLE_FINDING, line: 'one' }] },
 		},
 		{
-			name: 'a list source of a kind out of the four',
+			name: 'a list source of a kind the schema does not list',
 			value: {
 				...WHOLE_LIST,
 				values: [{ key: 'editor', value: 'zed', source: { kind: 'cloud' } }],
@@ -250,6 +250,18 @@ describe('config --json - the schema', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const unset = { schema: 1, key: 'editor', value: null, source: null, findings: [WHOLE_FINDING] }
 
 		expect(outputFaultsOf(unset)).toEqual([])
+	})
+
+	it('a list value with hidden true and value null validates (6.12)', () => {
+		const hidden = { key: 'forbiddenWords', value: null, hidden: true, source: WHOLE_SOURCE }
+
+		expect(outputFaultsOf({ ...WHOLE_LIST, values: [hidden] })).toEqual([])
+	})
+
+	it('a list value with hidden false is a fault (6.12b)', () => {
+		const shown = { key: 'forbiddenWords', value: null, hidden: false, source: WHOLE_SOURCE }
+
+		expect(outputFaultsOf({ ...WHOLE_LIST, values: [shown] })).toEqual(['$: matches none of oneOf'])
 	})
 
 	it('the three whole shapes validate', () => {

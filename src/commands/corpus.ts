@@ -213,12 +213,20 @@ function runAdd(context: {
 			fillMessage({ template: CORPUS_LINES.noInstances, values: { path: instances } }),
 		])
 	const file = personalConfigFileOf(params)
-	setConfigValue({
+	const outcome = setConfigValue({
 		file,
 		layer: 'personal',
 		path: [CORPORA_CONFIG_KEY, name].join(CONFIG_PATH_SEPARATOR),
 		value: instances === undefined ? { xsd } : { xsd, instances },
 	})
+	if ('refused' in outcome) {
+		const { line, problem } = outcome.refused
+		const values = { file, line: String(line), problem }
+		return resultOf({
+			exitCode: 2,
+			lines: [fillMessage({ template: CORPUS_LINES.unusableFile, values })],
+		})
+	}
 	return resultOf({
 		exitCode: 0,
 		lines: [fillMessage({ template: CORPUS_LINES.added, values: { name, file } })],

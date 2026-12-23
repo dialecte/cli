@@ -185,11 +185,11 @@ export const BOUND_UNKNOWN_KEY_PROBLEM = "'{path}' is not a personal setting (un
 
 /** The refusal of a value outside its bound. */
 export const BOUND_REFUSAL =
-	"'{path}' is {value}, outside its policy bound {kind} {limit} ({policyFile}:{line})"
+	"'{path}' is outside its policy bound {kind} {limit} ({policyFile}:{line})"
 
 /** The refusal of a value its bound cannot judge. */
 export const BOUND_UNJUDGEABLE_PROBLEM =
-	"'{path}' is {value}, which {kind} {limit} cannot judge (it is not {expected})"
+	"'{path}' cannot be judged by {kind} {limit} (it is not {expected})"
 
 /** What a bound kind judges, for the unjudgeable refusal. */
 export const BOUND_EXPECTED: Readonly<Record<(typeof BOUND_KINDS)[number], string>> = {
@@ -256,6 +256,9 @@ export const LOCAL_FILE_IGNORE_LINE = `/${LOCAL_CONFIG_FILE_NAME}*`
 
 /** Ends a refusal of the local file by the reader: what the cli does with it. */
 export const LOCAL_FILE_READER_SUFFIX = '; its settings are not read'
+
+/** Ends a refusal of the local file by the writer: what the cli does with the value. */
+export const LOCAL_FILE_WRITER_SUFFIX = '; nothing written'
 
 /**
  * Why the reader refuses a local file git does not judge safe, after `<file>:<line>: `: `{line}` the ignore line,

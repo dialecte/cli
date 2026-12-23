@@ -45,7 +45,14 @@ import type {
 	RepositorySettingsFiles,
 	ResolvedConfig,
 } from './config.types.ts'
-import type { ConfigCheck, ConfigLayerRead, PolicyLayerRead } from './resolve-config.types.ts'
+import type {
+	ConfigCheck,
+	ComposedRegistry,
+	ConfigLayerRead,
+	PolicyLayerRead,
+	RankedValues,
+	ResolvedConfigWithFiles,
+} from './resolve-config.types.ts'
 
 /** The checks of a list of entries and the values of those accepted, each with the source `sourceOf` gives. */
 function readEntries(params: {
@@ -205,7 +212,6 @@ function readPolicyLayer(params: {
 	}
 }
 
-// dialecte-allow duplicate-read: builds the failed shape of the policy layer; readPolicyLayer reads the file and judges it, the unreadable case below only names the refusal
 /** The policy layer of a policy file that cannot be used: every finding refused, no value, `failed`. */
 function failedPolicyLayer(params: { findings: readonly ConfigFinding[] }): PolicyLayerRead {
 	return {
@@ -218,7 +224,6 @@ function failedPolicyLayer(params: { findings: readonly ConfigFinding[] }): Poli
 	}
 }
 
-// dialecte-allow duplicate-read: names the one refusal of a repository git could not locate; the file is never read
 /** The policy layer when git cannot locate the policy file: no policy, one refusal, every personal value dropped. */
 function unreadablePolicyLayer(params: { reason: string }): PolicyLayerRead {
 	const problem = fillMessage({
@@ -278,88 +283,152 @@ function valueOf(params: {
  * `layers` (default both) limits the files read and the keys resolved: without `personal`, no repository key.
  */
 export function resolveConfig(context: ConfigContext): ResolvedConfig {
-	const composed = composeRegistry({
-		base: context.keys ?? CONFIG_KEYS,
-		packs: context.packs ?? [],
-	})
-	const baseFindings = registryProblemsOf({ keys: composed.keys })
-	const registryFindings = [...baseFindings, ...composed.conflicts]
-	const broken = new Set(baseFindings.map((finding) => finding.key))
-	const keys = composed.keys.filter((spec) => !broken.has(spec.key))
+	return resolveConfigWithFiles(context).resolved
+}
+
+/**
+ * `resolveConfig` and the files git located for it (undefined when neither the policy nor the personal layer was
+ * resolved), so a caller naming those files asks git once.
+ */
+export function resolveConfigWithFiles(context: ConfigContext): ResolvedConfigWithFiles {
+	const registry = registryOf(context)
+	const keys = registry.keys
 	const layers = context.layers ?? CONFIG_LAYERS
 	const projectFile = join(context.root, PROJECT_CONFIG_FILE_NAME)
 	const personalFile = personalConfigFileOf(context)
 	const repoKey = layers.includes('personal')
 		? repoKeyOf({ root: context.root, platform: context.platform })
 		: undefined
-	const repo = repoKey && { key: repoKey.key, from: repoKey.from }
 	const known = knownKeysOf(context)
-	const layerOf = { keys, repoKey: repo?.key, platform: context.platform }
 	const located =
 		layers.includes('policy') || layers.includes('personal')
 			? repositorySettingsFilesOf({ root: context.root })
 			: undefined
-	const settingsFiles: { policyFile?: string; localFile?: string } =
-		located?.outcome === 'found' ? located : {}
-	const files = fileOfKindOf({
-		project: projectFile,
-		personal: personalFile,
-		local: layers.includes('personal') ? settingsFiles.localFile : undefined,
+	const reads = fileLayerReadsOf({
+		context,
+		keys,
+		repoKey: repoKey?.key,
+		located,
+		projectFile,
+		personalFile,
 	})
-	const reads = files
-		.filter((entry) => layers.includes(CONFIG_FILE_LAYERS[entry.kind]))
-		.map((entry) => (entry.kind === 'local' ? readLocalLayer : readLayer)({ ...layerOf, ...entry }))
 	const policyLayer = readPolicyLayer({
 		located,
 		keys,
 		known,
 		judgeSettings: layers.includes('policy'),
 	})
-	const resolved = keys.filter((spec) => layers.includes(spec.layer))
 	const flagRead = flagsOf({
 		flags: context.flags ?? [],
 		keys,
 		known,
 		personalRead: layers.includes('personal'),
 	})
-	const candidates = [
-		...reads.flatMap((read) => read.candidates),
-		...policyLayer.read.candidates,
-		...flagRead.candidates,
-		...environmentCandidatesOf({ keys: resolved, environment: context.environment }),
-	]
-	const ranked = resolved
-		.map((spec) => valueOf({ spec, candidates }))
-		.filter((value) => value !== undefined)
-	const bounded = layers.includes('personal')
-		? boundChecksOf({
-				values: ranked,
-				bounds: policyLayer.bounds,
-				keys,
-				registry: known,
-				policyFile: policyLayer.policy?.file ?? '',
-			})
-		: { checks: [], dropped: new Set<string>() }
-	const personal = new Set(
-		resolved.filter((spec) => spec.layer === 'personal').map((spec) => spec.key),
-	)
-	const values = ranked.filter(
-		(value) => !bounded.dropped.has(value.key) && !(policyLayer.failed && personal.has(value.key)),
-	)
+	const ranked = rankedValuesOf({ context, keys, layers, reads, policyLayer, flagRead })
+	const bounded = boundedValuesOf({ layers, ranked, keys, known, policyLayer })
 	const checks = [
-		...registryFindings.map((finding) => ({ finding, refused: true })),
+		...registry.findings.map((finding) => ({ finding, refused: true })),
 		...reads.flatMap((read) => read.checks),
 		...policyLayer.read.checks,
 		...flagRead.checks,
 		...bounded.checks,
 	]
-	return {
+	const result: ResolvedConfig = {
 		projectFile,
 		personalFile,
-		repo,
+		repo: repoKey && { key: repoKey.key, from: repoKey.from },
 		policy: policyLayer.policy,
-		values,
+		values: bounded.values,
 		refusals: checks.filter((check) => check.refused).map((check) => check.finding),
 		findings: checks.map((check) => check.finding),
+	}
+	return { resolved: result, settingsFiles: located }
+}
+
+/** The registry a resolution runs on: the composed keys without the broken ones, and the findings of the registry itself. */
+function registryOf(context: ConfigContext): ComposedRegistry {
+	const composed = composeRegistry({
+		base: context.keys ?? CONFIG_KEYS,
+		packs: context.packs ?? [],
+	})
+	const baseFindings = registryProblemsOf({ keys: composed.keys })
+	const broken = new Set(baseFindings.map((finding) => finding.key))
+	return {
+		keys: composed.keys.filter((spec) => !broken.has(spec.key)),
+		findings: [...baseFindings, ...composed.conflicts],
+	}
+}
+
+/** The reads of the project, personal and local files of the layers resolved, in file order. */
+function fileLayerReadsOf(params: {
+	context: ConfigContext
+	keys: readonly ConfigKeySpec[]
+	repoKey: string | undefined
+	located: RepositorySettingsFiles | undefined
+	projectFile: string
+	personalFile: string
+}): ConfigLayerRead[] {
+	const { context } = params
+	const layers = context.layers ?? CONFIG_LAYERS
+	const settingsFiles: { policyFile?: string; localFile?: string } =
+		params.located?.outcome === 'found' ? params.located : {}
+	const layerOf = { keys: params.keys, repoKey: params.repoKey, platform: context.platform }
+	return fileOfKindOf({
+		project: params.projectFile,
+		personal: params.personalFile,
+		local: layers.includes('personal') ? settingsFiles.localFile : undefined,
+	})
+		.filter((entry) => layers.includes(CONFIG_FILE_LAYERS[entry.kind]))
+		.map((entry) => (entry.kind === 'local' ? readLocalLayer : readLayer)({ ...layerOf, ...entry }))
+}
+
+/** The value of every key of the layers resolved (D5), from every layer's candidates, and the personal keys among them. */
+function rankedValuesOf(params: {
+	context: ConfigContext
+	keys: readonly ConfigKeySpec[]
+	layers: readonly ConfigClass[]
+	reads: readonly ConfigLayerRead[]
+	policyLayer: PolicyLayerRead
+	flagRead: ConfigLayerRead
+}): RankedValues {
+	const resolved = params.keys.filter((spec) => params.layers.includes(spec.layer))
+	const candidates = [
+		...params.reads.flatMap((read) => read.candidates),
+		...params.policyLayer.read.candidates,
+		...params.flagRead.candidates,
+		...environmentCandidatesOf({ keys: resolved, environment: params.context.environment }),
+	]
+	return {
+		values: resolved
+			.map((spec) => valueOf({ spec, candidates }))
+			.filter((value) => value !== undefined),
+		personal: new Set(resolved.filter((spec) => spec.layer === 'personal').map((spec) => spec.key)),
+	}
+}
+
+/** The ranked values the policy bounds leave (a failed policy file also drops the personal ones), and the checks of the bounds. */
+function boundedValuesOf(params: {
+	layers: readonly ConfigClass[]
+	ranked: RankedValues
+	keys: readonly ConfigKeySpec[]
+	known: ConfigKeySpec[]
+	policyLayer: PolicyLayerRead
+}): { values: ConfigValue[]; checks: ConfigCheck[] } {
+	const { ranked, policyLayer } = params
+	const bounded = params.layers.includes('personal')
+		? boundChecksOf({
+				values: ranked.values,
+				bounds: policyLayer.bounds,
+				keys: params.keys,
+				registry: params.known,
+				policyFile: policyLayer.policy?.file ?? '',
+			})
+		: { checks: [], dropped: new Set<string>() }
+	return {
+		values: ranked.values.filter(
+			(value) =>
+				!bounded.dropped.has(value.key) && !(policyLayer.failed && ranked.personal.has(value.key)),
+		),
+		checks: bounded.checks,
 	}
 }

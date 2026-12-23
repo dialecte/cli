@@ -1,26 +1,46 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
-import { CONFIG_REPOS_KEY, CONFIG_SCHEMA_KEY, CONFIG_SCHEMA_VERSION } from './config.constants.ts'
-import { normalizeRepoKey } from './repo-key-of.ts'
+import { errorReasonOf } from '../error-reason.ts'
+import { danglingLinkOf, isLink } from '../file-system.ts'
+import { isFileLevel } from './config-checks.ts'
+import { CONFIG_SCHEMA_KEY, CONFIG_SCHEMA_VERSION } from './config.constants.ts'
+import { readConfigText } from './read-config-file.ts'
 import {
 	CONFIG_FILE_HEADERS,
 	CONFIG_PATH_SEPARATOR,
 	CRLF,
+	DANGLING_LINK_PROBLEM,
 	DEFAULT_INDENT,
-	EXACT_PATH_PLATFORM,
+	FILE_MODE_MASK,
 	LF,
+	LOCAL_LINK_PROBLEM,
+	NEW_FILE_MODE,
+	TEMP_FILE_RANDOM_BYTES,
+	TEMP_FILE_SUFFIX,
 	YAML_WRITE_OPTIONS,
 } from './set-config-value.constants.ts'
 
-import { isCollection, isMap, isNode, isScalar, isSeq, LineCounter, parseDocument } from 'yaml'
+import { isCollection, isMap, isNode, isSeq, LineCounter, parseDocument } from 'yaml'
 
-import type { ConfigLayer } from './config.types.ts'
+import type { ConfigFinding, SetConfigOutcome, WritableConfigFile } from './config.types.ts'
+import type { Stats } from 'node:fs'
 import type { Document } from 'yaml'
 
 /** The text of a file the writer creates: its layer's header, then `schema: 1`. */
-function newFileText(layer: ConfigLayer): string {
+function newFileText(layer: WritableConfigFile): string {
 	return `${CONFIG_FILE_HEADERS[layer]}${LF}${CONFIG_SCHEMA_KEY}: ${CONFIG_SCHEMA_VERSION}${LF}`
 }
 
@@ -59,25 +79,6 @@ function readsAs(params: { text: string; expected: unknown }): boolean {
 /** `value` under the keys of `path`, outermost first (`['a', 'b']`, 1 -> `{ a: { b: 1 } }`). */
 function nestedValueOf(params: { path: readonly string[]; value: unknown }): unknown {
 	return params.path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), params.value)
-}
-
-/**
- * The spelling of the `repos:` key naming `repo` in the file (normalized match, so an entry written as the https
- * remote is the same repository); `repo` itself when none does.
- */
-function repoKeySpellingOf(params: {
-	document: Document
-	repo: string
-	platform: NodeJS.Platform
-}): string {
-	const repos = params.document.get(CONFIG_REPOS_KEY, true)
-	if (!isMap(repos)) return params.repo
-	const wanted = normalizeRepoKey({ key: params.repo, platform: params.platform })
-	for (const pair of repos.items) {
-		const key = String(isScalar(pair.key) ? pair.key.value : pair.key)
-		if (normalizeRepoKey({ key, platform: params.platform }) === wanted) return key
-	}
-	return params.repo
 }
 
 /** The shortest prefix of `path` holding something other than a mapping (a scalar, a list), if any. */
@@ -179,40 +180,108 @@ function splicedText(params: { original: string; before: string; after: string }
 }
 
 /**
+ * Writes `text` to `file` through a temporary file beside it, renamed in place; a write that throws removes the
+ * temporary file and rethrows. Layer `local` never follows a link: the rename replaces whatever is at the path (a link
+ * included) and the mode copied is the path's own (`lstat`, none for a link: the new file keeps 0o600), so a swap into
+ * a link after the checks cannot redirect the write. Layer `personal` follows a link: its target is written, with its
+ * mode kept. A new file gets 0o600.
+ */
+function writeInPlace(params: { file: string; layer: WritableConfigFile; text: string }): void {
+	const follows = params.layer !== 'local'
+	const target = follows && existsSync(params.file) ? realpathSync(params.file) : params.file
+	const folder = dirname(target)
+	mkdirSync(folder, { recursive: true })
+	const suffix = randomBytes(TEMP_FILE_RANDOM_BYTES).toString('hex')
+	const temp = join(folder, `${basename(target)}.${process.pid}-${suffix}${TEMP_FILE_SUFFIX}`)
+	try {
+		writeFileSync(temp, params.text, { mode: NEW_FILE_MODE, flag: 'wx' })
+		const existing = lstatOf(target)
+		if (existing !== undefined && !existing.isSymbolicLink())
+			chmodSync(temp, existing.mode & FILE_MODE_MASK)
+		renameSync(temp, target)
+	} catch (error) {
+		rmSync(temp, { force: true })
+		throw error
+	}
+}
+
+/** The path's own stats (a link's, not its target's), or undefined when nothing is there. */
+function lstatOf(path: string): Stats | undefined {
+	try {
+		return lstatSync(path)
+	} catch {
+		return undefined
+	}
+}
+
+/** The finding that refuses a link to the writer (any link at the local path, a link to nothing elsewhere), if any. */
+function linkRefusalOf(params: {
+	file: string
+	layer: WritableConfigFile
+}): ConfigFinding | undefined {
+	const { file } = params
+	if (params.layer === 'local' && isLink(file))
+		return { file, line: 0, problem: LOCAL_LINK_PROBLEM }
+	if (danglingLinkOf(file) !== undefined) return { file, line: 0, problem: DANGLING_LINK_PROBLEM }
+	return undefined
+}
+
+/** The text of the file at `file` (read once), undefined when nothing is there, or the reason it cannot be read. */
+function textOf(file: string): { text: string } | { reason: string } | undefined {
+	try {
+		return { text: readFileSync(file, 'utf8') }
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+		return { reason: errorReasonOf(error) }
+	}
+}
+
+/** The finding that refuses the file to the writer (a link to nothing, or the reader's first file-level finding), if any. */
+function refusalOf(params: {
+	file: string
+	layer: WritableConfigFile
+	read: { text: string } | { reason: string } | undefined
+}): ConfigFinding | undefined {
+	const { file, read } = params
+	if (read === undefined) return undefined
+	if ('reason' in read) return { file, line: 0, problem: `cannot be read: ${read.reason}` }
+	const result = readConfigText({ file, layer: params.layer, text: read.text })
+	return result.missing ? undefined : result.findings.find(isFileLevel)
+}
+
+/**
  * Writes `value` at the dotted `path` of a config file, keeping the file's comments, blank lines, key order, indent
  * (read from the parsed document) and line ending (D23); when the spliced text would not read back as the edited
  * document, the whole rendering (in that indent) is written instead. A missing file is created (folders too) with its
- * layer's header and `schema: 1`. `repo` writes under
- * the `repos:` entry naming that repository (a normalized match, changed in place) or a new entry after the others.
- * `platform` compares path keys of `repos:` (exactly when not given).
+ * header and `schema: 1`. A file `readConfigText` refuses, a link to nothing, or (layer `local`) any link, is answered
+ * `{ refused }` with its first finding, the bytes and the link left as they are (never a throw on content). The refusal
+ * of a local link is up front. The file is read once: the bytes judged are the bytes edited. The write itself never
+ * follows a link at the local path (the rename replaces it), so a swap after the checks cannot redirect it. The file is
+ * replaced through a renamed temporary file (`writeInPlace`).
  */
 export function setConfigValue(params: {
 	file: string
-	layer: ConfigLayer
+	layer: WritableConfigFile
 	path: string
 	value: unknown
-	repo?: string
-	platform?: NodeJS.Platform
-}): void {
+}): SetConfigOutcome {
 	const { file } = params
-	const text = existsSync(file) ? readFileSync(file, 'utf8') : newFileText(params.layer)
+	const linked = linkRefusalOf({ file, layer: params.layer })
+	if (linked !== undefined) return { refused: linked }
+	const read = textOf(file)
+	const refused = refusalOf({ file, layer: params.layer, read })
+	if (refused !== undefined) return { refused }
+	const text = read !== undefined && 'text' in read ? read.text : newFileText(params.layer)
 	const crlf = text.includes(CRLF)
 	const original = crlf ? text.replaceAll(CRLF, LF) : text
 	const lineCounter = new LineCounter()
 	const document = parseDocument(original, { lineCounter })
 	const options = { ...YAML_WRITE_OPTIONS, indent: indentOf({ document, lineCounter }) }
 	const before = document.toString(options)
-	const keys = params.path.split(CONFIG_PATH_SEPARATOR)
-	const repo = params.repo
-	const platform = params.platform ?? EXACT_PATH_PLATFORM
-	const path =
-		repo === undefined
-			? keys
-			: [CONFIG_REPOS_KEY, repoKeySpellingOf({ document, repo, platform }), ...keys]
-	setValueIn({ document, path, value: params.value })
+	setValueIn({ document, path: params.path.split(CONFIG_PATH_SEPARATOR), value: params.value })
 	const after = document.toString(options)
 	const spliced = splicedText({ original, before, after })
 	const written = readsAs({ text: spliced, expected: document.toJS() }) ? spliced : after
-	mkdirSync(dirname(file), { recursive: true })
-	writeFileSync(file, crlf ? written.replaceAll(LF, CRLF) : written)
+	writeInPlace({ file, layer: params.layer, text: crlf ? written.replaceAll(LF, CRLF) : written })
+	return { written: true }
 }

@@ -14,9 +14,6 @@ export type RunConfigParams = {
 /** A verb of `config`. */
 export type ConfigVerb = 'list' | 'get' | 'set' | 'check'
 
-/** The file `config set` writes: `.dialecterc`, the personal top level, or this repository's `repos:` entry. */
-export type ConfigTarget = 'project' | 'personal' | 'repo'
-
 /** One verb's call: the machine, the words read, and the words after the verb. */
 export type ConfigCall = { params: RunConfigParams; read: RoundArguments; words: string[] }
 
@@ -30,11 +27,5 @@ export type ConfigReport = {
 	notes: string[]
 }
 
-/** What `set` is about to write, every check passed. */
-export type ConfigWrite = {
-	file: string
-	keyPath: string
-	value: unknown
-	target: ConfigTarget
-	repo: string
-}
+/** What `set` is about to write to `.dialecterc.local`, every check passed. */
+export type ConfigWrite = { file: string; keyPath: string; value: unknown }

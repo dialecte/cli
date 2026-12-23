@@ -144,6 +144,7 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'forbiddenWords',
 		layer: 'personal',
+		private: true,
 		sources: ['personal', 'repo', 'flag'],
 		description: 'Words never committed, checked by `dialecte rules`.',
 		problemOf: stringListProblem,
@@ -151,6 +152,7 @@ const CONFIG_KEY_ENTRIES = [
 	{
 		key: 'consumerNames',
 		layer: 'personal',
+		private: true,
 		sources: ['personal', 'repo', 'flag'],
 		description:
 			'The tools that consume a contributor package, which its committed text never names.',

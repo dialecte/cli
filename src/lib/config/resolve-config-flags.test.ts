@@ -109,7 +109,7 @@ describe('flags', { timeout: STORE_CASE_TIMEOUT }, () => {
 					file: '--a',
 					line: 0,
 					key: 'a',
-					problem: `'a' is "z", outside its policy bound oneOf ["x","y"] (${policyFile}:4)`,
+					problem: `'a' is outside its policy bound oneOf ["x","y"] (${policyFile}:4)`,
 				},
 			],
 			values: [],

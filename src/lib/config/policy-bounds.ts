@@ -146,10 +146,8 @@ export function boundChecksOf(params: {
 		if (!found.found) continue
 		const verdict = boundProblemOf({ bound, value: found.value })
 		if (verdict.verdict === 'holds') continue
-		const shown = JSON.stringify(found.value)
 		if (verdict.verdict === 'unjudgeable') {
 			const problem = BOUND_UNJUDGEABLE_PROBLEM.replace('{path}', path)
-				.replace('{value}', shown)
 				.replace('{kind}', verdict.kind)
 				.replace('{limit}', verdict.limit)
 				.replace('{expected}', BOUND_EXPECTED[verdict.kind])
@@ -157,7 +155,6 @@ export function boundChecksOf(params: {
 			continue
 		}
 		const problem = BOUND_REFUSAL.replace('{path}', path)
-			.replace('{value}', shown)
 			.replace('{kind}', verdict.kind)
 			.replace('{limit}', verdict.limit)
 			.replace('{policyFile}', policyFile)

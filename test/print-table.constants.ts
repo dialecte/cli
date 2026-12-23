@@ -368,6 +368,20 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		noJson: PLAIN_TEXT,
 	},
 	'corpus add': { argv: ['add', 'a-corpus', '--xsd', FORGED_WORD], quotes: true },
+	'config list': {
+		argv: ['list', FORGED_WORD],
+		quotes: false,
+		reason: USAGE_ONLY,
+		noJson: PLAIN_TEXT,
+	},
+	'config check': {
+		argv: ['check', FORGED_WORD],
+		quotes: false,
+		reason: USAGE_ONLY,
+		noJson: PLAIN_TEXT,
+	},
+	'config get': { argv: ['get', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
+	'config set': { argv: ['set', FORGED_WORD, 'x'], quotes: true },
 	'plan next': { argv: ['next', FORGED_WORD], quotes: true, json: ['next', FORGED_WORD, '--json'] },
 	'plan check': {
 		argv: ['check', FORGED_WORD],

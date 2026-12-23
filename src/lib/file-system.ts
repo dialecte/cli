@@ -2,6 +2,8 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 
+import { UNKNOWN_ERROR_CODE } from './file-system.constants.ts'
+
 /** `path` is `folder` or lies inside it, both compared as given (resolve them first when links may differ). */
 export function isAtOrInside(params: { path: string; folder: string }): boolean {
 	const fromFolder = relative(params.folder, params.path)
@@ -97,4 +99,13 @@ function nearestPresentOf(path: string): { existing: string; missing: string[] }
 		existing = dirname(existing)
 	}
 	return { existing, missing }
+}
+
+/** The code of an error thrown by a file read or write (`EACCES`, `EISDIR`...); `unknown` when it carries none. */
+export function errorCodeOf(error: unknown): string {
+	if (typeof error === 'object' && error !== null && 'code' in error) {
+		const { code } = error as { code: unknown }
+		if (typeof code === 'string') return code
+	}
+	return UNKNOWN_ERROR_CODE
 }

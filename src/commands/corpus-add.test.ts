@@ -89,4 +89,46 @@ describe('corpus add', () => {
 		expect(result.output).toContain(reason)
 		expect(() => readFileSync(personalFile(workspace), 'utf8')).toThrow()
 	})
+
+	it('refuses a config.yml with schema 2 with exit 2, its file, line and problem, writing nothing', async () => {
+		const workspace = createCorpusWorkspace()
+		const xsd = join(workspace.root, 'Licensed.xsd')
+		writeFileSync(xsd, '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>\n')
+		const file = personalFile(workspace)
+		mkdirSync(join(workspace.configHome, 'dialecte'), { recursive: true })
+		const before = '# my settings\nschema: 2\neditor: zed\n'
+		writeFileSync(file, before)
+
+		const result = await corpus({ workspace, argv: ['add', 'licensed-a', '--xsd', xsd] })
+
+		expect({
+			exitCode: result.exitCode,
+			line: result.output
+				.split('\n')
+				.find((line) => line.startsWith('corpus add: ') && line.includes(':2: ')),
+			text: readFileSync(file, 'utf8'),
+		}).toEqual({
+			exitCode: 2,
+			line: expect.stringContaining(
+				`${file}:2: schema holds a number, not the version this cli reads (1)`,
+			) as unknown as string,
+			text: before,
+		})
+	})
+
+	it('adds the corpus into a config.yml whose only finding is on repos, with exit 0', async () => {
+		const workspace = createCorpusWorkspace()
+		const xsd = join(workspace.root, 'Licensed.xsd')
+		writeFileSync(xsd, '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>\n')
+		const file = personalFile(workspace)
+		mkdirSync(join(workspace.configHome, 'dialecte'), { recursive: true })
+		writeFileSync(file, 'schema: 1\nrepos: 3\n')
+
+		const result = await corpus({ workspace, argv: ['add', 'licensed-a', '--xsd', xsd] })
+
+		expect({ exitCode: result.exitCode, text: readFileSync(file, 'utf8') }).toEqual({
+			exitCode: 0,
+			text: `schema: 1\nrepos: 3\ncorpora:\n  licensed-a:\n    xsd: ${xsd}\n`,
+		})
+	})
 })

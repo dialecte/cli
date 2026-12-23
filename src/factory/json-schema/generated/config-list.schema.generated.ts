@@ -80,5 +80,6 @@ export type ConfigListSource =
 export type ConfigListValue = {
 	key: string
 	value: unknown
+	hidden?: true
 	source: ConfigListSource
 }
