@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createStartWorkspace, withLines } from '../../test/lot-start-workspace.ts'
+import { createStartWorkspace, createdBy, withLines } from '../../test/lot-start-workspace.ts'
 import { START_NOW } from '../../test/lot-start.constants.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -231,6 +231,12 @@ describe('lot start - the design need', { timeout: STORE_CASE_TIMEOUT }, () => {
 			exitCode: 1,
 			lines: [`lot start: ${parseMessage}`],
 		})
-		expect(existsSync(start.store) ? readdirSync(start.store) : []).toEqual([])
+		const created = createdBy(start)
+		expect({
+			claims: created.claims,
+			lots: created.lots,
+			worktrees: created.worktrees,
+			branches: git({ root: repository, args: ['branch', '--list', String(brief.branch)] }).trim(),
+		}).toEqual({ claims: [], lots: [], worktrees: [], branches: '' })
 	})
 })

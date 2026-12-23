@@ -565,17 +565,18 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              holds nothing (lot close <lot> settles it), the host never asked, nothing written
   risk - reads the lot folder's (or hand-over folder's) risk.jsonl and the worktree's diff against
          the lot's base, writing nothing: the risk class derived now with its reasons (high: a
-         changed file in the package's dialecte.risk.high list, the base's, the main checkout's and
-         the worktree's together, an added destructive call or git argument on a line that is not a
-         comment alone, a runtime package (one with an exports map) whose API index changed or whose
-         export source changed against the base without its index; light: docs, a version bump, or
-         at most 40 changed lines in at most 3 files; medium otherwise; a declared reason reads
-         <file>: declared [<glob>]), the effort recorded, the cap of review rounds, a ! line when
-         the effort is below the class, ending (by <who>: <reason>) or (no go-ahead recorded); a
-         derivation that cannot run (no commit to compare to) falls back to the last derived line,
-         else class unknown, and ends with ! risk class not derived: <reason>, exit 0; --json the
-         same as one object, under a versioned JSON schema (lot-risk.schema.json, version 1); exit 2
-         for usage, an unknown id or a damaged store lot (lot risk: <name> damaged: <reason>)
+         changed file in the package's dialecte.risk.high list, the base's, the main checkout's, the
+         worktree's and the lot's base snapshot together, an added destructive call or git argument
+         on a line that is not a comment alone, a runtime package (one with an exports map) whose
+         API index changed or whose export source changed against the base without its index; light:
+         docs, a version bump, or at most 40 changed lines in at most 3 files; medium otherwise; a
+         declared reason reads <file>: declared [<glob>]), the effort recorded, the cap of review
+         rounds, a ! line when the effort is below the class, ending (by <who>: <reason>) or (no
+         go-ahead recorded); a derivation that cannot run (no commit to compare to) falls back to
+         the last derived line, else class unknown, and ends with ! risk class not derived:
+         <reason>, exit 0; --json the same as one object, under a versioned JSON schema
+         (lot-risk.schema.json, version 1); exit 2 for usage, an unknown id or a damaged store lot
+         (lot risk: <name> damaged: <reason>)
   risk --effort - appends one effort line { schema, kind: effort, at, effort, class?, by, reason? }
     to risk.jsonl (the last line wins); the same effort, class and reason as the last line answers
     already, nothing written; an effort below the class needs --reason; a derivation that cannot run
@@ -1110,8 +1111,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `! effort <e> below risk class <c> (by <who>: <reason>)` line when it is (`(no go-ahead recorded)` when no
   reason is recorded), then one line per reason (`<file>:<line>: <detail>`; a declared file reads `<file>:
   declared` when the list names it, else `<file>: declared <glob>`).
-  High: a changed file in the package's `dialecte.risk.high` list (the base's, the main checkout's and the
-  worktree's together, so a change that drops a glob still counts it), an added destructive call or git argument in a source file (a line
+  High: a changed file in the package's `dialecte.risk.high` list (the base's, the main checkout's, the
+  worktree's and the lot's base snapshot, together, so a change that drops a glob, or a main that dropped it
+  since the cut, still counts it), an added destructive call or git argument in a source file (a line
   that is a comment alone, starting with `//`, `/*` or `*`, is not read), or a runtime package (one with an
   `exports` map) whose API index changed, or whose export source changed against the base while its index did
   not or there is none; light: docs, a version bump, the lockfile, or at most 40 changed lines in at most 3
