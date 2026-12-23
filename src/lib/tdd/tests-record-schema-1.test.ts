@@ -76,6 +76,7 @@ describe('readTestsFile: a schema-1 tests.json reads as its own version', () => 
 					failures: written.gate.failures.map((entry) => ({ ...entry, seq: 0 })),
 				},
 			},
+			unsequenced: true,
 		})
 	})
 
@@ -130,6 +131,7 @@ describe('readTestsFile: a schema-1 tests.json reads as its own version', () => 
 				schema: 2,
 				gate: { ...written.gate, seq: 0, failures: failures(written.gate) },
 			},
+			unsequenced: true,
 		})
 	})
 
@@ -138,13 +140,21 @@ describe('readTestsFile: a schema-1 tests.json reads as its own version', () => 
 
 		const read = readTestsFile({ folder: folderHolding('schema-1-tdd-only.json') })
 
-		expect(read).toEqual({ record: { schema: 2, tdd: written.tdd } })
+		expect(read).toEqual({ record: { schema: 2, tdd: written.tdd }, unsequenced: true })
 	})
 
 	it('a ledger entry missing its time -> read, and judged by the one rule: the field failures', () => {
 		const read = readTestsFile({ folder: folderHolding('schema-1-broken-entry.json') })
 
 		expect('record' in read && testsRecordFault({ record: read.record })).toBe('failures')
+	})
+})
+
+describe('readTestsFile: only a schema-1 file reads as unsequenced', () => {
+	it('a schema-2 file -> its record as written, not unsequenced', () => {
+		const read = readTestsFile({ folder: folderHolding('schema-2-passing.json') })
+
+		expect(read).toEqual({ record: documentOf('schema-2-passing.json') })
 	})
 })
 

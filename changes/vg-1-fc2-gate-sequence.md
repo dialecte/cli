@@ -1,6 +1,6 @@
 ### Changed
 
-- A lot's `tests.json` is schema 2. A schema-1 file reads as its own version (its failures and counts kept, before any numbered run), and the next write writes schema 2.
+- A lot's `tests.json` is schema 2. A schema-1 file reads as its own version (its failures and counts kept); its next write places it after every run already on record, so only a later run clears its failures, and that write is schema 2.
 - Every gate record carries a number of its repository's gate sequence. A record written before reads as none: the card and the lot walk show that gate as not run, and the store answers no reuse, until each mode runs once.
 - A gate or contrib run that cannot take the gate sequence's lock within 30 s, or finds its counter missing or damaged while records are numbered, is not on record and exits 1.
 - In a lot's worktree, `DIALECTE_CHECK_STORE` naming another store is refused.

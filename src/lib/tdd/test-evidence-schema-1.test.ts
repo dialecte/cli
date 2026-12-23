@@ -56,6 +56,16 @@ describe('testEvidenceFrom: a schema-1 tests.json', () => {
 		expect(evidence).toEqual({ state: 'stale' })
 	})
 
+	it('an empty ledger, its gate and tdd parts of one tree, judged on that tree -> passing', () => {
+		const evidence = testEvidenceFrom({
+			read: readOf('schema-1-passing-one-tree.json'),
+			treeHash: gateOf('schema-1-passing-one-tree.json').stateHash,
+			heldFiles: new Set(),
+		})
+
+		expect(evidence).toEqual({ state: 'passing' })
+	})
+
 	it('one named entry, judged on its tree with its file held -> failing on that key, this tree, numbered 0', () => {
 		const gate = gateOf('schema-1-named-failure.json')
 

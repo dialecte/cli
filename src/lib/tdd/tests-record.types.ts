@@ -74,7 +74,14 @@ export type TddPartSource = {
 }
 
 /** What the one reader of `tests.json` answers: no file, the record, or why it does not read. */
-export type TestsFileRead = { absent: true } | { record: TestsRecord } | { unreadable: string }
+/**
+ * What the one reader gives for a lot's `tests.json`: absent, the record, or why it does not read. A schema-1 file's
+ * record is `unsequenced`: it has no place in the gate sequence until its first write places it (`writeTestsRecord`).
+ */
+export type TestsFileRead =
+	| { absent: true }
+	| { record: TestsRecord; unsequenced?: true }
+	| { unreadable: string }
 
 /**
  * What a write of a lot's `tests.json` refreshes: the tdd part, with the worktree's current gate records (fast, full,
