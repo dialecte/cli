@@ -171,7 +171,7 @@ describe('duplicateReasonOf', () => {
 			lines: [12, 12],
 			tableTitled: true,
 			reason:
-				"2 cases share this id (lines 12, 12): spell each title in full (a `$` field of an each-title is cut by vitest's truncateThreshold, or set it to 0)",
+				'2 cases share this id (lines 12, 12): two rows give the same whole title: name each row by a short distinct field (`$name`)',
 		},
 		'a missing line → a question mark in its place, the plain hint': {
 			lines: [12, undefined],
@@ -187,7 +187,7 @@ describe('duplicateReasonOf', () => {
 			lines: [4, 4, 4],
 			tableTitled: true,
 			reason:
-				"3 cases share this id (lines 4, 4, 4): spell each title in full (a `$` field of an each-title is cut by vitest's truncateThreshold, or set it to 0)",
+				'3 cases share this id (lines 4, 4, 4): two rows give the same whole title: name each row by a short distinct field (`$name`)',
 		},
 	}
 

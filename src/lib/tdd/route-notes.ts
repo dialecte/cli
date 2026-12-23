@@ -1,3 +1,4 @@
+import { caseLabel } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { isDataDependency } from './data-dependency.ts'
 import {
@@ -6,7 +7,6 @@ import {
 	NOT_FROZEN_NOTE,
 	NOT_FROZEN_UNNAMED,
 } from './route-notes.constants.ts'
-import { caseLabel } from './select-cases.ts'
 import { isTestFile } from './tdd-files.ts'
 import { PROOF_KINDS } from './tdd.constants.ts'
 

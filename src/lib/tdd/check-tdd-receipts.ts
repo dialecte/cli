@@ -7,6 +7,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { acceptStandingNoteOf } from './accept-standing.ts'
+import { caseLabel, isCaseForm, ledgerCasesOf, nearestCaseIds } from './case-id.ts'
 import { shortMessage } from './classify-failure.ts'
 import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
@@ -16,7 +17,6 @@ import {
 	entryNamesFile,
 	findCaseEntry,
 	listRevisedHelpers,
-	namesOneCase,
 	namesRevisedHelper,
 	personFlagOf,
 	readDeclaredCases,
@@ -41,7 +41,6 @@ import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
  * that does not test with vitest and touches no test code of another runner (`node:test`, pytest) skips the step.
  */
 import { acceptedOnlyHelperLinesOf } from './route-notes.ts'
-import { caseLabel } from './select-cases.ts'
 import { resolveTddBase, shortCommitOf } from './tdd-base.ts'
 import {
 	countChangedFiles,
@@ -85,6 +84,7 @@ import type {
 	TddBase,
 	TddCheck,
 	TddState,
+	TestCaseId,
 	VitestConfigs,
 } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
@@ -236,6 +236,7 @@ async function judgeTddReceipts(params: {
 			.map((line) => `flag  ${caseLabel(line)}  ${line.flags.join(', ')}`),
 	]
 	const labels = state.cases.map((line) => caseLabel(line))
+	const ledgerCases = ledgerCasesOf({ ledger })
 	const movePairs = pairedMovesOf({ root, base, presence })
 	const files = [...new Set(state.cases.map((line) => line.file))]
 	const revisedCases = state.cases.filter((line) => line.status === 'revised')
@@ -255,6 +256,7 @@ async function judgeTddReceipts(params: {
 					why: 'no case of the change has that name',
 					reason: acceptance.reason,
 					candidates: labels,
+					known: state.cases,
 				}),
 			),
 		...revisions
@@ -271,7 +273,8 @@ async function judgeTddReceipts(params: {
 					entry: revision.case,
 					why: 'no case of the change stands revised by a red run',
 					reason: revision.reason,
-					candidates: namesOneCase(revision.case) ? labels : files,
+					candidates: isCaseForm(revision.case) ? labels : files,
+					known: state.cases,
 				}),
 			),
 		...gone
@@ -298,7 +301,7 @@ async function judgeTddReceipts(params: {
 					!state.cases.some(
 						(line) =>
 							line.flags.includes('moved') &&
-							findMovedFroms({ entries: [entry], testCase: line }).length > 0,
+							findMovedFroms({ entries: [entry], testCase: line, known: ledgerCases }).length > 0,
 					),
 			)
 			.map((entry) =>
@@ -324,7 +327,7 @@ async function judgeTddReceipts(params: {
 							removeWords: [entry.from, entry.to],
 							why: `no case of the change carries a red from ${entry.from}`,
 							reason: entry.reason,
-							candidates: namesOneCase(entry.to) ? labels : files,
+							candidates: isCaseForm(entry.to) ? labels : files,
 						}),
 			),
 	)
@@ -437,9 +440,7 @@ function isPairedMove(params: {
 }): boolean {
 	const { entry } = params
 	return (
-		!namesOneCase(entry.from) &&
-		!namesOneCase(entry.to) &&
-		params.pairs.get(entry.to) === entry.from
+		!isCaseForm(entry.from) && !isCaseForm(entry.to) && params.pairs.get(entry.to) === entry.from
 	)
 }
 
@@ -518,14 +519,19 @@ function unusedEntryLine(params: {
 	/** The entry's reason; a `moved` entry has none. */
 	reason?: string
 	candidates: readonly string[]
+	/** The change's cases: an entry in case form names its nearest whole id among them (`nearestCaseIds`). */
+	known?: readonly TestCaseId[]
 	/** What `--remove` takes to drop the entry: the entry itself, or a move's from and to. */
 	removeWords?: readonly string[]
 }): string {
-	const [closest] = closestNames({
-		name: params.entry,
-		candidates: params.candidates,
-		limit: UNUSED_ENTRY_CLOSEST_LIMIT,
-	})
+	const [closest] =
+		params.known !== undefined && isCaseForm(params.entry)
+			? nearestCaseIds({ written: params.entry, known: params.known })
+			: closestNames({
+					name: params.entry,
+					candidates: params.candidates,
+					limit: UNUSED_ENTRY_CLOSEST_LIMIT,
+				})
 	const named = closest === undefined ? '' : UNUSED_ENTRY_CLOSEST.replace('{label}', () => closest)
 	const remove = UNUSED_ENTRY_REMOVE.replace('{list}', params.list).replace('{entry}', () =>
 		(params.removeWords ?? [params.entry]).map((word) => shellWord(word)).join(' '),

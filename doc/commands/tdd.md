@@ -48,6 +48,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           itself is refused (exit 2, nothing run or recorded); a name matching no test file of the
           change is refused (exit 1, naming the word, its read form and the closest changed test
           files)
+  targets - a case target is a whole case id (the package path, ::, the whole title, [project] when
+            a project runs it), as every line prints it; no suffix names the case in every project,
+            curly and straight quotes read alike; the targets are resolved against the cases the run
+            reported before anything is recorded, and one that cannot be refuses the whole run (exit
+            2, one line per target, nothing recorded): no such case id with the nearest ids, or with
+            the cases only the runner ran (node, pytest), or naming a case the run skipped, or whose
+            file could not be listed (its load error named), or whose file the run never named
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,
@@ -137,6 +144,25 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `__pycache__` or `.pytest_cache`, and xdist is off for it. A pytest case moved to another file is a new
     case. No pytest in the interpreter: the run fails naming the folder.
   - `red` given only `<file>::<case>` targets runs only those cases, whatever the runner.
+  - A case target is a whole case id, the form every id prints in (the package path, `::`, the whole title, ` [project]`
+    when a project runs it): what a line prints can be typed back. Without a suffix it names the case in every project
+    that runs it; curly and straight quotes read alike (vitest and node: the name filter matches either; the pytest plugin
+    matches names exactly, so a pytest target is typed with the quotes of its title). The printed label is read first, then
+    the whole title when exactly one case has it, then a suffix as a project, so a title ending in a literal ` [x]` still
+    runs. The targets are
+    resolved against the cases the run reported, before any receipt, ledger line or freeze is written; a target that
+    cannot be resolved refuses the whole run (exit 2, one line per target, nothing recorded):
+    - `no such case id: <id>; the nearest: <ids>` for a vitest case the run does not hold (the whole id first, a cut id
+      included), or `; <file> holds no case it can name` when its file holds none;
+    - `no such case id: <id>; this runner reports only the cases it ran` for a node or pytest case, which the run lists
+      only when it ran it, so no nearest id can be named;
+    - `<id> names <ids>, which the run skipped (a name filter, a runtime skip condition or a skip mark)`; a case skipped
+      as written keeps its handling, and `green` judges a runtime skip of a file moved with its bytes, so it is no refusal
+      there;
+    - `<file>: its cases cannot be listed (<load error>)` when the file is one of the run's but failed to load (the same
+      line the lot verbs print);
+    - `<id>: the run never named its file` when the file is one of the run's but the run named none of it, with no load
+      error (the config does not run it, say).
   - vitest projects: `red`, `green` and the collect behind `status`, the gate and the hook run each vitest test file
     in the projects the package's CI runs it in, read from the package itself, no setting: its own test workflow
     (`.github/workflows/_test.yml`, every step of every job, whatever its `if:`) and the npm scripts its steps reach
@@ -212,9 +238,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   - Two cases of one run sharing a file, a project and a name share one id, and a receipt names one case: every
     case of such a group is refused (`red` and `green`), whatever its state, with `2 cases share this id
     (lines 12, 12): <hint>` (a case without a location prints `?`). The hint is `rename one` for two plain
-    calls; for a case of an `.each` / `.for` table (or under one) it says to spell each title in full:
-    vitest cuts a `$` field of an each-title at its `truncateThreshold` and prints any array as `[ Array(n) ]`, so
-    two rows can read the same; `truncateThreshold: 0` in the package's vitest config is the other fix. A member
+    calls; for a case of an `.each` / `.for` table (or under one) it says to name each row by a short distinct field
+    (`$name`): vitest prints any array as `[ Array(n) ]`, so two rows can read the same. The cli sets vitest's title
+    truncation itself, so the runs name a case by its whole title and a package sets nothing. A member
     the run does not judge (skipped, filtered out by `-t`, not targeted by `green`) gets a `duplicate  <case>
     <reason>` line and no receipt. The cases of the group stay out of the move matching, the rest of the file is
     judged as usual, and the exit is 1. `--json` holds `duplicates: [{ file, project, name, lines }]` (empty when

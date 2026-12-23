@@ -10,9 +10,9 @@ import {
 	ACCEPT_PERSON_ROUTE,
 	ACCEPT_STANDING_NOTES,
 } from './accept-standing.constants.ts'
+import { caseLabel } from './case-id.ts'
 import { isProvenRedThenGreen } from './counting-receipts.ts'
 import { entryNamesCase, unverifiedNoteOf } from './lot-declaration.ts'
-import { caseLabel } from './select-cases.ts'
 import { UNNAMED_LOT } from './tdd.constants.ts'
 
 import type {

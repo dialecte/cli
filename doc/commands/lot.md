@@ -727,6 +727,17 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           tdd red carries the red (flag moved) when the test call and the test code it reads are as
           that red froze them and it does not pass on the base production, else refuses
   accept - a case is <file>::<name>
+  accept|revised|gone|moved <case> - the case id is read among the cases the verb knows (accept,
+    revised and moved <to>: the change's cases now; gone and moved <from>: the package's cases with
+    a red receipt in the ledger), quotes folded, the printed label first (the title and its
+    [project], as a line prints it), else the whole title when exactly one case has it, else a
+    trailing [p] as project p; the canonical label is stored (moved written without [project] is
+    stored without it, for every project); accept, revised and gone name one case (a case several
+    projects run needs its [project]); an id naming no case is refused (exit 2, nothing written)
+    with the nearest whole ids, or with <file> is not a test file of the lot's change, or with
+    <file>: its cases cannot be listed (<load error>) when it fails to load; lot accept outside the
+    lot's own worktree is refused with its own line; a moved of two cases reads the cases, so only
+    the async entry of dialecte lot runs it
   accept - needs engine evidence for the case at its hash now, the first of: a round red
            (round-<k>), passing on the lot base (tdd red's base verdict, its reason written existing
            behaviour (passes on the lot base): <reason>), a person on a case with no red receipt

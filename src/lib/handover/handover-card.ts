@@ -59,10 +59,10 @@ import { shellQuote, shellWord } from '../shell-quote.ts'
 import { readRecordedStandardLine, readStandardLine } from '../standard/read-standard-line.ts'
 import { STACK_CARD_LINE_NAME } from '../store/stack.constants.ts'
 import { readStack, stackTextOf } from '../store/stack.ts'
+import { caseLabel, ledgerCasesOf } from '../tdd/case-id.ts'
 import { countingReceipts, describeSkippedReceipts } from '../tdd/counting-receipts.ts'
 import { writtenLinesOf } from '../tdd/duplicate-case-ids.ts'
 import {
-	caseOfEntry,
 	entryNamesCase,
 	fileHashCurrentsOf,
 	findCaseEntry,
@@ -77,7 +77,6 @@ import {
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
 import { readRetiredRedsOf } from '../tdd/retired-reds.ts'
-import { caseLabel } from '../tdd/select-cases.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
 	countChangedFiles,
@@ -528,7 +527,8 @@ function tddSection(params: {
 	const base = resolveBase({ root, packageJson })
 	if (exemption.kind === 'exempt')
 		lines.push(exemptLineOf({ root, packageJson, base, reason: exemption.reason }))
-	const { acceptances, revisions } = checkedDeclarationsOf({ root })
+	const ledger = readLedger(root)
+	const { acceptances, revisions } = checkedDeclarationsOf({ root, ledger })
 	if ('failure' in acceptances) lines.push(plainLine(acceptances.failure))
 	if ('failure' in revisions) lines.push(plainLine(revisions.failure))
 	const goneEntries = readGoneEntries(root)
@@ -536,7 +536,6 @@ function tddSection(params: {
 	const gone = 'failure' in goneEntries ? [] : goneEntries
 	// the lot store's retirements, read once: each is listed to read, and the read rule skips the receipts it voids
 	const retired = readRetiredRedsOf({ root })
-	const ledger = readLedger(root)
 	if ('failure' in ledger) {
 		lines.push(plainLine(ledger.failure))
 		lines.push(
@@ -557,7 +556,6 @@ function tddSection(params: {
 	const declaredAcceptances = 'failure' in acceptances ? [] : acceptances
 	const declaredRevisions = 'failure' in revisions ? [] : revisions
 	// the entries the lot store backs count; every entry is read for the unused ones (station decision D1)
-	const countedAcceptances = verifiedEntriesOf(declaredAcceptances)
 	const countedRevisions = verifiedEntriesOf(declaredRevisions)
 	const accepted = caseEntryLines({
 		receipts,
@@ -618,16 +616,10 @@ function tddSection(params: {
 	)
 	if (accepted.listed.length)
 		lines.push(...acceptedLines({ listed: accepted.listed, declared: declaredAcceptances }))
-	// an accept a person signed: counted, flagged
+	// an accept a person signed: counted (each listed entry is one of the counted ones), flagged
 	lines.push(
 		...accepted.listed.flatMap(({ entry }) => {
-			const flag = personFlagOf(
-				findCaseEntry({
-					entries: countedAcceptances,
-					testCase: caseOfEntry(entry.case),
-					list: 'accept',
-				}),
-			)
+			const flag = personFlagOf(entry)
 			return flag === undefined ? [] : [plainLine(`${entry.case}  ${flag}`)]
 		}),
 	)
@@ -689,19 +681,28 @@ function exemptLineOf(params: {
 
 /**
  * The lot file's `accept` and `revised` entries of the package at `root`, each checked against the lot store of the lot
- * whose own worktree holds it (design LEH-SKW A1, A2, N6): an accept at its test file's bytes now. Outside a lot's own
- * worktree none is backed (fail closed). Or why a list cannot be read.
+ * whose own worktree holds it (design LEH-SKW A1, A2, N6): an accept at its test file's bytes now, its case read among
+ * the ledger's. Outside a lot's own worktree none is backed (fail closed). Or why a list cannot be read.
  */
-function checkedDeclarationsOf(params: { root: string }): {
+function checkedDeclarationsOf(params: { root: string; ledger: TddLedger | { failure: string } }): {
 	acceptances: DeclaredCaseEntry[] | { failure: string }
 	revisions: DeclaredCaseEntry[] | { failure: string }
 } {
-	const { root } = params
+	const { root, ledger } = params
 	const lotFolder = ownLotFolderOf({ cwd: root })
 	const written = readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
-	const current = fileHashCurrentsOf({ root, entries: 'failure' in written ? [] : written })
+	const current = fileHashCurrentsOf({
+		root,
+		entries: 'failure' in written ? [] : written,
+		known: 'failure' in ledger ? [] : ledgerCasesOf({ ledger }),
+	})
 	return {
-		acceptances: readAcceptances({ root, lotFolder, current }),
+		acceptances: readAcceptances({
+			root,
+			lotFolder,
+			current,
+			...('failure' in ledger ? {} : { ledger }),
+		}),
 		revisions: readRevisions({ root, lotFolder }),
 	}
 }

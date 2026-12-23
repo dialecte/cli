@@ -21,17 +21,20 @@ export const TRUE_GATE_PACKAGE_KEY = { gate: { fast: [{ name: 'check', run: 'tru
 /** The run of a test file's own title at vitest's default threshold: forty characters, then the title differs. */
 export const LONG_TITLE_PREFIX = 'a'.repeat(40)
 
-/** `it.each` rows whose `$name` titles share their first forty characters (D1). */
-export const EACH_CUT_FILE = 'src/each-cut.test.ts'
-export const EACH_CUT_TEXT = [
+/** The whole title vitest gives D1's `$name` of forty `a` and an `x`: quoted, never cut. */
+export const EACH_SAME_TITLE = `'${LONG_TITLE_PREFIX}x'`
+
+/** `it.each` rows whose `$name` titles are one whole title of more than forty characters (D1). */
+export const EACH_SAME_FILE = 'src/each-same.test.ts'
+export const EACH_SAME_TEXT = [
 	VITEST_IMPORT_LINE,
-	`it.each([{ name: '${LONG_TITLE_PREFIX}x' }, { name: '${LONG_TITLE_PREFIX}y' }])('$name', () => {`,
+	`it.each([{ name: '${LONG_TITLE_PREFIX}x' }, { name: '${LONG_TITLE_PREFIX}x' }])('$name', () => {`,
 	'\texpect(1).toBe(2)',
 	'})',
 	'',
 ].join('\n')
 
-/** The same two titles spelled out through a plain loop (D2). */
+/** Two titles past vitest's default cut, sharing their first forty characters, spelled out through a plain loop (D2). */
 export const SPELLED_OUT_FILE = 'src/spelled-out.test.ts'
 export const SPELLED_OUT_TEXT = [
 	VITEST_IMPORT_LINE,
@@ -91,12 +94,12 @@ export const PAIR_AND_TWO_TEXT = [
 	'',
 ].join('\n')
 
-/** Two `describe.each` rows whose `$x` arrays print alike: the same first ten items, fifteen in all (D15). */
+/** Two `describe.each` rows holding the same fifteen-item `$x` array: one whole title (D15). */
 export const EACH_ARRAYS_FILE = 'src/each-arrays.test.ts'
 export const EACH_ARRAYS_TEXT = [
 	VITEST_IMPORT_LINE,
 	'const HEAD = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]',
-	'describe.each([{ x: [...HEAD, 11, 12, 13, 14, 15] }, { x: [...HEAD, 21, 22, 23, 24, 25] }])(',
+	'describe.each([{ x: [...HEAD, 11, 12, 13, 14, 15] }, { x: [...HEAD, 11, 12, 13, 14, 15] }])(',
 	"\t'rows $x',",
 	'\t() => {',
 	"\t\tit('plain', () => { expect(1).toBe(2) })",
@@ -137,7 +140,7 @@ export const MOVED_CASE_NAME = 'D > DD_1 > keeps attribute a'
 export const REASON_START = '2 cases share this id (lines '
 
 /** A fragment of the table hint and the whole plain one. */
-export const TABLE_HINT_FRAGMENT = 'spell each title in full'
+export const TABLE_HINT_FRAGMENT = 'two rows give the same whole title'
 export const RENAME_HINT = 'rename one'
 
 /** A case the stub makes red then green, and an untargeted duplicate pair on lines 4 and 5 (Q18 at green). */

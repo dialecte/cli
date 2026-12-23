@@ -11,9 +11,9 @@ import { join } from 'node:path'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { appendStoreLine, readStoreLines } from '../store/store-lines.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { caseLabel, sameCaseId } from './case-id.ts'
 import { receiptsOf } from './counting-receipts.ts'
 import { retiredCutOf } from './retired-reds.ts'
-import { caseLabel } from './select-cases.ts'
 import {
 	ACCEPT_EVIDENCE_NONE,
 	BASE_PASS_REFUSALS,
@@ -109,13 +109,15 @@ function isRoundEvidence(evidence: AcceptEvidenceKind): evidence is `round-${num
 
 /**
  * The lines of the case that still stand: those after its last `removed` line (a removal voids every line before it),
- * the case compared as written.
+ * the case compared as one id (`sameCaseId`: a line typed with curly quotes keeps matching).
  */
 export function activeLinesOf(params: {
 	storeLines: readonly AcceptStoreLine[]
 	label: string
 }): AcceptStoreLine[] {
-	const ofCase = params.storeLines.filter((line) => line.case === params.label)
+	const ofCase = params.storeLines.filter((line) =>
+		sameCaseId({ left: line.case, right: params.label }),
+	)
 	const removed = ofCase.map((line) => line.kind === 'removed').lastIndexOf(true)
 	return ofCase.slice(removed + 1)
 }

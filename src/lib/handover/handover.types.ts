@@ -5,7 +5,7 @@ import type { CardGateLine, CheckKey, GateRecordMode } from '../gate-records/gat
 import type { PackageJson } from '../package-json.types.ts'
 import type { Profile } from '../profile/profile.types.ts'
 import type { QualityStanding } from '../quality/quality.types.ts'
-import type { LotCaseEntry, SkippedReceipt, TddReceipt, TestCaseId } from '../tdd/tdd.types.ts'
+import type { DeclaredCaseEntry, SkippedReceipt, TddReceipt, TestCaseId } from '../tdd/tdd.types.ts'
 import type { ListedWorktree } from '../worktree/worktree.types.ts'
 import type { HANDOVER_ENTRY_STATES } from './handover.constants.ts'
 import type { StrayProcesses } from './stray-processes.types.ts'
@@ -395,7 +395,7 @@ export type StagedLockEntry = {
 export type TddProof = 'red' | 'proven' | 'unchanged' | 'kept'
 
 /** An accepted or revised receipt with the lot file entry that names its case. */
-export type DeclaredReceipt = { receipt: TddReceipt; entry: LotCaseEntry }
+export type DeclaredReceipt = { receipt: TddReceipt; entry: DeclaredCaseEntry }
 
 /** A case of the change with the receipts the read rule skips (`countingReceipts`), for the card's entries to read. */
 export type CaseSkippedReceipts = { testCase: TestCaseId; skipped: SkippedReceipt[] }

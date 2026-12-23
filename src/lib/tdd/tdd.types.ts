@@ -1,3 +1,4 @@
+import type { CommandResult } from '../command-result.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
@@ -14,8 +15,29 @@ import type { TestCodePath, TestCodePresence } from './test-code-presence.types.
  */
 export type TestCaseId = { file: string; name: string; project: string }
 
+/** Which projects a case id without a ` [project]` suffix names: the one case, or the case in every project. */
+export type CaseIdProjects = 'exact' | 'every'
+
+/** One reading of a written case id's name: the name and the project its ` [p]` suffix names, or none. */
+export type CaseIdReading = { name: string; project: string }
+
+/** What a written case id resolves to among the known cases: the cases it names, the labels it could mean, or none. */
+export type CaseIdResolution<Case extends TestCaseId = TestCaseId> =
+	| { cases: Case[] }
+	| { ambiguous: string[] }
+	| { unknown: { nearest: string[] } }
+
 /** Every case of the change at its case hash, by its label (`caseLabel`): what `lot accept` reads a case's hash from. */
 export type CaseHashes = ReadonlyMap<string, { testCase: TestCaseId; caseHash: string }>
+
+/**
+ * What `readCaseHashes` lists: every case of the change by its label (`hashes`) and the test files of the change
+ * (`files`); a change holding a test file that lists no case is a failure, never a listing.
+ */
+export type CaseListing = {
+	hashes: CaseHashes
+	files: readonly string[]
+}
 
 /** A test case with the hash of its own test call. */
 export type HashedTestCase = TestCaseId & { caseHash: string }
@@ -97,6 +119,17 @@ export type TomlRead<T> = { value: T; end: number }
 
 /** A TOML value as the pytest reader keeps it: a string, a list, or another value it does not read. */
 export type TomlValue = string | TomlValue[] | { unread: string }
+
+/** The keys of a vitest project's config that cut the titles of table rows: vitest 5's own key, vitest 4's chai one. */
+export type TitleCutConfig = {
+	readonly taskTitleValueFormatTruncate?: number
+	readonly chaiConfig?: Readonly<Record<string, unknown>>
+}
+
+/** The keys to set on a project's config so its table-row titles are never cut. */
+export type TitleCut =
+	| { taskTitleValueFormatTruncate: 0 }
+	| { chaiConfig: Readonly<Record<string, unknown>> }
 
 export type ReportedCaseState = 'passed' | 'failed' | 'skipped' | 'pending'
 
@@ -495,9 +528,12 @@ export type LotGoneEntry = { file: string; reason: string }
 /** The lists of cases a lot file may hold. */
 export type LotCaseList = 'accept' | 'revised'
 
-/** What the command line names: cases (`<file>::<name>`) and files. */
+/**
+ * What the command line names: cases (`<file>::<name>`) and files. A case is its file and whole name as written; once
+ * the run resolved it (`resolveTargets`), one entry per case it names, with the project that runs it.
+ */
 export type TddTargets = {
-	cases: Array<{ file: string; name: string }>
+	cases: Array<{ file: string; name: string; project?: string }>
 	files: string[]
 	/** One entry per word, in the order named: the word as written and the package path read from it. */
 	named: NamedPath[]
@@ -505,6 +541,9 @@ export type TddTargets = {
 
 /** A named word as written and the package path read from it (a case word: the path of its file part). */
 export type NamedPath = { written: string; path: string }
+
+/** What `resolveTargets` answers: the targets as the run's cases resolved them, or one refusal line per target that names no case. */
+export type ResolvedTargets = { targets: TddTargets } | { refusals: string[] }
 
 /** What `parseTargets` answers: the targets with every file part read, or the refusal of the first word that names no package path. */
 export type ParsedTargets = TddTargets | { refusal: string }
@@ -669,6 +708,8 @@ export type TddState = {
 	unlisted: UnlistedFile[]
 	/** The red-receipted cases of the change's files with no verdict in the change: what `tdd green` refuses; `[]` when none. */
 	unaccounted: UnaccountedRed[]
+	/** The test files of the change (changed or moved), in path order. */
+	files: string[]
 	/** The changed test files whose run reports no case, with why (`ZERO_CASE_REASONS`); absent when none. */
 	zeroCases?: ZeroCaseRefusal[]
 	/** The changed test files no vitest config includes: out of the selection; absent when none. */
@@ -1039,3 +1080,31 @@ export type WholeStateReturn = { green: TddReceipt }
  * file of the lot; the case hash that receipt proved and the time of its green.
  */
 export type GuardCase = { testCase: TestCaseId; caseHash: string; greenAt: string }
+
+/**
+ * What a green's run and target resolution gives: a result (the run failed, or a target is refused), else the context
+ * with the resolved targets, the run's modules and cases, and the reader of a skip this run judges.
+ */
+export type GreenRun =
+	| { result: CommandResult }
+	| {
+			context: TddContext
+			modules: ReportedModule[]
+			cases: RunCase[]
+			unlisted: UnlistedFile[]
+			isSkippedAtThisRun: (testCase: RunCase) => boolean
+	  }
+
+/**
+ * What a red's run and target resolution answer (`runAndResolveRed`): the result that ends the command (the run failed,
+ * or a target is refused), else the context with the resolved targets, the run's modules and cases, and the head run's
+ * duration in milliseconds.
+ */
+export type RedRun =
+	| { result: CommandResult }
+	| {
+			context: TddContext
+			modules: ReportedModule[]
+			listed: { cases: RunCase[]; unlisted: UnlistedFile[] }
+			headRunMs: number
+	  }

@@ -61,19 +61,26 @@ import {
 	lastRedReceiptOf,
 	readAcceptLines,
 } from '../lib/tdd/accept-evidence.ts'
+import { CASE_ID_OUTSIDE_CHANGE } from '../lib/tdd/case-id.constants.ts'
+import {
+	caseIdRefusalOf,
+	caseLabel,
+	isCaseForm,
+	ledgerCasesOf,
+	resolveCaseId,
+	splitCaseId,
+	storedCaseIdOf,
+} from '../lib/tdd/case-id.ts'
 import { countingReceipts, receiptsOf } from '../lib/tdd/counting-receipts.ts'
 import {
 	appendRevisionLine,
 	foldedLinesOf,
-	namedByEntry,
-	namesOneCase,
 	readRevisions,
 	verifiedEntriesOf,
 } from '../lib/tdd/lot-declaration.ts'
 import { readRetiredReds } from '../lib/tdd/retired-reds.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
-import { caseLabel } from '../lib/tdd/select-cases.ts'
-import { readLedger } from '../lib/tdd/tdd-files.ts'
+import { isTestFile, readLedger } from '../lib/tdd/tdd-files.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 import {
 	ACCEPT_EVIDENCE_NONE,
@@ -121,18 +128,21 @@ import { lotStop } from './lot-stop.ts'
 import { runLotVerify } from './lot-verify.ts'
 import { waitLot } from './lot-wait.ts'
 import {
+	ACCEPT_OUTSIDE_LOT_WORKTREE,
 	LOT_ACCEPT_LISTING_FAILURE,
 	LOT_ACCEPT_SIGNATURE_OPTIONS,
 	ACCEPT_SIGNER_ROUTES,
 	LOT_ACCEPT_VERB,
 	LOT_CASE_LIST_VERBS,
 	LOT_MOVED_GLOB_FROM,
+	LOT_MOVED_LISTING_FAILURE,
 	LOT_MOVED_MIXED,
 	LOT_NOT_RUN_BY_RUN_LOT,
 	LOT_REMOVE_CLOSEST_LIMIT,
 	LOT_REMOVE_KEYS,
 	LOT_REMOVE_LINES,
 	LOT_REMOVE_OPTION,
+	LOT_REVISED_LISTING_FAILURE,
 	LOT_REVISED_REFUSALS,
 	NO_RUNNING_STATION,
 	PERSON_ACCEPT_RED_REFUSALS,
@@ -151,6 +161,8 @@ import type { LotIdentity } from '../lib/store/store.types.ts'
 import type { ResolveMode } from '../lib/store/store.types.ts'
 import type { AcceptStoreLine } from '../lib/tdd/accept-evidence.types.ts'
 import type {
+	CaseListing,
+	CaseIdProjects,
 	LotCaseEntry,
 	LotCaseList,
 	LotDeclarationToWrite,
@@ -158,6 +170,7 @@ import type {
 	LotMovedEntry,
 	TddLedger,
 	TddReceipt,
+	HashedTestCase,
 	TestCaseId,
 } from '../lib/tdd/tdd.types.ts'
 import type { AskFunction, RemovableList, RunLotCommandParams } from './lot.types.ts'
@@ -197,6 +210,7 @@ export async function runLotCommand(params: RunLotCommandParams): Promise<Comman
 	const [verb, ...words] = params.argv
 	if (isRetirement({ verb, words }))
 		return await runLotRetire({ cwd: params.cwd, words, now: params.now ?? new Date() })
+	if (isCaseFormMove({ verb, words })) return await writeCaseMove({ cwd: params.cwd, words })
 	if (isCaseListVerb(verb))
 		return await runCaseListVerb({
 			cwd: params.cwd,
@@ -288,8 +302,8 @@ export function runLot(params: {
 	const refusal = placeRefusalOf({ cwd: params.cwd, argv: params.argv })
 	if (refusal !== undefined) return refusal
 	const [verb, ...words] = params.argv
-	// accept, revised and the case form of gone read the cases in process: a sync caller cannot wait on them
-	if (isCaseListVerb(verb) || isRetirement({ verb, words }))
+	// accept, revised and the case forms of gone and moved read the cases in process: a sync caller cannot wait on them
+	if (isCaseListVerb(verb) || isRetirement({ verb, words }) || isCaseFormMove({ verb, words }))
 		return resultOf({
 			exitCode: 2,
 			lines: [fillMessage({ template: LOT_NOT_RUN_BY_RUN_LOT, values: { verb } })],
@@ -372,7 +386,8 @@ export function runLot(params: {
 /**
  * The verbs of the lot declaration (`LOT_VERBS`) that read no case: `gone`, `moved`, `mutation`, `exempt`; the words
  * checked and the lot file read, then the entry written or (`--remove`) dropped; usage for a verb it does not know or
- * the wrong number of words. `accept` and `revised` never reach it: only `runLotCommand` runs them (`runCaseListVerb`).
+ * the wrong number of words. `accept`, `revised` and a `moved` of two cases never reach it: only `runLotCommand` runs
+ * them (`runCaseListVerb`, `writeCaseMove`).
  */
 function runDeclarationVerb(params: {
 	cwd: string
@@ -394,7 +409,7 @@ function runDeclarationVerb(params: {
 		return { exitCode: 2, output: renderLotUsage() }
 	if (
 		moved &&
-		(namesOneCase(words[0]) !== namesOneCase(words[1]) || words.some((word) => word.trim() === ''))
+		(isCaseForm(words[0]) !== isCaseForm(words[1]) || words.some((word) => word.trim() === ''))
 	)
 		return resultOf({
 			exitCode: 2,
@@ -404,7 +419,7 @@ function runDeclarationVerb(params: {
 				),
 			],
 		})
-	if (moved && !namesOneCase(words[0]) && GLOB_MAGIC_PATTERN.test(words[0]))
+	if (moved && !isCaseForm(words[0]) && GLOB_MAGIC_PATTERN.test(words[0]))
 		return resultOf({
 			exitCode: 2,
 			lines: [LOT_MOVED_GLOB_FROM.replace('{from}', () => JSON.stringify(words[0]))],
@@ -418,7 +433,101 @@ function runDeclarationVerb(params: {
 
 /** `lot gone <case> ...`: the retirement of a red, told from the file or glob form by what its first word names. */
 function isRetirement(params: { verb: string | undefined; words: readonly string[] }): boolean {
-	return params.verb === RETIRE_VERB && namesOneCase(params.words[0] ?? '')
+	return params.verb === RETIRE_VERB && isCaseForm(params.words[0] ?? '')
+}
+
+/**
+ * `lot moved <from> <to> <reason>` whose words pass the sync checks and both name cases: resolved against the cases, run
+ * only by `runLotCommand`. A usage, mixed, blank, file or glob form keeps the sync path.
+ */
+function isCaseFormMove(params: { verb: string | undefined; words: readonly string[] }): boolean {
+	const { words } = params
+	return (
+		params.verb === 'moved' &&
+		words.length === 3 &&
+		isCaseForm(words[0]) &&
+		isCaseForm(words[1]) &&
+		words.every((word) => word.trim() !== '')
+	)
+}
+
+/**
+ * `lot moved <from> <to> <reason>`, both cases (design CID-1 3.3, 3.4): `from` read among the package's cases with a red
+ * receipt, `to` among the change's cases now, both in every project; each stored as its canonical id (`storedCaseIdOf`:
+ * no suffix when written without one). An id naming no case, or a `to` outside the change, is refused, nothing written.
+ */
+async function writeCaseMove(params: { cwd: string; words: string[] }): Promise<CommandResult> {
+	const [from, to, reason] = params.words
+	const read = readLotDeclarationToWrite({ cwd: params.cwd })
+	if ('exitCode' in read) return read
+	const { root } = read
+	const ledger = readLedger(root)
+	if ('failure' in ledger) return movedListingFailureOf(ledger.failure)
+	const reds = ledgerCasesOf({ ledger, kind: 'red' })
+	const fromResolved = resolveCaseId({ written: from, known: reds, projects: 'every' })
+	if (!('cases' in fromResolved))
+		return resultOf({
+			exitCode: 2,
+			lines: [caseIdRefusalOf({ written: from, resolution: fromResolved, known: reds })],
+		})
+	const listing = await readCaseHashes({ root })
+	if ('failure' in listing) return movedListingFailureOf(listing.failure)
+	const toResolved = namedInChange({ root, written: to, listing, projects: 'every' })
+	if ('refusal' in toResolved) return resultOf({ exitCode: 2, lines: [toResolved.refusal] })
+	return writeDeclared({
+		read,
+		verb: 'moved',
+		words: [
+			storedCaseIdOf({ written: from, cases: fromResolved.cases }),
+			storedCaseIdOf({ written: to, cases: toResolved.cases }),
+			reason,
+		],
+	})
+}
+
+/** The result of a case-form move whose ledger or cases could not be read. */
+function movedListingFailureOf(failure: string): CommandResult {
+	return resultOf({
+		exitCode: 1,
+		lines: [fillMessage({ template: LOT_MOVED_LISTING_FAILURE, values: { failure } })],
+	})
+}
+
+/**
+ * The cases of the change now (`listing`) that `written` names (`resolveCaseId`), or the line why none:
+ * - the file is a test file the change leaves alone: `CASE_ID_OUTSIDE_CHANGE`;
+ * - else no such case id with the nearest (or none the file holds), or ambiguous.
+ */
+function namedInChange(params: {
+	root: string
+	written: string
+	listing: CaseListing
+	projects: CaseIdProjects
+}): { cases: HashedTestCase[] } | { refusal: string } {
+	const { root, written, listing } = params
+	const known = [...listing.hashes.values()].map(function hashedCase(hashed) {
+		return { ...hashed.testCase, caseHash: hashed.caseHash }
+	})
+	const resolution = resolveCaseId({ written, known, projects: params.projects })
+	if ('cases' in resolution) return resolution
+	const { file } = splitCaseId(written)
+	if ('unknown' in resolution && !known.some((testCase) => testCase.file === file)) {
+		if (!listing.files.includes(file) && isTestFile({ root, file }) && existsSync(join(root, file)))
+			return { refusal: fillMessage({ template: CASE_ID_OUTSIDE_CHANGE, values: { file } }) }
+	}
+	return { refusal: caseIdRefusalOf({ written, resolution, known }) }
+}
+
+/** The one case of the change `written` names, with its hash now, or the line why none (`namedInChange`, exact). */
+function oneNamedInChange(params: {
+	root: string
+	written: string
+	listing: CaseListing
+}): { testCase: TestCaseId; caseHash: string } | { refusal: string } {
+	const resolved = namedInChange({ ...params, projects: 'exact' })
+	if ('refusal' in resolved) return resolved
+	const [{ caseHash, ...testCase }] = resolved.cases
+	return { testCase, caseHash }
 }
 
 /** The case lists whose verbs read the cases in process, run only by `runLotCommand`. */
@@ -482,7 +591,7 @@ async function runCaseListVerb(params: {
 		return removed
 	}
 	if (words.length !== 2) return { exitCode: 2, output: renderLotUsage() }
-	if (list === 'accept' && !namesOneCase(words[0]))
+	if (list === 'accept' && !isCaseForm(words[0]))
 		return resultOf({
 			exitCode: 2,
 			lines: [
@@ -506,17 +615,45 @@ async function runCaseListVerb(params: {
 		return await writeAccept({ cwd: params.cwd, read, testCase: words[0], reason: words[1], now })
 	const station = runningTestWriterOf({ cwd: params.cwd })
 	if ('exitCode' in station) return station
-	const written = writeDeclared({ read, verb: list, words })
+	const entry = await revisedEntryOf({ root: read.root, written: words[0] })
+	if (typeof entry !== 'string') return entry
+	const written = writeDeclared({ read, verb: list, words: [entry, words[1]] })
 	appendRevisionLine({
 		lotFolder: station.lotFolder,
 		line: {
-			entry: words[0],
+			entry,
 			reason: words[1],
 			at: now.toISOString(),
 			station: { start: station.start },
 		},
 	})
 	return written
+}
+
+/**
+ * The entry `lot revised` stores for the word written: a file or a glob as written; a case resolved among the change's
+ * cases now (exact) to its canonical label, or the refusal.
+ */
+async function revisedEntryOf(params: {
+	root: string
+	written: string
+}): Promise<string | CommandResult> {
+	const { root, written } = params
+	if (!isCaseForm(written)) return written
+	const listing = await readCaseHashes({ root })
+	if ('failure' in listing)
+		return resultOf({
+			exitCode: 1,
+			lines: [
+				fillMessage({
+					template: LOT_REVISED_LISTING_FAILURE,
+					values: { failure: listing.failure },
+				}),
+			],
+		})
+	const resolved = oneNamedInChange({ root, written, listing })
+	if ('refusal' in resolved) return resultOf({ exitCode: 2, lines: [resolved.refusal] })
+	return caseLabel(resolved.testCase)
 }
 
 /**
@@ -550,7 +687,8 @@ function signatureOf(
  * `lot accept <case> <reason>` in the lot's own worktree (design LEH-SKW A1): the case's hash read by one case listing,
  * a round red looked for among the repository's worktrees, then the evidence reader; with evidence the entry written
  * (its reason prefixed by what it rests on) and its line appended to the lot store, else refused with the reader's
- * line, nothing written. Outside a lot's own worktree no evidence can be held: refused as a case no red ran at.
+ * line, nothing written. The case is read among the change's cases (exact) and stored by its canonical label; an
+ * id naming none is refused. Outside a lot's own worktree no case of the lot can be read: refused with its own line.
  */
 async function writeAccept(params: {
 	cwd: string
@@ -561,31 +699,35 @@ async function writeAccept(params: {
 }): Promise<CommandResult> {
 	const { read, now } = params
 	const root = read.root
-	const noRun = resultOf({
-		exitCode: 2,
-		lines: [
-			fillMessage({ template: ACCEPT_EVIDENCE_NONE.noRun, values: { case: params.testCase } }),
-		],
-	})
 	const lotFolder = ownLotFolderOf({ cwd: root })
-	if (lotFolder === undefined) return noRun
-	const hashes = await readCaseHashes({ root })
-	if ('failure' in hashes) return acceptListingFailureOf(hashes.failure)
-	const named = namedByEntry({ named: hashes, entry: params.testCase })
-	if (named === undefined) return noRun
+	if (lotFolder === undefined)
+		return resultOf({
+			exitCode: 2,
+			lines: [
+				fillMessage({
+					template: ACCEPT_OUTSIDE_LOT_WORKTREE,
+					values: { case: shellWord(params.testCase) },
+				}),
+			],
+		})
+	const listing = await readCaseHashes({ root })
+	if ('failure' in listing) return acceptListingFailureOf(listing.failure)
+	const named = oneNamedInChange({ root, written: params.testCase, listing })
+	if ('refusal' in named) return resultOf({ exitCode: 2, lines: [named.refusal] })
 	const { testCase, caseHash } = named
+	const label = caseLabel(testCase)
 	const packagePath = readPackagePrefix({ root })
 	const fileHash = fileHashOf({ root, file: testCase.file }) ?? ''
 	const storeLines = foldedLinesOf({
 		storeLines: readAcceptLines({ lotFolder, package: packagePath }),
-		entry: { case: caseLabel(testCase), reason: params.reason },
+		entry: { case: label, reason: params.reason },
 	})
 	const ledger = readLedgerOrEmpty(root)
 	const at = now.toISOString()
 	const base = {
 		kind: 'accept' as const,
 		package: packagePath,
-		case: params.testCase,
+		case: label,
 		caseHash,
 		fileHash,
 		at,
@@ -628,7 +770,7 @@ async function writeAccept(params: {
 	const written = writeDeclared({
 		read,
 		verb: 'accept',
-		words: [params.testCase, line?.kind === 'accept' ? line.reason : params.reason],
+		words: [label, line?.kind === 'accept' ? line.reason : params.reason],
 	})
 	if (line !== undefined) appendAcceptLine({ lotFolder, line })
 	return written
@@ -724,25 +866,20 @@ async function writePersonAccept(params: {
 	const root = packagePath === '' ? worktree : join(worktree, packagePath)
 	const read = readLotDeclarationToWrite({ cwd: root })
 	if ('exitCode' in read) return read
-	const hashes = await readCaseHashes({ root })
-	if ('failure' in hashes)
+	const listing = await readCaseHashes({ root })
+	if ('failure' in listing)
 		return resultOf({
 			exitCode: 1,
 			lines: [
 				fillMessage({
 					template: LOT_ACCEPT_LISTING_FAILURE,
-					values: { failure: hashes.failure },
+					values: { failure: listing.failure },
 				}),
 			],
 		})
-	const named = namedByEntry({ named: hashes, entry: params.testCase })
-	if (named === undefined)
-		return resultOf({
-			exitCode: 2,
-			lines: [
-				fillMessage({ template: ACCEPT_EVIDENCE_NONE.noRun, values: { case: params.testCase } }),
-			],
-		})
+	const named = oneNamedInChange({ root, written: params.testCase, listing })
+	if ('refusal' in named) return resultOf({ exitCode: 2, lines: [named.refusal] })
+	const label = caseLabel(named.testCase)
 	const redRefusal = personAcceptRedRefusalOf({
 		root,
 		lotFolder,
@@ -752,13 +889,13 @@ async function writePersonAccept(params: {
 		by,
 	})
 	if (redRefusal !== undefined) return resultOf({ exitCode: 2, lines: [redRefusal] })
-	const written = writeDeclared({ read, verb: 'accept', words: [params.testCase, params.reason] })
+	const written = writeDeclared({ read, verb: 'accept', words: [label, params.reason] })
 	appendAcceptLine({
 		lotFolder,
 		line: {
 			kind: 'accept',
 			package: packagePath,
-			case: params.testCase,
+			case: label,
 			caseHash: named.caseHash,
 			fileHash: fileHashOf({ root, file: named.testCase.file }) ?? '',
 			evidence: 'person',

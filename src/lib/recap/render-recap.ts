@@ -5,6 +5,7 @@ import { counted } from '../counted.ts'
  */
 import { CARD_GATE_MARKS } from '../gate-records/gate-records.constants.ts'
 import { textOf } from '../print/print.ts'
+import { splitCaseId } from '../tdd/case-id.ts'
 import {
 	ALSO_JUDGED,
 	ASSISTANT,
@@ -81,7 +82,7 @@ function testLines(records: RecapRecords): string[] {
 	const greenPerFile = new Map<string, number>()
 	for (const [label, status] of statuses) {
 		if (status !== 'green') continue
-		const file = label.split('::')[0]
+		const { file } = splitCaseId(label)
 		greenPerFile.set(file, (greenPerFile.get(file) ?? 0) + 1)
 	}
 	const green = [...greenPerFile.values()].reduce((total, count) => total + count, 0)

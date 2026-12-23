@@ -86,6 +86,16 @@ export const NO_RUNNING_STATION = 'none'
 /** `lot accept` could not list the cases of the lot's worktree: `{failure}` why. */
 export const LOT_ACCEPT_LISTING_FAILURE = 'lot accept: {failure}'
 
+/** `lot accept` run outside a lot's own worktree, where no case of the lot can be read: `{case}` the case as written, one shell word. */
+export const ACCEPT_OUTSIDE_LOT_WORKTREE =
+	"{case}: lot accept reads the lot's cases in its own worktree; run it there"
+
+/** A case-form `lot moved` could not list the cases of the lot's worktree: `{failure}` why. */
+export const LOT_MOVED_LISTING_FAILURE = 'lot moved: {failure}'
+
+/** A case-form `lot revised` could not list the cases of the lot's worktree: `{failure}` why. */
+export const LOT_REVISED_LISTING_FAILURE = 'lot revised: {failure}'
+
 /** The verbs that read the cases in process (design LEH-SKW A1): only the async `runLotCommand` runs them. */
 export const LOT_CASE_LIST_VERBS: readonly LotCaseList[] = ['accept', 'revised']
 

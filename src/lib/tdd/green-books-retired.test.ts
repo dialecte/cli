@@ -2,8 +2,8 @@
  * The green books and a retirement: a red-receipted case that left its file owes `tdd green` a verdict (`left-file`)
  * unless a person retired its red; a red earned after the cut counts again.
  */
+import { caseLabel } from './case-id.ts'
 import { unaccountedRedsOf } from './green-books.ts'
-import { caseLabel } from './select-cases.ts'
 
 import { describe, expect, it } from 'vitest'
 

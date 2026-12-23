@@ -10,9 +10,10 @@ import { rmSync } from 'node:fs'
 
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { copyBaseTree } from './base-tree.ts'
+import { caseLabel } from './case-id.ts'
 import { findMovedByName, findMovedCases, movedCaseLabels } from './moved-cases.ts'
 import { runTestCases } from './run-test-cases.ts'
-import { caseLabel, readRunCases } from './select-cases.ts'
+import { readRunCases } from './select-cases.ts'
 import { listDeletedTestFiles, readAtBase, readSyncOutputs } from './tdd-files.ts'
 import {
 	BASE_COLLECT_FOLDER_PREFIX,

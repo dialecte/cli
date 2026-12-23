@@ -8,8 +8,8 @@ import { ownLotFolderOf } from '../design/design-gate.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { appendStoreLine, readStoreLines } from '../store/store-lines.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { caseLabel } from './case-id.ts'
 import { RETIRED_STORE_KIND } from './retired-reds.constants.ts'
-import { caseLabel } from './select-cases.ts'
 
 import type { RetiredRed, RetiredRedLine } from './retired-reds.types.ts'
 import type { TestCaseId } from './tdd.types.ts'
@@ -50,7 +50,6 @@ export function readRetiredRedsOf(params: { root: string }): RetiredRed[] {
 	})
 }
 
-// dialecte-allow duplicate-read: appends to the lot store's retirements.jsonl, a file of its own, not accepts.jsonl
 /** One line appended to the lot store's `retirements.jsonl`, in one write. */
 export function appendRetiredLine(params: { lotFolder: string; line: RetiredRedLine }): void {
 	appendStoreLine({ file: join(params.lotFolder, STORE_FILES.retirements), line: params.line })

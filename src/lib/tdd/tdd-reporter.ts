@@ -1,15 +1,40 @@
 /**
  * The vitest reporter `dialecte tdd` runs a package's tests with: at the end of the run it writes every test
  * file it saw - its collection errors, and each case with its full name, state, project, location and
- * errors (name, message, parsed frames) - as JSON to the file `DIALECTE_TDD_REPORT` names. Loaded by vitest
- * from the cli's own folder: it imports nothing but node's file system.
+ * errors (name, message, parsed frames) - as JSON to the file `DIALECTE_TDD_REPORT` names. At the start of the
+ * run it keeps every project's case titles whole. Loaded by vitest from the cli's own folder: it imports nothing
+ * at run time but node's file system (its constants file is bundled into it).
  */
 import { writeFileSync } from 'node:fs'
 
-import type { ReportedError, ReportedModule, RunnerError } from './tdd.types.ts'
-import type { Reporter, TestModule } from 'vitest/node'
+import { REPORTED_MESSAGE_LIMIT, TITLE_CUT_UNKNOWN } from './tdd-reporter.constants.ts'
+
+import type {
+	ReportedError,
+	ReportedModule,
+	RunnerError,
+	TitleCut,
+	TitleCutConfig,
+} from './tdd.types.ts'
+import type { Reporter, TestModule, Vitest } from 'vitest/node'
+
+/**
+ * The keys that keep a project's table-row titles whole under the installed vitest: its own key when its config has
+ * one, else the chai threshold of vitest 4; any other version is refused (`TITLE_CUT_UNKNOWN`).
+ */
+export function titleCutOf(params: { config: TitleCutConfig; version: string }): TitleCut {
+	if ('taskTitleValueFormatTruncate' in params.config) return { taskTitleValueFormatTruncate: 0 }
+	if (params.version.split('.')[0] === '4')
+		return { chaiConfig: { ...params.config.chaiConfig, truncateThreshold: 0 } }
+	throw new Error(TITLE_CUT_UNKNOWN.replace('{version}', params.version))
+}
 
 export default class TddReporter implements Reporter {
+	onInit(vitest: Vitest): void {
+		for (const project of vitest.projects)
+			Object.assign(project.config, titleCutOf({ config: project.config, version: vitest.version }))
+	}
+
 	onTestRunEnd(testModules: ReadonlyArray<TestModule>): void {
 		const path = process.env.DIALECTE_TDD_REPORT
 		if (!path) return
@@ -39,11 +64,17 @@ function reportError(error: RunnerError): ReportedError {
 	return {
 		...(error.name && { name: error.name }),
 		...(typeof error.code === 'string' && { code: error.code }),
-		message: error.message ?? '',
+		message: boundedMessage(error.message ?? ''),
 		frames: (error.stacks ?? []).map((frame) => ({
 			file: frame.file,
 			line: frame.line,
 			column: frame.column,
 		})),
 	}
+}
+
+/** A message cut at `REPORTED_MESSAGE_LIMIT` characters, the rest counted; a shorter one whole. */
+function boundedMessage(message: string): string {
+	if (message.length <= REPORTED_MESSAGE_LIMIT) return message
+	return `${message.slice(0, REPORTED_MESSAGE_LIMIT)} … (${message.length - REPORTED_MESSAGE_LIMIT} more characters)`
 }

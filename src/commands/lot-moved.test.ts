@@ -2,11 +2,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lotCommand } from '../../test/lot-command.ts'
+import { A4B_LABEL, A4_LABEL } from '../../test/retire-lot.constants.ts'
+import { strandedLotOf } from '../../test/retire-lot.ts'
 import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { runLot } from './lot.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const OLD_CASE = 'src/a.test.ts::a > one'
 const NEW_CASE = 'src/b.test.ts::a > one'
@@ -30,11 +34,13 @@ function declarationOf(root: string): unknown {
 
 const REASON = 'the test-rule split'
 
+// the lot workspaces stub XDG_STATE_HOME into the test's folder (createBriefWorkspace); restored after each case
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
 describe('dialecte lot moved', () => {
-	it.each([
-		{ form: 'two cases', from: OLD_CASE, to: NEW_CASE },
-		{ form: 'a file and a glob', from: 'src/a.test.ts', to: 'src/a-*.test.ts' },
-	])(
+	it.each([{ form: 'a file and a glob', from: 'src/a.test.ts', to: 'src/a-*.test.ts' }])(
 		'moved <from> <to> <reason> of $form → a { from, to, reason } entry, the rest kept',
 		({ from, to }) => {
 			const root = declaredPackage({ tdd: 'exempt: a rename' })
@@ -44,6 +50,29 @@ describe('dialecte lot moved', () => {
 			expect(declarationOf(root)).toEqual({
 				tdd: 'exempt: a rename',
 				moved: [{ from, to, reason: REASON }],
+			})
+		},
+	)
+
+	it(
+		'moved <from> <to> <reason> of two cases, through runLotCommand, the from holding a red → a { from, to, reason } entry, the rest kept',
+		{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+		async () => {
+			const stranded = await strandedLotOf({ accepted: false })
+			const root = stranded.lot.worktree
+			writeFiles({
+				root,
+				files: { '.dialecte/lot.json': `${JSON.stringify({ tdd: 'exempt: a rename' })}\n` },
+			})
+
+			const moved = await lotCommand({ cwd: root, argv: ['moved', A4_LABEL, A4B_LABEL, REASON] })
+
+			expect({ exitCode: moved.exitCode, declaration: declarationOf(root) }).toEqual({
+				exitCode: 0,
+				declaration: {
+					tdd: 'exempt: a rename',
+					moved: [{ from: A4_LABEL, to: A4B_LABEL, reason: REASON }],
+				},
 			})
 		},
 	)

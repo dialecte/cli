@@ -7,12 +7,28 @@ import { realpathSync } from 'node:fs'
 import { relative } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readWrittenCase, readWrittenPath } from '../package-path.ts'
+import { shellWord } from '../shell-quote.ts'
+import {
+	CASE_ID_FILE_NOT_RUN,
+	CASE_ID_SKIPPED,
+	CASE_ID_UNKNOWN_UNLISTED,
+} from './case-id.constants.ts'
+import {
+	caseIdRefusalOf,
+	caseLabel,
+	isCaseForm,
+	parseCaseId,
+	resolveCaseId,
+	splitCaseId,
+	unlistedFileRefusalOf,
+} from './case-id.ts'
 import { isCaseOfBase, isCaseOfChange } from './case-of-change.ts'
 import { classifyFailure } from './classify-failure.ts'
 import { isPythonCaseOfBase, isPythonCaseOfChange, pythonCaseBody } from './python-case.ts'
 import { hashText, isProductionPath } from './tdd-files.ts'
-import { CASE_ARGUMENT_SEPARATOR } from './tdd.constants.ts'
+import { NOT_RUN_CASE_STATES } from './tdd.constants.ts'
 import { testCodeTokens } from './test-code-tokens.ts'
 import { testCallTextAt } from './test-source.ts'
 
@@ -26,6 +42,8 @@ import type {
 	RunCase,
 	NamedPath,
 	ParsedTargets,
+	ResolvedTargets,
+	TestRunner,
 	SyncOutputs,
 	TargetedFiles,
 	TddTargets,
@@ -47,7 +65,7 @@ export function parseTargets(params: {
 	const files: string[] = []
 	const named: NamedPath[] = []
 	for (const written of params.words) {
-		const isCase = written.includes(CASE_ARGUMENT_SEPARATOR)
+		const isCase = isCaseForm(written)
 		const answer = isCase
 			? readWrittenCase({ root, prefix, written })
 			: readWrittenPath({ root, prefix, written })
@@ -57,10 +75,9 @@ export function parseTargets(params: {
 			named.push({ written, path: answer.path })
 			continue
 		}
-		const separator = answer.path.indexOf(CASE_ARGUMENT_SEPARATOR)
-		const file = answer.path.slice(0, separator)
-		cases.push({ file, name: answer.path.slice(separator + CASE_ARGUMENT_SEPARATOR.length) })
-		named.push({ written, path: file })
+		const parsed = parsedCaseOf(answer.path)
+		cases.push(parsed)
+		named.push({ written, path: parsed.file })
 	}
 	return { cases, files, named }
 }
@@ -220,13 +237,121 @@ export function isTargeted(params: { testCase: TestCaseId; targets: TddTargets }
 	if (targets.cases.length === 0) return true
 	return (
 		targets.files.includes(testCase.file) ||
-		targets.cases.some((named) => named.file === testCase.file && named.name === testCase.name)
+		targets.cases.some(
+			(named) =>
+				named.file === testCase.file &&
+				named.name === testCase.name &&
+				(named.project === undefined || named.project === testCase.project),
+		)
 	)
 }
 
-/** `file::name`, and ` [project]` when a project runs it. */
-export function caseLabel(testCase: TestCaseId): string {
-	return `${testCase.file}::${testCase.name}${testCase.project ? ` [${testCase.project}]` : ''}`
+/**
+ * The names a run's `-t` filter holds for the cases the command line names: every reading of each case word, so a
+ * trailing ` [p]` runs both as part of a name and as a project.
+ */
+export function targetedNames(targets: TddTargets): string[] {
+	const names = new Set<string>()
+	for (const id of caseWordsOf(targets))
+		for (const reading of parseCaseId(id).readings) names.add(reading.name)
+	return [...names]
+}
+
+/** Each case word the command line names, as one id: its file as the package path, its name as written. */
+function caseWordsOf(targets: TddTargets): string[] {
+	return targets.named
+		.filter(({ written }) => isCaseForm(written))
+		.map(({ written, path }) => `${path}${splitCaseId(written).rest}`)
+}
+
+/**
+ * A case word as the command line parsed it: its file and its name read whole, a trailing ` [p]` kept in it (the reading
+ * with no project, always the last).
+ */
+function parsedCaseOf(id: string): TddTargets['cases'][number] {
+	const { file, readings } = parseCaseId(id)
+	return { file, name: readings[readings.length - 1].name }
+}
+
+/**
+ * Each case word resolved against the cases the run reported of its file, every project: refused when it names none
+ * (vitest reports the cases its filter left out as skipped, so the line names the nearest ids; a runner reporting only
+ * what ran says so), when the run skipped every case it names and none of those skips stands (`skipStands`: a standing skip is judged as today), when its file failed to
+ * load (its load error named), or when its file is one of the run's but the run never named it; else the targets name those cases, each with its
+ * project. A word whose file the run left out on purpose (a focus marker, a module mock: each refused by its own line)
+ * stays as parsed.
+ */
+export function resolveTargets(params: {
+	targets: TddTargets
+	cases: readonly RunCase[]
+	/** The runner of each file the run listed, by path. */
+	runnerOf: (file: string) => TestRunner | undefined
+	/** The files of the run that failed to load: their cases cannot be listed. */
+	unlisted: readonly UnlistedFile[]
+	/** The file is one the run was asked to run. */
+	isRunFile: (file: string) => boolean
+	skipStands: (testCase: RunCase) => boolean
+}): ResolvedTargets {
+	const answers = caseWordsOf(params.targets).map((id) => resolveCaseTarget({ ...params, id }))
+	const refusals = answers.flatMap((answer) => ('refusal' in answer ? [answer.refusal] : []))
+	if (refusals.length > 0) return { refusals }
+	return {
+		targets: {
+			...params.targets,
+			cases: answers.flatMap((answer) => ('cases' in answer ? answer.cases : [])),
+		},
+	}
+}
+
+/** One case word of the command line resolved against the run (`resolveTargets`): the cases it names, or its refusal line. */
+function resolveCaseTarget(params: {
+	id: string
+	cases: readonly RunCase[]
+	runnerOf: (file: string) => TestRunner | undefined
+	unlisted: readonly UnlistedFile[]
+	isRunFile: (file: string) => boolean
+	skipStands: (testCase: RunCase) => boolean
+}): { cases: TddTargets['cases'] } | { refusal: string } {
+	const { id } = params
+	const written = shellWord(id)
+	const { file } = splitCaseId(id)
+	const runner = params.runnerOf(file)
+	if (runner === undefined) {
+		const unlisted = params.unlisted.find((failed) => failed.file === file)
+		if (unlisted !== undefined) return { refusal: unlistedFileRefusalOf(unlisted) }
+		return params.isRunFile(file)
+			? { refusal: fillMessage({ template: CASE_ID_FILE_NOT_RUN, values: { written } }) }
+			: { cases: [parsedCaseOf(id)] }
+	}
+	const inFile = params.cases.filter((testCase) => testCase.file === file)
+	const answer = resolveCaseId({ written: id, known: inFile, projects: 'every' })
+	if (!('cases' in answer))
+		return {
+			refusal:
+				runner === 'vitest'
+					? caseIdRefusalOf({ written: id, resolution: answer, known: inFile })
+					: fillMessage({ template: CASE_ID_UNKNOWN_UNLISTED, values: { written } }),
+		}
+	const skipped = answer.cases.filter(
+		(testCase) => NOT_RUN_CASE_STATES.includes(testCase.state) && !params.skipStands(testCase),
+	)
+	if (skipped.length === answer.cases.length)
+		return {
+			refusal: fillMessage({
+				template: CASE_ID_SKIPPED,
+				values: {
+					written,
+					ids: skipped.map((testCase) => shellWord(caseLabel(testCase))).join(', '),
+				},
+			}),
+		}
+	return {
+		cases: answer.cases.map((testCase) => ({
+			file: testCase.file,
+			name: testCase.name,
+			project: testCase.project,
+		})),
+	}
 }
 
 /**

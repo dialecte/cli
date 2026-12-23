@@ -376,6 +376,20 @@ export const FOLDED_QUOTES: ReadonlyMap<string, string> = new Map([
 	['\u{201D}', '"'],
 ])
 
+/**
+ * Each quote of a fold group (`FOLDED_QUOTES`: a straight quote and the curly ones folded to it) as the regular
+ * expression class of that group: a name filter written with one quote of the group matches a title written with any.
+ */
+export const QUOTE_CLASSES: ReadonlyMap<string, string> = new Map(
+	[...new Set(FOLDED_QUOTES.values())].flatMap(function classesOfGroup(straight) {
+		const group = [
+			straight,
+			...[...FOLDED_QUOTES].filter(([, folded]) => folded === straight).map(([curly]) => curly),
+		]
+		return group.map((quote) => [quote, `[${group.join('')}]`] as const)
+	}),
+)
+
 /** The curly quotes `FOLDED_QUOTES` folds, as one pattern. */
 export const CURLY_QUOTE_PATTERN = /[\u{2018}\u{2019}\u{201C}\u{201D}]/gu
 
@@ -807,9 +821,9 @@ export const TEST_CONFIG_FILES = [
 /** The refusal reason of a case whose id another case of the run shares: `{count}`, `{lines}` and `{hint}` filled in. */
 export const DUPLICATE_ID_REASON = '{count} cases share this id (lines {lines}): {hint}'
 
-/** The hint of a duplicate whose title is a table's format (an `.each` / `.for` call): vitest cuts a `$` field. */
+/** The hint of a duplicate whose title is a table's format (an `.each` / `.for` call): its rows print alike. */
 export const DUPLICATE_HINT_TABLE =
-	"spell each title in full (a `$` field of an each-title is cut by vitest's truncateThreshold, or set it to 0)"
+	'two rows give the same whole title: name each row by a short distinct field (`$name`)'
 
 /** The hint of a duplicate whose title is a plain one. */
 export const DUPLICATE_HINT_RENAME = 'rename one'

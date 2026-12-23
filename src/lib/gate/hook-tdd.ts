@@ -14,6 +14,7 @@ import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
+import { ledgerCasesOf } from '../tdd/case-id.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
 import { countingReceipts } from '../tdd/counting-receipts.ts'
@@ -226,7 +227,11 @@ function listStaleCases(params: {
 				: readAcceptances({
 						root: cwd,
 						lotFolder,
-						current: fileHashCurrentsOf({ root: cwd, entries: declared }),
+						current: fileHashCurrentsOf({
+							root: cwd,
+							entries: declared,
+							known: 'failure' in ledger ? [] : ledgerCasesOf({ ledger }),
+						}),
 					}),
 		revisions: readRevisions({ root: cwd, lotFolder }),
 	}
