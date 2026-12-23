@@ -243,6 +243,16 @@ describe(
 				expected: [],
 			},
 			{
+				name: 'H-4d an unchanged breach, a file of the rule itself changed',
+				files: {
+					...CLI_MANIFEST,
+					[LAND_FILE]: TOOL_SPAWN,
+					'src/lib/rules/check-host-seam.constants.ts': CLEAN_MODULE,
+				},
+				given: ['src/lib/rules/check-host-seam.constants.ts'],
+				expected: [LAND_BREACH],
+			},
+			{
 				name: 'H-2c an unchanged breach in a package that is not the cli, a file of its host folder changed',
 				files: { ...CORE_MANIFEST, [LAND_FILE]: TOOL_SPAWN, 'src/lib/host/x.ts': CLEAN_MODULE },
 				given: ['src/lib/host/x.ts'],
