@@ -15,6 +15,8 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
 import { gateEvidenceRefusalOf } from '../lib/tdd/gate-evidence.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
+import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
+import { wiringLotFaultsOf } from '../lib/wiring/wiring-reads.ts'
 import { commitFirstReasonOf } from '../lib/worktree/uncommitted.ts'
 import { APPROVABLE_STATES, LOT_APPROVE_LINES } from './lot-approve.constants.ts'
 
@@ -180,6 +182,7 @@ export function approvalRefusals(params: {
 		...testEvidenceReasons({ place }),
 		...blockingReasons({ folder: place.lotFolder }),
 		...designReasons({ place }),
+		...wiringReasons({ place, landed: params.landed }),
 		...queueReasons(params),
 	]
 }
@@ -227,6 +230,19 @@ function designReasons(params: { place: LotPlace }): string[] {
 	const { place } = params
 	const design = approvalDesignOf({ lotFolder: place.lotFolder, worktree: place.worktree })
 	return design === undefined ? [] : [design.reason]
+}
+
+/**
+ * Every wiring fault of the stored brief against the lot's table (D5), the old exports read at the landed head: one
+ * reason each, worded by the route `lot approve` takes. None for a lot with no table to read.
+ */
+function wiringReasons(params: { place: LotPlace; landed: string }): string[] {
+	const { place } = params
+	return wiringLinesOf({
+		faults: wiringLotFaultsOf({ lotFolder: place.lotFolder, head: params.landed }),
+		verb: 'approve',
+		lot: place.lot,
+	})
 }
 
 /** Why the change request's head is not the one approved: it is not the head the lot landed. */

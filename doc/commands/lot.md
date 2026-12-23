@@ -1824,3 +1824,54 @@ base, or its work contained in it. The hook entries stay in the configuration af
 
 Contributors: the cli's tests of the real hooks need git 2.54 on the machine that runs them; on an older git their
 guard fails naming the floor.
+
+## Wiring sites
+
+A design's plan holds one `## Wiring sites` table that says where the work is wired: every production site (a
+function, class, constant or type declared at the first column of a file) already declared at the base that the lot
+changes or must rewire, and the step of the brief that binds it. A site the lot adds is not declared at the base and
+is refused ("is not declared in `<file>` at the base"): a lot that only adds new files writes one `none` row with `new
+files only`; new files beside changed sites take no row. The heading line is written once, above a header of six
+columns:
+
+```
+| Site | File | Step | Bound | Old export | Note |
+|---|---|---|---|---|---|
+| `subscribe` | `src/dataflow/subscribe.ts` | 1 | row | - | |
+| `subscribeAll` | `src/dataflow/subscribe.ts` | 1 | compile | `subscribe` in `src/dataflow/old.ts` | |
+| `other` | `src/other.ts` | out | - | - | wired by another lot |
+| none | - | - | - | - | new files only |
+```
+
+- Site: one identifier in backticks, or `none`. File: one relative path in backticks (no `..`), `-` on a `none` row.
+- Step: the brief's step number from 1, `out` for a site no step of the brief wires, or `feature:number` and
+  `feature:out` when several briefs read the plan; `-` on a `none` row.
+- Bound: `row` (a behaviour of the step holds the site's name in backticks, alone: one site each) or `compile` (the
+  type check binds it through the old export), `-` on `out` and `none` rows. A `compile` row names its Old export as
+  `` `name` in `path` ``, a typed file that declares it at the base, linked to the site; any other row has `-`.
+- Note: some text on an `out` row; `no production path` or `new files only` on a `none` row, which says the design
+  touches no production site (refused when the scope proves otherwise, and when it holds a folder or a glob).
+
+A table with any fault of form binds nothing: the refusal names every fault of the table, each with its line (a `none` row names its first off cell).
+
+`lot start` refuses a design whose table is missing or malformed, names a site its file does not declare at the base
+or a site outside the scope, binds a step past the brief's count, or leaves a `row` site unbound or sharing its
+behaviour with another site; each line names the plan line and the fix, then `lot start` again. On a step already
+holding six behaviours, split the step or mark the site `compile`.
+
+`lot brief` refuses a new brief that makes a wiring fault the stored brief does not have, one line per site, and prints
+the faults both share as `!` notes, the brief written. An unbound or shared site is told to add (or keep) a behaviour
+holding the site, then `lot brief` again; on a step holding six behaviours it is told to replace a behaviour of the
+step with one holding the site alone, or to mark the site `compile` through `lot design <lot> --from <file>`, then
+`lot design <lot> --approve --by <who>`.
+
+`lot approve` (and the reasons `lot review` prints) gives every fault of the stored brief against the recorded design,
+each with the route that clears it, then `lot approve` again:
+
+- an unbound or shared site: `lot brief <lot> --from <brief.json> --by <who> --reason <text>` with the behaviour (on a
+  full step, replace one, or mark the site `compile` through the design route);
+- a site outside the scope: `lot scope <lot> --add <file> --by <who> --reason <text>`;
+- a table fault, a site not at the base, or an old export not at the base or not linked: the design route with the
+  table fixed;
+- a `compile` row whose old export is still declared or exported at the landed head: delete or rename it in its file
+  (drop any `export *` that re-exports it), commit, `lot land <lot>`.

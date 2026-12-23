@@ -1,6 +1,13 @@
-/** The plan every brief of the tests points to: one heading per step spec. */
-export const PLAN_TEXT =
+/** One heading per step spec, and no Wiring sites table: the base of every plan the tests build. */
+export const PLAN_WITHOUT_WIRING_TEXT =
 	'# The plan\n\n## 3. Subscribe\n\nSubscribe one data set.\n\n## 4. Unsubscribe\n\nDrop it.\n'
+
+/** The Wiring sites table every valid plan holds: its header and one `out` row that binds nothing. */
+export const PLAN_WIRING_TABLE_TEXT =
+	'\n## Wiring sites\n\n| Site | File | Step | Bound | Old export | Note |\n|---|---|---|---|---|---|\n| `other` | `src/other.ts` | out | - | - | not applicable |\n'
+
+/** The plan every brief of the tests points to: one heading per step spec, and a valid Wiring sites table. */
+export const PLAN_TEXT = `${PLAN_WITHOUT_WIRING_TEXT}${PLAN_WIRING_TABLE_TEXT}`
 
 /** The heading line of the plan's first step. */
 export const PLAN_HEADING = '## 3. Subscribe'

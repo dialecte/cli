@@ -6,6 +6,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+	DESIGN_TEXT,
 	EDITED_DESIGN_TEXT,
 	STORE_GLOB,
 	STORE_NEED,
@@ -88,7 +89,7 @@ function landedDesignLot(params: { edited: boolean }): LandedDesignLot {
 		})}\n`,
 	)
 	const designFile = join(lot.workspace.workspace, 'DESIGN.md')
-	writeFileSync(designFile, '# Design\n\nThe records move into one reader.\n')
+	writeFileSync(designFile, DESIGN_TEXT)
 	approvedDesign({ lot: { lotFolder: lot.lotFolder, designFile }, need: STORE_NEED })
 	if (params.edited) writeFileSync(designFile, EDITED_DESIGN_TEXT)
 	return { repository: lot.workspace.repository, lotFolder: lot.lotFolder, designFile, head }

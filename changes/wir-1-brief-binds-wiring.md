@@ -1,0 +1,3 @@
+### Added
+
+- A design's plan now lists its wiring sites in a `## Wiring sites` table (site, file, step, how it is bound, old export, note), and the lot's brief must bind each one: `lot start`, `lot brief` and `lot approve` refuse a table that is missing or malformed, a site that is outside the scope or not declared at the base, and a site no behaviour of its step holds alone, each with the command that clears it; a `compile` site is also refused at approval while its old export is still declared at the landed head. A step already holding six behaviours is told to replace one or mark the site `compile`.
