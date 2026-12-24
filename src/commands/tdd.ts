@@ -81,6 +81,7 @@ import {
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
 import {
+	booksFilesOf,
 	isFileAsFrozen,
 	namesNothing,
 	unaccountedLine,
@@ -2448,19 +2449,16 @@ async function runGreen(params: {
 	// a file mocking a module a project sharing modules runs: every case of it refused, the cause named once
 	const mocking = await moduleMockRefusalsOf({ context, files })
 	lines.push(...unlisted.map(unlistedLineOf))
-	lines.push(
-		...zeroCaseLines(
-			judgeZeroCaseFiles({
-				root,
-				configs: params.admission.configs,
-				modules,
-				// a file moved with its bytes holds the base's cases: never a file of the change that ran none
-				files: files.filter((file) => !movedFiles.has(file.file)),
-				unlisted,
-				collectOnly: false,
-			}),
-		),
-	)
+	const zeroCases = judgeZeroCaseFiles({
+		root,
+		configs: params.admission.configs,
+		modules,
+		// a file moved with its bytes holds the base's cases: never a file of the change that ran none
+		files: files.filter((file) => !movedFiles.has(file.file)),
+		unlisted,
+		collectOnly: false,
+	})
+	lines.push(...zeroCaseLines(zeroCases))
 	const duplicates = findDuplicateCaseIds(cases)
 	const memberReasons = memberReasonsOf({ duplicates, cases, files })
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
@@ -2594,11 +2592,12 @@ async function runGreen(params: {
 			ledger,
 			root,
 			base: context.base,
-			files: files.map((file) => ({
-				file: file.file,
-				testFileHash: testCode.get(file.file) ?? '',
-				movedFile: movedFiles.has(file.file),
-			})),
+			files: booksFilesOf({
+				files,
+				notVitest: zeroCases.notVitest,
+				hashOf: (file) => testCode.get(file) ?? '',
+				movedFiles,
+			}),
 			targets: context.targets,
 			cases,
 			accounted: new Set(

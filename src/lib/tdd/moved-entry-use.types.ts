@@ -30,3 +30,11 @@ export type MovedEntryUseParams = {
 
 /** An entry with its use: what the state carries for the gate and `lot status`. */
 export type MovedEntryUseLine = { entry: LotMovedEntry; use: MovedEntryUse }
+
+/** What one `moved` entry is read as over a run: its use, and the source cases it retires or leaves owed. */
+export type MovedEntryRead = MovedEntryUseLine & {
+	/** The labels of the source cases a `carries` or `superseded` entry retires; none otherwise. */
+	retiredLabels: string[]
+	/** The labels of the source cases of an `in-use` entry, whose red is owed; none otherwise. */
+	owedLabels: string[]
+}

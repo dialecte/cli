@@ -9,37 +9,76 @@ import { SUPERSEDED_ENTRY_LINE } from './moved-entry-use.constants.ts'
 import { CASE_ARGUMENT_SEPARATOR, PROJECT_SUFFIX_PATTERN } from './tdd.constants.ts'
 
 import type {
+	MovedEntryRead,
 	MovedEntryUse,
 	MovedEntryUseLine,
 	MovedEntryUseParams,
 	MovedUseCase,
 } from './moved-entry-use.types.ts'
-import type { TestCaseId } from './tdd.types.ts'
+import type { LotMovedEntry, TestCaseId } from './tdd.types.ts'
 
 /**
- * `carries` first (a counting `moved`-flagged red of a listed target at its hash now, or a listed `movedFile`
- * target; a stale flag whose case changed does not carry), then `superseded` (the target holds its own counting red at
- * its hash now, no `moved` flag), then `in-use` (the source holds a red nothing carries), else `unused`.
+ * The reading of every `moved` entry of a run, in the entries' order: each entry's use computed once, the ledger's
+ * cases indexed once for the run, so the books, the state and the gate share one read of one entry.
  */
+export function movedEntryReadsOf(
+	params: Omit<MovedEntryUseParams, 'entry'> & { moves: readonly LotMovedEntry[] },
+): MovedEntryRead[] {
+	const { moves, ...rest } = params
+	const known = ledgerCasesOf({ ledger: params.ledger })
+	return moves.map((entry) => readOf({ ...rest, entry, known }))
+}
+
+/** The use of one entry: `movedEntryReadsOf` over the entry alone. */
 export function movedEntryUseOf(params: MovedEntryUseParams): MovedEntryUse {
+	return movedEntryReadsOf({ ...params, moves: [params.entry] })[0].use
+}
+
+type EntryReading = MovedEntryUseParams & { known: readonly TestCaseId[] }
+
+/**
+ * `carries` first (a counting `moved`-flagged red of a listed target at its hash now, a listed `movedFile` target, or
+ * a target at the very call a source's latest red froze: the carry waits for `tdd red`; a stale flag whose case
+ * changed does not carry), then `superseded` (the target holds its own counting red at its hash now, no `moved`
+ * flag), then `in-use` (the source holds a red nothing carries), else `unused`.
+ */
+function readOf(params: EntryReading): MovedEntryRead {
+	const { entry } = params
 	const sources = sourceCasesOf(params)
-	const sourceReds = sources.flatMap((source) => countingRedsOf({ ...params, testCase: source }))
-	// the target's call is matched against each source case's latest red only, as the carry (`movedCarryOf`) reads it
-	const latestSourceReds = sources.flatMap((source) =>
-		countingRedsOf({ ...params, testCase: source }).slice(-1),
-	)
-	const targets = targetCasesOf(params)
+	const targets = targetCasesOf({ ...params, sources })
+	const use = useOf({ ...params, sources, targets })
+	const retires = use === 'carries' || use === 'superseded'
+	return {
+		entry,
+		use,
+		retiredLabels: retires
+			? targets.flatMap((testCase) =>
+					findMovedFroms({ entries: [entry], testCase, known: params.known }).map(({ from }) =>
+						caseLabel(from),
+					),
+				)
+			: [],
+		owedLabels: use === 'in-use' ? sources.map((source) => caseLabel(source)) : [],
+	}
+}
+
+function useOf(
+	params: EntryReading & { sources: readonly TestCaseId[]; targets: readonly MovedUseCase[] },
+): MovedEntryUse {
+	const { sources, targets } = params
+	// each source's counting reds, read once: the source reds and the latest of each (the carry reads the latest only)
+	const redsOfSources = sources.map((source) => countingRedsOf({ ...params, testCase: source }))
+	const sourceReds = redsOfSources.flat()
+	const latestSourceReds = redsOfSources.flatMap((reds) => reds.slice(-1))
 	const movedFiles = new Set(params.files.filter((file) => file.movedFile).map(({ file }) => file))
-	const atHash = targets.map((target) => ({
-		target,
-		reds: countingRedsOf({ ...params, testCase: target }).filter(
-			(red) => target.caseHash !== undefined && red.caseHash === target.caseHash,
+	const atHash = targets.map((target) =>
+		countingRedsOf({ ...params, testCase: target }).filter(
+			(red) => red.caseHash === target.caseHash,
 		),
-	}))
+	)
 	// a flagged red at the target's hash proves a carry happened; a moved file carries only a source that holds a red
-	if (atHash.some(({ reds }) => reds.some((red) => red.flags?.includes('moved')))) return 'carries'
+	if (atHash.some((reds) => reds.some((red) => red.flags?.includes('moved')))) return 'carries'
 	if (sourceReds.length === 0) return 'unused'
-	// a moved file, or a target at the very call the source's red froze (the carry waits for `tdd red`)
 	if (
 		targets.some(
 			(target) =>
@@ -49,7 +88,7 @@ export function movedEntryUseOf(params: MovedEntryUseParams): MovedEntryUse {
 		)
 	)
 		return 'carries'
-	if (atHash.some(({ reds }) => reds.length > 0)) return 'superseded'
+	if (atHash.some((reds) => reds.length > 0)) return 'superseded'
 	return 'in-use'
 }
 
@@ -62,54 +101,24 @@ export function supersededLinesOf(uses: readonly MovedEntryUseLine[]): string[] 
 		)
 }
 
-/**
- * The labels of the source cases the entry retires: those of a `carries` or `superseded` entry that a listed target
- * names (a file entry speaks for the cases whose name the target file holds); none for an entry still owed.
- */
-export function movedSourceLabelsOf(params: MovedEntryUseParams): string[] {
-	const use = movedEntryUseOf(params)
-	if (use !== 'carries' && use !== 'superseded') return []
-	return targetCasesOf(params).flatMap((testCase) =>
-		findMovedFroms({
-			entries: [params.entry],
-			testCase,
-			known: ledgerCasesOf({ ledger: params.ledger }),
-		}).map(({ from }) => caseLabel(from)),
-	)
-}
-
-/**
- * The labels of the source cases of an `in-use` entry: their red is owed, and the refusal names the `lot moved` route
- * (the entry was recorded for them, nothing carries it); none for any other use.
- */
-export function movedOwedLabelsOf(params: MovedEntryUseParams): string[] {
-	if (movedEntryUseOf(params) !== 'in-use') return []
-	return sourceCasesOf(params).map((source) => caseLabel(source))
-}
-
-/** The listed cases the entry names as its target. */
-function targetCasesOf(params: MovedEntryUseParams): MovedUseCase[] {
+/** The listed cases the entry names as its target (a file entry speaks only where its earlier file holds the name). */
+function targetCasesOf(params: EntryReading & { sources: readonly TestCaseId[] }): MovedUseCase[] {
 	return params.cases.filter(
 		(testCase) =>
-			findMovedFroms({
-				entries: [params.entry],
-				testCase,
-				known: ledgerCasesOf({ ledger: params.ledger }),
-			}).length > 0 &&
-			// a file entry speaks only where its earlier file holds the case's name
+			findMovedFroms({ entries: [params.entry], testCase, known: params.known }).length > 0 &&
 			(isCaseForm(params.entry.to) ||
-				sourceCasesOf(params).some((source) => source.name === testCase.name)),
+				params.sources.some((source) => source.name === testCase.name)),
 	)
 }
 
 /** The ledger's cases on the entry's `from` side: its one case, or every case of its file. */
-function sourceCasesOf(params: Pick<MovedEntryUseParams, 'entry' | 'ledger'>): TestCaseId[] {
+function sourceCasesOf(params: Pick<EntryReading, 'entry' | 'known'>): TestCaseId[] {
 	const { entry } = params
 	const [file, ...rest] = entry.from.split(CASE_ARGUMENT_SEPARATOR)
 	const written = rest.join(CASE_ARGUMENT_SEPARATOR)
 	const project = PROJECT_SUFFIX_PATTERN.exec(written)?.[1]
 	const name = project === undefined ? written : written.slice(0, -` [${project}]`.length)
-	return ledgerCasesOf({ ledger: params.ledger }).filter(
+	return params.known.filter(
 		(testCase) =>
 			testCase.file === file &&
 			(!isCaseForm(entry.to) ||

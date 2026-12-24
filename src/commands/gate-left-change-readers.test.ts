@@ -14,9 +14,11 @@ import {
 	UNRELATED_TEXT,
 } from '../../test/left-change-lot.constants.ts'
 import {
+	baseFileGlobbedOutLotOf,
 	expectedRefusalsOf,
 	leftChangeRefusalsOf,
 	newFileDeletedLotOf,
+	newFileGlobbedOutLotOf,
 	restoredLotOf,
 } from '../../test/left-change-lot.ts'
 import { A4_CASE, TDD_FAIL_PREFIX } from '../../test/orphaned-reds-lot.constants.ts'
@@ -55,9 +57,24 @@ const RESTORED = {
 	testCase: A4_CASE,
 }
 
+const GLOBBED_NEW = {
+	title: 'a present new file the package test globs no longer match',
+	lotOf: newFileGlobbedOutLotOf,
+	label: NEW_LABEL,
+	testCase: { file: NEW_FILE, name: NEW_CASE_NAME, project: '' },
+}
+const GLOBBED_BASE = {
+	title: 'a changed base file the package test globs no longer match',
+	lotOf: baseFileGlobbedOutLotOf,
+	label: A4_LABEL,
+	testCase: A4_CASE,
+}
+
 const GREEN_ROWS: ReaderRow[] = [
 	{ id: 'G-2', ...DELETED },
 	{ id: 'G-6', ...RESTORED },
+	{ id: 'G-17g', ...GLOBBED_NEW },
+	{ id: 'G-17bg', ...GLOBBED_BASE },
 ]
 const STATUS_ROWS: ReaderRow[] = [
 	{ id: 'G-3', ...DELETED },

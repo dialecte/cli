@@ -50,78 +50,104 @@ function useOf(params: {
 	})
 }
 
-describe('the use of a moved entry', () => {
-	it('each shape of ledger and listed target → its use: carries, superseded, in-use or unused', () => {
-		const uses = {
-			carried: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: TARGET, caseHash: 'c1', flags: ['moved'] },
-				],
-				cases: [{ ...TARGET, caseHash: 'c1' }],
-			}),
-			movedFileNoRed: useOf({
-				reds: [],
-				cases: [{ ...TARGET, caseHash: 'c1', movedFile: true }],
-			}),
-			movedFileWithSourceRed: useOf({
-				reds: [{ of: SOURCE, caseHash: 'c1' }],
-				cases: [{ ...TARGET, caseHash: 'c9', movedFile: true }],
-			}),
-			superseded: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: TARGET, caseHash: 'c2' },
-				],
-				cases: [{ ...TARGET, caseHash: 'c2' }],
-			}),
-			targetOwnRedChangedAfter: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: TARGET, caseHash: 'c2' },
-				],
-				cases: [{ ...TARGET, caseHash: 'c3' }],
-			}),
-			staleFlag: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: TARGET, caseHash: 'c2', flags: ['moved'] },
-				],
-				cases: [{ ...TARGET, caseHash: 'c3' }],
-			}),
-			sourceRedChangedAfterTargetMatchedIt: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: SOURCE, caseHash: 'c5' },
-				],
-				cases: [{ ...TARGET, caseHash: 'c1' }],
-			}),
-			bothConditions: useOf({
-				reds: [
-					{ of: SOURCE, caseHash: 'c1' },
-					{ of: TARGET, caseHash: 'c2' },
-					{ of: TARGET, caseHash: 'c2', flags: ['moved'] },
-				],
-				cases: [{ ...TARGET, caseHash: 'c2' }],
-			}),
-			targetNotListed: useOf({ reds: [{ of: SOURCE, caseHash: 'c1' }], cases: [] }),
-			sourceHoldsNoRed: useOf({
-				reds: [{ of: TARGET, caseHash: 'c2' }],
-				cases: [{ ...TARGET, caseHash: 'c2' }],
-			}),
-		}
+type UseRow = {
+	shape: string
+	reds: Red[]
+	cases: MovedUseCase[]
+	use: MovedEntryUse
+}
 
-		expect(uses).toEqual({
-			carried: 'carries',
-			movedFileNoRed: 'unused',
-			movedFileWithSourceRed: 'carries',
-			superseded: 'superseded',
-			targetOwnRedChangedAfter: 'in-use',
-			staleFlag: 'in-use',
-			sourceRedChangedAfterTargetMatchedIt: 'in-use',
-			bothConditions: 'carries',
-			targetNotListed: 'in-use',
-			sourceHoldsNoRed: 'unused',
-		})
+const USE_ROWS: UseRow[] = [
+	{
+		shape: 'a flagged red of the target at its hash now',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: TARGET, caseHash: 'c1', flags: ['moved'] },
+		],
+		cases: [{ ...TARGET, caseHash: 'c1' }],
+		use: 'carries',
+	},
+	{
+		shape: 'a moved file whose source holds no red',
+		reds: [],
+		cases: [{ ...TARGET, caseHash: 'c1', movedFile: true }],
+		use: 'unused',
+	},
+	{
+		shape: 'a moved file whose source holds a red',
+		reds: [{ of: SOURCE, caseHash: 'c1' }],
+		cases: [{ ...TARGET, caseHash: 'c9', movedFile: true }],
+		use: 'carries',
+	},
+	{
+		shape:
+			'a target at the very call the source red froze, no flag yet (the carry waits for tdd red)',
+		reds: [{ of: SOURCE, caseHash: 'c1' }],
+		cases: [{ ...TARGET, caseHash: 'c1' }],
+		use: 'carries',
+	},
+	{
+		shape: 'a target holding its own red at its hash now, no flag',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: TARGET, caseHash: 'c2' },
+		],
+		cases: [{ ...TARGET, caseHash: 'c2' }],
+		use: 'superseded',
+	},
+	{
+		shape: 'a target whose own red changed after it',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: TARGET, caseHash: 'c2' },
+		],
+		cases: [{ ...TARGET, caseHash: 'c3' }],
+		use: 'in-use',
+	},
+	{
+		shape: 'a stale moved flag on a case that changed',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: TARGET, caseHash: 'c2', flags: ['moved'] },
+		],
+		cases: [{ ...TARGET, caseHash: 'c3' }],
+		use: 'in-use',
+	},
+	{
+		shape: 'a source red changed after the target matched the earlier one',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: SOURCE, caseHash: 'c5' },
+		],
+		cases: [{ ...TARGET, caseHash: 'c1' }],
+		use: 'in-use',
+	},
+	{
+		shape: 'both its own red and a flagged red at the hash now',
+		reds: [
+			{ of: SOURCE, caseHash: 'c1' },
+			{ of: TARGET, caseHash: 'c2' },
+			{ of: TARGET, caseHash: 'c2', flags: ['moved'] },
+		],
+		cases: [{ ...TARGET, caseHash: 'c2' }],
+		use: 'carries',
+	},
+	{
+		shape: 'a target the change does not list',
+		reds: [{ of: SOURCE, caseHash: 'c1' }],
+		cases: [],
+		use: 'in-use',
+	},
+	{
+		shape: 'a source that holds no red',
+		reds: [{ of: TARGET, caseHash: 'c2' }],
+		cases: [{ ...TARGET, caseHash: 'c2' }],
+		use: 'unused',
+	},
+]
+
+describe('the use of a moved entry', () => {
+	it.each(USE_ROWS)('$shape → $use', (row) => {
+		expect(useOf({ reds: row.reds, cases: row.cases })).toBe(row.use)
 	})
 })

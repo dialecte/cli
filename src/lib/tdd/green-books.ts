@@ -10,7 +10,7 @@ import { caseLabel, ledgerCasesOf } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
-import { movedOwedLabelsOf, movedSourceLabelsOf } from './moved-entry-use.ts'
+import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { isTargeted } from './select-cases.ts'
 import { hashTestCodeText, readAtBase } from './tdd-files.ts'
 import { PROOF_KINDS, REFUSED_LABEL } from './tdd.constants.ts'
@@ -33,21 +33,18 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 	const known = ledgerCasesOf({ ledger })
 	// the cases a `moved` entry retires through its target (carried, or superseded by the target's own red): their red
 	// is not owed again; an entry nothing carries retires nothing, the red stays owed with the `lot moved` route
-	const useParams = {
+	const moved = movedEntryReadsOf({
+		moves: params.moves,
 		ledger,
 		cases,
 		files: params.files,
 		acceptances: params.acceptances,
 		revisions: params.revisions,
 		retired: params.retired,
-	}
-	const movedFrom = new Set(
-		params.moves.flatMap((entry) => movedSourceLabelsOf({ ...useParams, entry })),
-	)
+	})
+	const movedFrom = new Set(moved.flatMap(({ retiredLabels }) => retiredLabels))
 	// the sources of an entry nothing carries: gone from their file, their red is owed through that entry
-	const movedOwed = new Set(
-		params.moves.flatMap((entry) => movedOwedLabelsOf({ ...useParams, entry })),
-	)
+	const movedOwed = new Set(moved.flatMap(({ owedLabels }) => owedLabels))
 	// the run's files, then the ledger files that left the change: no run case holds theirs, so none is accounted
 	const judged: JudgedFile[] = [
 		...params.files.map((file) => ({ file, left: false })),
@@ -89,6 +86,26 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 				return [{ testCase, reason }]
 			})
 	})
+}
+
+/**
+ * The test files of a run the books judge as run, the one reader `tdd green`, `tdd status`, the gate and the hook share:
+ * a file no runner collects (the package's test globs no longer match it) is not run, it left the change.
+ */
+export function booksFilesOf(params: {
+	files: readonly { file: string }[]
+	/** The files the run found no vitest test file in (`judgeZeroCaseFiles`'s `notVitest`). */
+	notVitest: readonly string[]
+	hashOf: (file: string) => string
+	movedFiles: ReadonlySet<string>
+}): GreenBooksFile[] {
+	return params.files
+		.filter(({ file }) => !params.notVitest.includes(file))
+		.map(({ file }) => ({
+			file,
+			testFileHash: params.hashOf(file),
+			movedFile: params.movedFiles.has(file),
+		}))
 }
 
 /** Whether the run names no file and no case: only then is a ledger file the run did not list judged as left. */

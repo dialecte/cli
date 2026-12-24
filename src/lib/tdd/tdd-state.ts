@@ -19,7 +19,7 @@ import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
-import { unaccountedRedsOf } from './green-books.ts'
+import { booksFilesOf, unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
 	findCaseEntry,
@@ -39,7 +39,7 @@ import {
 	movedLines,
 	movedSources,
 } from './moved-cases.ts'
-import { movedEntryUseOf } from './moved-entry-use.ts'
+import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
@@ -320,14 +320,12 @@ export async function readTddState(params: {
 			ledger,
 			root,
 			base,
-			// a file no runner collects (the package's test globs no longer match it) is not run: it left the change
-			files: listed
-				.filter((file) => !zeroCases.notVitest.includes(file.file))
-				.map((file) => ({
-					file: file.file,
-					testFileHash: movedHashes.get(file.file) ?? testCode.get(file.file) ?? '',
-					movedFile: movedFiles.has(file.file),
-				})),
+			files: booksFilesOf({
+				files: listed,
+				notVitest: zeroCases.notVitest,
+				hashOf: (file) => movedHashes.get(file) ?? testCode.get(file) ?? '',
+				movedFiles,
+			}),
 			targets: EVERY_CASE_TARGETED,
 			cases,
 			accounted: new Set(cases.map(caseLabel)),
@@ -356,12 +354,11 @@ export async function readTddState(params: {
 	}
 }
 
-/** The use of each `moved` entry of the lot, read once for the state: the gate and `lot status` print the same. */
+/** The use of each `moved` entry of the lot, read for the state: the gate and `lot status` print the same. */
 function movedUsesOf(
 	params: Omit<MovedEntryUseParams, 'entry'> & { moves: readonly LotMovedEntry[] },
 ): MovedEntryUseLine[] {
-	const { moves, ...rest } = params
-	return moves.map((entry) => ({ entry, use: movedEntryUseOf({ ...rest, entry }) }))
+	return movedEntryReadsOf(params).map(({ entry, use }) => ({ entry, use }))
 }
 
 /** The notes of a case's line: those of the lot file's entries that name it, then the not-frozen note. */
