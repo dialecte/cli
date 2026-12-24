@@ -1,0 +1,3 @@
+### Changed
+
+- A passing table row whose title renders a `$key` format of an `.each` / `.for` call is a case of the base when the base holds a call of that format under the same describe path (the file now no more of them) and every value it renders is a non-empty string literal written at the base and no more times now. Under a `lot revised` entry it records `revised` with no base run and no accept, so a mechanical sweep of a file with `$`-titled tables is one `lot revised <file>` and one `tdd red`. Before, such a row was run once on the base and refused as passing there too, one accept per row. A row added with a new label, a value that is not a plain string, or a format the base lacks is judged as before.

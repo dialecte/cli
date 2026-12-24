@@ -466,9 +466,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     holds such a call with its describe path (a computed describe title, a `describe.each` /
     `describe.for` format, matches any; a `describe.skipIf` / `describe.runIf` suite counts by its
     title) and the file now no more of them (a test moved to another describe, or a string of that title
-    removed elsewhere, is no proof); otherwise (a table row, a computed title) its own title is written
-    as a string there and no more times now. A new case (a new file, a new title, a row added to a table)
-    no `revised` entry names still needs a red. A passing case a `revised` entry names that is not
+    removed elsewhere, is no proof); a row of a `$key` format (an `.each` / `.for` call) is of the base
+    when the base holds a call of that format under the same describe path and the file now no more of
+    them, and every value the row renders is a plain single-quoted string, never empty, written as a
+    string literal at the base and no more times now (a number, an object, a value holding a single
+    quote, a backslash or a control character, and a format with a `%` token are no proof); otherwise
+    (a `%s` table row, a computed title) its own title is written as a string there and no more times
+    now. A new case (a new file, a new title, a row added to a table) no `revised` entry names still
+    needs a red. A passing case a `revised` entry names that is not
     provably a case of the base (a new case, a title the file computes and the base does not write), or
     one still waiting for its green whose own test call changed since its red, is run once more on the
     base, the base as round 0: its file runs, filtered to the case, under the same runner, in a throwaway
