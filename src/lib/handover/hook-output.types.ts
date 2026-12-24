@@ -58,7 +58,7 @@ export type HookSummaryStep = {
 	name: string
 	failed: boolean
 	counts: StepCounts
-	/** `gate --hook` answered the step from the green `gate --full` record of this time and short HEAD. */
+	/** `gate --hook` answered the step from the green record of this time and short HEAD. */
 	reused?: StepOrigin
 	/** A passed step whose tests failed in parallel and passed on the serial rerun: the files `gate --hook` named flaky. */
 	flaky?: string[]

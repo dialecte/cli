@@ -306,7 +306,9 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   `npm run build`;
   `npm run test:hook` runs that same script (`sh .husky/pre-commit`). The hand-over reads it as a test step of its own: its card line reads `reused by the hook` when every hook step was answered, and the hook's
   record names the run it was answered from (`reused`: its time and short HEAD; steps answered from several runs
-  name the oldest, the step proven longest ago). Only the lines `gate --hook` printed itself are read: after a
+  name the oldest, the step proven longest ago); each reused step's note names the mode of the record that answered
+  it (`reused gate --fast of <time> (HEAD <sha>)`), or `reused a gate run of <time> (HEAD <sha>)` when the hook's line
+  names no known mode. Only the lines `gate --hook` printed itself are read: after a
   failing hook, the failed step's output it relays under `--- last lines of <step> ---` is never taken for one of
   its lines.
 - In a lot's worktree, `gate --hook` runs the hook tier of the base branch: the `dialecte.gate` of the `package.json`

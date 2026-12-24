@@ -851,7 +851,7 @@ function lineOfUnscopedStep(params: { step: RecordedStep; skipLabel: string }): 
 			status: 'warning',
 			detail: NOT_RUN_HERE_DETAIL.replace('{reason}', shortReason(step.reason ?? '')),
 		}
-	// a hook's test step answered from a green `gate --full` record ran no test: it says so instead of counts
+	// a hook's test step answered from a green record ran no test: it says so instead of counts
 	if (step.status === 'passed' && step.reused)
 		return { name, status: 'passed', detail: HOOK_REUSED_DETAIL }
 	// a test step that failed in parallel and passed serially: flaky, never a failed count beside its check mark
