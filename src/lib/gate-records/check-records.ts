@@ -7,7 +7,13 @@ import { join } from 'node:path'
 
 import { CHECK_KEY_FIELDS, FIRST_GATE_SEQ } from './gate-records.constants.ts'
 
-import type { CheckKey, GateRecord, RecordOrigin, StepOrigin } from './gate-records.types.ts'
+import type {
+	CheckKey,
+	GateRecord,
+	GateRecordMode,
+	RecordOrigin,
+	StepOrigin,
+} from './gate-records.types.ts'
 
 /** Every record of `tree` in the check store folder `folder`; none when its file is missing, broken or of another shape. */
 export function readStoredRecords(params: { folder: string; tree: string }): GateRecord[] {
@@ -31,8 +37,12 @@ export function originOfRecord(record: GateRecord): RecordOrigin {
 /**
  * The run a record's step answers for, as a step names it: the time and HEAD of the run the record answers for, and
  * the record's mode; never a number (a step origin carries none).
+ *
+ * The mode is always there: `GateRecord.mode` is required, and every record reaching here went through
+ * `readGateRecordFile` / `hasGateSeq` or `isStoredRecord` + `isCurrentGreen`. It names the answering record, while
+ * `at` and `head` name the run it answers for (they differ when the record reused another run's steps).
  */
-export function stepOriginOf(record: GateRecord): StepOrigin {
+export function stepOriginOf(record: GateRecord): StepOrigin & { mode: GateRecordMode } {
 	const { at, head } = record.reused ?? record
 	return { at, head, mode: record.mode }
 }

@@ -20,8 +20,8 @@ import { releasedSectionChanges } from '../changelog/released-sections.ts'
  * step alone handed the base of the change (`DIALECTE_CHANGE_BASE`: the rules row's base when it is a commit, a
  * rehearsal's last merge tip, else the lot base its repository resolves; a rehearsal with none does not run it),
  * `release` (no dependency named by a local folder), then `mutation`, read from the mutation store now and never recorded (only
- * when the package declares a mutation scope). A package step a green `gate --full` record of this tree and install
- * passed with the same name and command is not run again.
+ * when the package declares a mutation scope). A package step a green record of this tree and install (`gate --full`,
+ * or a `gate --release` covering full) passed with the same name and command is not run again.
  *
  * The run is recorded in the worktree's git folder (`dialecte-gate-contrib.json`) and in the repository's store of
  * records by tree, keyed by the tree, the install, the steps, the cli and HEAD (the rules row reads the files changed
@@ -42,6 +42,7 @@ import {
 	resolveGateStore,
 	withGateSequence,
 } from '../gate-records/gate-sequence.ts'
+import { recordCommandOf } from '../gate-records/record-mode-commands.ts'
 import { draftCheckedRun, renderReuseLine, reusedResults } from '../gate-records/record-reuse.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { resolveConfiguredBase } from '../gate/gate-base.ts'
@@ -109,7 +110,7 @@ import { findPassedGateStep, readFullGateRecords } from './gate-step-reuse.ts'
 import type { ReleaseBase, ReleaseChangelog } from '../changelog/changelog.types.ts'
 import type { CommandResult } from '../command-result.types.ts'
 import type { StepHandle } from '../events/record-step.types.ts'
-import type { CheckKey, RecordedStep } from '../gate-records/gate-records.types.ts'
+import type { CheckKey, GateRecordMode, RecordedStep } from '../gate-records/gate-records.types.ts'
 import type { GateStep } from '../gate/gate-config.types.ts'
 import type { StepResult } from '../gate/gate.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
@@ -668,18 +669,21 @@ function releaseResult(root: string): StepResult {
 	}
 }
 
-/** A package step a current `gate --full` record passed: passed, with the gate's counts and when it ran. */
+/** A package step a current green record passed: passed, with its counts, and the command and time of that record. */
 function gateReusedResult(params: {
 	step: GateStep
 	recorded: RecordedStep
-	origin: { at: string }
+	origin: { at: string; mode: GateRecordMode }
 }): StepResult {
 	return {
 		step: params.step,
 		status: 'passed',
 		counts: params.recorded.counts,
 		restored: [],
-		note: GATE_STEP_REUSED_NOTE.replace('{at}', params.origin.at),
+		note: GATE_STEP_REUSED_NOTE.replace(
+			'{command}',
+			recordCommandOf({ mode: params.origin.mode }),
+		).replace('{at}', params.origin.at),
 	}
 }
 

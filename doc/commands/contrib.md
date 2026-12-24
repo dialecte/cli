@@ -31,7 +31,8 @@ contrib - The contributor checks of a dialecte package (profile contributor)
     lists in dialecte.changelog.asking (a folder ends in /; the cli lists its command map) adds a
     changelog fragment changes/<lot>.md, or a no-entry note changes/<lot>.none.md saying why; else
     it fails naming the file
-  a step a green gate --full of this tree and install passed with the same command is not run again;
+  a step a green record of this tree and install (a gate --full, or a gate --release) passed with
+    the same command is not run again; its row names the mode of the record that answered;
     --no-reuse runs every row
   a step whose run is npm run <script> the package lacks is not wired: it fails, default or
     declared; then no row runs, the others read not run: a step of the list is not wired;
@@ -63,8 +64,8 @@ Flags: `--no-reuse`, `--json`
   none of its steps runs it (without the script, one line `skip  type-narrowing  no npm script
   "type-narrowing"` before `release`, no row), `release` (no dependency named by a local folder), then `mutation` when the
   package declares a mutation scope (read from the mutation store now, never recorded). A package step a
-  green `gate --full` record of this tree and install passed with the same name and command is not run
-  again: its row says `reused from gate --full at <time>`. The run is recorded as `dialecte-gate-contrib.json`
+  green record of this tree and install (a `gate --full` or a `gate --release`) passed with the same name and command is not run
+  again: its row names the mode of the record that answered, `reused from gate --full at <time>` or `reused from gate --release at <time>`. The run is recorded as `dialecte-gate-contrib.json`
   in the worktree's git folder and stored by tree like a gate record, its key holding HEAD too (the rules
   row reads the changed files against it); a green record of the same key answers the rows
   (`reused: contrib green on this tree at <time> (HEAD <sha>)`), `--no-reuse` runs them and every step a

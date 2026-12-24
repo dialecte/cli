@@ -1,5 +1,7 @@
 /** The names and wordings of the gate and rules records, and of the card's gate lines read from them. */
 
+import type { GateRecordMode } from './gate-records.types.ts'
+
 /** The record of `dialecte gate --<mode>` in the worktree's git folder; `{mode}` is `fast` or `full`. */
 export const GATE_RECORD_FILE = 'dialecte-gate-{mode}.json'
 
@@ -123,10 +125,13 @@ export const FLAKY_PASSED_DETAIL = '{passed} passed'
 /** The end of a gate line's detail read from a commit hook's record. */
 export const HOOK_RECORD_DETAIL = 'commit hook'
 
-/** The note of a hook's test step that `gate --hook` answered from a green `gate --full` record. */
-export const HOOK_REUSED_NOTE = 'reused gate --full of {at} (HEAD {head})'
+/** The note of a hook's test step that `gate --hook` answered from a green record: `{command}` the command that wrote it. */
+export const HOOK_REUSED_NOTE = 'reused {command} of {at} (HEAD {head})'
 
-/** The detail of the card's line for a hook's test step answered from a green `gate --full` record. */
+/** The same note when the hook's line names no mode this cli knows. */
+export const HOOK_REUSED_NOTE_NO_MODE = 'reused a gate run of {at} (HEAD {head})'
+
+/** The detail of the card's line for a hook's test step answered from a green record. */
 export const HOOK_REUSED_DETAIL = 'reused by the hook'
 
 /** The mode of the record `handover run` writes for a commit's hook. */
@@ -153,6 +158,16 @@ export const GATE_RECORD_MODES = [
 	HOOK_GATE_RECORD_MODE,
 	'contrib',
 ] as const
+
+/** The command that writes a record of each mode: what a reuse note names. */
+export const RECORD_MODE_COMMANDS: Record<GateRecordMode, string> = {
+	fast: 'gate --fast',
+	full: 'gate --full',
+	release: 'gate --release',
+	hook: 'gate --hook',
+	'hook-gate': 'gate --hook',
+	contrib: 'contrib',
+}
 
 /** After a record's detail when its state hash is not the worktree's now. */
 export const TREE_CHANGED_SUFFIX = ' (the tree changed since)'

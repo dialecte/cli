@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from 'node:util'
 
 import { counted } from '../counted.ts'
 import { ALWAYS_RUN_PARTS } from '../events/record-step.constants.ts'
+import { isGateRecordMode } from '../gate-records/record-mode-commands.ts'
 import { GATE_BASE_SOURCES } from '../gate/gate-base.constants.ts'
 import {
 	FLAKY_NOTE,
@@ -353,10 +354,11 @@ function readFlakyFiles(lines: readonly string[]): string[] {
 function readHookReuse(lines: readonly string[]): StepOrigin | undefined {
 	const text = ownHookText(stripVTControlCharacters(lines.join('\n')))
 	if (new RegExp(HOOK_RAN_STEP_PATTERN).test(text)) return undefined
-	const answers = [...text.matchAll(GATE_HOOK_STEP_REUSED_PATTERN)].map((step) => ({
-		at: step[3],
-		head: step[4],
-	}))
+	const answers = [...text.matchAll(GATE_HOOK_STEP_REUSED_PATTERN)].map(function answerOf(step) {
+		const origin: StepOrigin = { at: step[3], head: step[4] }
+		const word = { value: step[2] }
+		return isGateRecordMode(word) ? { ...origin, mode: word.value } : origin
+	})
 	return answers.sort((first, second) => first.at.localeCompare(second.at)).at(0)
 }
 
