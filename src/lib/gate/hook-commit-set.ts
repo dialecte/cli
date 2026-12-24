@@ -5,7 +5,7 @@
 
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { listLotChangePaths } from '../git.ts'
-import { readLiveHandoverRun } from '../handover/live-handover-run.ts'
+import { readLiveHandoverRun, unconfirmedRefusalOf } from '../handover/live-handover-run.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { lotsOf } from '../store/brief.ts'
@@ -49,9 +49,18 @@ export function runHookCommitSetStep(params: {
 }): CommitSetRun | undefined {
 	const { cwd, lot, base } = params
 	if (lot === undefined || base === undefined) return undefined
-	// a live hand-over run commits its own reviewed list, not the brief's
-	if (readLiveHandoverRun(cwd) !== undefined) return skippedOf(COMMIT_SET_TEXTS.handover)
 	if (lot.kind === 'throwaway') return skippedOf(COMMIT_SET_TEXTS.throwaway)
+	// a live hand-over run commits its own reviewed list, not the brief's
+	const live = readLiveHandoverRun({ root: cwd })
+	if (live !== undefined && 'unconfirmed' in live)
+		return {
+			result: resultOf({
+				status: 'failed',
+				reason: unconfirmedRefusalOf({ unconfirmed: live.unconfirmed }),
+			}),
+			declared: undefined,
+		}
+	if (live !== undefined) return skippedOf(COMMIT_SET_TEXTS.handover)
 	const { lotFolder, checked } = lot
 	if (checked === undefined || !('input' in checked)) return undefined
 	if (checked.input.identity.simulated) return skippedOf(COMMIT_SET_TEXTS.simulated)

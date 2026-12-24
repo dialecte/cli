@@ -9,3 +9,9 @@ export const PID_LOCK_POLL_MS = 25
 
 /** A take of a lock this process holds already: `{lock}` the lock file's path. A hold never nests. */
 export const PID_LOCK_NESTED = '{lock} is held by this process already: a hold never nests'
+
+/** A recorded start time of this shape (all digits: another format's, a count of milliseconds) is never compared; any other text is. */
+export const START_TIME_SHAPE = /^\d+$/
+
+/** How long, in milliseconds, a start-time reader may run before it is given up on and its answer is none. */
+export const START_TIME_READ_TIMEOUT_MS = 5000

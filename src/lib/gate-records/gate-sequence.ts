@@ -2,13 +2,13 @@
  * One sequence of gate record numbers per store, in its git common dir: a record takes the next number under the
  * sequence's lock, and the lot's gate part folds records under the same lock, by number, never by clock.
  */
-import { readdirSync, readFileSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
 import { readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { takePidLock } from '../pid-lock.ts'
+import { holdsPidLock, releasePidLock, takePidLock } from '../pid-lock.ts'
 import { replaceWhole } from '../store/publish.ts'
 import { MILLISECONDS_PER_SECOND, STORE_FILES, STORE_FOLDER } from '../store/store.constants.ts'
 import { isObject } from '../tdd/tests-record-rules.ts'
@@ -18,7 +18,9 @@ import {
 	GATE_SEQUENCE_DAMAGED,
 	GATE_SEQUENCE_FILE,
 	GATE_SEQUENCE_HELD,
+	GATE_SEQUENCE_HELD_UNCONFIRMED,
 	GATE_SEQUENCE_LOCK_FILE,
+	GATE_SEQUENCE_LOST,
 	GATE_SEQUENCE_LOT_STORE,
 	GATE_SEQUENCE_NOT_ON_RECORD,
 	GATE_SEQUENCE_NOTHING_RUN,
@@ -106,23 +108,32 @@ export function withGateSequence<T extends Synchronous>(params: {
 			pid: String(take.heldBy.pid),
 			seconds: String(deadlineMs / MILLISECONDS_PER_SECOND),
 		}
-		return { refused: fillMessage({ template: GATE_SEQUENCE_HELD, values }) }
+		const template =
+			take.heldBy.started === undefined ? GATE_SEQUENCE_HELD_UNCONFIRMED : GATE_SEQUENCE_HELD
+		return { refused: fillMessage({ template, values }) }
 	}
 	try {
-		return { ran: params.run(heldOf({ store, unnumbered })) }
+		return { ran: params.run(heldOf({ store, lockPath, unnumbered })) }
 	} catch (error) {
 		if (error instanceof GateSequenceError) return { refused: error.message }
 		throw error
 	} finally {
-		rmSync(lockPath, { force: true })
+		releasePidLock({ lockPath })
 	}
 }
 
 /** The next number of the held sequence, written to its counter. */
 export function nextGateSeq(held: HeldGateSequence): number {
+	assertLockHeld(held)
 	const next = currentGateSeq(held) + 1
 	replaceWhole({ path: counterPathOf(held.store), text: String(next) })
+	assertLockHeld(held)
 	return next
+}
+
+/** Throws a refusal when the hold's lock is no longer this process's: nothing is numbered under another's lock. */
+function assertLockHeld(held: HeldGateSequence): void {
+	if (!holdsPidLock({ lockPath: held.lockPath })) throw new GateSequenceError(GATE_SEQUENCE_LOST)
 }
 
 /** The highest number the held sequence ever gave (0 with no counter yet); writes nothing. */
@@ -174,8 +185,16 @@ export function nothingRunLine(params: { command: string; why: string }): string
 }
 
 /** The held sequence of `store`: made only by a hold. */
-function heldOf(params: { store: GateStore; unnumbered: boolean }): HeldGateSequence {
-	return { store: params.store, unnumbered: params.unnumbered } as HeldGateSequence
+function heldOf(params: {
+	store: GateStore
+	lockPath: string
+	unnumbered: boolean
+}): HeldGateSequence {
+	return {
+		store: params.store,
+		lockPath: params.lockPath,
+		unnumbered: params.unnumbered,
+	} as HeldGateSequence
 }
 
 function counterPathOf(store: GateStore): string {

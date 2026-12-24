@@ -31,7 +31,6 @@ import {
 	resolveGateStore,
 	withGateSequence,
 } from '../gate-records/gate-sequence.ts'
-import { readModeCommandHashes } from '../gate-records/mode-command-hashes.ts'
 import { GATE_NO_HEAD_LINE } from '../gate-records/no-head.constants.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { hashGateStep } from '../gate-records/step-reuse.ts'
@@ -481,12 +480,6 @@ function findHookAnswers(params: {
 	const { cwd, prepared } = params
 	if (!prepared.hasHead || !params.reusable)
 		return { results: [], origins: new Map<string, StepOrigin>(), lines: [] }
-	const hashes = readModeCommandHashes({
-		root: cwd,
-		// the lot's own manifest: the full and release lists hash from it, the hook tier is rebuilt from it
-		packageJson: prepared.ownPackageJson,
-		gateBase: prepared.gateBase,
-	})
 	return answerHookSteps({
 		cwd,
 		tree: prepared.tree,
@@ -495,7 +488,6 @@ function findHookAnswers(params: {
 		steps: prepared.hookSteps,
 		stepHashes: prepared.stepHashes,
 		emptyTree: readEmptyTree(cwd),
-		hashes,
 	})
 }
 
@@ -548,7 +540,6 @@ function prepareHookRun(params: {
 		return { result: { exitCode: 1, output: textOf([`gate --hook: ${installRefusal}`]) } }
 	return {
 		packageJson,
-		ownPackageJson: source.packageJson,
 		hookSteps,
 		shown: needsBase(hookSteps) ? hookBase : undefined,
 		gateBase,

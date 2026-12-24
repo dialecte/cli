@@ -4,7 +4,7 @@
  * and one line after the guards names the fallback. The hook's record is keyed with the hash of the tier it ran, so
  * the card of the lot's tree reads it current.
  */
-import { hookRecordsOf, runHookIn, stripStepHashes } from '../../test/gate-hook.ts'
+import { hookRecordsOf, runHookIn } from '../../test/gate-hook.ts'
 import { rewritePackageIn, scopeGuardLotOf, stageIn } from '../../test/scope-guard-lot.ts'
 import { createScopedStep } from '../../test/scoped-gate-package.ts'
 import { countRuns, countingStep, createCounter, runGateIn } from '../../test/scratch-checks.ts'
@@ -41,7 +41,6 @@ const MISSING_STEP = 'dropped-step'
 const KEPT_STEP = 'kept-step'
 const MAIN_STEP = 'main-step'
 const LOT_STEP = 'lot-step'
-const TESTS_STEP = 'tests'
 const STEP_LINE = /^(?:ok|FAIL|skip) +(\S+)/
 const GUARD_NAMES: string[] = [SCOPE_STEP.name, DESIGN_STEP.name, COMMIT_SET_STEP.name]
 type GateLists = NonNullable<NonNullable<PackageJson['dialecte']>['gate']>
@@ -205,26 +204,6 @@ describe(
 				main: lines.find((line) => line.name === MAIN_STEP)?.status,
 				neverRun: lines.some((line) => line.name === GATE_LINE_NAME),
 			}).toEqual({ main: 'passed', neverRun: false })
-		})
-
-		it("a lot whose full list differs from the tip's, holding an older cli's full record of its tree -> its hook steps are answered from that record", async () => {
-			const own = stepOf(TESTS_STEP)
-			const main = stepOf(TESTS_STEP)
-			const lot = scopeGuardLotOf({ dialecte: { gate: { full: [own.step], hook: [own.step] } } })
-			moveMainGate({ lot, gate: { full: [main.step], hook: [main.step] } })
-			stageCommit(lot)
-			const tree = readIndexTree({ root: lot.worktree })
-			const full = await runGateIn({ cwd: lot.worktree, argv: ['--full'] })
-			expect(full.exitCode).toBe(0)
-			stripStepHashes({ root: lot.worktree, tree })
-
-			const lines = await hookLinesIn(lot)
-
-			expect({ lotRuns: countRuns(own.counter), mainRuns: countRuns(main.counter) }).toEqual({
-				lotRuns: 1,
-				mainRuns: 0,
-			})
-			expect(stepNamesOf(lines)).not.toContain(TESTS_STEP)
 		})
 
 		it("a tip whose gate the lot's cli refuses -> the commit fails naming the base branch tip", async () => {

@@ -5,11 +5,13 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { writeRunMarker } from '../src/lib/handover/handover-run-marker.ts'
 import {
 	COMMIT_SCRIPT_FILE,
 	HANDOVER_LOCK_FILE,
 	HANDOVER_RUN_MARKER_FILE,
 } from '../src/lib/handover/handover.constants.ts'
+import { ownProcessStartTime } from '../src/lib/process-start-time.ts'
 import { shellQuote } from '../src/lib/shell-quote.ts'
 import { WIRED_DEFAULT_SCRIPTS } from './rule-gaps-unwired.constants.ts'
 import { FEATURE_BRANCH } from './scoped-gate-package.constants.ts'
@@ -25,6 +27,8 @@ import {
 	TWO_IDS_STEP_SCRIPT,
 } from './scoped-hook-package.constants.ts'
 import { createScratchRepository, git, temporaryFolder, writeFiles } from './scratch-repository.ts'
+
+import { onTestFinished } from 'vitest'
 
 import type { GateStep } from '../src/lib/gate/gate-config.types.ts'
 import type { ScopedStep } from './scoped-gate-package.types.ts'
@@ -131,20 +135,34 @@ export function gateOfLayout(params: {
 
 /**
  * A hand-over run in progress in `root`: a hand-over folder holding its script, the repository's lock naming that
- * script, and a run marker naming this process. The folder.
+ * script, and a run marker naming this process (written by `writeRunMarker`, with this process's start time), or,
+ * when `marker` is given, one naming that pid and start time as written. The marker's signal hook is released when
+ * the running test finishes. The folder.
  */
-export function startLiveHandoverRun(params: { root: string }): string {
+export function startLiveHandoverRun(params: {
+	root: string
+	marker?: { pid: number; startTime?: string }
+}): string {
 	const folder = temporaryFolder('dialecte-handover-')
 	writeFiles({ root: folder, files: { [COMMIT_SCRIPT_FILE]: '#!/bin/sh\nexit 0\n' } })
 	writeFiles({
 		root: params.root,
 		files: { [`.git/${HANDOVER_LOCK_FILE}`]: `${join(folder, COMMIT_SCRIPT_FILE)}\n` },
 	})
-	writeFiles({
-		root: folder,
-		files: {
-			[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ pid: process.pid, startedAt: LIVE_RUN_STARTED_AT })}\n`,
-		},
-	})
+	if (params.marker === undefined)
+		onTestFinished(
+			writeRunMarker({
+				folder,
+				now: new Date(LIVE_RUN_STARTED_AT),
+				startTime: ownProcessStartTime(),
+			}),
+		)
+	else
+		writeFiles({
+			root: folder,
+			files: {
+				[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ ...params.marker, startedAt: LIVE_RUN_STARTED_AT })}\n`,
+			},
+		})
 	return folder
 }

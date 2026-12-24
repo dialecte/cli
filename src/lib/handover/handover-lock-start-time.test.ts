@@ -3,14 +3,24 @@
  * reused pid) reads stale and is taken over; a lock with no start time (an older format) behaves as before.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { otherLivePid } from '../../../test/other-live-pid.ts'
-import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
+import {
+	createScratchRepository,
+	temporaryFolder,
+	writeFiles,
+} from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { processStartTime } from '../process-start-time.ts'
 import { LOCK_FILE_NAME, REUSED_PID_START } from './handover-lock-start-time.constants.ts'
-import { takeHandoverLock } from './handover-lock.ts'
+import { handoverLockPath, readHandoverHold, takeHandoverLock } from './handover-lock.ts'
+import {
+	COMMIT_SCRIPT_FILE,
+	HANDOVER_FILES,
+	HANDOVER_RUN_MARKER_FILE,
+} from './handover.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -68,6 +78,29 @@ describe(
 			})
 
 			expect(taken).toEqual({ heldBy: script })
+		})
+	},
+)
+
+describe(
+	'readHandoverHold and the start time of a run marker',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		it('a lock held for this repository, a run marker naming a pid that runs at another start time (a reused pid) → held, no refusal', () => {
+			const root = createScratchRepository()
+			const folder = temporaryFolder('dialecte-handover-')
+			const script = join(folder, COMMIT_SCRIPT_FILE)
+			writeFiles({
+				root: folder,
+				files: {
+					[COMMIT_SCRIPT_FILE]: '#!/bin/sh\nexit 0\n',
+					[HANDOVER_FILES.lots]: `${JSON.stringify({ repository: root, branch: 'main', head: 'abcdef1', lots: [{ paths: ['a.ts'], message: 'feat: a' }] })}\n`,
+					[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ pid: otherLivePid(), startedAt: '2026-11-08T10:00:00.000Z', startTime: REUSED_PID_START })}\n`,
+				},
+			})
+			writeFileSync(handoverLockPath(root), `${script}\n`)
+
+			expect(readHandoverHold(root)).toEqual({ held: true, folder: dirname(script) })
 		})
 	},
 )

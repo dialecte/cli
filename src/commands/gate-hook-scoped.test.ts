@@ -1,23 +1,21 @@
 /**
  * `gate --hook` on a package with a scoped full step: the hand-over base (rule 2) honoured or ignored with one line
  * saying why (A1, A1b, A1c), the base line it always prints, the key folding the hook base, the reuse of a green
- * `--full` or covering `--release` record (A18), the running line, and the cli reading the hand-down from its
+ * `--full` or covering `--release` record, the running line, and the cli reading the hand-down from its
  * given environment.
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { HOOK_TREE_LENGTH, REPOSITORY_CLI_PATH } from '../../test/gate-hook.constants.ts'
+import { REPOSITORY_CLI_PATH } from '../../test/gate-hook.constants.ts'
 import {
 	allReusedLinesOf,
 	createHookPackage,
-	hookRecordsOf,
 	indexTreeOf,
 	readFullRecord,
 	runningLineOf,
 	stepReusedLineOf,
-	stripStepHashes,
 } from '../../test/gate-hook.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
 import { FEATURE_BRANCH } from '../../test/scoped-gate-package.constants.ts'
@@ -49,7 +47,6 @@ import {
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import { CLI_SURFACE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readTreeRecords } from '../lib/gate-records/check-store.ts'
-import { readReleaseRecord } from '../lib/gate-records/gate-records.ts'
 import {
 	HANDOVER_BASE_IGNORED_REASONS,
 	NO_BASE_BRANCH_NOTE,
@@ -88,11 +85,6 @@ function linesOf(output: string): string[] {
 /** The line `gate --hook` prints about the base it used, with the selection part as given. */
 function baseLineOf(params: { commit: string; source: string; selection: string }): string {
 	return `gate --hook: base ${params.commit} (${params.source}), ${params.selection}`
-}
-
-/** The line `gate --hook` prints when a green covering `gate --release` of the committed tree answered. */
-function releaseReuseLineOf(params: { tree: string; at: string; head: string }): string {
-	return `gate --hook: tests reused from gate --release green on tree ${params.tree.slice(0, HOOK_TREE_LENGTH)} at ${params.at} (HEAD ${params.head.slice(0, HOOK_TREE_LENGTH)})`
 }
 
 /** The changed paths the scoped step was handed on its last run, sorted. */
@@ -255,27 +247,6 @@ describe(
 
 			expect(result.exitCode).toBe(0)
 			expect(readScopedRuns(scoped)).toHaveLength(2)
-		})
-
-		it('A18: a green covering gate --release of this tree and an older cli (no step hashes), no full record → the whole-key release line, the base line says reused, no step runs', async () => {
-			const { root, scoped, base } = scopedHookPackage()
-			const releaseGate = await runGateIn({ cwd: root, argv: ['--release'] })
-			expect(releaseGate.exitCode).toBe(0)
-			const record = readReleaseRecord(root)
-			const tree = indexTreeOf({ root })
-			stripStepHashes({ root, tree })
-
-			const result = await runGate({ cwd: root, argv: ['--hook'] })
-
-			expect(result.exitCode).toBe(0)
-			expect(sortedLines(result.output)).toEqual(
-				[
-					releaseReuseLineOf({ tree, at: record?.at ?? '', head: record?.head ?? '' }),
-					baseLineOf({ commit: base, source: 'base-branch', selection: 'reused' }),
-				].sort(),
-			)
-			expect(readScopedRuns(scoped)).toHaveLength(1)
-			expect(hookRecordsOf({ root, tree })).toHaveLength(1)
 		})
 
 		it('a green gate --release of this tree (step hashes), the scoped step recorded at the empty tree → it answers the scoped step at the hook base: the reused line naming release, no step runs', async () => {

@@ -22,7 +22,7 @@ import {
 import { LINE_FEED } from '../print/print.constants.ts'
 import { ownProcessStartTime } from '../process-start-time.ts'
 import { readAbandonedMarker } from './handover-marker-read.ts'
-import { readRunMarker, runningRefusal } from './handover-run-marker.ts'
+import { readRunningMarker, runningRefusal } from './handover-run-marker.ts'
 import {
 	HANDOVER_FILES,
 	HANDOVER_HOLD_REASONS,
@@ -211,7 +211,7 @@ export function readHandoverHold(root: string): HandoverHold {
 		return refusedFor(
 			HANDOVER_HOLD_REASONS.otherRepository.replace('{repository}', lotsFile.repository),
 		)
-	const running = readRunMarker(folder)
+	const running = readRunningMarker(folder)
 	if (running)
 		return {
 			held: true,

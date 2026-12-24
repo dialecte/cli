@@ -239,12 +239,6 @@ export type StrykerRunner = (params: { options: StrykerOptions }) => Promise<num
 /** When the process with this pid started, as the system tells it; undefined when it cannot tell. */
 export type StartTimeReader = (pid: number) => string | undefined
 
-/** How a reader tells whether a run's owner process still lives: its pid, then its start time. */
-export type OwnerCheck = {
-	isAlive?: (pid: number) => boolean
-	startTimeOf?: StartTimeReader
-}
-
 export type MutantsDependencies = {
 	runStryker: StrykerRunner
 	/** Whether a process lives; the real one by default. */

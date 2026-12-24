@@ -410,7 +410,12 @@ export type HandoverHold =
 	| { held: true; refusal: string }
 
 /** A real `handover run` in progress, as its folder's marker names it. */
-export type HandoverRunMarker = { pid: number; startedAt: string }
+export type HandoverRunMarker = {
+	pid: number
+	startedAt: string
+	/** The run's process start time as `processStartTime` reads it; absent when none could be read. */
+	startTime?: string
+}
 
 /** What `handover abandon` writes in the folder: when the hand-over was abandoned (ISO time). */
 export type HandoverAbandonedMarker = { at: string }

@@ -7,10 +7,10 @@ import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { answered, optionWordsOf, usageResult } from './mutants-output.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { OwnerCheck } from '../lib/mutation/mutation.types.ts'
+import type { PidCheck } from '../lib/pid-lock.types.ts'
 
 /** Prints every packet of the package's `new` survivors (or of one file's), as text or one JSON object. */
-export function judgeVerb(params: { root: string; argv: string[] } & OwnerCheck): CommandResult {
+export function judgeVerb(params: { root: string; argv: string[] } & PidCheck): CommandResult {
 	const { root, argv } = params
 	const json = asksJson(argv)
 	const read = readArguments({

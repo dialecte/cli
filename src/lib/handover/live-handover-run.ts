@@ -4,29 +4,74 @@ import { dirname, join } from 'node:path'
 
 import { gitFolderOf } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { isProcessAlive } from '../process-alive.ts'
-import { processStartTime } from '../process-start-time.ts'
+import { START_TIME_SHAPE } from '../pid-lock.constants.ts'
+import { writerStateOf } from '../pid-lock.ts'
+import { startTimesReadable } from '../process-start-time.ts'
 import { readHandoverLock } from './handover-lock.ts'
 import { readRunMarker } from './handover-run-marker.ts'
 import { REHEARSAL_MARKER_FILE } from './handover.constants.ts'
-import { REHEARSAL_RUN_UNKNOWN } from './live-handover-run.constants.ts'
+import {
+	HANDOVER_RUN_UNCONFIRMED,
+	HANDOVER_RUN_UNCONFIRMED_REFUSAL,
+	REHEARSAL_RUN_UNKNOWN,
+} from './live-handover-run.constants.ts'
 
-import type { LiveHandoverRun, RehearsalRun } from './live-handover-run.types.ts'
+import type { PidCheck } from '../pid-lock.types.ts'
+import type { HandoverRunMarker } from './handover.types.ts'
+import type {
+	LiveHandoverRun,
+	RehearsalRun,
+	UnconfirmedHandoverRun,
+} from './live-handover-run.types.ts'
 
 /**
  * The hand-over run alive in the worktree `root`: the folder the hand-over lock names when its run marker names a
- * live process; else, in a rehearsal clone, the folder its rehearsal marker names when the marker's owner runs with
+ * confirmed live process (its pid held, started at the start time the marker records; a reused pid reads as no
+ * run, a pid that runs with no start to compare answers `unconfirmed` with why); else, in a rehearsal clone, the folder its rehearsal marker names when the marker's owner runs with
  * the start time the marker holds (a `--keep` clone's leftover marker, a reused pid, a marker without `handover` or
  * `startTime` read as no run). Undefined when neither.
  */
-export function readLiveHandoverRun(root: string): LiveHandoverRun | undefined {
+export function readLiveHandoverRun(params: {
+	root: string
+	/** The reads a judgement of the marker's writer takes (a test's seam). */
+	check?: PidCheck
+}): LiveHandoverRun | UnconfirmedHandoverRun | undefined {
+	const { root, check } = params
 	const script = readHandoverLock(root)
-	if (script !== undefined) {
-		const folder = dirname(script)
-		if (readRunMarker(folder) !== undefined) return { folder }
+	const marker = script === undefined ? undefined : readRunMarker(dirname(script))
+	if (script !== undefined && marker !== undefined) {
+		const state = writerStateOf({ writer: { pid: marker.pid, started: marker.startTime }, check })
+		if (state === 'running') return { folder: dirname(script) }
+		if (state === 'unconfirmed')
+			return { unconfirmed: { reason: unconfirmedReasonOf({ marker, check }), pid: marker.pid } }
 	}
 	const run = readRehearsalRun({ markerPath: join(gitFolderOf(root), REHEARSAL_MARKER_FILE) })
 	return run.state === 'alive' && run.handover !== undefined ? { folder: run.handover } : undefined
+}
+
+/** The refusal text for an unconfirmed run: the writer's pid and why; only a reason a retry can clear says "run again". */
+export function unconfirmedRefusalOf(params: {
+	unconfirmed: UnconfirmedHandoverRun['unconfirmed']
+}): string {
+	const { pid, reason } = params.unconfirmed
+	return fillMessage({
+		template: HANDOVER_RUN_UNCONFIRMED_REFUSAL,
+		values: { pid: String(pid), reason },
+	})
+}
+
+/** Why the run marker's writer cannot be told apart from another process holding its pid. */
+function unconfirmedReasonOf(params: {
+	marker: HandoverRunMarker
+	check: PidCheck | undefined
+}): string {
+	const { marker, check } = params
+	const values = { platform: process.platform }
+	if (marker.startTime === undefined)
+		return fillMessage({ template: HANDOVER_RUN_UNCONFIRMED.noStartTime, values })
+	if (!(check?.startTimesReadable ?? startTimesReadable)())
+		return fillMessage({ template: HANDOVER_RUN_UNCONFIRMED.unreadablePlatform, values })
+	return fillMessage({ template: HANDOVER_RUN_UNCONFIRMED.unreadableStartTime, values })
 }
 
 /**
@@ -59,33 +104,33 @@ export function readRehearsalRun(params: {
 	)
 		return { state: 'unknown', why: REHEARSAL_RUN_UNKNOWN.noPid, pid: undefined }
 	const { pid } = marker
-	if (!isProcessAlive(pid)) return { state: 'dead', pid }
 	const recorded =
 		'startTime' in marker && typeof marker.startTime === 'string' ? marker.startTime : undefined
-	if (recorded === undefined)
+	const state = writerStateOf({
+		writer: { pid, started: recorded },
+		check: { startTimeOf: params.readStartTime },
+	})
+	if (state === 'gone') return { state: 'dead', pid }
+	if (state === 'unconfirmed')
 		return {
 			state: 'unknown',
 			why: fillMessage({
-				template: REHEARSAL_RUN_UNKNOWN.noStartTime,
+				template: rehearsalUnknownTemplateOf(recorded),
 				values: { pid: String(pid) },
 			}),
 			pid,
 		}
-	const started = (params.readStartTime ?? processStartTime)(pid)
-	if (started === undefined)
-		return {
-			state: 'unknown',
-			why: fillMessage({
-				template: REHEARSAL_RUN_UNKNOWN.unreadableStartTime,
-				values: { pid: String(pid) },
-			}),
-			pid,
-		}
-	if (started !== recorded) return { state: 'dead', pid }
 	return {
 		state: 'alive',
 		pid,
 		handover:
 			'handover' in marker && typeof marker.handover === 'string' ? marker.handover : undefined,
 	}
+}
+
+/** The `why` of a running rehearsal owner whose start cannot be compared: none recorded, one in another format, or one that cannot be read now. */
+function rehearsalUnknownTemplateOf(recorded: string | undefined): string {
+	if (recorded === undefined) return REHEARSAL_RUN_UNKNOWN.noStartTime
+	if (START_TIME_SHAPE.test(recorded)) return REHEARSAL_RUN_UNKNOWN.unusableStartTime
+	return REHEARSAL_RUN_UNKNOWN.unreadableStartTime
 }

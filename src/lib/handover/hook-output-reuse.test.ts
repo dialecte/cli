@@ -1,9 +1,5 @@
-/** A hook's output read for the record `gate --hook` answered from: the full line as today (A23), the release line. */
-import {
-	WRITTEN_REUSE_AT,
-	WRITTEN_REUSE_HEAD,
-	WRITTEN_REUSE_TREE,
-} from '../../../test/gate-hook.constants.ts'
+/** A hook's output read for the record `gate --hook` answered from. */
+import { WRITTEN_REUSE_AT, WRITTEN_REUSE_HEAD } from '../../../test/gate-hook.constants.ts'
 import {
 	GATE_FAILED_TAIL_LINE,
 	GATE_HOOK_FAILED_LINE,
@@ -22,31 +18,12 @@ function summaryOf(lines: string[]) {
 	return hookSummarySteps({ steps: readHookSteps([...HEADER, ...lines].join('\n')), passed: true })
 }
 
-describe('a hook that reused a record: the line is read into the step', () => {
-	it.each([
-		{
-			label: 'A23: today’s line of a green gate --full',
-			line: `gate --hook: tests reused from gate --full green on tree ${WRITTEN_REUSE_TREE} at ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`,
-		},
-		{
-			label: 'the line of a green gate --release',
-			line: `gate --hook: tests reused from gate --release green on tree ${WRITTEN_REUSE_TREE} at ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`,
-		},
-	])('$label, then the base line → test:hook reused with its time and short HEAD', ({ line }) => {
-		expect(summaryOf([line, BASE_LINE])).toEqual([
-			expect.objectContaining({
-				name: 'test:hook',
-				failed: false,
-				reused: { at: WRITTEN_REUSE_AT, head: WRITTEN_REUSE_HEAD },
-			}),
-		])
-	})
-
-	it('a base line of two ids (selected T0, T4), then the reuse line → the step is still reused with its time and short HEAD', () => {
+describe('a hook that reused a record: the per-step line is read into the step', () => {
+	it('a base line of two ids (selected T0, T4), then the per-step reuse line → the step is still reused with its time and short HEAD', () => {
 		expect(
 			summaryOf([
 				`gate --hook: base ${'a'.repeat(40)} (handover), selected T0, T4`,
-				`gate --hook: tests reused from gate --release green on tree ${WRITTEN_REUSE_TREE} at ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`,
+				`gate --hook: reused tests from full ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`,
 			]),
 		).toEqual([
 			expect.objectContaining({
@@ -176,7 +153,6 @@ describe('hookLandingLine: a failed hook relays its step output, which is no ste
 })
 
 describe('a failed hook relays its step output: reuse-shaped lines in it are no answer of the hook', () => {
-	const WHOLE_REUSED_LINE = `gate --hook: tests reused from gate --full green on tree ${WRITTEN_REUSE_TREE} at ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`
 	const OWN_LINES = [
 		reusedLineOf({ step: 'check', mode: 'full', at: FULL_AT }),
 		`${STEP_LINE_MARKS.failed}  tests  exit 1`,
@@ -184,19 +160,24 @@ describe('a failed hook relays its step output: reuse-shaped lines in it are no 
 		TAIL_MARKER,
 	]
 
-	it('a relayed tail holding a step reuse line and a whole-tests reuse line → the landing line reuses check only', () => {
+	it('a relayed tail holding a step reuse line → the landing line reuses check only', () => {
 		const output = [
 			...HEADER,
 			...OWN_LINES,
 			reusedLineOf({ step: 'build', mode: 'release', at: OLDER_AT }),
-			WHOLE_REUSED_LINE,
 		].join('\n')
 
 		expect(hookLandingLine({ output })).toBe(`  hook: reused check (full ${FULL_AT}) · ran tests`)
 	})
 
-	it('a relayed tail holding a whole-tests reuse line → the failed test:hook is not marked reused', () => {
-		const steps = readHookSteps([...HEADER, ...OWN_LINES, WHOLE_REUSED_LINE].join('\n'))
+	it('a step answered, then a step run and failed with a relayed step reuse line → the failed test:hook is not marked reused', () => {
+		const steps = readHookSteps(
+			[
+				...HEADER,
+				...OWN_LINES,
+				reusedLineOf({ step: 'build', mode: 'release', at: OLDER_AT }),
+			].join('\n'),
+		)
 		const [step] = hookSummarySteps({ steps, passed: false })
 
 		expect(step).toMatchObject({ name: 'test:hook', failed: true })

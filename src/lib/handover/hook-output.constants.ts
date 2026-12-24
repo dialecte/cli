@@ -121,9 +121,6 @@ export const HOOK_FAILED_TAIL_PATTERN = new RegExp(
 	'm',
 )
 
-/** The step an older cli's whole-tests reuse line answers. */
-export const HOOK_REUSED_TESTS_STEP = 'tests'
-
 /** Between the names of the landing line's lists. */
 export const HOOK_LANDING_SEPARATOR = ', '
 

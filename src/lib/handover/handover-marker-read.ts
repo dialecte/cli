@@ -21,7 +21,11 @@ export function readRunMarker(folder: string): HandoverRunMarker | undefined {
 		return undefined
 	}
 	if (typeof marker.pid !== 'number' || !isProcessAlive(marker.pid)) return undefined
-	return { pid: marker.pid, startedAt: String(marker.startedAt ?? '') }
+	return {
+		pid: marker.pid,
+		startedAt: String(marker.startedAt ?? ''),
+		...(typeof marker.startTime === 'string' && { startTime: marker.startTime }),
+	}
 }
 
 /** The path of the abandoned marker of `folder`. */

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 
-import { isProcessAlive } from '../../lib/process-alive.ts'
+import { isWriterConfirmed } from '../../lib/pid-lock.ts'
 import { sampleProcessTree } from '../../lib/progress/process-tree.ts'
 
 import type { ProcessRecord, ProcessRecordParams, RecordedProcess } from './process-record.types.ts'
@@ -15,7 +15,10 @@ export function processRecordOf(params: ProcessRecordParams): ProcessRecord {
 	const known = new Map<number, RecordedProcess>()
 
 	function stillOurs(each: RecordedProcess): boolean {
-		return isProcessAlive(each.pid) && startTimeOf(each.pid) === each.started
+		return isWriterConfirmed({
+			writer: { pid: each.pid, started: each.started },
+			check: { startTimeOf },
+		})
 	}
 
 	return {

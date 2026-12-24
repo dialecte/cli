@@ -11,6 +11,7 @@ import { scopeGuardLotOf } from './scope-guard-lot.ts'
 import { startLiveHandoverRun } from './scoped-hook-package.ts'
 import { git, temporaryFolder } from './scratch-repository.ts'
 
+import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { ScopeGuardLot } from './scope-guard-lot.types.ts'
 
 /**
@@ -43,14 +44,32 @@ export function commitSetLotOf(
 /**
  * A hand-over run alive in the lot's worktree: the lock and the run marker are written in the worktree's own git
  * folder (`startLiveHandoverRun` writes below `<root>/.git`, a file in a linked worktree, so it is handed a folder whose
- * `.git` is a link to that git folder). The hand-over folder.
+ * `.git` is a link to that git folder). The marker names this process with its start time, or `marker` as written. The
+ * hand-over folder.
  */
-export function startHandoverRunIn(lot: ScopeGuardLot): string {
+export function startHandoverRunIn(
+	lot: ScopeGuardLot,
+	marker?: { pid: number; startTime?: string },
+): string {
 	const gitFolder = git({
 		root: lot.worktree,
 		args: ['rev-parse', '--path-format=absolute', '--git-dir'],
 	}).trim()
 	const frame = temporaryFolder('dialecte-handover-frame-')
 	symlinkSync(gitFolder, join(frame, '.git'))
-	return startLiveHandoverRun({ root: frame })
+	return startLiveHandoverRun({ root: frame, marker })
+}
+
+/** The commit-set line of a hook run, as `<status>: <reason>`; undefined when the run printed none. */
+export function commitSetLineOf(result: CommandResult): string | undefined {
+	for (const line of result.output.split('\n')) {
+		const match = /^(ok|skip|FAIL) +commit-set +(.*)$/.exec(line)
+		if (match) return `${match[1]}: ${match[2]}`
+	}
+	return undefined
+}
+
+/** A hook run's exit and its commit-set line. */
+export function lineViewOf(result: CommandResult): { exitCode: number; line: string | undefined } {
+	return { exitCode: result.exitCode, line: commitSetLineOf(result) }
 }

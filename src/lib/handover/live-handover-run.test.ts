@@ -19,6 +19,7 @@ import { readLiveHandoverRun, readRehearsalRun } from './live-handover-run.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { PidCheck } from '../pid-lock.types.ts'
 import type { RehearsalRunState } from './live-handover-run.types.ts'
 
 const OTHER_START_TIME = 'Thu Jan  1 00:00:00 1970'
@@ -37,13 +38,20 @@ function holdRepository(params: { root: string }): string {
 	return folder
 }
 
-function markRun(params: { folder: string; pid: number }): void {
+/** A run marker naming `pid` as written: with `startTime` when given. */
+function markRunAs(params: { folder: string; pid: number; startTime?: string }): void {
+	const { folder, ...fields } = params
 	writeFiles({
-		root: params.folder,
+		root: folder,
 		files: {
-			[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ pid: params.pid, startedAt: '2026-11-08T10:00:00.000Z' })}\n`,
+			[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ ...fields, startedAt: '2026-11-08T10:00:00.000Z' })}\n`,
 		},
 	})
+}
+
+/** A run marker naming `pid` with that process's real start time. */
+function markRun(params: { folder: string; pid: number }): void {
+	markRunAs({ ...params, startTime: processStartTime(params.pid) })
 }
 
 /** The rehearsal marker of a clone: `fields` over today's pid and start; a field set to undefined is left out. */
@@ -65,7 +73,7 @@ function runIn(folder: string): { folder: unknown } {
 
 describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 	it('no hand-over lock → undefined', () => {
-		expect(readLiveHandoverRun(createScratchRepository())).toBeUndefined()
+		expect(readLiveHandoverRun({ root: createScratchRepository() })).toBeUndefined()
 	})
 
 	it('a lock naming a hand-over whose run marker holds a live pid → that folder', () => {
@@ -73,7 +81,7 @@ describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TI
 		const folder = holdRepository({ root })
 		markRun({ folder, pid: process.pid })
 
-		expect(readLiveHandoverRun(root)).toEqual(runIn(folder))
+		expect(readLiveHandoverRun({ root })).toEqual(runIn(folder))
 	})
 
 	it('a lock and a run marker whose pid is dead → undefined', () => {
@@ -81,14 +89,14 @@ describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TI
 		const folder = holdRepository({ root })
 		markRun({ folder, pid: deadPid() })
 
-		expect(readLiveHandoverRun(root)).toBeUndefined()
+		expect(readLiveHandoverRun({ root })).toBeUndefined()
 	})
 
 	it('a lock with no run marker (a hand-over waiting for a human) → undefined', () => {
 		const root = createScratchRepository()
 		holdRepository({ root })
 
-		expect(readLiveHandoverRun(root)).toBeUndefined()
+		expect(readLiveHandoverRun({ root })).toBeUndefined()
 	})
 
 	it('a live run marker in a folder no lock names → undefined', () => {
@@ -96,7 +104,7 @@ describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TI
 		const other = temporaryFolder('dialecte-handover-')
 		markRun({ folder: other, pid: process.pid })
 
-		expect(readLiveHandoverRun(root)).toBeUndefined()
+		expect(readLiveHandoverRun({ root })).toBeUndefined()
 	})
 
 	it('a lock whose hand-over folder was deleted → undefined, nothing thrown', () => {
@@ -105,8 +113,8 @@ describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TI
 		markRun({ folder, pid: process.pid })
 		rmSync(folder, { recursive: true, force: true })
 
-		expect(() => readLiveHandoverRun(root)).not.toThrow()
-		expect(readLiveHandoverRun(root)).toBeUndefined()
+		expect(() => readLiveHandoverRun({ root })).not.toThrow()
+		expect(readLiveHandoverRun({ root })).toBeUndefined()
 	})
 
 	it('a lock with a live run and a rehearsal marker naming another folder → the lock is read first', () => {
@@ -119,9 +127,63 @@ describe('readLiveHandoverRun in a repository', { timeout: SCRATCH_REPOSITORY_TI
 			fields: { handover: realpathSync(clonedFor), startTime: processStartTime(process.pid) },
 		})
 
-		expect(readLiveHandoverRun(root)).toEqual(runIn(folder))
+		expect(readLiveHandoverRun({ root })).toEqual(runIn(folder))
 	})
 })
+
+type RunMarkerRow = {
+	title: string
+	startTime: string | undefined
+	check?: PidCheck
+	expected: unknown
+}
+
+/** The answer names the writer's pid and a reason naming the missing start time, not the platform reason of a start time that cannot be read. */
+const UNCONFIRMED = {
+	unconfirmed: {
+		reason: expect.stringMatching(/^(?!.*not readable on).*start time/),
+		pid: process.ppid,
+	},
+}
+
+const RUN_MARKER_ROWS: RunMarkerRow[] = [
+	{
+		title: 'a pid that runs but started at another time (a reused pid) → undefined',
+		startTime: OTHER_START_TIME,
+		expected: undefined,
+	},
+	{
+		title: 'a pid that runs and a marker with no start time → unconfirmed, with a reason',
+		startTime: undefined,
+		expected: UNCONFIRMED,
+	},
+	{
+		title:
+			'a pid that runs, a start time, and start times not readable here → unconfirmed, naming the platform',
+		startTime: processStartTime(process.ppid),
+		check: { startTimesReadable: () => false, startTimeOf: () => undefined },
+		expected: {
+			unconfirmed: {
+				reason: `hand-over live-run check needs process start times, not readable on ${process.platform}`,
+				pid: process.ppid,
+			},
+		},
+	},
+]
+
+describe(
+	'readLiveHandoverRun: a run marker naming a pid that runs, read against its start time',
+	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
+	() => {
+		it.each(RUN_MARKER_ROWS)('$title', ({ startTime, check, expected }) => {
+			const root = createScratchRepository()
+			const folder = holdRepository({ root })
+			markRunAs({ folder, pid: process.ppid, startTime })
+
+			expect(readLiveHandoverRun({ root, check })).toEqual(expected)
+		})
+	},
+)
 
 describe(
 	'readLiveHandoverRun in a rehearsal clone',
@@ -132,7 +194,7 @@ describe(
 			const folder = realpathSync(temporaryFolder('dialecte-handover-'))
 			markClone({ root, fields: { handover: folder, startTime: processStartTime(process.pid) } })
 
-			expect(readLiveHandoverRun(root)).toEqual(runIn(folder))
+			expect(readLiveHandoverRun({ root })).toEqual(runIn(folder))
 		})
 
 		it('a marker whose pid is dead (a --keep clone left behind) → undefined', () => {
@@ -143,7 +205,7 @@ describe(
 				fields: { pid: deadPid(), handover: folder, startTime: processStartTime(process.pid) },
 			})
 
-			expect(readLiveHandoverRun(root)).toBeUndefined()
+			expect(readLiveHandoverRun({ root })).toBeUndefined()
 		})
 
 		it('a pid that runs but started at another time (a reused pid) → undefined', () => {
@@ -151,14 +213,14 @@ describe(
 			const folder = realpathSync(temporaryFolder('dialecte-handover-'))
 			markClone({ root, fields: { handover: folder, startTime: OTHER_START_TIME } })
 
-			expect(readLiveHandoverRun(root)).toBeUndefined()
+			expect(readLiveHandoverRun({ root })).toBeUndefined()
 		})
 
 		it("a live pid and today's marker, with no handover field → undefined", () => {
 			const root = createScratchRepository()
 			markClone({ root, fields: {} })
 
-			expect(readLiveHandoverRun(root)).toBeUndefined()
+			expect(readLiveHandoverRun({ root })).toBeUndefined()
 		})
 
 		it('a handover field and a live pid, with no startTime → undefined', () => {
@@ -166,7 +228,7 @@ describe(
 			const folder = realpathSync(temporaryFolder('dialecte-handover-'))
 			markClone({ root, fields: { handover: folder } })
 
-			expect(readLiveHandoverRun(root)).toBeUndefined()
+			expect(readLiveHandoverRun({ root })).toBeUndefined()
 		})
 	},
 )

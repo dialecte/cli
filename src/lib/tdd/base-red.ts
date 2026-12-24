@@ -14,6 +14,7 @@ import {
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
+import { isProcessAlive } from '../process-alive.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
@@ -364,13 +365,7 @@ function listFolder(folder: string): string[] {
 function isOwnerAlive(folder: string): boolean {
 	const pid = readScratchMarker(folder)?.pid ?? readOwnerFile(folder)
 	if (pid === undefined) return false
-	try {
-		process.kill(pid, 0)
-		return true
-	} catch (error) {
-		// EPERM: the process lives, under another user
-		return error instanceof Error && 'code' in error && error.code === 'EPERM'
-	}
+	return isProcessAlive(pid)
 }
 
 /** The process id an earlier version's owner file names; undefined without one. */

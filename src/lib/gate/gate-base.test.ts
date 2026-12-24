@@ -71,7 +71,7 @@ function startRun(params: { root: string; pid: number; lockedAs?: 'real' }): str
 	writeFiles({
 		root: folder,
 		files: {
-			[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ pid: params.pid, startedAt: '2026-11-08T10:00:00.000Z' })}\n`,
+			[HANDOVER_RUN_MARKER_FILE]: `${JSON.stringify({ pid: params.pid, startedAt: '2026-11-08T10:00:00.000Z', startTime: processStartTime(params.pid) })}\n`,
 		},
 	})
 	return folder

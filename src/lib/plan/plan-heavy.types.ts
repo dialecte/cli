@@ -1,5 +1,5 @@
-import type { HeavyMarkerCheck } from '../events/heavy-markers.types.ts'
 import type { MachineLoad } from '../heavy/machine-load.types.ts'
+import type { PidCheck } from '../pid-lock.types.ts'
 import type { StateFolderLocation } from '../store/store.types.ts'
 import type { PlanStates } from './entry-state.types.ts'
 import type { PlanBlock } from './plan-block.types.ts'
@@ -15,5 +15,5 @@ export type ReadPlanHeavyParams = {
 	/** Where the heavy markers are: the state folder's location. */
 	location?: StateFolderLocation
 	/** The liveness check of the markers' processes (injected by the tests). */
-	check?: HeavyMarkerCheck
+	check?: PidCheck
 }

@@ -1,4 +1,5 @@
-import type { MutationModeSetting, OwnerCheck } from './mutation.types.ts'
+import type { PidCheck } from '../pid-lock.types.ts'
+import type { MutationModeSetting } from './mutation.types.ts'
 
 /** How the hand-over's `mutation` line reads: `failed` blocks the card and the guard, `warning` does not. */
 export type PendingVerdictStatus = 'passed' | 'warning' | 'failed'
@@ -26,7 +27,7 @@ export type PendingVerdictParams = {
 	 * branch on it. A function is called only for a gate lot, so another lot never pays for a trial merge.
 	 */
 	tree: string | (() => string)
-} & OwnerCheck
+} & PidCheck
 
 /** Where `lotModeOf` looks for the lot's mutation switch: the hand-over folder first, then the package root. */
 export type LotModeOfParams = {

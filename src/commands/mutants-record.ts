@@ -14,10 +14,11 @@ import { answered, optionWordsOf, refused, usageResult } from './mutants-output.
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RecordArguments, RecordedItem } from '../lib/mutation/mutation-agent.types.ts'
-import type { MutationFamily, OwnerCheck } from '../lib/mutation/mutation.types.ts'
+import type { MutationFamily } from '../lib/mutation/mutation.types.ts'
+import type { PidCheck } from '../lib/pid-lock.types.ts'
 
 /** Records the survivors named by key or file under one family and reason. */
-export function recordVerb(params: { root: string; argv: string[] } & OwnerCheck): CommandResult {
+export function recordVerb(params: { root: string; argv: string[] } & PidCheck): CommandResult {
 	const { root, argv } = params
 	const json = asksJson(argv)
 	const read = readRecordArguments(argv)

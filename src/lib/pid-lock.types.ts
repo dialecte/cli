@@ -15,3 +15,16 @@ export type LockFound =
 	| { state: 'running'; holder: LockHolder }
 	| { state: 'empty' }
 	| { state: 'gone' }
+
+/** What the lock's writer is: a process still running it, none holding its pid (or another, since), or one holding the pid that cannot be told apart. */
+export type WriterState = 'running' | 'gone' | 'unconfirmed'
+
+/** The reads a judgement of a writer takes, each replaceable (a test's seam): is the pid alive, when it started, and can start times be read at all. */
+export type PidCheck = {
+	isAlive?: (pid: number) => boolean
+	startTimeOf?: (pid: number) => string | undefined
+	startTimesReadable?: () => boolean
+}
+
+/** What putting a caught lock back answers: back in place, or another lock is in place already. */
+export type LockPutBack = 'back' | 'occupied'

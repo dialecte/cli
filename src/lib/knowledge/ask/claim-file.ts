@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { linkSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 
+import { isProcessAlive } from '../../process-alive.ts'
 import { fillMessage } from '../standard/fill-message.ts'
 import {
 	CLAIM_LINE_SEPARATOR,
@@ -126,7 +127,7 @@ export function claimHolderOf(params: {
 	const pid = Number(pidLine.trim())
 	const startedAt = startLine.trim() === '' ? Number.NaN : Number(startLine.trim())
 	const running =
-		Number.isInteger(pid) && pid > 0 && Number.isFinite(startedAt) && isRunning({ pid })
+		Number.isInteger(pid) && pid > 0 && Number.isFinite(startedAt) && isProcessAlive(pid)
 	return {
 		pid,
 		startedAt,
@@ -219,16 +220,6 @@ function putBack(params: { aside: string; path: string }): void {
 		linkSync(params.aside, params.path)
 	} catch (error) {
 		if (!isCode({ error, code: 'EEXIST' })) throw error
-	}
-}
-
-/** Whether a process of that id runs (one this user may not signal runs too). */
-function isRunning(params: { pid: number }): boolean {
-	try {
-		process.kill(params.pid, 0)
-		return true
-	} catch (error) {
-		return isCode({ error, code: 'EPERM' })
 	}
 }
 

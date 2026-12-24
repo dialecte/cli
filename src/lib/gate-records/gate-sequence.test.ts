@@ -4,10 +4,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../../test/scratch-checks.constants.ts'
-import { createScratchRepository } from '../../../test/scratch-repository.ts'
+import { createScratchRepository, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { addWorktree, commonGitDirOf } from '../../../test/scratch-tree.ts'
 import { processStartTime } from '../process-start-time.ts'
-import { GATE_SEQUENCE_FILE, GATE_SEQUENCE_LOCK_FILE } from './gate-sequence.constants.ts'
+import {
+	GATE_SEQUENCE_FILE,
+	GATE_SEQUENCE_LOCK_FILE,
+	GATE_SEQUENCE_LOST,
+} from './gate-sequence.constants.ts'
 import {
 	currentGateSeq,
 	isLotWorktree,
@@ -108,6 +112,15 @@ function thrownMessageOf(act: () => unknown): string | undefined {
 		return undefined
 	} catch (error) {
 		return (error as Error).message
+	}
+}
+
+/** A store in a folder of the test's own (no repository), and the path of its sequence's lock. */
+function looseStore(): { store: GateStore; lockPath: string } {
+	const commonDir = temporaryFolder('dialecte-gate-sequence-')
+	return {
+		store: { commonDir, rehearsal: false },
+		lockPath: join(commonDir, GATE_SEQUENCE_LOCK_FILE),
 	}
 }
 
@@ -338,6 +351,39 @@ describe('the gate sequence: the lock around run', { timeout: SCRATCH_REPOSITORY
 			message: `${lockPath} is held by this process already: a hold never nests`,
 			lockAfter: false,
 		})
+	})
+})
+
+describe('the gate sequence: a lock the run does not hold', () => {
+	it('OL-4: the lock is the parent pid with no start time, no wait → refused naming that pid and the lock, with the line to clear it', () => {
+		const { store, lockPath } = looseStore()
+		writeFileSync(lockPath, `${process.ppid}\n\n`)
+
+		const answer = withGateSequence({ store, waitMs: 0, run: () => true })
+
+		expect(answer).toEqual({
+			refused: `${lockPath} is held by pid ${process.ppid} for over 0 s; its start time is not recorded: if process ${process.ppid} is not running this cli, remove ${lockPath}`,
+		})
+	})
+
+	it("RC-2: run replaces the lock with the parent's text, then numbers → refused as lost, the counter unchanged, the parent's lock kept", () => {
+		const { store, lockPath } = looseStore()
+		const parentLock = `${process.ppid}\n${startTimeOf(process.ppid)}\n`
+		withGateSequence({ store, run: nextGateSeq })
+
+		const answer = withGateSequence({
+			store,
+			run: function replaceThenNumber(held) {
+				writeFileSync(lockPath, parentLock)
+				return nextGateSeq(held)
+			},
+		})
+
+		expect({
+			answer,
+			counter: counterOf(store.commonDir),
+			lock: existsSync(lockPath) ? readFileSync(lockPath, 'utf8') : undefined,
+		}).toEqual({ answer: { refused: GATE_SEQUENCE_LOST }, counter: '1', lock: parentLock })
 	})
 })
 

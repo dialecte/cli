@@ -48,6 +48,7 @@ import {
 	writeAtomically,
 } from './run-store.ts'
 
+import type { PidCheck } from '../pid-lock.types.ts'
 import type {
 	KeyedLedgerItem,
 	Ledger,
@@ -55,7 +56,6 @@ import type {
 	LedgerItem,
 	LockedLedger,
 	MutationRecords,
-	OwnerCheck,
 	PendingItems,
 	RunEntry,
 	ScheduleResult,
@@ -136,7 +136,7 @@ export function scheduleAllNew(params: { root: string; followUp: string }): Sche
 }
 
 /** What the package still owes: its `new` items, died runs and running runs. */
-export function pendingOf(params: { root: string } & OwnerCheck): PendingItems {
+export function pendingOf(params: { root: string } & PidCheck): PendingItems {
 	const { root, isAlive, startTimeOf } = params
 	const packageName = packageNameOf(root)
 	const ledger = readLedger({ root })

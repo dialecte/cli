@@ -11,11 +11,12 @@ export type GateStoreAnswer = GateStore | { refused: string }
 declare const HELD_GATE_SEQUENCE: unique symbol
 
 /**
- * The gate sequence held: the store it numbers, and whether the hold found no counter and no numbered record (the
+ * The gate sequence held: the store it numbers, its lock's path, and whether the hold found no counter and no numbered record (the
  * sequence starts at 0); branded so that only a hold makes one.
  */
 export type HeldGateSequence = {
 	readonly store: GateStore
+	readonly lockPath: string
 	readonly unnumbered: boolean
 	readonly [HELD_GATE_SEQUENCE]: true
 }

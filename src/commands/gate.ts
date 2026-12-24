@@ -35,8 +35,7 @@
  * commit and a partial commit check what they record), what npm installed and the `file:` dependencies, the step itself
  * its own hash (a scoped step's with the hook base, or recorded by a run that checked everything) - and says so on one
  * line naming the run that really ran it: `gate --hook: reused <step> from <mode> <time> (HEAD <short>)`. The steps no
- * record answers run together, in list order, with their usual lines and the verdict. A green `--full` (or covering
- * `--release`) record of an older cli, with no step hashes, still answers the test steps as a whole, with its one line.
+ * record answers run together, in list order, with their usual lines and the verdict.
  * `--no-reuse`, or git variables naming another repository, answer nothing. No hygiene, no hand-over hold (it runs
  * inside `handover run`'s own commit). Every run with a HEAD writes its own record, mode `hook-gate`: each step with
  * its hash, an answered one with the run it came from; it goes to the repository's store, or - given

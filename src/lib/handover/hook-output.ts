@@ -11,7 +11,6 @@ import { GATE_BASE_SOURCES } from '../gate/gate-base.constants.ts'
 import {
 	FLAKY_NOTE,
 	GATE_HOOK_BASE_PATTERN,
-	GATE_HOOK_REUSED_PATTERN,
 	GATE_HOOK_STEP_REUSED_PATTERN,
 } from '../gate/gate-config.constants.ts'
 import { readStepCounts } from '../gate/step-counts.ts'
@@ -27,7 +26,6 @@ import {
 	HOOK_LINE_PATTERNS,
 	HOOK_FAILED_TAIL_PATTERN,
 	HOOK_RAN_STEP_PATTERN,
-	HOOK_REUSED_TESTS_STEP,
 	HOOK_WARNING_KINDS,
 	NPM_COMMAND_LINE,
 	NPM_RUN_SCRIPT,
@@ -348,14 +346,12 @@ function readFlakyFiles(lines: readonly string[]): string[] {
 }
 
 /**
- * The record `gate --hook` says it answered from (`GATE_HOOK_REUSED_LINE`): its time and short HEAD; or, when it
- * answered every step one by one (no line of a step it ran), the OLDEST run it answered from (the step proven longest ago bounds the evidence).
+ * The record `gate --hook` says it answered from: when it answered every step one by one (no line of a step it
+ * ran), the time and short HEAD of the OLDEST run it answered from (the step proven longest ago bounds the evidence).
  * Only the lines before the failed tail marker are read: the relayed tail is the failed step's output.
  */
 function readHookReuse(lines: readonly string[]): StepOrigin | undefined {
 	const text = ownHookText(stripVTControlCharacters(lines.join('\n')))
-	const match = GATE_HOOK_REUSED_PATTERN.exec(text)
-	if (match) return { at: match[2], head: match[3] }
 	if (new RegExp(HOOK_RAN_STEP_PATTERN).test(text)) return undefined
 	const answers = [...text.matchAll(GATE_HOOK_STEP_REUSED_PATTERN)].map((step) => ({
 		at: step[3],
@@ -511,8 +507,6 @@ export function hookLandingLine(params: { output: string }): string | undefined 
 	const reused = [...text.matchAll(GATE_HOOK_STEP_REUSED_PATTERN)].map(
 		(match) => `${match[1]} (${match[2]} ${match[3]})`,
 	)
-	const whole = GATE_HOOK_REUSED_PATTERN.exec(text)
-	if (whole) reused.push(`${HOOK_REUSED_TESTS_STEP} (full ${whole[2]})`)
 	// the gate prints a step's line as it ends and again in its summary: each step once
 	// an always-run part (the hook's design and tdd steps) runs on every commit: it never says the hook checked again
 	const ran = [

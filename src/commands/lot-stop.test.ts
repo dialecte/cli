@@ -5,7 +5,7 @@
  * transition (cause stop, the reason, by) is published; a run in progress refuses; a lot working without a worktree
  * or failed is canceled with nothing abandoned and nothing removed.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runIn, setEntryState, headOf } from '../../test/handover-store-scenario.ts'
@@ -34,6 +34,7 @@ import { createWaitTime, startSimulated, waitSimulated } from '../../test/simula
 import { LATER_TIME } from '../../test/store-records.constants.ts'
 import { transitionOf } from '../../test/store-records.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { REUSED_PID_START } from '../lib/handover/handover-lock-start-time.constants.ts'
 import { HANDOVER_FILES, HANDOVER_RUN_MARKER_FILE } from '../lib/handover/handover.constants.ts'
 import { lotStatusOf } from './lot-status.ts'
 import { lotStop } from './lot-stop.ts'
@@ -243,6 +244,22 @@ describe('lot stop of a ready lot', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(existsSync(join(lot.lotFolder, HANDOVER_FILES.abandoned))).toBe(false)
 		expect(existsSync(join(lot.lotFolder, HANDOVER_RUN_MARKER_FILE))).toBe(true)
 		expect(transitionSummaryOf(lot.lotFolder)).toEqual(['1:working:start'])
+	})
+
+	it('a run marker naming a pid that runs at another start time (a reused pid) -> not refused as running: exit 0, the hand-over abandoned', () => {
+		const { lot } = readyLot()
+		writeFileSync(
+			join(lot.lotFolder, HANDOVER_RUN_MARKER_FILE),
+			JSON.stringify({
+				pid: process.ppid,
+				startedAt: '2026-11-04T10:00:00.000Z',
+				startTime: REUSED_PID_START,
+			}),
+		)
+
+		expect(stopLot({ lot })).toMatchObject({ exitCode: 0 })
+
+		expect(abandonedMarkerOf(lot)).toEqual({ at: STOP_NOW.toISOString() })
 	})
 
 	it('every lot of the hand-over committed by hand, the registry still pending -> exit 2 naming committed, nothing published, nothing abandoned', () => {
