@@ -17,7 +17,15 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           exit 0, on standard error otherwise, after the progress already written
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
-        syntax error, a timeout, a .only is refused; the files without a refusal are frozen
+        syntax error, a timeout, a .only is refused; the files without a refusal are frozen; a red
+        case whose own test call is unchanged and whose test file or imported test code changed
+        since its red (or a later red run froze such a change), with no green: with a revised file
+        or glob entry naming its file or a changed file, it runs once on the lot base with the run's
+        other base cases (red there: a red flagged red on base; else refused); without one, refused
+        naming the changed files
+  green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
+          test code changed since) is refused, not finished: in a test-writer station (lot station
+          <lot> start test-writer) declare it with lot revised <case> <reason>, then run tdd red
   green - runs every case of the changed test files and of the test files moved with their bytes;
           each case it runs must pass whatever its proof, else refused (a refused receipt, exit 1);
           a case with a red receipt, its test code as frozen, production changed since its red,

@@ -39,6 +39,7 @@ import { CASE_ID_NO_KNOWN, CASE_ID_UNKNOWN } from '../lib/tdd/case-id.constants.
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { hashTestCode, hashText } from '../lib/tdd/tdd-files.ts'
 import {
+	BASE_CANNOT_JUDGE_ROUTE,
 	ROLLBACK_LINE,
 	ROLLBACK_NO_GREEN_ROUTE,
 	ROLLBACK_UNCOUNTED_ROUTES,
@@ -1669,9 +1670,10 @@ describe('a `revised` entry naming a test helper', { timeout: LOT_TDD_SCENARIO_T
 		const red = await tdd({ cwd: root, argv: ['red'] })
 
 		expect(red.exitCode).toBe(1)
-		expect(caseLines(red.output)).toEqual([
-			`refused  ${CASE}  test code changed since its red and it passes`,
-		])
+		const lines = caseLines(red.output)
+		expect(lines).toHaveLength(1)
+		expect(lines[0]).toContain(`refused  ${CASE}  error (not a red): Cannot find module './add.ts'`)
+		expect(lines[0]).toContain(`; ${BASE_CANNOT_JUDGE_ROUTE.split(' {lot}')[0]}`)
 		expect(frozenHashes({ root, file: HELPER })).not.toContain(hashTestCode({ root, file: HELPER }))
 		expect(freezes(root)).toHaveLength(1)
 	})

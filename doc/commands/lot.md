@@ -766,6 +766,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     the retirement is appended to the lot store's retirements.jsonl, never removed, and a gone
     <case> without --by is refused, naming the line a person runs
   revised - a file or a glob covers every case of its files
+  revised - a file or glob entry naming a red case's test file or a changed file of its test code
+            covers it while it waits for its green: its file or a changed file is enough, then tdd
+            red judges it on the lot base (red there: flagged red on base); an exact entry
+            (file::case) sends it to the base too, and records it revised when the base cannot run
+            it
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
             <lot> start test-writer): else refused naming the running station, nothing written; the
             revision is appended to the lot store's revisions.jsonl, and an entry without its store

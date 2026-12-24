@@ -352,6 +352,9 @@ export type TddFreeze = {
 
 export type TddEntry = TddReceipt | TddFreeze
 
+/** The first freeze that outdates a case's red: its index in the ledger entries, its `at`, the files it froze at a new hash. */
+export type OutdatingFreeze = { index: number; at: string; files: string[] }
+
 /**
  * Everything a worktree's `tdd` commands recorded, oldest first: the order decides what "later" means.
  * `production`: per base (the commit a run measured the change from), per production state a receipt
@@ -412,6 +415,8 @@ export type CaseStatusLine = TestCaseId & {
 	caseHash?: string
 	/** What its line shows of the lot file's entries naming it (an unverified one, a person accept); absent when none. */
 	notes?: string[]
+	/** The test code its file depends on (helpers, fixtures); `readTddState` sets it. */
+	dependencies?: string[]
 }
 
 /**
@@ -761,6 +766,8 @@ export type RedJudgement = {
 	carriedFrom?: { lot: string; at: string }
 	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
 	ranGreen?: true
+	/** A red case awaiting its green whose test code changed around it: this entry covers it, its base run decides. */
+	coveredBy?: LotCaseEntry
 	/** The verdict is a run on the lot base's: the receipt carries the mark. */
 	onLotBase?: true
 	/** The production files the base run laid over the base. */

@@ -35,4 +35,12 @@ export type BaseRedVerdict =
 			overlaidAdditive?: string[]
 	  }
 	| { kind: 'passes'; overlaid?: string[]; overlaidAdditive?: string[] }
-	| { kind: 'refused'; reason: string; timedOut?: true }
+	| {
+			kind: 'refused'
+			reason: string
+			timedOut?: true
+			/** The whole run failed without a timeout (a runner, copy, production-hash or project failure): every case of it is refused alike. */
+			wholeRun?: true
+			/** The base cannot judge the case: a missing module the lot adds, or a git-ignored input it lacks. In memory only. */
+			cannotJudge?: true
+	  }

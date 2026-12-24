@@ -11,8 +11,9 @@ import {
 	rmSync,
 	statSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
+import { realPathOf } from '../file-system.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
@@ -43,6 +44,7 @@ import {
 	DID_NOT_RUN_ON_BASE,
 	FAILED_ON_BASE_WITHOUT_ERROR,
 	MISSING_INPUT_KINDS,
+	MODULE_REFERENCE_PATTERN,
 	OVERLAID_ROLE_PATTERN,
 	OVERLAY_DECLINED_RED,
 	OVERLAY_DECLINED_ROUTE,
@@ -52,7 +54,13 @@ import { baseLacksProjects } from './vitest-selection.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
-import type { RunCase, RunnerObserver, SyncOutputs, VitestSelectionReader } from './tdd.types.ts'
+import type {
+	CaseFailure,
+	RunCase,
+	RunnerObserver,
+	SyncOutputs,
+	VitestSelectionReader,
+} from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
@@ -205,7 +213,8 @@ export async function runCasesOnBase(params: {
 			verdicts.set(caseLabel(testCase), {
 				kind: 'refused',
 				reason,
-				...(timedOut && { timedOut }),
+				// a timeout says it already: `timedOut` stands for the whole run
+				...(timedOut ? { timedOut } : { wholeRun: true as const }),
 			})
 		return verdicts
 	}
@@ -281,6 +290,9 @@ export async function runCasesOnBase(params: {
 			})),
 		})
 		const unlisted = new Map(run.unlisted.map((file) => [file.file, file.failure]))
+		const addedFiles = listAdded(params.presence)
+		// the runner names its files by their real path: the scratch folder may sit behind a link
+		const realFolder = realPathOf(folder)
 		for (const testCase of testCases) {
 			const failure = unlisted.get(testCase.file)
 			const route = routeOf({ root, folder, overlay, file: testCase.file })
@@ -293,7 +305,16 @@ export async function runCasesOnBase(params: {
 			verdicts.set(
 				caseLabel(testCase),
 				failure
-					? { kind: 'refused', reason: routed({ reason: notARed(failure), route }) }
+					? {
+							kind: 'refused',
+							reason: routed({ reason: notARed(failure), route }),
+							...(isMissingLotModule({
+								failure,
+								realFolder,
+								testFile: testCase.file,
+								added: addedFiles,
+							}) && { cannotJudge: true as const }),
+						}
 					: verdictOf({
 							onBase,
 							productionHash,
@@ -380,7 +401,7 @@ function verdictOf(params: {
 	// the copy holds what git tracks: a file it misses is an input git ignores, the environment, not production
 	// a thrown error only (never an assertion or a stub's red, whatever its message says), told by its code or name
 	if (onBase.failure.missingInput && MISSING_INPUT_KINDS.includes(onBase.failure.kind))
-		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT }
+		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT, cannotJudge: true }
 	if (!RED_KINDS.includes(onBase.failure.kind))
 		return { kind: 'refused', reason: routed({ reason: notARed(onBase.failure), route }) }
 	// a red read against a declined file may be an `undefined` against an assertion: proof of nothing
@@ -392,6 +413,31 @@ function verdictOf(params: {
 		productionHash: params.productionHash,
 		...overlaid,
 	}
+}
+
+/**
+ * The test file fails to load on the base because a module the lot adds is missing there: its error is a missing-module
+ * error whose module, resolved against the file that imports it, is one of the lot's added files. Any other load
+ * failure (even of a file that also imports an added module) is a failure the base can judge.
+ */
+function isMissingLotModule(params: {
+	failure: CaseFailure
+	/** The real path of the base-run folder. */
+	realFolder: string
+	testFile: string
+	added: readonly string[]
+}): boolean {
+	const { failure, realFolder: root, added } = params
+	if (!failure.missingInput) return false
+	const reference = MODULE_REFERENCE_PATTERN.exec(failure.message)
+	if (!reference) return false
+	const [, specifier, importer] = reference
+	const importerPath = importer ?? join(root, params.testFile)
+	const resolved = isAbsolute(specifier) ? specifier : resolve(dirname(importerPath), specifier)
+	const path = relative(root, resolved).split(sep).join(posix.sep)
+	return added.some(
+		(file) => file === path || file.startsWith(`${path}.`) || file.startsWith(`${path}/index.`),
+	)
 }
 
 /** The reason with the route after it; the reason alone without a route. */

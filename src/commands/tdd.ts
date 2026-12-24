@@ -55,7 +55,6 @@ import { formatDuration } from '../lib/progress/format-duration.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
-import { lastRedReceiptOf } from '../lib/tdd/accept-evidence.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import {
@@ -68,6 +67,13 @@ import { caseLabel, isCaseForm, ledgerCasesOf } from '../lib/tdd/case-id.ts'
 import { createSkippedAsWrittenReader, frozenHashOf, isProvenNow } from '../lib/tdd/case-status.ts'
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
+import {
+	coveredVerdictOf,
+	coveringEntryOf,
+	outdatedFilesOf,
+	overlayFieldsOf,
+	testCodeChangedRefusal,
+} from '../lib/tdd/covered-on-base.ts'
 import { isDataDependency } from '../lib/tdd/data-dependency.ts'
 import {
 	duplicateReasonOf,
@@ -75,6 +81,7 @@ import {
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
 import { isFileAsFrozen, unaccountedLine, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
+import { redOutdatedRefusalOf } from '../lib/tdd/green-outdated.ts'
 import {
 	budgetDependents,
 	judgeHelpers,
@@ -166,8 +173,6 @@ import {
 	ROLLBACK_REFUSALS,
 	ROLLBACK_ROUTE,
 	ROLLBACK_ROUTE_NO_LOT,
-	PASSES_ON_BASE_TOO,
-	PASSES_ON_BASE_TOO_AFTER_RED,
 	PRODUCTION_MOVED_REFUSAL,
 	MOVED_CALL_DIFFERS,
 	MOVED_CONFTESTS_DIFFER,
@@ -186,7 +191,6 @@ import {
 	PYTHON_FILE_PATTERN,
 	PROVES_NOTHING,
 	RED_KINDS,
-	RED_ON_BASE_FLAG,
 	REVISION_NOT_NEEDED,
 	ROLLBACK_LINE,
 	ROLLBACK_NO_GREEN_ROUTE,
@@ -195,7 +199,6 @@ import {
 	RUNNER_DISPLAY_NAMES,
 	SKIPPED_AT_THIS_RUN,
 	SKIPPED_RECEIPT_REASONS,
-	TEST_CODE_CHANGED_SINCE_RED,
 	UNREAD_SETUP_LINE,
 	UNRESOLVED_IMPORT_HINT,
 	TDD_SUBCOMMANDS,
@@ -204,8 +207,10 @@ import {
 	TDD_UNMATCHED_CLOSEST_LIMIT,
 	TDD_UNMATCHED_NAME,
 	TDD_UNMATCHED_NAME_NO_CHANGE,
+	COVERED_BASE_RUN_REFUSED,
+	DID_NOT_RUN_ON_BASE,
 } from '../lib/tdd/tdd.constants.ts'
-import { listTestDependencies } from '../lib/tdd/test-dependencies.ts'
+import { testDependenciesReaderOf } from '../lib/tdd/test-dependencies.ts'
 import { findOnlyMarkers, isTableTitledAt, moduleMockCalls } from '../lib/tdd/test-source.ts'
 import { TESTS_RECORD_STEP } from '../lib/tdd/tests-record.constants.ts'
 import { refreshTddPart, testsRecordFolderOf } from '../lib/tdd/tests-record.ts'
@@ -260,6 +265,7 @@ import type {
 	TddSubcommand,
 	TddTargets,
 	TestCaseId,
+	TestDependencies,
 	TestRunFailure,
 	VitestSelectionReader,
 	ProbeAnnouncer,
@@ -701,21 +707,13 @@ async function runRed(params: {
 	const reported: readonly ReportedModule[] = modules
 	const changedTestCode = [...testCode.keys()]
 	// listed once per file, for the run's files and, when a `revised` entry names a helper, every changed one
-	const listedDependencies = new Map<string, ReturnType<typeof listTestDependencies>>()
-	function dependenciesOf(file: string): ReturnType<typeof listTestDependencies> {
-		const listed =
-			listedDependencies.get(file) ??
-			listTestDependencies({
-				root,
-				file,
-				changedTestCode,
-				resolveModule,
-				packageJson: admitted.packageJson,
-				modules: reported,
-			})
-		listedDependencies.set(file, listed)
-		return listed
-	}
+	const dependenciesOf = testDependenciesReaderOf({
+		root,
+		changedTestCode,
+		resolveModule,
+		packageJson: admitted.packageJson,
+		modules: reported,
+	})
 	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
 	const baseContext: TddContext = { ...context, headRunMs }
 	// the greens still green (LEH-SKW A3): a guard case failing in the run and again alone refuses it whole
@@ -842,7 +840,7 @@ async function runRed(params: {
 			judgedRuns.push({ file, unresolved: reason })
 			continue
 		}
-		const testCodeChanged = [file.file, ...dependencies].some(
+		const changedOfFile = [file.file, ...dependencies].filter(
 			(path) =>
 				testCode.has(path) &&
 				frozenHashOf({ ledger: context.ledger, file: path }) !== testCode.get(path),
@@ -866,7 +864,8 @@ async function runRed(params: {
 				context: baseContext,
 				productionHash,
 				movedBack: movedBack.length > 0,
-				testCodeChanged,
+				changedTestCode: changedOfFile,
+				dependencies,
 				declarations,
 				lot: lotNameOf(params.admission.lotFolder),
 				movedCarry: movedCarries.get(caseLabel(testCase)),
@@ -877,10 +876,16 @@ async function runRed(params: {
 		}
 		judgedRuns.push({ file, dependencies, judged, unjudged })
 	}
-	const onBase = await judgeRanGreenOnBase({
+	const judgements = judgedRuns.flatMap((judgedRun) =>
+		'judged' in judgedRun ? judgedRun.judged : [],
+	)
+	const ranGreenOnBase = await judgeRanGreenOnBase({ context: baseContext, judgements })
+	const covered = await judgeCoveredOnBase({
 		context: baseContext,
-		judgements: judgedRuns.flatMap((judgedRun) => ('judged' in judgedRun ? judgedRun.judged : [])),
+		judgements,
+		lot: lotNameOf(params.admission.lotFolder),
 	})
+	const onBase = new Map([...ranGreenOnBase, ...covered.judged])
 	let notCounted = 0
 	for (const judgedRun of judgedRuns) {
 		const { file } = judgedRun
@@ -1032,6 +1037,7 @@ async function runRed(params: {
 		current: caseHashCurrentsOf(run.cases),
 		now: context.now(),
 	})
+	if (covered.refusedTogether) lines.push(covered.refusedTogether)
 	const summary = `tdd red: ${countLines({ lines, label: 'red' })} red, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'kept' })} kept, ${countLines({ lines, label: 'accepted' })} accepted, ${countLines({ lines, label: 'revised' })} revised, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(notCounted)}; ${
 		Object.keys(frozen).length ? `frozen: ${Object.keys(frozen).join(', ')}` : 'nothing frozen'
 	}`
@@ -1074,7 +1080,7 @@ async function guardGreens(params: {
 	cases: readonly RunCase[]
 	testCode: Map<string, string>
 	/** The test code a file depends on, as the red's run lists it. */
-	listDependencies: (file: string) => ReturnType<typeof listTestDependencies>
+	listDependencies: (file: string) => TestDependencies
 }): Promise<
 	| { refusals: string[]; flaky: string[]; cases: RunCase[]; ranApart: boolean }
 	| { failure: TestRunFailure }
@@ -1134,7 +1140,7 @@ async function guardGreens(params: {
 function isFrozenAsListed(params: {
 	context: TddContext
 	testCode: Map<string, string>
-	listDependencies: (file: string) => ReturnType<typeof listTestDependencies>
+	listDependencies: (file: string) => TestDependencies
 	file: string
 }): boolean {
 	const { context, testCode } = params
@@ -1342,8 +1348,10 @@ async function judgeRed(params: {
 	productionHash: string
 	/** A production file moved back from the newest content the lot reached to an earlier one. */
 	movedBack: boolean
-	/** The case's test file, or test code it depends on, differs from its last freeze. */
-	testCodeChanged: boolean
+	/** The case's test file and the test code it depends on that differ from their last freeze, the file first. */
+	changedTestCode: readonly string[]
+	/** The test code the case's file depends on (an outdating freeze of it outdates the case's red). */
+	dependencies: readonly string[]
 	/** The lot file's `accept` and `revised` entries: those that count, and every one for the lines. */
 	declarations: RunDeclarations
 	/** The run's lot, named by its folder; undefined when no lot store is reachable. */
@@ -1490,15 +1498,10 @@ async function judgeRanGreenOnBase(params: {
 	if (ranGreen.length === 0) return new Map()
 	if (!context.atLotBase)
 		return new Map(ranGreen.map((judgement) => [judgement, withoutRanGreen(judgement)]))
-	const verdicts = await runCasesOnBase({
-		root: context.root,
-		base: context.base,
-		presence: context.presence,
-		packageJson: context.packageJson,
+	const verdicts = await runOnBase({
+		context,
 		testCases: ranGreen.map((judgement) => judgement.testCase),
-		observer: runnerObserverOf({ context, name: 'tdd red on the lot base' }),
-		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
-		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
+		name: 'tdd red on the lot base',
 	})
 	return new Map(
 		ranGreen.map(function judgedOnBase(judgement) {
@@ -1522,6 +1525,99 @@ async function judgeRanGreenOnBase(params: {
 			]
 		}),
 	)
+}
+
+/** One run of the cases on the base's production with the lot's test code (`runCasesOnBase`), shown as the step `name`. */
+async function runOnBase(params: {
+	context: TddContext
+	testCases: readonly RunCase[]
+	name: string
+}): Promise<Map<string, BaseRedVerdict>> {
+	const { context } = params
+	return await runCasesOnBase({
+		root: context.root,
+		base: context.base,
+		presence: context.presence,
+		packageJson: context.packageJson,
+		testCases: params.testCases,
+		observer: runnerObserverOf({ context, name: params.name }),
+		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
+		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
+	})
+}
+
+/**
+ * The covered cases of a red run (`coveredBy`), judged on the lot base in one run for all of them, apart from the cases
+ * that ran green: the head's test code laid over the base's production. Also off the lot base (the verdict there is
+ * never a red proof: a case passing there proves nothing). A run that fails as a whole refuses every covered case with
+ * its reason, and `refusedTogether` names the files to run apart. The new judgement of each covered case, by the one
+ * it replaces.
+ */
+async function judgeCoveredOnBase(params: {
+	context: TddContext
+	judgements: readonly RedJudgement[]
+	lot: string | undefined
+}): Promise<{ judged: Map<RedJudgement, RedJudgement>; refusedTogether?: string }> {
+	const { context } = params
+	const covered = params.judgements.filter((judgement) => judgement.coveredBy)
+	if (covered.length === 0) return { judged: new Map() }
+	const verdicts = await runOnBase({
+		context,
+		testCases: covered.map((judgement) => judgement.testCase),
+		name: 'tdd red on the lot base (covered)',
+	})
+	const answers = covered.map(
+		(judgement) =>
+			verdicts.get(caseLabel(judgement.testCase)) ?? {
+				kind: 'refused' as const,
+				reason: DID_NOT_RUN_ON_BASE,
+			},
+	)
+	const judged = new Map(
+		covered.map((judgement, index) => [
+			judgement,
+			{
+				...coveredVerdictOf({
+					testCase: judgement.testCase,
+					verdict: answers[index],
+					context,
+					...(judgement.coveredBy && { covering: { entry: judgement.coveredBy, lot: params.lot } }),
+				}),
+				...(judgement.notes && { notes: judgement.notes }),
+			},
+		]),
+	)
+	const failure = wholeRunFailureOf(answers)
+	return {
+		judged,
+		...(failure !== undefined && {
+			refusedTogether: fillMessage({
+				template: COVERED_BASE_RUN_REFUSED,
+				values: {
+					count: String(covered.length),
+					reason: failure,
+					commands: [...new Set(covered.map((judgement) => judgement.testCase.file))]
+						.sort()
+						.map((file) => `dialecte tdd red ${file}`)
+						.join('; '),
+				},
+			}),
+		}),
+	}
+}
+
+/** The reason every verdict of a base run shares when the run failed as a whole (a timeout, a runner, copy or production failure); undefined otherwise. */
+function wholeRunFailureOf(verdicts: readonly BaseRedVerdict[]): string | undefined {
+	const [first] = verdicts
+	return first?.kind === 'refused' &&
+		verdicts.every(
+			(verdict) =>
+				verdict.kind === 'refused' &&
+				(verdict.timedOut || verdict.wholeRun) &&
+				verdict.reason === first.reason,
+		)
+		? first.reason
+		: undefined
 }
 
 /** A judgement without its `ranGreen` mark: its base run is done, or none is taken. */
@@ -1563,19 +1659,14 @@ async function decideMovedCases(params: {
 		params.carry === undefined
 			? new Map<string, MovedCarry>()
 			: readLotCarries({ ...params, carry: params.carry, files, moved: carries })
-	const onBase = await runCasesOnBase({
-		root: context.root,
-		base: context.base,
-		presence: context.presence,
-		packageJson: context.packageJson,
+	const onBase = await runOnBase({
+		context,
 		testCases: params.cases.filter(
 			(testCase) =>
 				carries.get(caseLabel(testCase))?.kind === 'carry' ||
 				lotCarries.get(caseLabel(testCase))?.kind === 'carry',
 		),
-		observer: runnerObserverOf({ context, name: MOVED_BASE_RUN_STEP }),
-		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
-		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
+		name: MOVED_BASE_RUN_STEP,
 	})
 	return { carries, lotCarries, onBase }
 }
@@ -1968,18 +2059,6 @@ function judgeMoved(params: {
 	}
 }
 
-/** The laid-over files a base verdict or a judgement names, with the modified ones among them, as the fields of a judgement or a receipt; none for a refusal without. */
-function overlayFieldsOf(source: BaseRedVerdict | RedJudgement | undefined): {
-	overlaid?: string[]
-	overlaidAdditive?: string[]
-} {
-	if (!source || !('overlaid' in source) || !source.overlaid) return {}
-	return {
-		overlaid: source.overlaid,
-		...(source.overlaidAdditive && { overlaidAdditive: source.overlaidAdditive }),
-	}
-}
-
 /** The status notes naming the files laid over the base and which of them the lot modifies. */
 function overlayNotesOf(judgement: RedJudgement): string[] {
 	if (!judgement.overlaid) return []
@@ -2039,26 +2118,58 @@ function judgeCarried(params: {
 async function judgePass(params: {
 	testCase: RunCase
 	context: TddContext
-	testCodeChanged: boolean
+	changedTestCode: readonly string[]
+	dependencies: readonly string[]
+	/** The run's lot, named by its folder; undefined when no lot store is reachable. */
+	lot: string | undefined
 	revisions: readonly LotCaseEntry[]
 	/** The receipts of the case the read rule counts, refusals left out. */
 	counted: readonly TddReceipt[]
 }): Promise<RedJudgement> {
 	const { testCase, counted } = params
+	// as frozen but outdated by a sibling's freeze after its red: judged like test code changed around it (J14b/J14c)
+	const changedTestCode =
+		params.changedTestCode.length > 0
+			? params.changedTestCode
+			: outdatedFilesOf({
+					context: params.context,
+					testCase,
+					counted,
+					dependencies: params.dependencies,
+				})
+	const testCodeChanged = changedTestCode.length > 0
 	const prior = counted.at(-1)
 	const revision = findCaseEntry({ entries: params.revisions, testCase, list: 'revised' })
 	// its test corrected before its green: only the base can still show it red
 	if (revision && prior && prior.caseHash !== testCase.caseHash && awaitsGreen(counted))
 		return await judgeOnBase({ testCase, context: params.context })
+	// a red still awaiting its green, its test code changed around it: a covering entry (the exact entry, or a file or
+	// glob naming its file or the changed code) sends it to the lot base, which says whether it is still red there
+	const covering =
+		prior &&
+		prior.caseHash === testCase.caseHash &&
+		testCodeChanged &&
+		awaitsGreen(counted) &&
+		lastIndexOfKind({ receipts: counted, kind: 'green' }) < 0
+			? coveringEntryOf({
+					testCase,
+					revisions: params.revisions,
+					changedTestCode,
+				})
+			: undefined
+	if (covering)
+		return {
+			testCase,
+			kind: 'refused',
+			detail: PROVES_NOTHING,
+			reason: PROVES_NOTHING,
+			flags: [],
+			coveredBy: covering,
+		}
 	// a file or glob entry never stands for the green a red case still owes; an exact entry may
 	const covers = revision !== undefined && (isCaseForm(revision.case) || !awaitsGreen(counted))
 	// a proven case edited at review passes: the lot's reason stands for a new red
-	if (
-		revision &&
-		covers &&
-		prior &&
-		(prior.caseHash !== testCase.caseHash || params.testCodeChanged)
-	)
+	if (revision && covers && prior && (prior.caseHash !== testCase.caseHash || testCodeChanged))
 		return {
 			testCase,
 			kind: 'revised',
@@ -2068,7 +2179,7 @@ async function judgePass(params: {
 		}
 	if (prior && prior.caseHash === testCase.caseHash) {
 		// a revision declared on a case nothing changed since its proof: acknowledged, never a new proof
-		if (!params.testCodeChanged)
+		if (!testCodeChanged)
 			return {
 				testCase,
 				kind: 'kept',
@@ -2081,13 +2192,12 @@ async function judgePass(params: {
 		const lastRed = lastIndexOfKind({ receipts: counted, kind: 'red' })
 		const lastGreen = lastIndexOfKind({ receipts: counted, kind: 'green' })
 		if (lastRed > lastGreen)
-			return {
+			return testCodeChangedRefusal({
 				testCase,
-				kind: 'refused',
-				detail: TEST_CODE_CHANGED_SINCE_RED,
-				reason: TEST_CODE_CHANGED_SINCE_RED,
-				flags: [],
-			}
+				files: changedTestCode,
+				lot: params.lot,
+				afterGreen: lastGreen >= 0,
+			})
 		// only a green can have been weakened by the code around it; a case never proven green is kept as is
 		if (lastGreen < 0)
 			return { testCase, kind: 'kept', detail: `proven before (${prior.kind})`, flags: [] }
@@ -2151,46 +2261,7 @@ async function judgeOnBase(params: {
 		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 	})
-	if (verdict.kind === 'passes') {
-		// a base other than the lot's may already hold the code: passing there is no base verdict, it proves nothing
-		// a red receipt of the case, at any case hash, leaves an accept no evidence: only a new red proves it then
-		const reason = !context.atLotBase
-			? PROVES_NOTHING
-			: lastRedReceiptOf({
-						ledger: context.ledger,
-						testCase: idOf(testCase),
-						retired: context.retired,
-				  }) === undefined
-				? PASSES_ON_BASE_TOO
-				: PASSES_ON_BASE_TOO_AFTER_RED
-		return {
-			testCase,
-			kind: 'refused',
-			detail: reason,
-			reason,
-			flags: [],
-			...(context.atLotBase && { onLotBase: true as const }),
-			...overlayFieldsOf(verdict),
-		}
-	}
-	if (verdict.kind === 'refused')
-		return {
-			testCase,
-			kind: 'refused',
-			detail: verdict.reason,
-			reason: verdict.reason,
-			flags: [],
-			...(context.atLotBase && !verdict.timedOut && { onLotBase: true as const }),
-		}
-	return {
-		testCase,
-		kind: 'red',
-		detail: `${verdict.failure.kind}: ${firstLine(verdict.failure.message)}`,
-		message: verdict.failure.message,
-		flags: [RED_ON_BASE_FLAG],
-		productionHash: verdict.productionHash,
-		...overlayFieldsOf(verdict),
-	}
+	return coveredVerdictOf({ testCase, verdict, context })
 }
 
 /** The case's last proof is a red with no green after it: its green is still owed. */
@@ -2289,6 +2360,14 @@ async function runGreen(params: {
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
 	const movedBack = filesMovedBack({ ledger, current: production })
+	// red's reader over green's modules and resolver: both judge one dependency list
+	const listDependencies = testDependenciesReaderOf({
+		root,
+		changedTestCode: [...testCode.keys()],
+		resolveModule: params.admission.resolveModule,
+		packageJson: context.packageJson,
+		modules,
+	})
 	const at = context.now().toISOString()
 	const lines: string[] = []
 	const entries: TddEntry[] = []
@@ -2322,9 +2401,13 @@ async function runGreen(params: {
 		const movedFile = movedFiles.has(testCase.file)
 		const testFileHash = testCode.get(testCase.file) ?? ''
 		// the last proof the read rule counts: a stale acceptance or revision never stands in for the red
-		const counted = countingOfCase({ context, testCase: idOf(testCase), acceptances, revisions })
-			.counting.filter((receipt) => PROOF_KINDS.includes(receipt.kind))
-			.at(-1)
+		const { counting } = countingOfCase({
+			context,
+			testCase: idOf(testCase),
+			acceptances,
+			revisions,
+		})
+		const counted = counting.filter((receipt) => PROOF_KINDS.includes(receipt.kind)).at(-1)
 		// a case of a file moved with its bytes holds the base's proof, unless its own stands at the file's bytes now
 		const proof =
 			movedFile && counted?.testFileHash !== testFileHash
@@ -2335,7 +2418,26 @@ async function runGreen(params: {
 		const refusal = mocking.some((refused) => refused.file === testCase.file)
 			? MODULE_MOCK_REASON
 			: (memberReasons.get(caseLabel(testCase)) ??
-				greenRefusal({ testCase, proof, ledger, testCode, productionHash, movedFile }))
+				greenRefusal({
+					testCase,
+					proof,
+					ledger,
+					testCode,
+					productionHash,
+					movedFile,
+					outdated: (red) =>
+						!counting.includes(red)
+							? undefined
+							: redOutdatedRefusalOf({
+									root,
+									testCase,
+									ledger,
+									counted: counting,
+									proof: red,
+									dependencies: listDependencies(testCase.file).dependencies,
+									lot: lotNameOf(params.admission.lotFolder),
+								}),
+				}))
 		return { testCase, proof, refusal }
 	})
 	const proven = verdicts
@@ -2585,6 +2687,8 @@ function greenRefusal(params: {
 	productionHash: string
 	/** The case's file is moved with its bytes: a freeze of its path at other bytes says nothing now. */
 	movedFile: boolean
+	/** Why a red proof no longer proves its test code (a sibling's red run froze it after); undefined when it does. */
+	outdated: (proof: TddReceipt) => string | undefined
 }): string | undefined {
 	const { testCase, proof } = params
 	if (!proof) return NO_RED_RECEIPT
@@ -2598,6 +2702,9 @@ function greenRefusal(params: {
 		})
 		if (!fileUntouched || proof.caseHash !== testCase.caseHash) return FROZEN_AFTER_RED
 	}
+	// a real ledger receipt, moved file or not (the synthetic proof of a moved file is none: its callback says undefined)
+	const outdated = params.outdated(proof)
+	if (outdated) return outdated
 	// a pass needing no red the run did not run (a moved file's case skipped only now, a node:test todo): it did not
 	// fail, and nothing else can prove it
 	if (isTestOnlyProof(proof) && NOT_RUN_CASE_STATES.includes(testCase.state)) return undefined
@@ -2613,7 +2720,15 @@ function greenRefusal(params: {
 async function runStatus(context: TddContext): Promise<CommandResult> {
 	const state = await readTddState(context)
 	if ('failure' in state) return runFailureResult({ subcommand: 'status', failure: state })
-	if (context.json) return { exitCode: 0, output: jsonOf(state, 2) }
+	if (context.json)
+		return {
+			exitCode: 0,
+			// the dependencies of a case are read by the receipts check, not part of the status report
+			output: jsonOf(
+				{ ...state, cases: state.cases.map(({ dependencies: _dependencies, ...line }) => line) },
+				2,
+			),
+		}
 	if (context.flagsOnly) {
 		const flagged = state.cases.filter((line) => line.flags.length)
 		return resultOf({

@@ -22,6 +22,7 @@ import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CaseStatus,
 	LotCaseEntry,
+	OutdatingFreeze,
 	ReceiptFlag,
 	ReportedModule,
 	RunCase,
@@ -95,23 +96,77 @@ export function lastInvalidatingFreeze(params: {
 	file: string
 	dependencies: readonly string[] | undefined
 }): number {
-	const { root, entries, dependencies } = params
+	const { entries } = params
 	const frozen = new Map<string, string>()
 	let last = -1
 	for (const [index, entry] of entries.entries()) {
 		if (entry.kind !== 'freeze') continue
 		// a re-freeze at the same hash (a red run that kept the file) changes nothing it proved
-		const invalidates = Object.entries(entry.files).some(
+		if (invalidatingFilesOf({ ...params, freeze: entry, frozen }).length > 0) last = index
+		for (const [file, hash] of Object.entries(entry.files)) frozen.set(file, hash)
+	}
+	return last
+}
+
+/** The files a freeze holds at a hash other than `frozen`'s, among the case's file and the dependencies it can depend on. */
+function invalidatingFilesOf(params: {
+	root: string
+	freeze: TddFreeze
+	frozen: ReadonlyMap<string, string>
+	file: string
+	dependencies: readonly string[] | undefined
+}): string[] {
+	const { root, dependencies } = params
+	return Object.entries(params.freeze.files)
+		.filter(
 			([file, hash]) =>
 				(file === params.file ||
 					(!isTestFile({ root, file }) &&
 						(dependencies === undefined || dependencies.includes(file)))) &&
-				frozen.get(file) !== hash,
+				params.frozen.get(file) !== hash,
 		)
-		if (invalidates) last = index
+		.map(([file]) => file)
+}
+
+/**
+ * Whether a freeze after the case's proof red outdated it: no counted green of the proof's case hash follows the
+ * proof, and a red run with another `at` froze the case's file or one of its dependencies at a hash other than the
+ * one it held at the freeze before. The first such freeze; undefined when none (or a counted green follows).
+ *
+ * @intent tell whether a red still proves the test code it was taken over
+ * @internal
+ */
+export function outdatingFreezeOf(params: {
+	root: string
+	entries: readonly TddEntry[]
+	/** The case's receipts that count (`countingReceipts`), oldest first. */
+	counted: readonly TddReceipt[]
+	/** The last counted proof of the case. */
+	proof: TddReceipt
+	file: string
+	dependencies: readonly string[] | undefined
+}): OutdatingFreeze | undefined {
+	const { entries, counted, proof } = params
+	const proofIndex = entries.indexOf(proof)
+	if (proofIndex < 0) return undefined
+	function isGreenAfterProof(receipt: TddReceipt): boolean {
+		return (
+			receipt.kind === 'green' &&
+			receipt.caseHash === proof.caseHash &&
+			entries.indexOf(receipt) > proofIndex
+		)
+	}
+	if (counted.some(isGreenAfterProof)) return undefined
+	const frozen = new Map<string, string>()
+	for (const [index, entry] of entries.entries()) {
+		if (entry.kind !== 'freeze') continue
+		if (index > proofIndex && entry.at !== proof.at) {
+			const files = invalidatingFilesOf({ ...params, freeze: entry, frozen })
+			if (files.length > 0) return { index, at: entry.at, files }
+		}
 		for (const [file, hash] of Object.entries(entry.files)) frozen.set(file, hash)
 	}
-	return last
+	return undefined
 }
 
 /** The hash of a test-code file at the last red run that froze it; undefined before any. */
