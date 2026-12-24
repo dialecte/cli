@@ -2,12 +2,13 @@
  * `nextStation` (33L1 section 4, rows 1-17 and cases 1-14 of section 11): the pure walk over hand-written records.
  * Every case asserts the whole `NextStation`; the `why` lines are written out, never read from the constants.
  */
+import { START_AT } from '../../../test/next-station-routes.constants.ts'
+import { checked, deadRoutes, ended } from '../../../test/next-station-routes.ts'
 import { nextStation } from './next-station.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type {
-	CheckName,
 	NextStation,
 	StationRecords,
 	StationVerdict,
@@ -19,8 +20,6 @@ type Case = {
 	records: Partial<StationRecords>
 	expected: Partial<NextStation>
 }
-
-const START_AT = '2026-11-12T10:00:00.000Z'
 
 const BASE_RECORDS: StationRecords = {
 	state: 'working',
@@ -45,42 +44,6 @@ const BASE_EXPECTED: NextStation = {
 	why: '',
 	unplaced: 0,
 	noEnd: [],
-}
-
-let runCounter = 0
-
-function nextRun(): string {
-	runCounter += 1
-
-	return `run-${runCounter}`
-}
-
-/** A station's start and end, as the reader pairs them (a fresh run id unless one is given). */
-function ended(params: {
-	station: string
-	step?: number
-	round?: number
-	verdict?: StationVerdict
-	exit?: number
-	run?: string
-}): TimelineEntry[] {
-	const { station, step, round, verdict, exit, run = nextRun() } = params
-	const position = {
-		...(step === undefined ? {} : { step }),
-		...(round === undefined ? {} : { round }),
-	}
-
-	return [
-		{ kind: 'station.start', run, station, ...position, at: START_AT },
-		{
-			kind: 'station.end',
-			run,
-			station,
-			...position,
-			...(verdict === undefined ? {} : { verdict }),
-			...(exit === undefined ? {} : { exit }),
-		},
-	]
 }
 
 function started(params: {
@@ -117,21 +80,6 @@ function endedAlone(params: {
 		station,
 		...(step === undefined ? {} : { step }),
 		...(round === undefined ? {} : { round }),
-	}
-}
-
-function checked(params: {
-	check: CheckName
-	passed?: boolean
-	throwaway?: boolean
-	stateHash?: string
-}): TimelineEntry {
-	return {
-		kind: 'check',
-		check: params.check,
-		passed: params.passed ?? true,
-		throwaway: params.throwaway ?? false,
-		...(params.stateHash === undefined ? {} : { stateHash: params.stateHash }),
 	}
 }
 
@@ -2066,91 +2014,8 @@ describe('nextStation', () => {
 		})
 })
 
-/** The record the printed route asks for, appended: a passing check, or the named station ended with its passing verdict. */
-function routeTaken(params: {
-	timeline: TimelineEntry[]
-	next: NextStation
-}): TimelineEntry[] | undefined {
-	const { timeline, next } = params
-	const position = {
-		...(next.step === null ? {} : { step: next.step }),
-		...(next.round === null ? {} : { round: next.round }),
-	}
-
-	if (next.kind === 'check' && next.check === 'tdd-green-and-gate-fast')
-		return [...timeline, checked({ check: 'tdd-green' }), checked({ check: 'gate-fast' })]
-	if (next.kind === 'check' && next.check !== null)
-		return [...timeline, checked({ check: next.check as CheckName })]
-	if (next.kind === 'station' && next.station !== null) {
-		const verdicts: Record<string, StationVerdict | undefined> = {
-			'test-reviewer': 'approve',
-			reviewer: 'approve',
-			'independent-reviewer': 'approve',
-			fixer: 'fixed',
-		}
-
-		return [
-			...timeline,
-			...ended({ station: next.station, ...position, verdict: verdicts[next.station] }),
-		]
-	}
-
-	return undefined
-}
-
-/** Mirrors `runAlready` (fixerRefusal/adjudicatorRefusal): a completed end of the same round station after the round's last completed reviewer end. */
-function runsAlready(params: { timeline: TimelineEntry[]; next: NextStation }): boolean {
-	const { timeline, next } = params
-	function completed(entry: TimelineEntry): boolean {
-		return (
-			entry.kind === 'station.end' &&
-			(entry.exit === undefined || entry.exit === 0) &&
-			entry.verdict !== 'failed' &&
-			entry.verdict !== 'limit'
-		)
-	}
-	let lastReview = -1
-
-	timeline.forEach((entry, index) => {
-		if (
-			completed(entry) &&
-			entry.kind === 'station.end' &&
-			entry.station === 'reviewer' &&
-			entry.round === next.round
-		)
-			lastReview = index
-	})
-
-	return timeline.some(
-		(entry, index) =>
-			index > lastReview &&
-			completed(entry) &&
-			entry.kind === 'station.end' &&
-			entry.station === next.station &&
-			entry.round === next.round,
-	)
-}
-
 describe('every next line of lot status names a route that can pass', () => {
 	it('no row of CASES prints a dead end or a round station the runAlready guard would refuse', () => {
-		const failing: string[] = []
-
-		for (const { name, records } of CASES) {
-			const timeline = records.timeline ?? []
-			const before = nextStation({ ...BASE_RECORDS, ...records })
-			const taken = routeTaken({ timeline, next: before })
-			const refused =
-				before.kind === 'station' &&
-				before.round !== null &&
-				runsAlready({ timeline, next: before })
-			const unchanged =
-				taken !== undefined &&
-				JSON.stringify(nextStation({ ...BASE_RECORDS, ...records, timeline: taken })) ===
-					JSON.stringify(before)
-
-			if (refused || unchanged) failing.push(name)
-		}
-
-		expect(failing).toEqual([])
+		expect(deadRoutes({ rows: CASES, base: BASE_RECORDS })).toEqual([])
 	})
 })

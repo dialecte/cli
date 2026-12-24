@@ -1182,7 +1182,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   reads files only, runs no git and writes nothing. A real working lot's next station is walked from its
   records (`nextStation`: per step test-writer, `tdd red`, test-reviewer at medium or high effort,
   implementer, `tdd green` and `gate --fast`; per review round its snapshot, reviewer, fixer or adjudicator
-  and `gate --fast`; then `gate --full` after the last edit station, `contrib` for a producer, the
+  and `gate --fast`, from the highest reviewed round on: a round below it is not asked, and neither is a round
+  with a snapshot and no completed reviewer run below the highest snapshot round, so the walk names no round
+  these two rules refuse; then `gate --full` after the last edit station, `contrib` for a producer, the
   independent review, the hand-over to write; the first unmet one wins): the text form prints it after the
   state line, `station implementer step 2 of 3 · round -/2 · effort medium` (`<what>` may be `reviewer
   round 1`, `tdd green and gate --fast (implementer step 2 ended, claim unchecked)`, `implementer running
