@@ -143,9 +143,21 @@ function foldersFloorRefusalOf(params: {
 	const highestVersion = parseSemVer(highest.version)
 	if (running !== undefined && highestVersion !== undefined)
 		return compareSemVer(running, highestVersion) < 0
-			? refusalLinesOf({ floor: highest, running: params.running, readable: true, command })
+			? refusalLinesOf({
+					floor: highest,
+					folders,
+					running: params.running,
+					readable: true,
+					command,
+				})
 			: undefined
-	return refusalLinesOf({ floor: highest, running: params.running, readable: false, command })
+	return refusalLinesOf({
+		floor: highest,
+		folders,
+		running: params.running,
+		readable: false,
+		command,
+	})
 }
 
 /**
@@ -344,10 +356,12 @@ function compareFloors(params: { first: CliFloor; second: CliFloor }): number {
 
 /**
  * The refusal's lines: what runs, what the floor asks and where from, then how to run a cli new enough; the update of
- * the running checkout only when the guard would let that checkout act there.
+ * the running checkout only when the guard would let that checkout act in every folder of the invocation.
  */
 function refusalLinesOf(params: {
 	floor: CliFloor
+	/** Every folder the invocation acts in, the floor's among them: the guard judges them all. */
+	folders: readonly string[]
 	running: RunningCli
 	readable: boolean
 	command: FloorCommand
@@ -373,7 +387,8 @@ function refusalLinesOf(params: {
 	return [
 		first,
 		fillMessage({ template: hintOf({ floor, running, main }), values }),
-		...(checkout === undefined || judgesOwnRepository({ floor, running, command: params.command })
+		...(checkout === undefined ||
+		guardRefuses({ folders: params.folders, running, command: params.command })
 			? []
 			: [fillMessage({ template: CHECKOUT_UPDATE_HINT, values: { root: checkout } })]),
 	]
@@ -392,16 +407,16 @@ function sourceTextOf(params: { floor: CliFloor }): string {
 }
 
 /**
- * Whether the running cli is a linked worktree's checkout judging its own repository: updating that checkout would
- * only meet the self-judge guard (`selfJudgeRefusalOf`), so the refusal offers no update.
+ * Whether the self-judge guard refuses the running cli in one of the invocation's folders (`selfJudgeRefusalOf`): a
+ * linked worktree's checkout acting in its own repository. Updating that checkout would only meet the guard, so the
+ * refusal offers no update.
  */
-function judgesOwnRepository(params: {
-	floor: CliFloor
+function guardRefuses(params: {
+	folders: readonly string[]
 	running: RunningCli
 	command: FloorCommand
 }): boolean {
-	const { floor, running, command } = params
-	return selfJudgeRefusalOf({ folders: [floor.root], command, running }) !== undefined
+	return selfJudgeRefusalOf(params) !== undefined
 }
 
 /**
