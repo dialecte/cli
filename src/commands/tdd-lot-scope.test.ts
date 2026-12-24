@@ -7,6 +7,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { rebuiltLot } from '../../test/carry-tdd-workspace.ts'
+import { cannotJudgeRouteOf, escaped } from '../../test/red-b-lot-lines.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import {
@@ -1330,7 +1331,9 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 	 * A case made red in this lot (a lot's worktree), then implemented (it passes) but never green; then its file edited
 	 * outside its call and `revised` declared through a test-writer station of the lot.
 	 */
-	async function redThenFileEdited(declaration: { revised: Entry[] }): Promise<string> {
+	async function redThenFileEdited(declaration: {
+		revised: Entry[]
+	}): Promise<{ root: string; lot: StationLot }> {
 		const { root, lot } = createLotVitestPackage({ dialecte: GATE_CONFIG })
 		writeFiles({ root, files: { 'src/add.ts': ADD_STUB, 'src/add.test.ts': ADD_TEST } })
 		await tdd({ cwd: root, argv: ['red'] })
@@ -1345,19 +1348,25 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 			},
 		})
 		await declareInLot({ root, lot, ...declaration })
-		return root
+		return { root, lot }
 	}
 
-	it('a red case never green, its file then edited, under a glob entry → refused as without the entry; an exact entry naming it → revised', async () => {
+	it('a red case never green, its file then edited, under a glob entry → refused naming the exact-entry route; an exact entry naming it → revised (the base cannot run a lot-added module)', async () => {
 		const CASE = 'src/add.test.ts::add > one plus two → three'
 		const globbed = await redThenFileEdited(GLOB_ENTRY)
 		const exact = await redThenFileEdited({ revised: [{ case: CASE, reason: REASON }] })
 
-		const globRed = await tdd({ cwd: globbed, argv: ['red'] })
-		const exactRed = await tdd({ cwd: exact, argv: ['red'] })
+		const globRed = await tdd({ cwd: globbed.root, argv: ['red'] })
+		const exactRed = await tdd({ cwd: exact.root, argv: ['red'] })
 
 		expect(caseLines(globRed.output)).toEqual([
-			`refused  ${CASE}  test code changed since its red and it passes`,
+			expect.stringMatching(
+				new RegExp(
+					`^refused {2}${escaped(CASE)} {2}[a-z-]+ \\(not a red\\): .+; ${escaped(
+						cannotJudgeRouteOf({ id: CASE, lot: globbed.lot.name }),
+					)}$`,
+				),
+			),
 		])
 		expect(caseLines(exactRed.output)).toEqual([`revised  ${CASE}  ${REASON}`])
 	})

@@ -41,6 +41,23 @@ export function listTestDependencies(params: TestDependenciesParams): TestDepend
 	return typescriptDependencies(params)
 }
 
+/**
+ * The reader of a run's test dependencies: `listTestDependencies` per file, the whole answer (`unresolved` kept),
+ * listed once per file. Red, `tdd status` and green read through one, so they judge one dependency list.
+ */
+export function testDependenciesReaderOf(
+	params: Omit<TestDependenciesParams, 'file'>,
+): (file: string) => TestDependencies {
+	const listed = new Map<string, TestDependencies>()
+	return function dependenciesOf(file: string): TestDependencies {
+		const known = listed.get(file)
+		if (known) return known
+		const found = listTestDependencies({ ...params, file })
+		listed.set(file, found)
+		return found
+	}
+}
+
 /** The test code a JS/TS test file depends on, read from its source and the sources it reaches. */
 function typescriptDependencies(params: TestDependenciesParams): TestDependencies {
 	const { root } = params

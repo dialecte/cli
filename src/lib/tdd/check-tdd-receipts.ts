@@ -28,6 +28,7 @@ import {
 } from './lot-declaration.ts'
 import { movedLines } from './moved-cases.ts'
 import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
+import { namesRedOnBaseCase } from './red-on-base-entries.ts'
 /**
  * The `tdd` step of `dialecte gate`: every test-code file changed since the base (HEAD: the uncommitted
  * lot; a `--base` ref or `--full`: the whole branch) is as the red run that last froze it left it, and
@@ -264,7 +265,9 @@ async function judgeTddReceipts(params: {
 				(revision) =>
 					!revisedCases.some((line) =>
 						entryNamesCase({ entry: revision.case, testCase: line, list: 'revised' }),
-					) && !namesRevisedHelper({ entry: revision, helpers: revisedHelpers }),
+					) &&
+					!namesRevisedHelper({ entry: revision, helpers: revisedHelpers }) &&
+					!namesRedOnBaseCase({ entry: revision, lines: state.cases }),
 			)
 			.map((revision) =>
 				unusedEntryLine({

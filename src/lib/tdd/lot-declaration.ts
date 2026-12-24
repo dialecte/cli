@@ -497,6 +497,21 @@ export function revisionOfHelper(params: {
 	return revisionNaming(params)
 }
 
+/**
+ * The first verified `revised` file or glob entry naming the case's test file or a file of `changedTestCode`
+ * (the changed test code the case depends on); undefined when none does. An exact entry is `findCaseEntry`'s.
+ */
+export function coveringRevisionOf(params: {
+	revisions: readonly LotCaseEntry[]
+	testCase: TestCaseId
+	changedTestCode: readonly string[]
+}): LotCaseEntry | undefined {
+	const files = [params.testCase.file, ...params.changedTestCode]
+	return params.revisions.find((entry) =>
+		files.some((file) => entryNamesFile({ entry: entry.case, file })),
+	)
+}
+
 /** The first file or glob entry of `revised` matching the file. */
 function revisionNaming(params: {
 	revisions: readonly LotCaseEntry[]

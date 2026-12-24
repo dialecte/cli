@@ -60,7 +60,7 @@ import {
 } from './tdd-files.ts'
 import { SKIPPED_RECEIPTS_LABEL, UNTITLED_CALL_GONE, ZERO_CASE_REASONS } from './tdd.constants.ts'
 import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
-import { listTestDependencies } from './test-dependencies.ts'
+import { testDependenciesReaderOf } from './test-dependencies.ts'
 import { listTestCalls } from './test-source.ts'
 import { readVitestConfigs } from './vitest-configs.ts'
 import { createVitestSelectionReader, projectsRunningFile } from './vitest-selection.ts'
@@ -194,21 +194,16 @@ export async function readTddState(params: {
 	const movedCases = movedCaseLabels(moves)
 	const findings = findDeletedCases({ root, base, presence, ledger, changed, gone, moves })
 	const resolveModule = createModuleResolver({ root })
-	const dependencies = new Map<string, string[]>()
+	const listDependencies = testDependenciesReaderOf({
+		root,
+		changedTestCode: [...testCode.keys()],
+		resolveModule,
+		packageJson: params.packageJson,
+		modules: reported,
+	})
 	/** The test code a test file depends on, read once per file. */
 	function dependenciesOf(file: string): string[] {
-		const known = dependencies.get(file)
-		if (known) return known
-		const found = listTestDependencies({
-			root,
-			file,
-			changedTestCode: [...testCode.keys()],
-			resolveModule,
-			packageJson: params.packageJson,
-			modules: reported,
-		}).dependencies
-		dependencies.set(file, found)
-		return found
+		return listDependencies(file).dependencies
 	}
 	const statusLines = cases.map(function statusLine(testCase): CaseStatusLine {
 		const id = { file: testCase.file, name: testCase.name, project: testCase.project }
@@ -261,6 +256,7 @@ export async function readTddState(params: {
 			...(skipped.length && { skipped }),
 			...shown,
 			caseHash: testCase.caseHash,
+			dependencies: dependenciesOf(testCase.file),
 			...(allNotes.length && { notes: allNotes }),
 		}
 	})
