@@ -221,7 +221,7 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 	})
 
 	it('end without --run → the run is the start of its own step, not the other one', () => {
-		const lot = createStationLot()
+		const lot = createStationLot({ simulated: true })
 
 		expect(
 			((recording) => recording.events[2]?.run === recording.events[1]?.id)(
@@ -235,7 +235,7 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 	})
 
 	it('end without --run → a start of another station is not its start', () => {
-		const lot = createStationLot()
+		const lot = createStationLot({ simulated: true })
 
 		expect(
 			((recording) => ({
@@ -253,7 +253,7 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 	for (const option of ['--step', '--round', '--attempt'])
 		it(`end ${option} 1 → pairs with the start of ${option} 1 written first, not the later one`, () => {
-			const lot = createStationLot()
+			const lot = createStationLot({ simulated: true })
 
 			expect(
 				((recording) => recording.events[2]?.run === recording.events[0]?.id)(

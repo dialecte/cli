@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appendLotEvents, stationAt } from '../../test/lot-report-workspace.ts'
-import { createStationLot, eventsOf } from '../../test/lot-station-workspace.ts'
+import { createStationLot, eventsOf, recordWalkUpTo } from '../../test/lot-station-workspace.ts'
 import { timeOf } from '../../test/report-events.ts'
 import { DECISION_DAY } from '../../test/station-records-workspace.constants.ts'
 import {
@@ -133,6 +133,7 @@ describe('lot station start: --round is required', { timeout: STORE_CASE_TIMEOUT
 
 	it('start fixer without --round: refused before the independent review, accepted once the independent review asks a fix', () => {
 		const lot = lotWith({ moves: [{ snapshot: 1 }, { snapshot: 2 }] })
+		recordWalkUpTo({ lot, station: 'independent-reviewer' })
 
 		const before = callAt({ lot, words: ['start', 'fixer'], clock: '10:30' })
 		appendLotEvents({
@@ -178,6 +179,7 @@ describe('lot station start reviewer --round <n>', { timeout: STORE_CASE_TIMEOUT
 
 	it('the current round accepted on the highest snapshot, ended fix-then-repass, then started again -> the second start refused as run already', () => {
 		const lot = lotWith({ moves: [{ snapshot: 1 }] })
+		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 
 		const first = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:30' })
 		callAt({
@@ -198,6 +200,7 @@ describe('lot station start reviewer --round <n>', { timeout: STORE_CASE_TIMEOUT
 	for (const verdict of ['failed', 'limit'])
 		it(`a reviewer of the current round ended ${verdict} -> started again (accepted); once it completes, a third start is refused`, () => {
 			const lot = lotWith({ moves: [{ snapshot: 1 }, { station: 'reviewer', round: 1, verdict }] })
+			recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 
 			const restart = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:30' })
 			callAt({
@@ -220,6 +223,7 @@ describe('lot station start reviewer --round <n>', { timeout: STORE_CASE_TIMEOUT
 
 	it('a round past the cap: refused without a go-ahead row (nothing appended), accepted once a person wrote it', () => {
 		const lot = lotWith({ moves: SNAPSHOTS_1_3 })
+		recordWalkUpTo({ lot, station: 'reviewer', round: 3 })
 
 		const refused = callAt({ lot, words: ['start', 'reviewer', '--round', '3'], clock: '10:30' })
 		addGoAhead({ lot, round: 3 })
@@ -253,6 +257,7 @@ describe(
 
 		it('a fixer accepted after the completed reviewer of its round, ended fixed, then started again -> refused as run already', () => {
 			const lot = lotWith({ moves: [{ snapshot: 1 }, REVIEW_1_FIX] })
+			recordWalkUpTo({ lot, station: 'fixer', round: 1 })
 
 			const first = callAt({ lot, words: ['start', 'fixer', '--round', '1'], clock: '10:30' })
 			callAt({ lot, words: ['end', 'fixer', '--round', '1', '--verdict', 'fixed'], clock: '10:31' })
@@ -280,6 +285,7 @@ describe(
 
 		it('an adjudicator accepted after the disagreement, ended, then started again -> refused as run already', () => {
 			const lot = lotWith({ moves: [{ snapshot: 1 }, REVIEW_1_FIX, FIXER_1_DISAGREED] })
+			recordWalkUpTo({ lot, station: 'adjudicator', round: 1 })
 
 			const first = callAt({ lot, words: ['start', 'adjudicator', '--round', '1'], clock: '10:30' })
 			callAt({

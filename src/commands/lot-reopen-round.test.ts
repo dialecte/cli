@@ -2,11 +2,14 @@
  * The reopen round of a reopened lot (RW-1 design 3.4, 4.3, rows R1-R7): its snapshot and its reviewer start sit
  * outside the cap, one round further is refused as today, and `lot delta` on it diffs from the superseded head (no
  * "HEAD moved" refusal, no `--worktree`). Every Given is a raw record; the one verb under test is each row's When.
+ * Then a passed round reopened (NXT-1): a start with `--reopen` accepted as today, the walk after the reopen test-writer
+ * ended, and the start it asks.
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
+import { recordWalkUpTo } from '../../test/lot-station-workspace.ts'
 import { writeRound } from '../../test/reopen-lot-rounds.ts'
 import { CHANGED_FILE, SECOND_FILE, VERB_NOW } from '../../test/reopen-lot.constants.ts'
 import {
@@ -16,11 +19,14 @@ import {
 	startIn,
 	writeReopen,
 } from '../../test/reopen-lot.ts'
+import { reopenWords } from '../../test/reopen-station.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { riskCapOf } from '../lib/risk/risk-records.ts'
+import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { REOPEN_LINES } from '../lib/store/reopen-lot.constants.ts'
+import { readStationNext } from '../lib/store/station-records.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runLot } from './lot.ts'
 
@@ -106,6 +112,17 @@ const ROWS: Row[] = [
 		run: function reviewerAboveCap() {
 			const { lot, cap } = reopenedAtCap()
 			writeRound({ lot, round: cap + 1 })
+			// the walk's records before the reopen round's reviewer (a station starts only as the walk's next)
+			recordWalkUpTo({
+				lot: {
+					name: LOT_NAME,
+					lotFolder: lot.lotFolder,
+					eventsFile: join(lot.lotFolder, STORE_FILES.events),
+					worktree: lot.worktree,
+				},
+				station: 'reviewer',
+				round: cap + 1,
+			})
 
 			const result = startIn({
 				lot,
@@ -213,6 +230,69 @@ describe(
 			const { observed, expected } = run()
 
 			expect(observed).toEqual(expected)
+		})
+	},
+)
+
+/** The walk's next of the lot in `lotFolder`: its kind, station, check, step, round and why. */
+function walkNextOf(lotFolder: string): unknown {
+	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+	if (input === undefined) throw new Error(`no lot at ${lotFolder}`)
+	const next = readStationNext({ lotFolder, input })?.next
+	if (next === undefined) return undefined
+	const { kind, station, check, step, round, why } = next
+	return { kind, station, check, step, round, why }
+}
+
+/** A ready lot whose round 1 passed (approve), reopened by a test-writer start that ended. */
+function passedThenReopened(): ReadyLot {
+	const lot = reopenableLot()
+	writeRound({ lot, round: 1, verdict: 'approve' })
+	startIn({ lot, words: reopenWords(), now: VERB_NOW })
+	startIn({
+		lot,
+		words: ['end', 'test-writer', '--step', '1'],
+		now: new Date(VERB_NOW.getTime() + 60_000),
+	})
+	return lot
+}
+
+describe(
+	'a passed round reopened: starts and the walk (NXT-1)',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it('R13: a ready lot whose first round passed, an implementer start with --reopen -> accepted as today', () => {
+			const lot = reopenableLot()
+			writeRound({ lot, round: 1, verdict: 'approve' })
+
+			expect(
+				startIn({ lot, words: reopenWords({ station: 'implementer' }), now: VERB_NOW }).exitCode,
+			).toBe(0)
+		})
+
+		it("a passed round reopened (END-1 pin), the reopen test-writer ended -> the walk's next is the step's red", () => {
+			const lot = passedThenReopened()
+
+			expect(walkNextOf(lot.lotFolder)).toEqual({
+				kind: 'check',
+				station: null,
+				check: 'tdd-red',
+				step: 1,
+				round: null,
+				why: 'test-writer step 1 ended, red not proved',
+			})
+		})
+
+		it('a passed round reopened (END-1 pin), its red next, the test-writer of that step starts -> accepted', () => {
+			const lot = passedThenReopened()
+
+			const started = startIn({
+				lot,
+				words: ['start', 'test-writer', '--step', '1'],
+				now: new Date(VERB_NOW.getTime() + 120_000),
+			})
+
+			expect(started.exitCode).toBe(0)
 		})
 	},
 )

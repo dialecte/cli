@@ -9,6 +9,7 @@ import { escapeControlCharacters } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { KEEP_DAY_LENGTH } from '../store/keep-decisions.constants.ts'
 import { keepTextOf } from '../store/lot-keep.ts'
+import { STATION_SKIP_TEXTS } from '../store/station-skips.constants.ts'
 import { MS_PER_SECOND } from './attribute-steps.constants.ts'
 import { OUTSIDE_OWNER, SHARED_OWNER } from './attribute-steps.constants.ts'
 import { KEPT_REPORT_TEXTS, KEPT_TEXT_PREFIX } from './events.constants.ts'
@@ -86,6 +87,9 @@ export function renderLotReport(params: { report: ReportedLot }): string[] {
 			label: 'next',
 			value: report.next === null ? NOTHING_TEXT : report.next,
 		}),
+		...(report.skips ?? []).map((skip, index) =>
+			labelled({ label: index === 0 ? STATION_SKIP_TEXTS.label : '', value: skip }),
+		),
 		...LEGEND_LINES.map((line, index) =>
 			labelled({ label: index === 0 ? LEGEND_LABEL : '', value: line }),
 		),

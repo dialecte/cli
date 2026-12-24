@@ -26,6 +26,7 @@ import {
 } from '../store/lot-records.ts'
 import { isClosedState, lotState } from '../store/lot-state.ts'
 import { readStationNext } from '../store/station-records.ts'
+import { stationSkipTexts } from '../store/station-skips.ts'
 import { listLotFolderNames } from '../store/store-folder.ts'
 import { DAMAGED_STATE, NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
 import { CARDS_LOG_FILE } from './cards-log.constants.ts'
@@ -125,12 +126,14 @@ export function readLotReport(params: { lotFolder: string; now: Date }): Reporte
 		),
 	})
 	const keptText = keptByDecision({ keep })
+	const skips = stationSkipTexts({ lotFolder })
 	return {
 		...report,
 		next: nextOf({ input, keep, lotFolder, state: state.state, worktree: identity.worktree }),
 		simulated: identity.simulated,
 		kept: keepJsonOf({ keep }),
 		...(keptText !== undefined && { keptText }),
+		...(skips.length > 0 && { skips }),
 	}
 }
 

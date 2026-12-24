@@ -139,7 +139,7 @@ function hasRed(at: string): AcceptEvidence {
 		none: expect.stringMatching(
 			inOrder(
 				`${LABEL} has a red receipt of ${at}: it can be proven; an edited test goes back to the test station (lot station `,
-				' start test-writer, lot revised, tdd red)',
+				' start test-writer --step <n>, lot revised, tdd red)',
 			),
 		),
 	}

@@ -14,7 +14,7 @@ import {
 	createRecordedLot,
 	stationAt,
 } from '../../test/lot-report-workspace.ts'
-import { createStationLot } from '../../test/lot-station-workspace.ts'
+import { createStationLot, stationAtOnShortWalk } from '../../test/lot-station-workspace.ts'
 import { writeStoreListFile } from '../../test/lot-stores.ts'
 import { stationRun } from '../../test/report-events.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
@@ -204,7 +204,7 @@ describe(
 								'0',
 							],
 						}),
-						stationAt({
+						stationAtOnShortWalk({
 							lot,
 							clock: '10:07',
 							words: [

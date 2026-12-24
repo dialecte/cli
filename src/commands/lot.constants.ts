@@ -66,7 +66,7 @@ export const PERSON_ACCEPT_RED_REFUSALS = {
 	passesOnBaseAfterRed:
 		"lot accept --by {who}: {case} has a red receipt of {at} at another version and passes on the lot base as it is now, and a person accept never counts for a case with a red receipt: in the lot's worktree, put the test file back as its red froze it, then after the production change cd {root} && npx --no-install dialecte tdd green {file}; or edit the case so it fails, then cd {root} && npx --no-install dialecte tdd red {file}",
 	editedSince:
-		"lot accept --by {who}: {case} has a red receipt of {at} at another version, and a person accept never counts for a case with a red receipt: in the lot's worktree, put the test file back as its red froze it, then after the production change cd {root} && npx --no-install dialecte tdd green {file}; or, in a test-writer station (cd {root} && npx --no-install dialecte lot station {lot} start test-writer, ended as it prints), npx --no-install dialecte lot revised {case} <reason>, then npx --no-install dialecte tdd red {file}",
+		"lot accept --by {who}: {case} has a red receipt of {at} at another version, and a person accept never counts for a case with a red receipt: in the lot's worktree, put the test file back as its red froze it, then after the production change cd {root} && npx --no-install dialecte tdd green {file}; or, in a test-writer station (cd {root} && npx --no-install dialecte lot station {lot} start test-writer --step <n>, ended as it prints), npx --no-install dialecte lot revised {case} <reason>, then npx --no-install dialecte tdd red {file}",
 } as const
 
 /**
@@ -75,7 +75,7 @@ export const PERSON_ACCEPT_RED_REFUSALS = {
  */
 export const LOT_REVISED_REFUSALS = {
 	station:
-		'lot revised: the running station of {lot} is {running}; tests are revised by the test station: lot station {lot} start test-writer, then lot revised',
+		'lot revised: the running station of {lot} is {running}; tests are revised by the test station: lot station {lot} start test-writer --step <n>, then lot revised',
 	worktree: "lot revised changes a lot's tests: run it in the lot's worktree {path}",
 	noLot: "lot revised changes a lot's tests: run it in a lot worktree",
 } as const

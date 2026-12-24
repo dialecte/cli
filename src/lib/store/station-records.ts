@@ -12,6 +12,7 @@ import { readGateRecordResult, readRecordTimes } from '../events/record-times.ts
 import { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import { GATE_RECORD_FAMILIES } from '../events/unrecorded-steps.constants.ts'
 import { realPathOf } from '../file-system.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { landingFlowOf } from '../landing/flow.ts'
 import { readProfile } from '../profile/profile.ts'
 import { readDecisions } from '../review-rounds/decisions-file.ts'
@@ -21,8 +22,10 @@ import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
 import { readBriefStepCount } from './lot-records.ts'
 import { lotState } from './lot-state.ts'
+import { NEXT_STATION_WHY } from './next-station.constants.ts'
 import { nextStation, runningStart } from './next-station.ts'
 import { reopenRoundsOf } from './reopen-state.ts'
+import { walkStationOf } from './station-order.ts'
 import {
 	BEYOND_CAP_PATTERN,
 	CHECK_STEPS,
@@ -30,6 +33,7 @@ import {
 	RECORD_CHECKS,
 	RECORD_RANK,
 } from './station-records.constants.ts'
+import { skipTimelineEntries } from './station-skips.ts'
 import { STORE_FILES } from './store.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
@@ -125,12 +129,35 @@ export function stationNextOf(params: {
 	records: StationRecords
 }): StationNext | null {
 	if (params.input.identity.simulated) return null
+	return walkedNextOf({ records: params.records })
+}
+
+/**
+ * The walk over records already read, each station named as the walk places it (`walkStationOf`: a strong
+ * implementer's run is the implementer's); a running station, its run and its why named raw, as its end line names it.
+ */
+export function walkedNextOf(params: { records: StationRecords }): StationNext {
 	const { records } = params
-	const next = nextStation(records)
+	const next = nextStation({ ...records, timeline: records.timeline.map(asWalkPlacesIt) })
+	if (next.kind !== 'running') return { next, run: null }
+	const running = runningStart(records.timeline)
+	if (running === null) return { next, run: null }
+	const values = { station: running.station, at: running.at, run: running.run }
 	return {
-		next,
-		run: next.kind === 'running' ? (runningStart(records.timeline)?.run ?? null) : null,
+		next: {
+			...next,
+			station: running.station,
+			why: fillMessage({ template: NEXT_STATION_WHY.running, values }),
+		},
+		run: running.run,
 	}
+}
+
+/** A timeline entry with its station as the walk places it; a check or a snapshot as it is. */
+function asWalkPlacesIt(entry: TimelineEntry): TimelineEntry {
+	return entry.kind === 'station.start' || entry.kind === 'station.end'
+		? { ...entry, station: walkStationOf(entry.station) }
+		: entry
 }
 
 /**
@@ -198,8 +225,9 @@ function isProducer(params: { worktree: string | null }): boolean {
 }
 
 /**
- * One sequence (33L1 D4): the events in `readEvents` order, the snapshots and the worktree records placed by their
- * time; an entry of the same time as an event goes before it (a tie is not after), one of no known time last.
+ * One sequence (33L1 D4): the events in `readEvents` order, the snapshots, a person's skips (NXT-1 D3) and the
+ * worktree records placed by their time; a record of the same time as an event goes before it (a tie is not after), a
+ * skip after it, one of no known time last.
  */
 function timelineOf(params: {
 	lotFolder: string
@@ -212,6 +240,7 @@ function timelineOf(params: {
 	const timed: TimedEntry[] = [
 		...eventEntries({ events: params.events, starts: params.starts, worktree: params.worktree }),
 		...snapshotEntries({ lotFolder: params.lotFolder }),
+		...skipTimelineEntries({ lotFolder: params.lotFolder }),
 		...recordEntries(params),
 	]
 	// a stable sort: entries of one time and rank keep the order they were read in

@@ -1,11 +1,13 @@
 /**
  * `lot station` and the lot an id names (33L0 case 14): an index two stores hold is refused, listing both full
- * names, and nothing is written in either; the command map lists the verb.
+ * names, and nothing is written in either; the command map lists the verb. A start the verb accepts carries the
+ * `ordered` mark the cli writes (NXT-1 D2, D4), whatever the request says.
  */
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { STATION } from '../../test/lot-station-workspace.constants.ts'
+import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
 import {
 	addWorktreeFolder,
 	createWorkspaceWithLots,
@@ -119,12 +121,15 @@ describe(
 )
 
 describe('the command map: lot station', () => {
-	it('the lot usage lists the three forms of the verb', () => {
+	it('the lot usage lists the four forms of the verb', () => {
 		expect(COMMAND_MAP.lot.usage.filter((line) => line.startsWith('dialecte lot station'))).toEqual(
 			[
 				expect.stringMatching(/^dialecte lot station <id> start <station>/),
 				expect.stringMatching(/^dialecte lot station <id> end <station> \[--run <run>\]/),
 				expect.stringMatching(/^dialecte lot station <id> --from <file\.json>/),
+				expect.stringMatching(
+					/^dialecte lot station <id> skip <station> .*--by <who> --reason <text>/,
+				),
 			],
 		)
 	})
@@ -152,3 +157,53 @@ describe('the command map: lot station', () => {
 		expect(renderLotUsage()).toContain('station <id> start <station>')
 	})
 })
+
+/** The words of each accepted start: the `lot station` words that start a station on a working lot. */
+const ORDERED_ROWS: [string, string[]][] = [
+	[
+		'start test-writer --step 1 on a working lot -> the start written with ordered: true',
+		['start', 'test-writer', '--step', '1'],
+	],
+	[
+		'start eval-runner (a name outside the walk, not enforced) -> also written with ordered: true',
+		['start', 'eval-runner'],
+	],
+]
+
+describe(
+	'lot station start: the ordered mark the cli writes',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it.each(ORDERED_ROWS)('%s', (_title, words) => {
+			const lot = createStationLot()
+
+			const result = station(lot, words)
+
+			expect({
+				exitCode: result.exitCode,
+				ordered: eventsOf(lot).map((event) => (event as unknown as { ordered?: unknown }).ordered),
+			}).toEqual({ exitCode: 0, ordered: [true] })
+		})
+
+		it('a --from file carrying "ordered": false -> refused by name, exit 2, nothing written (a request never sets it)', () => {
+			const lot = createStationLot()
+			const file = join(lot.workspace.workspace, 'start.json')
+			writeFileSync(
+				file,
+				JSON.stringify({ phase: 'start', station: 'test-writer', step: 1, ordered: false }),
+			)
+
+			const result = station(lot, ['--from', file])
+
+			expect({
+				exitCode: result.exitCode,
+				output: result.output,
+				written: eventsOf(lot).length,
+			}).toEqual({
+				exitCode: 2,
+				output: 'lot station: refused\nordered is set by the walk, not by a request',
+				written: 0,
+			})
+		})
+	},
+)

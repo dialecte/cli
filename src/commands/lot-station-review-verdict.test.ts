@@ -8,7 +8,12 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	createStationLot,
+	eventsOf,
+	recordWalkUpTo,
+	station,
+} from '../../test/lot-station-workspace.ts'
 import {
 	playMoves,
 	setIdentityEffort,
@@ -48,6 +53,7 @@ function nextLineOf(output: string): string {
 describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('end reviewer for the first round with no --verdict -> exit 2 naming --verdict, events unchanged', () => {
 		const lot = lotAfterSnapshot()
+		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 		station(lot, ['start', 'reviewer', '--round', '1'])
 		const count = eventsOf(lot).length
 
@@ -77,6 +83,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 	for (const row of ROWS)
 		it(`end independent-reviewer with no --verdict, given by ${row.source} -> exit 2 naming --verdict, nothing written`, () => {
 			const lot = lotAfterSnapshot()
+			recordWalkUpTo({ lot, station: 'independent-reviewer' })
 			station(lot, ['start', 'independent-reviewer'])
 			const count = eventsOf(lot).length
 
@@ -91,6 +98,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 
 	it('end reviewer for the first round with --exit 1 and no verdict -> exit 0, one end written', () => {
 		const lot = lotAfterSnapshot()
+		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 		station(lot, ['start', 'reviewer', '--round', '1'])
 		const count = eventsOf(lot).length
 
@@ -106,6 +114,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 
 	it('end test-reviewer for the first step with no verdict -> exit 2 naming approve|back, nothing written', () => {
 		const lot = lotAfterSnapshot()
+		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 		station(lot, ['start', 'test-reviewer', '--step', '1'])
 		const count = eventsOf(lot).length
 
@@ -120,11 +129,18 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 })
 
 describe('the end commands printed for a judging station', { timeout: STORE_CASE_TIMEOUT }, () => {
-	type StartRow = { station: string; words: string[]; placeholder: string }
+	type StartRow = {
+		station: string
+		step?: number
+		round?: number
+		words: string[]
+		placeholder: string
+	}
 
 	const STARTS: StartRow[] = [
 		{
 			station: 'reviewer',
+			round: 1,
 			words: ['start', 'reviewer', '--round', '1'],
 			placeholder: '<approve\\|fix-then-repass>',
 		},
@@ -135,6 +151,7 @@ describe('the end commands printed for a judging station', { timeout: STORE_CASE
 		},
 		{
 			station: 'test-reviewer',
+			step: 1,
 			words: ['start', 'test-reviewer', '--step', '1'],
 			placeholder: '<approve\\|back>',
 		},
@@ -143,6 +160,7 @@ describe('the end commands printed for a judging station', { timeout: STORE_CASE
 	for (const row of STARTS)
 		it(`start ${row.station} -> the next line ends with its run and --verdict ${row.placeholder.replaceAll('\\', '')}`, () => {
 			const lot = lotAfterSnapshot()
+			recordWalkUpTo({ lot, station: row.station, step: row.step, round: row.round })
 
 			const started = station(lot, row.words)
 
@@ -153,6 +171,7 @@ describe('the end commands printed for a judging station', { timeout: STORE_CASE
 
 	it('a reviewer start open for the first round -> lot status --json next ends with --verdict <approve|fix-then-repass>', () => {
 		const lot = lotAfterSnapshot()
+		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 		station(lot, ['start', 'reviewer', '--round', '1'])
 
 		const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })

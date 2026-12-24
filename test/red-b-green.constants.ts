@@ -9,7 +9,7 @@ import type { RedBFile } from './red-b-lot.types.ts'
 
 /** The refusal of a case whose red a later red run outdated (`{at}` the run's time, `{files}` what it froze). */
 export const RED_OUTDATED_PIN =
-	'its red no longer proves its test code: a red run at {at} froze {files} after it; in a test-writer station (lot station {lot} start test-writer): lot revised {quoted} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
+	'its red no longer proves its test code: a red run at {at} froze {files} after it; in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {quoted} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
 
 /** The summary of a green run. */
 export const GREEN_SUMMARY = 'tdd green: {green} green, 0 unchanged, {refused} refused'

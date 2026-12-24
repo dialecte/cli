@@ -7,7 +7,12 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	createStationLot,
+	eventsOf,
+	recordWalkUpTo,
+	station,
+} from '../../test/lot-station-workspace.ts'
 import { addWorktreeFolder, linkLot } from '../../test/lot-stores.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
@@ -66,8 +71,9 @@ function createLinkedTreeLot(): StationLot {
 	return lot
 }
 
-/** A test-reviewer start and end from the linked worktree: the anchor end. */
+/** A test-reviewer start and end from the linked worktree, after the walk's records before it: the anchor end. */
 function anchorEndInLinked(params: { lot: StationLot }): void {
+	recordWalkUpTo({ lot: params.lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
 	const started = stationInLinked({
 		lot: params.lot,
 		words: ['start', STATION_TREE_ANCHOR_STATION, '--step', '1'],
@@ -216,9 +222,13 @@ function isWritten(row: Row): boolean {
 	return row.refused === undefined
 }
 
-/** The Given of a row: the lot, the anchor end, the changes; the start's answer and what it wrote. */
+/**
+ * The Given of a row: the lot, the walk's records before the anchor (a station starts only as the walk's next), the
+ * anchor end, the changes; the start's answer and what it wrote.
+ */
 function startAfter(row: Row): { lot: StationLot; answered: CommandResult; written: number } {
 	const lot = createStationTreeLot()
+	recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
 	row.before?.(lot)
 	recordAnchorEnd({ lot })
 	row.after(lot)

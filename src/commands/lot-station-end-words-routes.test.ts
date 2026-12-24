@@ -3,7 +3,13 @@
  * end whose word is outside its row, a retried reviewer end whose word is outside the row, and the end line a status
  * prints for each judging station.
  */
-import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	caseEventsOf,
+	createStationLot,
+	eventsOf,
+	recordWalkUpTo,
+	station,
+} from '../../test/lot-station-workspace.ts'
 import { END_EVENT, END_KINDS } from '../../test/station-end-key.constants.ts'
 import { appendEvents, endKeyLot, keyedRun, startRun } from '../../test/station-end-key.ts'
 import {
@@ -94,7 +100,7 @@ describe(
 				exitCode: retried.exitCode,
 				namesRow: retried.output.includes('approve|fix-then-repass'),
 				namesPairing: retried.output.includes(`the run ${run} has the end`),
-				ends: eventsOf(lot).filter((event) => event.kind === 'station.end').length,
+				ends: caseEventsOf(lot).filter((event) => event.kind === 'station.end').length,
 			}).toEqual({ exitCode: 2, namesRow: true, namesPairing: false, ends: 1 })
 		})
 	},
@@ -104,11 +110,12 @@ describe(
 	'the end line of lot status --json for a judging station',
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
-		type StatusRow = { station: string; words: string[]; ends: RegExp }
+		type StatusRow = { station: string; step?: number; words: string[]; ends: RegExp }
 
 		const STATUS_ROWS: StatusRow[] = [
 			{
 				station: 'test-reviewer',
+				step: 1,
 				words: ['start', 'test-reviewer', '--step', '1'],
 				ends: / --verdict <approve\|back>$/,
 			},
@@ -125,6 +132,7 @@ describe(
 				setIdentityEffort({ lot, level: 'medium' })
 				writeLotBrief({ lot, stepCount: 1 })
 				playMoves({ lot, moves: [{ snapshot: 1 }] })
+				recordWalkUpTo({ lot, station: row.station, step: row.step })
 				station(lot, row.words)
 
 				const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })

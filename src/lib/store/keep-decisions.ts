@@ -83,8 +83,8 @@ function parseKeepLine(params: { text: string }): KeepLine | undefined {
 	return { schema: KEEP_SCHEMA, at, op, by, reason }
 }
 
-/** Whether a value is a text holding a non-blank character (the schema's `pattern: "\\S"`). */
-function isSignedText(value: unknown): value is string {
+/** Whether a value is a text holding a non-blank character (the schema's `pattern: "\\S"`): a signed line's `by` and `reason`. */
+export function isSignedText(value: unknown): value is string {
 	return typeof value === 'string' && value.trim() !== ''
 }
 

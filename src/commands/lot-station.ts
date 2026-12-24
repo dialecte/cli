@@ -6,11 +6,12 @@
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
+import { verbPlaceOf } from '../lib/cli-floor/verb-places.ts'
 import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { pairRuns } from '../lib/events/pair-runs.ts'
 import { startsByRun, startsOf, withStartKey } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
-import { STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
+import { ORDERED_FIELD, STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { verdictOptionOf } from '../lib/events/station-words.ts'
 import { worktreeCliOf } from '../lib/events/worktree-cli.ts'
@@ -53,15 +54,20 @@ import {
 } from '../lib/store/running-edit-refusal.constants.ts'
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
+import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-order.ts'
+import { readStationNext } from '../lib/store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import { appendTransition } from '../lib/store/transitions.ts'
+import { lotStationSkip } from './lot-station-skip.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
+	SKIP_FORM,
 	STATION_LINES,
 	STATION_PAIRING_FIELDS,
 	STATION_REFUSALS,
 	STATION_START_REFUSED_STATES,
+	STATION_VERB_WORD,
 } from './lot-station.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -85,6 +91,14 @@ import type {
 
 /** `dialecte lot station <id> start|end <station> ...` / `--from <file.json>`: records one station event. */
 export function lotStation(params: LotStationParams): CommandResult {
+	// the skip form is a person's signature, not a station event (NXT-1 D2)
+	if (verbPlaceOf({ argv: [STATION_VERB_WORD, ...params.argv] })?.form === SKIP_FORM)
+		return lotStationSkip({ cwd: params.cwd, argv: params.argv, now: params.now })
+	return stationEventCall(params)
+}
+
+/** `lot station <id> start|end <station> ...` / `--from <file.json>`: the one station event the words ask for. */
+function stationEventCall(params: LotStationParams): CommandResult {
 	const json = params.argv.includes(JSON_FLAG)
 	const request = readStationRequest({ argv: params.argv, cwd: params.cwd })
 	if ('faults' in request) return faultsExit({ request, json })
@@ -115,7 +129,9 @@ export function lotStation(params: LotStationParams): CommandResult {
 		let outcome = decision.outcome
 		if ('write' in decision) {
 			const written = writeStation({
-				decision,
+				decision: {
+					write: checked.ordered ? { ...decision.write, [ORDERED_FIELD]: true } : decision.write,
+				},
 				reopen,
 				input,
 				lotFolder,
@@ -250,29 +266,52 @@ function writeStation(params: {
 	}
 }
 
-/** What a start is checked against before anything is written: the reopen decision, then the running edit station and ST-1's kind guard; the refusal's exit, else the reopen decision. */
+/**
+ * What a start is checked against before anything is written: the reopen decision, then the running edit station and
+ * ST-1's kind guard, then the walk's order (NXT-1 D1) for a start that reopens nothing; the refusal's exit, else the
+ * reopen decision and whether the order check accepted the start (its event then carries the `ordered` mark).
+ */
 function startChecksOf(params: {
 	request: StationRequest
 	input: LotStateInput
 	lotFolder: string
 	decision: StationDecision
 	json: boolean
-}): { exit: CommandResult } | { reopen: ReopenDecision } {
+}): { exit: CommandResult } | { reopen: ReopenDecision; ordered: boolean } {
 	const { request, input, lotFolder, decision, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.start')
-		return { reopen: { kind: 'none' } }
-	const reopen = reopenOf({
-		request,
-		input,
-		lotFolder,
-		steps: readBriefStepCount({ lotFolder }),
-		at: decision.write.at,
-	})
+		return { reopen: { kind: 'none' }, ordered: false }
+	const steps = readBriefStepCount({ lotFolder })
+	const reopen = reopenOf({ request, input, lotFolder, steps, at: decision.write.at })
 	if (reopen.kind === 'refused') return { exit: lotRefusalExit({ lines: reopen.lines, json }) }
 	const startLines = startRefusalOf({ lotFolder, input, station: request.station })
-	return startLines === undefined
-		? { reopen }
-		: { exit: lotRefusalExit({ lines: startLines, json }) }
+	if (startLines !== undefined) return { exit: lotRefusalExit({ lines: startLines, json }) }
+	if (reopen.kind !== 'none') return { reopen, ordered: false }
+	const orderLine = orderRefusalOf({ request, input, lotFolder, steps })
+	return orderLine === undefined
+		? { reopen, ordered: true }
+		: { exit: lotRefusalExit({ lines: [orderLine], json }) }
+}
+
+/** The line of a start the walk's next does not ask for (NXT-1 D1); undefined when it follows it or is not enforced. */
+function orderRefusalOf(params: {
+	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
+	steps: number
+}): string | undefined {
+	const { request, input } = params
+	const station = readStationNext({ lotFolder: params.lotFolder, input })
+	const { step, round } = request.fields
+	const refusal = stationOrderRefusalOf({
+		next: station?.next ?? null,
+		steps: params.steps,
+		station: request.station,
+		...(typeof step === 'number' && { step }),
+		...(typeof round === 'number' && { round }),
+	})
+	if (refusal === undefined || station === null) return undefined
+	return stationOrderLineOf({ verb: STATION_VERB, lot: input.identity.name, station })
 }
 
 /**

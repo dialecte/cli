@@ -440,8 +440,11 @@ async function reviseInWorktreeLot(params: {
 	writeFiles({ root, files: { '.git/info/exclude': '.dialecte/lot\n' } })
 	const name = basename(lotFolder)
 	const exitCodes = [
-		runLot({ cwd: root, argv: ['station', name, 'start', 'test-writer'], now: TEST_WRITER_START })
-			.exitCode,
+		runLot({
+			cwd: root,
+			argv: ['station', name, 'start', 'test-writer', '--step', '1'],
+			now: TEST_WRITER_START,
+		}).exitCode,
 	]
 	for (const entry of params.entries) {
 		const revised = await lotCommand({
@@ -541,7 +544,7 @@ async function revisedInLot(params: {
 	const { root, lot, lotsPath } = await acceptedOnBase({ titles: params.titles, accepted: [] })
 	const started = runLot({
 		cwd: root,
-		argv: ['station', lot.name, 'start', 'test-writer'],
+		argv: ['station', lot.name, 'start', 'test-writer', '--step', '1'],
 		now: TEST_WRITER_START,
 	})
 	const verbs = [started.exitCode]
@@ -1432,7 +1435,7 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 			})
 			const started = runLot({
 				cwd: root,
-				argv: ['station', lot.name, 'start', 'test-writer'],
+				argv: ['station', lot.name, 'start', 'test-writer', '--step', '1'],
 				now: TEST_WRITER_START,
 			})
 			const revised = await lotCommand({

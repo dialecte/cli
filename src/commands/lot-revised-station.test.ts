@@ -10,7 +10,11 @@ import { basename, join } from 'node:path'
 
 import { rebuiltLot, reviewThrowawayOf } from '../../test/carry-tdd-workspace.ts'
 import { lotCommand } from '../../test/lot-command.ts'
-import { createStationLot } from '../../test/lot-station-workspace.ts'
+import {
+	createStationLot,
+	recordWalkUpTo,
+	recordWalkUpToSnapshot,
+} from '../../test/lot-station-workspace.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -124,7 +128,22 @@ function startAtOf(params: { lot: RebuiltLot; station: string }): string | undef
 
 /** The refusal of a verb run while `running` (a station's name, or `none`) is the lot's running station. */
 function notTheTestStation(params: { lot: string; running: string }): string {
-	return `lot revised: the running station of ${params.lot} is ${params.running}; tests are revised by the test station: lot station ${params.lot} start test-writer, then lot revised`
+	return `lot revised: the running station of ${params.lot} is ${params.running}; tests are revised by the test station: lot station ${params.lot} start test-writer --step <n>, then lot revised`
+}
+
+/** The lot as the walk's records name it: its name, its folder and events file, its worktree. */
+function walkLotOf(lot: RebuiltLot): {
+	name: string
+	lotFolder: string
+	eventsFile: string
+	worktree: string
+} {
+	return {
+		name: nameOf(lot),
+		lotFolder: lot.lotFolder,
+		eventsFile: join(lot.lotFolder, STORE_FILES.events),
+		worktree: lot.worktree,
+	}
 }
 
 describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_TIMEOUT }, () => {
@@ -132,11 +151,14 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 		{ row: 'no station ever started', verbs: [] as string[][], running: 'none' },
 		{
 			row: 'an implementer station running',
-			verbs: [['station', 'start', 'implementer']],
+			walk: (lot: RebuiltLot) =>
+				recordWalkUpTo({ lot: walkLotOf(lot), station: 'implementer', step: 1 }),
+			verbs: [['station', 'start', 'implementer', '--step', '1']],
 			running: 'implementer',
 		},
 		{
 			row: 'a fixer station running',
+			walk: (lot: RebuiltLot) => recordWalkUpToSnapshot({ lot: walkLotOf(lot), round: 1 }),
 			// a fixer runs on a round (A4): the round-1 snapshot, its reviewer asking a fix, then the fixer of round 1
 			verbs: [
 				['snapshot', '--round', '1'],
@@ -148,12 +170,16 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 		},
 	])('$row → exit 2 naming the running station, no lot.json entry, no store line', async (row) => {
 		const lot = await lotWithCase()
-		// each `[verb, ...words]` run as `lot <verb> <lot> <words>`, one minute apart from STATION_START
+		// the walk's records before the stations the row starts (a station starts only as the walk's next)
+		row.walk?.(lot)
+		// each `[verb, ...words]` run as `lot <verb> <lot> <words>`, one minute apart from now: after the walk's
+		// records, which follow the events the lot's start wrote
+		const setupStart = Date.now()
 		const setupExits = row.verbs.map(function runSetupVerb([verb, ...words], index) {
 			return runLot({
 				cwd: lot.worktree,
 				argv: [verb, nameOf(lot), ...words],
-				now: new Date(STATION_START.getTime() + index * 60_000),
+				now: new Date(setupStart + index * 60_000),
 			}).exitCode
 		})
 
@@ -178,7 +204,11 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 
 	it('a test-writer station running → exit 0, the lot.json entry written, one store line with the station start', async () => {
 		const lot = await lotWithCase()
-		const started = stationVerb({ lot, words: ['start', 'test-writer'], now: STATION_START })
+		const started = stationVerb({
+			lot,
+			words: ['start', 'test-writer', '--step', '1'],
+			now: STATION_START,
+		})
 		const start = startAtOf({ lot, station: 'test-writer' })
 
 		const result = await revised({ cwd: lot.worktree, words: [CASE, REASON] })
@@ -207,7 +237,7 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 
 	it('the test-writer station ended → exit 2: no station runs, nothing written', async () => {
 		const lot = await lotWithCase()
-		stationVerb({ lot, words: ['start', 'test-writer'], now: STATION_START })
+		stationVerb({ lot, words: ['start', 'test-writer', '--step', '1'], now: STATION_START })
 		stationVerb({ lot, words: ['end', 'test-writer'], now: STATION_END })
 
 		const result = await revised({ cwd: lot.worktree, words: [CASE, REASON], now: AFTER_END })
@@ -224,7 +254,7 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 
 	it('--remove while a test-writer station runs → the entry dropped, a removed line appended after the revision line', async () => {
 		const lot = await lotWithCase()
-		stationVerb({ lot, words: ['start', 'test-writer'], now: STATION_START })
+		stationVerb({ lot, words: ['start', 'test-writer', '--step', '1'], now: STATION_START })
 		await revised({ cwd: lot.worktree, words: [CASE, REASON] })
 
 		const result = await revised({ cwd: lot.worktree, words: ['--remove', CASE] })
@@ -271,7 +301,7 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 
 	it("a review throwaway of the lot, a test-writer station running → exit 2 naming the lot's worktree, nothing written", async () => {
 		const lot = await lotWithCase()
-		stationVerb({ lot, words: ['start', 'test-writer'], now: STATION_START })
+		stationVerb({ lot, words: ['start', 'test-writer', '--step', '1'], now: STATION_START })
 		const throwaway = reviewThrowawayOf({ lot, files: { [PRODUCTION]: DONE, [FILE]: TEST } })
 
 		const result = await revised({ cwd: throwaway, words: [CASE, REASON] })

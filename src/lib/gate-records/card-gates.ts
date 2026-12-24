@@ -72,6 +72,7 @@ import {
 import { isEnded } from '../store/next-station.ts'
 import { scopeChangesText } from '../store/scope-changes.ts'
 import { readBeyondCapRows, snapshotTimeOf, writesStepEvents } from '../store/station-records.ts'
+import { stationSkipTexts } from '../store/station-skips.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
@@ -1289,9 +1290,10 @@ function roundCountOf(params: { count: number }): string {
 }
 
 /**
- * The card's `scope` line (FIX-lot-scope D8): the scope changes of the lot, the adds with who and why, then the overlaps
- * it accepted (FIX-overlap-ok) with who and why; a warning when a change line does not read (the overlap guard then reads
- * every path) or the lot shares paths with another open lot; none when the lot changed nothing and shares nothing.
+ * The card's `scope` line (FIX-lot-scope D8): the scope changes of the lot, the adds with who and why, each review a
+ * person skipped (NXT-1 D3) with who and why, then the overlaps it accepted (FIX-overlap-ok) with who and why; a warning
+ * when a change line does not read (the overlap guard then reads every path) or the lot shares paths with another open
+ * lot; none when the lot changed nothing, skipped nothing and shares nothing.
  */
 export function buildScopeLine(params: {
 	folder: string
@@ -1303,6 +1305,7 @@ export function buildScopeLine(params: {
 	const overlaps = readLotOverlaps({ lotFolder: params.folder })
 	const parts = [
 		scopeChangesText({ scope, withReason: true }),
+		...stationSkipTexts({ lotFolder: params.folder }),
 		lotOverlapsText(overlaps),
 		...sharesPartsOf({ folder: params.folder, now: params.now ?? new Date(), view: params.view }),
 	].filter((part): part is string => part !== undefined)

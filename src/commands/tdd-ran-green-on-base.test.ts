@@ -557,7 +557,7 @@ describe('tdd red: the base run is bounded', { timeout: LOT_TDD_SCENARIO_TIMEOUT
 		})
 		const station = runLot({
 			cwd: lot.worktree,
-			argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+			argv: ['station', basename(lot.lotFolder), 'start', 'test-writer', '--step', '1'],
 			now: TEST_WRITER_START,
 		})
 		const revised = await lotCommand({

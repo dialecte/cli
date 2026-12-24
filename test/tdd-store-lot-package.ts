@@ -73,7 +73,7 @@ export async function startTestWriter(params: {
 }): Promise<void> {
 	await lotVerbIn({
 		root: params.root,
-		argv: ['station', params.lot.name, 'start', 'test-writer'],
+		argv: ['station', params.lot.name, 'start', 'test-writer', '--step', '1'],
 		now: TEST_WRITER_START,
 	})
 }
