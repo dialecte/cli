@@ -4,21 +4,12 @@
  * asks of the superseded rounds are refused. Each row writes a whole lot folder (identity effort high: cap 3, a brief
  * of one step, the station and check events, the snapshots, go-ahead rows and a reopen transition) in a scratch store.
  */
-import { join } from 'node:path'
-
-import { createStationLot } from '../../test/lot-station-workspace.ts'
 import { GIVEN_TIME } from '../../test/reopen-lot.constants.ts'
 import { reopenTransitionOf } from '../../test/reopen-lot.ts'
-import { DECISION_DAY } from '../../test/station-records-workspace.constants.ts'
-import {
-	playMoves,
-	setIdentityEffort,
-	writeLotBrief,
-} from '../../test/station-records-workspace.ts'
+import { CAP, STEP_ONE } from '../../test/round-shapes.constants.ts'
+import { approvedRound, createRoundLot, fixedRound } from '../../test/round-shapes.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
-import { BEYOND_CAP_DECISION, NO_ROUND_YET } from '../lib/review-rounds/review-rounds.constants.ts'
+import { NO_ROUND_YET } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { readStationNext } from '../lib/store/station-records.ts'
@@ -56,33 +47,6 @@ type Row = {
 
 /** What `named` holds when the next names no round start. */
 const NO_START = 'no round start named'
-
-/** The cap of effort high. */
-const CAP = 3
-
-/** Step 1 done: its test, red, reviewed, its production and its claim, a whole green. */
-const STEP_ONE: Move[] = [
-	{ station: 'test-writer', step: 1 },
-	{ check: 'tdd-red' },
-	{ station: 'test-reviewer', step: 1, verdict: 'approve' },
-	{ station: 'implementer', step: 1 },
-	{ check: 'tdd-green' },
-]
-
-/** A round snapshot and reviewed `fix-then-repass`, its fixer ended and its claim checked by a whole `tdd green`. */
-function fixedRound(round: number): Move[] {
-	return [
-		{ snapshot: round },
-		{ station: 'reviewer', round, verdict: 'fix-then-repass' },
-		{ station: 'fixer', round, verdict: 'fixed' },
-		{ check: 'tdd-green' },
-	]
-}
-
-/** A round snapshot and approved by its reviewer. */
-function approvedRound(round: number): Move[] {
-	return [{ snapshot: round }, { station: 'reviewer', round, verdict: 'approve' }]
-}
 
 /** The superseded rounds: round 1 `back` (passed) and fixed, round 2 asked a fix no fixer ran, rounds 3-5 approved. */
 const SUPERSEDED_ROUNDS: Move[] = [
@@ -255,23 +219,9 @@ const ROWS: Row[] = [
 	},
 ]
 
-/** The row's lot: effort high, one step, its moves, go-ahead rows and reopen transition. */
+/** The row's lot: the shared round lot of its moves and go-ahead rows, then its reopen transition. */
 function lotOf(row: Row): StationLot {
-	const lot = createStationLot()
-	setIdentityEffort({ lot, level: 'high' })
-	writeLotBrief({ lot, stepCount: 1 })
-	playMoves({ lot, moves: row.moves })
-	for (const round of row.goAheads ?? [])
-		appendDecision({
-			path: join(lot.lotFolder, 'decisions.md'),
-			title: lot.name,
-			decision: fillMessage({
-				template: BEYOND_CAP_DECISION,
-				values: { round: String(round), cap: String(CAP), reason: 'one more round' },
-			}),
-			by: 'person-a',
-			when: DECISION_DAY,
-		})
+	const lot = createRoundLot({ moves: row.moves, goAheads: row.goAheads })
 	if (row.reopenRound !== undefined) appendReopen({ lot, round: row.reopenRound })
 	return lot
 }
@@ -292,7 +242,11 @@ function appendReopen(params: { lot: StationLot; round: number }): void {
 }
 
 /** The walk's next of the lot, the start check on the round start it names, and on each ask. */
-function agreementOf(params: { lot: StationLot; asks: Ask[] }) {
+function agreementOf(params: { lot: StationLot; asks: Ask[] }): {
+	next: Row['next']
+	named: string | undefined
+	refusals: (string | undefined)[]
+} {
 	const { lotFolder } = params.lot
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 	if (input === undefined) throw new Error(`no lot at ${lotFolder}`)

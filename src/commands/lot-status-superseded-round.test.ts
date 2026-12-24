@@ -4,19 +4,9 @@
  * start check refuses it); both name the closing rows. A whole lot folder in a scratch store (effort high: cap 3,
  * go-ahead rows for rounds 4 and 5); its worktree holds no landing flow, so the lot closes as a hand-over.
  */
-import { join } from 'node:path'
-
-import { createStationLot } from '../../test/lot-station-workspace.ts'
-import { DECISION_DAY } from '../../test/station-records-workspace.constants.ts'
-import {
-	playMoves,
-	setIdentityEffort,
-	writeLotBrief,
-} from '../../test/station-records-workspace.ts'
+import { CAP, STEP_ONE } from '../../test/round-shapes.constants.ts'
+import { approvedRound, createRoundLot } from '../../test/round-shapes.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
-import { BEYOND_CAP_DECISION } from '../lib/review-rounds/review-rounds.constants.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -34,24 +24,6 @@ type Row = {
 	goAheads: number[]
 	/** The text form's station line and `next:` line. */
 	expected: { station: string; next: string }
-}
-
-/** The cap of effort high. */
-const CAP = 3
-
-/** Step 1 done: its test, red, reviewed, its production, green and fast gate. */
-const STEP_ONE: Move[] = [
-	{ station: 'test-writer', step: 1 },
-	{ check: 'tdd-red' },
-	{ station: 'test-reviewer', step: 1, verdict: 'approve' },
-	{ station: 'implementer', step: 1 },
-	{ check: 'tdd-green' },
-	{ check: 'gate-fast' },
-]
-
-/** A round snapshot and approved by its reviewer. */
-function approvedRound(round: number): Move[] {
-	return [{ snapshot: round }, { station: 'reviewer', round, verdict: 'approve' }]
 }
 
 const ROWS: Row[] = [
@@ -78,26 +50,6 @@ const ROWS: Row[] = [
 	},
 ]
 
-/** The row's lot: effort high, one step, its moves and go-ahead rows. */
-function lotOf(row: Row): StationLot {
-	const lot = createStationLot()
-	setIdentityEffort({ lot, level: 'high' })
-	writeLotBrief({ lot, stepCount: 1 })
-	playMoves({ lot, moves: row.moves })
-	for (const round of row.goAheads)
-		appendDecision({
-			path: join(lot.lotFolder, 'decisions.md'),
-			title: lot.name,
-			decision: fillMessage({
-				template: BEYOND_CAP_DECISION,
-				values: { round: String(round), cap: String(CAP), reason: 'one more round' },
-			}),
-			by: 'person-a',
-			when: DECISION_DAY,
-		})
-	return lot
-}
-
 /** The station line and the `next:` line of the lot's text status. */
 function statusLinesOf(lot: StationLot): { station: string | undefined; next: string | undefined } {
 	const lines = runLot({ cwd: lot.cwd, argv: ['status', lot.name] }).output.split('\n')
@@ -109,7 +61,7 @@ function statusLinesOf(lot: StationLot): { station: string | undefined; next: st
 
 describe('lot status over a superseded round', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it.each(ROWS)('$title', (row) => {
-		const lot = lotOf(row)
+		const lot = createRoundLot({ moves: row.moves, goAheads: row.goAheads })
 
 		expect(statusLinesOf(lot)).toEqual(row.expected)
 	})

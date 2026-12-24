@@ -1,7 +1,8 @@
 /**
- * The one current round (WRD-1 design D1): the highest round a completed reviewer end reviewed, and the two tests the
- * walk and the start check read from it. Pure, with no value imports, so `next-station.ts` and `round-cap.ts` both
- * import it.
+ * The one current round (WRD-1 design D1): the highest round a completed reviewer end reviewed, the superseded-round
+ * test the walk and the start check read from it, and the stale-snapshot test the walk alone reads. The standing end of
+ * a station that ran twice in a round, its last completed end, is read by both alike (RRV-1). Pure, with no value
+ * imports, so `next-station.ts` and `round-cap.ts` both import it.
  */
 import type { RoundOrderEnd } from './round-order.types.ts'
 
@@ -24,4 +25,13 @@ export function isSupersededRound(params: { round: number; highest: number }): b
 export function isStaleSnapshotRound(params: { round: number; highestSnapshot: number }): boolean {
 	const { round, highestSnapshot } = params
 	return round < highestSnapshot
+}
+
+/** The last end of `ends` that `completed` holds for (the walk's and the start check's standing end); undefined for none. */
+export function lastCompletedOf<End>(params: {
+	ends: readonly End[]
+	completed: (end: End) => boolean
+}): End | undefined {
+	const { ends, completed } = params
+	return ends.filter(completed).at(-1)
 }

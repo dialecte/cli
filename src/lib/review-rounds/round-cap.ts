@@ -15,7 +15,7 @@ import { riskCapOf } from '../risk/risk-records.ts'
 import { ROUND_STATIONS } from '../store/next-station.constants.ts'
 import { asksIndependentFix, endedLineOf, isEnded } from '../store/next-station.ts'
 import { reopenRoundsOf } from '../store/reopen-state.ts'
-import { highestReviewedRound, isSupersededRound } from '../store/round-order.ts'
+import { highestReviewedRound, isSupersededRound, lastCompletedOf } from '../store/round-order.ts'
 import { readBeyondCapRows, snapshotTimeOf } from '../store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
 import { verbPrefix } from './review-round-verbs.ts'
@@ -252,7 +252,7 @@ function notHighestReviewedRefusal(params: { round: number; story: RoundStory })
 	})
 }
 
-/** `adjudicator --round <n>`: after a completed reviewer, the last fixer end after it disagreed (N2); once per completed run. */
+/** `adjudicator --round <n>`: after a completed reviewer, the last completed fixer end after it disagreed (N2); once per completed run. */
 function adjudicatorRefusal(params: {
 	folder: string
 	round: number
@@ -270,7 +270,7 @@ function adjudicatorRefusal(params: {
 	const passed = passedRoundRefusal({ folder, story, end: reviewed })
 	if (passed !== undefined) return passed
 	const after = endsAfter({ story, end: reviewed })
-	const fixed = after.filter((end) => end.station === 'fixer' && end.round === round).at(-1)
+	const fixed = lastCompleted({ ends: after, station: 'fixer', round })
 	if (fixed?.verdict !== 'disagreed')
 		return fillMessage({
 			template: ROUND_REFUSALS.noDisagreement,
@@ -340,10 +340,11 @@ function lastCompleted(params: {
 	station: string
 	round: number
 }): RoundEnd | undefined {
-	const { station, round } = params
-	return params.ends
-		.filter((end) => end.station === station && end.round === round && isCompleted(end))
-		.at(-1)
+	const { ends, station, round } = params
+	return lastCompletedOf({
+		ends: ends.filter((end) => end.station === station && end.round === round),
+		completed: isCompleted,
+	})
 }
 
 /** The ends after `end` in the story's order. */
