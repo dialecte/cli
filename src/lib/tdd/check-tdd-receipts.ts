@@ -150,6 +150,7 @@ async function judgeTddReceipts(params: {
 	}
 	// the one presence map of the run: every reader below takes test code from it
 	const presence = changedTestCodeOf({ root, base })
+	if ('unread' in presence) return { status: 'failed', reason: presence.unread.text }
 	if (
 		!testsWithVitest(packageJson) &&
 		!changesTestsOfOtherRunner({ root, base, presence, packageJson })

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { tryReadGit } from '../git.ts'
+import { isInWorkTree, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { splitCaseId } from './case-id.ts'
@@ -17,29 +17,79 @@ import {
 	TEST_CODE_PATH_PATTERNS,
 	UNUSED_ENTRY_REMOVE,
 } from './tdd.constants.ts'
+import { PRESENCE_READ_FAILED, PRESENCE_READS } from './test-code-presence.constants.ts'
 
 import type { DiffChange, LotGoneEntry, LotMovedEntry, TddLedger } from './tdd.types.ts'
-import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
+import type {
+	PresenceRead,
+	PresenceUnread,
+	TestCodePath,
+	TestCodePresence,
+} from './test-code-presence.types.ts'
 
 /**
- * The paths of the package at `root` changed since `base`, each with its state and its text when present.
+ * The paths of the package at `root` changed since `base`, each with its state and its text when present; or the read
+ * of the change git could not make, in a work tree (the cli's own text, never git's): never a map that says less than
+ * the change holds. Outside a work tree (the copy of the base a base run makes, which has no `.git`) nothing is
+ * changed: an empty map.
  *
  * @intent decide once which test code is present, changed or deleted, and read the present texts
  * @internal
  */
-export function changedTestCodeOf(params: { root: string; base: string }): TestCodePresence {
+export function changedTestCodeOf(params: {
+	root: string
+	base: string
+}): TestCodePresence | { unread: PresenceUnread } {
 	const { root, base } = params
+	if (!isInWorkTree(root)) return { base, paths: new Map() }
+	const diff = readDiffChanges({ root, base })
+	if (diff === undefined) return unreadOf({ root, read: 'diff', base })
+	const prefix = presenceGitOf({ root, read: 'prefix', args: ['rev-parse', '--show-prefix'] })
+	if (typeof prefix !== 'string') return prefix
+	const status = presenceGitOf({
+		root,
+		read: 'status',
+		args: ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--', '.'],
+	})
+	if (typeof status !== 'string') return status
 	const paths = new Map<string, TestCodePath>()
-	// a diff git cannot read changes nothing here, as before: the base is the caller's to have checked
-	for (const change of readDiffChanges({ root, base }) ?? []) paths.set(change.file, change.path)
-	const prefix = tryReadGit({ root, args: ['rev-parse', '--show-prefix'] })?.trim() ?? ''
-	for (const entry of readStatusEntries({ root, prefix })) {
+	for (const change of diff) paths.set(change.file, change.path)
+	for (const entry of readStatusEntries({ status, prefix: prefix.trim() })) {
 		const known = paths.get(entry.file)
 		if (entry.kind === 'untracked' && known === undefined) paths.set(entry.file, { state: 'added' })
 		if (entry.kind === 'missing' && known?.state !== 'deleted')
 			paths.set(entry.file, { state: 'deleted', atBase: known?.state === 'modified' })
 	}
 	return { base, paths: new Map([...paths].sort(byPath).map(withText(root))) }
+}
+
+/** The text of a git read of the presence map, or the read's failure. */
+function presenceGitOf(params: {
+	root: string
+	read: Exclude<PresenceRead, 'diff'>
+	args: string[]
+}): string | { unread: PresenceUnread } {
+	const output = tryReadGit({ root: params.root, args: params.args })
+	return output ?? unreadOf({ root: params.root, read: params.read })
+}
+
+/** A read that failed, worded by the cli: the read's words (the base filled for the diff), then the root. */
+function unreadOf(params: { root: string; read: PresenceRead; base?: string }): {
+	unread: PresenceUnread
+} {
+	const words = fillMessage({
+		template: PRESENCE_READS[params.read],
+		values: { base: params.base ?? '' },
+	})
+	return {
+		unread: {
+			read: params.read,
+			text: fillMessage({
+				template: PRESENCE_READ_FAILED,
+				values: { read: words, root: params.root },
+			}),
+		},
+	}
 }
 
 /**
@@ -192,20 +242,14 @@ function diffPathOf(letter: string): TestCodePath {
 }
 
 /**
- * The untracked files and the files the index holds but the disk lacks, from `git status --porcelain=v2 -z`, their
- * paths (relative to the repository there) made relative to the package.
+ * The untracked files and the files the index holds but the disk lacks, from the text of `git status --porcelain=v2
+ * -z` (read by `changedTestCodeOf`), their paths (relative to the repository there) made relative to the package.
  */
 function readStatusEntries(params: {
-	root: string
+	status: string
 	prefix: string
 }): Array<{ file: string; kind: 'untracked' | 'missing' }> {
-	// outside a repository (the copy of the base a base run makes) nothing is changed: every file is present
-	const records = (
-		tryReadGit({
-			root: params.root,
-			args: ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--', '.'],
-		}) ?? ''
-	).split('\0')
+	const records = params.status.split('\0')
 	const entries: Array<{ file: string; kind: 'untracked' | 'missing' }> = []
 	for (let index = 0; index < records.length; index += 1) {
 		const record = records[index]

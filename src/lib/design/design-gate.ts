@@ -27,6 +27,7 @@ import {
 	DESIGN_PASSING_STATES,
 } from './design.constants.ts'
 
+import type { PresenceUnread } from '../tdd/test-code-presence.types.ts'
 import type { DesignGate, DesignGateVerb, DesignStanding } from './design.types.ts'
 
 /**
@@ -76,7 +77,8 @@ export function designGateOf(params: {
 			}),
 		}
 	}
-	const touched = params.touched ?? [...changedTestCodeOf({ root, base }).paths.keys()]
+	const touched = params.touched ?? changedPathsOf({ root, base })
+	if ('unread' in touched) return { unread: true, refusal: touched.unread.text }
 	const standing = lotDesignStandingOf({
 		lotFolder,
 		declaredHigh: gitDeclaredHighOf({ lotFolder, root, base }),
@@ -84,6 +86,15 @@ export function designGateOf(params: {
 	})
 	if (DESIGN_PASSING_STATES.includes(standing.state)) return { standing }
 	return { standing, refusal: refusalOf({ standing, lot, name, nothing }) }
+}
+
+/** The paths changed since `base` in the worktree `root`, or the read of them git could not make. */
+function changedPathsOf(params: {
+	root: string
+	base: string
+}): string[] | { unread: PresenceUnread } {
+	const presence = changedTestCodeOf(params)
+	return 'unread' in presence ? presence : [...presence.paths.keys()]
 }
 
 /**
@@ -101,6 +112,7 @@ export function approvalDesignOf(params: {
 	if ('failure' in base) return { reason: base.failure, next: undefined }
 	const gate = designGateOf({ lotFolder, root: worktree, base: base.commit, verb: 'approve' })
 	if (gate.refusal === undefined) return undefined
+	if ('unread' in gate) return { reason: gate.refusal, next: undefined }
 	const next = designNextOf({ standing: gate.standing, lot: basename(lotFolder) })
 	return {
 		reason:

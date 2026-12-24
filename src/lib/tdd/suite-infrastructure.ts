@@ -16,6 +16,8 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join, posix, sep } from 'node:path'
 
+import { readEmptyTree } from '../gate/gate-base.ts'
+import { readHeadOrNone } from '../git.ts'
 import { createModuleResolver } from './module-resolver.ts'
 import { listPackageFiles } from './package-files.ts'
 import {
@@ -65,8 +67,10 @@ function readInfrastructure(params: { root: string; isTestSupport: (file: string
 } {
 	const { root } = params
 	const resolveModule = createModuleResolver({ root })
-	// presence only: against HEAD, a path deleted on disk is deleted whatever the lot's base
-	const presence = changedTestCodeOf({ root, base: 'HEAD' })
+	// presence only: against HEAD, a path deleted on disk is deleted whatever the lot's base; a repository with no
+	// commit reads against the empty tree, a diff git can make
+	const presence = changedTestCodeOf({ root, base: readHeadOrNone(root) ?? readEmptyTree(root) })
+	if ('unread' in presence) throw new Error(presence.unread.text)
 	const files = new Set([...resolveModule.setupFiles, ...resolveModule.globalSetupFiles])
 	const isShared = createSharedHelperTest({
 		entries: new Set(files),

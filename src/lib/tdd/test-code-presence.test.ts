@@ -5,7 +5,13 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createScratchRepository, git, writeFiles } from '../../../test/scratch-repository.ts'
+import { deleteTreeObject, presenceOf } from '../../../test/presence.ts'
+import {
+	createScratchRepository,
+	git,
+	temporaryFolder,
+	writeFiles,
+} from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { LEDGER_VERSION } from './tdd.constants.ts'
 import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
@@ -99,7 +105,7 @@ describe('changedTestCodeOf', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 			const root = baseRepository()
 			change(root)
 
-			expect(Object.fromEntries(changedTestCodeOf({ root, base: 'HEAD' }).paths)).toEqual(expected)
+			expect(Object.fromEntries(presenceOf({ root, base: 'HEAD' }).paths)).toEqual(expected)
 		})
 
 	it('a package in a sub-folder → its paths relative to the package, the rest of the repository left out', () => {
@@ -112,11 +118,41 @@ describe('changedTestCodeOf', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 			files: { 'pkg/src/a.test.ts': EDITED, 'other/b.test.ts': EDITED },
 		})
 
-		expect(
-			Object.fromEntries(changedTestCodeOf({ root: join(root, 'pkg'), base: 'HEAD' }).paths),
-		).toEqual({ 'src/a.test.ts': { state: 'modified', text: EDITED } })
+		expect(Object.fromEntries(presenceOf({ root: join(root, 'pkg'), base: 'HEAD' }).paths)).toEqual(
+			{ 'src/a.test.ts': { state: 'modified', text: EDITED } },
+		)
 	})
 })
+
+describe(
+	'changedTestCodeOf: a git read it cannot make',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it('P-1 a work tree whose base tree object is gone -> unread, naming the diff', () => {
+			const root = baseRepository()
+			const base = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+			git({ root, args: ['checkout', '-q', '-b', 'feat'] })
+			writeFiles({ root, files: { 'src/a.test.ts': EDITED } })
+			git({ root, args: ['add', '-A'] })
+			git({ root, args: ['commit', '-q', '-m', 'feat: a'] })
+			deleteTreeObject({ root, commit: base })
+
+			expect(changedTestCodeOf({ root, base })).toEqual({
+				unread: {
+					read: 'diff',
+					text: `the change's test code cannot be read: git diff ${base} failed in ${root}`,
+				},
+			})
+		})
+
+		it('P-2 a plain folder, no git -> an empty map', () => {
+			const root = temporaryFolder('dialecte-plain-')
+			writeFiles({ root, files: { 'src/a.test.ts': EDITED } })
+
+			expect(changedTestCodeOf({ root, base: 'HEAD' })).toEqual({ base: 'HEAD', paths: new Map() })
+		})
+	},
+)
 
 describe('declaredPathRefusalOf: a rename git pairs', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 	/** A ledger holding one receipt of a case of `file`. */
@@ -182,7 +218,7 @@ describe('declaredPathRefusalOf: a rename git pairs', { timeout: SCRATCH_GIT_CAS
 			expect(
 				declaredPathRefusalOf({
 					root,
-					presence: changedTestCodeOf({ root, base: 'HEAD' }),
+					presence: presenceOf({ root, base: 'HEAD' }),
 					ledger,
 					gone,
 					moved,

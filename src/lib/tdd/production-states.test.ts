@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { outcomeOf } from '../../../test/call-outcome.ts'
 import { counted } from '../../../test/counting-fs.ts'
+import { presenceOf } from '../../../test/presence.ts'
 import {
 	createScratchRepository,
 	git,
@@ -23,7 +24,6 @@ import {
 	readProductionState,
 } from './production-states.ts'
 import { hashProduction, hashText, readSyncOutputs } from './tdd-files.ts'
-import { changedTestCodeOf } from './test-code-presence.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -661,7 +661,7 @@ describe('readProductionState', () => {
 		unlinkSync(join(root, 'src/gone.ts'))
 
 		expect(
-			readProductionState({ root, base, presence: changedTestCodeOf({ root, base }), packageJson }),
+			readProductionState({ root, base, presence: presenceOf({ root, base }), packageJson }),
 		).toEqual({
 			hash: hashProduction({ root, packageJson, syncOutputs: readSyncOutputs(root) }),
 			base,
@@ -704,7 +704,7 @@ function stateAndHashOf(params: { root: string; base: string }) {
 	const state = readProductionState({
 		root,
 		base,
-		presence: changedTestCodeOf({ root, base }),
+		presence: presenceOf({ root, base }),
 		packageJson: PACKAGE_JSON,
 	})
 	const hash = hashProduction({

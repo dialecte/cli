@@ -159,9 +159,13 @@ function judgeBaseAware(params: {
  * the facts of every implementation file on the disk through the source index, the run's import reading, the doc
  * pages and the package.json on the disk.
  */
-function worktreeSideOf(params: { root: string; base: string }): QualityTreeSide {
+function worktreeSideOf(params: {
+	root: string
+	base: string
+}): QualityTreeSide | { notJudged: string } {
 	const { root } = params
 	const presence = changedTestCodeOf(params)
+	if ('unread' in presence) return { notJudged: presence.unread.text }
 	const changed = [...presence.paths].map(([file, path]) => changedPathOf({ file, path }))
 	const files = listSourceFiles(root)
 	return {

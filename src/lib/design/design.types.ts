@@ -88,8 +88,13 @@ export type HeldPlanEntry = { entry: PlanEntry; sharing: number }
 /** A verb the design gate holds. */
 export type DesignGateVerb = keyof typeof DESIGN_GATE_VERBS
 
-/** The gate's answer: the standing it read, and the refusal when the design does not let the lot go on. */
-export type DesignGate = { standing: DesignStanding; refusal?: string }
+/**
+ * The gate's answer: the standing it read, and the refusal when the design does not let the lot go on; or, when the
+ * change's test code could not be read, the read's text as the refusal and no standing.
+ */
+export type DesignGate =
+	| { standing: DesignStanding; refusal?: string }
+	| { unread: true; refusal: string }
 
 /** Why a design or review file is refused (or, in a folder scan, skipped). */
 export type DesignFileRefusalKind = (typeof DESIGN_FILE_REFUSALS)[number]
