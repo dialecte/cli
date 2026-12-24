@@ -107,15 +107,21 @@ export function createFloorStart(params: { manifest: string }): StartWorkspace {
 
 /**
  * A lot of the workspace's store whose identity names `repository`, its store listed in the state folder. The
- * lot's worktree does not exist. The lot folder (real path).
+ * lot's worktree is `worktree` when given, else a folder that does not exist. The lot folder (real path).
  */
-export function addFloorLot(params: { start: StartWorkspace; repository: string }): string {
+export function addFloorLot(params: {
+	start: StartWorkspace
+	repository: string
+	/** The worktree the lot's identity names. */
+	worktree?: string
+}): string {
 	const lotFolder = writeStoreLot({
 		workspace: params.start.workspace,
 		name: LOT_FULL_NAME,
 		scope: ['src/'],
 		repository: params.repository,
 		branch: 'feat/floor',
+		...(params.worktree !== undefined && { worktree: params.worktree }),
 	})
 	writeStoreListFile({ stores: [params.start.store] })
 	return realpathSync(lotFolder)

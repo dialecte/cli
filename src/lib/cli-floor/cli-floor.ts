@@ -46,6 +46,7 @@ import {
 	STARTED_AS_LINKED,
 	UNREADABLE_VERSION_LINE,
 } from './cli-floor.constants.ts'
+import { selfJudgeRefusalOf } from './self-judge.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
@@ -114,8 +115,17 @@ export function floorRefusalOf(params: {
 	/** The command guarded, named by the refusal and its hints. */
 	command: FloorCommand
 }): string[] | undefined {
-	const { command } = params
-	const folders = floorFoldersOf({ cwd: params.cwd, argv: params.argv, command })
+	const folders = floorFoldersOf({ cwd: params.cwd, argv: params.argv, command: params.command })
+	return foldersFloorRefusalOf({ folders, running: params.running, command: params.command })
+}
+
+/** The refusal lines of a running cli older than the highest floor of `folders`; undefined when allowed. */
+function foldersFloorRefusalOf(params: {
+	folders: readonly string[]
+	running: RunningCli
+	command: FloorCommand
+}): string[] | undefined {
+	const { command, folders } = params
 	const running =
 		params.running.version === undefined ? undefined : parseSemVer(params.running.version)
 	const floors = folders.flatMap((folder) => {
@@ -133,11 +143,12 @@ export function floorRefusalOf(params: {
 }
 
 /**
- * The refusal result of a running cli older than the floor of the invocation's folders, for `command`: exit 2, the
- * lines (or `{ error, next: null }` when the words ask for JSON) on standard error through the one writer; undefined
- * when allowed.
+ * The refusal result of a guarded command, for `command`: a running cli older than the floor of the invocation's
+ * folders is refused first; else a cli started from a linked worktree of the cli repository acting in that same
+ * repository (over the same folders). Exit 2, the lines (or `{ error, next: null }` when the words ask for JSON) on
+ * standard error through the one writer; undefined when allowed.
  *
- * @intent refuse every verb of a guarded command the same way when the cli is too old
+ * @intent refuse every verb of a guarded command the same way when the cli is too old or would judge its own repository
  * @internal
  */
 export function floorRefusalResultOf(params: {
@@ -147,15 +158,15 @@ export function floorRefusalResultOf(params: {
 	/** The path the running cli was started by (`process.argv[1]`). */
 	invokedPath: string
 }): CommandResult | undefined {
-	const lines = floorRefusalOf({
-		cwd: params.cwd,
-		argv: params.argv,
-		command: params.command,
-		running: runningCliOf({
-			invokedPath: params.invokedPath,
-			realPath: realPathOf(params.invokedPath),
-		}),
+	const running = runningCliOf({
+		invokedPath: params.invokedPath,
+		realPath: realPathOf(params.invokedPath),
 	})
+	const { command } = params
+	const folders = floorFoldersOf({ cwd: params.cwd, argv: params.argv, command })
+	const lines =
+		foldersFloorRefusalOf({ folders, running, command }) ??
+		selfJudgeRefusalOf({ folders, command, running })
 	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
 }
 
@@ -399,7 +410,7 @@ function refusalLinesOf(params: {
 }
 
 /** The running cli as the refusal names it: its invoked path, and its real path when that differs. */
-function startedAsOf(params: { running: RunningCli }): string {
+export function startedAsOf(params: { running: RunningCli }): string {
 	const { invokedPath, realPath } = params.running
 	return invokedPath === realPath
 		? invokedPath
@@ -463,7 +474,7 @@ function runsInstalledCli(params: { floor: CliFloor; running: RunningCli }): boo
 }
 
 /** The root of the git checkout of the cli the running cli was started from; undefined when it is none. */
-function cliCheckoutOf(params: { running: RunningCli }): string | undefined {
+export function cliCheckoutOf(params: { running: RunningCli }): string | undefined {
 	const root = packageRootOf(dirname(params.running.realPath))
 	if (root === undefined || !existsSync(join(root, GIT_FOLDER_NAME))) return undefined
 	const manifest = manifestOf({ text: textOf({ path: join(root, PACKAGE_MANIFEST_FILE) }) })

@@ -41,5 +41,9 @@ export const STALE_INSTALL_HINT =
 /** The hint of a running cli started from a git checkout of the cli. */
 export const CHECKOUT_UPDATE_HINT = 'or update that checkout: git -C {root} pull'
 
+/** The refusal of a running cli started from a linked worktree of the cli repository, acting in that same repository. */
+export const SELF_JUDGE_REFUSAL_LINE =
+	'{command}: this cli runs from the linked worktree {worktree} (started as {started}), and a worktree never judges its own repository: run the main checkout’s build, node {main}/dist/cli.js {command} … (npm run build in {main} first); nothing done'
+
 /** The start of an option word: never a lot, a brief or a folder. */
 export const OPTION_PREFIX = '-'
