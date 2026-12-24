@@ -23,16 +23,25 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from 'node:fs'
-import { dirname, join, parse, relative, resolve } from 'node:path'
+import { basename, dirname, join, parse, relative, resolve } from 'node:path'
 
-import { isPresent } from '../file-system.ts'
+import { isPresent, realPathOf } from '../file-system.ts'
+import { CLI_PACKAGE } from './cli-invocations.constants.ts'
 import { CONTRIBUTOR_AUDIENCE, SKILL_NAME_PATTERN, SKILLS_FOLDER } from './skill-file.constants.ts'
 import { readFrontmatter } from './skill-file.ts'
-import { COPY_EXCLUDED_FOLDERS, COPY_MARKER_FILE, MANIFEST_FILE } from './sync-skills.constants.ts'
+import {
+	COPY_EXCLUDED_FOLDERS,
+	COPY_MARKER_FILE,
+	MANIFEST_FILE,
+	SKILL_ORIGIN_KINDS,
+} from './sync-skills.constants.ts'
 
 import type {
 	AudienceSelection,
 	DiscoveredSkillSources,
+	IgnoredSkillSource,
+	PackageOrigin,
+	SkillOriginKind,
 	SkillSource,
 	SyncedVersions,
 	SyncManifest,
@@ -40,32 +49,148 @@ import type {
 	SyncReport,
 } from './sync-skills.types.ts'
 
+/**
+ * The skills to sync: the cwd package's own `skills/` folder (when the cwd has a package.json), the installed
+ * dependencies (or, with `from`, every folder of a workspace), then the running cli package for the names no
+ * other origin ships (never with `from`). A folder reached twice (same real path) is read once. A name shipped
+ * by two origins takes the cli's copy and reports the others as ignored; any other duplicate throws.
+ */
 export function discoverSkillSources(params: {
 	cwd: string
 	from?: string
+	/** Absolute path of the running cli's package folder. */
+	runningPackage?: string
 }): DiscoveredSkillSources {
-	const missingDependencies: string[] = []
-	const { from } = params
-	const origins = from
-		? readdirSync(from, { withFileTypes: true })
-				.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-				.map((entry) => ({ origin: entry.name, folder: join(from, entry.name) }))
-		: dependencyNames(params.cwd).flatMap((name) => {
-				const folder = findInstalledPackage({ cwd: params.cwd, name })
-				if (folder) return [{ origin: name, folder }]
-				missingDependencies.push(name)
-				return []
-			})
-
-	const sources = origins.flatMap(skillsOf)
-	const originByName = new Map<string, string>()
-	for (const source of sources) {
-		const previous = originByName.get(source.name)
-		if (previous)
-			throw new Error(`skill "${source.name}" is shipped by both ${previous} and ${source.origin}`)
-		originByName.set(source.name, source.origin)
+	const { cwd, from } = params
+	const { origins: shippingOrigins, missingDependencies } = from
+		? { origins: workspaceOrigins(from), missingDependencies: [] }
+		: installedOrigins(cwd)
+	const origins = uniqueByRealPath([...ownOrigin(cwd), ...shippingOrigins])
+	const { sources, ignored } = resolveDuplicates(origins.flatMap(skillsOf))
+	const running =
+		from === undefined && params.runningPackage !== undefined
+			? runningPackageSources({
+					cwd,
+					folder: params.runningPackage,
+					origins,
+					sources,
+				})
+			: []
+	return {
+		sources: [...sources, ...running],
+		missingDependencies,
+		ignored,
+		fromRunningPackage: running.map((source) => source.name),
 	}
-	return { sources, missingDependencies }
+}
+
+/** The cwd package itself, named by its package.json: none when the cwd has no package.json. */
+function ownOrigin(cwd: string): PackageOrigin[] {
+	if (!existsSync(join(cwd, 'package.json'))) return []
+	return [{ origin: originNameOf(cwd), folder: cwd, kind: 'own' }]
+}
+
+/** The installed folder of each dependency of the cwd package, and the dependencies not installed. */
+function installedOrigins(cwd: string): {
+	origins: PackageOrigin[]
+	missingDependencies: string[]
+} {
+	const origins: PackageOrigin[] = []
+	const missingDependencies: string[] = []
+	for (const name of dependencyNames(cwd)) {
+		const folder = findInstalledPackage({ cwd, name })
+		if (folder) origins.push({ origin: name, folder, kind: 'installed' })
+		else missingDependencies.push(name)
+	}
+	return { origins, missingDependencies }
+}
+
+/** Every folder of a workspace, by folder name, each named by its package.json; one package name twice throws. */
+function workspaceOrigins(from: string): PackageOrigin[] {
+	const origins = readdirSync(from, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+		.map((entry) => entry.name)
+		.sort()
+		.map((folderName) => ({
+			origin: originNameOf(join(from, folderName)),
+			folder: join(from, folderName),
+			kind: 'workspace' as const,
+		}))
+	const folderByOrigin = new Map<string, string>()
+	for (const { origin, folder } of origins) {
+		const previous = folderByOrigin.get(origin)
+		if (previous)
+			throw new Error(
+				`two workspace folders named ${origin}: ${basename(previous)} and ${basename(folder)}`,
+			)
+		folderByOrigin.set(origin, folder)
+	}
+	return origins
+}
+
+/** A folder's package.json `name`; the folder name when it has none. */
+function originNameOf(folder: string): string {
+	const path = join(folder, 'package.json')
+	const name: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).name : undefined
+	return typeof name === 'string' ? name : basename(folder)
+}
+
+/** The first origin of each real folder. */
+function uniqueByRealPath(origins: readonly PackageOrigin[]): PackageOrigin[] {
+	const seen = new Set<string>()
+	return origins.filter(function isFirstOfItsFolder({ folder }) {
+		const real = realPathOf(folder)
+		if (seen.has(real)) return false
+		seen.add(real)
+		return true
+	})
+}
+
+/** One source per name: the cli's copy wins a name two origins ship; any other duplicate throws. */
+function resolveDuplicates(all: readonly SkillSource[]): {
+	sources: SkillSource[]
+	ignored: IgnoredSkillSource[]
+} {
+	const byName = new Map<string, SkillSource[]>()
+	for (const source of all) byName.set(source.name, [...(byName.get(source.name) ?? []), source])
+	const sources: SkillSource[] = []
+	const ignored: IgnoredSkillSource[] = []
+	for (const [name, shipping] of byName) {
+		const [first, second] = shipping
+		const cliCopies = shipping.filter((source) => source.origin === CLI_PACKAGE)
+		if (second && cliCopies.length !== 1)
+			throw new Error(
+				cliCopies.length > 1
+					? `skill "${name}" is shipped by two copies of ${CLI_PACKAGE}: ${cliCopies.map((source) => source.path).join(' and ')}`
+					: `skill "${name}" is shipped by both ${first.origin} and ${second.origin}`,
+			)
+		const kept = second ? cliCopies[0] : first
+		sources.push(kept)
+		for (const source of shipping)
+			if (source !== kept) ignored.push({ name, origin: source.origin, kept: kept.origin })
+	}
+	return { sources, ignored }
+}
+
+/** The running cli's skills no other origin ships; none when the cwd is the cli itself or its folder is already one of the origins. */
+function runningPackageSources(params: {
+	cwd: string
+	folder: string
+	origins: readonly PackageOrigin[]
+	sources: readonly SkillSource[]
+}): SkillSource[] {
+	if (cwdIsTheCli({ cwd: params.cwd })) return []
+	const real = realPathOf(params.folder)
+	if (params.origins.some(({ folder }) => realPathOf(folder) === real)) return []
+	const shipped = new Set(params.sources.map((source) => source.name))
+	return skillsOf({ origin: CLI_PACKAGE, folder: params.folder, kind: 'running' }).filter(
+		(source) => !shipped.has(source.name),
+	)
+}
+
+/** The cwd package is the cli: its own skills folder is the truth, so the running package must not bring back a deleted skill. */
+function cwdIsTheCli(params: { cwd: string }): boolean {
+	return ownOrigin(params.cwd).some(({ origin }) => origin === CLI_PACKAGE)
 }
 
 /** The packages `cwd`'s package.json depends on (dependencies, dev and peer), each once. */
@@ -92,7 +217,7 @@ export function findInstalledPackage(params: { cwd: string; name: string }): str
 	}
 }
 
-function skillsOf(params: { origin: string; folder: string }): SkillSource[] {
+function skillsOf(params: PackageOrigin): SkillSource[] {
 	const skillsFolder = join(params.folder, SKILLS_FOLDER)
 	if (!existsSync(skillsFolder)) return []
 	const version = packageVersion(params.folder)
@@ -102,6 +227,7 @@ function skillsOf(params: { origin: string; folder: string }): SkillSource[] {
 			name: entry.name,
 			path: join(skillsFolder, entry.name),
 			origin: params.origin,
+			kind: params.kind,
 			...(version === undefined ? {} : { version }),
 			audience: audienceOf(join(skillsFolder, entry.name, 'SKILL.md')),
 		}))
@@ -165,7 +291,14 @@ export function syncSkills(params: {
 		try {
 			for (const name of previouslyInstalled.filter((name) => !shipped.has(name))) {
 				const entry = join(targetFolder, name)
-				if (!isOwnedEntry({ path: entry, name, listedInManifest: true, sourcePath: undefined }))
+				if (
+					!isOwnedEntry({
+						path: entry,
+						name,
+						listedInManifest: true,
+						sourcePath: undefined,
+					})
+				)
 					continue
 				if (params.keepUnshipped && !params.leftOut?.includes(name)) {
 					installed.push(name)
@@ -196,7 +329,11 @@ export function syncSkills(params: {
 				install({ source, destination, mode: params.mode })
 				installed.push(source.name)
 				if (source.version !== undefined)
-					versions[source.name] = { package: source.origin, version: source.version }
+					versions[source.name] = {
+						package: source.origin,
+						version: source.version,
+						kind: source.kind,
+					}
 				addOnce({ list: report.installed, value: source.name })
 			}
 		} finally {
@@ -338,14 +475,20 @@ export function rememberVendor(params: { folder: string; vendor: string }): void
 	})
 }
 
-function isSyncedVersion(value: unknown): value is { package: string; version: string } {
+function isOriginKind(value: unknown): value is SkillOriginKind {
+	return SKILL_ORIGIN_KINDS.some((kind) => kind === value)
+}
+
+function isSyncedVersion(value: unknown): value is SyncedVersions[string] {
 	return (
 		typeof value === 'object' &&
 		value !== null &&
 		'package' in value &&
 		typeof value.package === 'string' &&
 		'version' in value &&
-		typeof value.version === 'string'
+		typeof value.version === 'string' &&
+		'kind' in value &&
+		isOriginKind(value.kind)
 	)
 }
 

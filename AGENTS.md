@@ -18,7 +18,9 @@ In this repository the cli is its own source: run `node src/cli.ts doctor --brie
 ## Skills to load
 
 Load `dialecte` first, then `dialecte-contributing` to change this package; to run a lot, `dialecte-lot`.
-`node src/cli.ts skills sync` installs them where your agent reads skills.
+`node src/cli.ts skills sync` installs them where your agent reads skills. This package owns `dialecte-lot` and
+`dialecte-contributing`: their sources are in `skills/`, and a change to a command changes the page that
+describes it in the same lot.
 
 ## Before writing code
 

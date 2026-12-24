@@ -22,6 +22,7 @@ import { buildApiJson, renderApiJson } from '../lib/api/api-json.ts'
 import { getArg, hasFlag, resolveTargets, tsconfigOf } from '../lib/config.ts'
 import { discoverExports, discoverMethods } from '../lib/discover.ts'
 import { discoveryEntry } from '../lib/discovery-entry.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { formatFiles, formatOptsFromArgv } from '../lib/format.ts'
 import { askVendor } from '../lib/models/ask-vendor.ts'
 import { listManifestFolders, readRememberedVendor } from '../lib/models/remembered-vendor.ts'
@@ -95,6 +96,8 @@ import { runSkillsChanged } from './skills-changed.ts'
 import {
 	AGENTS_FILE_FLAGS_REFUSAL,
 	CONTRIBUTOR_SYNC_REFUSAL,
+	copiedNotLinkedLine,
+	ignoredSkillLine,
 	METHOD_DISCOVERY_DEPTH,
 	SUBCOMMAND_NAMES,
 } from './skills.constants.ts'
@@ -123,6 +126,7 @@ export async function run(argv: string[]): Promise<void> {
 			interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
 			input: process.stdin,
 			output: process.stdout,
+			runningPackage: findPackageFolder(),
 		})
 		printOut({ stream: 'stderr', text: result.output, ending: 'as-is' })
 		process.exitCode = result.exitCode
@@ -164,12 +168,19 @@ export async function runSyncCommand(params: {
 	interactive: boolean
 	input: NodeJS.ReadableStream
 	output: NodeJS.WritableStream
+	/** Absolute path of the running cli's package folder. */
+	runningPackage?: string
 }): Promise<CommandOutput> {
 	// refused before the vendor is asked: a person never answers a prompt for a sync that does not run
 	refuseNoContributing({ argv: params.argv, cwd: params.cwd })
 	refuseAgentsFileClash(params.argv)
 	const choice = await chooseVendor(params)
-	const result = runSync({ argv: params.argv, cwd: params.cwd, vendor: choice.vendor })
+	const result = runSync({
+		argv: params.argv,
+		cwd: params.cwd,
+		vendor: choice.vendor,
+		runningPackage: params.runningPackage,
+	})
 	if (result.agentsFile === 'missing') await offerAgentsFile(params)
 	return { output: choice.output, exitCode: 0 }
 }
@@ -236,7 +247,13 @@ function endedLinesOf(lines: readonly string[]): PrintedText {
 }
 
 /** Installs the skills for the agents; throws on an unknown `--agent`. */
-export function runSync(params: { argv: string[]; cwd: string; vendor?: VendorId }): SyncResult {
+export function runSync(params: {
+	argv: string[]
+	cwd: string
+	vendor?: VendorId
+	/** Absolute path of the running cli's package folder. */
+	runningPackage?: string
+}): SyncResult {
 	const { argv, cwd } = params
 	const agents = getArg(argv, 'agent')?.split(',') ?? [...DEFAULT_AGENTS]
 	const unknownAgents = agents.filter((agent) => !AGENT_SKILL_FOLDERS[agent])
@@ -256,23 +273,33 @@ export function runSync(params: { argv: string[]; cwd: string; vendor?: VendorId
 
 	const targetFolders = agents.map((agent) => join(cwd, AGENT_SKILL_FOLDERS[agent]))
 	const contributing = isContributingSync({ argv, targetFolders, profile })
-	const discovered = discoverSkillSources({ cwd, from: getArg(argv, 'from') })
+	const discovered = discoverSkillSources({
+		cwd,
+		from: getArg(argv, 'from'),
+		runningPackage: params.runningPackage,
+	})
 	const { missingDependencies } = discovered
 	const { selected: sources, leftOut } = selectAudience({
 		sources: discovered.sources,
 		contributing,
 	})
 	const leftOutNames = leftOut.map((source) => source.name)
+	const runningSkills = sources
+		.map((source) => source.name)
+		.filter((name) => discovered.fromRunningPackage.includes(name))
+		.sort()
 	const report = syncSkills({
 		sources,
 		targetFolders,
-		mode: hasFlag(argv, 'copy') ? 'copy' : 'link',
+		mode: hasFlag(argv, 'copy') || runningSkills.length > 0 ? 'copy' : 'link',
 		keepUnshipped: missingDependencies.length > 0,
 		vendor: params.vendor,
 		leftOut: leftOutNames,
 		contributing,
 	})
 
+	for (const entry of discovered.ignored) printInfo(ignoredSkillLine(entry))
+	if (runningSkills.length > 0) printInfo(copiedNotLinkedLine({ names: runningSkills }))
 	for (const source of sources) printInfo(`✅ ${source.name}  (${source.origin})`)
 	for (const name of report.removed)
 		printInfo(

@@ -38,9 +38,18 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   other) dependencies into `.claude/skills` and `.agents/skills` (the shared folder other agent harnesses read; add
   `--agent copilot` for `.github/skills`). Links follow your installed versions; rerun after adding a dependency.
   `--copy` writes copies instead of links.
+- **The cli's own skills**: the `@dialecte/cli` package ships `dialecte-lot` and `dialecte-contributing` in its
+  `skills/` folder, next to the engine they describe, so `npx dialecte skills sync` installs them from the cli itself.
+  A sync takes skills from three origins: the `skills/` folder of the project's own package (the cwd's package.json), the installed dependencies
+  (an installed `@dialecte/cli` among them), and the running cli, which supplies a skill only for a name no installed
+  origin ships. When the running cli supplies a skill, the whole sync is in copy mode, since an `npx` cache does not
+  last, and it prints `copied, not linked: the running @dialecte/cli supplies <names> (no installed package ships them);
+  the whole sync is in copy mode`. A name shipped by both the cli and another package is taken from the cli, with one
+  `ignored: <origin> also ships <name>; the cli's copy is used` line per ignored copy; any other duplicate stops the
+  sync, and so do two copies of the cli, with a message naming both folders.
 - **Consumer and contributor skills**: a skill whose frontmatter says `metadata:` / `audience: contributor` is
-  for changing a dialecte package (core's `dialecte-contributing`, `dialecte-lot`); a skill without one is a
-  consumer skill. A sync installs the consumer skills only and names the contributor skills it left out;
+  for changing a dialecte package (`dialecte-contributing`); a skill without one, or with `audience: consumer`
+  (`dialecte-lot` among them), is a consumer skill. A sync installs the consumer skills only and names the contributor skills it left out;
   `--contributing` installs them too and is remembered (`contributing` in `.dialecte-skills.json`) until
   `--no-contributing` removes them. `dialecte doctor` expects the skills of the audience the manifest says;
   `skills check` refuses another audience value.
@@ -92,6 +101,13 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   `doctor` first.
 - **Working on Dialecte**: `npx @dialecte/cli skills sync --from ../ --contributing` takes them from your local
   checkouts, the contributor skills included.
+  With `--from`, a workspace folder's origin is its package.json name (the origins a sync prints, the text of a
+  duplicate-skill error and the manifest `package` field), and two workspace folders with one package name are
+  refused: `two workspace folders named <pkg>: <a> and <b>`. A copy synced earlier with `--from` recorded the
+  folder name, so `dialecte doctor` reads it as stale until one re-sync.
+  Each entry of the `.claude/skills/.dialecte-skills.json` manifest also records the origin `kind` (`own`,
+  `installed`, `workspace` or `running`), so a project synced by an older cli re-syncs once: its copied skills read
+  as stale in `dialecte doctor` (an unknown version) until the next `skills sync`, which rewrites every entry.
 - **In a package**: `dialecte skills generate` rewrites the `<!-- dialecte-skills:generated <kind> -->`
   blocks (`extensions`, `core-methods`, `hooks`, `api`, `intents`) from the source; the `api` block lists
   the methods, then one section per package entry (each `exports` subpath shipping a `.d.ts`) with the

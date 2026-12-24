@@ -3,55 +3,18 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
-	mkdtempSync,
 	readFileSync,
 	readlinkSync,
-	rmSync,
 	symlinkSync,
 	unlinkSync,
 	writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { coreSkill, root, writePackage, writeSkill } from '../../../test/sync-skills-fixtures.ts'
 import { discoverSkillSources, syncSkills } from './sync-skills.ts'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-
-import type { SkillSource } from './sync-skills.types.ts'
-
-let root: string
-
-function writeSkill(params: { folder: string; name: string }): void {
-	mkdirSync(join(params.folder, params.name, 'evals', 'case'), { recursive: true })
-	writeFileSync(join(params.folder, params.name, 'SKILL.md'), `---\nname: ${params.name}\n---\n`)
-	writeFileSync(join(params.folder, params.name, 'evals', 'case', 'prompt.md'), 'x')
-}
-
-function writePackage(params: { folder: string; json: object }): void {
-	mkdirSync(params.folder, { recursive: true })
-	writeFileSync(join(params.folder, 'package.json'), JSON.stringify(params.json))
-}
-
-function coreSkill(): SkillSource[] {
-	writeSkill({ folder: join(root, 'core/skills'), name: 'dialecte' })
-	return [
-		{
-			name: 'dialecte',
-			path: join(root, 'core/skills/dialecte'),
-			origin: '@dialecte/core',
-			audience: 'consumer',
-		},
-	]
-}
-
-beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), 'dialecte-skills-'))
-})
-
-afterEach(() => {
-	rmSync(root, { recursive: true, force: true })
-})
+import { describe, expect, it } from 'vitest'
 
 describe('discoverSkillSources', () => {
 	it('app → skills of its dependencies, packages without skills ignored', () => {
@@ -72,16 +35,20 @@ describe('discoverSkillSources', () => {
 					name: 'dialecte-scl',
 					path: join(root, 'node_modules/@dialecte/scl/skills/dialecte-scl'),
 					origin: '@dialecte/scl',
+					kind: 'installed',
 					audience: 'consumer',
 				},
 				{
 					name: 'dialecte',
 					path: join(root, 'node_modules/@dialecte/core/skills/dialecte'),
 					origin: '@dialecte/core',
+					kind: 'installed',
 					audience: 'consumer',
 				},
 			],
 			missingDependencies: [],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -112,6 +79,7 @@ describe('discoverSkillSources', () => {
 				name: 'dialecte-scl',
 				path: join(root, 'node_modules/@dialecte/scl/skills/dialecte-scl'),
 				origin: '@dialecte/scl',
+				kind: 'installed',
 				audience: 'consumer',
 			},
 		])
@@ -123,6 +91,8 @@ describe('discoverSkillSources', () => {
 		expect(discoverSkillSources({ cwd: root })).toEqual({
 			sources: [],
 			missingDependencies: ['@dialecte/scl'],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -137,16 +107,20 @@ describe('discoverSkillSources', () => {
 					name: 'dialecte',
 					path: join(root, 'core/skills/dialecte'),
 					origin: 'core',
+					kind: 'workspace',
 					audience: 'consumer',
 				},
 				{
 					name: 'dialecte-scl',
 					path: join(root, 'scl/skills/dialecte-scl'),
 					origin: 'scl',
+					kind: 'workspace',
 					audience: 'consumer',
 				},
 			],
 			missingDependencies: [],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -405,17 +379,7 @@ describe('syncSkills', () => {
 
 		expect(JSON.parse(readFileSync(join(targetFolder, '.dialecte-skills.json'), 'utf8'))).toEqual({
 			installed: ['dialecte'],
-			versions: { dialecte: { package: '@dialecte/core', version: '0.8.0' } },
+			versions: { dialecte: { package: '@dialecte/core', version: '0.8.0', kind: 'installed' } },
 		})
-	})
-})
-
-describe('discoverSkillSources, versions', () => {
-	it('an installed dependency → its skills carry the version of its package.json', () => {
-		writePackage({ folder: root, json: { dependencies: { '@dialecte/core': '1' } } })
-		writePackage({ folder: join(root, 'node_modules/@dialecte/core'), json: { version: '0.8.0' } })
-		writeSkill({ folder: join(root, 'node_modules/@dialecte/core/skills'), name: 'dialecte' })
-
-		expect(discoverSkillSources({ cwd: root }).sources[0].version).toBe('0.8.0')
 	})
 })

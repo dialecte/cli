@@ -32,8 +32,15 @@ Flags: `--json`, `--brief`, `--host`, `--vendor`
 
 - `dialecte doctor`: installed `@dialecte/*` versions, the core API generation of each dialecte (read from
   the core it resolves; a dialecte on another core than your app's is a warning), whether the synced skills match node_modules (a skill missing; a copied skill of
-  another version than the one installed - linked skills follow node_modules), local checkouts (siblings,
-  `$DIALECTE_ROOT`); each warning with the one command that fixes it.
+  another package or version than the one installed; a link that dangles or points into a package that no longer
+  ships the skill - the origin moved, as when the cli took over `dialecte-lot` - is stale too, while a link outside
+  `node_modules` that resolves, such as a workspace checkout, is current), local checkouts (siblings,
+  `$DIALECTE_ROOT`); each warning with the one command that fixes it (`skills sync` for a stale or missing skill).
+  A skill that another package also ships while the cli's copy is used is an `ok` line naming the ignored copy
+  (not printed by `--brief`). The skills the running cli supplies count as shipped by it. `runDoctor` takes the
+  running package as an optional parameter; a caller that gives none sees the installed packages only.
+  A copy made with `--from <workspace> --copy` is not judged on package or version (its recorded kind is
+  `workspace`).
 - `dialecte doctor --host`: every read the lot verbs make of the repository's host, run once for real through
   the same code they use: the newest merged change request (its view, a branch that has none, its checks, its
   queued state), the line comments of a reference change request, the stack extension; then the host tool's

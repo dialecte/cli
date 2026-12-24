@@ -1,6 +1,6 @@
 /**
  * The gate this package runs on itself: its package.json declares `dialecte.gate`, read here through the gate's own
- * resolution (never restated): `fast` runs the check, the scoped tests and the rules; `full` runs today's defaults
+ * resolution (never restated): `fast` runs the check, the scoped tests, the rules and the skills check; `full` runs today's defaults
  * and the rules.
  */
 import { PACKAGE_ROOT } from '../../../test/step4-cases.constants.ts'
@@ -23,12 +23,12 @@ function stepNamed(params: { steps: readonly GateStep[]; name: string }): GateSt
 }
 
 describe('this package’s own gate (its package.json dialecte.gate)', () => {
-	it('fast → check (the default one), tests, rules, in that order, from a valid config', () => {
+	it('fast → check (the default one), tests, rules, skills, in that order, from a valid config', () => {
 		expect(() => validateGateConfig(OWN_PACKAGE)).not.toThrow()
 
 		const steps = resolveGateSteps({ packageJson: OWN_PACKAGE, mode: 'fast' })
 
-		expect(namesOf(steps)).toEqual(['check', 'tests', 'rules'])
+		expect(namesOf(steps)).toEqual(['check', 'tests', 'rules', 'skills'])
 		expect(stepNamed({ steps, name: 'check' })).toEqual(DEFAULT_GATE_STEPS.full[0])
 	})
 

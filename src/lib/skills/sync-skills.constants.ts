@@ -15,3 +15,6 @@ export const AGENT_SKILL_FOLDERS: Readonly<Record<string, string>> = {
 }
 
 export const DEFAULT_AGENTS: readonly string[] = ['claude', 'agents']
+
+/** The ways an origin is read: the cwd package, an installed dependency, a `--from` workspace folder, the running cli package. */
+export const SKILL_ORIGIN_KINDS = ['own', 'installed', 'workspace', 'running'] as const

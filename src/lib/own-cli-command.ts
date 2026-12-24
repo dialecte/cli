@@ -2,9 +2,9 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { findPackageFolder } from './find-package-folder.ts'
 import { SOURCE_CLI_ENTRY, SOURCE_MODULE_PATTERN } from './own-cli-command.constants.ts'
 import { readPackageJson } from './package-json.ts'
-import { findPackageFolder } from './read-cli-version.ts'
 import { CLI_BIN, CLI_PACKAGE } from './skills/cli-invocations.constants.ts'
 
 /**

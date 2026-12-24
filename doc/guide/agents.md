@@ -14,7 +14,8 @@ With the contributor skills, `skills sync` writes a section in the project's `AG
 Every Dialecte package ships the agent skills that describe it, versioned with its code. `skills sync` installs the
 consumer skills of the package's dependencies where the agents read skills: each harness reads its own folder, and
 several read the shared `.agents/skills` folder. `--contributing` adds the contributor skills, the ones for changing
-a package of the Dialecte family. `skills check` fails on a skill that cites an API, a path, a script or a cli
+a package of the Dialecte family. The cli ships two skills itself, `dialecte-lot` (a consumer skill) and `dialecte-contributing` (a contributor
+skill), so `skills sync` installs them from the cli with no other package involved. `skills check` fails on a skill that cites an API, a path, a script or a cli
 invocation that does not exist. The [skills page](../commands/skills.md) names the folders and the options.
 
 ## What an agent reads first

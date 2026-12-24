@@ -46,8 +46,8 @@ function writeSynced(params: { coreVersion: string }): void {
 		JSON.stringify({
 			installed: ['dialecte', 'dialecte-scl'],
 			versions: {
-				dialecte: { package: '@dialecte/core', version: params.coreVersion },
-				'dialecte-scl': { package: '@dialecte/scl', version: '0.10.0' },
+				dialecte: { package: '@dialecte/core', version: params.coreVersion, kind: 'installed' },
+				'dialecte-scl': { package: '@dialecte/scl', version: '0.10.0', kind: 'installed' },
 			},
 		}),
 	)

@@ -1,0 +1,10 @@
+### Added
+
+- The `@dialecte/cli` package now ships the `dialecte-lot` and `dialecte-contributing` skills, so `npx dialecte skills sync` installs them from the cli itself.
+- `dialecte skills sync` takes skills from three origins: the `skills/` folder of the project's own package (the cwd's package.json), the installed dependencies, and the running cli for a name no installed origin ships. When the running cli supplies a skill, the whole sync is in copy mode and prints `copied, not linked: the running @dialecte/cli supplies <names> (no installed package ships them); the whole sync is in copy mode`.
+- A skill shipped by both the cli and another package is taken from the cli, with one `ignored: <origin> also ships <name>; the cli's copy is used` line per ignored copy. Any other duplicate still stops the sync, and two copies of the cli stop it with a message naming both folders.
+- `dialecte doctor` reads where a skill link points: a link that dangles or points into a package that no longer ships the skill is stale (the fix is `dialecte skills sync`), a link outside `node_modules` that resolves is current, and a copy taken from another package is stale. It prints the ignored copies as `ok` lines, left out of `--brief`. `runDoctor` takes an optional running package.
+
+### Changed
+
+- `dialecte skills sync --from <workspace>` now names a workspace folder's origin by its package.json name (the printed origins, the duplicate-throw text and the manifest `package` field), no longer by the folder name. Two workspace folders with one package name are refused: `two workspace folders named <pkg>: <a> and <b>`. A copy synced earlier with `--from` recorded the folder name, so `dialecte doctor` reads it as stale until one re-sync. Each entry of the `.claude/skills/.dialecte-skills.json` manifest now also records the origin `kind` (`own`, `installed`, `workspace` or `running`), so a project synced by an older cli re-syncs once: its copied skills read as stale in `dialecte doctor` (an unknown version) until the next `skills sync`, which rewrites every entry.
