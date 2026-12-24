@@ -10,7 +10,12 @@ import { join } from 'node:path'
 
 import { SNAPSHOT_TIME } from '../../test/late-fixes-workspace.constants.ts'
 import { lotWithStory } from '../../test/late-fixes-workspace.ts'
-import { eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	caseEventsOf,
+	eventsOf,
+	recordWalkUpTo,
+	station,
+} from '../../test/lot-station-workspace.ts'
 import { NIT_ROW, PRIVATE_TEXT, TREE_FILE } from '../../test/review-record-workspace.constants.ts'
 import {
 	finding,
@@ -28,6 +33,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
+
+/** Whether a row of `review.jsonl` is a verdict of the independent review's station. */
+function isIndependentRow(row: unknown): boolean {
+	const by = (row as { by?: { station?: unknown } }).by
+	return by?.station === 'independent-reviewer'
+}
 
 describe('review.jsonl - findings', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('lot finding -> one open finding row: id, round, severity, file; no text', () => {
@@ -179,6 +190,8 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 	it('the model given on the start, not on the end -> the row takes it from the start the end pairs with', () => {
 		const lot = reviewedLot()
+		// the walk's records before the independent review: its reviewer's approve of round 1 is a verdict row of its own
+		recordWalkUpTo({ lot, station: 'independent-reviewer' })
 		const started = station(lot, ['start', 'independent-reviewer', '--model', 'opus', '--json'])
 
 		station(lot, [
@@ -190,11 +203,11 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 			'approve',
 		])
 
-		expect(reviewRowsOf(lot.lotFolder)).toEqual([
+		expect(reviewRowsOf(lot.lotFolder).filter(isIndependentRow)).toEqual([
 			{
 				schema: 1,
 				kind: 'verdict',
-				at: eventsOf(lot)[1].at,
+				at: caseEventsOf(lot)[1].at,
 				by: { kind: 'station', station: 'independent-reviewer' },
 				model: 'opus',
 				verdict: 'approve',

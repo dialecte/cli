@@ -117,7 +117,7 @@ async function declareThroughVerbs(params: {
 		exitCodes.push(
 			runLot({
 				cwd: lot.worktree,
-				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer', '--step', '1'],
 				now: TEST_WRITER_START,
 			}).exitCode,
 		)

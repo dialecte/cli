@@ -55,6 +55,7 @@ describe('every shipped schema against the subset (T-4)', () => {
 				'risk-line.schema.json',
 				'rules.schema.json',
 				'scope-change.schema.json',
+				'station-skip.schema.json',
 			],
 			faults: [],
 		})

@@ -5,9 +5,11 @@
  */
 import { stationAt } from '../../test/lot-report-workspace.ts'
 import {
+	caseEventsOf,
 	commitStationLot,
 	createStationLot,
 	eventsOf,
+	recordWalkUpTo,
 	station,
 } from '../../test/lot-station-workspace.ts'
 import {
@@ -59,11 +61,13 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 		const lot = createStationLot()
 		station(lot, ['start', 'test-writer', '--step', '1'])
 		const open = startOf({ lot, name: 'test-writer' })
-		const count = eventsOf(lot).length
+		const count = caseEventsOf(lot).length
 
 		const refused = station(lot, ['start', 'test-reviewer', '--step', '1'])
-		const afterRefusal = eventsOf(lot).length
+		const afterRefusal = caseEventsOf(lot).length
 		const ended = station(lot, ['end', 'test-writer', '--run', open.run])
+		// the red the walk asks for between the test-writer's end and the test-reviewer
+		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 		const written = station(lot, ['start', 'test-reviewer', '--step', '1'])
 
 		expect({
@@ -71,7 +75,7 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 			countAfterRefusal: afterRefusal - count,
 			ended: ended.exitCode,
 			written: written.exitCode,
-			writtenEvents: eventsOf(lot).length - afterRefusal - 1,
+			writtenEvents: caseEventsOf(lot).length - afterRefusal - 1,
 		}).toEqual({
 			refused: {
 				exitCode: 2,
@@ -86,6 +90,7 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 
 	it('an implementer start open, start implementer again -> exit 2 naming the open run, nothing written', () => {
 		const lot = createStationLot()
+		recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 		station(lot, ['start', 'implementer', '--step', '1'])
 		const open = startOf({ lot, name: 'implementer' })
 		const count = eventsOf(lot).length
@@ -103,6 +108,7 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 
 	it("a fixer start open after the first round asked a fix, start test-writer -> exit 2 naming the fixer's end line", () => {
 		const lot = lotWithBrief()
+		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 		playMoves({
 			lot,
 			moves: [{ snapshot: 1 }, { station: 'reviewer', round: 1, verdict: 'fix-then-repass' }],
@@ -127,29 +133,26 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 		})
 	})
 
-	it("a test-reviewer start open (no edit station), start implementer -> written; then start test-reviewer -> exit 2 naming the implementer's run", () => {
+	it("a test-reviewer start open (no edit station), start implementer -> exit 2 naming the walk's running test-reviewer and its end line, nothing written (NXT-1 R20)", () => {
 		const lot = createStationLot()
+		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 		const reviewer = station(lot, ['start', 'test-reviewer', '--step', '1'])
-		const implementer = station(lot, ['start', 'implementer', '--step', '1'])
-		const open = startOf({ lot, name: 'implementer' })
+		const open = startOf({ lot, name: 'test-reviewer' })
 		const count = eventsOf(lot).length
 
-		const refused = station(lot, ['start', 'test-reviewer', '--step', '1'])
+		const refused = station(lot, ['start', 'implementer', '--step', '1'])
 
 		expect({
 			reviewer: reviewer.exitCode,
-			implementer: implementer.exitCode,
-			refused,
+			exitCode: refused.exitCode,
+			namesNext: refused.output.startsWith(
+				`lot station: refused: ${lot.name}'s next station is test-reviewer (step 1): test-reviewer running since ${open.at} (run ${open.run})`,
+			),
+			namesEnd: refused.output.includes(
+				`dialecte lot station ${lot.name} end test-reviewer --run ${open.run}`,
+			),
 			written: eventsOf(lot).length - count,
-		}).toEqual({
-			reviewer: 0,
-			implementer: 0,
-			refused: {
-				exitCode: 2,
-				output: startLine({ lot, name: 'implementer', open }),
-			},
-			written: 0,
-		})
+		}).toEqual({ reviewer: 0, exitCode: 2, namesNext: true, namesEnd: true, written: 0 })
 	})
 
 	it('the open test-writer start repeated with its --event -> its first event answered, nothing new; another start -> exit 2', () => {
@@ -212,9 +215,10 @@ describe(
 			return `dialecte lot station ${params.lot.name} end implementer --run ${params.run}`
 		}
 
-		/** A lot whose implementer start is open, with that start's run and `at`. */
+		/** A lot whose implementer start is open (after the walk's records before it), with that start's run and `at`. */
 		function lotWithOpenImplementer(): { lot: StationLot; open: { run: string; at: string } } {
 			const lot = createStationLot()
+			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 			station(lot, ['start', 'implementer', '--step', '1'])
 			return { lot, open: startOf({ lot, name: 'implementer' }) }
 		}

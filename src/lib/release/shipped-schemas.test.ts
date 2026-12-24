@@ -32,6 +32,7 @@ const SCHEMA_NAMES = [
 	'risk-line.schema.json',
 	'rules.schema.json',
 	'scope-change.schema.json',
+	'station-skip.schema.json',
 ]
 
 /** The basenames of the listing of `root`, or what the listing threw (so a stub fails inside the assertion). */

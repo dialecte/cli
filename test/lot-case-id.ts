@@ -78,11 +78,11 @@ export function declaredCasesOf(params: {
 	return declaredListOf(params).map((entry) => (entry as { case?: unknown }).case)
 }
 
-/** `lot station <lot> start test-writer` in the lot's worktree; its exit code. */
+/** `lot station <lot> start test-writer --step 1` (the walk's first step) in the lot's worktree; its exit code. */
 export function startTestWriter(lot: RebuiltLot): number {
 	return runLot({
 		cwd: lot.worktree,
-		argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+		argv: ['station', basename(lot.lotFolder), 'start', 'test-writer', '--step', '1'],
 		now: TEST_WRITER_START,
 	}).exitCode
 }

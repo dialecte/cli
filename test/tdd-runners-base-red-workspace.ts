@@ -36,7 +36,7 @@ export async function createBaseRedPackage(parts: BaseRedPackageParts): Promise<
 	if (revised.length > 0) {
 		await lotVerb({
 			cwd: worktree,
-			argv: ['station', lot, 'start', 'test-writer'],
+			argv: ['station', lot, 'start', 'test-writer', '--step', '1'],
 			now: BASE_RED_STATION_START,
 		})
 		for (const entry of revised)

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { STATION_COUNT_FIELDS } from '../src/lib/events/station-event.constants.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { LOT_NAME } from './lot-describe.constants.ts'
-import { createStationLot, station } from './lot-station-workspace.ts'
+import { createStationLot, isWalkRecord, recordWalkUpTo, station } from './lot-station-workspace.ts'
 import { writeRound } from './reopen-lot-rounds.ts'
 import { VERB_NOW } from './reopen-lot.constants.ts'
 import { reopenableLot, startIn, writeReadyMark, writeReopen } from './reopen-lot.ts'
@@ -105,8 +105,19 @@ export function callIn(params: { lot: StationLot; words: string[] }): EndCall {
 	}
 }
 
-/** Starts `kind` through the real verb (the key words given, those of its start when left out); the run it wrote. */
+/**
+ * Starts `kind` through the real verb (the key words given, those of its start when left out), once the walk's records
+ * before it are written (a station starts only as the walk's next): a test-reviewer of step 2 after step 1 and step 2's
+ * red, a reviewer of round 1 after both steps; the run it wrote.
+ */
 export function startRun(params: { lot: StationLot; kind: EndKind; words?: string[] }): string {
+	const { kind } = params
+	recordWalkUpTo({
+		lot: params.lot,
+		station: kind.station,
+		...(kind.field === 'step' && { step: kind.value }),
+		...(kind.field === 'round' && { round: kind.value }),
+	})
 	const started = callIn({
 		lot: params.lot,
 		words: ['start', params.kind.station, ...(params.words ?? params.kind.startWords)],
@@ -126,13 +137,13 @@ export function endWords(params: { kind: EndKind; tail?: string[]; verdict?: str
 	]
 }
 
-/** The `station.end` events the lot's `events.jsonl` holds, read with plain `fs`. */
+/** The `station.end` events a case wrote in the lot's `events.jsonl`, read with plain `fs`: the walk's records left out. */
 export function endEventsOf(lot: StationLot): Record<string, unknown>[] {
 	return readFileSync(lot.eventsFile, 'utf8')
 		.split('\n')
 		.filter((line) => line !== '')
 		.map((line) => JSON.parse(line) as Record<string, unknown>)
-		.filter((event) => event.kind === 'station.end')
+		.filter((event) => event.kind === 'station.end' && !isWalkRecord(event))
 }
 
 /** The ends as a row compares them: the key each holds. */

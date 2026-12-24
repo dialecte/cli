@@ -432,7 +432,7 @@ describe(
 			writeFiles({ root, files: { 'src/add.test.ts': `${REVISED_TEST}${ACCEPTED_TEXT}` } })
 			const started = runLot({
 				cwd: root,
-				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer'],
+				argv: ['station', basename(lot.lotFolder), 'start', 'test-writer', '--step', '1'],
 				now: TEST_WRITER_START,
 			})
 			const revised = await lotCommand({

@@ -1,4 +1,5 @@
 import { HYGIENE_BASELINE_MOVED_KIND } from '../worktree/worktree.constants.ts'
+import { ORDERED_FIELD } from './station-event.constants.ts'
 
 import type { EventFieldsByKind } from './event.types.ts'
 
@@ -61,6 +62,9 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
+/** The fields a station start may carry: the station fields, and the `ordered` mark the cli writes (NXT-1 D2). */
+const STATION_START_FIELDS: readonly string[] = [...STATION_FIELDS, ORDERED_FIELD]
+
 /** The fields a station end may carry: a start's, and the state hash of the worktree it handed over (D29) with the tree id behind it. */
 const STATION_END_FIELDS: readonly string[] = [...STATION_FIELDS, 'stateHash', 'stateTree']
 
@@ -92,7 +96,7 @@ const STEP_FIELDS: readonly string[] = [
  * The reader counts a field unknown when no kind here holds it.
  */
 export const EVENT_FIELDS_BY_KIND: EventFieldsByKind = {
-	'station.start': STATION_FIELDS,
+	'station.start': STATION_START_FIELDS,
 	'station.end': STATION_END_FIELDS,
 	'step.start': STEP_FIELDS,
 	'step.end': STEP_FIELDS,

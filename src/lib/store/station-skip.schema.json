@@ -1,0 +1,75 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "station-skip.schema.json",
+	"title": "A line of station-skips.jsonl",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/stepSkip"
+		},
+		{
+			"$ref": "#/$defs/roundSkip"
+		}
+	],
+	"$defs": {
+		"stepSkip": {
+			"type": "object",
+			"required": ["schema", "at", "station", "step", "by", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"station": {
+					"const": "test-reviewer"
+				},
+				"step": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"by": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "\\S"
+				},
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "\\S"
+				}
+			}
+		},
+		"roundSkip": {
+			"type": "object",
+			"required": ["schema", "at", "station", "round", "by", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"station": {
+					"const": "reviewer"
+				},
+				"round": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"by": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "\\S"
+				},
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "\\S"
+				}
+			}
+		}
+	}
+}

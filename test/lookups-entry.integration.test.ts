@@ -149,7 +149,7 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the nineteen JSON schemas the commands print in dist/schemas', () => {
+	it('ships the twenty JSON schemas the commands print in dist/schemas', () => {
 		expect(
 			readdirSync(join(BUILT, 'dist', 'schemas'))
 				.filter((name) => name.endsWith('.json'))
@@ -174,6 +174,7 @@ describe('@dialecte/cli/lookups', () => {
 			'risk-line.schema.json',
 			'rules.schema.json',
 			'scope-change.schema.json',
+			'station-skip.schema.json',
 		])
 	})
 

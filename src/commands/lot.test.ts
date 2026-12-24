@@ -367,7 +367,7 @@ describe('dialecte lot accept and revised in a lot: each entry merged into the l
 
 			const started = runLot({
 				cwd: root,
-				argv: ['station', lot.name, 'start', 'test-writer'],
+				argv: ['station', lot.name, 'start', 'test-writer', '--step', '1'],
 				now: TEST_WRITER_START,
 			})
 			const exitCodes = [started.exitCode]

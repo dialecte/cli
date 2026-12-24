@@ -1,20 +1,36 @@
 /** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
-import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+	appendFileSync,
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { lotStation } from '../src/commands/lot-station.ts'
 import { runLot } from '../src/commands/lot.ts'
 import { readEvents } from '../src/lib/events/read-events.ts'
+import { roundNames } from '../src/lib/review-rounds/round-names.ts'
+import { readLotStateInput, registryOfLotFolder } from '../src/lib/store/lot-records.ts'
+import { STATION_NAMES } from '../src/lib/store/next-station.constants.ts'
+import { readStationNext } from '../src/lib/store/station-records.ts'
 import { appendStoreList } from '../src/lib/store/store-list.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
 import { LINKED_WORKTREES_FOLDER, STATION_LOT } from './lot-station-workspace.constants.ts'
 import { LOT_LINK_SEGMENTS } from './lot-stores.constants.ts'
 import { linkLot } from './lot-stores.ts'
+import { eventOf, timeOf } from './report-events.ts'
+import { SNAPSHOT_BASE_SHA, SNAPSHOT_STATE_HASH } from './station-records-workspace.constants.ts'
 import { entryOf, transitionOf, writeRecordFile } from './store-records.ts'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { LotEvent } from '../src/lib/events/event.types.ts'
+import type { NextStation } from '../src/lib/store/next-station.types.ts'
 import type { StationAnswer, StationLot, StationRecording } from './lot-station-workspace.types.ts'
 
 /**
@@ -148,4 +164,238 @@ function answerOf(result: CommandResult): StationAnswer {
 		json = undefined
 	}
 	return { exitCode: result.exitCode, output: result.output, json }
+}
+
+/**
+ * Records what the walk asks before `station` (at `step` or `round`), in its own order: each station it names runs and
+ * ends, each check passes, each snapshot is taken. A review ends `approve`; a reviewer ends `fix-then-repass` when a
+ * later round or its round's fixer or adjudicator is asked, a fixer `disagreed` when its adjudicator is asked, an
+ * independent review asks a fix when its fixer is asked. Records are raw, runs named `walk-…`, timed before the test
+ * day's clock or at the lot's last event (a tie keeps file order). A name outside the walk or a simulated lot records
+ * nothing; a `station` already running (a retry of its start) records nothing more. Throws when the walk asks what no
+ * record answers or never names `station`.
+ */
+export function recordWalkUpTo(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	station: string
+	step?: number
+	round?: number
+}): void {
+	if (!(STATION_NAMES as readonly string[]).includes(params.station)) return
+	recordWalkUntil({
+		lot: params.lot,
+		target: params,
+		isTarget: function namesStation(next) {
+			return isWalkTarget({ next, target: params })
+		},
+	})
+}
+
+/** Records, as `recordWalkUpTo` does, what the walk asks before the snapshot of `round`: the case takes it itself. */
+export function recordWalkUpToSnapshot(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	round: number
+}): void {
+	recordWalkUntil({
+		lot: params.lot,
+		target: { station: 'reviewer', round: params.round },
+		isTarget: function namesSnapshot(next) {
+			return next.kind === 'snapshot' && next.round === params.round
+		},
+	})
+}
+
+/** The walk's records until `isTarget` holds of its next, each move answered towards `target`. */
+function recordWalkUntil(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	target: { station: string; step?: number; round?: number }
+	isTarget: (next: NextStation) => boolean
+}): void {
+	const { lot, target } = params
+	// a walk of three steps and three rounds asks for fewer than this many moves
+	for (let move = 0; move < 60; move += 1) {
+		const next = walkNextOf({ lot })
+		if (next === null || params.isTarget(next)) return
+		recordWalkMove({ lot, next, target, at: walkTimeOf({ lot, move }) })
+	}
+	throw new Error(`the walk never names ${target.station}`)
+}
+
+/**
+ * `lot station <lot> <words>` (a start naming its `--step`) at `clock` of the test day, on the walk's shortest path: the
+ * lot's effort set low (no test review), then `recordWalkUpTo` the station and step the words start.
+ */
+export function stationAtOnShortWalk(params: {
+	lot: StationLot
+	clock: string
+	words: string[]
+}): CommandResult {
+	const { lot, words } = params
+	const identity = join(lot.lotFolder, 'identity.json')
+	const read = JSON.parse(readFileSync(identity, 'utf8')) as object
+	// a published record is read-only
+	chmodSync(identity, 0o644)
+	writeFileSync(identity, JSON.stringify({ ...read, effort: { level: 'low', source: 'brief' } }))
+	recordWalkUpTo({ lot, station: words[1], step: Number(words[words.indexOf('--step') + 1]) })
+	return runLot({
+		cwd: workplaceOf({ lot }),
+		argv: ['station', lot.name, ...words],
+		now: new Date(timeOf(params.clock)),
+	})
+}
+
+/** Whether a record of the lot's events is one `recordWalkUpTo` wrote (its run is named `walk-…`), not a case's own. */
+export function isWalkRecord(record: Readonly<Record<string, unknown>>): boolean {
+	return typeof record.run === 'string' && record.run.startsWith('walk-')
+}
+
+/** The events the lot's file holds past the walk's records: those a case's own calls wrote. */
+export function caseEventsOf(lot: StationLot): LotEvent[] {
+	return eventsOf(lot).filter(function isCaseEvent(event) {
+		return !isWalkRecord(event)
+	})
+}
+
+/** The walk's next of the lot now; null for a simulated lot. */
+function walkNextOf(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+}): NextStation | null {
+	const { lotFolder } = params.lot
+	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+	if (input === undefined) throw new Error(`no lot at ${lotFolder}`)
+	return readStationNext({ lotFolder, input })?.next ?? null
+}
+
+/** Whether the walk names the station asked, at its step and round when given. */
+function isWalkTarget(params: {
+	next: NextStation
+	target: { station: string; step?: number; round?: number }
+}): boolean {
+	const { next, target } = params
+	return (
+		(next.kind === 'station' || next.kind === 'running') &&
+		next.station === target.station &&
+		(target.step === undefined || next.step === target.step) &&
+		(target.round === undefined || next.round === target.round)
+	)
+}
+
+/** The time of walk move `move`: 09:00:00 of the test day plus four seconds a move, or the lot's last event if later. */
+function walkTimeOf(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	move: number
+}): string {
+	const clock = new Date(timeOf('09:00:00')).getTime() + 4000 * params.move
+	const last = existsSync(params.lot.eventsFile)
+		? Math.max(...walkEventsOf(params.lot).map((event) => Date.parse(event.at)))
+		: Number.NEGATIVE_INFINITY
+	return new Date(Math.max(clock, last)).toISOString()
+}
+
+/** One answer to the walk's next, at `at`: a station's run, the checks it names, or the snapshot of its round. */
+function recordWalkMove(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	next: NextStation
+	target: { station: string; step?: number; round?: number }
+	at: string
+}): void {
+	const { lot, next, at } = params
+	const run = `walk-${walkEventsOf(lot).length}`
+	if (next.kind === 'snapshot' && next.round !== null)
+		return writeWalkSnapshot({ lot, round: next.round, at })
+	if (next.kind === 'check' && next.check !== null)
+		return appendWalkEvents({
+			lot,
+			events: walkChecksOf(next.check).flatMap(function checkRun(check) {
+				const common = { run: `${run}-${check}`, step: check, worktree: lot.worktree, by: 'cli' }
+				return [
+					eventOf({ id: `ev-${run}-${check}-start`, at, kind: 'step.start', ...common }),
+					eventOf({ id: `ev-${run}-${check}-end`, at, kind: 'step.end', exit: 0, ...common }),
+				]
+			}),
+		})
+	if (next.kind !== 'station' || next.station === null)
+		throw new Error(`the walk asks ${next.kind}: ${next.why}`)
+	const common = {
+		run,
+		station: next.station,
+		...(next.step !== null && { step: next.step }),
+		...(next.round !== null && { round: next.round }),
+	}
+	const verdict = walkVerdictOf({ next, target: params.target })
+	appendWalkEvents({
+		lot,
+		events: [
+			eventOf({ id: `ev-${run}-start`, at, kind: 'station.start', ...common }),
+			eventOf({
+				id: `ev-${run}-end`,
+				at,
+				kind: 'station.end',
+				...common,
+				...(verdict !== undefined && { verdict }),
+			}),
+		],
+	})
+}
+
+/** The events of the lot's file, read by the library. */
+function walkEventsOf(
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>,
+): LotEvent[] {
+	return readEvents({ file: lot.eventsFile }).events
+}
+
+/** The checks a walk's check names: the step's green and fast gate together, else the one check. */
+function walkChecksOf(check: string): string[] {
+	return check === 'tdd-green-and-gate-fast' ? ['tdd-green', 'gate-fast'] : [check]
+}
+
+/** The verdict a station of the walk ends with, so the walk goes on towards the station asked. */
+function walkVerdictOf(params: {
+	next: NextStation
+	target: { station: string; step?: number; round?: number }
+}): string | undefined {
+	const { next, target } = params
+	const round = next.round ?? 0
+	const fixAsked =
+		(target.station === 'fixer' || target.station === 'adjudicator') && target.round === round
+	if (next.station === 'reviewer')
+		return fixAsked || (target.round !== undefined && target.round > round)
+			? 'fix-then-repass'
+			: 'approve'
+	if (next.station === 'fixer')
+		return target.station === 'adjudicator' && target.round === round ? 'disagreed' : 'fixed'
+	if (next.station === 'independent-reviewer')
+		return target.station === 'fixer' && target.round === undefined ? 'fix-then-repass' : 'approve'
+	return next.station === 'test-reviewer' ? 'approve' : undefined
+}
+
+/** The walk's records appended to the lot's `events.jsonl`, under the lot's name. */
+function appendWalkEvents(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	events: LotEvent[]
+}): void {
+	const { lot } = params
+	appendFileSync(
+		lot.eventsFile,
+		params.events.map((event) => `${JSON.stringify({ ...event, lot: lot.name })}\n`).join(''),
+	)
+}
+
+/** The snapshot of a round as `lot snapshot` leaves it: its folder with one file, its deleted list, base and state at `at`. */
+function writeWalkSnapshot(params: {
+	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
+	round: number
+	at: string
+}): void {
+	const { lotFolder } = params.lot
+	const names = roundNames(params.round)
+	mkdirSync(join(lotFolder, names.folder), { recursive: true })
+	writeFileSync(join(lotFolder, names.folder, 'changed.ts'), 'export {}\n')
+	writeFileSync(join(lotFolder, names.deleted), '')
+	writeFileSync(join(lotFolder, names.base), `${SNAPSHOT_BASE_SHA}\n`)
+	writeFileSync(
+		join(lotFolder, names.state),
+		`${JSON.stringify({ schema: 1, at: params.at, stateHash: SNAPSHOT_STATE_HASH })}\n`,
+	)
 }

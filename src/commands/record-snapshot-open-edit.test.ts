@@ -6,7 +6,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { stationAt } from '../../test/lot-report-workspace.ts'
-import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import {
+	createStationLot,
+	eventsOf,
+	recordWalkUpTo,
+	station,
+} from '../../test/lot-station-workspace.ts'
 import {
 	playMoves,
 	setIdentityEffort,
@@ -107,6 +112,7 @@ describe('lot snapshot while an edit station is open', { timeout: STORE_CASE_TIM
 
 	it("effort low, an implementer start open after the first round, lot snapshot of the next round beyond the cap with a person's go-ahead from the main checkout -> exit 2 naming the end line, no go-ahead row, no files of that round", () => {
 		const lot = lotAtLow()
+		recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 		playMoves({ lot, moves: [{ snapshot: 1 }] })
 		stationAt({ lot, clock: '10:30', words: ['start', 'implementer', '--step', '1'] })
 		const open = startOf({ lot, name: 'implementer' })

@@ -13,6 +13,7 @@ import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
+import { stationOrderEvidenceRefusalOf } from '../lib/store/station-order-evidence.ts'
 import { gateEvidenceRefusalOf } from '../lib/tdd/gate-evidence.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
@@ -136,8 +137,8 @@ function renderReasons(params: { place: LotPlace; changeRequest: ChangeRequest }
 
 /**
  * Why `lot approve` would refuse the lot now: the lot is no longer at work, its change request is not open or not at the
- * head the lot landed, its checks are not green on that head, a failing test is on its tests record, or a finding
- * other than a nit is open; none when it
+ * head the lot landed, its checks are not green on that head, a failing test is on its tests record, its walk still asks
+ * for a step station, or a finding other than a nit is open; none when it
  * would approve.
  *
  * @intent tell what stands between a lot and its approval
@@ -180,6 +181,7 @@ export function approvalRefusals(params: {
 		...worktreeReasons(params),
 		...checksReasons(params),
 		...testEvidenceReasons({ place }),
+		...stationOrderReasons({ place }),
 		...blockingReasons({ folder: place.lotFolder }),
 		...designReasons({ place }),
 		...wiringReasons({ place, landed: params.landed }),
@@ -337,6 +339,18 @@ function testEvidenceReasons(params: { place: LotPlace }): string[] {
 	return reason === undefined
 		? []
 		: [fillMessage({ template: LOT_APPROVE_LINES.failingTests, values: { reason } })]
+}
+
+/**
+ * The walk that still asks for a step station or holds an open run, as one reason (NXT-1 D4): read with the lot's state
+ * set aside, so a `ready` lot's unfinished walk is named too; none otherwise.
+ */
+function stationOrderReasons(params: { place: LotPlace }): string[] {
+	const reason = stationOrderEvidenceRefusalOf({
+		lotFolder: params.place.lotFolder,
+		stateAside: true,
+	})
+	return reason === undefined ? [] : [reason]
 }
 
 /** The findings other than nits still open, each with its severity, as one reason. */

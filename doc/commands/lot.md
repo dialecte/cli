@@ -28,6 +28,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot station <id> start <station> [--step <n>] [--round <n>] [--attempt <n>] [--agent <name>] [--executor host|command] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--reopen <why>] [--json]
   dialecte lot station <id> end <station> [--run <run>] [--step <n>] [--round <n>] [--attempt <n>] [--agent <name>] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--tokens-in <n>] [--tokens-out <n>] [--tokens-cache-read <n>] [--tokens-cache-write <n>] [--tokens-total <n>] [--money <amount> <currency>] [--duration <seconds>] [--exit <n>] [--verdict <word>] [--suite <name>=<runs>]... [--json]
   dialecte lot station <id> --from <file.json> [--json]
+  dialecte lot station <id> skip <station> [--step <n>] [--round <n>] --by <who> --reason <text> [--json]
   dialecte lot exempt <reason>
   dialecte lot accept <case> <reason> | lot accept <case> <reason> --by <who> --lot <lot> | lot accept --remove <case>
   dialecte lot revised <case|file|glob> <reason> | lot revised --remove <case|file|glob>
@@ -245,31 +246,33 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             while the change holds test files, or none while it holds some; each names the dialecte
             gate run that clears it (--fast, --full or --release) in the worktree, then lot approve
             again; unreadable gate evidence, a gate config that does not validate or no list that
-            can record the tests refuses too, naming the read) and no finding but a nit is open
-            (open, or a fix still to verify), and its text renders over the live body, and a lot
-            reopened after it landed has been reviewed again (refused, before the host is asked,
-            while the lot reads reopened, until lot land lands it again; then when no approving
-            reviewer round at or after the reopen round exists; then when the tree moved since that
-            round and no lot verify or later round covers it); the checks it reads are written to
-            the lot folder's ci.jsonl first, before its approval line and on a refusal too (a
-            refused host read writes nothing), so a refusal after the read keeps that ci.jsonl line
-            and approves nothing; a lot not at work, without a landing, or whose change request the
-            host cannot find (or refuses to read) is refused before the read, nothing written; a
-            closed change request is read, its checks kept in ci.jsonl, then refused; every reason
-            is named at once (the text checked once a stacked lot's route stands; a checks read the
-            host refuses named alone), for a lot at work the same reasons lot review's approve line
-            prints; then appends { schema, at, by, reason?, number, head } to the lot folder's
-            approvals.jsonl, which review.jsonl shows as a person's approve verdict with that head
-            (a change request text rendered on another head, after a later commit or a rebase,
-            leaves it out; the body names it by kind only, never the name; the orchestrator in any
-            casing and spacing is recorded as orchestrator), renders the change request's text again
-            from the records, makes a draft ready and queues it (the host's auto-merge or queue; a
-            lot started with --on whose change request still merges into its parent's branch queues
-            as a stack up to it through the host's stack merge, and only on a host with stacks once
-            the parent's change request, read by the parent's branch, is queued (auto-merge on or in
-            the host's queue), refused otherwise, nothing approved or queued (the checks read kept
-            in ci.jsonl): approve the parent first, or land it again once the parent merged); the
-            only verb that queues, lot land never does; a queue the host refuses after the up-front
+            can record the tests refuses too, naming the read) its walk (read with the lot's state
+            set aside, a ready lot's too) asks for no step station and holds no open run when its
+            first station start carries the ordered mark, and no finding but a nit is open (open, or
+            a fix still to verify), and its text renders over the live body, and a lot reopened
+            after it landed has been reviewed again (refused, before the host is asked, while the
+            lot reads reopened, until lot land lands it again; then when no approving reviewer round
+            at or after the reopen round exists; then when the tree moved since that round and no
+            lot verify or later round covers it); the checks it reads are written to the lot
+            folder's ci.jsonl first, before its approval line and on a refusal too (a refused host
+            read writes nothing), so a refusal after the read keeps that ci.jsonl line and approves
+            nothing; a lot not at work, without a landing, or whose change request the host cannot
+            find (or refuses to read) is refused before the read, nothing written; a closed change
+            request is read, its checks kept in ci.jsonl, then refused; every reason is named at
+            once (the text checked once a stacked lot's route stands; a checks read the host refuses
+            named alone), for a lot at work the same reasons lot review's approve line prints; then
+            appends { schema, at, by, reason?, number, head } to the lot folder's approvals.jsonl,
+            which review.jsonl shows as a person's approve verdict with that head (a change request
+            text rendered on another head, after a later commit or a rebase, leaves it out; the body
+            names it by kind only, never the name; the orchestrator in any casing and spacing is
+            recorded as orchestrator), renders the change request's text again from the records,
+            makes a draft ready and queues it (the host's auto-merge or queue; a lot started with
+            --on whose change request still merges into its parent's branch queues as a stack up to
+            it through the host's stack merge, and only on a host with stacks once the parent's
+            change request, read by the parent's branch, is queued (auto-merge on or in the host's
+            queue), refused otherwise, nothing approved or queued (the checks read kept in
+            ci.jsonl): approve the parent first, or land it again once the parent merged); the only
+            verb that queues, lot land never does; a queue the host refuses after the up-front
             queue-kind check keeps the approval (exit 1) and the same approval run again answers
             already approved, writing nothing, and queues; --by orchestrator (in any casing and
             spacing) approves the cli's own lots only (the package named @dialecte/cli), every other
@@ -447,6 +450,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          one seen on its tree after that run; a run that tested nothing, a run numbered before the
          part's last and a commit hook's run change nothing; a test file the committed HEAD no
          longer holds stops counting
+  land - then the walk of a lot whose first station start carries the ordered mark (a start the
+         walk's order accepted) is held: a walk that still asks for a step station (test-writer,
+         test-reviewer, implementer) or holds an open run refuses (exit 1, no entry, no move,
+         nothing pushed, no change request), naming the station, its step and the walk's why; a lot
+         whose first start has no mark (started before the check), a simulated lot, a hand-over lot
+         and a lot whose checks the walk cannot read land as before
   land - between the scope hold and the tests.json hold, the lot's commits since its lot base: a
          trailer, an author or a committer naming a coding-agent host (its signatures in the host
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no move,
@@ -685,6 +694,34 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     go-ahead (the independent review's rounds allowed, and one reopen round per reopen); a repeated
     --event answers its first event; an end is refused only for a word outside its row, a judging
     station's missing word or a word with a non-zero exit
+  station start - follows the walk, the station lot status names next: a start of another station,
+    or of a step station (test-writer, test-reviewer, implementer) without the walk's --step, or of
+    a round station without its --round, is refused (exit 2, nothing written), naming the walk's
+    next station with its step or round and its why, and for a test-reviewer or reviewer the line a
+    person runs to skip it (lot station <lot> skip <station> --step|--round <n> --by <who> --reason
+    <why>, from the main checkout); while a station runs every start is refused naming its end line,
+    but the retry of a running non-edit station; a test-writer --step <n> of a brief step always
+    starts (the revise route re-walks that step); while a check is next only the station that
+    repairs it starts (tdd red: the step's test-writer; tdd green and the fast gate: the step's
+    implementer or test-writer; a round's fast gate: its fixer, or an implementer or test-writer of
+    a brief step; a closing check: an edit station) and the line names the check and its command;
+    while a snapshot is next only a test-writer re-entry starts and the line names lot snapshot;
+    implementer-strong is the walk's implementer; a name outside the walk's seven stations, a
+    simulated lot, a --reopen start and a walk with no station to compare (a question, an answer, a
+    hand-over, land, none, unknown) are not checked; the lot state, round, running-edit and kind
+    refusals come first; a start the check accepts is written with ordered: true, a field no request
+    sets (a --from file holding ordered is refused, naming it)
+  station skip - a person's signature (from the main checkout of the lot's repository; never an
+    orchestrator, a lot session or a station) on the skip of the walk's next test-reviewer (--step
+    <n>) or reviewer (--round <n>): appends { schema, at, station, step|round, by, reason }
+    (station-skip.schema.json) to the lot folder's station-skips.jsonl and writes no station event;
+    the walk reads it as that station's approving end (an end recorded alone, after a check or start
+    of the same time; --run skip-<n> names no run), and lot status, lot report and the hand-over
+    card print skipped <station> step|round <n> (by <who>: <reason>); refused (exit 2, nothing
+    written) for any other station (an edit station, the adjudicator, the independent reviewer), a
+    station or a step or round that is not the walk's next now, its open run, and a --reason
+    missing, on two lines, over 200 characters or holding a forbidden word, a path, a link or a
+    reference
   station start - refused (exit 2, nothing written) while an edit station of the lot (test-writer,
     implementer, fixer) is open, the walk's running start: the line names it and its end, dialecte
     lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
@@ -746,12 +783,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            (--by <who> --lot <lot>, from the main checkout of the lot's repository; never an
            orchestrator, a lot session or a station); a case with a red receipt is refused: it can
            be proven, and an edited test goes back to the test station (lot station <lot> start
-           test-writer, lot revised, tdd red); without evidence, outside the lot's worktree, or
-           signed elsewhere: refused, nothing written (a changed test file that lists no case, it
-           fails to load in any project or holds no test, is exit 1, nothing written); the evidence
-           is appended to the lot store's accepts.jsonl, and an entry without its store line (or
-           whose case changed) is shown and never counted by tdd red, green, status, the gate, the
-           commit hook and the card
+           test-writer --step <n>, lot revised, tdd red); without evidence, outside the lot's
+           worktree, or signed elsewhere: refused, nothing written (a changed test file that lists
+           no case, it fails to load in any project or holds no test, is exit 1, nothing written);
+           the evidence is appended to the lot store's accepts.jsonl, and an entry without its store
+           line (or whose case changed) is shown and never counted by tdd red, green, status, the
+           gate, the commit hook and the card
   accept --by - a person's accept never counts for a case with a red receipt: refused (exit 2,
     nothing written), naming the case's route: none when it is proven, tdd green for a red at this
     version, else putting the test file back, or the test station's lot revised then tdd red (an
@@ -772,9 +809,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             (file::case) sends it to the base too, and records it revised when the base cannot run
             it
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
-            <lot> start test-writer): else refused naming the running station, nothing written; the
-            revision is appended to the lot store's revisions.jsonl, and an entry without its store
-            line or its station run is shown and never counted
+            <lot> start test-writer --step <n>): else refused naming the running station, nothing
+            written; the revision is appended to the lot store's revisions.jsonl, and an entry
+            without its store line or its station run is shown and never counted
   --remove - drops the accept, revised, gone or moved entry written exactly so (a list left empty
              leaves the file); an entry its list does not hold is refused, naming the closest ones,
              nothing written
@@ -973,20 +1010,21 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone, kept }] }; a
           lot name beside --feature is a usage error (exit 2); exit 0 when every item of the feature
           went, 1 when one was kept
-  places - station: in the lot's worktree; finding: in the lot's worktree; renew: in the lot's
-           worktree; standard: in the lot's worktree; decide: open | fix-to-verify | fixed in the
-           lot's worktree, accepted | logged from the main checkout; delta: --worktree in the lot's
-           worktree, anywhere; review: --comments in the lot's worktree, anywhere; land: in the
-           lot's worktree; approve: from the main checkout; verify: from the main checkout; close:
-           from the main checkout; prune: from the main checkout; snapshot: --beyond-cap from the
-           main checkout, anywhere; accept: --by from the main checkout, anywhere; risk: anywhere;
-           design: --approve | --waive outside the lot's worktree, anywhere; unkeep: outside the
-           lot's worktree; answer: outside the lot's worktree; scope: where --by says; brief: where
-           --by says; choice: where --by says; start: anywhere; stop: anywhere; keep: anywhere;
-           describe: anywhere; recap: anywhere; status: anywhere; session: anywhere; report:
-           anywhere; prime: anywhere; result: anywhere; wait: anywhere; forecast: anywhere; export:
-           anywhere; exempt: anywhere; revised: anywhere; gone: --by from the main checkout,
-           anywhere; moved: anywhere; mutation: anywhere
+  places - station: skip from the main checkout, start | end | --from in the lot's worktree;
+           finding: in the lot's worktree; renew: in the lot's worktree; standard: in the lot's
+           worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged
+           from the main checkout; delta: --worktree in the lot's worktree, anywhere; review:
+           --comments in the lot's worktree, anywhere; land: in the lot's worktree; approve: from
+           the main checkout; verify: from the main checkout; close: from the main checkout; prune:
+           from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
+           --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
+           outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
+           the lot's worktree; scope: where --by says; brief: where --by says; choice: where --by
+           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
+           anywhere; status: anywhere; session: anywhere; report: anywhere; prime: anywhere; result:
+           anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt: anywhere;
+           revised: anywhere; gone: --by from the main checkout, anywhere; moved: anywhere;
+           mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -995,7 +1033,7 @@ exit codes:
   2  keep, unkeep: usage; unknown or ambiguous id; a forbidden word, a path, a link, a reference or a plan entry id; keep.jsonl unreadable; unkeep from the lot's own worktree or one of its review throwaways (-round-<n>, -verify)
   2  report --kept: an id, --feature or --simulated beside it
   1  station: the event could not be written; a reopen the host refused at the queue step or that could not be recorded
-  2  station: usage; refused (a field, the lot state, open starts, --event with other fields, over 4,096 bytes, a review end without a verdict; a --reopen refused); --run naming no start
+  2  station: usage; refused (a field, the lot state, open starts, --event with other fields, over 4,096 bytes, a review end without a verdict; a --reopen refused; a start the walk does not ask; a skip refused); --run naming no start
   1  report: --feature names no lot
   2  report: usage; unknown or ambiguous id
   1  export: the check failed twice, nothing left
@@ -1016,6 +1054,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 
 | Verb                        | Runs                       |
 | --------------------------- | -------------------------- |
+| `lot station skip`          | from the main checkout     |
 | `lot station start`         | in the lot's worktree      |
 | `lot station end`           | in the lot's worktree      |
 | `lot station --from`        | in the lot's worktree      |
@@ -1279,14 +1318,14 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   base's verdict of `tdd red` (the case passes on the lot base: its reason is written `existing behaviour (passes on
   the lot base): <reason>`), a person's accept (`lot accept <case> <reason> --by <who> --lot <lot>`, run from the main
   checkout of the lot's repository) on a case with no red receipt. A case with a red receipt is refused: it can be
-  proven, and an edited test goes back to the test station (`lot station <lot> start test-writer`, `lot revised`,
+  proven, and an edited test goes back to the test station (`lot station <lot> start test-writer --step <n>`, `lot revised`,
   `tdd red`). A person's accept never counts for a case with a red receipt, so `lot accept --by` refuses it before
   writing anything (exit 2) and names the case's route: none when it is proven, `tdd green` for a red at the case as
   it is now, else putting the test file back as its red froze it, or the test station's `lot revised` then `tdd red`
   (an edit that makes the case fail when it passes on the lot base too). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
   another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
   revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
-  test-writer`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
+  test-writer --step <n>`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
   store (`accepts.jsonl`, `revisions.jsonl` under the git folder): an entry of `lot.json` counts only with its store
   line, still holding now; a hand-written entry is shown on its case's line and never counted by `tdd red`, `green`,
   `status`, the gate, the commit hook or the card.

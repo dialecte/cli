@@ -14,6 +14,11 @@ export type ReportedLot = LotReport & {
 	kept?: KeepJson
 	/** The one text of its keep (`keptByDecision`), its report's `kept` line; absent when not kept. */
 	keptText?: string
+	/**
+	 * The texts of the skips a person signed (NXT-1 D3), one per skip in the order signed (`stationSkipTexts`), its
+	 * report's `skips` lines; absent when the lot holds none.
+	 */
+	skips?: string[]
 }
 
 /** Whether a kept lot's own item is still there: `unknown` for a lot whose identity does not read. */

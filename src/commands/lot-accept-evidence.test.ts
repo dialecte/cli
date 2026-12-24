@@ -361,7 +361,7 @@ describe(
 			expect({
 				exitCode: result.exitCode,
 				line: result.output.includes(
-					`${NEGATIVE} has a red receipt of ${red?.at}: it can be proven; an edited test goes back to the test station (lot station ${name} start test-writer, lot revised, tdd red)`,
+					`${NEGATIVE} has a red receipt of ${red?.at}: it can be proven; an edited test goes back to the test station (lot station ${name} start test-writer --step <n>, lot revised, tdd red)`,
 				),
 				accepts: acceptsOf(lot.worktree),
 				store: acceptLinesOf(lot.lotFolder),

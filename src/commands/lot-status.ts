@@ -44,6 +44,7 @@ import {
 	readStationRecords,
 	stationNextOf,
 } from '../lib/store/station-records.ts'
+import { stationSkipTexts } from '../lib/store/station-skips.ts'
 import { LOT_LINK_SEGMENTS, RUNNERS } from '../lib/store/store.constants.ts'
 import { eventsOf, sessionLinesOf, sessionStatusOf } from './lot-status-session.ts'
 import {
@@ -394,8 +395,9 @@ function otherFolderNotes(params: {
 }
 
 /**
- * The text form of a status, five lines at most, plus the session line: the state line, the next station (33L1
- * D20.2-3), the session (CB1 D4), the position, the open questions, the checks when not all present, next and also.
+ * The text form of a status, five lines at most, plus the session line and the skips: the state line, the next station
+ * (33L1 D20.2-3), each skip a person signed (read from the lot folder, NXT-1 D3), the session (CB1 D4), the position,
+ * the open questions, the checks when not all present, next and also.
  */
 export function lotStatusLines(status: LotStatusJson): string[] {
 	const { station } = status.position ?? {}
@@ -424,12 +426,15 @@ export function lotStatusLines(status: LotStatusJson): string[] {
 		status.stack === undefined
 			? []
 			: [fillMessage({ template: STACK_STATUS_LINE, values: { stack: status.stack } })]
-	// the session line has its own slot (CB1 D4): the limit grows by the line it prints
+	// the session line has its own slot (CB1 D4), and so has each skip a person signed (NXT-1 D3): the limit grows by
+	// the lines they print
 	const sessionLines = sessionLinesOf(status)
-	const limit = STATUS_MAX_LINES + sessionLines.length
+	const skipLines = stationSkipTexts({ lotFolder: status.folder })
+	const limit = STATUS_MAX_LINES + sessionLines.length + skipLines.length
 	const head = [
 		state,
 		...(stationLine === undefined ? [] : [stationLine]),
+		...skipLines,
 		...sessionLines,
 		...stackLine,
 	]

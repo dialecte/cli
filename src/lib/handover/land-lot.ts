@@ -53,6 +53,8 @@ import { readyMarkOf } from '../store/reopen-lot.ts'
 import { openReopenOf } from '../store/reopen-state.ts'
 import { SCOPE_REFUSAL_LINES } from '../store/scope-guard.constants.ts'
 import { scopeGuardOf, scopeRefusalLinesOf } from '../store/scope-guard.ts'
+import { stationOrderEvidenceRefusalOf } from '../store/station-order-evidence.ts'
+import { STATION_ORDER_EVIDENCE } from '../store/station-order.constants.ts'
 import { STORE_FILES, STORE_REFUSAL } from '../store/store.constants.ts'
 import { appendTransitionIfAny, readTransitions } from '../store/transitions.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
@@ -222,6 +224,12 @@ function enteredLanding(
 	const testsRefusal = testEvidenceRefusalOf({ lotFolder: params.lotFolder, worktree })
 	if (testsRefusal !== undefined)
 		return refused(LANDING_LINES.failingTests.replace('{reason}', () => testsRefusal))
+	// a walk that still asks for a step station, or holds an open run, holds the landing the same way (NXT-1 D4)
+	const orderRefusal = stationOrderEvidenceRefusalOf({ lotFolder: params.lotFolder })
+	if (orderRefusal !== undefined)
+		return refused(
+			fillMessage({ template: STATION_ORDER_EVIDENCE.land, values: { reason: orderRefusal } }),
+		)
 	return { landing, known: known.changeRequest }
 }
 

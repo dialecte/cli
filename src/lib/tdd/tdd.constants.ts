@@ -515,14 +515,14 @@ export const TEST_CODE_CHANGED_AFTER_GREEN_DETAIL =
  * changed test code, `{lot}` the lot id, `{case}` the case id as tdd prints it. `<reason>` stays a placeholder: the lane writes it.
  */
 export const TEST_CODE_CHANGED_DETAIL =
-	'{reason} ({files}): in a test-writer station (lot station {lot} start test-writer): lot revised {case} <reason> (or one of those files, or the test file), then tdd red judges it on the lot base'
+	'{reason} ({files}): in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason> (or one of those files, or the test file), then tdd red judges it on the lot base'
 
 /**
  * The refusal of `tdd green` for a case whose red a later red run outdated: `{at}` the run's time, `{files}` the test
  * code it froze, `{lot}` the lot id, `{case}` the case id as tdd prints it. `<reason>` stays a placeholder: the lane writes it.
  */
 export const RED_OUTDATED =
-	'its red no longer proves its test code: a red run at {at} froze {files} after it; in a test-writer station (lot station {lot} start test-writer): lot revised {case} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
+	'its red no longer proves its test code: a red run at {at} froze {files} after it; in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
 
 /**
  * Why the read rule skips a receipt: its lot file entry is gone, or a red then a green of its case hash
@@ -1017,7 +1017,7 @@ export const BASE_LACKS_IGNORED_INPUT = 'the base copy lacks a git-ignored input
  * missing input) whose entry is a file or glob entry: `{lot}` the lot id, `{case}` the case id as tdd prints it.
  */
 export const BASE_CANNOT_JUDGE_ROUTE =
-	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer): lot revised {case} <reason>, then tdd red records it revised'
+	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red records it revised'
 
 /**
  * The line after the case lines when the one base run of a red run's covered cases fails as a whole: `{count}` the cases,
@@ -1508,7 +1508,7 @@ export const UNNAMED_LOT = '<lot>'
 /** The evidence reader's lines of a case without evidence (`{case}`, `{at}`, `{lot}`, `{reason}`). */
 export const ACCEPT_EVIDENCE_NONE = {
 	hasRed:
-		'{case} has a red receipt of {at}: it can be proven; an edited test goes back to the test station (lot station {lot} start test-writer, lot revised, tdd red)',
+		'{case} has a red receipt of {at}: it can be proven; an edited test goes back to the test station (lot station {lot} start test-writer --step <n>, lot revised, tdd red)',
 	lastRefusal: '{case}: {reason} ({at}); an accept records what tdd saw',
 	noRun: '{case}: no tdd red run at this version; run tdd red first',
 	fileChanged: '{case}: its test file changed since its evidence; tdd red or tdd green confirms it',

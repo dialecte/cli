@@ -5,6 +5,14 @@ import type { VerbPlaceRow } from './verb-places.types.ts'
  * it. Rows of one verb are tried in order: a form's row before the verb's plain one.
  */
 export const VERB_PLACES = [
+	{
+		command: 'lot',
+		verb: 'station',
+		form: 'skip',
+		place: 'main',
+		checkedBy: 'verb',
+		signerRoute: true,
+	},
 	{ command: 'lot', verb: 'station', form: 'start', place: 'workplace' },
 	{ command: 'lot', verb: 'station', form: 'end', place: 'workplace' },
 	{ command: 'lot', verb: 'station', form: '--from', place: 'workplace' },

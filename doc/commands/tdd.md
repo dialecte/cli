@@ -25,7 +25,8 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
         naming the changed files
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
-          <lot> start test-writer) declare it with lot revised <case> <reason>, then run tdd red
+          <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
+          tdd red
   green - runs every case of the changed test files and of the test files moved with their bytes;
           each case it runs must pass whatever its proof, else refused (a refused receipt, exit 1);
           a case with a red receipt, its test code as frozen, production changed since its red,

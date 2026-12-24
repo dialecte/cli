@@ -126,6 +126,9 @@ export const FROM_KEYS: readonly string[] = [
 	...STATION_COST_FIELDS,
 ]
 
+/** The field the cli writes on a start the walk's order accepted (NXT-1 D2): never read from a request. */
+export const ORDERED_FIELD = 'ordered'
+
 /** The flags of `lot station`, without the dashes. */
 export const STATION_FLAGS: readonly string[] = ['json']
 
@@ -186,6 +189,7 @@ export const STATION_FAULTS = {
 	fromNotJson: '{verb}: {file} is no JSON: {message}',
 	fromNotObject: '{verb}: {file} holds no JSON object',
 	unknownKey: 'unknown key {key}',
+	orderedGiven: 'ordered is set by the walk, not by a request',
 	phase: 'phase {phase}: start or end',
 	count: '{name} {value}: an integer 1-{max}',
 	executor: 'executor {value}: {executors}',

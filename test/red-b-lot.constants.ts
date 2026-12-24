@@ -45,9 +45,9 @@ export const BASE_ASSERTION = `assertion: expected -1 to be 3${OBJECT_IS_SUFFIX}
 
 /** The design's texts, as the lines print them (the pins of the texts; `{...}` filled by the line builders). */
 export const TEST_CODE_CHANGED_PIN =
-	'test code changed since its red and it passes ({files}): in a test-writer station (lot station {lot} start test-writer): lot revised {quoted} <reason> (or one of those files, or the test file), then tdd red judges it on the lot base'
+	'test code changed since its red and it passes ({files}): in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {quoted} <reason> (or one of those files, or the test file), then tdd red judges it on the lot base'
 export const CANNOT_JUDGE_ROUTE_PIN =
-	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer): lot revised {quoted} <reason>, then tdd red records it revised'
+	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {quoted} <reason>, then tdd red records it revised'
 export const COVERED_RUN_LINE_PIN =
 	'base run: {count} covered case(s) refused together ({reason}); run them by file: {commands}'
 export const PASSES_ON_BASE_PIN =
