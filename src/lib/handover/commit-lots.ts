@@ -23,7 +23,10 @@ import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { computeCommitKey, foldHookBase, hashHookCommand } from '../gate-records/check-key.ts'
-import { HOOK_REUSED_NOTE } from '../gate-records/gate-records.constants.ts'
+import {
+	HOOK_REUSED_NOTE,
+	HOOK_REUSED_NOTE_NO_MODE,
+} from '../gate-records/gate-records.constants.ts'
 import {
 	draftHookRecord,
 	gateRecordPathsOf,
@@ -34,11 +37,13 @@ import {
 	resolveGateStore,
 	withGateSequence,
 } from '../gate-records/gate-sequence.ts'
+import { recordCommandOf } from '../gate-records/record-mode-commands.ts'
 import { HANDOVER_BASE_VARIABLES } from '../gate/gate-base.constants.ts'
 import { FLAKY_NOTE } from '../gate/gate-config.constants.ts'
 import { hasCommitHook } from '../git-hooks.ts'
 import { subjectOf } from '../git-subject.ts'
 import { readGit } from '../git.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { textOf } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { HEARTBEAT_INTERVAL_MILLISECONDS } from '../progress/progress.constants.ts'
@@ -72,6 +77,7 @@ import type {
 	DraftedGateRecord,
 	GateRecord,
 	RecordedStep,
+	StepOrigin,
 } from '../gate-records/gate-records.types.ts'
 import type { HandoverBase } from '../gate/gate-base.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
@@ -368,6 +374,16 @@ function recordHookRun(params: {
 	return 'refused' in hold ? notOnRecordLine(hold.refused) : undefined
 }
 
+/** The note of a step answered from a record: names the command that wrote it, when the hook's line named its mode. */
+function reuseNoteOf(origin: StepOrigin): string {
+	const values = { at: origin.at, head: origin.head }
+	if (origin.mode === undefined) {
+		return fillMessage({ template: HOOK_REUSED_NOTE_NO_MODE, values })
+	}
+	const command = recordCommandOf({ mode: origin.mode })
+	return fillMessage({ template: HOOK_REUSED_NOTE, values: { ...values, command } })
+}
+
 /** A step of the hook's summary as its gate record holds it. */
 function recordedHookStep(step: HookSummaryStep): RecordedStep {
 	return {
@@ -375,7 +391,7 @@ function recordedHookStep(step: HookSummaryStep): RecordedStep {
 		status: step.failed ? 'failed' : 'passed',
 		counts: step.counts,
 		...(step.reused && {
-			note: HOOK_REUSED_NOTE.replace('{at}', step.reused.at).replace('{head}', step.reused.head),
+			note: reuseNoteOf(step.reused),
 			reused: step.reused,
 		}),
 		// a test step that passed on its serial rerun: flaky, as a gate record says it

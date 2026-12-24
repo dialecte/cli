@@ -28,7 +28,7 @@ describe('a hook that reused a record: the per-step line is read into the step',
 		).toEqual([
 			expect.objectContaining({
 				name: 'test:hook',
-				reused: { at: WRITTEN_REUSE_AT, head: WRITTEN_REUSE_HEAD },
+				reused: { at: WRITTEN_REUSE_AT, head: WRITTEN_REUSE_HEAD, mode: 'full' },
 			}),
 		])
 	})
@@ -85,22 +85,22 @@ describe('a hook whose steps were answered from several runs: the card names the
 			label: 'the older run printed last, with the smaller head and the later mode',
 			first: { step: 'check', mode: 'full', at: FULL_AT, head: 'c'.repeat(12) },
 			second: { step: 'tests', mode: 'release', at: OLDER_AT, head: 'a'.repeat(12) },
-			reused: { at: OLDER_AT, head: 'a'.repeat(12) },
+			reused: { at: OLDER_AT, head: 'a'.repeat(12), mode: 'release' },
 		},
 		{
 			label: 'the older run printed first, with the larger head and the earlier mode',
 			first: { step: 'check', mode: 'full', at: OLDER_AT, head: 'e'.repeat(12) },
 			second: { step: 'tests', mode: 'release', at: FULL_AT, head: 'b'.repeat(12) },
-			reused: { at: OLDER_AT, head: 'e'.repeat(12) },
+			reused: { at: OLDER_AT, head: 'e'.repeat(12), mode: 'full' },
 		},
 		{
 			label: 'the older run answering tests, printed last, with the earlier mode',
 			first: { step: 'check', mode: 'release', at: FULL_AT, head: 'd'.repeat(12) },
 			second: { step: 'tests', mode: 'full', at: OLDER_AT, head: 'f'.repeat(12) },
-			reused: { at: OLDER_AT, head: 'f'.repeat(12) },
+			reused: { at: OLDER_AT, head: 'f'.repeat(12), mode: 'full' },
 		},
 	])(
-		'$label → test:hook reused with the older time and short HEAD',
+		"$label → test:hook reused with the older run's time, short HEAD and mode",
 		({ first, second, reused }) => {
 			expect(summaryOf([reusedLineOf(first), reusedLineOf(second)])).toEqual([
 				expect.objectContaining({ name: 'test:hook', failed: false, reused }),
