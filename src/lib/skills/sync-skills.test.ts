@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { discoverSkillSources, syncSkills } from './sync-skills.ts'
+import { discoverSkillSources, readSyncManifest, syncSkills } from './sync-skills.ts'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -40,6 +40,7 @@ function coreSkill(): SkillSource[] {
 			name: 'dialecte',
 			path: join(root, 'core/skills/dialecte'),
 			origin: '@dialecte/core',
+			kind: 'installed',
 			audience: 'consumer',
 		},
 	]
@@ -72,16 +73,20 @@ describe('discoverSkillSources', () => {
 					name: 'dialecte-scl',
 					path: join(root, 'node_modules/@dialecte/scl/skills/dialecte-scl'),
 					origin: '@dialecte/scl',
+					kind: 'installed',
 					audience: 'consumer',
 				},
 				{
 					name: 'dialecte',
 					path: join(root, 'node_modules/@dialecte/core/skills/dialecte'),
 					origin: '@dialecte/core',
+					kind: 'installed',
 					audience: 'consumer',
 				},
 			],
 			missingDependencies: [],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -112,6 +117,7 @@ describe('discoverSkillSources', () => {
 				name: 'dialecte-scl',
 				path: join(root, 'node_modules/@dialecte/scl/skills/dialecte-scl'),
 				origin: '@dialecte/scl',
+				kind: 'installed',
 				audience: 'consumer',
 			},
 		])
@@ -123,6 +129,8 @@ describe('discoverSkillSources', () => {
 		expect(discoverSkillSources({ cwd: root })).toEqual({
 			sources: [],
 			missingDependencies: ['@dialecte/scl'],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -137,16 +145,20 @@ describe('discoverSkillSources', () => {
 					name: 'dialecte',
 					path: join(root, 'core/skills/dialecte'),
 					origin: 'core',
+					kind: 'workspace',
 					audience: 'consumer',
 				},
 				{
 					name: 'dialecte-scl',
 					path: join(root, 'scl/skills/dialecte-scl'),
 					origin: 'scl',
+					kind: 'workspace',
 					audience: 'consumer',
 				},
 			],
 			missingDependencies: [],
+			ignored: [],
+			fromRunningPackage: [],
 		})
 	})
 
@@ -405,7 +417,51 @@ describe('syncSkills', () => {
 
 		expect(JSON.parse(readFileSync(join(targetFolder, '.dialecte-skills.json'), 'utf8'))).toEqual({
 			installed: ['dialecte'],
-			versions: { dialecte: { package: '@dialecte/core', version: '0.8.0' } },
+			versions: { dialecte: { package: '@dialecte/core', version: '0.8.0', kind: 'installed' } },
+		})
+	})
+
+	it.each(['own', 'installed', 'workspace', 'running'] as const)(
+		'sync from a source of kind %s -> the manifest entry records exactly that kind',
+		(kind) => {
+			const targetFolder = join(root, '.claude/skills')
+			const [source] = coreSkill()
+
+			syncSkills({
+				sources: [{ ...source, origin: '@dialecte/cli', kind, version: '0.14.0' }],
+				targetFolders: [targetFolder],
+				mode: 'copy',
+			})
+
+			expect(JSON.parse(readFileSync(join(targetFolder, '.dialecte-skills.json'), 'utf8'))).toEqual(
+				{
+					installed: ['dialecte'],
+					versions: { dialecte: { package: '@dialecte/cli', version: '0.14.0', kind } },
+				},
+			)
+		},
+	)
+})
+
+describe('readSyncManifest, version entries', () => {
+	const entry = { package: '@dialecte/cli', version: '0.14.0' }
+
+	it.each([
+		['has no kind', entry, undefined],
+		['has an unknown kind', { ...entry, kind: 'bogus' }, undefined],
+		['has a valid kind', { ...entry, kind: 'workspace' }, { ...entry, kind: 'workspace' }],
+	])('a manifest entry that %s -> read as %j', (_title, onDisk, expected) => {
+		const folder = join(root, '.claude/skills')
+		mkdirSync(folder, { recursive: true })
+		writeFileSync(
+			join(folder, '.dialecte-skills.json'),
+			JSON.stringify({ installed: ['dialecte'], vendor: 'claude', versions: { dialecte: onDisk } }),
+		)
+
+		expect(readSyncManifest(folder)).toEqual({
+			installed: ['dialecte'],
+			vendor: 'claude',
+			versions: expected ? { dialecte: expected } : {},
 		})
 	})
 })

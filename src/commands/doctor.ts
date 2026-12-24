@@ -16,6 +16,7 @@ import {
 	VENDOR_NEEDS_NAME,
 } from '../lib/doctor/doctor.constants.ts'
 import { hostLines as probeHost } from '../lib/doctor/host-lines.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { readGitVersion } from '../lib/git.ts'
 import { vendorNamed, vendorOrRefusalOf } from '../lib/host/select-host.ts'
 import { missingPackage } from '../lib/missing-package.ts'
@@ -32,6 +33,7 @@ export async function run(argv: string[]): Promise<void> {
 		cwd: process.cwd(),
 		dialecteRoot: process.env.DIALECTE_ROOT,
 		cliVersion: readCliVersion,
+		runningPackage: findPackageFolder,
 	})
 	printOut({ stream: 'stdout', text: result.output, ending: 'as-is' })
 	process.exitCode = result.exitCode
@@ -51,17 +53,27 @@ export function runDoctor(params: {
 	dialecteRoot: string | undefined
 	/** The cli's version, or how to read it: `--brief` reads it inside its guard, so a failure never shows. */
 	cliVersion: string | (() => string)
+	/**
+	 * Absolute path of the running cli's package folder, or how to find it (`--brief` finds it inside its guard,
+	 * so a failure never shows; without `--brief` a failure propagates): the origin of the skills no installed
+	 * package ships (and the cli's own copy wins a duplicate). Absent: only the installed packages ship skills.
+	 */
+	runningPackage?: string | (() => string)
 	/** The host check of `--host` (the vendor of the folder, or the one `--vendor` names); default: the real one. */
 	hostLines?: (params: { root: string; vendor: HostVendorRecord }) => DoctorLine[]
 }): LookupCommandOutput {
-	const { argv, cliVersion, hostLines, ...rest } = params
-	if (hasFlag([...argv], 'brief')) return runBrief({ ...rest, cliVersion })
+	const { argv, cliVersion, runningPackage, hostLines, ...rest } = params
+	if (hasFlag([...argv], 'brief')) return runBrief({ ...rest, cliVersion, runningPackage })
 	if (hasFlag([...argv], 'host'))
 		return runHost({ argv, cwd: params.cwd, hostLines: hostLines ?? realHostLines })
 	const missing = missingPackage({ cwd: params.cwd })
 	if (missing) return missing
 	return answerDoctor({
-		lines: diagnose({ ...rest, cliVersion: resolveVersion(cliVersion) }),
+		lines: diagnose({
+			...rest,
+			cliVersion: resolved(cliVersion),
+			runningPackage: runningPackage === undefined ? undefined : resolved(runningPackage),
+		}),
 		json: hasFlag([...argv], 'json'),
 	})
 }
@@ -129,17 +141,27 @@ function realHostLines(params: { root: string; vendor: HostVendorRecord }): Doct
 
 /** The session-start check: silent when in sync, and never a failure, whatever the folder holds. */
 function runBrief(
-	context: Omit<DoctorContext, 'cliVersion'> & { cliVersion: string | (() => string) },
+	context: Omit<DoctorContext, 'cliVersion' | 'runningPackage'> & {
+		cliVersion: string | (() => string)
+		runningPackage?: string | (() => string)
+	},
 ): LookupCommandOutput {
 	try {
+		const { runningPackage, ...rest } = context
 		return answerDoctorBrief(
-			diagnose({ ...context, cliVersion: resolveVersion(context.cliVersion), brief: true }),
+			diagnose({
+				...rest,
+				cliVersion: resolved(context.cliVersion),
+				runningPackage: runningPackage === undefined ? undefined : resolved(runningPackage),
+				brief: true,
+			}),
 		)
 	} catch {
 		return { output: textOf([]), exitCode: 0 }
 	}
 }
 
-function resolveVersion(cliVersion: string | (() => string)): string {
-	return typeof cliVersion === 'string' ? cliVersion : cliVersion()
+/** The value, or what a thunk reads: a read that throws throws here, so the caller decides who sees it. */
+function resolved(value: string | (() => string)): string {
+	return typeof value === 'string' ? value : value()
 }

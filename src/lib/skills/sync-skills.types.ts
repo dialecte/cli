@@ -1,3 +1,8 @@
+import type { SKILL_ORIGIN_KINDS } from './sync-skills.constants.ts'
+
+/** How an origin was read: the cwd package's own skills, an installed dependency, a `--from` workspace folder, or the running cli package. */
+export type SkillOriginKind = (typeof SKILL_ORIGIN_KINDS)[number]
+
 export type SkillSource = {
 	/** Skill folder name = skill name. */
 	name: string
@@ -5,6 +10,8 @@ export type SkillSource = {
 	path: string
 	/** Package (or local repository folder) that ships it. */
 	origin: string
+	/** How the origin was read. */
+	kind: SkillOriginKind
 	/** The version in the origin's package.json, when it has one. */
 	version?: string
 	/** `metadata.audience` of its SKILL.md: a contributor skill is installed only by a contributing sync. */
@@ -20,7 +27,10 @@ export type AudienceSelection = {
 }
 
 /** Per installed skill, the package and the version a sync took it from. */
-export type SyncedVersions = Record<string, { package: string; version: string }>
+export type SyncedVersions = Record<
+	string,
+	{ package: string; version: string; kind: SkillOriginKind }
+>
 
 /** What a sync leaves in each target folder: what it installed, and from which version. */
 export type SyncManifest = {
@@ -54,4 +64,14 @@ export type DiscoveredSkillSources = {
 	sources: SkillSource[]
 	/** Dependencies with no installed folder (not installed yet, or resolved elsewhere). */
 	missingDependencies: string[]
+	/** A copy left out because another origin ships the same name: its origin, and the origin whose copy is used. */
+	ignored: IgnoredSkillSource[]
+	/** Names of the skills whose source comes from the running package. */
+	fromRunningPackage: string[]
 }
+
+/** A copy left out because another origin ships the same name: its origin, and the origin whose copy is used. */
+export type IgnoredSkillSource = { name: string; origin: string; kept: string }
+
+/** A package folder that may ship skills, and the origin name its skills are reported under. */
+export type PackageOrigin = { origin: string; folder: string; kind: SkillOriginKind }

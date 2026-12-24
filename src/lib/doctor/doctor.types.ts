@@ -14,4 +14,6 @@ export type DoctorContext = {
 	cliVersion: string
 	/** The session-start form: nothing is scanned that only informs (the local checkouts). */
 	brief?: boolean
+	/** Absolute path of the running cli's package folder: the origin of the skills no installed package ships. */
+	runningPackage?: string
 }

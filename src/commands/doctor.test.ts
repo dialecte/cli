@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { createScratchRepository, git } from '../../test/scratch-repository.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { run, runDoctor } from './doctor.ts'
 
@@ -10,6 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HostLine } from '../lib/host/host.types.ts'
 
+vi.mock('../lib/find-package-folder.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../lib/find-package-folder.ts')>()
+	return { findPackageFolder: vi.fn(actual.findPackageFolder) }
+})
 vi.mock('../lib/read-cli-version.ts', () => ({ readCliVersion: vi.fn(() => '0.2.0') }))
 
 let parent: string
@@ -83,6 +88,49 @@ describe('runDoctor --brief', () => {
 
 		expect(printed.mock.calls.filter(([chunk]) => chunk !== '')).toEqual([])
 		expect(process.exitCode ?? 0).toBe(0)
+	})
+
+	it('run(["--brief"]) with a running package folder that cannot be found -> nothing printed, exit code 0', async () => {
+		write('package.json', JSON.stringify({ name: 'app', dependencies: {} }))
+		vi.mocked(readCliVersion).mockImplementation(() => '0.2.0')
+		vi.mocked(findPackageFolder).mockImplementationOnce(() => {
+			throw new Error('no package.json above the cli')
+		})
+		vi.spyOn(process, 'cwd').mockReturnValue(app)
+		const printed = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+		process.exitCode = undefined
+
+		await expect(run(['--brief'])).resolves.toBeUndefined()
+
+		expect(printed.mock.calls.filter(([chunk]) => chunk !== '')).toEqual([])
+		expect(process.exitCode ?? 0).toBe(0)
+	})
+
+	// Relies on the repo's `skills/` holding only skills a consumer sync installs besides
+	// `dialecte-contributing` (audience contributor): a new user-audience skill there needs this manifest updated.
+	it('run with no dependency shipping the skill and a copy synced from the running cli -> skills in sync', async () => {
+		write('package.json', JSON.stringify({ name: 'app', dependencies: {} }))
+		const version = JSON.parse(
+			readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8'),
+		).version
+		write(
+			'.claude/skills/.dialecte-skills.json',
+			JSON.stringify({
+				installed: ['dialecte-lot'],
+				versions: { 'dialecte-lot': { package: '@dialecte/cli', version, kind: 'running' } },
+			}),
+		)
+		write('.claude/skills/dialecte-lot/SKILL.md', '---\n')
+		vi.mocked(readCliVersion).mockImplementation(() => version)
+		vi.spyOn(process, 'cwd').mockReturnValue(app)
+		const printed = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+
+		await run(['--json'])
+
+		const lines = JSON.parse(printed.mock.calls.map(([chunk]) => String(chunk)).join('')).lines
+		expect(lines.filter((line: { subject: string }) => line.subject === 'skills')).toEqual([
+			{ status: 'ok', subject: 'skills', detail: '.claude/skills in sync with node_modules' },
+		])
 	})
 
 	it('without --brief the same problem still exits 1 and prints the ok lines too', () => {

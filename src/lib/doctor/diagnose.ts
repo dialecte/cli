@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { isLink } from '../file-system.ts'
+import { ignoredSkillLine } from '../../commands/skills.constants.ts'
 import { declaredSpecOf } from '../package-json.ts'
 import { readProfile } from '../profile/profile.ts'
 import { TEXT_COLLATOR } from '../skills/api-index.constants.ts'
@@ -29,9 +29,11 @@ import {
 	SYNC_COMMAND,
 } from './doctor.constants.ts'
 import { profileLines } from './profile-lines.ts'
+import { staleItemsOf } from './skill-origin.ts'
 import { stationAgentLines } from './station-agent-lines.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { SkillSource } from '../skills/sync-skills.types.ts'
 import type { DoctorContext, DoctorLine } from './doctor.types.ts'
 
 export function diagnose(context: DoctorContext): DoctorLine[] {
@@ -40,7 +42,7 @@ export function diagnose(context: DoctorContext): DoctorLine[] {
 		...installedPackages(context.cwd),
 		...profileLines(context.cwd),
 		...coreGenerations(context.cwd),
-		...skills(context.cwd),
+		...skills(context),
 		...stationAgentLines(context.cwd),
 		...(context.brief ? [] : localCheckouts(context)),
 	]
@@ -105,14 +107,28 @@ function coreGenerations(cwd: string): DoctorLine[] {
 }
 
 /**
- * The skills a sync installed, against what node_modules ships now: a shipped skill missing from the sync, or a
- * copied skill taken from another version than the installed one, is stale. A linked skill follows
- * node_modules, so only a missing one counts.
+ * The skills a sync installed, against what node_modules (and the running cli) ships now: a shipped skill missing
+ * from the sync, a copy taken from another package or version, or a link that dangles or points into another
+ * package than the one that ships the skill now, is stale. The copies left out for the cli's own follow, as
+ * information (never in `--brief`).
  */
-function skills(cwd: string): DoctorLine[] {
-	const { sources } = discoverSkillSources({ cwd })
+function skills(context: DoctorContext): DoctorLine[] {
+	const { cwd } = context
+	const { sources, ignored } = discoverSkillSources({ cwd, runningPackage: context.runningPackage })
 	if (sources.length === 0)
 		return [{ status: 'ok', subject: 'skills', detail: 'no dependency ships skills' }]
+	const ignoredLines: DoctorLine[] = context.brief
+		? []
+		: ignored.map((entry) => ({
+				status: 'ok',
+				subject: 'skills',
+				detail: ignoredSkillLine(entry),
+			}))
+	return [...skillFolderLines({ cwd, sources }), ...ignoredLines]
+}
+
+function skillFolderLines(params: { cwd: string; sources: SkillSource[] }): DoctorLine[] {
+	const { cwd, sources } = params
 	const synced = Object.values(AGENT_SKILL_FOLDERS).filter((folder) =>
 		existsSync(join(cwd, folder, MANIFEST_FILE)),
 	)
@@ -143,14 +159,9 @@ function skills(cwd: string): DoctorLine[] {
 				detail: `${folder} lacks ${missing.join(', ')}`,
 				fix: SYNC_COMMAND,
 			}
-		const stale = expected.flatMap(function staleCopy(source): string[] {
-			const recorded = manifest.versions[source.name]
-			if (isLink(join(cwd, folder, source.name)) || source.version === undefined) return []
-			if (recorded?.version === source.version) return []
-			return [
-				`${source.name} of ${source.origin} ${recorded?.version ?? 'an unknown version'}, ${source.version} installed`,
-			]
-		})
+		const stale = expected.flatMap((source) =>
+			staleItemsOf({ skillsFolder: join(cwd, folder), source, manifest }),
+		)
 		if (stale.length)
 			return {
 				status: 'warning',
