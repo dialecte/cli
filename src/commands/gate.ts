@@ -55,7 +55,7 @@
 import { join } from 'node:path'
 
 import { readCiCheckJob } from '../lib/ci/local-check-steps.ts'
-import { runningCliOf } from '../lib/cli-floor/cli-floor.ts'
+import { runningCliOf } from '../lib/cli-floor/running-cli.ts'
 import { selfJudgeRefusalOf } from '../lib/cli-floor/self-judge.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { resultOf } from '../lib/command-result.ts'
@@ -124,6 +124,7 @@ import { readHandoverHold } from '../lib/handover/handover-lock.ts'
 import { GATE_UNDER_HANDOVER, HANDOVER_FILES } from '../lib/handover/handover.constants.ts'
 import { startLongRun } from '../lib/keep-awake/long-run.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { asksJson } from '../lib/parse-invocation.ts'
 import { jsonOf, joinedOf, printOut, textOf } from '../lib/print/print.ts'
 import { childLinesOf, relayedTextOf } from '../lib/print/relayed.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
@@ -212,7 +213,7 @@ export async function runGate(params: GateRunParams): Promise<CommandResult> {
 		command: 'gate',
 		running: runningCliOf({ invokedPath: params.invokedPath ?? process.argv[1] }),
 	})
-	if (selfJudged) return lotRefusalExit({ lines: selfJudged, json: hasFlag(params.argv, 'json') })
+	if (selfJudged) return lotRefusalExit({ lines: selfJudged, json: asksJson(params.argv) })
 	const unknown = unknownOptionRefusal({ name: 'gate', argv: params.argv })
 	if (unknown) return unknown
 	const refused = refuseModeFlags(params.argv)

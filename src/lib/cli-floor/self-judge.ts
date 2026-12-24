@@ -3,11 +3,10 @@
  * in any work tree of that same repository, and names the main checkout's build.
  */
 import { realPathOf } from '../file-system.ts'
-import { mainCheckoutOf } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { SELF_JUDGE_REFUSAL_LINE } from './cli-floor.constants.ts'
-import { cliCheckoutOf, startedAsOf } from './cli-floor.ts'
+import { cliCheckoutOf, mainCheckoutOrNone, startedAsOf } from './running-cli.ts'
 
 import type { FloorCommand, RunningCli } from './cli-floor.types.ts'
 
@@ -52,13 +51,4 @@ export function selfJudgeRefusalOf(params: {
 function mainCheckoutOfFolder(params: { folder: string }): string | undefined {
 	const top = workTreeTopOf(params.folder)
 	return top === undefined ? undefined : mainCheckoutOrNone({ root: top })
-}
-
-/** The real path of the main checkout of the work tree `root`; undefined when git cannot read it. */
-function mainCheckoutOrNone(params: { root: string }): string | undefined {
-	try {
-		return realPathOf(mainCheckoutOf(params.root))
-	} catch {
-		return undefined
-	}
 }

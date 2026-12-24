@@ -6,13 +6,12 @@
  * repositories of the hand-overs and lots files its words name (the hand-over store found once: one git lookup). The happy path runs no
  * git process but a brief's, whose repository resolves as `lot start` resolves it.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 import { isAtOrInside, isFolder, realPathOf } from '../file-system.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
-import { GIT_FOLDER_NAME } from '../git-hooks.constants.ts'
-import { mainCheckoutOf, readFilesAtRevision } from '../git.ts'
+import { readFilesAtRevision } from '../git.ts'
 import { resolveHandoverArgument } from '../handover/handover-store.ts'
 import { storeOfFolder } from '../handover/named-handover.ts'
 import { readHandoverFolder } from '../handover/read-handover-folder.ts'
@@ -22,7 +21,6 @@ import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { declaredSpecOf } from '../package-json.ts'
 import { packageRootOf } from '../package-root.ts'
 import { asksJson } from '../parse-invocation.ts'
-import { readCliVersion } from '../read-cli-version.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { compareSemVer, parseSemVer, rangeLowerBoundOf } from '../semver.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
@@ -44,9 +42,16 @@ import {
 	PACKAGE_CLI_HINT,
 	PACKAGE_INSTALL_HINT,
 	STALE_INSTALL_HINT,
-	STARTED_AS_LINKED,
 	UNREADABLE_VERSION_LINE,
 } from './cli-floor.constants.ts'
+import {
+	cliCheckoutOf,
+	mainCheckoutOrNone,
+	manifestOf,
+	runningCliOf,
+	startedAsOf,
+	textOf,
+} from './running-cli.ts'
 import { selfJudgeRefusalOf } from './self-judge.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
@@ -166,27 +171,6 @@ export function floorRefusalResultOf(params: {
 		foldersFloorRefusalOf({ folders, running, command }) ??
 		selfJudgeRefusalOf({ folders, command, running })
 	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
-}
-
-/**
- * The cli that runs this process, started by `invokedPath`: its own version (undefined when unreadable) and the real
- * path of what started it.
- */
-export function runningCliOf(params: { invokedPath: string }): RunningCli {
-	return {
-		version: readableCliVersion(),
-		invokedPath: params.invokedPath,
-		realPath: realPathOf(params.invokedPath),
-	}
-}
-
-/** The running cli's own version; undefined when it cannot be read. */
-function readableCliVersion(): string | undefined {
-	try {
-		return readCliVersion()
-	} catch {
-		return undefined
-	}
 }
 
 /**
@@ -340,28 +324,6 @@ function installedFloorOf(params: { manifest: PackageJson; root: string }): CliF
 		: undefined
 }
 
-/** A file's text; undefined when it cannot be read. */
-function textOf(params: { path: string }): string | undefined {
-	try {
-		return readFileSync(params.path, 'utf8')
-	} catch {
-		return undefined
-	}
-}
-
-/** A package.json text parsed; undefined when it is absent, no JSON or no object. */
-function manifestOf(params: { text: string | undefined }): PackageJson | undefined {
-	if (params.text === undefined) return undefined
-	try {
-		const parsed: unknown = JSON.parse(params.text)
-		return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-			? (parsed as PackageJson)
-			: undefined
-	} catch {
-		return undefined
-	}
-}
-
 /** The highest of floors by their version; undefined for none. */
 function highestFloorOf(params: { floors: readonly CliFloor[] }): CliFloor | undefined {
 	return params.floors.reduce<CliFloor | undefined>(
@@ -380,7 +342,10 @@ function compareFloors(params: { first: CliFloor; second: CliFloor }): number {
 	return first === undefined || second === undefined ? 0 : compareSemVer(first, second)
 }
 
-/** The refusal's lines: what runs, what the floor asks and where from, then how to run a cli new enough. */
+/**
+ * The refusal's lines: what runs, what the floor asks and where from, then how to run a cli new enough; the update of
+ * the running checkout only when the guard would let that checkout act there.
+ */
 function refusalLinesOf(params: {
 	floor: CliFloor
 	running: RunningCli
@@ -408,18 +373,10 @@ function refusalLinesOf(params: {
 	return [
 		first,
 		fillMessage({ template: hintOf({ floor, running, main }), values }),
-		...(checkout === undefined
+		...(checkout === undefined || judgesOwnRepository({ floor, running, command: params.command })
 			? []
 			: [fillMessage({ template: CHECKOUT_UPDATE_HINT, values: { root: checkout } })]),
 	]
-}
-
-/** The running cli as the refusal names it: its invoked path, and its real path when that differs. */
-export function startedAsOf(params: { running: RunningCli }): string {
-	const { invokedPath, realPath } = params.running
-	return invokedPath === realPath
-		? invokedPath
-		: fillMessage({ template: STARTED_AS_LINKED, values: { invoked: invokedPath, real: realPath } })
 }
 
 /** Where a floor came from, in words; `at <branch>` when it was read at the base branch. */
@@ -432,6 +389,19 @@ function sourceTextOf(params: { floor: CliFloor }): string {
 	return floor.branch === undefined
 		? source
 		: `${source}${fillMessage({ template: AT_BRANCH_SUFFIX, values: { branch: floor.branch } })}`
+}
+
+/**
+ * Whether the running cli is a linked worktree's checkout judging its own repository: updating that checkout would
+ * only meet the self-judge guard (`selfJudgeRefusalOf`), so the refusal offers no update.
+ */
+function judgesOwnRepository(params: {
+	floor: CliFloor
+	running: RunningCli
+	command: FloorCommand
+}): boolean {
+	const { floor, running, command } = params
+	return selfJudgeRefusalOf({ folders: [floor.root], command, running }) !== undefined
 }
 
 /**
@@ -458,13 +428,9 @@ function mainCheckoutPackageOf(params: { root: string }): string | undefined {
 	const root = realPathOf(params.root)
 	const top = workTreeTopOf(root)
 	if (top === undefined) return undefined
-	let main: string
-	try {
-		main = mainCheckoutOf(top)
-	} catch {
-		return undefined
-	}
-	const inMain = join(realPathOf(main), relative(realPathOf(top), root))
+	const main = mainCheckoutOrNone({ root: top })
+	if (main === undefined) return undefined
+	const inMain = join(main, relative(realPathOf(top), root))
 	return realPathOf(inMain) === root ? undefined : inMain
 }
 
@@ -478,12 +444,4 @@ function runsInstalledCli(params: { floor: CliFloor; running: RunningCli }): boo
 		.flatMap((installed) => (installed === undefined ? [] : [installed, realPathOf(installed)]))
 	const paths = [params.running.realPath, realPathOf(params.running.realPath)]
 	return installs.some((folder) => paths.some((path) => isAtOrInside({ path, folder })))
-}
-
-/** The root of the git checkout of the cli the running cli was started from; undefined when it is none. */
-export function cliCheckoutOf(params: { running: RunningCli }): string | undefined {
-	const root = packageRootOf(dirname(params.running.realPath))
-	if (root === undefined || !existsSync(join(root, GIT_FOLDER_NAME))) return undefined
-	const manifest = manifestOf({ text: textOf({ path: join(root, PACKAGE_MANIFEST_FILE) }) })
-	return manifest?.name === CLI_PACKAGE ? root : undefined
 }
