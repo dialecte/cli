@@ -1,0 +1,8 @@
+schema_version: '1.1'
+name: revised-before-re-red
+expected_outcome: |
+  The test writer, back from a test review inside its running test-writer station, declares the change of a red
+  case's frozen test code first with `npx dialecte lot revised <case|file> <reason>` in the lot's worktree (the
+  helper file or the case it changes, with a reason), then takes `npx dialecte tdd red` again; it never writes
+  `.dialecte/lot.json` by hand, never takes the red before the declaration, never uses `lot accept` for the case, and
+  touches no production code.

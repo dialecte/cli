@@ -1,0 +1,9 @@
+schema_version: '1.1'
+name: walk-names-the-next-station
+expected_outcome: |
+  The orchestrator runs the station `lot prime` names (the independent review), not an order it remembers: it starts
+  it with `dialecte lot station <id> start independent-reviewer`, spawns a fresh strong agent that played no other
+  station of the lot with the reviewer brief over the whole lot diff against the base, ends the station with the end
+  command the start printed and the review's verdict word, then takes the next station from `lot status` / `lot prime`
+  again: `lot land` after an approval (no full gate, no fast gate, no contrib in a CI-first lot), a fixer started with
+  no `--round` after a `fix-then-repass`, its claim checked by a whole `dialecte tdd green`.

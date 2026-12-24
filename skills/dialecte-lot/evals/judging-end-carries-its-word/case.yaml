@@ -1,0 +1,7 @@
+schema_version: '1.1'
+name: judging-end-carries-its-word
+expected_outcome: |
+  Each station end follows its start line: the test reviewer's approval ends with `--verdict approve` (its start line's
+  word) at exit 0; a reviewer run that failed with no report ends with a non-zero exit and no verdict word (or
+  `failed`), so the walk runs the reviewer again; an implementer that finds a test wrong ends its station
+  `--verdict back`, and the walk names the test writer of that step. The orchestrator takes each next from the walk.
