@@ -80,7 +80,13 @@ import {
 	findDuplicateCaseIds,
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
-import { isFileAsFrozen, unaccountedLine, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
+import {
+	booksFilesOf,
+	isFileAsFrozen,
+	namesNothing,
+	unaccountedLine,
+	unaccountedRedsOf,
+} from '../lib/tdd/green-books.ts'
 import { GREEN_HOOK_PARTS_TEXTS } from '../lib/tdd/green-hook-parts.constants.ts'
 import { planGreenHookParts, runGreenHookParts } from '../lib/tdd/green-hook-parts.ts'
 import { redOutdatedRefusalOf } from '../lib/tdd/green-outdated.ts'
@@ -105,6 +111,7 @@ import {
 } from '../lib/tdd/lot-declaration.ts'
 import { createModuleResolver } from '../lib/tdd/module-resolver.ts'
 import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
+import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
 import { listOwnCode, targetResolverOf } from '../lib/tdd/own-code.ts'
 import {
 	filesMovedBack,
@@ -507,14 +514,35 @@ function admitRun(params: {
 				}),
 			}),
 		}
+	const noFileLines = [`tdd ${subcommand}: no test file new or changed since the base`]
 	const noFileRefusal = {
-		refusal: resultOf({
-			exitCode: 1,
-			lines: [`tdd ${subcommand}: no test file new or changed since the base`],
-		}),
+		refusal: resultOf({ exitCode: 1, lines: noFileLines }),
 		noTestFile: true as const,
 	}
-	if (files.length === 0 && subcommand === 'green') return noFileRefusal
+	if (files.length === 0 && subcommand === 'green') {
+		// no file in the change, but a red whose file left it is still owed: refused with its lines
+		const moves = readMovedEntries(root)
+		if ('failure' in moves)
+			return { refusal: resultOf({ exitCode: 1, lines: [`tdd green: ${moves.failure}`] }) }
+		// no case of the change runs here, so no acceptance or revision counts a receipt: the books read the ledger alone
+		const orphaned = unaccountedRedsOf({
+			ledger,
+			root,
+			base: context.base,
+			files: [],
+			targets: context.targets,
+			cases: [],
+			accounted: new Set(),
+			moves,
+			acceptances: [],
+			revisions: [],
+			retired: context.retired,
+			projectsRunning: () => undefined,
+		}).map(unaccountedLine)
+		if (orphaned.length === 0) return noFileRefusal
+		// a refusal that names reds is no plain no-file refusal: it carries no `noTestFile` mark
+		return { refusal: resultOf({ exitCode: 1, lines: [...noFileLines, ...orphaned] }) }
+	}
 	// the lists read for their shape before any run; their entries are checked against the lot store with the cases
 	for (const list of ['accept', 'revised'] as const) {
 		const entries = readDeclaredCases({ path: join(root, LOT_FILE), list })
@@ -541,8 +569,10 @@ function admitRun(params: {
 			return { refusal: resultOf({ exitCode: 1, lines: misplacedHelperLinesOf({ helpers }) }) }
 	}
 	// a red run with no test file still runs for a changed helper differing from its last freeze: it may freeze it
-	const namesNothing = context.targets.files.length === 0 && context.targets.cases.length === 0
-	if (files.length === 0 && !(namesNothing && hasHelperToFreeze({ root, ledger, testCode })))
+	if (
+		files.length === 0 &&
+		!(namesNothing(context.targets) && hasHelperToFreeze({ root, ledger, testCode }))
+	)
 		return noFileRefusal
 	return {
 		testCode,
@@ -2419,19 +2449,16 @@ async function runGreen(params: {
 	// a file mocking a module a project sharing modules runs: every case of it refused, the cause named once
 	const mocking = await moduleMockRefusalsOf({ context, files })
 	lines.push(...unlisted.map(unlistedLineOf))
-	lines.push(
-		...zeroCaseLines(
-			judgeZeroCaseFiles({
-				root,
-				configs: params.admission.configs,
-				modules,
-				// a file moved with its bytes holds the base's cases: never a file of the change that ran none
-				files: files.filter((file) => !movedFiles.has(file.file)),
-				unlisted,
-				collectOnly: false,
-			}),
-		),
-	)
+	const zeroCases = judgeZeroCaseFiles({
+		root,
+		configs: params.admission.configs,
+		modules,
+		// a file moved with its bytes holds the base's cases: never a file of the change that ran none
+		files: files.filter((file) => !movedFiles.has(file.file)),
+		unlisted,
+		collectOnly: false,
+	})
+	lines.push(...zeroCaseLines(zeroCases))
 	const duplicates = findDuplicateCaseIds(cases)
 	const memberReasons = memberReasonsOf({ duplicates, cases, files })
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
@@ -2563,11 +2590,14 @@ async function runGreen(params: {
 	lines.push(
 		...unaccountedRedsOf({
 			ledger,
-			files: files.map((file) => ({
-				file: file.file,
-				testFileHash: testCode.get(file.file) ?? '',
-				movedFile: movedFiles.has(file.file),
-			})),
+			root,
+			base: context.base,
+			files: booksFilesOf({
+				files,
+				notVitest: zeroCases.notVitest,
+				hashOf: (file) => testCode.get(file) ?? '',
+				movedFiles,
+			}),
 			targets: context.targets,
 			cases,
 			accounted: new Set(
@@ -2795,6 +2825,7 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 		),
 		...state.cases.flatMap((line) => skippedReceiptsLine(line) ?? []),
 		...movesLines(state.moves),
+		...supersededLinesOf(state.movedUses),
 		...(helpersUnfrozen.length
 			? [`test code changed outside tdd red: ${helpersUnfrozen.join(', ')}`]
 			: []),

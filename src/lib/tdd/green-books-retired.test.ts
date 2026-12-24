@@ -1,3 +1,4 @@
+import { SCRATCH_BASE, SCRATCH_ROOT } from '../../../test/green-books-scratch.constants.ts'
 /**
  * The green books and a retirement: a red-receipted case that left its file owes `tdd green` a verdict (`left-file`)
  * unless a person retired its red; a red earned after the cut counts again.
@@ -85,6 +86,8 @@ describe('unaccountedRedsOf with the lot store retirements', () => {
 	])('$row', ({ entries, retired, expected }) => {
 		const unaccounted = unaccountedRedsOf({
 			ledger: { version: 3, entries },
+			root: SCRATCH_ROOT,
+			base: SCRATCH_BASE,
 			files: [RUN_FILE],
 			targets: { cases: [], files: [], named: [] },
 			cases: [KEPT_RUN],

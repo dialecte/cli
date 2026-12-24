@@ -9,7 +9,12 @@ import type {
 } from './tdd.types.ts'
 
 /** Why a red-receipted case has no verdict at a green: the shape of its absence, each with its own route. */
-export type GreenBalanceReason = 'not-run' | 'left-file' | 'file-changed' | 'project-not-run'
+export type GreenBalanceReason =
+	| 'not-run'
+	| 'left-file'
+	| 'left-change'
+	| 'file-changed'
+	| 'project-not-run'
 
 /** A red-receipted case of the run that the run gave no verdict in its project, with its reason. */
 export type UnaccountedRed = {
@@ -26,6 +31,12 @@ export type GreenBooksFile = {
 
 export type UnaccountedRedsParams = {
 	ledger: TddLedger
+	/**
+	 * The package root and the base the change is read against: a ledger file the run did not list is judged left
+	 * from its text at the root and at the base.
+	 */
+	root: string
+	base: string
 	/** The test files the green runs (the admission's `files`, in their order). */
 	files: readonly GreenBooksFile[]
 	targets: TddTargets
@@ -42,3 +53,6 @@ export type UnaccountedRedsParams = {
 	/** The projects this green runs a file in; undefined when the run cannot say (no probe, not a vitest file). */
 	projectsRunning: (file: string) => readonly string[] | undefined
 }
+
+/** A file the books judge, and whether it left the change (it is not among the run's files). */
+export type JudgedFile = { file: GreenBooksFile; left: boolean }

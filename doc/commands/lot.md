@@ -798,15 +798,15 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     nothing written), naming the case's route: none when it is proven, tdd green for a red at this
     version, else putting the test file back, or the test station's lot revised then tdd red (an
     edit that makes it fail when it passes on the base too)
-  gone <case> --by - a person retires the red receipts of a case that left its test file (run from
-    the main checkout of the lot's repository; never an orchestrator, a lot session or a station):
-    every receipt of the case written up to now is skipped (retired), so tdd green owes it no
-    verdict, nothing carries it, and a same-named case put back starts without proof; refused (exit
-    2, nothing written) when the case holds no red receipt in the lot, its newest red is retired
-    already, or the case is still in its test file (put it right instead); a changed test file that
-    lists no case (it fails to load in any project, or holds no test) is exit 1, nothing written;
-    the retirement is appended to the lot store's retirements.jsonl, never removed, and a gone
-    <case> without --by is refused, naming the line a person runs
+  gone <case> --by - a person retires the red receipts of a case that left its test file or the
+    change (run from the main checkout of the lot's repository; never an orchestrator, a lot session
+    or a station): every receipt of the case written up to now is skipped (retired), so tdd green
+    owes it no verdict, nothing carries it, and a same-named case put back starts without proof;
+    refused (exit 2, nothing written) when the case holds no red receipt in the lot, its newest red
+    is retired already, or the case is still in its test file and the change (put it right instead);
+    a changed test file that lists no case (it fails to load in any project, or holds no test) is
+    exit 1, nothing written; the retirement is appended to the lot store's retirements.jsonl, never
+    removed, and a gone <case> without --by is refused, naming the line a person runs
   revised - a file or a glob covers every case of its files
   revised - a file or glob entry naming a red case's test file or a changed file of its test code
             covers it while it waits for its green: its file or a changed file is enough, then tdd

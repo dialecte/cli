@@ -19,7 +19,7 @@ import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
-import { unaccountedRedsOf } from './green-books.ts'
+import { booksFilesOf, unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
 	findCaseEntry,
@@ -39,6 +39,7 @@ import {
 	movedLines,
 	movedSources,
 } from './moved-cases.ts'
+import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
@@ -68,11 +69,14 @@ import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
+import type { MovedEntryUseLine, MovedEntryUseParams } from './moved-entry-use.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CaseHashes,
 	CaseListing,
 	CaseStatus,
 	CaseStatusLine,
+	LotMovedEntry,
 	ChangedTestFile,
 	DeclaredCaseEntry,
 	LotGoneEntry,
@@ -116,7 +120,9 @@ export async function readTddState(params: {
 	// in path order, as the changed files are listed
 	const listed = listTestFilesOfChange({ changed, moved })
 	if (listed.length === 0) {
-		const declared = readDeclared({ root, lotFolder, ledger, current: new Map() })
+		// no case is collected: an accept never counts for an absent case, and no vitest selection is built (a red
+		// whose file left the change has no project to run)
+		const declared = readDeclaredOf({ root, lotFolder, ledger, current: new Map() })
 		if ('failure' in declared) return declared
 		return {
 			cases: [],
@@ -124,9 +130,32 @@ export async function readTddState(params: {
 			unfrozen,
 			findings: findDeletedCases({ root, base, presence, ledger, changed, gone }),
 			unlisted: [],
-			unaccounted: [],
+			unaccounted: unaccountedRedsOf({
+				ledger,
+				root,
+				base,
+				files: [],
+				targets: EVERY_CASE_TARGETED,
+				cases: [],
+				accounted: new Set(),
+				moves: movedEntries,
+				acceptances: verifiedEntriesOf(declared.acceptances),
+				revisions: verifiedEntriesOf(declared.revisions),
+				retired: declared.retired,
+				projectsRunning: () => undefined,
+			}),
 			files: [],
-			...declared,
+			acceptances: declared.acceptances,
+			revisions: declared.revisions,
+			movedUses: movedUsesOf({
+				moves: movedEntries,
+				ledger,
+				cases: [],
+				files: [],
+				acceptances: verifiedEntriesOf(declared.acceptances),
+				revisions: verifiedEntriesOf(declared.revisions),
+				retired: declared.retired,
+			}),
 		}
 	}
 	// the projects CI runs the files in: read once, on first use, every run of the state (the base collect too)
@@ -154,12 +183,11 @@ export async function readTddState(params: {
 		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
 	})
 	// the lot file's entries checked at the cases as they are now (nit N5): read once their hashes are known
-	const declared = readDeclared({ root, lotFolder, ledger, current: caseHashCurrentsOf(cases) })
+	const declared = readDeclaredOf({ root, lotFolder, ledger, current: caseHashCurrentsOf(cases) })
 	if ('failure' in declared) return declared
 	const acceptances = verifiedEntriesOf(declared.acceptances)
 	const revisions = verifiedEntriesOf(declared.revisions)
-	// the lot store's retirements, read once for the state: green, the hook and the gate read them alike
-	const retired = readRetiredReds({ lotFolder, package: readPackagePrefix({ root }) })
+	const { retired } = declared
 	// read once for the state: why a changed test file ran no case
 	const zeroCases = judgeZeroCaseFiles({
 		root,
@@ -290,11 +318,14 @@ export async function readTddState(params: {
 		// the reds tdd green refuses, over every collected case: the gate and status print them as green does
 		unaccounted: unaccountedRedsOf({
 			ledger,
-			files: listed.map((file) => ({
-				file: file.file,
-				testFileHash: movedHashes.get(file.file) ?? testCode.get(file.file) ?? '',
-				movedFile: movedFiles.has(file.file),
-			})),
+			root,
+			base,
+			files: booksFilesOf({
+				files: listed,
+				notVitest: zeroCases.notVitest,
+				hashOf: (file) => movedHashes.get(file) ?? testCode.get(file) ?? '',
+				movedFiles,
+			}),
 			targets: EVERY_CASE_TARGETED,
 			cases,
 			accounted: new Set(cases.map(caseLabel)),
@@ -309,8 +340,25 @@ export async function readTddState(params: {
 		...(zeroCases.notVitest.length && { notVitest: zeroCases.notVitest }),
 		...(zeroCases.pytestIgnored.length && { pytestIgnored: zeroCases.pytestIgnored }),
 		...(hasMoves(moves) && { moves }),
-		...declared,
+		acceptances: declared.acceptances,
+		revisions: declared.revisions,
+		movedUses: movedUsesOf({
+			moves: movedEntries,
+			ledger,
+			cases,
+			files: listed.map((file) => ({ file: file.file, movedFile: movedFiles.has(file.file) })),
+			acceptances,
+			revisions,
+			retired,
+		}),
 	}
+}
+
+/** The use of each `moved` entry of the lot, read for the state: the gate and `lot status` print the same. */
+function movedUsesOf(
+	params: Omit<MovedEntryUseParams, 'entry'> & { moves: readonly LotMovedEntry[] },
+): MovedEntryUseLine[] {
+	return movedEntryReadsOf(params).map(({ entry, use }) => ({ entry, use }))
 }
 
 /** The notes of a case's line: those of the lot file's entries that name it, then the not-frozen note. */
@@ -344,18 +392,33 @@ function caseNotesOf(params: {
 	return [...notes, ...(notFrozen === undefined ? [] : [notFrozen])]
 }
 
-/** The lot file's `accept` and `revised` entries, each checked against the lot store; or why they cannot be read. */
-function readDeclared(params: {
+/**
+ * What the state reads of the lot before it judges a case, once for every path of the state (a change with test
+ * files, or one whose reds all left it): the lot file's `accept` and `revised` entries, each checked against the lot
+ * store, and the store's retirements of reds; or why the entries cannot be read.
+ */
+function readDeclaredOf(params: {
 	root: string
 	lotFolder: string | undefined
 	ledger: TddLedger
 	current: AcceptCurrents
-}): { acceptances: DeclaredCaseEntry[]; revisions: DeclaredCaseEntry[] } | { failure: string } {
+}):
+	| {
+			acceptances: DeclaredCaseEntry[]
+			revisions: DeclaredCaseEntry[]
+			retired: readonly RetiredRed[]
+	  }
+	| { failure: string } {
 	const acceptances = readAcceptances(params)
 	if ('failure' in acceptances) return acceptances
 	const revisions = readRevisions(params)
 	if ('failure' in revisions) return revisions
-	return { acceptances, revisions }
+	// green, the hook and the gate read the retirements alike
+	const retired = readRetiredReds({
+		lotFolder: params.lotFolder,
+		package: readPackagePrefix({ root: params.root }),
+	})
+	return { acceptances, revisions, retired }
 }
 
 /** Each case of a run at its case hash: what the readers of the lot file check its entries at. */

@@ -38,10 +38,14 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           written is not judged; a case with a red receipt that the run gave no verdict in its
           project (its file failed to load there, it was skipped, or its project does not run the
           file) is refused at every green that runs its file, naming the case and the project (exit
-          1, no receipt; status and the gate print the same refused line); the red of a case that
-          left its file, earned by a wrong test form, is retired by a person with lot gone <case>
-          <reason> --by <person> --lot <lot>: green no longer owes it, and a case put back under
-          that name starts without its earlier receipts
+          1, no receipt; status and the gate print the same refused line); a case with a red receipt
+          whose file left the change (deleted, restored to the base's text, renamed with no lot
+          moved entry, or no longer matched by the package's test globs) is refused left-change at
+          every green, also when no test file is new or changed (status and the gate print the same
+          refused line, the routes named: restore the file, lot moved then tdd red, or lot gone);
+          the red of a case that left its file or the change, earned by a wrong test form, is
+          retired by a person with lot gone <case> <reason> --by <person> --lot <lot>: green no
+          longer owes it, and a case put back under that name starts without its earlier receipts
   parts - a green naming no test file or case, in a lot's own worktree whose package declares
           dialecte.gate.hook, first runs that list's steps that do not count tests (the green judges
           the tests itself), scoped to the base as the commit hook runs them: a failing step refuses
@@ -50,7 +54,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           no hook list and a worktree of no lot run none; a change with no test file still runs
           them, and a whole green whose steps pass then exits 0 with no case to judge
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
-           test file or case (exit 2)
+           test file or case (exit 2); a refused line for each red case the change gives no verdict
+           (not-run, left-file, left-change, project-not-run); a moved entry whose source red
+           retired through the own red of its target prints superseded <from> retired through <to>
+           (the gate prints the same line)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
               back at an earlier content (a file put back) is written flagged rollback and never
               counted: its line carries not counted (production rolled back), the summary says, the
@@ -414,10 +421,15 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test gone and a deleted test file stay `deleted`. A changed test file whose run reports no case prints
     `refused  <file>  <reason>` (the reasons of `red` above), one no runner holds `outside  <file>
     not a test file of a known runner (no vitest config includes it, no node:test import)`. A ledger that cannot be read is refused with its
-    path. A case with a red receipt that the change gives no verdict (its file no longer holds it, or its project is
+    path. A case with a red receipt that the change gives no verdict (its file no longer holds it, its file left the change: `left-change`, or its project is
     no longer run; no retirement) prints the `refused  <case>  <detail>` line `tdd green` prints, after the
-    `cannot list` lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`,
-    `unaccounted: [{ testCase, reason }]` (always, `[]` when none), and, only
+    `cannot list` lines. A `lot moved` entry whose source red retired through its target (the target earned its own
+    red at its current call, nothing was carried) prints `superseded  <from>  retired through <to>`, in the gate's
+    details too; the red is not owed again. `tdd green` with no test file new or changed still refuses (`no test file
+    new or changed since the base`) and, when a red's file left the change, adds that red's `refused  <case>  <detail>`
+    lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`,
+    `unaccounted: [{ testCase, reason }]` (always, `[]` when none), `movedUses: [{ entry, use }]` (each
+    `lot moved` entry with its use: `carries`, `superseded`, `in-use` or `unused`), and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
     files out of the selection).
   - An accept that does not count says why and names its route under the case's line, in `status`, `red`,
