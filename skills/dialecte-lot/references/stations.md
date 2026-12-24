@@ -30,7 +30,7 @@ or `--round` - and ends it with the command that start prints. A judging station
 read there, never restated from memory. A run that failed ends with a non-zero `--exit` and no verdict word (or
 `failed` / `limit`), and the walk runs the station again. An edit station takes the one route word its row holds:
 an implementer that finds a test wrong ends `--verdict back`, and the walk names the test writer; a fixer ends
-`fixed`, or `disagreed`, which makes the walk ask an adjudicator. The walk's `adjudicator` and
+`fixed`, or `disagreed`, which makes the walk ask an adjudicator after a review round (after an independent review it asks none). The walk's `adjudicator` and
 `independent-reviewer` have no section of their own: the `reviewer` agent below plays them, spawned fresh.
 
 **Never, every station**: commit, stage (`git add`), push, merge, `git stash`, `git reset`, `git restore`,

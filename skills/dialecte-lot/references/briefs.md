@@ -197,7 +197,7 @@ Station: fixer (references/stations.md), played by a fixer agent or the implemen
 Tier: <standard for wording or naming findings | the implementer's tier otherwise> (resume the implementer
   when it is on that tier: its context is warm)
 For each: agree (fix, test if behaviour changed) / disagree (one line why) / needs the user. Your station ends
-  `--verdict disagreed` when you disagree with a finding (the walk asks an adjudicator), else `--verdict fixed`.
+  `--verdict disagreed` when you disagree with a finding (after a review round the walk asks an adjudicator), else `--verdict fixed`.
 Blast radius, one line under each fix: what it widens, excludes or replaces (a pattern, a list, an include, a type
   now matching more or less; the earlier code or fix it replaces), and the findings-ledger rows it touches - its
   own and any other whose code it changes ("none beyond <id>" when so). The next round's reviewer starts there.

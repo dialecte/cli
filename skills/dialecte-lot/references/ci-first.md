@@ -24,7 +24,7 @@ request, and the person's go queues it. A hand-over there is wasted work and a s
 ## What each verb does here
 
 Run the repository's pinned cli, `npx dialecte <verb>` from the package root: the same version its commit hook and
-CI call. Never `@latest` or another checkout's cli. The order is the walk's: run what `lot status <id>` names next.
+CI call. Never `@latest` or another checkout's cli. The one exception is the cli's own repository, where the cli that judges a lot is the main checkout's build (`dialecte-contributing`, references/lot-in-a-package.md). The order is the walk's: run what `lot status <id>` names next.
 
 - **`lot start <brief.json>`**, with `--dry-run` first, then without: the worktree is made on the lot branch. An
   overlap with another open lot is refused: narrow the scope first - edit your brief's scope down to the files the

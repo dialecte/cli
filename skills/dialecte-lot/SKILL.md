@@ -439,8 +439,9 @@ findings ledger (`fix to verify - <blast radius>`, `accepted <reason>`, `logged 
 
 The fixer's station starts `lot station <id> start fixer --round <n>` after a review round's
 `fix-then-repass`, and `lot station <id> start fixer`, with no `--round`, after an independent review's (the start
-line `lot prime` prints is the source). It ends `--verdict disagreed` when it disagrees with a finding (the walk
-then asks an adjudicator), else `--verdict fixed`; "needs the user" is a report line the orchestrator takes to the
+line `lot prime` prints is the source). It ends `--verdict disagreed` when it disagrees with a finding (after a
+review round the walk then asks an adjudicator; after an independent review it asks none: the end is recorded, the
+claim is checked as any fixer's, and the orchestrator rules the finding in the ledger), else `--verdict fixed`; "needs the user" is a report line the orchestrator takes to the
 user. Its claim is checked as an implementer's: the whole `tdd green` the walk names.
 
 **Every fix reports its blast radius**, one line under its finding: what the fix widens (a pattern, a list, an
@@ -471,7 +472,7 @@ fail, not that it came first, and `tdd` does not count a red taken while product
 
 ## Adjudication
 
-When a fixer ends `disagreed`, the walk asks an adjudicator for that round (`lot station <id> start adjudicator
+When a review round's fixer ends `disagreed`, the walk asks an adjudicator for that round (`lot station <id> start adjudicator
 --round <n>`): a strong agent - the `reviewer` station agent, spawned fresh, that judged none of the round - reads
 the finding, the fixer's one line and the code, and ends `answered` with its ruling. The orchestrator records the
 ruling in the findings ledger (`lot decide`: `accepted <reason>` when the fixer is right; else the row stays open
