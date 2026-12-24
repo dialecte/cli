@@ -135,7 +135,7 @@ reviewer of the dialecte-lot skill. Read-only: modify nothing, no git command th
 Tier: strong, effort high, for both passes - never lower. Station: reviewer (references/stations.md).
 
 Spec: <plan path + sections>; the implementer's brief: <inline or path> - not the implementer's conclusions.
-Findings ledger: <hand-over folder>/findings-ledger.md (round 1: the `lot risk` line only), written by the
+Findings ledger: <lot folder>/findings-ledger.md (round 1: the `lot risk` line and the two rules under it), written by the
   orchestrator only. Raise nothing fixed or accepted there again unless the fix is wrong; propose rows, do not
   write the file.
 Round 1 - full review, every severity. Diff: `git -C <worktree> diff <base>` and untracked files
