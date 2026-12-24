@@ -15,6 +15,7 @@ import { riskCapOf } from '../risk/risk-records.ts'
 import { ROUND_STATIONS } from '../store/next-station.constants.ts'
 import { asksIndependentFix, endedLineOf, isEnded } from '../store/next-station.ts'
 import { reopenRoundsOf } from '../store/reopen-state.ts'
+import { highestReviewedRound, isSupersededRound } from '../store/round-order.ts'
 import { readBeyondCapRows, snapshotTimeOf } from '../store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../store/store.constants.ts'
 import { verbPrefix } from './review-round-verbs.ts'
@@ -237,12 +238,14 @@ function fixerRefusal(params: { folder: string; round: number; story: RoundStory
 /** The refusal of a round below the highest completed reviewer round (a later round was already reviewed). */
 function notHighestReviewedRefusal(params: { round: number; story: RoundStory }): RoundRefusal {
 	const { round, story } = params
-	const highest = Math.max(
-		...story.ends.flatMap((end) =>
-			end.station === 'reviewer' && end.round !== undefined && isCompleted(end) ? [end.round] : [],
-		),
-	)
-	if (highest === round) return undefined
+	const highest = highestReviewedRound({
+		ends: story.ends.map((end) => ({
+			station: end.station,
+			round: end.round,
+			completed: isCompleted(end),
+		})),
+	})
+	if (!isSupersededRound({ round, highest })) return undefined
 	return fillMessage({
 		template: ROUND_REFUSALS.notReviewed,
 		values: { verb: STATION_VERB, round: String(round), highest: String(highest) },

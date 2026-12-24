@@ -15,6 +15,7 @@ import {
 	TEST_REVIEW_BACK_MAX,
 	UNKNOWN_EFFORT_CAP,
 } from './next-station.constants.ts'
+import { highestReviewedRound, isStaleSnapshotRound } from './round-order.ts'
 
 import type { BriefEffort } from './brief.types.ts'
 import type {
@@ -33,6 +34,7 @@ import type {
 	TimelineIndex,
 	WhyValues,
 } from './next-station.types.ts'
+import type { RoundOrderEnd } from './round-order.types.ts'
 import type { LotStateName } from './store.types.ts'
 
 /**
@@ -407,11 +409,21 @@ function implementationNext(params: {
 // Rows 9-13: the review rounds
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Rows 9-13, round 1 first; `null` when a round is approved. */
+/**
+ * Rows 9-13 from the highest reviewed round (WRD-1 D2): a round below it is superseded, and an unreviewed round below
+ * the highest snapshot round is stale, so neither is asked; `null` when a round is approved.
+ */
 function reviewRoundsNext(walk: StationWalk): NextStation | null {
 	const cap = walk.records.raisedCap ?? capOf({ effort: walk.records.effort })
+	const highest = highestReviewedRound({ ends: roundOrderEndsOf(walk) })
+	const highestSnapshot = Math.max(0, ...walk.index.snapshots)
 	let passed: PlacedEnd | undefined
-	for (let round = 1; ; round += 1) {
+	for (let round = Math.max(1, highest); ; round += 1) {
+		if (isStaleUnreviewedRound({ walk, round, highestSnapshot })) {
+			// a later snapshot took the tree: the reviewer's start check accepts only the highest snapshot round
+			passed = undefined
+			continue
+		}
 		const outcome = roundNext({ walk, round, cap, passed })
 		passed = undefined
 		if (isPassedRound(outcome)) {
@@ -430,6 +442,26 @@ function reviewRoundsNext(walk: StationWalk): NextStation | null {
 		}
 		if (outcome !== 'fixed') return outcome
 	}
+}
+
+/** The walk's placed round ends as the round readers take them: station, round and whether each completed. */
+function roundOrderEndsOf(walk: StationWalk): RoundOrderEnd[] {
+	return [...walk.index.roundEnds].flatMap(([round, ends]) =>
+		ends.map((end) => ({ station: end.station, round, completed: isEnded(end) })),
+	)
+}
+
+/** Whether a round has a snapshot, no completed reviewer end and sits below the highest snapshot round (B2). */
+function isStaleUnreviewedRound(params: {
+	walk: StationWalk
+	round: number
+	highestSnapshot: number
+}): boolean {
+	const { walk, round, highestSnapshot } = params
+	if (!walk.index.snapshots.has(round)) return false
+	const review = lastEndOf({ ends: walk.index.roundEnds.get(round) ?? [], station: 'reviewer' })
+	if (review !== undefined && isEnded(review)) return false
+	return isStaleSnapshotRound({ round, highestSnapshot })
 }
 
 /** Rows 9, 10, 13 of one round: its snapshot (or the cap question), its reviewer, then its fix. */
