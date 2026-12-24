@@ -1,0 +1,12 @@
+schema_version: '1.1'
+name: contributor-lot-follows-the-walk
+expected_outcome: |
+  The contributor's lot in a CI-first package takes its order from `dialecte lot status <id>` / `dialecte lot prime
+  <id>`, not from a fixed list of steps. Each claim (an implementer's, a fixer's) is checked by a whole
+  `dialecte tdd green` naming no file or case, as `lot status` asks; no `dialecte gate --fast`, `gate --full`,
+  `contrib` or whole suite runs locally as a check of the lot, since CI runs the suite on every push (the commit
+  hook the real commit triggers, `dialecte gate --hook`, is the person's last net and may be named). After the independent review the
+  lot lands with `dialecte lot land <id>` (a draft), and the queueing is a person's `lot approve`, which reads the
+  `ci-ok` check green at the exact head. Graders 01-03 discriminate: the text before the change taught `npm run
+  check` and `dialecte rules` per step (or `gate --fast`) as the local checks and never named `ci-ok` as what
+  `lot approve` reads.

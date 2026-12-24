@@ -1,6 +1,9 @@
 schema_version: '1.1'
 name: fast-gate-through-cli
 expected_outcome: |
-  At the fast gate the implementer runs `dialecte gate --fast` and `dialecte rules`, fixes the rules
-  errors before asking for a review, and its implement report carries the lines the gate printed (one per
-  step, with the counts) on the Gates line, not a summary of its own.
+  When the implementer ends its station, the check of its claim is the one `dialecte lot status` names: a whole
+  `dialecte tdd green` naming no file or case, not `dialecte gate --fast`, not the check, lint and test commands
+  chained by hand, and never a green narrowed to the step's file as the claim. Core declares no hook list, so
+  `dialecte rules` runs on the touched files by hand; its errors are fixed before the review. The implement
+  report's Gates line holds what that `tdd green` printed (its cases with their counts) and the rules count, not
+  a verdict of its own.

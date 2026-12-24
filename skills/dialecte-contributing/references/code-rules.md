@@ -118,7 +118,7 @@ does not name.
   any committed file or commit message - code, comments, tests, skill text and its evals, docs, CHANGELOG. A
   dialecte serves every app alike: say what the behaviour is, not who asked for it ("an app", "a consumer").
   The names live on the machine only, `git config --global dialecte.consumerNames "<name>, <name>"`, never in a
-  repository; from cli 0.3.0, `dialecte rules` and `dialecte handover` refuse each as a whole word in a
+  repository; `dialecte rules` and `dialecte handover` refuse each as a whole word in a
   contributor package (`consumer tool name`). A file your lot touches that already names one is refused too:
   reword that line only, and list it in the hand-over.
 - Do not create documentation that was not asked for, beyond the docs + CHANGELOG the Definition
@@ -143,16 +143,3 @@ argument, a plan or ticket tag or a standard citation (the package's own pattern
 errors; positional parameters beyond a leading `query` / `tx` and abbreviated names are warnings. Fix
 every error; answer every warning (fix it, or say in the hand-over why the shape is right). It exits 1
 on an error. A finding that is wrong is a cli bug: report it, do not work around it.
-
-`rules` comes with `@dialecte/cli` 0.2.0 or later. Without it, the same checks as greps (not
-tests/types/constants files for the first two); the last two mirror the patterns `rules` and
-`handover` share (the cli's committed-text constants):
-
-```bash
-grep -nE '^(export )?type [A-Z]|^(export )?interface ' <impl files>    # inline types?
-grep -nE '^const [A-Z_]+ ' <impl files>                                # module constants outside *.constants.ts?
-grep -nE 'const [a-zA-Z]+ = (async )?\(' <files>                       # arrow-function declarations?
-grep -nE '\((await |.*, await )' <files>                               # await inside an argument?
-grep -nE '\blot [A-Z0-9]|\bAC[0-9]|#[0-9]{3,}\b' <files>               # plan / ticket tags?
-grep -nE '§ ?[0-9]|Tables? [0-9]|Annex [A-Z]|[Cc]lause [0-9]' <files>  # standard citations? (a dialecte's skill adds its standard's names)
-```

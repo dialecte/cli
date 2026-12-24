@@ -1,0 +1,3 @@
+### Changed
+
+- The `dialecte-lot` and `dialecte-contributing` skills the cli ships name a role for each station (test writer, test reviewer, implementer, reviewer, fixer, adjudicator, independent reviewer) instead of a station number, and take the order of a lot from `dialecte lot status` and `dialecte lot prime`: a claim is checked by a whole `dialecte tdd green`, a CI-first lot runs no gate locally and lands with `dialecte lot land`, and `lot approve` reads the `ci-ok` check at the head. `dialecte-lot` gains a design page (the brief's fields, the wiring table, the dry run). Both skills describe the cli they ship with: the fallbacks for older cli versions are gone.

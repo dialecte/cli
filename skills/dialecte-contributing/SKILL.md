@@ -86,6 +86,9 @@ what the station records for the hand-over card).
 
 ## The workflow
 
+What a change holds, and the verb that proves each part. Run as a `dialecte-lot` lot, the order is the walk's:
+`lot status <id>` names the station or check to run next, never this list.
+
 1. **Orient**: read the nearest existing example of what you build (an extension in the same
    package, a hook sub-file, its test) and the package's `doc/` page for the surface. Copy shapes,
    don't invent them. A new extension verb starts from `npx dialecte new verb <namespace>
@@ -94,16 +97,18 @@ what the station records for the hand-over card).
    (`skills check` refuses them until written).
 2. **Red first, proven by the cli**: the tests come first, from the spec, before any production code:
    a test written after the code can be shaped to please it. Write the table cases (the `dialecte`
-   skill's references/testing.md); where the code does not exist yet, a stub with its real type whose body
-   throws `new Error('not implemented: <name>')`, called inside an `expect(...)` a matcher completes.
+   skill's references/testing.md); where the code does not exist yet, a stub: a new function or class with its
+   real types whose body throws `new Error('not implemented: <name>')`, called inside an `expect(...)` a matcher
+   completes. A constants module is never a stub: its values are the behaviour, a test states the expected text
+   and the implementer writes the constant.
    Remove every focus marker (`.only`, `only: true`) **before** the red: `tdd red` refuses a file holding
    one, and removing it after would be an edit after red. Then `npx dialecte tdd red`: each new or changed
    case must fail on an assertion (or the stub's error inside `expect`); a pass, a missing export, a type
    or syntax error, a timeout is refused with its kind - fix the test. Then the minimum code, the test code
    untouched (tests, helpers, fixtures, snapshots), until `npx dialecte tdd green` (test code edited after
    its red is refused there; snapshots are never written by the run: write a snapshot test's snapshot
-   before the red). `npx dialecte tdd status` shows where each case stands. With sub-agents, the test, the
-   test review and the code are three agents (`dialecte-lot`, Station 1). Tests share a loaded machine: a
+   before the red). `npx dialecte tdd status` shows where each case stands. With sub-agents, the test
+   writer, the test reviewer and the implementer are three agents (`dialecte-lot`), in the order the walk names. Tests share a loaded machine: a
    test owns its temporary folder, and a time bound carries slack and never counts a worker's start; a test
    that reads the disk, spawns a process or measures time carries an explicit bound, named
    (`SOURCE_SCAN_TIMEOUT_MS` in core's `src/test/test-timing.constants.ts`) and several times what the test
@@ -115,13 +120,18 @@ what the station records for the hand-over card).
 3. **Implement under the code rules**: [references/code-rules.md](references/code-rules.md).
    Read it before writing the first line; most review comments come from it. `npx dialecte rules`
    checks them on the changed files.
-4. **Gates** (below): `gate --fast` and `npx dialecte rules` per step (fix every `rules` error before the
-   review), `gate --full` once per lot, then `dialecte contrib` (`@dialecte/cli` 0.3.0); docs + CHANGELOG if the
-   surface changed. In a CI-first repository (step 6) only `npm run check` and `npx dialecte rules` on the touched
-   files run locally: CI runs the rest on every push.
+4. **Gates** (below). In a lot, the check `lot status <id>` names: a claim is a whole `npx dialecte tdd
+   green` (no file or case named), which in a package that declares `dialecte.gate.hook` (the cli today) first
+   runs that list's steps that count no tests; where no hook list runs `rules`, run `npx dialecte rules` on the
+   touched files; fix every `rules` error and answer every warning (fix it, or say in the hand-over why the shape is right) before the review. A hand-over lot closes
+   on `gate --full`, then `dialecte contrib`, when the walk asks them; a lot in a CI-first repository (step 6) runs
+   no `gate --fast`, `gate --full`, `contrib` or whole suite locally: CI runs the suite and the contrib steps on every push. Outside a lot,
+   even in a CI-first repository, run `gate --fast` and `npx dialecte rules` while iterating, `gate --full` once,
+   then `dialecte contrib`. Docs + CHANGELOG if the surface changed.
 5. **Independent review**: have a fresh reviewer (a sub-agent with only the spec, the diff and
-   these rules, or a human) read the diff against the previous version before hand-over. Self-review
-   re-reads your own intent and misses weakened assertions and unusable types.
+   these rules, or a human) read the diff against the previous version before hand-over; in a lot, the walk
+   asks it (`independent-reviewer`). Self-review re-reads your own intent and misses weakened assertions and
+   unusable types.
 6. **Land it** by the repository's flow. **CI-first** (main only through the merge queue: its
    `.github/workflows/ci.yml` runs on `merge_group` with a `ci-ok` job; today the cli and core): commit on the lot branch through the
    hook (never `--no-verify`), then `npx dialecte lot land <id>` (it always opens a draft), and report the draft pull request; never
@@ -130,7 +140,7 @@ what the station records for the hand-over card).
    lots file, the command writes the hand-over folder and prints the card the user gets
    ([references/landing-changes.md](references/landing-changes.md)); the agent never commits or pushes.
 
-Run as a `dialecte-lot` lot, each station gains the package's own steps: [references/lot-in-a-package.md](references/lot-in-a-package.md)
+Run as a `dialecte-lot` lot, the roles gain the package's own steps: [references/lot-in-a-package.md](references/lot-in-a-package.md)
 (the mutation switch, `dialecte rules`, `dialecte contrib`, `mutants status`, merges onto a moved main).
 
 ## Test tiers
@@ -163,25 +173,27 @@ In a package whose vitest config has a `node` project (core), a test runs in one
 
 ## Definition of Done - every change, in the changed package
 
-Run it with `npx dialecte gate --fast` while iterating and `npx dialecte gate --full` once per lot,
-from the package root; before the branch merges, also the whole suite in the browser (step 4
-below). In a CI-first repository (the cli, core) CI runs all of it: locally only `npm run check` and
-`npx dialecte rules` on the touched files (`dialecte-lot` references/ci-first.md). The gate runs each step below unfiltered and judges it on its exit code and on the counts
+In a lot, run the check `lot status <id>` names (`dialecte-lot`, The checks): a claim's whole `tdd green`,
+and `gate --full` at a hand-over lot's close when the walk asks it. In a CI-first repository (the cli, core) CI
+runs the suite, the docs build and the type bench on every push, and a lot there runs no gate locally
+(`dialecte-lot` references/ci-first.md). Outside a lot, even in a CI-first repository, run `npx dialecte gate --fast` while iterating and `npx dialecte gate
+--full` once, from the package root; before the branch merges, also the whole suite in the browser (step 4
+below). The gate runs each step below unfiltered and judges it on its exit code and on the counts
 the step printed (a test step that counts no test fails), prints one line per step,
 restores the generated docs the package declares after the docs build, and refuses to run while a
 hand-over script holds the repository. With `--fast`, a change that touches no test (a doc edit)
 passes the tests step with the note "no test file is affected by the change"; any other run that
 counts no test fails. Paste its lines in your report: they are the real counts. A gate of the same
 mode on a tree it already passed, with the same lock, linked dependencies and steps, runs its hygiene and `tdd`
-step, then answers the rest from that record (`reused`, from cli 0.2.0). `--no-reuse` forces a run: only when the
+step, then answers the rest from that record (`reused`). `--no-reuse` forces a run: only when the
 person asks, or when something outside the key changed (an edit, a lock or a linked dependency already makes a
 new key).
 
 Both modes run a **`tdd` step** after the hygiene: every new or changed test case holds a red receipt and a
 later green one (`dialecte tdd red` / `green`), and the test code (helpers, fixtures, snapshots included)
 is as the last red run froze it; a lot that changes no behaviour (wording, rename, docs) is declared
-exempt by the orchestrator in `.dialecte/lot.json` (`{ "tdd": "exempt: <reason>" }`, never committed),
-and the gate prints how many production and test files the change still touches.
+exempt with `npx dialecte lot exempt <reason>`, which writes the engine's record `.dialecte/lot.json` (never
+written by hand, never committed) and lets the gate's `tdd` step pass; the gate prints how many production and test files the change still touches.
 
 `--fast` starts with the worktree's **hygiene**: nothing staged, no stash entry pushed on this
 worktree's branch since `dialecte worktree add` made it (other branches' entries are only noted), and
@@ -199,9 +211,7 @@ parallel** - a defect of the test or the code, reported with its files and fixed
 tuned on a quiet machine, a shared temporary folder, port or build output, browser state, an inherited environment
 variable), never answered by throttling the next runs. The gate does this rerun itself on a vitest test step: a
 step that passes on it is green and its line says `flaky in parallel` with one `flaky <file>` line per file - read
-the flag on a green gate; one that fails again says `real failure`. A failing step line that says neither comes
-from a cli without the rerun: rerun its files by hand. Such a cli may still hold a machine lock around `--full`,
-its heavy steps and `tdd`: let it wait.
+the flag on a green gate; one that fails again says `real failure`.
 
 **Waiting on a long run** (`gate --full`, a mutation run, a bench): start it in the background with its output in
 a log - your harness's background run, or `cmd > "$log" 2>&1 & echo $! > "$pidfile"` - then wait for the
@@ -212,34 +222,28 @@ ends (`pgrep -f "[v]itest run"` if it is unavoidable). When the wait ends, read 
 summary line: "no process found" is not a pass.
 
 Read the step list in the package's `package.json` (`"dialecte": { "gate" }`) when it overrides the
-defaults. The gate, `rules`, `new verb`, `handover` and the `skills` check of step 6 come with `@dialecte/cli`
-0.2.0 or later. Read the package's pin first (`npm ls @dialecte/cli`): with an older one, every such command
-runs as `npx @dialecte/cli@^0.2.0 <command>` - never `@latest`, which can be older than 0.2.0 and lacks them -
-or the steps by hand:
+defaults. What each step runs (the gate runs them for you; run one by hand only to iterate on it):
 
 1. `npm run check` - type-checks sources AND tests, lint, format. Never a bare `tsc --noEmit`
    (`tsconfig.json` is a solution file and checks nothing).
-2. `npx oxfmt <changed files>`.
+2. `npx oxfmt <changed files>`: only the files you changed, never a glob or a whole-repo format run, and never reflow a line by hand to match a neighbour; the check accepts what the formatter writes.
 3. `npm run build` - runs the type-check in parallel and emits declarations (vite-plugin-dts),
    which catches union-assignability errors the editor misses.
-4. The tests, by tier: `npm run test:node` per step (the fast gate runs its changed files), the
+4. The tests, by tier: `npm run test:node` while iterating (`gate --fast` runs the changed files), the
    browser-only list once per lot (`npx vitest run --project browser`, in the full gate), and
    `npm run test:browser:all` - the whole suite in the browser - once before the branch merges. A failing run of
    any tier first gets its one serial rerun (above); a case that still fails there while it passes in the other
    tier is a tier difference - a bug, never retried further, never hidden ([Test tiers](#test-tiers)). A package without a `node` project: `npx vitest run`
    (`npm run test` is watch mode in some packages; create uses `npm run test:ts` + `test:py`).
    One file while iterating: [Test tiers](#test-tiers).
-5. `npm run doc:build` - the VitePress docs build. From cli 0.3.0 a dialecte package
+5. `npm run doc:build` - the VitePress docs build. A dialecte package
    (`"dialecte": { "profile": "contributor" }`) runs it, with the type bench, the code rules and the release
    check, in `npx dialecte contrib` after a green `gate --full` and before the hand-over, whose `contrib`
    guard refuses a tree without a green record of it. In a CI-first repository CI runs the docs build, not
    `contrib`.
 6. `npm run skills:generate`, then `npm run skills:check` - every change, not only one that touches a skill:
    the check fails on a name, path or script a skill cites that no longer exists, and on a public function
-   without its JSDoc summary and `@intent` (below). The scripts run the package's pinned cli; with a pin
-   older than 0.2.0 they check neither, so run `npx @dialecte/cli@^0.2.0 skills generate` and
-   `npx @dialecte/cli@^0.2.0 skills check` instead (it fails loudly while 0.2.0 is unpublished, never falls
-   back to an older cli).
+   without its JSDoc summary and `@intent` (below). The scripts run the package's pinned cli.
 
 If public API or user-visible behaviour changed, it is not done until you also:
 
@@ -271,7 +275,7 @@ Fast targeted runs while iterating. Mutation testing runs beside the lot instead
 ## Mutation testing
 
 In a package that declares a mutation scope (`package.json` `"dialecte": { "mutation" }`), `dialecte mutants`
-(`@dialecte/cli` 0.2.0) runs StrykerJS on it and keeps every survivor in a ledger until it is handled; `dialecte
+runs StrykerJS on it and keeps every survivor in a ledger until it is handled; `dialecte
 mutants` with no verb prints each verb's usage. The scripts do the bookkeeping, so your tokens go to judgment only.
 
 - **The switch is per lot**, in `.dialecte/lot.json`: `dialecte lot mutation off|changed|audit|gate`. Without it, a
@@ -335,7 +339,7 @@ script is written); a test that passes on its first run may be green by accident
 ## Skills ship with the code
 
 Each package carries the skills that describe it in `skills/<name>/` (published in its npm tarball):
-core has `dialecte`, `dialecte-contributing` and `dialecte-lot`, create `dialecte-create`, and every dialecte
+core has `dialecte`, the cli `dialecte-lot` and `dialecte-contributing`, create `dialecte-create`, and every dialecte
 package its own `dialecte-<id>` with the knowledge of its schema. A skill changes in the same PR as the code it describes - never
 in another repository afterwards. `@dialecte/cli` maintains them:
 
