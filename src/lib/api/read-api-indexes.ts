@@ -67,11 +67,12 @@ export function ownIndexPathsIn(files: Iterable<string>): string[] {
 /** The absolute paths of the `api.json` files `readApiIndexes` reads from `cwd`, in discovery order. */
 export function apiIndexFilesOf(params: { cwd: string }): string[] {
 	const { cwd } = params
-	// a folder with no manifest depends on nothing: only its own skills
-	const installed = existsSync(join(cwd, 'package.json'))
+	// discovery's sources hold the cwd package's own skills folder too; a folder with no manifest cannot be
+	// discovered from and depends on nothing: only its own skills
+	const folders = existsSync(join(cwd, 'package.json'))
 		? discoverSkillSources({ cwd }).sources.map((source) => source.path)
-		: []
-	return [...ownSkillFolders(cwd), ...installed]
+		: ownSkillFolders(cwd)
+	return folders
 		.map((folder) => join(folder, API_JSON_FOLDER, API_JSON_FILE))
 		.filter((path) => existsSync(path))
 }
