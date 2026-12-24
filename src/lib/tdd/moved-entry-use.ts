@@ -14,7 +14,7 @@ import type {
 	MovedEntryUseParams,
 	MovedUseCase,
 } from './moved-entry-use.types.ts'
-import type { TddLedger, TestCaseId } from './tdd.types.ts'
+import type { TestCaseId } from './tdd.types.ts'
 
 /**
  * `carries` first (a counting `moved`-flagged red of a listed target at its hash now, or a listed `movedFile`
