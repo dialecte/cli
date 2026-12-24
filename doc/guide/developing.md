@@ -1,7 +1,8 @@
 # Developing the cli
 
-This page is for whoever changes the cli itself. In its own repository the cli runs from its sources:
-`node src/cli.ts <command>`.
+This page is for whoever changes the cli itself. In its own repository the cli runs from its sources,
+`node src/cli.ts <command>`, except `tdd`, `gate`, `lot` and `handover` in a linked worktree: they run the main
+checkout's build and refuse their own sources.
 
 ## Core in the tests
 
@@ -27,8 +28,9 @@ receipts, then `check` and `rules` on the touched files. It runs no test suite: 
 push. `worktree add` copies the hooks folder into each new worktree.
 
 In the main checkout, the `post-merge` hook rebuilds `dist/` after a merge, such as a `git pull`. The build goes to a
-folder of its own and replaces `dist/` only when it succeeds; a linked worktree builds nothing. Run main's cli as
-`node src/cli.ts`.
+folder of its own and replaces `dist/` only when it succeeds; a linked worktree builds nothing. In the main checkout
+run the cli as `node src/cli.ts`; from a linked worktree, run `tdd`, `gate`, `lot` and `handover` as
+`node <main checkout>/dist/cli.js`.
 
 ## The gate
 

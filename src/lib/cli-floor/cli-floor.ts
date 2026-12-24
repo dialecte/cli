@@ -39,6 +39,7 @@ import {
 	FLOOR_SOURCE_TEXTS,
 	MISSING_VERSION,
 	OPTION_PREFIX,
+	OWN_BUILD_HINT,
 	OWN_CLI_HINT,
 	PACKAGE_CLI_HINT,
 	PACKAGE_INSTALL_HINT,
@@ -434,15 +435,17 @@ function sourceTextOf(params: { floor: CliFloor }): string {
 }
 
 /**
- * The hint's template: the cli repository's sources, a stale install's `npm install`, or for a package `npm install`
- * there and, from a linked worktree, the main checkout's own cli.
+ * The hint's template: the cli repository's sources in its main checkout and its main checkout's build from a linked
+ * worktree, a stale install's `npm install`, or for a package `npm install` there and, from a linked worktree, the
+ * main checkout's own cli.
  */
 function hintOf(params: {
 	floor: CliFloor
 	running: RunningCli
 	main: string | undefined
 }): string {
-	if (params.floor.source === 'own') return OWN_CLI_HINT
+	if (params.floor.source === 'own')
+		return params.main === undefined ? OWN_CLI_HINT : OWN_BUILD_HINT
 	if (runsInstalledCli(params)) return STALE_INSTALL_HINT
 	return params.main === undefined ? PACKAGE_INSTALL_HINT : PACKAGE_CLI_HINT
 }

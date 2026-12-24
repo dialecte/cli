@@ -115,41 +115,41 @@ describe('planStationAgents', () => {
 		expect(content.split('\n').length).toBeLessThan(25)
 	})
 
-	it('the frontmatter of each station -> name, description, tools and model byte for byte as at a0b70c8, except the grader on the strong model (amendment 1)', () => {
+	it('the frontmatter of each station -> name, description, tools and model byte for byte as at a0b70c8, except the grader on the strong model (amendment 1) and the lot stations’ descriptions of SLF-1', () => {
 		const expectedByStation: Record<string, string[]> = {
 			'test-writer': [
 				'name: dialecte-test-writer',
-				'description: "Dialecte lot, test station of one brief step: writes the tests (and stubs) from the brief and the existing code, then proves them red with `dialecte tdd red`. Give it the brief step."',
+				'description: "Dialecte lot, test writer of one brief step: writes the tests (and stubs) from the brief and the existing code, proved red with `dialecte tdd red`. Give it the brief step."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: sonnet',
 			],
 			'test-reviewer': [
 				'name: dialecte-test-reviewer',
-				'description: "Dialecte lot, test review before any code: reads only the tests against the brief (does each pin a behaviour, would a plausible wrong implementation fail it). Read-only."',
+				'description: "Dialecte lot, test reviewer of one brief step: reads only the tests against the brief (does each pin a behaviour, would a plausible wrong implementation fail it). Read-only."',
 				'tools: Read, Glob, Grep, Bash, Skill',
 				'model: opus',
 			],
 			implementer: [
 				'name: dialecte-implementer',
-				'description: "Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief."',
+				'description: "Dialecte lot, implementer on a mechanical or fully specified lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: sonnet',
 			],
 			'implementer-strong': [
 				'name: dialecte-implementer-strong',
-				'description: "Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief."',
+				'description: "Dialecte lot, implementer on a design-heavy lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: opus',
 			],
 			reviewer: [
 				'name: dialecte-reviewer',
-				'description: "Dialecte lot, Station 3 (independent review): pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions."',
+				'description: "Dialecte lot, independent reviewer: pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions."',
 				'tools: Read, Glob, Grep, Bash, Skill',
 				'model: opus',
 			],
 			fixer: [
 				'name: dialecte-fixer',
-				'description: "Dialecte lot, Station 4 (fix mode) on wording and naming findings: fixed, disagreed or escalated per finding. Give it the findings."',
+				'description: "Dialecte lot, fixer on wording and naming findings: fixed, disagreed or escalated per finding. Give it the findings."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: sonnet',
 			],
@@ -183,6 +183,27 @@ describe('planStationAgents', () => {
 			expect(content.split('\n').slice(0, lines.length + 2)).toEqual(['---', ...lines, '---'])
 		}
 	})
+
+	it.each(
+		STATIONS.map(function caseOf(station) {
+			return { name: station.name, description: station.description }
+		}),
+	)(
+		'NP1 the $name station -> its description names no walk position, no order word, no command but its own tdd verb',
+		({ description }) => {
+			const procedurePatterns = [
+				/`dialecte (?!tdd (?:red|green)`)[^`]*`/,
+				/\bStation \d/,
+				/\b(?:then|before|after)\b/,
+			]
+
+			expect(
+				procedurePatterns.filter(function matches(pattern) {
+					return pattern.test(description)
+				}),
+			).toEqual([])
+		},
+	)
 
 	it('STATIONS -> an access per station (no tools, no role), as the brief pins them', () => {
 		expect(STATIONS.map((station) => [station.name, station.access])).toEqual([

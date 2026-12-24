@@ -24,8 +24,11 @@ export const FLOOR_SOURCE_TEXTS = {
 /** Added to a floor's source when it was read at the base branch's tip. */
 export const AT_BRANCH_SUFFIX = ' at {branch}'
 
-/** The hint of a floor read in the cli repository itself: its own sources. */
+/** The hint of a floor read in the cli repository's main checkout: its own sources. */
 export const OWN_CLI_HINT = 'run the repository’s own cli: node {root}/src/cli.ts {command} …'
+
+/** The hint of a floor read in a linked worktree of the cli repository: the main checkout's build, its one judge. */
+export const OWN_BUILD_HINT = 'run the main checkout’s build: node {main}/dist/cli.js {command} …'
 
 /** The hint of a package's floor in a worktree: install there, or run the main checkout's own cli. */
 export const PACKAGE_CLI_HINT =
