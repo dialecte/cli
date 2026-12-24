@@ -12,6 +12,8 @@ import type { LiveOutput, StepProgress } from '../lib/progress/step-progress.typ
 export type GateRunParams = {
 	cwd: string
 	argv: string[]
+	/** The path the running cli was started by; default: the process's (`process.argv[1]`). */
+	invokedPath?: string
 	/** Where each step's start line (or spinner) goes while it runs; the result is returned at the end. */
 	live?: LiveOutput
 	/** `--hook`: the index file git handed the commit hook (relative: to the worktree top); default: the worktree's own index. */

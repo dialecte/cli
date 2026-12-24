@@ -46,10 +46,17 @@
  * the hand-over base `handover run` hands down (`DIALECTE_HANDOVER_BASE` with `DIALECTE_HANDOVER_FOLDER`) when a live
  * run of that folder holds it, else the base branch's - and prints it on one more line with what was selected (or
  * `reused`).
+ *
+ * Every mode (`--hook` and `--commit-msg` too) first refuses a cli started from a linked worktree of the cli repository
+ * when the cwd is in a work tree of that same repository (`selfJudgeRefusalOf`): exit 2, the one line naming the main
+ * checkout's build (under `--json` the shared refusal `{ schema, error, next: null }`, `lotRefusalExit`), and no step
+ * runs. The started path is `GateRunParams.invokedPath`, default `process.argv[1]`.
  */
 import { join } from 'node:path'
 
 import { readCiCheckJob } from '../lib/ci/local-check-steps.ts'
+import { runningCliOf } from '../lib/cli-floor/cli-floor.ts'
+import { selfJudgeRefusalOf } from '../lib/cli-floor/self-judge.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag } from '../lib/config.ts'
@@ -123,6 +130,7 @@ import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellQuote, shellWord } from '../lib/shell-quote.ts'
+import { lotRefusalExit } from '../lib/store/lot-exits.ts'
 import { isStackedLotWorktree } from '../lib/tdd/tdd-base.ts'
 import { TDD_BASE_SOURCES, TDD_STEP } from '../lib/tdd/tdd.constants.ts'
 import { UNFOLDED_GATE_REFUSAL } from '../lib/tdd/tests-record.constants.ts'
@@ -199,6 +207,12 @@ export async function run(argv: string[]): Promise<void> {
 }
 
 export async function runGate(params: GateRunParams): Promise<CommandResult> {
+	const selfJudged = selfJudgeRefusalOf({
+		folders: [params.cwd],
+		command: 'gate',
+		running: runningCliOf({ invokedPath: params.invokedPath ?? process.argv[1] }),
+	})
+	if (selfJudged) return lotRefusalExit({ lines: selfJudged, json: hasFlag(params.argv, 'json') })
 	const unknown = unknownOptionRefusal({ name: 'gate', argv: params.argv })
 	if (unknown) return unknown
 	const refused = refuseModeFlags(params.argv)

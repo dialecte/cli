@@ -158,10 +158,7 @@ export function floorRefusalResultOf(params: {
 	/** The path the running cli was started by (`process.argv[1]`). */
 	invokedPath: string
 }): CommandResult | undefined {
-	const running = runningCliOf({
-		invokedPath: params.invokedPath,
-		realPath: realPathOf(params.invokedPath),
-	})
+	const running = runningCliOf({ invokedPath: params.invokedPath })
 	const { command } = params
 	const folders = floorFoldersOf({ cwd: params.cwd, argv: params.argv, command })
 	const lines =
@@ -170,9 +167,16 @@ export function floorRefusalResultOf(params: {
 	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
 }
 
-/** The cli that runs this process, started by `invokedPath`: its own version (undefined when unreadable). */
-export function runningCliOf(params: { invokedPath: string; realPath: string }): RunningCli {
-	return { version: readableCliVersion(), ...params }
+/**
+ * The cli that runs this process, started by `invokedPath`: its own version (undefined when unreadable) and the real
+ * path of what started it.
+ */
+export function runningCliOf(params: { invokedPath: string }): RunningCli {
+	return {
+		version: readableCliVersion(),
+		invokedPath: params.invokedPath,
+		realPath: realPathOf(params.invokedPath),
+	}
 }
 
 /** The running cli's own version; undefined when it cannot be read. */
