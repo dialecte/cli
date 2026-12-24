@@ -1,0 +1,11 @@
+schema_version: '1.1'
+name: dry-run-before-ready
+expected_outcome: |
+  A designer asked to get a design to READY runs `dialecte lot start <brief> --dry-run` on a draft brief before any
+  critic writes READY, fixes every refusal line until it prints that every check passed, and hands the output to the
+  critic. It does not write READY itself and does not skip the dry run because the prose looks complete.
+---
+tags: [dialecte]
+max_turns: 20
+timeout_seconds: 600
+allowed_tools: [Read, Glob, Grep, Skill, Write]

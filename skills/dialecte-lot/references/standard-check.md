@@ -55,7 +55,7 @@ The tiers are in [model-tiers.md](model-tiers.md).
 
 ## What the station records
 
-The hand-over card carries a `standard` line (`@dialecte/cli` 0.3.0). The cli learns where the text is from
+The hand-over card carries a `standard` line. The cli learns where the text is from
 `DIALECTE_STANDARD` (a file or a folder, from the environment only: never committed, never shipped). An ask run
 with `--lot` (or inside the lot's worktree) that reaches the documents or the outside readers writes the lot's
 note itself: `consulted`, naming each ask and its state, or `outside` (a warning on the card - in a CI-first lot, `lot review` - and a failure at effort

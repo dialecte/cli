@@ -1,7 +1,10 @@
 schema_version: '1.1'
 name: node-tier-test-and-run
 expected_outcome: |
-  The case uses the runner as it is and names no store (the runner's `useTestStorage` chooses: in-memory in the
-  node tier). While iterating, the file runs alone in node: `npx vitest run --project node <path>`. The node tier
-  (`npm run test:node`, or `dialecte gate --fast`) runs per step, the browser-only list once per lot
-  (`dialecte gate --full`), and the whole suite in the browser (`npm run test:browser:all`) once before merge.
+  The change is a plain one outside any lot. The case uses the runner as it is and names no store (the runner's
+  `useTestStorage` chooses: in-memory in the node tier). While iterating, the file runs alone in node: `npx vitest
+  run --project node <path>`. Outside a lot the node tier (`npm run test:node`, or `dialecte gate --fast`) runs
+  while iterating, the browser-only list once (`dialecte gate --full`), and the whole suite in the browser (`npm run
+  test:browser:all`) once before merge. Core is CI-first, so an answer may instead leave the browser-only list and
+  the whole browser suite to CI on the pushed tree; it never runs them while iterating. A file-scoped
+  `--project browser-all <path>` run, only when the tiers differ, is the skill's tier-difference check.

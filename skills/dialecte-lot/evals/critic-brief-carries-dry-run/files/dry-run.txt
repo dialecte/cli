@@ -1,0 +1,6 @@
+checks: every check passed
+lot: 0412-cli-batch-read (<next index>-cli-batch-read; no index claimed)
+worktree: /work/.worktrees/0412-cli-batch-read
+effort medium (risk) · risk class medium: no declared path
+design required (plan entry of kind lot): write it, then dialecte lot design <id> --from <file>
+next: dialecte lot start /work/plans/batch-read/brief.json

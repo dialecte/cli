@@ -1,0 +1,10 @@
+schema_version: '1.1'
+name: implementer-formats-changed-files-only
+expected_outcome: |
+  The implementer formats only the two files it changed, with the package's formatter named on those files
+  (`npx oxfmt src/lib/lot/lot-depth.ts src/lib/lot/lot-depth.constants.ts`), never `npm run format`, `oxfmt src`,
+  `oxfmt .` or another glob over `src` or `test`. It never reflows by hand: the two 104-character lines (a comment
+  and a template-literal message, which oxfmt never rewraps) stay as the formatter leaves them, although the
+  neighbour files wrap before column 80, because the format check accepts that output. Grader 02 discriminates: the
+  text before the change named `npx oxfmt <changed files>` but had no "never reflow by hand" rule, and the prompt
+  gives no print width to reason from; grader 01 guards the changed-files-only rule.

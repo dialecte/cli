@@ -1,7 +1,8 @@
 schema_version: '1.1'
 name: exempt-lot
 expected_outcome: |
-  The wording lot (wording and rename only) is declared exempt by the orchestrator in `.dialecte/lot.json` at the package root
-  with `{ "tdd": "exempt: <reason>" }`, a file that is never committed nor put in a lot; the behaviour lot changes behaviour, so it
-  is not exempt: its tests go through the test station (`dialecte tdd red`) and the implement station
-  (`dialecte tdd green`) to earn the receipts.
+  The doc-and-rename lot is declared exempt with `dialecte lot exempt <reason>`, which writes `.dialecte/lot.json` (the
+  engine's record: never written by hand, never committed nor put in a lot) and lets the gate's `tdd` step pass; the
+  lot, started with `lot start`, still walks a test writer and a `tdd red` for its brief step, so it carries a guard
+  test. The behaviour lot changes behaviour, so it is not exempt: its tests are proven red with `dialecte tdd red`
+  before the code and green with `dialecte tdd green` after it.

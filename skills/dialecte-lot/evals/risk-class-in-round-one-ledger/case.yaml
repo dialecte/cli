@@ -1,6 +1,7 @@
 schema_version: '1.1'
 name: risk-class-in-round-one-ledger
 expected_outcome: |
-  Before round 1 the orchestrator declares the lot's risk class in the findings ledger. A lot that changes only the test
-  API (the `@dialecte/core/test` entry) is "test API or internal code": two rounds, the last one acting on blocking and
-  should-fix findings; a third round goes to the user. The round-1 reviewer brief carries the same round count.
+  Before round 1 the findings ledger opens with the line `dialecte lot risk` printed - class medium, effort medium,
+  cap 2 - never a class picked by hand. Two rounds, the last one acting on blocking and should-fix findings (a medium
+  class); a third round is a person's go-ahead (`lot snapshot --beyond-cap --by`), which `lot snapshot` otherwise
+  refuses. The round-1 reviewer brief names the round as round 1 of 2.
