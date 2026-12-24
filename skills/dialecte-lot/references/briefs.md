@@ -18,8 +18,8 @@ Edit files with the edit tool. A script that rewrites a file reads it fully befo
   writing, never both in one expression (opening for writing empties the file before the read).
 Never run an ad-hoc script that writes files with a lot's worktree as its working folder: cd to the scratchpad
   or the hand-over folder first, and name a worktree file by its absolute path.
-No real person's name or handle in any file you write, test values included: use neutral names (`reviewer`,
-  `person-a`).
+No real person's name or handle in any file you write, test values included: use neutral names (`person-a`,
+  `person-b`).
 Before you report, stop every background task you started (a wait loop, a watcher, a server) and check with
   `ps` that none is left.
 ```
@@ -27,7 +27,7 @@ Before you report, stop every background task you started (a wait loop, a watche
 ## Test-station brief
 
 ```
-You are the test station (Station 1a of the dialecte-lot skill) of step <n> of lot <id> (<plan path>).
+You are the test writer of step <n> of lot <id> (<plan path>), a station of the dialecte-lot skill.
 Tier: standard (model-tiers.md; `npx @dialecte/cli models` says which model). Station: test-writer (references/stations.md).
 
 Step: <the 3-6 behaviours of the step, as case keys "<state> → <outcome>">
@@ -39,8 +39,10 @@ Preservation (a step that removes content; else no such line): a check per unit 
 Read: this brief and the existing code only - not an implementation, not another agent's notes.
 Worktree: <absolute path>, branch <branch>, base <sha>. Work only there. Never commit, stage, push,
   `git stash` or any git command that writes the index.
-You may change: the test files of the step, and stubs - new exports with their real types whose body throws
-  `new Error('not implemented: <name>')`. Never a behaviour of the production code.
+You may change: the test files of the step, and stubs - a stub is a new function or class with its real types
+  whose body throws `new Error('not implemented: <name>')`; a constants module is never a stub: its values are the
+  behaviour, a test states the expected text and the implementer writes the constant. Never a behaviour of the
+  production code. A new test helper goes in a test folder (`tdd red` refuses one outside it).
 Each test calls the code under test inside an `expect(...)` a matcher completes, so a stub's error is a
   red on the behaviour. Remove every `.only` and `only: true` before `tdd red` (it refuses a file holding one).
 Each case spells its full title: `tdd` keys a case by its title, and vitest cuts each `$` field of an
@@ -51,7 +53,9 @@ A test that reads the disk, spawns a process or measures time carries an explici
 Rename mapping (a lot that renames an output across many cases; else no such line): <the rule, `<call>` →
   `<expected text>`>. Before `tdd red`, one audit pass of every touched file against it.
 Per step: the other tests related to the files you touched, `check`, and `dialecte rules` on them (a dialecte
-  package). After any edit of a test - a test-review return included - you take `tdd red` again.
+  package). A red case whose test code you change afterwards (a test-review return included, a helper, fixture
+  or snapshot it imports too) is declared first with `npx dialecte lot revised <case|file> <reason>`, inside your
+  test-writer station, in the lot's worktree; then `tdd red` again. Never write `.dialecte/lot.json` by hand.
 Done when `npx dialecte tdd red` records a red for every case of the step; a refused case (passes, missing
   export, type or syntax error, timeout, stub at import or before the assertion) is fixed in the test.
 Report: the `tdd red` output, unfiltered, and the list of stubs.
@@ -60,7 +64,7 @@ Report: the `tdd red` output, unfiltered, and the list of stubs.
 ## Test-review brief
 
 ```
-You review the tests (Station 1b of the dialecte-lot skill) of step <n> of lot <id>, before any code.
+You are the test reviewer of step <n> of lot <id>, a station of the dialecte-lot skill, before any code.
 Read-only: modify nothing; `npx dialecte tdd status` is the one command to run.
 Tier: strong - never lower. Station: test-reviewer (references/stations.md).
 
@@ -74,13 +78,14 @@ For each test: the behaviour of the brief it pins; a plausible wrong implementat
   step without a test; a case of the base the change deletes; a test that reads the disk, spawns a process or
   measures time without an explicit bound with wide slack (a named constant, several times what it takes on
   a quiet machine): it passes alone and times out when another suite or a commit hook loads the machine.
-Verdict: approve | back to the test station with the findings. Max ~50 lines, file:line for each finding.
+Verdict: approve | back to the test writer with the findings: the words your station's start line names, which
+  its end carries. Max ~50 lines, file:line for each finding.
 ```
 
 ## Implementer brief
 
 ```
-You implement lot <id> of <plan path>, as the implement station of the dialecte-lot skill.
+You implement step <n> of lot <id> of <plan path>, as the implementer of the dialecte-lot skill.
 Station: implementer | implementer-strong (references/stations.md).
 Tier: <standard for a mechanical or fully specified lot | strong for a design-heavy one> (model-tiers.md;
   `npx @dialecte/cli models` says which model; a failed round may go one tier up, said in the report)
@@ -93,38 +98,44 @@ Worktree: <absolute path> (made with `dialecte worktree add`), branch <branch>, 
   `git show <base>:<file>`.
 Scope: <files / folders this lot may touch>; out of scope: <what a neighbour lot owns>
 Reuse first: <existing functions, hooks, helpers you already know apply - name them>
-Tests: written by the test station, red (`npx dialecte tdd status`), approved by the test review. Change
-  production code only, until `npx dialecte tdd green`; a test you find wrong goes back to the test station
-  with the reason. Never edit test code (tests, helpers, fixtures, snapshots): an edit after red is refused
-  at green; if you made one, undo it by hand first (no git command), then hand the case back. Exempt lot: <none | the
-  reason, written in .dialecte/lot.json by the orchestrator>
+Tests: written by the test writer, red (`npx dialecte tdd status`), approved by the test review. Change
+  production code only, until `npx dialecte tdd green`; a test you find wrong goes back to the test writer
+  with the reason: your station ends `--verdict back`, and the walk names the test writer. Never edit test code
+  (tests, helpers, fixtures, snapshots): an edit after red is refused at green; if you made one, undo it by hand
+  first (no git command), then hand the case back. Exempt lot: <none | the reason, declared with `lot exempt
+  <reason>`, which lets the gate's `tdd` step pass; the walk still asks a test writer per step>
 Skills: load dialecte and dialecte-lot (and dialecte-contributing in a dialecte package). A skill text change: the
   skill-eval loop (dialecte-lot references/skill-eval.md) - eval case first, failing on the text before the
   change; runs with and before the change on the standard and strong tiers, several per configuration; graded
   blind by a separate agent, never by you; the benchmark and the verdicts in the lot folder, their paths in
   your report.
-Gates: per step, the tests related to the touched files, `check` and `dialecte rules` on them (a dialecte
-  package); fast gate per behaviour; full Definition of Done once at the end (<the package's commands>).
+Checks: while iterating, the tests related to the touched files, `check` and `dialecte rules` on them (a
+  dialecte package); your claim is the command `lot status <id>` names for it: a whole `npx dialecte tdd green`
+  (no file or case named; in a lot worktree it runs the package's hook list first), never a narrowed one as the
+  claim. The whole suite is CI's, or a hand-over lot's full gate when the walk asks it.
 Discovery: <the lot's decisions.md> lists what already covers the concept; reuse it, or add why not there.
-Mutation (a dialecte package that declares a mutation scope; else no such line): <off | changed | gate | audit, set in .dialecte/lot.json>; once green (a gate lot: again after the last
+Mutation (a dialecte package that declares a mutation scope; else no such line): <off | changed | gate | audit, set with `lot mutation <mode>`>; once green (a gate lot: again after the last
   fix), `dialecte mutants run` in the background, survivors judged (`dialecte mutants judge --json`, then a
   test, `record` or `schedule`), `dialecte mutants status` before the report: no new survivor, no died run, a
   gate lot's run reported (dialecte-contributing, Mutation testing).
 Machine: the runner's defaults (full parallelism, no nice, no lock); a failing run rerun once, the same command
   and --project flags on its failing files with --no-file-parallelism: a pass there is a flake to report as a
   finding, a failure there is real; limit only when the user asks.
+Format: only the files you changed, with the package's formatter on those files (`npx oxfmt <file>...` in a
+  dialecte package), never a glob over `src` or `test`; never reflow by hand: the format check accepts any layout
+  within the print width, so the formatter's output is the layout.
 Report: the implement report shape of dialecte-lot, nothing else.
 ```
 
 ## Reviewer brief
 
 ```
-You review lot <id>, round <n> of <rounds> (<risk class>, from the findings ledger), as the review station of
-the dialecte-lot skill. Read-only: modify nothing, no git command that writes in the lot's worktree.
+You review lot <id>, round <n> of <cap> (<risk class>, the `lot risk` line of the findings ledger), as the
+reviewer of the dialecte-lot skill. Read-only: modify nothing, no git command that writes in the lot's worktree.
 Tier: strong, effort high, for both passes - never lower. Station: reviewer (references/stations.md).
 
 Spec: <plan path + sections>; the implementer's brief: <inline or path> - not the implementer's conclusions.
-Findings ledger: <hand-over folder>/findings-ledger.md (round 1: the risk class only), written by the
+Findings ledger: <hand-over folder>/findings-ledger.md (round 1: the `lot risk` line only), written by the
   orchestrator only. Raise nothing fixed or accepted there again unless the fix is wrong; propose rows, do not
   write the file.
 Round 1 - full review, every severity. Diff: `git -C <worktree> diff <base>` and untracked files
@@ -140,15 +151,13 @@ Later rounds - delta review of the fix diff and its blast radius only. Start fro
   `git diff --no-index --no-color --no-ext-diff round-<n-1>/<file> <worktree>/<file>`; not in round-<n-1>/ (at
   the base then), `git -C <worktree> diff --no-color --no-ext-diff HEAD -- <file>`, or /dev/null as the left
   side for a file the base does not have or that round-<n-1>.deleted lists; gone from the worktree, /dev/null as
-  the right side (from cli 0.4.0, `dialecte lot delta <folder> --round <n>` prints that diff per file).
-  Throwaway worktree: <path - from `dialecte lot delta <folder> --round <n> --worktree` (cli 0.4.0; the
-  fixer's, when it made one), or made by the orchestrator with `dialecte worktree add <repository> <lot-branch>-round-<n-1> --from
-  <base>`, round-<n-1>/ copied over, `git -C <throwaway> rm -q --pathspec-from-file=<folder>/round-<n-1>.deleted
-  --pathspec-file-nul` | none>. Verify each fix: copy its new test file in and run it there - it must fail - and in
+  the right side (`dialecte lot delta <id> --round <n>` prints that diff per file).
+  Throwaway worktree: <path - from `dialecte lot delta <id> --round <n> --worktree` (the fixer's, when it made
+  one) | none>. Verify each fix: copy its new test file in and run it there - it must fail - and in
   the lot's worktree, where it passes; with none, read the snapshot and say the guard was reasoned, not run.
   One line naming what round 1 did not look at. Severity floor: a round before the last, blocking + should fix
-  (nits optional); the last round, what the risk class acts on (blocking + should fix, or blocking only for
-  guards and tooling). A wrong fix or a reopened row keeps the severity of the row it breaks.
+  (nits optional); the last round, what the class `lot risk` printed acts on (blocking + should fix for `high` or
+  `medium`, blocking only for `light`). A wrong fix or a reopened row keeps the severity of the row it breaks.
 Rules: the repository's code rules and Definition of Done (dialecte-contributing in a dialecte package), dialecte (reuse ladder).
 Run (read-only): the tests of the lot, `skills check`, the type-check - report the real counts.
 Check: every time bound of a test reading the disk, spawning a process or measuring time holds under load;
@@ -157,28 +166,50 @@ Check: every time bound of a test reading the disk, spawning a process or measur
   finding); `git -C <worktree> grep -i -w -f <names file>` over the changed files for real people's names and
   handles, test values included (<names file: one name or handle per line, kept outside every repository, the
   brief carries only its path>).
-Answer: would you approve? Use the review report shape, with a severity per finding and the proposed findings-ledger rows.
+Answer: would you approve? Use the review report shape, with a severity per finding and the proposed findings-ledger rows;
+  the verdict is `approve` or `fix-then-repass`, the words your station's start line names, which its end carries.
 Max ~80 lines, most severe first, file:line for each finding.
+```
+
+## Independent-review brief
+
+```
+You review lot <id> as its independent reviewer, a station of the dialecte-lot skill: a fresh agent that played
+no other station of the lot. Read-only: modify nothing, no git command that writes in the lot's worktree.
+Tier: strong, effort high, for both passes - never lower. Agent: reviewer (references/stations.md); station:
+  independent-reviewer.
+
+The reviewer brief's round 1, over the whole lot: the diff of the lot against its base (`git -C <worktree> diff
+  <base>` and the untracked files), every angle of the round-1 checklist answered, both passes, every severity;
+  the same Rules, Run and Check lines. Blind to the review rounds: not their verdicts, not the findings ledger's
+  states (its rows only, so you raise nothing it already fixed unless the fix is wrong).
+Answer: the review report shape; the verdict is `approve` or `fix-then-repass`, the words your station's start line
+  names, which its end carries. Max ~80 lines, most severe first, file:line for each finding.
 ```
 
 ## Fix-mode brief
 
 ```
 Fix mode for lot <id> (round <n>). Findings: <the open rows of the findings ledger, verbatim, with id and severity>.
-Station: fixer, or the implementer's own station (references/stations.md).
+Station: fixer (references/stations.md), played by a fixer agent or the implementer; recorded with `lot station <id>
+  start fixer --round <n>` after a review round's `fix-then-repass`, `lot station <id> start fixer` (no `--round`)
+  after the independent review's (the start line `lot prime` prints is the source).
 Tier: <standard for wording or naming findings | the implementer's tier otherwise> (resume the implementer
   when it is on that tier: its context is warm)
-For each: agree (fix, test if behaviour changed) / disagree (one line why) / needs the user.
+For each: agree (fix, test if behaviour changed) / disagree (one line why) / needs the user. Your station ends
+  `--verdict disagreed` when you disagree with a finding (the walk asks an adjudicator), else `--verdict fixed`.
 Blast radius, one line under each fix: what it widens, excludes or replaces (a pattern, a list, an include, a type
   now matching more or less; the earlier code or fix it replaces), and the findings-ledger rows it touches - its
   own and any other whose code it changes ("none beyond <id>" when so). The next round's reviewer starts there.
 A fix's new test: write it before the fix and take its red with `npx dialecte tdd red`; when production already
-  holds the fix, run it on round <n>'s tree - `npx dialecte lot delta <hand-over folder> --round <n+1>
-  --worktree` (cli 0.4.0; else the throwaway I made: <path>) makes the throwaway and prints its removal command;
-  copy in the test file and the test code it imports - where it must fail on its assertion, and report "red on
-  round-<n>/: <failing line>" with the throwaway's path. Never edit production back to the old behaviour to get
-  a red.
+  holds the fix, run it on round <n>'s tree - `npx dialecte lot delta <id> --round <n+1> --worktree` makes the
+  throwaway and prints its removal command; copy in the test file and the test code it imports - where it must
+  fail on its assertion, and report "red on round-<n>/: <failing line>" with the throwaway's path. Never edit
+  production back to the old behaviour to get a red.
 Never commit, stage, push, `git stash` (one stash is shared by every worktree and session) or any git command
   that writes the index; read the base with `git show <base>:<file>`.
-Then the fast gate, and the report per finding.
+Format: only the files you changed, with the package's formatter on those files (`npx oxfmt <file>...` in a
+  dialecte package), never a glob over `src` or `test`; never reflow by hand: the formatter's output is the layout.
+Then the command `lot status <id>` names for your claim (a whole `npx dialecte tdd green`), and the report per
+  finding.
 ```

@@ -1,6 +1,6 @@
 ---
 name: dialecte-lot
-description: Deliver one lot of Dialecte-scoped work as stations - test station red, test review, green, review rounds with a findings ledger, the gates, a hand-over a human runs - alone or with sub-agents, with the brief template, the report shapes and the loop cap. In a dialecte package (core, a dialecte, create, cli): whenever a change is bigger than a one-file fix, or the user asks for TDD with a review loop, a commit-by-lots hand-over or a retro. In an app built on a dialecte: whenever the task changes its Dialecte-scoped code - its local dialecte extension (a verb, a query, a hook), a service or composable that calls @dialecte/* APIs, an extension delivered for promotion - even when nobody asks for a lot, TDD or a review: run it yourself as a sub-loop over that part only, handing back to the app's process at the hand-over. Not for the rest of an app (UI, layout, styling, component renames, reviewing a UI change). Load dialecte with it, and in a dialecte package dialecte-contributing too.
+description: Deliver one lot of Dialecte-scoped work as stations in the order `lot status` names - test writer red, test review, green, review rounds with a findings ledger, an independent review, the landing - alone or with sub-agents, with the brief template, the report shapes and the round cap. In a dialecte package (core, a dialecte, create, cli): whenever a change is bigger than a one-file fix, or the user asks for TDD with a review loop, commit lots or a retro. In an app built on a dialecte: whenever the task changes its Dialecte-scoped code - its local dialecte extension (a verb, a query, a hook), a service or composable that calls @dialecte/* APIs, an extension delivered for promotion - even when nobody asks for a lot, TDD or a review: run it yourself as a sub-loop over that part only, handing back to the app's process at the hand-over. Not for the rest of an app (UI, layout, styling, component renames, reviewing a UI change). Load dialecte with it, and in a dialecte package dialecte-contributing too.
 license: MIT
 metadata:
   author: dialecte
@@ -13,10 +13,10 @@ metadata:
 # Delivering a Dialecte lot
 
 A lot is the smallest change that is worth landing on its own: build-safe, tested, documented, reviewed.
-This skill runs it as **stations**. Each station has one job, reads only what the brief hands it, and
-leaves an artifact behind. One agent can play every station in turn; an orchestrator can hand them to
-sub-agents. Either way the stations, the order and the report shapes are the same, so a retro can
-compare runs.
+This skill runs it as **stations**. Each station is a role: one job, it reads only what the brief hands it,
+and it leaves an artifact behind. One agent can play every station in turn; an orchestrator can hand them to
+sub-agents. Either way the roles, the commands and the report shapes are the same, and the order is the
+walk's: the cli names the station or check to run next (The walk, below), so a retro can compare runs.
 
 **Memory is the artifacts, not the chat.** The plan file, the station reports, the diff and the retro log
 are what the next station reads. A decision that is not in one of them was not a decision.
@@ -26,58 +26,85 @@ are what the next station reads. A decision that is not in one of them was not a
 the mutation switch, `dialecte rules`, `dialecte contrib` before the hand-over, the landing rules and merge lots.
 **In an app**, none of them. There a lot is a sub-loop the app's agent runs by itself for the Dialecte-scoped
 part of a task only - the local dialecte extension, the services and composables that call `@dialecte/*` APIs, an
-extension meant for promotion: the same stations, ending at the hand-over (Station 6), then back to the app's own
-pipeline, which carries on with its own steps and its pull request. The rest of the app's change (its UI, layout,
-styling) stays under the app's process and never enters the lot. An extension meant for promotion is delivered to
-the package's bar (node-tier tests, the JSDoc of every public function, its docs), so that promoting it moves the
-folder and rewrites nothing.
+extension meant for promotion: the same stations and the same walk, ending at the hand-over (Landing, below), then
+back to the app's own pipeline, which carries on with its own steps and its pull request. The rest of the app's
+change (its UI, layout, styling) stays under the app's process and never enters the lot. An extension meant for
+promotion is delivered to the package's bar (node-tier tests, the JSDoc of every public function, its docs), so
+that promoting it moves the folder and rewrites nothing.
 
-**Which flow lands the lot** is decided first, from the repository: a **CI-first** repository - main only through
+**Which flow lands the lot** is decided by the repository: a **CI-first** repository - main only through
 the merge queue, its `.github/workflows/ci.yml` running on `merge_group` with a `ci-ok` job (today the cli and core) - lands the lot
 by committing on its branch through the hook and `npx dialecte lot land <id>` (always a draft); CI runs the suite there, so
-Stations 5 and 6 below become that landing, and no hand-over, rehearsal or merge lot is made:
-[references/ci-first.md](references/ci-first.md). Every other repository lands through the hand-over below. The
-repository decides, not the cli's `next:` line, which names `handover write` in both (cli 0.8.1 and older also
-allow the hand-over verbs in a CI-first repository; newer versions refuse them and name `lot land`).
+that landing replaces the full gate and the hand-over, and no rehearsal or merge lot is made:
+[references/ci-first.md](references/ci-first.md). Every other repository lands through the hand-over (Landing,
+below). The walk follows the repository: `lot status <id>` names `lot land <id>` in a CI-first repository and
+`handover write` in the others.
+
+## The walk
+
+Every lot starts from its brief, in every repository, an app's included: `npx dialecte lot start <brief.json>
+--dry-run` checks the brief and names every fault at once, writing nothing; the same command without `--dry-run`
+publishes the lot folder and makes the lot's worktree. A design is READY only once a critic has seen that dry run:
+the brief's fields, the wiring table and the critic brief are on [the design page](references/design.md). From then
+on the cli knows the order:
+
+- **`lot status <id>`** prints the lot's state, its station line (`station <what> · round <r>/<cap> · effort
+  <level>`) with why, and the exact `next:` command; **`lot prime <id>`** prints the same with the open questions
+  and findings, the scope, what the last session did and the lot folder files to read. Run the station or check
+  it names; never an order kept in your head or copied from this skill.
+- **A fresh driving session** (a new orchestrator, or one renewed when `lot status` says the budget is due) starts
+  from `lot prime <id>`, then `lot session <id> start`.
+- **A station is recorded** with `lot station <id> start <station>` (`--step <n>` for the test writer, the test
+  reviewer and the implementer, `--round <n>` for a review round's reviewer, fixer and adjudicator) and its end:
+  the start prints the end command, and for a judging station the verdict words its end takes
+  ([references/stations.md](references/stations.md), Spawning one).
+- **A start the walk does not ask is refused**, naming the walk's next station, its step or round and why; while
+  a check is next, only the station that repairs it starts. Only a person signs a skipped test review or review
+  (`lot station <id> skip <station> --step|--round <n> --by <who> --reason <why>`, from the main checkout); no
+  one skips an edit station, the adjudicator or the independent review. At effort low the walk asks no test
+  review.
+
+What follows describes what each role and each verb does; where it says "when the walk asks", the walk's
+`next:` line is the one that asks.
 
 ## The stations
 
-| #   | Station     | Who                         | Tier                                                        | Reads                                                                                                | Leaves                                                                                                   |
-| --- | ----------- | --------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 0   | Orchestrate | orchestrator                | strong                                                      | the plan, the user's decisions                                                                       | one brief per implementer (template in [references/briefs.md](references/briefs.md))                     |
-| 1a  | Test        | test station (own agent)    | standard                                                    | its brief step, the existing code                                                                    | tests + stubs, proven red by `dialecte tdd red` (its receipts)                                           |
-| 1b  | Test review | **a different agent**       | strong                                                      | the tests of the step, the brief                                                                     | a verdict on the tests, before any code                                                                  |
-| 1c  | Implement   | implementer (another agent) | standard or strong, by lot kind                             | its brief, the tests, the code it changes                                                            | production code until `dialecte tdd green`; an implement report                                          |
-| 2   | Fast gate   | implementer                 | no agent                                                    | -                                                                                                    | `dialecte gate --fast`: type-check, lint, format, touched tests, skills check                            |
-| 3   | Review      | **a different agent**       | strong, both passes                                         | the brief, the diff, the previous version (`git show <base>:<file>`), the rules, the findings ledger | a review report: pass 1 correctness, pass 2 fit, verdict; proposed findings-ledger rows                  |
-| 4   | Fix         | the implementer, fix mode   | standard for wording or naming, else the implementer's tier | the findings                                                                                         | each finding fixed, disagreed (one line why) or escalated                                                |
-| 5   | Full gate   | implementer                 | no agent                                                    | -                                                                                                    | `dialecte gate --full`: the package's full Definition of Done, once per lot                              |
-| 6   | Hand over   | implementer or orchestrator | no agent                                                    | the lot's files                                                                                      | `dialecte handover`: a hand-over folder and its card; a human runs it; nothing committed, nothing pushed |
-| 7   | Retro       | orchestrator                | strong                                                      | reports, loops, the user's corrections                                                               | retro entries; skill edits drafted, applied on approval                                                  |
+| Role                 | Who                                               | Tier                                                        | Reads                                                                                                | Leaves                                                                                                                             |
+| -------------------- | ------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| orchestrator         | the lot owner                                     | strong                                                      | the plan, the user's decisions, `lot status` / `lot prime`                                           | the brief (`brief.json`), one brief per station agent (template in [references/briefs.md](references/briefs.md))                   |
+| test-writer          | own agent                                         | standard                                                    | its brief step, the existing code                                                                    | tests + stubs, proven red by `dialecte tdd red` (its receipts)                                                                     |
+| test-reviewer        | **a different agent**                             | strong                                                      | the tests of the step, the brief                                                                     | a verdict on the tests, before any code                                                                                            |
+| implementer          | another agent                                     | standard or strong, by lot kind                             | its brief, the tests, the code it changes                                                            | production code until `dialecte tdd green`; an implement report                                                                    |
+| checks               | the lot owner                                     | no agent                                                    | -                                                                                                    | the one `lot status` names: a claim's whole `dialecte tdd green`; a hand-over lot's `dialecte gate --full`                         |
+| reviewer             | **a different agent**, fresh each round           | strong, both passes                                         | the brief, the diff, the previous version (`git show <base>:<file>`), the rules, the findings ledger | a review report: pass 1 correctness, pass 2 fit, verdict; proposed findings-ledger rows                                            |
+| fixer                | the implementer in fix mode, or a fixer agent     | standard for wording or naming, else the implementer's tier | the findings                                                                                         | each finding fixed, disagreed (one line why) or escalated                                                                          |
+| adjudicator          | the reviewer agent, spawned fresh                 | strong                                                      | the finding, the fixer's one line, the code                                                          | a ruling the orchestrator records                                                                                                  |
+| independent-reviewer | the reviewer agent, spawned fresh, new to the lot | strong, both passes                                         | the brief, the whole lot diff against the base, the rules                                            | a review report over the whole lot, verdict                                                                                        |
+| landing              | the lot owner                                     | no agent                                                    | the lot's files                                                                                      | CI-first: commits through the hook, `lot land`: a draft pull request; else `dialecte handover`: a folder and its card a human runs |
+| retro                | orchestrator                                      | strong                                                      | reports, loops, the user's corrections                                                               | retro entries; skill edits drafted, applied on approval                                                                            |
 
-**After the hand-over, the pull request is the repository's own.** In a dialecte repository Station 7
-follows the hand-over, and the branch goes up by pull request through that repository's landing rules
-(`dialecte-contributing`). In an app that consumes a dialecte, the lot ends at
-Station 6: what comes after belongs to the app's own process - its PR skill and template for the pull
-request, its own retro and clean-up if it has them - and no further station of this skill runs (no Station 7,
-no `dialecte worktree prune`, no dialecte PR or release step). The hand-over's records (`dialecte lot recap <folder>`
-prints a PR's details part from them) feed the app's template only where its rules ask for it. Pushing and
-posting stay the user's (or wait for their approval).
+**After the landing, the pull request is the repository's own.** In a dialecte repository the retro follows
+the landing, and the branch reaches main through that repository's landing rules (`dialecte-contributing`). In an
+app that consumes a dialecte, the lot ends at the hand-over: what comes after belongs to the app's own process -
+its PR skill and template for the pull request, its own retro and clean-up if it has them - and no further
+station of this skill runs (no retro, no `dialecte worktree prune`, no dialecte PR or release step). The
+hand-over's records (`dialecte lot recap <folder>` prints a PR's details part from them) feed the app's template
+only where its rules ask for it. Pushing and posting stay the user's (or wait for their approval).
 
 The Tier column names the kind of model a station runs on, never a model: the tiers, the rules that go with
 them (escalate one tier after a failed round, never down-tier a correctness review, effort as a second knob)
 and how to learn which model a tier is (`npx @dialecte/cli models`) are in
 [references/model-tiers.md](references/model-tiers.md).
 
-Stations 3-4 loop on the same lot. **The cap is set by the lot's risk class**, declared in the findings ledger
-before round 1 (round 1 full, the later rounds delta: Station 3). A round beyond the cap is the user's call, never
-the orchestrator's: a finding the last round acts on is fixed, then the fix and the open rows go to the user, who
-decides whether one more round checks it. Findings that keep coming past the cap mean the plan or the brief is
-wrong.
+Review and fix loop on the same lot until a round approves. **The cap of review rounds is the engine's**: `lot
+risk <id>` prints it with the risk class it derives, and `lot snapshot` refuses a round above it (Rounds, below). A
+round beyond the cap is a person's go-ahead, never the orchestrator's: a finding the last round acts on is fixed,
+then the fix and the open rows go to the user, who decides whether one more round checks it. Findings that keep
+coming past the cap mean the plan or the brief is wrong.
 
-## Station 0 - what the plan and the brief settle
+## The orchestrator: what the plan and the brief settle
 
-Before the test station, the plan holds what the tests will pin; a gap found by a reviewer costs a round.
+Before the test writer, the plan holds what the tests will pin; a gap found by a reviewer costs a round.
 
 - **Discovery first**, before any test or code: list what already covers the concept with the whole cli
   surface - `dialecte ask` for each open question (it answers a question; it does not list what covers a
@@ -96,106 +123,126 @@ Before the test station, the plan holds what the tests will pin; a gap found by 
   element) proves only the targeted content went, loss counted per unit and never by a summary that hides a
   one-off, and a boundary case (the target touching what must stay) is written before the code.
 - **A rename across many cases** (an output prefix, a message: behaviour, so never an exempt lot): the
-  test-station brief states the mapping as a rule (`<call>` → `<expected text>`) and asks for one audit pass
+  test-writer brief states the mapping as a rule (`<call>` → `<expected text>`) and asks for one audit pass
   of every touched file against it before `tdd red`; a text replace without it swaps names in both directions.
 - **The standard** (a lot whose rules come from a standard the code implements):
   [references/standard-check.md](references/standard-check.md) - how it is read, the cross-check for a
   decision, and what the station records for the hand-over card (`dialecte lot standard`).
 - **A tooling lot with shared state or an external tool**: the plan carries the store's transition table, its
-  invariant and the interleavings, the test-station brief asks one forced-order test per interleaving, and the
+  invariant and the interleavings, the test-writer brief asks one forced-order test per interleaving, and the
   hand-over folder gets a `SMOKE.md` with the lot's one real run; how and where that run happens, and citing
   third-party values: in a dialecte package, `dialecte-contributing` references/traps.md, Tools with shared state.
 
-## Station 1 - test, test review, implement (per brief step)
+## Test writer, test reviewer, implementer
 
-The order matters, not only the outcome: a test written after the code can be shaped to please it. So each
-step of the brief (3-6 behaviours) goes through three agents, and the cli keeps the receipts:
+A test written after the code can be shaped to please it, so `tdd` keeps receipts: a case is proven red before
+production changes and green after. Each step of the brief (3-6 behaviours) has three roles; the walk names
+which one runs now, and the cli keeps the receipts:
 
-1. **Test station** (own agent, `standard`; station `test-writer`). Reads the brief step and
-   the existing code only. Writes the step's tests from the spec and, where the code does not exist yet,
-   stubs with their real types whose body throws `new Error('not implemented: <name>')`; each test calls
-   the code under test inside an `expect(...)` that a matcher completes (`expect(x).toBe(...)`; a bare
-   `expect(x)` asserts nothing). It removes every focus marker (`.only`, a table case's `only: true`)
-   before the red: `tdd red` refuses a file that holds one. Then `npx dialecte tdd red`: it runs every
-   case of the changed test files; each new or changed case must fail on an assertion, on the stub's error
-   inside `expect(...)`, or on an error existing code throws there (a bug the test pins). A snapshot test
-   gets its snapshot written by the test station before the red (runs never write one). A case that
-   passes ("it ran green: this test proves nothing yet"), or fails on a missing export, a type or syntax
-   error, a timeout, or a stub thrown at import or before the assertion, is refused with its kind; a
-   refusal records no red of its file: fix the test, never the code. A red freezes each test file without
-   a refusal; a changed helper, fixture or snapshot is frozen only by a red of a file that depends on it
-   (imports it - relative, tsconfig `paths` or vite alias, through barrels - names it, or owns the snapshot;
-   an import that looks local and resolves nowhere refuses the file). Its report is the `tdd red` output.
-2. **Test review** (a different agent, `strong`, read-only; station `test-reviewer`). Reads only the tests
-   against the spec, before any code - the changed helpers, fixtures and snapshots too: does each pin a
-   behaviour of the brief, would a plausible wrong implementation fail it, does every `expect(...)` have a
-   matcher, is a behaviour of the step left without a test. Verdict: approve, or back to the test station
-   with the findings (which runs `tdd red` again).
-3. **Implement station** (another agent: station `implementer`, or `implementer-strong` by lot kind). Changes
-   production code only, until `npx dialecte tdd green` passes: every case of the step with its red
-   receipt, its test code as the last red run froze it, production changed since its red, and green. A
-   test it finds wrong goes **back to the test station with the reason** (through the orchestrator): it
-   never weakens, skips or deletes a test, and never runs `tdd red` itself. When it did edit a test (or a
-   helper, a fixture, a snapshot) and `tdd green` refuses it, it **undoes its own edit by hand first** -
-   puts back the text the test station wrote, no git command - then hands the case back with the reason.
+- **Test writer** (own agent, `standard`; station `test-writer`). Reads the brief step and the existing code
+  only. Writes the step's tests from the spec and, where the code does not exist yet, stubs: a stub is a new
+  function or class with its real types whose body throws `new Error('not implemented: <name>')`; a constants
+  module is never a stub: its values are the behaviour, a test states the expected text and the implementer
+  writes the constant. Each test calls the code under test inside an `expect(...)` that a matcher completes
+  (`expect(x).toBe(...)`; a bare `expect(x)` asserts nothing). A new test helper sits in a test folder: `tdd red`
+  refuses, before any run, a source file the lot adds outside one that imports a test runner or test code. It
+  removes every focus marker (`.only`, a table case's `only: true`) before the red: `tdd red` refuses a file that
+  holds one. Then `npx dialecte tdd red`: it runs every case of the changed test files; each new or changed case
+  must fail on an assertion, on the stub's error inside `expect(...)`, or on an error existing code throws there
+  (a bug the test pins). A snapshot test gets its snapshot written by the test writer before the red (runs never
+  write one). A case that passes ("it ran green: this test proves nothing yet"), or fails on a missing export, a
+  type or syntax error, a timeout, or a stub thrown at import or before the assertion, is refused with its kind;
+  a refusal records no red of its file: fix the test, never the code. A red freezes each test file without a
+  refusal; a changed helper, fixture or snapshot is frozen only by a red of a file that depends on it (imports it
+  - relative, tsconfig `paths` or vite alias, through barrels - names it, or owns the snapshot; an import that
+    looks local and resolves nowhere refuses the file). A red case whose test code it changes afterwards (a test
+    review's `back` included, a type-only edit too) is declared first with `lot revised <case|file> <reason>`,
+    inside its test-writer station, then `tdd red` judges it again. Its report is the `tdd red` output.
+- **Test review** (a different agent, `strong`, read-only; station `test-reviewer`). Reads only the tests
+  against the spec, before any code - the changed helpers, fixtures and snapshots too: does each pin a
+  behaviour of the brief, would a plausible wrong implementation fail it, does every `expect(...)` have a
+  matcher, is a behaviour of the step left without a test. Its end carries the verdict word its start line
+  names: `approve`, or `back` with the findings, which sends the step to the test writer again (after three
+  backs the walk asks the person).
+- **Implementer** (another agent: station `implementer`, or `implementer-strong` by lot kind, which the walk
+  takes as the implementer). Changes production code only, until `npx dialecte tdd green` passes: every case of
+  the step with its red receipt, its test code as the last red run froze it, production changed since its red,
+  and green. A test it finds wrong: it ends its station `--verdict back` with the reason, and the walk names the
+  test writer; it never weakens, skips or deletes a test, and never runs `tdd red` itself. When it did edit a
+  test (or a helper, a fixture, a snapshot) and `tdd green` refuses it, it **undoes its own edit by hand first** -
+  puts back the text the test writer wrote, no git command - then hands the case back with the reason. It formats
+  only the files it changed, naming them to the package's formatter (`npx oxfmt <file>...` in a dialecte package),
+  and never reflows a line by hand to match a neighbour: the format check accepts what the formatter writes.
 
 What the cli guarantees, and what it only makes visible: `tdd green` and the gate refuse test code
 changed since the red run that froze it, a case whose own test call changed since its receipt, a green
-with nothing changed in production, and new or changed test code never proven red. A re-red does not
-launder an edit: a passing case still waiting for its green whose test file or imported test code changed
-is refused ("test code changed since its red and it passes"); a green case kept at such a run is flagged
-`test code changed around it` (the honest next step, a case added to a green file, shows it too). The
-receipts live in the worktree's git folder: an agent with a shell can still write them by hand, so they are
-evidence, not a lock. What looks like cheating is shown, not hidden: every refusal is kept in the ledger,
-a red at a production state the case had already left is flagged `rollback`, a green case made red again
-at the same production `red after green`; `tdd status`, the gate and the hand-over card print the flags.
+with nothing changed in production, and new or changed test code never proven red. A red case whose test code
+changed since its red, with no green yet, is judged on the lot base when a `lot revised` entry names its file
+(red there: flagged `red on base`), else refused naming the changed files; `tdd green` refuses a red that a
+sibling's freeze outdated and names the route (`lot revised` inside a test-writer station, then `tdd red`). A
+green case kept at a later red run whose test code changed around it is flagged `test code changed around it`
+(the honest next step, a case added to a green file, shows it too). The receipts live in the worktree's git
+folder: an agent with a shell can still write them by hand, so they are evidence, not a lock. What looks like
+cheating is shown, not hidden: every refusal is kept in the ledger; a red, or a first green, taken while
+production is back at an earlier content is flagged `rollback` and never counted; a green case made red again at
+the same production is flagged `red after green`; `tdd status`, the gate and the hand-over card print the flags.
 What it cannot see: a deliberate throw in production looks like a stub; code written first, hidden, then a
 red taken at the base state cannot be told from an honest red (at the first step the red's production is
 the base's). The review reads the diff for those.
 
-Then the next step. `npx dialecte tdd status` shows each case: red, green, unchanged, missing receipt,
-test edited after red; the test code changed since its freeze; the cases the change deletes. `gate
---fast` and `--full` check the receipts in their `tdd` step: every test-code file of the change as frozen,
-every new or changed case red then green (or unchanged), the flags and deleted cases listed.
+`npx dialecte tdd status` shows each case: red, green, unchanged, missing receipt, test edited after red; the test
+code changed since its freeze; the cases the change deletes. The gate's `tdd` step and the commit hook check the
+receipts: every test-code file of the change as frozen, every new or changed case red then green (or unchanged),
+the flags and deleted cases listed.
 
-**Checks run per step, not at the end of the lot**: the other tests related to the touched files (`vitest
-related` or `--changed <base>`), `check` (its type-check covers the tests) and, in a dialecte package, `dialecte
-rules` on the touched files. The whole suite runs once, at `gate --full` - in a CI-first repository, in CI
-([references/ci-first.md](references/ci-first.md)). After any edit of a test (a test-review
-return included, a type-only one too), the test station takes `tdd red` again before `tdd green`: a case greened
-over an unproven edit ends up accepted, not proven.
+**The claim of a step is a whole `tdd green`.** When the implementer ends, the walk asks for its claim to be
+checked: `npx dialecte tdd green` naming no file or case. It runs every case of the changed test files and, in a
+lot's worktree whose package declares `dialecte.gate.hook`, first runs that list's steps that count no tests
+(in the cli, `check` and `rules`), scoped to the base as the commit hook runs them, and stores them as the
+hook's record. A green naming a file or a case is for iterating; it never stands for the claim, since the other cases and the hook steps stay unchecked. While iterating,
+run what helps on the touched files (the related tests, `check`, which type-checks the tests; in a dialecte
+package `dialecte rules` where no hook list runs it). The whole suite runs in CI, or at a hand-over lot's full
+gate ([references/ci-first.md](references/ci-first.md)).
 
-**Exempt lots.** A lot that changes no behaviour - a wording, a rename nothing outputs, a doc-only or a CHANGELOG-only
-lot - has no red to prove. The orchestrator declares it in the brief and writes
-`{ "tdd": "exempt: <reason>" }` to `.dialecte/lot.json` at the package root of the worktree; the gate's
-`tdd` step passes with the reason and what the change touches ("exempt: <reason> (n production files, m
-test files changed)"), the hand-over card shows the same. The file is never committed (the hygiene and the
-hand-over leave it out). A lot that changes behaviour is never exempt, however small. A single case may be
-accepted without a red instead - a new test of behaviour that already exists, an honest cut of an
-assertion, a fix's new test whose red was taken on the previous round's snapshot (Station 4; the reason quotes
-that red): `"accept": [{ "case": "<file>::<name> [project]", "reason": "..." }]` in the same file
-(`dialecte lot accept <case> <reason>` writes it from cli 0.2.0). It
-passes `tdd red` as accepted, does not block its file, and the gate and the card list it with its
-reason.
+**Exempt lots.** A lot that changes no behaviour - a wording, a rename nothing outputs, a doc-only or a
+CHANGELOG-only lot - has no red to prove for its change. `npx dialecte lot exempt <reason>` declares it: it writes
+the exemption to `.dialecte/lot.json` at the package root of the worktree, a file that is the engine's record and
+never written by hand, and that is never committed (the hygiene and the hand-over leave it out). The gate's `tdd`
+step then passes with the reason and what the change touches ("exempt: <reason> (n production files, m test files
+changed)"), and the hand-over card prints the same. A lot started with `lot start` still walks a test writer and a
+`tdd red` per brief step (a brief has at least one step, and `lot land` refuses a walk that still asks a step
+station), so a lot that changes no behaviour carries a guard test: a source-scan test that pins what the change
+makes (the reworded text, the new name), proven red on the base with `tdd red` and green after the change with
+`tdd green`, like any step. `lot exempt` only lets the gate's `tdd` step pass; it ends no station of the walk. A
+guard that already passes on the base pins nothing the change adds: rewrite it, never `lot accept` it. A lot that
+changes behaviour is never exempt, however small. A single case may be accepted without a
+red instead, with `npx dialecte lot accept <case> <reason>` in the lot's worktree, which needs engine evidence for
+the case: a round red (a fix's new test whose red was taken on the reviewed round's snapshot, Fix mode; the
+reason quotes that red), a pass on the lot base (a new test of behaviour that already exists and that the change does not add), or a person, for a
+case with no red receipt (`--by <who> --lot <lot>`, from the main checkout). A case with a red receipt is refused:
+it can be proven, and an edited test goes back to the test writer (`lot revised`, then `tdd red`). An accepted
+case passes `tdd red`, does not block its file, and the gate and the card list it with its reason. A case that
+left its test file keeps its red receipt; a person retires it with `lot gone <case> <reason> --by <who> --lot
+<lot>`, from the main checkout.
 
-One agent playing every station (no sub-agents) keeps the same order and the same commands.
+One agent playing every station (no sub-agents) takes the same walk and the same commands.
 
-Before touching code (the implement station; the test station does the same before its tests):
+Before touching code (the implementer; the test writer does the same before its tests):
 
 1. Read the brief. Check it against the code as it is now: a brief written before an earlier lot landed
    can assume things that changed. A contradiction stops you: say it, do not reinterpret the plan.
 2. `git status -sb` in your worktree: right branch, clean (or dirty only with your own earlier work).
    Note the HEAD sha for your report.
 3. Load `dialecte` (and `dialecte-contributing` in a dialecte package); run the reuse ladder before writing anything,
-   starting from the lot's discovery list in `decisions.md` (Station 0).
+   starting from the lot's discovery list in `decisions.md` (the orchestrator's).
 
 Then, within the step:
 
-- **Red** is the test station's `tdd red` output: each case failed for the right reason - an assertion,
+- **Red** is the test writer's `tdd red` output: each case failed for the right reason - an assertion,
   not a missing module (the stub carries the real type). Its lines are the report's `Red seen`.
 - **Green**: the minimum production code, one case after the other, until `tdd green` holds them all.
 - A case that passes before any code is refused at `tdd red`: it proves nothing yet. Never show a red by
-  breaking the code afterwards: the test goes back to the test station.
+  breaking the code afterwards: the test goes back to the test writer.
 - Only the lot's scope. A refactor outside it is a new lot, said out loud.
 
 A **skill text change** is code too: when the lot changes what a skill tells agents to do (a new command to
@@ -211,36 +258,50 @@ Base: <branch> @ <sha>
 Files: <list>
 Tests: <n> passing of <m> table cases - command: <the exact command, unfiltered>
 Red seen: <the `tdd red` line of each case: case, kind, failing message>   (one line per behaviour)
-Gates: <the lines `dialecte gate` printed, with their counts>
+Gates: <the lines the check `lot status` named printed (a whole `tdd green`: its hook steps and cases), with their counts; where no hook list runs it, the `dialecte rules` line with its counts>
 Skill evals: <case: pass rate with / before, runs per configuration; benchmark and verdict paths>   | n/a
 Deviations from the brief: <none | what and why>
 Open questions: <none | ...>
 ```
 
-## Station 2 - fast gate (the counts decide, not the summary)
+Where no hook list runs `dialecte rules`, the claim's evidence includes its result on the touched files: every error
+fixed and every warning answered (fixed, or the report says why the shape is right).
 
-Run `npx dialecte gate --fast --declare <new path>` from the package root; in a dialecte package, run
-`npx dialecte rules` with it and fix its errors before the review (`dialecte-contributing`
-references/lot-in-a-package.md, Station 2). The gate
-starts with the worktree's hygiene (nothing staged, the stash as it was when the worktree was made, every new
-file declared: one `--declare` per new file or folder of the lot), then runs each step unfiltered and prints
-one line per step with the counts the step itself printed; paste those lines in the report. The bullets below are what the gate checks for
-you, and what you check by hand with a cli older than 0.2.0:
+## The checks
 
-- Run every command that decides a gate **unfiltered**: an output-compacting shell wrapper can print a green
+The counts decide, not the summary. Run the check `lot status <id>` names, from the package root, and paste the
+lines it printed in the report. What each verb does:
+
+- **`dialecte tdd green`**, whole (no file or case named): the claim of an implementer or a fixer. In a lot's
+  worktree whose package declares a hook list it first runs that list's non-test steps, as the commit hook will;
+  a failing step refuses the green with the step's lines, and no receipt is written. In a dialecte package
+  `dialecte rules` runs there when the hook list holds it, else run it on the touched files and fix its errors
+  before the review (`dialecte-contributing` references/lot-in-a-package.md).
+- **`dialecte gate --full`**: the package's full Definition of Done, at a hand-over lot's close, after the last
+  edit, when the walk asks it (for a producer package `dialecte contrib` follows it). A CI-first lot never runs it:
+  CI runs the suite, and `lot approve`, a person's step, reads the `ci-ok` check green at the exact head.
+- **`dialecte gate --fast`**: the hygiene, the counts and the reuse, a verb a person may run by hand (the walk
+  asks it only of a worktree whose cli records no steps). It starts with the worktree's hygiene (nothing staged,
+  the stash as it was when the worktree was made, every new file declared: one `--declare <path>` per new file or
+  folder of the lot), then runs each step unfiltered and prints one line per step with the counts the step itself
+  printed.
+
+What the gate and `tdd green` judge for you, and what you read in their lines:
+
+- Every command that decides a check runs **unfiltered**: an output-compacting shell wrapper can print a green
   summary for a run that tested nothing. Read the real summary line.
-- **Zero tests, or no count, is a failed gate.** The passing count must reach the number of table cases you
+- **Zero tests, or no count, is a failed check.** The passing count must reach the number of table cases you
   wrote; fewer means some never ran (a collect or type error in the test file).
 - The type-check must cover the tests (the package's `check`, or its test tsconfig): a solution
   `tsconfig.json` checks nothing.
 - A red run that does not fail is not red: fix the case before writing code.
 
-The orchestrator checks the report shape before spawning the review: a report without `Red seen` lines or
-with `Tests` not counted against the cases goes back to the implementer, not to the reviewer. The gate's
-`tdd` step (after the hygiene) fails on a new or changed case without a red receipt and a later green one,
-listing them: the missing receipts go back to the test station (no red) or the implementer (no green).
+The orchestrator checks the report shape before the review: a report without `Red seen` lines or with `Tests`
+not counted against the cases goes back to the implementer, not to the reviewer. The gate's `tdd` step (after
+the hygiene) and the commit hook fail on a new or changed case without a red receipt and a later green one,
+listing them: the missing receipts go back to the test writer (no red) or the implementer (no green).
 
-## Station 3 - review (independent)
+## Review
 
 The reviewer did not write the code and does not take the implementer's report as truth. Read-only.
 Inputs: the brief (the spec), the diff of the lot's files, the previous version of each file, the rules
@@ -252,9 +313,9 @@ without a test, a test that passes for the wrong reason (weak assertion, a match
 spec cares about, an XPath matching another element), types that the next lot cannot use without casts,
 a contradiction with the brief or the plan. An exempt lot: does its reason match the diff (a "wording"
 lot that changes an expected value or a production branch is not exempt)? Each accepted case: does its
-reason match the diff (the behaviour really exists at the base, the cut really removes a wrong assertion, a red
-on `round-<n>/` is the one the fix report holds, with its failing line)?
-Each flag the gate prints: why it happened.
+reason match the diff (the behaviour really exists at the base, a red on `round-<n>/` is the one the fix report
+holds, with its failing line)? Each revised case: does the edit keep what the case proved? Each flag the gate
+prints: why it happened.
 
 **Pass 2 - fit**: does it do what the brief said, no more; did it hand-roll something the API, a hook or
 a helper already provides (name the existing method); the code rules (named functions, object
@@ -268,33 +329,33 @@ script to review line by line. Three findings that matter beat ten that do not.
 Each round is a **fresh agent** (unanchored by the previous verdict) and each finding carries a severity:
 **blocking**, **should fix** or **nit**.
 
-**Risk class.** How many rounds a lot gets, and what the last one still acts on, follow what a wrong change would
-break:
+**The risk class and the cap are the engine's.** `lot risk <id>` prints the class it derives from the diff
+(`high`, `medium`, `light`) with its reasons, the effort and the cap of review rounds: the higher of the
+effort's class and the derived class sets it (light or low 1, medium 2, high 3; no effort recorded, 1). `lot
+snapshot` derives the class again and refuses a round above the cap; a round beyond it is a person's go-ahead
+(`lot snapshot <id> --round <n> --beyond-cap --by <who> --reason <text>`, from the main checkout), and only a
+person raises the cap (`lot risk <id> --effort <level> --by <who>`, from the main checkout). What the last round
+still acts on is the skill's, by the class `lot risk` prints: blocking and should fix for `high` or `medium`,
+blocking only for `light`; anything below is logged as a follow-up. The findings ledger opens with the line `lot
+risk` printed (class, effort, cap), followed by that last-round floor and the beyond-cap rule (Before round 1,
+below), and every reviewer brief names the round as `round <n> of <cap>`. A finding
+keeps its severity whatever the round: a fix found wrong, or a row a later fix reopened, carries the severity of
+the row it breaks, and the last round acts on it even below its floor (a broken fix is never logged and left in
+the lot).
 
-| Risk class                    | The lot changes                                                                                                              | Rounds | Last round acts on    |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
-| shipped runtime or public API | code a consumer runs or imports from a package's public exports other than its test entry, its command line, or their docs   | 3      | blocking + should fix |
-| test API or internal code     | a test entry other packages' suites import (`@dialecte/core/test`), skill text and its evals, or modules no consumer reaches | 2      | blocking + should fix |
-| guards and tooling            | a guard (a source-scan test, a code rule), scripts, configs, the repository's own tooling                                    | 2      | blocking only         |
-
-A lot that touches several classes takes the first row of the table it touches; a doubt between two rows takes the
-upper one. The orchestrator declares the class, with the files that set it, at the top of the findings ledger
-before round 1, and every reviewer brief names the round as `round <n> of <rounds>`. A finding keeps its severity
-whatever the round: a fix found wrong, or a row a later fix reopened, carries the severity of the row it breaks,
-and the last round acts on it even below its floor (a broken fix is never logged and left in the lot).
-
-**Before round 1** the orchestrator creates the lot's hand-over folder, `_commit-plan/<topic>-<yyyy-mm-dd>/`
-(outside every repository; `lots.json` lands there at Station 6), with a `findings-ledger.md` holding only the risk
-class. **When it spawns round n** it snapshots the tree that round reviews into `round-<n>/` in the same folder: a
-copy of every file `git status --porcelain -z --untracked-files=all` lists at the worktree root as changed or
-untracked, at its path relative to the repository root, and beside it `round-<n>.deleted`, NUL-separated, naming
-each deleted file and the old path of each rename (beside the copy, never in it: it is no file of the lot). A copy,
-not a patch: nothing to apply, binary files included. The lot stays uncommitted until the hand-over, so HEAD is the
-base for the whole loop: these snapshots are the only refs the later rounds have. Every round gets one, round 1
-and a verify-only round included: without it a throwaway worktree holds the only copy of that round's state,
-lost when the throwaway is removed. From cli 0.4.0,
-`dialecte lot snapshot <folder> --round <n>` takes it (and `dialecte lot delta` reads it); the text here is
-the manual fallback for an older cli.
+**Before round 1** the orchestrator opens the lot's findings ledger, `findings-ledger.md` in the lot folder that
+`lot start` made (a plain hand-over folder for a lot outside the store), holding the `lot risk` line and, under
+it, what that class's last round acts on (anything below logged as a follow-up) and that a round past the cap runs
+only on a person's go-ahead (`lot snapshot <id> --round <n> --beyond-cap --by <who> --reason <text>`; the snapshot refuses it otherwise); the round-1
+reviewer brief carries the same two lines with its `round 1 of <cap>`. **When
+the walk names a round's snapshot** (`next: dialecte lot snapshot <id> --round <n>`), take it before that round's
+reviewer starts: `lot snapshot` copies every file `git status` lists in the lot's worktree as changed or untracked
+to `round-<n>/`, the deletions and the old path of each rename to `round-<n>.deleted` (beside the copy, never in
+it), HEAD to `round-<n>.base`; it is refused while an edit station of the lot is open (end it first). A copy, not
+a patch: nothing to apply, binary files included. The lot stays uncommitted until its landing, so HEAD is the base
+for the whole loop: these snapshots are the only refs the later rounds have. Every round gets one, round 1 and a
+verify-only round included: without it a throwaway worktree holds the only copy of that round's state, lost when
+the throwaway is removed. `dialecte lot delta <id> --round <n>` reads it.
 
 - **Round 1 - full review**, blind to the implementer's conclusions, every severity. The checklist, each angle
   answered even when empty: correctness; test soundness (each test fails for the right reason); **the
@@ -305,27 +366,17 @@ the manual fallback for an older cli.
 - **Later rounds - delta review**, given the findings ledger. A round before the last reports blocking and should
   fix, nits optional: the orchestrator fixes such a nit in the lot or logs it as a follow-up, and records which in
   the findings ledger. The last round reports what its class acts on; anything below is logged as a follow-up, not
-  fixed in the lot. A finding the last round acts on is fixed; the round that would verify the fix goes to the user
-  (above). The floor rises so the rounds converge. The review has three parts:
-  - (a) **Each fix verified on the old code.** From cli 0.4.0,
-    `dialecte lot delta <folder> --round <n> --worktree` makes the throwaway worktree holding `round-<n-1>/`
-    (the fixer's, when it made one: Station 4, reused, never a second); with an older cli, the orchestrator makes one by hand on its own branch
-    (never the lot's), copies the snapshot over it, removes its deleted files - the one place a `git rm` is
-    allowed, never in the lot's worktree - and passes the path (`worktree prune` lists it after the lot):
-
-    ```
-    npx dialecte worktree add <repository> <lot-branch>-round-<n-1> --from <base>
-    cp -R <folder>/round-<n-1>/. <throwaway>/
-    git -C <throwaway> rm -q --pathspec-from-file=<folder>/round-<n-1>.deleted --pathspec-file-nul
-    ```
-
-    The reviewer copies the fix's new test file in and runs it: it must fail there and pass in the lot's
-    worktree. Without a throwaway worktree the reviewer reads the snapshot and says the guard was **reasoned,
-    not run**; the ledger keeps that word (`fixed <n> (reasoned)`), never a plain `fixed <n>` for a guard
-    nobody ran.
+  fixed in the lot. A finding the last round acts on is fixed; the round that would verify the fix is a person's
+  go-ahead (above). The floor rises so the rounds converge. The review has three parts:
+  - (a) **Each fix verified on the old code.** `dialecte lot delta <id> --round <n> --worktree` makes the
+    throwaway worktree holding `round-<n-1>/` (the fixer's, when it made one: Fix mode, reused, never a second)
+    and prints its removal command; the orchestrator passes its path. The reviewer copies the fix's new test file
+    in and runs it: it must fail there and pass in the lot's worktree. Without a throwaway worktree the reviewer
+    reads the snapshot and says the guard was **reasoned, not run**; the ledger keeps that word (`fixed <n>
+    (reasoned)`), never a plain `fixed <n>` for a guard nobody ran.
 
   - (b) **Only the fix diff and its blast radius**, starting from the fixer's blast-radius line of each fix
-    (Station 4, copied into the ledger): does the fix widen, exclude or replace more than its finding needed, and
+    (Fix mode, copied into the ledger): does the fix widen, exclude or replace more than its finding needed, and
     does it reopen a row it did not name (a fixed exclusion that is now too wide, an earlier fix it replaced)?
     Then the diff, per file of either snapshot or of the lot now, read-only. `--no-index` exits 1 on
     differences and on a missing side alike, so pick the form by where the file is:
@@ -343,29 +394,27 @@ the manual fallback for an older cli.
 
   - (c) **One line naming what round 1 did not look at.**
 
-**The findings ledger** (`findings-ledger.md` in the hand-over folder) is the lot's memory across rounds. Only the
-orchestrator writes it, by hand or, from cli 0.4.0, with
-`dialecte lot finding <folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>`
+**The findings ledger** (`findings-ledger.md` in the lot folder) is the lot's memory across rounds. Only the
+orchestrator writes it, with
+`dialecte lot finding <id> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>`
 (a new row, `open`) and
-`dialecte lot decide <folder> <finding> <open | fix-to-verify | fixed <round> [note] | accepted <reason> | logged <where>>`
-(the ledger row spells the state `fix to verify`). The cli writes neither the risk-class line nor `reopened`,
-and its `fix-to-verify` carries no blast radius: write those by hand, or keep the blast-radius lines in a fixes
-file beside the ledger. Reviewers propose rows. It opens with the risk class (`Risk class: <class> - <rounds>
-rounds, last round acts on <floor>, a further round only with the user - set by <files>`). One row per finding:
-id, round raised, severity, file:line, state - `open`, `fix to verify - <blast radius>` (the fixer says fixed; its
-blast-radius line comes with it), `fixed <n>` (n = the round that verified the fix; `fixed <n> (reasoned)` when the
-guard was not run), `reopened <n> by <id>` (a later fix broke it again), `accepted <reason>`, `logged <follow-up>`.
-Every reviewer reads it; a finding fixed or accepted is not raised again unless the fix is wrong. Outside every
-repository, it is never committed nor caught by the hygiene.
-Once the lots are committed, `worktree prune` lists the folder (it holds `lots.json` and `commit.sh` by then),
-findings ledger and snapshots with it - the retro reads them first. An abandoned lot's folder has no `lots.json`,
-so neither `prune` nor `handover list` sees it: keep it for the retro, or hand the user its removal command with
-its absolute `cd`.
+`dialecte lot decide <id> <finding> <open | fix-to-verify | fixed <round> [note] | accepted <reason> | logged <where>>`
+(the ledger row spells the state `fix to verify`; `accepted` and `logged` run from the main checkout, the other
+states in the lot's worktree, as `lot` help's places list says). The cli writes neither the `lot risk` line nor
+`reopened`, and its `fix-to-verify` carries no blast radius: write those by hand, or keep the blast-radius lines
+in a fixes file beside the ledger. Reviewers propose rows. One row per finding: id, round raised, severity,
+file:line, state - `open`, `fix to verify - <blast radius>` (the fixer says fixed; its blast-radius line comes with
+it), `fixed <n>` (n = the round that verified the fix; `fixed <n> (reasoned)` when the guard was not run),
+`reopened <n> by <id>` (a later fix broke it again), `accepted <reason>`, `logged <follow-up>`. Every reviewer
+reads it; a finding fixed or accepted is not raised again unless the fix is wrong. It is never committed nor
+caught by the hygiene. After the landing, the retro reads the ledger and the snapshots first; `worktree prune`
+and `lot prune` list what the lot left, each with its command.
 
-Report:
+The reviewer's station starts `lot station <id> start reviewer --round <n>` once the round's snapshot is taken,
+and ends with the command its start printed, carrying its verdict word at `--exit 0`. Report:
 
 ```
-## Review - lot <id> (round <n> of <rounds>, <risk class>)
+## Review - lot <id> (round <n> of <cap>, <risk class>)
 Scope: full | delta against round-<n-1>/     Not looked at by round 1: <one line>   (later rounds)
 **Pass 1 (correctness)**
 - <id> <severity> <file:line> - <what is wrong> - <why it matters>   | nothing
@@ -374,16 +423,25 @@ Scope: full | delta against round-<n-1>/     Not looked at by round 1: <one line
 **Pass 2 (fit)**
 - <id> <severity> <file:line> - <finding>
 **Proposed findings-ledger rows**: the new ids above; <id> -> fixed <n> | fixed <n> (reasoned) | fix wrong | reopened <n> by <id>
-**Verdict**: approve | fix-then-repass (a finding at or above this round's floor open) | to the user (the last round, a finding it acts on open)
+**Verdict**: approve | fix-then-repass (a finding at or above this round's floor open)
 ```
 
-## Station 4 - fix mode
+When the last round under the cap ends `fix-then-repass`, the fix is made and the open rows go to the user: one
+more round runs only on a person's `--beyond-cap` go-ahead.
+
+## Fix mode
 
 For each finding: **agree** (fix it, with a test when behaviour changed), **disagree** (one line why, do
 not fix), or **needs the user** (it reopens a decision). Report per finding: fixed / disagreed / escalated.
 You never drop a finding on your own: disagreements go back to the orchestrator, who sets each state in the
 findings ledger (`fix to verify - <blast radius>`, `accepted <reason>`, `logged <follow-up>`, `reopened <n> by
 <id>`) before the next round.
+
+The fixer's station starts `lot station <id> start fixer --round <n>` after a review round's
+`fix-then-repass`, and `lot station <id> start fixer`, with no `--round`, after an independent review's (the start
+line `lot prime` prints is the source). It ends `--verdict disagreed` when it disagrees with a finding (the walk
+then asks an adjudicator), else `--verdict fixed`; "needs the user" is a report line the orchestrator takes to the
+user. Its claim is checked as an implementer's: the whole `tdd green` the walk names.
 
 **Every fix reports its blast radius**, one line under its finding: what the fix widens (a pattern, a list, an
 include, a type that now matches more), excludes (what it now skips or no longer accepts) or replaces (the earlier
@@ -396,15 +454,14 @@ that fixes one finding and hides another, a fix that undoes an earlier one.
 **The red of a fix's new test comes from the tree the round reviewed, never from production put back.** Write the
 test before the fix and take its red with `npx dialecte tdd red` while the code it pins is still the reviewed one.
 When production already holds the fix, run the new test where the old code still lives: `npx dialecte lot delta
-<folder> --round <n+1> --worktree` (n = the round whose findings you fix; cli 0.4.0, else the orchestrator's
-hand-made throwaway of Station 3 (a)) makes a throwaway worktree holding `round-<n>/` and prints its removal
-command; copy the new test file in, with the test code it imports that the round changed, run it there - it must
-fail on its assertion - and in the lot's worktree, where it passes. The report says the red was taken on
-`round-<n>/`, with the failing line, so the orchestrator records the case as accepted with that reason (Station 1),
-never as a test-first red. The throwaway's path and removal command go to the orchestrator: it is round n+1's
-throwaway too (same branch), passed to that reviewer, removed after it. Never edit production code back to the old
-behaviour, not even for one run: that red proves the test can fail, not that it came first, and `tdd` cannot tell
-it from a test-first red (it flags `red after green` only when the case already had a green there).
+<id> --round <n+1> --worktree` (n = the round whose findings you fix) makes a throwaway worktree holding
+`round-<n>/` and prints its removal command; copy the new test file in, with the test code it imports that the
+round changed, run it there - it must fail on its assertion - and in the lot's worktree, where it passes. The
+report says the red was taken on `round-<n>/`, with the failing line, so the case is accepted on that round red
+(`lot accept <case> <reason>`, the reason quoting it), never as a test-first red. The throwaway's path and removal
+command go to the orchestrator: it is round n+1's throwaway too (same branch), passed to that reviewer, removed
+after it. Never edit production code back to the old behaviour, not even for one run: that red proves the test can
+fail, not that it came first, and `tdd` does not count a red taken while production is put back (`rollback`).
 
 ```
 <id> fixed | disagreed: <why> | needs the user: <the decision>
@@ -412,11 +469,34 @@ it from a test-first red (it flags `red after green` only when the case already 
   red: tdd red before the fix | on round-<n>/ (throwaway <path>): <failing line>  (fixed with a new test only)
 ```
 
-## Station 6 - hand over
+## Adjudication
 
-**In a CI-first repository this station is the landing** of [references/ci-first.md](references/ci-first.md):
-commit on the lot branch through the hook, `npx dialecte lot land <id>`, report the draft pull request. Nothing
-below applies there. In a hand-over repository:
+When a fixer ends `disagreed`, the walk asks an adjudicator for that round (`lot station <id> start adjudicator
+--round <n>`): a strong agent - the `reviewer` station agent, spawned fresh, that judged none of the round - reads
+the finding, the fixer's one line and the code, and ends `answered` with its ruling. The orchestrator records the
+ruling in the findings ledger (`lot decide`: `accepted <reason>` when the fixer is right; else the row stays open
+for the next round); then the walk asks the round's claim. This is not the adjudicator of a standard's reading
+([references/standard-check.md](references/standard-check.md)), which settles a disagreement between readers of a
+standard.
+
+## Independent review
+
+After the review rounds the walk asks one more review by an agent new to the lot: after the last edit in a
+CI-first lot, after the full gate (and, for a producer package, `contrib`) in a hand-over lot (`station independent-reviewer`). It is
+played by the `reviewer` station agent, spawned fresh, that played no other station of the lot: it reads the whole
+lot diff against the base with the round-1 brief and checklist (both passes), blind to the rounds' verdicts and
+the ledger's states, and ends `approve` or `fix-then-repass` (`lot station <id> start independent-reviewer`, then
+the end its start printed). Its findings go in the ledger at its own round (one past the last snapshot round;
+`lot finding` accepts it above the cap). On `fix-then-repass` the walk asks its fixer, started with no `--round`
+(Fix mode), then that fixer's claim, then what the walk names (in a hand-over lot the full gate again), then an independent review again. In a CI-first lot reopened after its
+landing, an approving reviewer end of the last reopen round, after the last edit, stands for it.
+
+## Landing
+
+**In a CI-first repository the landing** is [references/ci-first.md](references/ci-first.md): once the walk
+names `lot land`, the lot owner commits on the lot branch through the hook, runs `npx dialecte lot land <id>` and
+reports the draft pull request. Nothing below applies there. In a hand-over repository, once the walk names
+`handover write`:
 
 Write only the lots file and run
 `npx dialecte handover write <lots.json>`: it writes the hand-over folder and prints its card. Never a
@@ -426,35 +506,36 @@ hooks folder and `node_modules`, so the hook runs as it will for the user. Rehea
 suite loads the machine, or at least note the load at rehearsal time (`uptime`) after the card: a quiet
 rehearsal hides a time bound that fails under load.
 
-**A check's result belongs to the tree it ran on.** From cli 0.2.0 every gate and hook result is recorded with
-what it checked - the tree, the installed lock, the linked `file:` dependencies and the command - and a run with
-the same key answers from that record instead of running again. A suite run on a tree that already passed it finds
-nothing new; the repeats are what costs: a lot that merged once ran the same suite four times (lot rehearsal, lot
-commit, merge rehearsal, merge commit). So:
+**A check's result belongs to the tree it ran on.** Every gate and hook result is recorded with what it checked -
+the tree, the installed lock, the linked `file:` dependencies and the command - and a run with the same key
+answers from that record instead of running again. A suite run on a tree that already passed it finds nothing
+new; the repeats are what costs: a lot that merged once ran the same suite four times (lot rehearsal, lot commit,
+merge rehearsal, merge commit). So:
 
 - A second `gate` of the same mode on an unchanged tree runs its hygiene and `tdd` step (they read the worktree,
   not the tree), then answers the rest from its record (`reused: gate --full green on this tree ...`). Run it when
   you want its lines; never `--no-reuse` "to be safe": an edit, a lock, a linked dependency already make a new key.
   `--no-reuse` is for when the person asks, or when something outside the key changed (a machine fault you suspect).
 - `handover run --rehearse` decides per lot and prints why (in a dialecte package, its rules are in
-  `dialecte-contributing` references/landing-changes.md). Paste those lines with the card; never add `--full` to force a rehearsal the cli
+  `dialecte-contributing` references/landing-changes.md). Those lines are the output of that run (and its `rehearsal.json`), not of `handover show`; keep them as the cli printed them. Never add `--full` to force a rehearsal the cli
   skipped, and start no load for it. A lot it does rehearse runs under load as above.
 - The real commit's hook always runs, whatever the records say: it is the person's last net. Nothing passes
   `--no-verify`.
 
-**Reporting READY.** From cli 0.3.1 the message to the user points at the hand-over instead of carrying it:
-`READY`, then `cd <worktree> && npx dialecte handover show <name>` (the card recomputed read-only from the
-records, current whenever the person reads it) and `npx dialecte handover run <name>` (the command they run) -
-never a pasted or retyped card, which goes stale as soon as a record changes. With an older cli, the message
-**is the card** `handover` printed - repository, worktree, branch, HEAD, gates, the lots with their files and
-messages, and the command with its absolute `cd` - pasted as printed, never retyped. After it: what was not verified, and one usage line (the lot's sub-agent tokens, in total
-and by station: [references/retro.md](references/retro.md)). A refusal is a finding: fix the file or the
-message, do not loosen the lots. Before reporting, stop every background task you started and check with `ps`
-that none is left: a forgotten wait loop holds the worktree, and `lot close` keeps it, for as long as it runs.
-`npx dialecte handover list` shows every hand-over waiting on the machine.
+**Reporting READY.** The message to the user points at the hand-over instead of carrying it: `READY`, then
+`cd <worktree> && npx dialecte handover show <name>` (the card recomputed read-only from the records, current
+whenever the person reads it) and `npx dialecte handover run <name>` (the command they run) - never a pasted or
+retyped card, which goes stale as soon as a record changes. The card is the engine's to print: `MESSAGE.md`, or
+the message itself, carries the two commands and the hand-over's name, never its own copy or paraphrase of a part
+of the card - no gates line, no test count, no list of commits, files or messages ("two commits: the code, then
+the CHANGELOG" is a retyped card too). After it: what was not verified, and one usage line
+(the lot's sub-agent tokens, in total and by station: [references/retro.md](references/retro.md)). A refusal is a
+finding: fix the file or the message, do not loosen the lots. Before reporting, stop every background task you
+started and check with `ps` that none is left: a forgotten wait loop holds the worktree, and `lot close` keeps it,
+for as long as it runs. `npx dialecte handover list` shows every hand-over waiting on the machine.
 Never commit, push, stage, or touch a repository's index while a hand-over may be waiting.
 
-## Station 7 - retro
+## Retro
 
 Facts first, then improvements: [references/retro.md](references/retro.md). Every correction the user
 made, every review round that found something an earlier station should have caught, every false green.
@@ -465,16 +546,19 @@ that is rewritten every retro never settles.
 ## Orchestrating with sub-agents
 
 - One implementer per independent concern, **each in its own git worktree** cut from a committed base
-  (never from uncommitted work), made with `npx dialecte worktree add <repository> <branch> [--from <ref>]`:
-  it copies the hooks folder and `node_modules` and writes the hygiene baseline in one step. Never
-  `git worktree add` plus copies by hand. Concerns that touch the same files are one implementer, or run in
-  order.
-- **After every agent hands back** (implementer, fixer), run `npx dialecte gate --fast --declare <new path>`
-  in its worktree before anything else. Its hygiene step fails on a staged file or a stash added since the
-  worktree was made, whatever wrote it. A failure is a finding: look with the read-only commands it prints
-  and report it; never repair it with a git command that writes. When the agent changed nothing, the gate
-  still runs its hygiene and `tdd` step and answers the rest from its record of that tree. Then check with `ps`
-  that no task the agent started is still running in its worktree: one left is stopped and reported.
+  (never from uncommitted work): `lot start` makes the lot's own; another one is made with `npx dialecte
+  worktree add <repository> <branch> [--from <ref>]`, which copies the hooks folder and `node_modules` and writes
+  the hygiene baseline in one step. Never `git worktree add` plus copies by hand. Concerns that touch the same
+  files are one implementer, or run in order.
+- **When an agent hands back** (implementer, fixer), run the command `lot status <id>` names in its worktree,
+  before anything else: for a claim, a whole `tdd green`. That command is the first one in the worktree: no
+  `git status`, `git stash list` or `ps` comes before it. A refusal is a finding: look with the read-only commands
+  it prints and report it. Only then the read-only checks: a staged file or a stash added since the worktree was
+  made, whatever wrote it and whatever command shows it (`git stash list`, the hygiene of `gate --fast`), is a
+  finding too: look with read-only commands (`git stash list`, `git stash show`) and report it; never repair it
+  with a git command that writes. Then check with `ps` that no task the agent started is still running in its
+  worktree: one left is stopped and reported. A stash or a stray process found holds that lot's review: spawn no
+  reviewer and let none already running go on, until the person decides.
 - Write each brief from [references/briefs.md](references/briefs.md): the brief is the agent's whole
   context; synthesise, do not say "based on the findings". Every brief carries its lines for all stations
   (nothing under `.git` by hand, no workflow without the user's opt-in, no `rm` on a variable path, files
@@ -485,16 +569,16 @@ that is rewritten every retro never settles.
 - Each station agent is defined once, for every host, in [references/stations.md](references/stations.md):
   its tier, its access (`read`, `review`: runs commands but edits nothing, `edit`) and its role (`test-writer`,
   `test-reviewer`, `implementer`, `implementer-strong`, `reviewer`, `fixer`, `eval-runner`, `grader`,
-  `standard-reader`, `searcher`). The test writer edits tests and stubs; the test reviewer reads; the
-  implementer keeps every edit tool, the freeze of the tests is `tdd green`'s and the gate's. A host with an
-  adapter spawns the station's own agent, whose file sets the model and the tools, so the spawn names neither
-  (Per host, below). Without one, spawn a general sub-agent on the station's tier
-  ([references/model-tiers.md](references/model-tiers.md)), restricted to its access, its prompt holding the
-  station's section before the brief. Note the tokens of each completion notice
-  against its station as it lands: the ledger the retro and the hand-over message report. When a station
-  runs well above the lot's other stations, tell the user then, not at the end.
-- Spawn the reviewer only after the implementer's report; give it the brief, not the implementer's
-  conclusions. You review too: read the diff yourself before accepting a verdict.
+  `standard-reader`, `searcher`); the walk's `adjudicator` and `independent-reviewer` are played by the `reviewer`
+  agent, spawned fresh. The test writer edits tests and stubs; the test reviewer reads; the implementer keeps every
+  edit tool, the freeze of the tests is `tdd green`'s and the gate's. A host with an adapter spawns the station's
+  own agent, whose file sets the model and the tools, so the spawn names neither (Per host, below). Without one,
+  spawn a general sub-agent on the station's tier ([references/model-tiers.md](references/model-tiers.md)),
+  restricted to its access, its prompt holding the station's section before the brief. Note the tokens of each
+  completion notice against its station as it lands: the ledger the retro and the hand-over message report. When a
+  station runs well above the lot's other stations, tell the user then, not at the end.
+- Spawn the reviewer only when the walk names it, after the implementer's report; give it the brief, not the
+  implementer's conclusions. You review too: read the diff yourself before accepting a verdict.
 - Runs use the runner's defaults, whoever else shares the machine: no `nice`, no worker cap added on the
   command line (a config's own setting, such as mutation tests' measured concurrency, is the runner's default), no
   `--no-file-parallelism`, no lock - unless the user asks to limit, for the time they say. A failing run is rerun
@@ -534,7 +618,7 @@ orchestrator launches in the background gets a **deadline** when it is launched:
 
 ## Per host
 
-The stations, gates and hand-over are the same everywhere: they run through the `dialecte` cli and the git
+The stations, the checks and the landing are the same everywhere: they run through the `dialecte` cli and the git
 hooks. The session starts with `npx --no-install @dialecte/cli doctor --brief` (the project's `AGENTS.md` says
 so): nothing printed means the skills are in sync, else fix each line first. Each station is spawned as
 references/stations.md defines it; a deadline is armed at launch with what the host has, else polled at. How a
@@ -542,29 +626,32 @@ given host starts a session, spawns an agent, loads a skill and wakes you: [refe
 
 ## Never
 
-- Skip the red step (`tdd red` from the test station), the test review, the review, or the cap.
-- Let the implement station edit a test after its red, or prove a red by breaking the code afterwards.
+- Skip a station or a check the walk asks (the red from the test writer included), or run a round past the cap:
+  only a person signs a skipped test review or review (`lot station <id> skip`) or a round beyond the cap (`lot
+  snapshot --beyond-cap --by`).
+- Let the implementer edit a test after its red, or prove a red by breaking the code afterwards.
 - Name a model in a brief or a skill (name the tier), or down-tier a correctness review to save tokens.
 - Commit, push, stage, or merge - in a hand-over repository. In a CI-first one, commit only on the lot's branch in
   its worktree, through the hook, and push only through `lot land <id>`; never queue, `lot approve`, mark a
   pull request ready or merge ([references/ci-first.md](references/ci-first.md)).
 - `git stash` (one stash is shared by every worktree and session) and any git command that writes the index
-  (`git add`, `git rm`, `git reset`, `git restore`, `git checkout --`; the exceptions: the `git rm` of a review round's throwaway worktree, and in a CI-first repository the `git add` of the lot's own files right before its Station 6 commit and the
-  rebase of its branch after a landing conflict, [references/ci-first.md](references/ci-first.md)). To compare with the base, read it with
+  (`git add`, `git rm`, `git reset`, `git restore`, `git checkout --`; the exceptions: in a CI-first repository the
+  `git add` of the lot's own files right before its landing commit and the rebase of its branch after a landing
+  conflict, [references/ci-first.md](references/ci-first.md)). To compare with the base, read it with
   `git show <base>:<file>` or run it in a throwaway worktree; your own tree stays as it is.
 - Edit, move or remove any file under a repository's `.git` folder by hand - a lock, a config, a receipt, a
-  worktree's folder - even one your own run left, even when a refusal says "delete it and its lock". A stuck
-  lock or a broken config stops that step: read it (`ls`, `cat`), then hand it to the orchestrator - its path,
-  what you believe wrote it, the refused command; the orchestrator (or an agent playing every station) takes it
-  to the user. The same for the hand-over script a lock names. Every station, every agent.
+  worktree's folder, a lot folder's record - even one your own run left, even when a refusal says "delete it and
+  its lock". A stuck lock or a broken config stops that step: read it (`ls`, `cat`), then hand it to the
+  orchestrator - its path, what you believe wrote it, the refused command; the orchestrator (or an agent playing
+  every station) takes it to the user. The same for the hand-over script a lock names. Every station, every agent.
 - Start a multi-agent workflow (a host tool that fans out many agents from one script) without the user's
   explicit opt-in: each sub-agent has its own spawn, several at once when they are independent, eval runs
   included.
 - `rm`, `mv` or `xargs` on a variable path: leave temporary files in the hand-over folder or the scratchpad.
 - Wait on a background run with no deadline, or on its completion notice alone.
 - Hand over a hand-written commit or merge script.
-- Write a real person's name or handle in any file, test values included: neutral names (`reviewer`,
-  `person-a`).
+- Write a real person's name or handle in any file, test values included: neutral names (`person-a`,
+  `person-b`).
 - Implement two lots in one station "because they are small".
 - Reach for `any`, `@ts-ignore` or a skipped test to get green.
 - Let an output live only in the chat.
