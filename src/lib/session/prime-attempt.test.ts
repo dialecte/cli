@@ -9,15 +9,17 @@ import { primeOf } from './prime.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type {
+	LotStatusSession,
+	LotStatusStation,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
-import type { NextStation } from '../store/next-station.types.ts'
-import type { LotSession } from './lot-session.types.ts'
 
 type Row = {
 	name: string
-	station: NextStation
+	station: LotStatusStation
 	events: LotEvent[]
-	running?: LotSession['running']
+	running?: LotStatusSession['running']
 	expected: number | null
 }
 
@@ -37,8 +39,16 @@ function ran(params: {
 	return [stationStart(position), stationEnd(end)]
 }
 
-const RUNNING_REVIEWER = nextStationOf({ kind: 'running', station: 'reviewer', round: 1 })
-const RUN_9 = { run: 'run-9', station: 'reviewer', at: '2026-11-30T10:00:40.000Z' }
+const RUNNING_REVIEWER = nextStationOf({
+	kind: 'running',
+	station: 'reviewer',
+	round: 1,
+})
+const RUN_9 = {
+	run: 'run-9',
+	station: 'reviewer',
+	at: '2026-11-30T10:00:40.000Z',
+}
 
 const ROWS: Row[] = [
 	{

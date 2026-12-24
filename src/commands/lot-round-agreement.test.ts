@@ -1,9 +1,3 @@
-/**
- * The walk and the start check agree on the current round (WRD-1 design D4, rows A1, G1, G2, W9): over a store lot,
- * `readStationNext` names its next, and the real `roundRefusal` accepts every round start that next names; the old
- * asks of the superseded rounds are refused. Each row writes a whole lot folder (identity effort high: cap 3, a brief
- * of one step, the station and check events, the snapshots, go-ahead rows and a reopen transition) in a scratch store.
- */
 import { join } from 'node:path'
 
 import { createStationLot } from '../../test/lot-station-workspace.ts'
@@ -28,8 +22,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../test/station-records-workspace.types.ts'
+/**
+ * The walk and the start check agree on the current round (WRD-1 design D4, rows A1, G1, G2, W9): over a store lot,
+ * `readStationNext` names its next, and the real `roundRefusal` accepts every round start that next names; the old
+ * asks of the superseded rounds are refused. Each row writes a whole lot folder (identity effort high: cap 3, a brief
+ * of one step, the station and check events, the snapshots, go-ahead rows and a reopen transition) in a scratch store.
+ */
+import type { LotStatusStation } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RoundAsker } from '../lib/review-rounds/round-cap.types.ts'
-import type { NextStation } from '../lib/store/next-station.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -46,7 +46,7 @@ type Row = {
 	/** The reopen round of a reopen transition appended after the lot's first. */
 	reopenRound?: number
 	/** The next's facts. */
-	next: Pick<NextStation, 'kind' | 'station' | 'check' | 'round'>
+	next: Pick<LotStatusStation, 'kind' | 'station' | 'check' | 'round'>
 	/** The start check's answer to the round start the next names; `NO_START` when it names none. */
 	named: string | undefined
 	asks?: Ask[]

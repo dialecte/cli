@@ -27,7 +27,7 @@ import {
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ScopeChange } from './scope-changes.types.ts'
+import type { ScopeChange } from '../../factory/json-schema/generated/scope-change.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -45,12 +45,26 @@ function dropOf(paths: string[]): ScopeChange {
 
 /** A drop of `paths` with who and why, as the verb writes it since every drop requires them. */
 function dropWithWhoOf(paths: string[]): ScopeChange {
-	return { schema: 1, at: AT, op: 'drop', paths, by: 'person-a', reason: 'hand back' }
+	return {
+		schema: 1,
+		at: AT,
+		op: 'drop',
+		paths,
+		by: 'person-a',
+		reason: 'hand back',
+	}
 }
 
 /** An add of `paths`, by a person, with a reason. */
 function addOf(paths: string[]): ScopeChange {
-	return { schema: 1, at: AT, op: 'add', paths, by: 'person-a', reason: 'approved widening' }
+	return {
+		schema: 1,
+		at: AT,
+		op: 'add',
+		paths,
+		by: 'person-a',
+		reason: 'approved widening',
+	}
 }
 
 /** An undo of an add of `paths` (a lot met the add once it was appended). */
@@ -64,7 +78,12 @@ function jsonLines(...lines: unknown[]): string {
 }
 
 describe('effectiveScopeOf', () => {
-	const ROWS: { title: string; brief: string[]; changes: ScopeChange[]; effective: string[] }[] = [
+	const ROWS: {
+		title: string
+		brief: string[]
+		changes: ScopeChange[]
+		effective: string[]
+	}[] = [
 		{
 			title: 'no change',
 			brief: ['src/a', 'README.md'],
@@ -141,17 +160,28 @@ describe('effectiveScopeOf', () => {
 
 describe('readScopeChanges', () => {
 	it('no file -> no change, nothing unreadable', () => {
-		expect(readScopeChanges({ lotFolder: temporaryFolder('dialecte-scope-changes-') })).toEqual({
+		expect(
+			readScopeChanges({
+				lotFolder: temporaryFolder('dialecte-scope-changes-'),
+			}),
+		).toEqual({
 			changes: [],
 			unreadable: 0,
 		})
 	})
 
-	const ROWS: { title: string; text: string; expected: ReturnType<typeof readScopeChanges> }[] = [
+	const ROWS: {
+		title: string
+		text: string
+		expected: ReturnType<typeof readScopeChanges>
+	}[] = [
 		{
 			title: 'a drop and an add',
 			text: jsonLines(dropOf(['README.md']), addOf(['src/b'])),
-			expected: { changes: [dropOf(['README.md']), addOf(['src/b'])], unreadable: 0 },
+			expected: {
+				changes: [dropOf(['README.md']), addOf(['src/b'])],
+				unreadable: 0,
+			},
 		},
 		{
 			title: 'a drop with who and why',
@@ -166,7 +196,10 @@ describe('readScopeChanges', () => {
 		{
 			title: 'an add and its undo',
 			text: jsonLines(addOf(['src/b']), undoOf(['src/b'])),
-			expected: { changes: [addOf(['src/b']), undoOf(['src/b'])], unreadable: 0 },
+			expected: {
+				changes: [addOf(['src/b']), undoOf(['src/b'])],
+				unreadable: 0,
+			},
 		},
 		{
 			title: 'an undo with by (only an add names who)',
@@ -195,7 +228,13 @@ describe('readScopeChanges', () => {
 		},
 		{
 			title: 'an add without by',
-			text: jsonLines({ schema: 1, at: AT, op: 'add', paths: ['src/b'], reason: 'r' }),
+			text: jsonLines({
+				schema: 1,
+				at: AT,
+				op: 'add',
+				paths: ['src/b'],
+				reason: 'r',
+			}),
 			expected: { changes: [], unreadable: 1 },
 		},
 		{
@@ -242,7 +281,10 @@ describe('readScopeChanges', () => {
 		}).not.toThrow()
 		expect(appended).toEqual({
 			text: jsonLines(dropOf(['README.md']), addOf(['src/b'])),
-			read: { changes: [dropOf(['README.md']), addOf(['src/b'])], unreadable: 0 },
+			read: {
+				changes: [dropOf(['README.md']), addOf(['src/b'])],
+				unreadable: 0,
+			},
 		})
 	})
 })
@@ -292,7 +334,11 @@ describe('scope-change.schema.json', () => {
 		{ title: 'an undo', change: undoOf(['src/b']) },
 	]
 
-	const REFUSED_SHAPES: { title: string; line: Record<string, unknown>; violation: string }[] = [
+	const REFUSED_SHAPES: {
+		title: string
+		line: Record<string, unknown>
+		violation: string
+	}[] = [
 		{
 			title: 'a drop with who and no why',
 			line: { ...dropOf(['src/a']), by: 'person-a' },
@@ -324,7 +370,10 @@ describe('scope-change.schema.json', () => {
 		let lines: Record<string, unknown>[] = []
 
 		expect(() => {
-			appendScopeChanges({ lotFolder, changes: [dropWithWhoOf(['src/a']), addOf(['src/a/x.ts'])] })
+			appendScopeChanges({
+				lotFolder,
+				changes: [dropWithWhoOf(['src/a']), addOf(['src/a/x.ts'])],
+			})
 			lines = readFileSync(join(lotFolder, SCOPE_CHANGES_FILE), 'utf8')
 				.split('\n')
 				.filter((text) => text !== '')
@@ -369,7 +418,12 @@ describe('the keys a reader takes and the schema', () => {
 })
 
 describe('scopeChangesText', () => {
-	const ROWS: { title: string; changes: ScopeChange[]; withReason: boolean; text: string }[] = [
+	const ROWS: {
+		title: string
+		changes: ScopeChange[]
+		withReason: boolean
+		text: string
+	}[] = [
 		{
 			title: 'an add then its undo, with reasons',
 			changes: [addOf(['src/b']), undoOf(['src/b'])],
@@ -398,9 +452,12 @@ describe('scopeChangesText', () => {
 
 	for (const { title, changes, withReason, text } of ROWS)
 		it(`${title} -> ${text}`, () => {
-			expect(scopeChangesText({ scope: { brief: [], effective: [], changes }, withReason })).toBe(
-				text,
-			)
+			expect(
+				scopeChangesText({
+					scope: { brief: [], effective: [], changes },
+					withReason,
+				}),
+			).toBe(text)
 		})
 })
 
@@ -410,12 +467,21 @@ describe('the scope readers read the effective scope', { timeout: STORE_CASE_TIM
 	/** An open lot of scope `src/a` and `README.md` whose folder holds `changes` as its scope changes. */
 	function openLotWith(changes: string) {
 		const workspace = createBriefWorkspace()
-		const lotFolder = writeStoreLot({ workspace, name: LOT_NAME, scope: ['src/a', 'README.md'] })
+		const lotFolder = writeStoreLot({
+			workspace,
+			name: LOT_NAME,
+			scope: ['src/a', 'README.md'],
+		})
 		if (changes !== '') writeFileSync(join(lotFolder, SCOPE_CHANGES_FILE), changes)
 		return { workspace, lotFolder }
 	}
 
-	const GUARD_ROWS: { title: string; changes: string; scope: string; refused: unknown }[] = [
+	const GUARD_ROWS: {
+		title: string
+		changes: string
+		scope: string
+		refused: unknown
+	}[] = [
 		{
 			title: 'a second brief on README.md after the lot dropped it',
 			changes: jsonLines(dropOf(['README.md'])),
@@ -426,7 +492,10 @@ describe('the scope readers read the effective scope', { timeout: STORE_CASE_TIM
 			title: 'a second brief on README.md with no change',
 			changes: '',
 			scope: 'README.md',
-			refused: { keys: ['overlap:scope'], details: expect.stringContaining(LOT_NAME) },
+			refused: {
+				keys: ['overlap:scope'],
+				details: expect.stringContaining(LOT_NAME),
+			},
 		},
 		{
 			title: 'a second brief on src/b after the lot added it',
@@ -455,7 +524,10 @@ describe('the scope readers read the effective scope', { timeout: STORE_CASE_TIM
 			const result = checkBrief(
 				checkArgumentsOf({
 					workspace,
-					brief: briefWith({ scope: [scope], lots: [{ paths: [scope], message: 'feat: x' }] }),
+					brief: briefWith({
+						scope: [scope],
+						lots: [{ paths: [scope], message: 'feat: x' }],
+					}),
 					caseInsensitive: false,
 				}),
 			)

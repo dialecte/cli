@@ -1,11 +1,3 @@
-/**
- * `nextStation` on a lot whose events hold a judging end without an own word of its station (END-1, D3): a reviewer
- * round that ended without `approve` or `fix-then-repass` is passed and the loop takes the next round by its rules,
- * a test review or an independent review without its word is named again, and nothing is read as approved. The lots
- * are whole lot folders (`test/fixtures/lot-records/`, copied from real lots and trimmed to the fields the readers
- * read) or are built with the workspace helpers; every case reads the records of the folder and asserts the whole
- * `NextStation`, its `why` written out. The pins at the end pass at the base: they keep the reads END-1 leaves alone.
- */
 import { lotOfFixture, recordsOf } from '../../../test/lot-records-fixture.ts'
 import { appendRawEventLines } from '../../../test/lot-report-workspace.ts'
 import { createStationLot } from '../../../test/lot-station-workspace.ts'
@@ -22,7 +14,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LotRecordsFixture } from '../../../test/lot-records-fixture.types.ts'
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../../test/station-records-workspace.types.ts'
-import type { NextStation, StationRecords } from './next-station.types.ts'
+/**
+ * `nextStation` on a lot whose events hold a judging end without an own word of its station (END-1, D3): a reviewer
+ * round that ended without `approve` or `fix-then-repass` is passed and the loop takes the next round by its rules,
+ * a test review or an independent review without its word is named again, and nothing is read as approved. The lots
+ * are whole lot folders (`test/fixtures/lot-records/`, copied from real lots and trimmed to the fields the readers
+ * read) or are built with the workspace helpers; every case reads the records of the folder and asserts the whole
+ * `LotStatusStation`, its `why` written out. The pins at the end pass at the base: they keep the reads END-1 leaves alone.
+ */
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords } from './next-station.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -31,7 +32,7 @@ afterEach(function restoreEnvironment() {
 type Effort = 'low' | 'medium' | 'high'
 
 /** What a row expects of the walk: the fields it names, the rest as a closed answer holds them. */
-const BASE_EXPECTED: NextStation = {
+const BASE_EXPECTED: LotStatusStation = {
 	kind: 'none',
 	station: null,
 	check: null,
@@ -43,7 +44,7 @@ const BASE_EXPECTED: NextStation = {
 }
 
 /** The first closing row of the hand-over flow after an approved review: no full gate after the last edit. */
-const FULL_GATE_NEXT: Partial<NextStation> = {
+const FULL_GATE_NEXT: Partial<LotStatusStation> = {
 	kind: 'check',
 	check: 'gate-full',
 	why: 'review approved, no full gate after the last edit',
@@ -55,7 +56,7 @@ type FixtureRow = {
 	effort: Effort
 	/** The rounds are what is pinned: the step rows depend on claim rules another lot rewrites, so none is walked. */
 	roundsOnly: boolean
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 const FIXTURE_ROWS: FixtureRow[] = [
@@ -96,7 +97,7 @@ type BuiltRow = {
 	moves: Move[]
 	/** Raw lines appended to the lot's events after the story. */
 	rawLines?: string[]
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 const SNAPSHOT_1: Move = { snapshot: 1 }
@@ -215,7 +216,7 @@ const BUILT_ROWS: BuiltRow[] = [
 ]
 
 /** The records of a lot, the step rows walked or not. */
-function walkOf(params: { records: StationRecords; roundsOnly: boolean }): NextStation {
+function walkOf(params: { records: StationRecords; roundsOnly: boolean }): LotStatusStation {
 	const { records, roundsOnly } = params
 	return nextStation(roundsOnly ? { ...records, steps: 0 } : records)
 }
@@ -256,7 +257,7 @@ describe('nextStation - a stored end without an own word', { timeout: STORE_CASE
 type StepRow = {
 	title: string
 	moves: Move[]
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 /** A writer's end, its proved red, then the test review of step 1 approved, all on one state of the tree. */

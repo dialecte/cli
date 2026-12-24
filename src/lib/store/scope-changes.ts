@@ -20,7 +20,9 @@ import {
 } from './scope-changes.constants.ts'
 import { STORE_FILES } from './store.constants.ts'
 
-import type { LotScope, ScopeChange, ScopeChangeOp, ScopeChanges } from './scope-changes.types.ts'
+import type { LotStatusScope } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { ScopeChange } from '../../factory/json-schema/generated/scope-change.schema.generated.ts'
+import type { ScopeChangeOp, ScopeChanges } from './scope-changes.types.ts'
 
 /**
  * The changes of the lot folder's `scope-changes.jsonl` in file order; a line that does not read as one is counted,
@@ -73,7 +75,7 @@ export function effectiveScopeOf(params: {
  * lot changed nothing.
  */
 export function scopeChangesText(params: {
-	scope: LotScope
+	scope: LotStatusScope
 	withReason: boolean
 }): string | undefined {
 	const { scope } = params

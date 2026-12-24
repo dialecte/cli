@@ -1,6 +1,6 @@
 /**
  * `nextStation` (33L1 section 4, rows 1-17 and cases 1-14 of section 11): the pure walk over hand-written records.
- * Every case asserts the whole `NextStation`; the `why` lines are written out, never read from the constants.
+ * Every case asserts the whole `LotStatusStation`; the `why` lines are written out, never read from the constants.
  */
 import { START_AT } from '../../../test/next-station-routes.constants.ts'
 import { checked, deadRoutes, ended } from '../../../test/next-station-routes.ts'
@@ -8,17 +8,13 @@ import { nextStation } from './next-station.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type {
-	NextStation,
-	StationRecords,
-	StationVerdict,
-	TimelineEntry,
-} from './next-station.types.ts'
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords, StationVerdict, TimelineEntry } from './next-station.types.ts'
 
 type Case = {
 	name: string
 	records: Partial<StationRecords>
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 const BASE_RECORDS: StationRecords = {
@@ -35,7 +31,7 @@ const BASE_RECORDS: StationRecords = {
 	timeline: [],
 }
 
-const BASE_EXPECTED: NextStation = {
+const BASE_EXPECTED: LotStatusStation = {
 	kind: 'none',
 	station: null,
 	check: null,
@@ -98,7 +94,10 @@ function endedAround(params: {
 	return [
 		start,
 		...within,
-		{ ...end, ...(stateHash === undefined ? {} : { stateHash }) } as TimelineEntry,
+		{
+			...end,
+			...(stateHash === undefined ? {} : { stateHash }),
+		} as TimelineEntry,
 	]
 }
 
@@ -214,7 +213,11 @@ const CASES: Case[] = [
 	// Row 2
 	{
 		name: 'row 2: an open question',
-		records: { state: 'input-required', openQuestion: 'q3', timeline: testWritten(1) },
+		records: {
+			state: 'input-required',
+			openQuestion: 'q3',
+			timeline: testWritten(1),
+		},
 		expected: { kind: 'answer', why: 'question q3 open' },
 	},
 	{
@@ -232,7 +235,12 @@ const CASES: Case[] = [
 		name: 'case 8, row 3: a station started, never ended, nothing after it: running',
 		records: {
 			timeline: [
-				started({ station: 'implementer', step: 1, run: 'run-9', at: '2026-11-12T09:30:00.000Z' }),
+				started({
+					station: 'implementer',
+					step: 1,
+					run: 'run-9',
+					at: '2026-11-12T09:30:00.000Z',
+				}),
 			],
 		},
 		expected: {
@@ -248,7 +256,12 @@ const CASES: Case[] = [
 			timeline: [
 				...stepDone(1),
 				snapshot(1),
-				started({ station: 'reviewer', round: 1, run: 'run-r', at: '2026-11-12T09:31:00.000Z' }),
+				started({
+					station: 'reviewer',
+					round: 1,
+					run: 'run-r',
+					at: '2026-11-12T09:31:00.000Z',
+				}),
 			],
 		},
 		expected: {
@@ -299,7 +312,12 @@ const CASES: Case[] = [
 		name: 'D32 (R4-2), row 3: a test-writer started, then its in-run passing tdd red, no end: running',
 		records: {
 			timeline: [
-				started({ station: 'test-writer', step: 1, run: 'run-tw', at: '2026-11-12T09:40:00.000Z' }),
+				started({
+					station: 'test-writer',
+					step: 1,
+					run: 'run-tw',
+					at: '2026-11-12T09:40:00.000Z',
+				}),
 				checked({ check: 'tdd-red' }),
 			],
 		},
@@ -353,22 +371,40 @@ const CASES: Case[] = [
 	{
 		name: 'row 4: a fresh lot (no station, no worktree records): test-writer step 1',
 		records: {},
-		expected: { kind: 'station', station: 'test-writer', step: 1, why: 'step 1: no test written' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'step 1: no test written',
+		},
 	},
 	{
 		name: 'row 4: the next step after a done step',
 		records: { steps: 2, timeline: stepDone(1) },
-		expected: { kind: 'station', station: 'test-writer', step: 2, why: 'step 2: no test written' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 2,
+			why: 'step 2: no test written',
+		},
 	},
 	{
 		name: 'row 4: a fresh lot whose cli records no steps still starts with the test-writer',
 		records: { checks: 'none' },
-		expected: { kind: 'station', station: 'test-writer', step: 1, why: 'step 1: no test written' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'step 1: no test written',
+		},
 	},
 	{
 		name: 'case 7: no station event, worktree records present: unknown, never test-writer step 1',
 		records: { worktreeRecords: true, checks: 'records' },
-		expected: { kind: 'unknown', why: 'no station recorded: record them with lot station' },
+		expected: {
+			kind: 'unknown',
+			why: 'no station recorded: record them with lot station',
+		},
 	},
 	{
 		name: 'case 7: only checks in the timeline, worktree records present: unknown',
@@ -377,11 +413,17 @@ const CASES: Case[] = [
 			checks: 'records',
 			timeline: [checked({ check: 'tdd-green' })],
 		},
-		expected: { kind: 'unknown', why: 'no station recorded: record them with lot station' },
+		expected: {
+			kind: 'unknown',
+			why: 'no station recorded: record them with lot station',
+		},
 	},
 	{
 		name: 'case 7: a station recorded, worktree records present: the walk runs',
-		records: { worktreeRecords: true, timeline: [...ended({ station: 'test-writer', step: 1 })] },
+		records: {
+			worktreeRecords: true,
+			timeline: [...ended({ station: 'test-writer', step: 1 })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'tdd-red',
@@ -458,7 +500,10 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'case 11: a worktree whose cli records no steps and a check needed: unknown with that reason',
-		records: { checks: 'none', timeline: ended({ station: 'test-writer', step: 1 }) },
+		records: {
+			checks: 'none',
+			timeline: ended({ station: 'test-writer', step: 1 }),
+		},
 		expected: { kind: 'unknown', why: "the worktree's cli records no steps" },
 	},
 	{
@@ -518,7 +563,12 @@ const CASES: Case[] = [
 				...ended({ station: 'test-reviewer', step: 1, verdict: 'back' }),
 			],
 		},
-		expected: { kind: 'station', station: 'test-writer', step: 1, why: 'test review back 1 of 2' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test review back 1 of 2',
+		},
 	},
 	{
 		name: 'row 6: the test-writer ended again after a back: red again',
@@ -546,7 +596,12 @@ const CASES: Case[] = [
 				...ended({ station: 'test-reviewer', step: 1, verdict: 'back' }),
 			],
 		},
-		expected: { kind: 'station', station: 'test-writer', step: 1, why: 'test review back 2 of 2' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test review back 2 of 2',
+		},
 	},
 	{
 		name: 'case 4, row 6: the third back asks the person, never a third test-writer',
@@ -567,10 +622,19 @@ const CASES: Case[] = [
 		records: {
 			timeline: [
 				...testWritten(1),
-				...duplicatedEnd({ station: 'test-reviewer', step: 1, verdict: 'back' }),
+				...duplicatedEnd({
+					station: 'test-reviewer',
+					step: 1,
+					verdict: 'back',
+				}),
 			],
 		},
-		expected: { kind: 'station', station: 'test-writer', step: 1, why: 'test review back 1 of 2' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test review back 1 of 2',
+		},
 	},
 	{
 		name: 'case 6: the back count is per step',
@@ -588,7 +652,12 @@ const CASES: Case[] = [
 				...ended({ station: 'test-reviewer', step: 2, verdict: 'back' }),
 			],
 		},
-		expected: { kind: 'station', station: 'test-writer', step: 2, why: 'test review back 1 of 2' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 2,
+			why: 'test review back 1 of 2',
+		},
 	},
 	{
 		name: 'case 3: a test-writer end of step 2 after its approval: red again',
@@ -639,7 +708,12 @@ const CASES: Case[] = [
 				...ended({ station: 'test-reviewer', step: 2, verdict: 'back' }),
 			],
 		},
-		expected: { kind: 'station', station: 'test-writer', step: 2, why: 'test review back 1 of 2' },
+		expected: {
+			kind: 'station',
+			station: 'test-writer',
+			step: 2,
+			why: 'test review back 1 of 2',
+		},
 	},
 
 	// Row 7 and 7b
@@ -708,7 +782,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'row 8: tdd green without the fast gate is not enough',
-		records: { timeline: [...stepImplemented(1), checked({ check: 'tdd-green' })] },
+		records: {
+			timeline: [...stepImplemented(1), checked({ check: 'tdd-green' })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'tdd-green-and-gate-fast',
@@ -718,7 +794,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'row 8: the fast gate without tdd green is not enough',
-		records: { timeline: [...stepImplemented(1), checked({ check: 'gate-fast' })] },
+		records: {
+			timeline: [...stepImplemented(1), checked({ check: 'gate-fast' })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'tdd-green-and-gate-fast',
@@ -750,7 +828,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'case 2: a passed tdd green then a later failed one: not checked',
-		records: { timeline: [...stepDone(1), checked({ check: 'tdd-green', passed: false })] },
+		records: {
+			timeline: [...stepDone(1), checked({ check: 'tdd-green', passed: false })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'tdd-green-and-gate-fast',
@@ -760,7 +840,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'case 2: a later failed fast gate cancels the earlier passed one',
-		records: { timeline: [...stepDone(1), checked({ check: 'gate-fast', passed: false })] },
+		records: {
+			timeline: [...stepDone(1), checked({ check: 'gate-fast', passed: false })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'tdd-green-and-gate-fast',
@@ -819,11 +901,18 @@ const CASES: Case[] = [
 				...ended({ station: 'implementer', step: 1, verdict: 'limit' }),
 			],
 		},
-		expected: { kind: 'station', station: 'implementer', step: 1, why: 'implementer again: limit' },
+		expected: {
+			kind: 'station',
+			station: 'implementer',
+			step: 1,
+			why: 'implementer again: limit',
+		},
 	},
 	{
 		name: 'case 9: a failed test-writer end: test-writer again',
-		records: { timeline: ended({ station: 'test-writer', step: 1, verdict: 'failed' }) },
+		records: {
+			timeline: ended({ station: 'test-writer', step: 1, verdict: 'failed' }),
+		},
 		expected: {
 			kind: 'station',
 			station: 'test-writer',
@@ -840,13 +929,20 @@ const CASES: Case[] = [
 				...ended({ station: 'reviewer', round: 1, verdict: 'failed' }),
 			],
 		},
-		expected: { kind: 'station', station: 'reviewer', round: 1, why: 'reviewer again: failed' },
+		expected: {
+			kind: 'station',
+			station: 'reviewer',
+			round: 1,
+			why: 'reviewer again: failed',
+		},
 	},
 
 	// Case 5: unplaced
 	{
 		name: 'case 5: an implementer end without a step: unplaced, position unchanged',
-		records: { timeline: [...testsApproved(1), ...ended({ station: 'implementer' })] },
+		records: {
+			timeline: [...testsApproved(1), ...ended({ station: 'implementer' })],
+		},
 		expected: {
 			kind: 'station',
 			station: 'implementer',
@@ -903,7 +999,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'case 5: two unplaced ends are counted twice',
-		records: { timeline: [...ended({ station: 'scribe' }), ...ended({ station: 'implementer' })] },
+		records: {
+			timeline: [...ended({ station: 'scribe' }), ...ended({ station: 'implementer' })],
+		},
 		expected: {
 			kind: 'station',
 			station: 'test-writer',
@@ -1288,7 +1386,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'T1-7: a passed fast gate after the approve is not the full gate',
-		records: { timeline: [...reviewApproved(), checked({ check: 'gate-fast' })] },
+		records: {
+			timeline: [...reviewApproved(), checked({ check: 'gate-fast' })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'gate-full',
@@ -1357,7 +1457,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'case 14, row 14: a throwaway full gate never counts',
-		records: { timeline: [...reviewApproved(), checked({ check: 'gate-full', throwaway: true })] },
+		records: {
+			timeline: [...reviewApproved(), checked({ check: 'gate-full', throwaway: true })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'gate-full',
@@ -1366,7 +1468,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'row 14: a failed full gate does not count',
-		records: { timeline: [...reviewApproved(), checked({ check: 'gate-full', passed: false })] },
+		records: {
+			timeline: [...reviewApproved(), checked({ check: 'gate-full', passed: false })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'gate-full',
@@ -1375,7 +1479,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'row 14: a passed full gate then a later failed one: the full gate again',
-		records: { timeline: [...fullGatePassed(), checked({ check: 'gate-full', passed: false })] },
+		records: {
+			timeline: [...fullGatePassed(), checked({ check: 'gate-full', passed: false })],
+		},
 		expected: {
 			kind: 'check',
 			check: 'gate-full',
@@ -1387,7 +1493,11 @@ const CASES: Case[] = [
 	{
 		name: 'row 15: full gate passed, producer: contrib',
 		records: { producer: true, timeline: fullGatePassed() },
-		expected: { kind: 'check', check: 'contrib', why: 'full gate passed, contrib not run' },
+		expected: {
+			kind: 'check',
+			check: 'contrib',
+			why: 'full gate passed, contrib not run',
+		},
 	},
 	{
 		name: 'row 15: a contrib check before the full gate does not count',
@@ -1399,7 +1509,11 @@ const CASES: Case[] = [
 				checked({ check: 'gate-full' }),
 			],
 		},
-		expected: { kind: 'check', check: 'contrib', why: 'full gate passed, contrib not run' },
+		expected: {
+			kind: 'check',
+			check: 'contrib',
+			why: 'full gate passed, contrib not run',
+		},
 	},
 	{
 		name: 'row 15: a failed contrib check does not count',
@@ -1407,7 +1521,11 @@ const CASES: Case[] = [
 			producer: true,
 			timeline: [...fullGatePassed(), checked({ check: 'contrib', passed: false })],
 		},
-		expected: { kind: 'check', check: 'contrib', why: 'full gate passed, contrib not run' },
+		expected: {
+			kind: 'check',
+			check: 'contrib',
+			why: 'full gate passed, contrib not run',
+		},
 	},
 	{
 		name: 'row 15: not a producer: no contrib row, the independent review',
@@ -1472,7 +1590,11 @@ const CASES: Case[] = [
 	{
 		name: 'row 16b: independent review fix-then-repass: the fixer, no round',
 		records: { timeline: independentFixRequested() },
-		expected: { kind: 'station', station: 'fixer', why: 'independent review: fix-then-repass' },
+		expected: {
+			kind: 'station',
+			station: 'fixer',
+			why: 'independent review: fix-then-repass',
+		},
 	},
 	{
 		name: 'case 13, D11: the fixer of the independent review ends with no round: placed, not unplaced, then the fast gate',
@@ -1524,7 +1646,11 @@ const CASES: Case[] = [
 				checked({ check: 'gate-full' }),
 			],
 		},
-		expected: { kind: 'check', check: 'contrib', why: 'full gate passed, contrib not run' },
+		expected: {
+			kind: 'check',
+			check: 'contrib',
+			why: 'full gate passed, contrib not run',
+		},
 	},
 	{
 		name: 'case 13: then the independent review again, never the hand-over first',

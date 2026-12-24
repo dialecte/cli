@@ -191,7 +191,10 @@ const VERB_ROWS: VerbRow[] = [
 		verb: 'stop',
 		title: 'lot stop of a damaged lot (its folder not moved aside)',
 		arrange: damagedStopCase,
-		clean: { exitCode: 0, output: new RegExp(`stopped ${DAMAGED_NAME}: damaged`) },
+		clean: {
+			exitCode: 0,
+			output: new RegExp(`stopped ${DAMAGED_NAME}: damaged`),
+		},
 		json: false,
 	},
 	{
@@ -207,16 +210,21 @@ const SOURCES: WordSource[] = ['git config', 'user file']
 
 /** Puts `FIRST_WORD` on the list: in the repository's git config, or in the user file. */
 function listTheWord(params: { source: WordSource; repository: string }): void {
-	configureMachine({ userFileLines: params.source === 'user file' ? [FIRST_WORD] : undefined })
+	configureMachine({
+		userFileLines: params.source === 'user file' ? [FIRST_WORD] : undefined,
+	})
 	if (params.source === 'git config')
-		git({ root: params.repository, args: ['config', 'dialecte.forbiddenWords', FIRST_WORD] })
+		git({
+			root: params.repository,
+			args: ['config', 'dialecte.forbiddenWords', FIRST_WORD],
+		})
 }
 
 /** The refusal, as text or as the JSON a lot verb answers it with. */
 function refusalOf(params: { verb: string; json: boolean }): unknown {
 	const line = `lot ${params.verb}: --by holds a forbidden word: nothing written`
 	return params.json
-		? { exitCode: 2, json: { error: line, next: null } }
+		? { exitCode: 2, json: { schema: 1, error: line, next: null } }
 		: { exitCode: 2, output: line }
 }
 
@@ -227,7 +235,10 @@ describe(
 		for (const row of VERB_ROWS)
 			for (const source of SOURCES)
 				it(`${row.title}, --by holding a word of the ${source} list -> exit 2, nothing written`, () => {
-					const arranged = row.arrange({ by: FIRST_WORD.toUpperCase(), json: row.json })
+					const arranged = row.arrange({
+						by: FIRST_WORD.toUpperCase(),
+						json: row.json,
+					})
 					listTheWord({ source, repository: arranged.repository })
 					const before = arranged.written()
 

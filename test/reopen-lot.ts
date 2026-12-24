@@ -36,11 +36,11 @@ import { git } from './scratch-repository.ts'
 import { EARLIER_TIME } from './store-records.constants.ts'
 import { entryOf, identityOf, transitionOf } from './store-records.ts'
 
+import type { LotStatusReopened } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { StoreEntry } from '../src/lib/handover/handover.types.ts'
 import type { ChangeRequest, ChangeRequestChecks } from '../src/lib/host/host.types.ts'
 import type { StationRecords, TimelineEntry } from '../src/lib/store/next-station.types.ts'
-import type { ReopenedReport } from '../src/lib/store/reopen-lot.types.ts'
 import type { LotStateInput, Transition, TransitionDraft } from '../src/lib/store/store.types.ts'
 import type { RecordingHost } from './land-lot.types.ts'
 import type { ReadyLot } from './landed-status-lot.types.ts'
@@ -142,7 +142,12 @@ export function reopenTransitionOf(params: {
 			at: params.at,
 			reason: params.reason ?? REOPEN_REASON,
 			round: params.round ?? 1,
-			landing: { number: LANDED_NUMBER, url: LANDED_URL, head: LANDED_HEAD, landedAt: LANDED_AT },
+			landing: {
+				number: LANDED_NUMBER,
+				url: LANDED_URL,
+				head: LANDED_HEAD,
+				landedAt: LANDED_AT,
+			},
 			step: 1,
 			station: 'test-writer',
 		}),
@@ -151,11 +156,16 @@ export function reopenTransitionOf(params: {
 
 /** A numbered ready mark of the pure rows, as a land after a reopen writes it. */
 export function readyMarkTransitionOf(params: { seq: number; at: string }): Transition {
-	return transitionOf({ seq: params.seq, state: 'ready', kind: 'ready', at: params.at })
+	return transitionOf({
+		seq: params.seq,
+		state: 'ready',
+		kind: 'ready',
+		at: params.at,
+	})
 }
 
 /** What `lotState` is to report of a reopen transition: the key `reopened` holds. */
-export function reopenedReportOf(reopen: Transition): ReopenedReport {
+export function reopenedReportOf(reopen: Transition): LotStatusReopened {
 	const { reopened } = reopen
 	if (reopened === undefined) throw new Error('the transition is no reopen')
 	return {
@@ -234,7 +244,12 @@ export function writeReadyMark(params: {
 				at: params.at ?? GIVEN_TIME,
 				lot: last?.lot ?? '',
 				state: 'ready',
-				position: last?.position ?? { step: 0, of: 1, station: null, round: null },
+				position: last?.position ?? {
+					step: 0,
+					of: 1,
+					station: null,
+					round: null,
+				},
 				cause: {
 					kind: 'ready',
 					by: 'engine',
@@ -338,7 +353,14 @@ function timelineOf(moves: WalkMove[]): TimelineEntry[] {
 		const at = new Date(Date.parse(GIVEN_TIME) + index * 60_000).toISOString()
 		if ('snapshot' in move) return [{ kind: 'snapshot', round: move.snapshot }]
 		if ('check' in move)
-			return [{ kind: 'check', check: move.check, passed: move.passed ?? true, throwaway: false }]
+			return [
+				{
+					kind: 'check',
+					check: move.check,
+					passed: move.passed ?? true,
+					throwaway: false,
+				},
+			]
 		const run = `run-${index}`
 		const position = {
 			...(move.step === undefined ? {} : { step: move.step }),

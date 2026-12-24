@@ -1,6 +1,6 @@
+import type { LotStatusSession } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 import type { StoreEntry } from '../lib/handover/handover.types.ts'
-import type { LotSession } from '../lib/session/lot-session.types.ts'
 import type { KeepDecision } from '../lib/store/keep-decisions.types.ts'
 import type { TimelineEntry } from '../lib/store/next-station.types.ts'
 import type { LotStateInput, LotStateName } from '../lib/store/store.types.ts'
@@ -15,7 +15,7 @@ export type SessionTarget = {
 	entries: readonly StoreEntry[]
 	events: readonly LotEvent[]
 	timeline: TimelineEntry[]
-	session: LotSession
+	session: LotStatusSession
 }
 
 /** What a session verb takes: where it runs, the words after the verb, the seams. */

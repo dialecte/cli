@@ -15,7 +15,7 @@ import { forecastLot } from './forecast.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ForecastTestLot } from '../../../test/forecast-workspace.types.ts'
-import type { ForecastView } from './forecast.types.ts'
+import type { LotStatusForecast } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -33,7 +33,7 @@ function recordAt(params: { lot: ForecastTestLot; at: string }): void {
 }
 
 /** What a view says of its main line and its pairs: against what, whose line, the verdict, the run's time. */
-function summaryOf(view: ForecastView): unknown {
+function summaryOf(view: LotStatusForecast): unknown {
 	return {
 		main: view.main && { verdict: view.main.verdict, at: view.main.at },
 		pairs: view.pairs.map((pair) => ({
@@ -59,7 +59,12 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(summaryOf(forecastViewOf({ lotFolder: second.lotFolder }))).toEqual({
 			main: { verdict: 'clean', at: '2026-11-17T12:00:00.000Z' },
 			pairs: [
-				{ lot: first.name, from: 'other', verdict: 'conflict', at: '2026-11-17T13:00:00.000Z' },
+				{
+					lot: first.name,
+					from: 'other',
+					verdict: 'conflict',
+					at: '2026-11-17T13:00:00.000Z',
+				},
 			],
 		})
 	})
@@ -83,13 +88,23 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 			{
 				main: { verdict: 'clean', at: '2026-11-17T13:00:00.000Z' },
 				pairs: [
-					{ lot: second.name, from: 'other', verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
+					{
+						lot: second.name,
+						from: 'other',
+						verdict: 'clean',
+						at: '2026-11-17T14:00:00.000Z',
+					},
 				],
 			},
 			{
 				main: { verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
 				pairs: [
-					{ lot: first.name, from: 'self', verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
+					{
+						lot: first.name,
+						from: 'self',
+						verdict: 'clean',
+						at: '2026-11-17T14:00:00.000Z',
+					},
 				],
 			},
 		])
@@ -102,6 +117,8 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 		rmSync(second.worktree, { recursive: true, force: true })
 		recordAt({ lot: first, at: '2026-11-17T13:00:00.000Z' })
 
-		expect(forecastStandingOf({ lotFolder: first.lotFolder })).toEqual({ conflicts: [] })
+		expect(forecastStandingOf({ lotFolder: first.lotFolder })).toEqual({
+			conflicts: [],
+		})
 	})
 })

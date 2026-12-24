@@ -9,12 +9,13 @@ import { nextStation } from './next-station.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { WalkMove } from '../../../test/reopen-lot.types.ts'
-import type { NextStation, StationRecords } from './next-station.types.ts'
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords } from './next-station.types.ts'
 
 type Row = {
 	name: string
 	records: Partial<StationRecords> & { moves: WalkMove[] }
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 /** Step 1 done and reviewed in round 1 (approved): the lot's first landing. */
@@ -50,7 +51,10 @@ const ROWS: Row[] = [
 	},
 	{
 		name: 'W2: its reviewer is asked once round 2 is snapshotted',
-		records: { moves: [...FIRST_LANDING, ...REOPEN_STEP, { snapshot: 2 }], ...REOPENED },
+		records: {
+			moves: [...FIRST_LANDING, ...REOPEN_STEP, { snapshot: 2 }],
+			...REOPENED,
+		},
 		expected: { kind: 'station', station: 'reviewer', round: 2 },
 	},
 	{

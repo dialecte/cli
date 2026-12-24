@@ -44,7 +44,7 @@ import {
 } from './render-report.constants.ts'
 import { SUITE_FAMILIES } from './unrecorded-steps.constants.ts'
 
-import type { KeepJson } from '../store/keep-decisions.types.ts'
+import type { LotStatusKept } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RunAttributedStep } from './attribute-steps.types.ts'
 import type { AgentCount, SkillCount, StationRunRow } from './lot-report.types.ts'
 import type {
@@ -121,7 +121,7 @@ export function renderKeptLots(params: { lots: readonly KeptLot[] }): string[] {
 }
 
 /** The keep part of a `--kept` line: `kept since <day> by <who>: <why>`, or the text of a keep that cannot be trusted. */
-function keepPartOf(params: { kept: KeepJson }): string {
+function keepPartOf(params: { kept: LotStatusKept }): string {
 	const { kept } = params
 	if (kept === null) return ''
 	if ('reason' in kept)

@@ -193,7 +193,9 @@ function wordsOf(params: { argv: readonly string[]; name: string }): string {
 function refused(params: { line: string; json?: boolean }) {
 	return {
 		exitCode: 2,
-		output: params.json ? JSON.stringify({ error: params.line, next: null }, null, 2) : params.line,
+		output: params.json
+			? JSON.stringify({ schema: 1, error: params.line, next: null }, null, 2)
+			: params.line,
 	}
 }
 

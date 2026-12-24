@@ -5,15 +5,16 @@ import { CHECK_STEPS } from '../store/station-records.constants.ts'
 import { runPositionOf } from '../store/station-records.ts'
 import { PREVIOUS_LIMIT, PRIME_TEXTS, SESSION_STARTED_KIND } from './prime.constants.ts'
 
+import type { Prime } from '../../factory/json-schema/generated/prime.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
-import type { PrimeEntry, PrimeJson, PrimeRecords } from './prime.types.ts'
+import type { PrimeEntry, PrimeRecords } from './prime.types.ts'
 
 /**
  * What happened in the last session that holds any event beside a session start (CB1 section 5.3.1): the current one,
  * else the one before it; the whole lot when no session start is recorded. Answers and transitions print as entries
  * of that session but never choose it. Cut to the last `PREVIOUS_LIMIT` behind a first entry counting the rest.
  */
-export function previousOf(params: { records: PrimeRecords }): PrimeJson['previous'] {
+export function previousOf(params: { records: PrimeRecords }): Prime['previous'] {
 	const { events, runs } = pairRuns({ events: [...params.records.events] })
 	const starts = startsByRun({ runs })
 	const boundaries = events.flatMap((event, index) =>

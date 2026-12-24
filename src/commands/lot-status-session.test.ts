@@ -3,7 +3,7 @@
  * the station line, its own slot (a state with the line prints the base's lines plus the line; a state without it keeps
  * its budget), the `session` block of `--json`, and `lotStatusOfInput` answering from the `events` it is given.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { playedLot } from '../../test/lot-prime-workspace.ts'
@@ -12,6 +12,7 @@ import { SESSION_EARLY } from '../../test/lot-session-run.constants.ts'
 import { dueLot, lastRunOf, renewOf, sessionStartOf } from '../../test/lot-session-run.ts'
 import { withJson, withLines } from '../../test/lot-start-workspace.ts'
 import { createStationLot } from '../../test/lot-station-workspace.ts'
+import { schemasOf } from '../../test/schema-closure.ts'
 import { playMoves } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
@@ -205,23 +206,25 @@ describe("lot status, the session line's own slot (D4)", { timeout: STORE_CASE_T
 		})
 })
 
-/** The session of a status JSON checked against the session definition of the prime schema. */
+/** The session of a status JSON checked against the session definition of the lot-status schema. */
 function schemaFaultsOfSession(session: unknown): string[] {
-	const prime = JSON.parse(
-		readFileSync(new URL('../lib/session/prime.schema.json', import.meta.url), 'utf8'),
-	) as JsonSchema
-	const sessionDefinition: JsonSchema = { $ref: 'prime.schema.json#/$defs/session' }
-	return faultLinesOf({
-		faults: schemaFaultsOf({
-			value: session,
-			schema: sessionDefinition,
-			schemas: { 'prime.schema.json': prime, '(prime session definition)': sessionDefinition },
-		}),
-	})
+	const schemas = schemasOf({ root: 'lot-status.schema.json' })
+	const sessionDefinition: JsonSchema = { $ref: 'lot-status.schema.json#/$defs/session' }
+	try {
+		return faultLinesOf({
+			faults: schemaFaultsOf({
+				value: session,
+				schema: sessionDefinition,
+				schemas: { ...schemas, '(session definition)': sessionDefinition },
+			}),
+		})
+	} catch (error) {
+		return [String(error)]
+	}
 }
 
 describe('lot status --json, the session block', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('a due lot with a station running -> the block of its counts, due, tokens and the running start, valid against the prime session definition', () => {
+	it('a due lot with a station running -> the block of its counts, due, tokens and the running start, valid against the session definition', () => {
 		const lot = dueLot({ open: 'implementer' })
 		const session = sessionOf(lot)
 
@@ -245,7 +248,7 @@ describe('lot status --json, the session block', { timeout: STORE_CASE_TIMEOUT }
 		})
 	})
 
-	it('a recorded session, then a renewal -> started and renew in the block, valid against the prime session definition', () => {
+	it('a recorded session, then a renewal -> started and renew in the block, valid against the session definition', () => {
 		const lot = dueLot()
 		sessionStartOf({ lot, now: SESSION_EARLY })
 		renewOf({ lot })

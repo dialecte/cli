@@ -45,7 +45,7 @@ import {
 	stationNextOf,
 } from '../lib/store/station-records.ts'
 import { stationSkipTexts } from '../lib/store/station-skips.ts'
-import { LOT_LINK_SEGMENTS, RUNNERS } from '../lib/store/store.constants.ts'
+import { LOT_JSON_SCHEMA, LOT_LINK_SEGMENTS, RUNNERS } from '../lib/store/store.constants.ts'
 import { eventsOf, sessionLinesOf, sessionStatusOf } from './lot-status-session.ts'
 import {
 	CHECK_WORDS,
@@ -57,6 +57,12 @@ import {
 	STATUS_USAGE_REASONS,
 } from './lot-status.constants.ts'
 
+import type {
+	LotStatusEffort,
+	LotStatusJson,
+	LotStatusQuestion,
+	LotStatusRounds,
+} from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 import type { StoreEntry } from '../lib/handover/handover.types.ts'
@@ -70,12 +76,6 @@ import type {
 	LotStateReport,
 	WorktreeCheck,
 } from '../lib/store/store.types.ts'
-import type {
-	LotStatusEffort,
-	LotStatusJson,
-	LotStatusShown,
-	RoundsStatus,
-} from './lot-status.types.ts'
 
 /**
  * The status of the lot `<id>` names, as text or `--json`; a damaged lot answers `damaged` with its reason and the
@@ -117,7 +117,7 @@ export function lotStatus(params: {
 	if (!json) return { exitCode: 0, output: textOf(lotStatusLines(status)) }
 	// this command's own JSON (33CO 4.6): the forecast read once, with the registry entries read above; the text shows
 	// none, and the readers of many lots (inbox, lot wait) share lotStatusOf and read no forecast
-	const shown: LotStatusShown = { ...status, forecast: forecastViewOf({ lotFolder, entries }) }
+	const shown: LotStatusJson = { ...status, forecast: forecastViewOf({ lotFolder, entries }) }
 	return { exitCode: 0, output: jsonOf(shown, 2) }
 }
 
@@ -192,6 +192,7 @@ export function lotStatusOfInput(params: {
 		}),
 	})
 	return {
+		schema: LOT_JSON_SCHEMA,
 		lot: identity.name,
 		index: identity.index,
 		feature: identity.feature,
@@ -204,7 +205,15 @@ export function lotStatusOfInput(params: {
 		since: report.since,
 		limit: report.limit,
 		runner: identity.simulated ? RUNNERS.simulated : RUNNERS.manual,
-		position: last?.position ?? null,
+		position:
+			last === undefined
+				? null
+				: {
+						step: last.position.step,
+						of: last.position.of,
+						station: last.position.station ?? null,
+						round: last.position.round ?? null,
+					},
 		questions: questionsOf({ input, report }),
 		answered: input.answers.length,
 		handover: input.registryEntry
@@ -294,7 +303,7 @@ function effortStatusOf(params: {
  * step count, the beyond-cap rows with their author and reason, the distinct ledger rounds above the last snapshot
  * (33L1 section 6).
  */
-function roundsOf(params: { input: LotStateInput; lotFolder: string }): RoundsStatus {
+function roundsOf(params: { input: LotStateInput; lotFolder: string }): LotStatusRounds {
 	const { lotFolder } = params
 	const snapshots = snapshotRounds(lotFolder)
 	const { cap, effort } = riskCapOf({ folder: lotFolder })
@@ -315,9 +324,15 @@ function roundsOf(params: { input: LotStateInput; lotFolder: string }): RoundsSt
 function questionsOf(params: {
 	input: LotStateInput
 	report: LotStateReport
-}): LotStatusJson['questions'] {
+}): LotStatusQuestion[] {
 	return params.report.openQuestions.map((question) => ({
-		...question,
+		id: question.id,
+		audience: question.audience,
+		station: question.station,
+		text: question.text,
+		...(question.options === undefined ? {} : { options: question.options }),
+		...(question.details === undefined ? {} : { details: question.details }),
+		...(question.ask === undefined ? {} : { ask: question.ask }),
 		asked:
 			params.input.transitions.find((transition) => transition.question?.id === question.id)?.at ??
 			'',

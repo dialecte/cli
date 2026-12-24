@@ -1,3 +1,4 @@
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { STATION_VERDICTS } from '../events/station-event.constants.ts'
 import type { BriefEffort } from './brief.types.ts'
 import type { STATION_NAMES } from './next-station.constants.ts'
@@ -78,43 +79,6 @@ export type StationRecords = {
 	timeline: TimelineEntry[]
 }
 
-export type NextStationKind =
-	| 'none'
-	| 'answer'
-	| 'running'
-	| 'station'
-	| 'check'
-	| 'snapshot'
-	| 'question'
-	| 'handover-write'
-	| 'land'
-	| 'unknown'
-
-/** The check a `check` position asks for; `tdd-green-and-gate-fast` needs both. */
-export type NextCheckName =
-	| 'tdd-red'
-	| 'tdd-green-and-gate-fast'
-	| 'gate-fast'
-	| 'gate-full'
-	| 'contrib'
-
-/** The next station, as `lot status` shows it. */
-export type NextStation = {
-	kind: NextStationKind
-	/** For `station` and `running`: the station to run (or running). */
-	station: string | null
-	/** For `check`: the check to run. */
-	check: NextCheckName | null
-	step: number | null
-	round: number | null
-	/** One line. */
-	why: string
-	/** Station ends that could not be placed. */
-	unplaced: number
-	/** Run ids of starts with no end that a later start superseded. */
-	noEnd: string[]
-}
-
 /** A station end the walk can place: a known station with the step or round it needs, one per run. */
 export type PlacedEnd = {
 	/** The end's index in the timeline. */
@@ -164,7 +128,7 @@ export type TimelineIndex = {
 export type StationWalk = { records: StationRecords; index: TimelineIndex }
 
 /** A review round's outcome: the next station inside it, or the round approved or fixed and checked. */
-export type RoundOutcome = NextStation | 'approved' | 'fixed' | PassedRound
+export type RoundOutcome = LotStatusStation | 'approved' | 'fixed' | PassedRound
 
 /** A round whose reviewer ended without a word of its row: it reviewed nothing, the loop takes the next round. */
 export type PassedRound = { passed: PlacedEnd }

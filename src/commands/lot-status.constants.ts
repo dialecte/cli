@@ -1,4 +1,7 @@
-import type { NextCheckName, NextStationKind } from '../lib/store/next-station.types.ts'
+import type {
+	LotStatusCheckName,
+	LotStatusStationKind,
+} from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotStateName } from '../lib/store/store.types.ts'
 
 /** The flags `lot status` takes, without the dashes. */
@@ -32,7 +35,7 @@ export const STATION_LINE = {
 } as const
 
 /** `<what>` of the station line for each other kind of the walk's answer (`none` prints no line). */
-export const STATION_WHAT: Readonly<Record<Exclude<NextStationKind, 'station'>, string>> = {
+export const STATION_WHAT: Readonly<Record<Exclude<LotStatusStationKind, 'station'>, string>> = {
 	check: '{check} ({why})',
 	unknown: 'unknown ({why})',
 	// the walk's why already reads `<station> running since <at> (run <run>)`: said once (D32)
@@ -46,7 +49,7 @@ export const STATION_WHAT: Readonly<Record<Exclude<NextStationKind, 'station'>, 
 }
 
 /** The words of each check in the station line. */
-export const CHECK_WORDS: Readonly<Record<NextCheckName, string>> = {
+export const CHECK_WORDS: Readonly<Record<LotStatusCheckName, string>> = {
 	'tdd-red': 'tdd red',
 	'tdd-green-and-gate-fast': 'tdd green and gate --fast',
 	'gate-fast': 'gate --fast',

@@ -1,7 +1,7 @@
+import type { LotStatusJson } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../lib/handover/handover.types.ts'
 import type { HealthFinding } from '../lib/health/health.types.ts'
 import type { SkippedStore } from '../lib/health/walk-stores.types.ts'
-import type { LotStatusJson } from './lot-status.types.ts'
 
 /** What `runInbox` takes: where it runs, the words after `inbox`, and the seams the tests inject. */
 export type InboxParams = {

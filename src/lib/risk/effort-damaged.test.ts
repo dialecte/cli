@@ -22,6 +22,7 @@ import { runRecordVerb } from '../../commands/record.ts'
 import { buildEffortLine } from '../gate-records/card-gates.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../store/lot-records.ts'
 import { identityDamageOf } from '../store/record-checks.ts'
+import { LOT_JSON_SCHEMA } from '../store/store.constants.ts'
 import { effectiveEffort, riskCapOf, riskStandingOf } from './risk-records.ts'
 import { RISK_FILE } from './risk.constants.ts'
 
@@ -310,6 +311,7 @@ describe('every reader of the effort - a damaged level', { timeout: STORE_CASE_T
 					exitCode: 6,
 					output: JSON.stringify(
 						{
+							schema: LOT_JSON_SCHEMA,
 							lot: name,
 							state: 'damaged',
 							reason: DAMAGE_REASON,

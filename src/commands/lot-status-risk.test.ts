@@ -4,6 +4,7 @@
  * `riskClass` and `below`; the text names an effort below the class. Scratch store lots with hand-written records.
  */
 import { createStationLot } from '../../test/lot-station-workspace.ts'
+import { statusJsonOf } from '../../test/lot-status-schema.ts'
 import { RMSYNC_REASON, RISK_TEST_AT } from '../../test/risk-workspace.constants.ts'
 import { derivedLineOf, effortLineOf, writeRiskLines } from '../../test/risk-workspace.ts'
 import {
@@ -57,8 +58,13 @@ function lotOf(setup: Setup): StationLot {
 	return lot
 }
 
-function statusJsonOf(lot: StationLot): Record<string, unknown> {
-	return JSON.parse(runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] }).output)
+function statusBodyOf(lot: StationLot): Record<string, unknown> {
+	const { faults, json } = statusJsonOf(
+		runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] }),
+	)
+	// the output is a document of the status schema, whichever branch the verb printed
+	expect(faults).toEqual([])
+	return json as Record<string, unknown>
 }
 
 type JsonCase = {
@@ -163,14 +169,14 @@ describe('lot status --json - the effort and the class', { timeout: STORE_CASE_T
 		it(row.title, () => {
 			const lot = lotOf(row.setup)
 
-			expect(statusJsonOf(lot)).toMatchObject({ rounds: row.rounds })
+			expect(statusBodyOf(lot)).toMatchObject({ rounds: row.rounds })
 		})
 
 	for (const row of JSON_CASES)
 		it(row.title, () => {
 			const lot = lotOf(row.setup)
 
-			const json = statusJsonOf(lot)
+			const json = statusBodyOf(lot)
 
 			expect(json).toMatchObject({ rounds: row.rounds })
 			expect(json.effort).toEqual(row.effort)
@@ -183,7 +189,7 @@ describe('lot status --json - the effort and the class', { timeout: STORE_CASE_T
 			moves: FIXED_AT_ROUND_ONE,
 		})
 
-		expect(statusJsonOf(lot)).toMatchObject({
+		expect(statusBodyOf(lot)).toMatchObject({
 			station: { kind: 'snapshot', round: 2 },
 			rounds: { cap: 3, effort: 'low' },
 		})

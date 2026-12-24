@@ -1,16 +1,16 @@
 /**
  * `nextStation`, the closing rows of a CI-first lot (CG-SK design, section 3): after the independent fix, a passing
  * `gate --fast` and an independent review, both after the last edit and in either order, then `lot land`; never the
- * full gate, never contrib, never the hand-over. Every case asserts the whole `NextStation`; the `why` lines are
+ * full gate, never contrib, never the hand-over. Every case asserts the whole `LotStatusStation`; the `why` lines are
  * written out, never read from the constants. The hand-over flow's rows stay in `next-station.test.ts`.
  */
 import { nextStation } from './next-station.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
 	CheckName,
-	NextStation,
 	StationRecords,
 	StationVerdict,
 	TimelineEntry,
@@ -19,7 +19,7 @@ import type {
 type Case = {
 	name: string
 	records: Partial<StationRecords>
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 const START_AT = '2026-11-12T10:00:00.000Z'
@@ -38,7 +38,7 @@ const BASE_RECORDS: StationRecords = {
 	timeline: [],
 }
 
-const BASE_EXPECTED: NextStation = {
+const BASE_EXPECTED: LotStatusStation = {
 	kind: 'none',
 	station: null,
 	check: null,
@@ -138,15 +138,15 @@ function fast(): TimelineEntry {
 	return checked({ check: 'gate-fast' })
 }
 
-const LAND: Partial<NextStation> = { kind: 'land', why: LAND_WHY }
+const LAND: Partial<LotStatusStation> = { kind: 'land', why: LAND_WHY }
 
-const CHECK_FAST: Partial<NextStation> = {
+const CHECK_FAST: Partial<LotStatusStation> = {
 	kind: 'check',
 	check: 'gate-fast',
 	why: NO_FAST_GATE,
 }
 
-const ASK_REVIEW: Partial<NextStation> = {
+const ASK_REVIEW: Partial<LotStatusStation> = {
 	kind: 'station',
 	station: 'independent-reviewer',
 	why: NO_REVIEW,
@@ -193,17 +193,25 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'fast gate, review, fast gate again: land, nothing more asked',
-		records: { timeline: [...lateEdit(), fast(), ...independent('approve'), fast()] },
+		records: {
+			timeline: [...lateEdit(), fast(), ...independent('approve'), fast()],
+		},
 		expected: LAND,
 	},
 	{
 		name: 'not a producer: land as well',
-		records: { producer: false, timeline: [...reviewApproved(), ...independent('approve')] },
+		records: {
+			producer: false,
+			timeline: [...reviewApproved(), ...independent('approve')],
+		},
 		expected: LAND,
 	},
 	{
 		name: 'a registry entry holds the lot folder: land, never the hand-over write',
-		records: { registered: true, timeline: [...reviewApproved(), ...independent('approve')] },
+		records: {
+			registered: true,
+			timeline: [...reviewApproved(), ...independent('approve')],
+		},
 		expected: LAND,
 	},
 
@@ -276,7 +284,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'a full gate and a fast gate, no review: the independent review, never contrib',
-		records: { timeline: [...lateEdit(), checked({ check: 'gate-full' }), fast()] },
+		records: {
+			timeline: [...lateEdit(), checked({ check: 'gate-full' }), fast()],
+		},
 		expected: ASK_REVIEW,
 	},
 	{
@@ -290,7 +300,9 @@ const CASES: Case[] = [
 	// What a later edit or a later failure takes back
 	{
 		name: 'a fast gate that passed, then a failed one: the fast gate again (D12)',
-		records: { timeline: [...lateEdit(), fast(), checked({ check: 'gate-fast', passed: false })] },
+		records: {
+			timeline: [...lateEdit(), fast(), checked({ check: 'gate-fast', passed: false })],
+		},
 		expected: CHECK_FAST,
 	},
 	{
@@ -332,8 +344,14 @@ const CASES: Case[] = [
 	// The independent fix (row 16b, unchanged) and the review that follows it
 	{
 		name: 'row 16b: the independent review asks for a fix: its fixer, no round',
-		records: { timeline: [...reviewApproved(), ...independent('fix-then-repass')] },
-		expected: { kind: 'station', station: 'fixer', why: 'independent review: fix-then-repass' },
+		records: {
+			timeline: [...reviewApproved(), ...independent('fix-then-repass')],
+		},
+		expected: {
+			kind: 'station',
+			station: 'fixer',
+			why: 'independent review: fix-then-repass',
+		},
 	},
 	{
 		name: 'row 16b: the independent fixer ended, no fast gate after it: the fast gate',

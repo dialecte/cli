@@ -1,4 +1,5 @@
-import type { KeepJson, KeepOp } from '../lib/store/keep-decisions.types.ts'
+import type { LotStatusKept } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { KeepOp } from '../lib/store/keep-decisions.types.ts'
 import type { CheckedLotState } from '../lib/store/store.types.ts'
 
 /** A `lot keep` or `lot unkeep` request its words make: the verb's op, the id, who and why, and the JSON flag. */
@@ -17,4 +18,9 @@ export type KeepTarget = {
 }
 
 /** What `lot keep --json` and `lot unkeep --json` print. */
-export type KeepVerbJson = { lot: string; kept: KeepJson; written: boolean; next: string | null }
+export type KeepVerbJson = {
+	lot: string
+	kept: LotStatusKept
+	written: boolean
+	next: string | null
+}

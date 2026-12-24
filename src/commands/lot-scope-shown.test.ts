@@ -16,7 +16,7 @@ import { runLot } from './lot.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LotHandoverWorkspace } from '../../test/lot-handover-workspace.types.ts'
-import type { LotStatusJson } from './lot-status.types.ts'
+import type { LotStatusJson } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -25,8 +25,20 @@ afterEach(function restoreEnvironment() {
 const AT = '2026-11-14T10:00:00.000Z'
 /** The real lot's brief scope, normalised. */
 const BRIEF = ['src/dataflow', 'src/dataflow/**/*.test.ts']
-const DROP = { schema: 1, at: AT, op: 'drop', paths: ['src/dataflow/**/*.test.ts'] }
-const ADD = { schema: 1, at: AT, op: 'add', paths: ['docs/n.md'], by: 'person-a', reason: 'ok' }
+const DROP = {
+	schema: 1,
+	at: AT,
+	op: 'drop',
+	paths: ['src/dataflow/**/*.test.ts'],
+}
+const ADD = {
+	schema: 1,
+	at: AT,
+	op: 'add',
+	paths: ['docs/n.md'],
+	by: 'person-a',
+	reason: 'ok',
+}
 /** A drop short enough for the card's line to hold whole. */
 const SHORT_DROP = { schema: 1, at: AT, op: 'drop', paths: ['x.md'] }
 
@@ -54,7 +66,11 @@ describe('lot status - the scope', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const lot = lotWithChanges([DROP, ADD])
 
 		expect(withJson(statusOf({ lot, json: true })).json).toMatchObject({
-			scope: { brief: BRIEF, effective: ['src/dataflow', 'docs/n.md'], changes: [DROP, ADD] },
+			scope: {
+				brief: BRIEF,
+				effective: ['src/dataflow', 'docs/n.md'],
+				changes: [DROP, ADD],
+			},
 		})
 	})
 
@@ -143,7 +159,10 @@ describe('lot status - the scope', { timeout: STORE_CASE_TIMEOUT }, () => {
 			text: statusOf({ lot, json: false })
 				.output.split('\n')
 				.filter((line) => line.startsWith('scope:')),
-		}).toEqual({ json: { brief: BRIEF, effective: BRIEF, changes: [] }, text: [] })
+		}).toEqual({
+			json: { brief: BRIEF, effective: BRIEF, changes: [] },
+			text: [],
+		})
 	})
 })
 
@@ -152,7 +171,11 @@ describe('the hand-over card - the scope line', { timeout: STORE_CASE_TIMEOUT },
 		const lot = lotWithChanges([SHORT_DROP, ADD])
 
 		expect(
-			writeInto({ lotsPath: lot.lotsPath, out: lot.lotName, cwd: lot.worktree }).stdout,
+			writeInto({
+				lotsPath: lot.lotsPath,
+				out: lot.lotName,
+				cwd: lot.worktree,
+			}).stdout,
 		).toMatch(/✓ scope\s+dropped x\.md; added docs\/n\.md \(by person-a: ok\)\s+│/)
 	})
 
@@ -161,7 +184,11 @@ describe('the hand-over card - the scope line', { timeout: STORE_CASE_TIMEOUT },
 		writeFileSync(join(lot.lotFolder, 'scope-changes.jsonl'), 'not json\n')
 
 		expect(
-			writeInto({ lotsPath: lot.lotsPath, out: lot.lotName, cwd: lot.worktree }).stdout,
+			writeInto({
+				lotsPath: lot.lotsPath,
+				out: lot.lotName,
+				cwd: lot.worktree,
+			}).stdout,
 		).toMatch(/! scope\s+1 line\(s\) of scope-changes\.jsonl do not read/)
 	})
 
@@ -169,7 +196,11 @@ describe('the hand-over card - the scope line', { timeout: STORE_CASE_TIMEOUT },
 		const lot = lotWithChanges([])
 
 		expect(
-			writeInto({ lotsPath: lot.lotsPath, out: lot.lotName, cwd: lot.worktree }).stdout,
+			writeInto({
+				lotsPath: lot.lotsPath,
+				out: lot.lotName,
+				cwd: lot.worktree,
+			}).stdout,
 		).not.toMatch(/[✓✗!] scope\s/)
 	})
 })

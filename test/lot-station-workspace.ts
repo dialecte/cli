@@ -1,4 +1,3 @@
-/** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
 import {
 	appendFileSync,
 	chmodSync,
@@ -28,9 +27,10 @@ import { eventOf, timeOf } from './report-events.ts'
 import { SNAPSHOT_BASE_SHA, SNAPSHOT_STATE_HASH } from './station-records-workspace.constants.ts'
 import { entryOf, transitionOf, writeRecordFile } from './store-records.ts'
 
+/** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
+import type { LotStatusStation } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { LotEvent } from '../src/lib/events/event.types.ts'
-import type { NextStation } from '../src/lib/store/next-station.types.ts'
 import type { StationAnswer, StationLot, StationRecording } from './lot-station-workspace.types.ts'
 
 /**
@@ -209,7 +209,7 @@ export function recordWalkUpToSnapshot(params: {
 function recordWalkUntil(params: {
 	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
 	target: { station: string; step?: number; round?: number }
-	isTarget: (next: NextStation) => boolean
+	isTarget: (next: LotStatusStation) => boolean
 }): void {
 	const { lot, target } = params
 	// a walk of three steps and three rounds asks for fewer than this many moves
@@ -259,7 +259,7 @@ export function caseEventsOf(lot: StationLot): LotEvent[] {
 /** The walk's next of the lot now; null for a simulated lot. */
 function walkNextOf(params: {
 	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
-}): NextStation | null {
+}): LotStatusStation | null {
 	const { lotFolder } = params.lot
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 	if (input === undefined) throw new Error(`no lot at ${lotFolder}`)
@@ -268,7 +268,7 @@ function walkNextOf(params: {
 
 /** Whether the walk names the station asked, at its step and round when given. */
 function isWalkTarget(params: {
-	next: NextStation
+	next: LotStatusStation
 	target: { station: string; step?: number; round?: number }
 }): boolean {
 	const { next, target } = params
@@ -295,7 +295,7 @@ function walkTimeOf(params: {
 /** One answer to the walk's next, at `at`: a station's run, the checks it names, or the snapshot of its round. */
 function recordWalkMove(params: {
 	lot: Pick<StationLot, 'name' | 'lotFolder' | 'eventsFile' | 'worktree'>
-	next: NextStation
+	next: LotStatusStation
 	target: { station: string; step?: number; round?: number }
 	at: string
 }): void {
@@ -352,7 +352,7 @@ function walkChecksOf(check: string): string[] {
 
 /** The verdict a station of the walk ends with, so the walk goes on towards the station asked. */
 function walkVerdictOf(params: {
-	next: NextStation
+	next: LotStatusStation
 	target: { station: string; step?: number; round?: number }
 }): string | undefined {
 	const { next, target } = params

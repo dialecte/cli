@@ -17,13 +17,15 @@ import {
 } from './next-station.constants.ts'
 import { highestReviewedRound, isStaleSnapshotRound } from './round-order.ts'
 
+import type {
+	LotStatusCheckName,
+	LotStatusStation,
+	LotStatusStationKind,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { BriefEffort } from './brief.types.ts'
 import type {
 	CheckName,
 	CheckPoint,
-	NextCheckName,
-	NextStation,
-	NextStationKind,
 	PassedRound,
 	PlacedEnd,
 	RoundOutcome,
@@ -49,7 +51,7 @@ export function capOf(params: { effort: BriefEffort | undefined }): number {
  * The next station of a lot: a pure walk through the loop over the lot's records, the first unmet row wins (33L1
  * section 4). One pass indexes the timeline by position; each phase then reads that index.
  */
-export function nextStation(records: StationRecords): NextStation {
+export function nextStation(records: StationRecords): LotStatusStation {
 	const walk: StationWalk = { records, index: indexTimeline(records.timeline) }
 	return (
 		terminalStateNext(walk) ??
@@ -228,21 +230,21 @@ function isEditStation(name: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Row 1: a state that answers without a station walk. */
-function terminalStateNext(walk: StationWalk): NextStation | null {
+function terminalStateNext(walk: StationWalk): LotStatusStation | null {
 	const { state } = walk.records
 	if (!isStationlessState(state)) return null
 	return nextOf({ walk, kind: 'none', why: whyOf({ name: 'lotState', values: { state } }) })
 }
 
 /** Row 2: an open question. */
-function questionNext(walk: StationWalk): NextStation | null {
+function questionNext(walk: StationWalk): LotStatusStation | null {
 	const id = walk.records.openQuestion
 	if (id === null) return null
 	return nextOf({ walk, kind: 'answer', why: whyOf({ name: 'questionOpen', values: { id } }) })
 }
 
 /** Row 3: the running start (R1). */
-function runningNext(walk: StationWalk): NextStation | null {
+function runningNext(walk: StationWalk): LotStatusStation | null {
 	const start = walk.index.running
 	if (start === null) return null
 	return nextOf({
@@ -259,7 +261,7 @@ function runningNext(walk: StationWalk): NextStation | null {
 }
 
 /** No station event while the worktree holds records: the host records nothing (never row 4). */
-function unrecordedNext(walk: StationWalk): NextStation | null {
+function unrecordedNext(walk: StationWalk): LotStatusStation | null {
 	if (walk.index.stationRecorded || !walk.records.worktreeRecords) return null
 	return nextOf({ walk, kind: 'unknown', why: whyOf({ name: 'noStationRecorded' }) })
 }
@@ -269,7 +271,7 @@ function unrecordedNext(walk: StationWalk): NextStation | null {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Rows 4-8 for each step in order; `null` when every step is done. */
-function stepsNext(walk: StationWalk): NextStation | null {
+function stepsNext(walk: StationWalk): LotStatusStation | null {
 	for (let step = 1; step <= walk.records.steps; step += 1) {
 		const next = stepNext({ walk, step })
 		if (next !== null) return next
@@ -278,7 +280,7 @@ function stepsNext(walk: StationWalk): NextStation | null {
 }
 
 /** Rows 4-6 of one step: written, red proved, tests reviewed (not at low effort); then its implementation. */
-function stepNext(params: { walk: StationWalk; step: number }): NextStation | null {
+function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation | null {
 	const { walk, step } = params
 	const ends = walk.index.stepEnds.get(step) ?? []
 	const written = lastEndOf({ ends, station: 'test-writer' })
@@ -343,7 +345,7 @@ function testReviewBackNext(params: {
 	ends: PlacedEnd[]
 	step: number
 	review: PlacedEnd
-}): NextStation {
+}): LotStatusStation {
 	const { walk, ends, step, review } = params
 	let backs = 0
 	for (const end of ends) {
@@ -373,7 +375,7 @@ function implementationNext(params: {
 	step: number
 	after: number
 	why: string
-}): NextStation | null {
+}): LotStatusStation | null {
 	const { walk, ends, step, after, why } = params
 	const implemented = lastEndOf({ ends, station: 'implementer', after })
 	if (implemented === undefined) return stationNext({ walk, station: 'implementer', step, why })
@@ -413,7 +415,7 @@ function implementationNext(params: {
  * Rows 9-13 from the highest reviewed round (WRD-1 D2): a round below it is superseded, and an unreviewed round below
  * the highest snapshot round is stale, so neither is asked; `null` when a round is approved.
  */
-function reviewRoundsNext(walk: StationWalk): NextStation | null {
+function reviewRoundsNext(walk: StationWalk): LotStatusStation | null {
 	const cap = walk.records.raisedCap ?? capOf({ effort: walk.records.effort })
 	const highest = highestReviewedRound({ ends: roundOrderEndsOf(walk) })
 	const highestSnapshot = Math.max(0, ...walk.index.snapshots)
@@ -562,7 +564,7 @@ function roundFixNext(params: {
  * The closing rows (CG-SK design, section 3): row 16b, the independent review's fix, first; then the rows of the lot's
  * landing flow, from the last edit.
  */
-function closingNext(walk: StationWalk): NextStation {
+function closingNext(walk: StationWalk): LotStatusStation {
 	const fix = independentFixNext(walk)
 	if (fix !== null) return fix
 	const lastEdit = walk.index.editPositions.at(-1) ?? -1
@@ -572,7 +574,7 @@ function closingNext(walk: StationWalk): NextStation {
 }
 
 /** Rows 14, 15, 16, 17: the full gate after the last edit, contrib, the independent review, the hand-over. */
-function handoverClosingNext(params: { walk: StationWalk; lastEdit: number }): NextStation {
+function handoverClosingNext(params: { walk: StationWalk; lastEdit: number }): LotStatusStation {
 	const { walk, lastEdit } = params
 	const fullGate = checkedAfter({ walk, check: 'gate-full', after: lastEdit })
 	if (fullGate === null)
@@ -589,7 +591,7 @@ function handoverClosingNext(params: { walk: StationWalk; lastEdit: number }): N
  * The CI-first closing rows: a passing fast gate and an independent review, both after the last edit and in either
  * order (the fast gate asked first), then `lot land`. Never the full gate nor contrib: CI runs the suite.
  */
-function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): NextStation {
+function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): LotStatusStation {
 	const { walk, lastEdit } = params
 	if (checkedAfter({ walk, check: 'gate-fast', after: lastEdit }) === null)
 		return checkNext({ walk, check: 'gate-fast', why: whyOf({ name: 'noFastGate' }) })
@@ -618,7 +620,7 @@ function reopenReviewStands(params: { walk: StationWalk; lastEdit: number }): bo
 }
 
 /** Row 16b: the last independent review asked for a fix: its fixer (no round), then the fast gate. */
-function independentFixNext(walk: StationWalk): NextStation | null {
+function independentFixNext(walk: StationWalk): LotStatusStation | null {
 	if (!followsIndependentFix(walk.index)) return null
 	const review = walk.index.independentEnds.at(-1)
 	const after = review === undefined ? -1 : review.position
@@ -649,7 +651,7 @@ function independentReviewNext(params: {
 	after: number
 	/** The `why` when none ended after it. */
 	why: string
-}): NextStation | null {
+}): LotStatusStation | null {
 	const { walk, after, why } = params
 	const review = lastEndOf({
 		ends: walk.index.independentEnds,
@@ -670,7 +672,7 @@ function independentReviewNext(params: {
 }
 
 /** Row 17: the hand-over, written once a registry entry holds the lot folder. */
-function handoverNext(walk: StationWalk): NextStation {
+function handoverNext(walk: StationWalk): LotStatusStation {
 	if (walk.records.registered)
 		return nextOf({ walk, kind: 'none', why: whyOf({ name: 'handoverWritten' }) })
 	return nextOf({ walk, kind: 'handover-write', why: whyOf({ name: 'noHandover' }) })
@@ -810,7 +812,7 @@ function againNext(params: {
 	end: PlacedEnd
 	step?: number
 	round?: number
-}): NextStation {
+}): LotStatusStation {
 	const { walk, end, step, round } = params
 	const why =
 		end.verdict !== undefined && AGAIN_VERDICTS.includes(end.verdict)
@@ -838,7 +840,7 @@ function judgedAgainNext(params: {
 	end: PlacedEnd
 	subject: string
 	step?: number
-}): NextStation {
+}): LotStatusStation {
 	const { walk, end, subject, step } = params
 	return stationNext({
 		walk,
@@ -857,18 +859,18 @@ function stationNext(params: {
 	step?: number
 	round?: number
 	why: string
-}): NextStation {
+}): LotStatusStation {
 	return nextOf({ ...params, kind: 'station' })
 }
 
 /** A check to run, or `unknown` when the worktree's cli records no steps (D12). */
 function checkNext(params: {
 	walk: StationWalk
-	check: NextCheckName
+	check: LotStatusCheckName
 	step?: number
 	round?: number
 	why: string
-}): NextStation {
+}): LotStatusStation {
 	if (params.walk.records.checks === 'none')
 		return nextOf({ walk: params.walk, kind: 'unknown', why: whyOf({ name: 'noStepRecords' }) })
 	return nextOf({ ...params, kind: 'check' })
@@ -876,13 +878,13 @@ function checkNext(params: {
 
 function nextOf(params: {
 	walk: StationWalk
-	kind: NextStationKind
+	kind: LotStatusStationKind
 	why: string
 	station?: string
-	check?: NextCheckName
+	check?: LotStatusCheckName
 	step?: number
 	round?: number
-}): NextStation {
+}): LotStatusStation {
 	const { walk, kind, why, station, check, step, round } = params
 	return {
 		kind,

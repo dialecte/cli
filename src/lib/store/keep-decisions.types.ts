@@ -15,13 +15,3 @@ export type KeepLine = {
  * that does not read, counted; or a read error but "no file", its code). A lot not kept has no decision (undefined).
  */
 export type KeepDecision = { kept: KeepLine } | { unreadable: number } | { unreadableFile: string }
-
-/**
- * A lot's keep as every JSON output carries it (KEEP 3.6): who kept it, when and why, or the keep file that cannot be
- * trusted; `null` when the lot is not kept.
- */
-export type KeepJson =
-	| { reason: string; by: string; at: string }
-	| { unreadable: number }
-	| { unreadableFile: string }
-	| null

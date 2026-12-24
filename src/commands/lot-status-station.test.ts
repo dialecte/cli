@@ -10,6 +10,7 @@ import { appendLotEvents, writeLedger } from '../../test/lot-report-workspace.ts
 import { snapshotOf, withLines } from '../../test/lot-start-workspace.ts'
 import { STATION_LOT } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, workplaceOf } from '../../test/lot-station-workspace.ts'
+import { statusJsonOf } from '../../test/lot-status-schema.ts'
 import { DECISION_DAY, PRODUCER_PACKAGE } from '../../test/station-records-workspace.constants.ts'
 import {
 	playMoves,
@@ -95,6 +96,8 @@ function roundsBlock(fields: Partial<RoundsBlock> = {}): RoundsBlock {
 /** The status JSON of the lot, the four fields a case compares. */
 function statusOf(lot: StationLot) {
 	const result = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
+	// the output is a document of the status schema, whichever branch the verb printed
+	expect(statusJsonOf(result).faults).toEqual([])
 	const json = JSON.parse(result.output) as Record<string, unknown>
 
 	return {

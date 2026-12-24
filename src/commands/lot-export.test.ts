@@ -505,7 +505,7 @@ describe('lot export: what is refused', { timeout: STORE_CASE_TIMEOUT }, () => {
 		})
 		const json = lotExport({ cwd: fixture.lot.cwd, argv: [fixture.lot.name, '--json'] })
 		expect({ exitCode: json.exitCode, shape: Object.keys(JSON.parse(json.output)).sort() }).toEqual(
-			{ exitCode: 2, shape: ['error', 'next', 'usage'] },
+			{ exitCode: 2, shape: ['error', 'next', 'schema', 'usage'] },
 		)
 		expect(JSON.parse(json.output).next).toBeNull()
 	})

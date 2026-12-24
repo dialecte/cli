@@ -49,7 +49,10 @@ export function waitNextOf(params: { name: string; simulated: boolean }): string
  * The answer line of an open question: a person's names who answers (`--by <who>`), a caller's leaves it out (it
  * defaults to `caller`).
  */
-export function answerNextOf(params: { name: string; question: QuestionRecord }): string {
+export function answerNextOf(params: {
+	name: string
+	question: Pick<QuestionRecord, 'id' | 'audience'>
+}): string {
 	const template =
 		params.question.audience === 'person' ? NEXT_COMMANDS.answerPerson : NEXT_COMMANDS.answer
 	return template.replace('{name}', params.name).replace('{question}', params.question.id)

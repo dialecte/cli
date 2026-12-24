@@ -18,11 +18,12 @@ import {
 } from './lot-handover-workspace.constants.ts'
 import { createStartWorkspace, snapshotOf, withJson } from './lot-start-workspace.ts'
 import { LOT_NAME, START_NOW } from './lot-start.constants.ts'
+import { statusJsonOf } from './lot-status-schema.ts'
 import { noRepositoryCli } from './repository-cli-probe.ts'
 import { temporaryFolder, writeFiles } from './scratch-repository.ts'
 import { writeRecordFile } from './store-records.ts'
 
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { Transition } from '../src/lib/store/store.types.ts'
@@ -189,9 +190,13 @@ export function statusOf(params: { lot: LotHandoverWorkspace; argument: string }
 	exitCode: number
 	json: unknown
 } {
-	return withJson(
-		runLot({ cwd: params.lot.start.repository, argv: ['status', params.argument, '--json'] }),
-	)
+	const result = runLot({
+		cwd: params.lot.start.repository,
+		argv: ['status', params.argument, '--json'],
+	})
+	// the output is a document of the status schema, whichever branch the verb printed
+	expect(statusJsonOf(result).faults).toEqual([])
+	return withJson(result)
 }
 
 /** The bytes of the lot folder, the registry and the locks of the lot's worktree and main checkout. */

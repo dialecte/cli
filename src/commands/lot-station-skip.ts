@@ -1,8 +1,3 @@
-/**
- * `dialecte lot station <id> skip <station> --step <n>|--round <n> --by <who> --reason <why> [--json]` (NXT-1 D2): a
- * person, from the main checkout, signs the skip of the walk's next test review or review; one line appended to the lot's
- * `station-skips.jsonl`, no station event. Every refusal exits 2 and writes nothing.
- */
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
@@ -33,9 +28,14 @@ import {
 	SKIPPABLE_SEPARATOR,
 } from './lot-station-skip.constants.ts'
 
+/**
+ * `dialecte lot station <id> skip <station> --step <n>|--round <n> --by <who> --reason <why> [--json]` (NXT-1 D2): a
+ * person, from the main checkout, signs the skip of the walk's next test review or review; one line appended to the lot's
+ * `station-skips.jsonl`, no station event. Every refusal exits 2 and writes nothing.
+ */
+import type { LotStatusStation } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationSkip } from '../factory/json-schema/generated/station-skip.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { NextStation } from '../lib/store/next-station.types.ts'
 import type { StationSkipRequest } from '../lib/store/station-skips.types.ts'
 import type { StationNext } from '../lib/store/store.types.ts'
 
@@ -186,7 +186,7 @@ function walkRefusalOf(params: {
 }
 
 /** Whether the walk's next is the request's station at its place, the other place left out. */
-function isNextOf(params: { next: NextStation; request: StationSkipRequest }): boolean {
+function isNextOf(params: { next: LotStatusStation; request: StationSkipRequest }): boolean {
 	const { next, request } = params
 	return (
 		next.kind === 'station' &&
@@ -197,7 +197,7 @@ function isNextOf(params: { next: NextStation; request: StationSkipRequest }): b
 }
 
 /** The walk's next in words: its station or check at its position, else its kind. */
-function nextNameOf(next: NextStation): string {
+function nextNameOf(next: LotStatusStation): string {
 	const position = positionOf(next)
 	if ((next.kind === 'station' || next.kind === 'running') && next.station !== null)
 		return fillMessage({

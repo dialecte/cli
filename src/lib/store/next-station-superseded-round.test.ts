@@ -1,21 +1,22 @@
-/**
- * `nextStation` over a superseded round (WRD-1 design D2, rows W1-W8): the walk starts its round loop at the highest
- * round a completed reviewer reviewed, and skips an unreviewed round below the highest snapshot round, so it never
- * asks a round the start check refuses. Pure rows over `walkRecords` (a CI-first lot of one step, effort high: cap 3);
- * every expectation is a fact of the walk (kind, station, check, round).
- */
 import { walkRecords } from '../../../test/reopen-lot.ts'
 import { nextStation } from './next-station.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { WalkMove } from '../../../test/reopen-lot.types.ts'
-import type { NextStation, StationRecords } from './next-station.types.ts'
+/**
+ * `nextStation` over a superseded round (WRD-1 design D2, rows W1-W8): the walk starts its round loop at the highest
+ * round a completed reviewer reviewed, and skips an unreviewed round below the highest snapshot round, so it never
+ * asks a round the start check refuses. Pure rows over `walkRecords` (a CI-first lot of one step, effort high: cap 3);
+ * every expectation is a fact of the walk (kind, station, check, round).
+ */
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords } from './next-station.types.ts'
 
 type Row = {
 	title: string
 	records: Partial<StationRecords> & { moves: WalkMove[] }
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 /** Step 1 done: its test, red, reviewed, its production, green and fast gate. */
@@ -61,7 +62,7 @@ const SUPERSEDED_ROUNDS: WalkMove[] = [
 ]
 
 /** The closing rows of a CI-first lot whose fast gate follows the last edit: the independent review. */
-const INDEPENDENT_REVIEW: Partial<NextStation> = {
+const INDEPENDENT_REVIEW: Partial<LotStatusStation> = {
 	kind: 'station',
 	station: 'independent-reviewer',
 	round: null,

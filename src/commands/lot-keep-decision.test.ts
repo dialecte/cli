@@ -674,13 +674,14 @@ describe('lot keep and lot unkeep --json', { timeout: STORE_CASE_TIMEOUT }, () =
 })
 
 describe('the keep in the status other verbs print', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('lot answer --json on a kept lot input-required → its kept field', () => {
+	it('lot answer --json on a kept lot input-required → its status.kept field', () => {
 		const workspace = createBriefWorkspace()
 		const lotFolder = addLotWithoutWorktree({ workspace, name: NAME, state: 'input-required' })
 		writeKeepLine({ lotFolder })
 
 		expect(
-			((result: CommandResult) => (JSON.parse(result.output) as { kept?: unknown }).kept)(
+			((result: CommandResult) =>
+				(JSON.parse(result.output) as { status?: { kept?: unknown } }).status?.kept)(
 				fromMain({ workspace, verb: 'answer', words: [NAME, 'q1', 'fix', '--json'] }),
 			),
 		).toEqual(keptJsonOf())

@@ -8,10 +8,11 @@ import { isEnded, runningStart } from '../store/next-station.ts'
 import { runPositionOf } from '../store/station-records.ts'
 import { SESSION_BUDGET, SESSION_TEXTS } from './lot-session.constants.ts'
 
+import type { LotStatusSession } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
 import type { LotTokenTotal, ReportedTokens } from '../events/token-totals.types.ts'
 import type { StationVerdict, TimelineEntry } from '../store/next-station.types.ts'
-import type { LotSession, SessionBudget, SessionRenew } from './lot-session.types.ts'
+import type { SessionBudget, SessionRenew } from './lot-session.types.ts'
 
 /**
  * The session of a lot: what its events (in `readEvents` order) say since the last `lot.session-started`, the whole lot
@@ -21,7 +22,7 @@ export function lotSessionOf(params: {
 	events: readonly LotEvent[]
 	timeline: TimelineEntry[]
 	budget?: SessionBudget
-}): LotSession {
+}): LotStatusSession {
 	const budget = params.budget ?? SESSION_BUDGET
 	const paired = pairRuns({ events: [...params.events] })
 	const order = new Map(paired.events.map((event, index) => [event, index]))
@@ -52,7 +53,7 @@ export function lotSessionOf(params: {
 }
 
 /** The session's one status line. */
-export function sessionLine(params: { session: LotSession; lot: string }): string {
+export function sessionLine(params: { session: LotStatusSession; lot: string }): string {
 	const { session, lot } = params
 	const { renew, running } = session
 	if (renew !== null)
@@ -96,7 +97,7 @@ export function sessionTokensText(params: { total: LotTokenTotal }): string {
 }
 
 /** The head of the line: a station running names no command it would refuse (D22). */
-function headOf(params: { session: LotSession }): string {
+function headOf(params: { session: LotStatusSession }): string {
 	const { started, running } = params.session
 	if (started !== null) return SESSION_TEXTS.head
 	return running === null ? SESSION_TEXTS.headNoneStarted : SESSION_TEXTS.headNoneStartedRunning
@@ -153,7 +154,7 @@ function dueOf(params: {
 	steps: number
 	rounds: number
 	budget: SessionBudget
-}): LotSession['due'] {
+}): LotStatusSession['due'] {
 	if (params.steps >= params.budget.steps) return 'steps'
 	return params.rounds >= params.budget.rounds ? 'rounds' : null
 }

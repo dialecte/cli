@@ -3,13 +3,14 @@
  * handed it over -> the text exact and nothing written (the lot folder and the git index byte-equal after), `--json`
  * valid against `prime.schema.json`, an unknown id exits 2, and a damaged one exits 6.
  */
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { damagedLines, damagedLotIn } from '../../test/damaged-lot-workspace.ts'
 import { indexHashOf, partialLot } from '../../test/lot-prime-workspace.ts'
 import { hashTree } from '../../test/lot-report-workspace.ts'
 import { createStartWorkspace } from '../../test/lot-start-workspace.ts'
+import { schemasOf } from '../../test/schema-closure.ts'
 import { timeAtSecond } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
@@ -18,16 +19,14 @@ import { lotPrime } from './lot-prime.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
-import type { JsonSchema } from '../factory/json-schema/json-schema.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
-const SCHEMA = JSON.parse(
-	readFileSync(new URL('../lib/session/prime.schema.json', import.meta.url), 'utf8'),
-) as JsonSchema
+const SCHEMAS = schemasOf({ root: 'prime.schema.json' })
+const SCHEMA = SCHEMAS['prime.schema.json']
 
 /** The lot folder's files and git's index, as they are now. */
 function leftBy(lot: StationLot) {
@@ -61,7 +60,7 @@ function schemaCheckOf(output: string) {
 			faults: schemaFaultsOf({
 				value: json,
 				schema: SCHEMA,
-				schemas: { 'prime.schema.json': SCHEMA },
+				schemas: SCHEMAS,
 			}),
 		}),
 		held: json,
