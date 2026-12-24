@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { TEXT_COLLATOR } from '../skills/api-index.constants.ts'
@@ -64,17 +64,27 @@ export function ownIndexPathsIn(files: Iterable<string>): string[] {
 		.sort()
 }
 
-/** The absolute paths of the `api.json` files `readApiIndexes` reads from `cwd`, in discovery order. */
+/**
+ * The absolute paths of the `api.json` files `readApiIndexes` reads from `cwd`: the package's own
+ * `skills/<skill>/references/api.json` (a skill folder with no `SKILL.md` counts), then the installed and workspace
+ * sources discovery finds, each real path once.
+ */
 export function apiIndexFilesOf(params: { cwd: string }): string[] {
 	const { cwd } = params
-	// discovery's sources hold the cwd package's own skills folder too; a folder with no manifest cannot be
-	// discovered from and depends on nothing: only its own skills
-	const folders = existsSync(join(cwd, 'package.json'))
+	// a folder with no manifest depends on nothing: only its own skills
+	const discovered = existsSync(join(cwd, 'package.json'))
 		? discoverSkillSources({ cwd }).sources.map((source) => source.path)
-		: ownSkillFolders(cwd)
-	return folders
+		: []
+	const seen = new Set<string>()
+	return [...ownSkillFolders(cwd), ...discovered]
 		.map((folder) => join(folder, API_JSON_FOLDER, API_JSON_FILE))
 		.filter((path) => existsSync(path))
+		.filter(function firstOfItsRealPath(path) {
+			const real = realpathSync(path)
+			if (seen.has(real)) return false
+			seen.add(real)
+			return true
+		})
 }
 
 /**
