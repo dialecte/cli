@@ -15,7 +15,7 @@ import {
 	TEST_REVIEW_BACK_MAX,
 	UNKNOWN_EFFORT_CAP,
 } from './next-station.constants.ts'
-import { highestReviewedRound, isStaleSnapshotRound } from './round-order.ts'
+import { highestReviewedRound, isStaleSnapshotRound, lastCompletedOf } from './round-order.ts'
 
 import type {
 	LotStatusCheckName,
@@ -454,6 +454,21 @@ function roundOrderEndsOf(walk: StationWalk): RoundOrderEnd[] {
 	)
 }
 
+/**
+ * The standing end of a round station after a position (RRV-1 D2): within `lastEndOf`'s window, its last completed
+ * end, else its last end, so an end that failed after a completed one does not run the station again; the start check
+ * reads the same end (`lastCompletedOf`).
+ */
+function standingEndOf(params: {
+	ends: PlacedEnd[]
+	station: StationName
+	after?: number
+}): PlacedEnd | undefined {
+	const { ends, station, after = -1 } = params
+	const window = ends.filter((end) => end.position > after && end.station === station)
+	return lastCompletedOf({ ends: window, completed: isEnded }) ?? window.at(-1)
+}
+
 /** Whether a round has a snapshot, no completed reviewer end and sits below the highest snapshot round (B2). */
 function isStaleUnreviewedRound(params: {
 	walk: StationWalk
@@ -462,7 +477,7 @@ function isStaleUnreviewedRound(params: {
 }): boolean {
 	const { walk, round, highestSnapshot } = params
 	if (!walk.index.snapshots.has(round)) return false
-	const review = lastEndOf({ ends: walk.index.roundEnds.get(round) ?? [], station: 'reviewer' })
+	const review = standingEndOf({ ends: walk.index.roundEnds.get(round) ?? [], station: 'reviewer' })
 	if (review !== undefined && isEnded(review)) return false
 	return isStaleSnapshotRound({ round, highestSnapshot })
 }
@@ -502,7 +517,7 @@ function roundNext(params: {
 		})
 	}
 	const ends = walk.index.roundEnds.get(round) ?? []
-	const review = lastEndOf({ ends, station: 'reviewer' })
+	const review = standingEndOf({ ends, station: 'reviewer' })
 	if (review === undefined)
 		return stationNext({
 			walk,
@@ -524,7 +539,7 @@ function roundFixNext(params: {
 	review: PlacedEnd
 }): RoundOutcome {
 	const { walk, ends, round, review } = params
-	const fixed = lastEndOf({ ends, station: 'fixer', after: review.position })
+	const fixed = standingEndOf({ ends, station: 'fixer', after: review.position })
 	if (fixed === undefined)
 		return stationNext({
 			walk,
@@ -535,7 +550,7 @@ function roundFixNext(params: {
 	if (!isEnded(fixed)) return againNext({ walk, end: fixed, round })
 	let work = fixed
 	if (fixed.verdict === 'disagreed') {
-		const adjudicated = lastEndOf({ ends, station: 'adjudicator', after: fixed.position })
+		const adjudicated = standingEndOf({ ends, station: 'adjudicator', after: fixed.position })
 		if (adjudicated === undefined)
 			return stationNext({
 				walk,
@@ -616,7 +631,7 @@ function reopenReviewStands(params: { walk: StationWalk; lastEdit: number }): bo
 	const { walk, lastEdit } = params
 	const last = (walk.records.reopenRounds ?? []).at(-1)
 	if (last === undefined) return false
-	const review = lastEndOf({
+	const review = standingEndOf({
 		ends: walk.index.roundEnds.get(last) ?? [],
 		station: 'reviewer',
 		after: lastEdit,

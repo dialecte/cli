@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { briefWith } from './brief-workspace.ts'
 import { appendLotEvents, writeWorktreeRecords } from './lot-report-workspace.ts'
-import { stationRun, stepRun, timeOf } from './report-events.ts'
+import { eventOf, stationRun, stepRun, timeOf } from './report-events.ts'
 import {
 	FIRST_CLOCK_HOUR,
 	NO_STEP_EVENTS_CLI,
@@ -22,8 +22,10 @@ import type { LotEvent } from '../src/lib/events/event.types.ts'
 import type { StationLot } from './lot-station-workspace.types.ts'
 import type {
 	CheckMoveParams,
+	EndMove,
 	GateRecordParams,
 	Move,
+	OpenMoveRun,
 	StationMoveParams,
 } from './station-records-workspace.types.ts'
 
@@ -190,9 +192,96 @@ export function setIdentityEffort(params: {
 }
 
 /**
+ * The events of an `end` move at the second `end` (`EndMove`), and the runs still open after it: the end of the open
+ * run it names or finds, else an end recorded alone. Throws for a named run that is not open, and for several open
+ * runs it could end.
+ */
+function endOfMove(params: {
+	move: EndMove
+	open: readonly OpenMoveRun[]
+	end: number
+	noStepEvents?: boolean
+}): { events: LotEvent[]; open: OpenMoveRun[] } {
+	const { move, open } = params
+	const worktreeCli = { worktreeCli: params.noStepEvents ? NO_STEP_EVENTS_CLI : STEP_EVENTS_CLI }
+	const outcome = {
+		...(move.verdict === undefined ? {} : { verdict: move.verdict }),
+		...(move.exit === undefined ? {} : { exit: move.exit }),
+	}
+	const target = openRunOf({ move, open })
+	if (target === undefined) {
+		const id = `ev-${move.end}-${params.end}-alone`
+		return {
+			events: [
+				eventOf({
+					id,
+					at: timeAtSecond(params.end),
+					kind: 'station.end',
+					run: id,
+					station: move.end,
+					...positionOf(move),
+					...worktreeCli,
+					...outcome,
+					started: null,
+				}),
+			],
+			open: [...open],
+		}
+	}
+	return {
+		events: stationRun({
+			run: target.run,
+			station: target.station,
+			start: null,
+			end: clockOf(params.end),
+			endFields: { ...positionOf(target), ...worktreeCli, ...outcome },
+		}),
+		open: open.filter(function stillOpen(each) {
+			return each.run !== target.run
+		}),
+	}
+}
+
+/** The open run an `end` move ends: the one it names, else its station's one open run of its step or round; undefined for none. */
+function openRunOf(params: {
+	move: EndMove
+	open: readonly OpenMoveRun[]
+}): OpenMoveRun | undefined {
+	const { move, open } = params
+	if (move.run !== undefined) {
+		const named = open.find(function isNamed(each) {
+			return each.run === move.run
+		})
+		if (named === undefined) throw new Error(`end move: no open run ${move.run}`)
+		return named
+	}
+	const matching = open.filter(function isOpenOfKey(each) {
+		return (
+			each.station === move.end &&
+			(move.step === undefined || each.step === move.step) &&
+			(move.round === undefined || each.round === move.round)
+		)
+	})
+	if (matching.length > 1)
+		throw new Error(
+			`end move: ${matching.length} open ${move.end} runs, name one with run: ${matching.map((each) => each.run).join(', ')}`,
+		)
+	return matching[0]
+}
+
+/** The `step` and `round` fields a run or an end move gives, each left out when absent. */
+function positionOf(params: { step?: number; round?: number }): { step?: number; round?: number } {
+	return {
+		...(params.step === undefined ? {} : { step: params.step }),
+		...(params.round === undefined ? {} : { round: params.round }),
+	}
+}
+
+/**
  * Plays a story into the lot: events in `events.jsonl`, snapshots, then the worktree's ledger entries and gate records
  * (a record of the same kind twice keeps the last). With `noStepEvents` every event says the worktree's cli writes no
- * step events. The next free second.
+ * step events. An `end` move ends a run an `open` move left open, or is recorded alone (`EndMove`). The next free
+ * second.
  */
 export function playMoves(params: {
 	lot: StationLot
@@ -202,23 +291,31 @@ export function playMoves(params: {
 	const { lot, noStepEvents } = params
 	const events: LotEvent[] = []
 	const ledger: { kind: 'red' | 'freeze' | 'green'; second: number }[] = []
+	let open: OpenMoveRun[] = []
 	let second = 1
 	for (const move of params.moves) {
 		if ('station' in move)
 			events.push(...stationMove({ lot, ...move, start: second, end: second + 1, noStepEvents }))
-		else if ('open' in move)
+		else if ('open' in move) {
+			const run = move.run ?? `run-${move.open}-${second}`
 			events.push(
 				...stationMove({
 					lot,
 					station: move.open,
 					step: move.step,
 					round: move.round,
+					run,
 					start: second,
 					end: null,
 					noStepEvents,
 				}),
 			)
-		else if ('check' in move)
+			open = [...open, { run, station: move.open, step: move.step, round: move.round }]
+		} else if ('end' in move) {
+			const ended = endOfMove({ move, open, end: second + 1, noStepEvents })
+			events.push(...ended.events)
+			open = ended.open
+		} else if ('check' in move)
 			events.push(...checkMove({ lot, ...move, start: second, end: second + 1, noStepEvents }))
 		else if ('snapshot' in move) writeSnapshot({ lot, round: move.snapshot, state: second + 1 })
 		else if ('ledger' in move) ledger.push({ kind: move.ledger, second: second + 1 })

@@ -61,8 +61,32 @@ export type Move =
 			exit?: number
 			stateHash?: string
 	  }
-	| { open: string; step?: number; round?: number }
+	| { open: string; step?: number; round?: number; run?: string }
+	| EndMove
 	| { check: string; exit?: number; throwaway?: boolean; worktree?: string; stateHash?: string }
 	| { snapshot: number }
 	| { ledger: 'red' | 'freeze' | 'green' }
 	| { gate: 'fast' | 'full' | 'contrib'; passed?: boolean; statuses?: string[] }
+
+/**
+ * The end of a station run started by an `open` move, as `lot station end` writes it: with `run`, that open run (an
+ * `open` move's run is `run-<station>-<start>` unless it names one); without, the station's one open run of the step
+ * or round given (a field left out matches any), an end recorded alone (`started: null`) when none is open, and a
+ * throw when several are, as the command refuses them.
+ */
+export type EndMove = {
+	end: string
+	run?: string
+	step?: number
+	round?: number
+	verdict?: string
+	exit?: number
+}
+
+/** A run an `open` move left open, as `playMoves` tracks it for the `end` moves. */
+export type OpenMoveRun = {
+	run: string
+	station: string
+	step?: number
+	round?: number
+}

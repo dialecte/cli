@@ -694,10 +694,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
     written): the current round (a reviewer the highest snapshot round, a fixer or adjudicator the
     highest reviewed round after a completed reviewer run of it), not run already (a failed or limit
-    run restarts), an adjudicator only after the fixer's disagreement, within the cap or its
-    go-ahead (the independent review's rounds allowed, and one reopen round per reopen); a repeated
-    --event answers its first event; an end is refused only for a word outside its row, a judging
-    station's missing word or a word with a non-zero exit
+    run restarts while the round has no completed run of the station), an adjudicator only after the
+    fixer's disagreement, within the cap or its go-ahead (the independent review's rounds allowed,
+    and one reopen round per reopen); a repeated --event answers its first event; an end is refused
+    only for a word outside its row, a judging station's missing word or a word with a non-zero exit
   station start - follows the walk, the station lot status names next: a start of another station,
     or of a step station (test-writer, test-reviewer, implementer) without the walk's --step, or of
     a round station without its --round, is refused (exit 2, nothing written), naming the walk's
@@ -1191,7 +1191,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   implementer, a whole `tdd green` (the claim; a worktree cli that writes no step events keeps `gate --fast` too);
   per review round its snapshot, reviewer, fixer or adjudicator and the same claim, from the highest reviewed round on: a round below it is not asked, and neither is a round
   with a snapshot and no completed reviewer run below the highest snapshot round, so the walk names no round
-  these two rules refuse; then `gate --full` after the last edit station, `contrib` for a producer, the
+  these two rules refuse; a round station with two ends in a round counts by its last completed one, as the start
+  check counts it (an end that failed after a completed one is not asked again, so the walk names no start of that
+  station and round the start check refuses as run already or passed); then `gate --full` after the last edit
+  station, `contrib` for a producer, the
   independent review, the hand-over to write; the first unmet one wins): the text form prints it after the
   state line, `station implementer step 2 of 3 · round -/2 · effort medium` (`<what>` may be `reviewer
   round 1`, `tdd green (implementer step 2 ended, claim unchecked)`, `implementer running
@@ -1593,7 +1596,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     `start` is refused on a committed, canceled or failed lot, `end` is accepted in every state. A `start` of
     `reviewer`, `fixer` or `adjudicator` needs `--round <n>`, checked against the lot's rounds (exit 2, nothing
     written): a reviewer takes the highest snapshot round, a fixer or an adjudicator the highest reviewed round after
-    a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts), an
+    a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts while the
+    round has no completed run of the station), an
     adjudicator needs the fixer's disagreement, and a round above the cap needs its go-ahead (the independent
     review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused only for a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
