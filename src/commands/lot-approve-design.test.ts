@@ -1,6 +1,10 @@
 /** `lot approve` holds the lot to its design (DESIGN-GATE section 3): a design not letting the lot go on is a reason. */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { STORE_GLOB, STORE_NEED } from '../../test/design-workspace.constants.ts'
 import { approvedDesign, gatedLot } from '../../test/design-workspace.ts'
+import { deleteTreeObject } from '../../test/presence.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { approvalRefusals } from './lot-approve-readiness.ts'
@@ -66,5 +70,19 @@ describe('lot approve - the design', { timeout: STORE_CASE_TIMEOUT }, () => {
 		approvedDesign({ lot, need: STORE_NEED })
 
 		expect(refusalsOf(lot)).toEqual([])
+	})
+
+	it('A-7 a change whose test code cannot be read -> the read is the design reason, nothing else', () => {
+		const lot = gatedLot({ declared: [STORE_GLOB] })
+		const base = git({ root: lot.root, args: ['rev-parse', 'main'] }).trim()
+		git({ root: lot.root, args: ['checkout', '-q', '-b', 'feat'] })
+		writeFileSync(join(lot.root, 'feature.txt'), 'x\n')
+		git({ root: lot.root, args: ['add', '-A'] })
+		git({ root: lot.root, args: ['commit', '-q', '-m', 'feat: x'] })
+		deleteTreeObject({ root: lot.root, commit: base })
+
+		expect(refusalsOf(lot)).toEqual([
+			`the change's test code cannot be read: git diff ${base} failed in ${lot.root}`,
+		])
 	})
 })

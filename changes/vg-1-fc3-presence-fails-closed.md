@@ -1,0 +1,3 @@
+### Fixed
+
+- A git read of the change's test code that fails in a work tree now stops the verb, naming the read, where before it read as "no test code changed" and the verb judged less than the change held. `tdd red`, `green` and `status` fail with `the change's test code cannot be read: git diff <base> failed in <root>`; the gate's tdd step and `rules` report it; `lot approve`, `lot review`, `lot land`, the hand-over and the commit hook's design step refuse through the design gate with that line, also when the lot's design is itself missing or stale, and the card's design line shows it failed. A package with no commit yet is read against the empty tree, so a just-scaffolded package still gets its suite infrastructure read.

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { presenceOf } from '../../../test/presence.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
 import {
@@ -20,7 +21,6 @@ import { formatDuration } from '../progress/format-duration.ts'
 import { BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { baseRunBoundOf, runCaseOnBase, runCasesOnBase, selectBaseOverlay } from './base-red.ts'
 import { BASE_RUN_CAP_MS, BASE_RUN_FLOOR_MS, BASE_RUN_MULTIPLE } from './tdd.constants.ts'
-import { changedTestCodeOf } from './test-code-presence.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -430,7 +430,7 @@ describe('runCaseOnBase', { timeout: BASE_RED_SCENARIO_TIMEOUT }, () => {
 		const verdict = await runCaseOnBase({
 			root,
 			base: 'HEAD',
-			presence: changedTestCodeOf({ root, base: 'HEAD' }),
+			presence: presenceOf({ root, base: 'HEAD' }),
 			packageJson: readPackageJson(root),
 			testCase: {
 				file: ADD_TEST_FILE,
@@ -554,7 +554,7 @@ async function boundedVerdictOf(params: { text: string; name: string; bound: Bas
 	const verdicts = await runCasesOnBase({
 		root,
 		base: 'HEAD',
-		presence: changedTestCodeOf({ root, base: 'HEAD' }),
+		presence: presenceOf({ root, base: 'HEAD' }),
 		packageJson: readPackageJson(root),
 		testCases: [boundCaseOf(params.name)],
 		bound: params.bound,
@@ -660,7 +660,7 @@ describe('runCasesOnBase: the bound', { timeout: BASE_RED_SCENARIO_TIMEOUT }, ()
 			const verdicts = await runCasesOnBase({
 				root,
 				base: 'HEAD',
-				presence: changedTestCodeOf({ root, base: 'HEAD' }),
+				presence: presenceOf({ root, base: 'HEAD' }),
 				packageJson: readPackageJson(root),
 				testCases: [boundCaseOf(name)],
 				bound: { floorMs: SCENARIO_BOUND_MS },

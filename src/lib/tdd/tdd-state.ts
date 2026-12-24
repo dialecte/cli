@@ -426,6 +426,7 @@ export function readChange(params: {
 	if ('failure' in resolved) return resolved
 	const base = resolved.commit
 	const presence = changedTestCodeOf({ root, base })
+	if ('unread' in presence) return { failure: presence.unread.text }
 	const gone = readGoneEntries(root)
 	if ('failure' in gone) return gone
 	const moved = readMovedEntries(root)

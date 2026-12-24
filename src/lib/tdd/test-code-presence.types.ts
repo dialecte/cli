@@ -1,3 +1,5 @@
+import type { PRESENCE_READS } from './test-code-presence.constants.ts'
+
 /**
  * A path the change touches since the base, as the presence map holds it: present (new, changed, or the new side of a
  * rename git pairs), with its text when its path may hold test code (`TEST_CODE_PATH_PATTERNS`), or deleted (`atBase`:
@@ -19,3 +21,9 @@ export type TestCodePresence = {
 
 /** What the change since the base is read from: the presence map the run built once (`changedTestCodeOf`). */
 export type ChangeQuery = { root: string; base: string; presence: TestCodePresence }
+
+/** One of the three git reads the presence map is built from. */
+export type PresenceRead = keyof typeof PRESENCE_READS
+
+/** A presence map's read that failed: which read, and the cli's own text naming it and the root. */
+export type PresenceUnread = { read: PresenceRead; text: string }

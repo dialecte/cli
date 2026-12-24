@@ -574,14 +574,21 @@ function tddSection(params: {
 		retired,
 	})
 	// the helpers a red run froze for a `revised` entry read as revised cases; with the gate's cases only
-	const revisedHelpers =
+	const change =
 		judged && typeof base === 'string'
+			? { base, presence: changedTestCodeOf({ root, base }) }
+			: undefined
+	// a change git cannot read shows its read; no helper line stands then (land and approve refuse on the same read)
+	if (change !== undefined && 'unread' in change.presence)
+		lines.push(plainLine(change.presence.unread.text))
+	const revisedHelpers =
+		change !== undefined && !('unread' in change.presence)
 			? listRevisedHelpers({
 					ledger,
 					testCode: hashChangedTestCode({
 						root,
-						base,
-						presence: changedTestCodeOf({ root, base }),
+						base: change.base,
+						presence: change.presence,
 						packageJson,
 					}),
 					revisions: countedRevisions,

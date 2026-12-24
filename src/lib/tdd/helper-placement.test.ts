@@ -1,13 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { presenceOf } from '../../../test/presence.ts'
 import { createScratchRepository, git, writeFiles } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { listMisplacedHelpers, misplacedHelperLinesOf } from './helper-placement.ts'
 import { createModuleResolver } from './module-resolver.ts'
 import { readSyncOutputs } from './tdd-files.ts'
-import { changedTestCodeOf } from './test-code-presence.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -253,7 +253,7 @@ function listFor(row: Row): MisplacedHelper[] {
 	return listMisplacedHelpers({
 		root,
 		base,
-		presence: changedTestCodeOf({ root, base }),
+		presence: presenceOf({ root, base }),
 		packageJson: readPackageJson(root),
 		syncOutputs: readSyncOutputs(root),
 		resolveModule: createModuleResolver({ root }),

@@ -85,6 +85,7 @@ export function runHookDesignStep(params: {
 		paths: staged,
 		verb: 'commit',
 	})
+	if ('unread' in gate) return resultOf({ status: 'failed', reason: gate.refusal })
 	if (gate.refusal === undefined)
 		return resultOf({ status: 'passed', reason: designStateText(gate.standing) })
 	return resultOf({

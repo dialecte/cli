@@ -1463,7 +1463,9 @@ export function buildDesignLine(params: {
 	// the card is a refusing path: the gate at the lot base its worktree resolves, over the change's paths
 	const base = resolveTddBase({ root, packageJson: readPackageJson(root) })
 	if ('failure' in base) return { name: DESIGN_LINE_NAME, status: 'failed', detail: base.failure }
-	const { standing } = designGateOf({ lotFolder: folder, root, base: base.commit, verb: 'card' })
+	const gate = designGateOf({ lotFolder: folder, root, base: base.commit, verb: 'card' })
+	if ('unread' in gate) return { name: DESIGN_LINE_NAME, status: 'failed', detail: gate.refusal }
+	const { standing } = gate
 	if (standing.state === 'not-required' && !existsSync(join(folder, STORE_FILES.design)))
 		return undefined
 	const status = DESIGN_PASSING_STATES.includes(standing.state) ? 'passed' : 'failed'

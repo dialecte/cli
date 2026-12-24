@@ -18,7 +18,7 @@
  *   production, never frozen. A passing case a `moved` entry names carries the red of its earlier label
  *   when its test call is the one that red froze. The change is measured from the lot base
  *   (`resolveTddBase`: HEAD's fork point from the base branch, or from an open stack parent's line), or from where
- *   HEAD left `--base <ref>`; its test code is read through one presence map (`changedTestCodeOf`), and a `gone` or
+ *   HEAD left `--base <ref>`; its test code is read through one presence map (`changedTestCodeOf`; a git read it cannot make stops the run, naming the read), and a `gone` or
  *   `moved` entry naming a path the change leaves unchanged, or one known nowhere, is refused before any run. An acceptance never overrides a proof: a
  *   case proven red → green keeps its proof, the line says the acceptance is not needed.
  * - Every subcommand reads a case's receipts through `countingReceipts`: an acceptance or a revision the lot

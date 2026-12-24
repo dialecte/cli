@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { presenceOf } from '../../../test/presence.ts'
 import {
 	createScratchRepository,
 	temporaryFolder,
@@ -18,7 +19,6 @@ import {
 	readLedger,
 	readSyncOutputs,
 } from './tdd-files.ts'
-import { changedTestCodeOf } from './test-code-presence.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -217,7 +217,7 @@ describe('listChangedTestFiles', () => {
 				listChangedTestFiles({
 					root,
 					base: 'HEAD',
-					presence: changedTestCodeOf({ root, base: 'HEAD' }),
+					presence: presenceOf({ root, base: 'HEAD' }),
 				}).map((changed) => changed.file),
 			).toEqual(['python/tests/test_add.py', 'src/add.test.ts'])
 		},
@@ -240,7 +240,7 @@ describe('listDeletedTestFiles', () => {
 				listDeletedTestFiles({
 					root,
 					base: 'HEAD',
-					presence: changedTestCodeOf({ root, base: 'HEAD' }),
+					presence: presenceOf({ root, base: 'HEAD' }),
 				}),
 			).toEqual(['python/tests/test_add.py'])
 		},
