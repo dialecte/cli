@@ -13,11 +13,12 @@ import { lotSessionOf } from './lot-session.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LotStatusSession } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
-import type { LotSession, SessionBudget } from './lot-session.types.ts'
+import type { SessionBudget } from './lot-session.types.ts'
 
 /** The fields these tables compare: the counts, the boundary, the due state. */
-function countsOf(params: { session: LotSession }): Record<string, unknown> {
+function countsOf(params: { session: LotStatusSession }): Record<string, unknown> {
 	const { session } = params
 	return {
 		started: session.started,

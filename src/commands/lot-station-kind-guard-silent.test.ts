@@ -333,6 +333,7 @@ function expectedOf(params: { lot: StationLot; expected: Expected; station: stri
 		? {
 				exitCode: 2,
 				json: {
+					schema: 1,
 					error: lines
 						.map((line) => line.trim())
 						.filter((line) => line !== '')

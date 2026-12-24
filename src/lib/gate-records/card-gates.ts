@@ -178,7 +178,7 @@ import {
 import { readModeCommandHashes } from './mode-command-hashes.ts'
 import { computeStateTree, hashStateTree } from './state-hash.ts'
 
-import type { ForecastView } from '../coordination/forecast.types.ts'
+import type { LotStatusForecast } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
 import type { StepCounts, StepSelection } from '../gate/gate.types.ts'
 import type { LateFixes, ReviewLedger } from '../review-rounds/review-rounds.types.ts'
@@ -1299,7 +1299,7 @@ export function buildScopeLine(params: {
 	folder: string
 	now?: Date
 	/** The lot's forecast view when the caller read it already (one read per card); read here when left out. */
-	view?: ForecastView
+	view?: LotStatusForecast
 }): CardGateLine | undefined {
 	const scope = lotScopeOf({ lotFolder: params.folder })
 	const overlaps = readLotOverlaps({ lotFolder: params.folder })
@@ -1329,7 +1329,7 @@ export function buildForecastLine(params: {
 	folder: string
 	now?: Date
 	/** The lot's forecast view when the caller read it already (one read per card); read here when left out. */
-	view?: ForecastView
+	view?: LotStatusForecast
 }): CardGateLine | undefined {
 	const now = params.now ?? new Date()
 	const view = params.view ?? forecastViewOf({ lotFolder: params.folder })
@@ -1364,7 +1364,7 @@ export function buildForecastLine(params: {
 function sharesPartsOf(params: {
 	folder: string
 	now: Date
-	view: ForecastView | undefined
+	view: LotStatusForecast | undefined
 }): string[] {
 	const { folder, now } = params
 	const met = overlappingOpenLots({

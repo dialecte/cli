@@ -1,0 +1,50 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-exit.schema.json",
+	"$comment": "What the exits of the lot verbs and of the cli floor of lot, tdd and handover print under --json (usage, refusal, failure, damaged lot), schema version 1.",
+	"title": "An exit of the lot verbs and of the cli floor of lot, tdd and handover under --json",
+	"oneOf": [
+		{ "$ref": "#/$defs/damaged" },
+		{ "$ref": "#/$defs/error" },
+		{ "$ref": "#/$defs/usage" }
+	],
+	"$defs": {
+		"version": { "const": 1 },
+		"damaged": {
+			"description": "A damaged lot: its folder's name, the reason and the stop to run (exit 6).",
+			"type": "object",
+			"required": ["schema", "lot", "state", "reason", "next"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"lot": { "type": "string" },
+				"state": { "const": "damaged" },
+				"reason": { "type": "string" },
+				"next": { "type": "string" }
+			}
+		},
+		"error": {
+			"description": "A refusal (exit 2) or the failure of a verb after its record was written (exit 1).",
+			"type": "object",
+			"required": ["schema", "error", "next"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"error": { "type": "string" },
+				"next": { "type": "null" }
+			}
+		},
+		"usage": {
+			"description": "A usage error (exit 2): the reason's first line and the usage.",
+			"type": "object",
+			"required": ["schema", "error", "usage", "next"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "$ref": "#/$defs/version" },
+				"error": { "type": "string" },
+				"usage": { "type": "string" },
+				"next": { "type": "null" }
+			}
+		}
+	}
+}

@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 
 import { startLot } from '../src/commands/lot-start.ts'
 import { HANDOVER_RUN_MARKER_FILE } from '../src/lib/handover/handover.constants.ts'
+import { LOT_JSON_SCHEMA } from '../src/lib/store/store.constants.ts'
 import { writeStoreLot } from './brief-workspace.ts'
 import {
 	ASIDE_FOLDER,
@@ -201,6 +202,7 @@ export function damagedLines(lot: Pick<DamagedLot, 'name' | 'reason'>): string[]
 /** What the JSON of a damaged lot holds: its name, the state, the reason and the stop command. */
 export function damagedJson(lot: Pick<DamagedLot, 'name' | 'reason'>): Record<string, unknown> {
 	return {
+		schema: LOT_JSON_SCHEMA,
 		lot: lot.name,
 		state: 'damaged',
 		reason: lot.reason,

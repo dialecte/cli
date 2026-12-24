@@ -1,6 +1,7 @@
 import { EDIT_STATIONS } from './next-station.constants.ts'
 
-import type { NextCheckName, StationName } from './next-station.types.ts'
+import type { LotStatusCheckName } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationName } from './next-station.types.ts'
 
 /** The station the walk places a run of another name as: a strong implementer is the walk's implementer (NXT-1 D1). */
 export const WALK_STATION_OF: Readonly<Record<string, StationName>> = {
@@ -11,7 +12,7 @@ export const WALK_STATION_OF: Readonly<Record<string, StationName>> = {
  * The stations that repair each check the walk asks for (NXT-1 D1 rule 4): the step's red by its test-writer, the
  * step's green and fast gate by its implementer or test-writer, a round's or the closing checks by any edit station.
  */
-export const CHECK_REPAIRS: Readonly<Record<NextCheckName, readonly StationName[]>> = {
+export const CHECK_REPAIRS: Readonly<Record<LotStatusCheckName, readonly StationName[]>> = {
 	'tdd-red': ['test-writer'],
 	'tdd-green-and-gate-fast': ['implementer', 'test-writer'],
 	'gate-fast': EDIT_STATIONS,

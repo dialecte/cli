@@ -9,7 +9,8 @@ import { CHECK_REPAIRS, STATION_ORDER_LINES, WALK_STATION_OF } from './station-o
 import { SKIPPABLE_STATIONS } from './station-skips.constants.ts'
 import { CHECK_NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
 
-import type { NextStation, StationName } from './next-station.types.ts'
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationName } from './next-station.types.ts'
 import type { StationOrderParams, StationOrderRefusal } from './station-order.types.ts'
 import type { StationNext } from './store.types.ts'
 
@@ -37,7 +38,7 @@ export function stationOrderRefusalOf(params: StationOrderParams): StationOrderR
  * step and round, the station that repairs the check, nothing while a snapshot is next, anything else not enforced.
  */
 function followsNext(params: {
-	next: NextStation
+	next: LotStatusStation
 	station: StationName
 	steps: number
 	step?: number
@@ -106,7 +107,7 @@ export function stationOrderLineOf(params: {
 }
 
 /** ` (step <n>)` or ` (round <n>)` when the walk names one; empty otherwise. */
-export function positionOf(next: Pick<NextStation, 'step' | 'round'>): string {
+export function positionOf(next: Pick<LotStatusStation, 'step' | 'round'>): string {
 	if (next.step !== null)
 		return fillMessage({ template: STATION_ORDER_LINES.step, values: { step: String(next.step) } })
 	if (next.round !== null)
@@ -118,7 +119,7 @@ export function positionOf(next: Pick<NextStation, 'step' | 'round'>): string {
 }
 
 /** ` --step <n>` or ` --round <n>` as the walk names it; empty otherwise. */
-function placeOf(next: Pick<NextStation, 'step' | 'round'>): string {
+function placeOf(next: Pick<LotStatusStation, 'step' | 'round'>): string {
 	if (next.step !== null)
 		return fillMessage({
 			template: STATION_NEXT_COMMANDS.step,
@@ -137,7 +138,7 @@ function placeOf(next: Pick<NextStation, 'step' | 'round'>): string {
  * for a round's check, a step station re-entering a brief step or the round's own fixer; any for a closing check.
  */
 function repairsCheck(params: {
-	next: NextStation
+	next: LotStatusStation
 	station: StationName
 	steps: number
 	step?: number

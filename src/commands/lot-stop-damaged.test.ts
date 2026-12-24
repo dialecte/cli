@@ -134,7 +134,7 @@ describe(
 			expect(asideNamesOf(lot)).toEqual([lot.name])
 		})
 
-		it('a stop with --json -> exit 0, JSON { lot, state: "moved-aside", damage, folder }', () => {
+		it('a stop with --json -> exit 0, JSON { schema, lot, state: "moved-aside", damage, folder }', () => {
 			const start = createStartWorkspace()
 			const lot = damagedLotIn({ start, kind: 'identityMissing' })
 
@@ -143,6 +143,7 @@ describe(
 			expect(withJson(stopped)).toEqual({
 				exitCode: 0,
 				json: {
+					schema: 1,
 					lot: lot.name,
 					state: 'moved-aside',
 					damage: lot.reason,

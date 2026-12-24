@@ -1,9 +1,9 @@
+import type { LotStatusDesign } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type {
 	DesignApprovedLine,
 	DesignRecordedLine,
 	DesignReviews,
-	DesignStatusJson,
 	VerdictStandingState,
 } from '../lib/design/design.types.ts'
 import type { LotStateName } from '../lib/store/store.types.ts'
@@ -27,7 +27,7 @@ export type DesignLotPlace = {
 export type DesignVerdictJson = { state: VerdictStandingState; files: string[] }
 
 /** `lot design --json`: the standing, and the reviews while the design is not approved (null otherwise). */
-export type DesignShowJson = DesignStatusJson & { verdict: DesignVerdictJson | null }
+export type DesignShowJson = LotStatusDesign & { verdict: DesignVerdictJson | null }
 
 /** Where `lot design` reads files from: its folder, and the shared temporary folders a file is refused (or skipped) in. */
 export type DesignFileRoots = { cwd: string; sharedTemporaryRoots: readonly string[] }

@@ -82,15 +82,6 @@ export type DesignStanding = {
 	hash?: string
 }
 
-/** A lot's design standing as `--json` prints it: who approved or waived by kind only. */
-export type DesignStatusJson = {
-	required: boolean
-	reasons: DesignNeedReason[]
-	state: DesignStateName
-	by: string | null
-	uncovered: DesignNeedReason[]
-}
-
 /** A plan entry as its block holds it, and how many `lot` or `fix` entries of the block name its spec. */
 export type HeldPlanEntry = { entry: PlanEntry; sharing: number }
 

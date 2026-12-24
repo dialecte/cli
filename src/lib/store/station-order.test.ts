@@ -20,7 +20,11 @@ import { readStationNext } from './station-records.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
-import type { NextCheckName, NextStation, NextStationKind } from './next-station.types.ts'
+import type {
+	LotStatusCheckName,
+	LotStatusStation,
+	LotStatusStationKind,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationOrderRefusal } from './station-order.types.ts'
 
 /** A row as an each-case: its whole name as the title (vitest cuts a long `$name` field), then the row. */
@@ -30,12 +34,12 @@ function titled<Case extends { name: string }>(row: Case): [string, Case] {
 
 /** A walk's next of `kind`; the fields it names, the others null. */
 function nextOf(params: {
-	kind: NextStationKind
+	kind: LotStatusStationKind
 	station?: string
-	check?: NextCheckName
+	check?: LotStatusCheckName
 	step?: number
 	round?: number
-}): NextStation {
+}): LotStatusStation {
 	return {
 		kind: params.kind,
 		station: params.station ?? null,
@@ -53,7 +57,7 @@ type Start = { station: string; step?: number; round?: number }
 /** One start against one next: the refusal expected (the walk's next it names), none when allowed. */
 type Row = {
 	name: string
-	next: NextStation | null
+	next: LotStatusStation | null
 	steps: number
 	start: Start
 	expected: StationOrderRefusal | undefined
@@ -62,7 +66,7 @@ type Row = {
 /** One walk's next and the starts it allows and refuses; `label` names it (and its design row). */
 type Group = {
 	label: string
-	next: NextStation | null
+	next: LotStatusStation | null
 	steps?: number
 	allowed: Start[]
 	refused: Start[]

@@ -1,6 +1,7 @@
 import { RETIREMENTS_FILE } from './retirements.constants.ts'
 
-import type { NextCheckName } from './next-station.types.ts'
+import type { LotExitVersion } from '../../factory/json-schema/generated/lot-exit.schema.generated.ts'
+import type { LotStatusCheckName } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
 	LotStateName,
 	RefusalRule,
@@ -206,7 +207,7 @@ export const STATION_NEXT_COMMANDS = {
 } as const
 
 /** The command of each check the next station asks for (33L1 D14). */
-export const CHECK_NEXT_COMMANDS: Readonly<Record<NextCheckName, string>> = {
+export const CHECK_NEXT_COMMANDS: Readonly<Record<LotStatusCheckName, string>> = {
 	'tdd-red': 'dialecte tdd red',
 	'tdd-green-and-gate-fast': 'dialecte tdd green && dialecte gate --fast',
 	'gate-fast': 'dialecte gate --fast',
@@ -310,6 +311,9 @@ export const DAMAGED_TEXTS = {
 /** Why a damaged lot takes no answer nor question: `{takes}` what it would have taken, `{stop}` the stop to run. */
 export const DAMAGED_LOT_REFUSAL =
 	'the lot {name} is damaged ({reason}): it takes no {takes}; next: {stop}'
+
+/** The `schema` every document of the status, wait, stop, answer and exit verbs prints under `--json`. */
+export const LOT_JSON_SCHEMA: LotExitVersion = 1
 
 /** The state a damaged lot reads as, and the state of a damaged lot a stop moved aside. */
 export const DAMAGED_STATE = 'damaged' as const

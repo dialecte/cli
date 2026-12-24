@@ -36,11 +36,11 @@ import { git } from './scratch-repository.ts'
 import { EARLIER_TIME } from './store-records.constants.ts'
 import { entryOf, identityOf, transitionOf } from './store-records.ts'
 
+import type { LotStatusReopened } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { StoreEntry } from '../src/lib/handover/handover.types.ts'
 import type { ChangeRequest, ChangeRequestChecks } from '../src/lib/host/host.types.ts'
 import type { StationRecords, TimelineEntry } from '../src/lib/store/next-station.types.ts'
-import type { ReopenedReport } from '../src/lib/store/reopen-lot.types.ts'
 import type { LotStateInput, Transition, TransitionDraft } from '../src/lib/store/store.types.ts'
 import type { RecordingHost } from './land-lot.types.ts'
 import type { ReadyLot } from './landed-status-lot.types.ts'
@@ -155,7 +155,7 @@ export function readyMarkTransitionOf(params: { seq: number; at: string }): Tran
 }
 
 /** What `lotState` is to report of a reopen transition: the key `reopened` holds. */
-export function reopenedReportOf(reopen: Transition): ReopenedReport {
+export function reopenedReportOf(reopen: Transition): LotStatusReopened {
 	const { reopened } = reopen
 	if (reopened === undefined) throw new Error('the transition is no reopen')
 	return {

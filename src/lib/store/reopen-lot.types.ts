@@ -9,13 +9,3 @@ export type ReopenedLanding = {
 	/** The reopen round: the highest snapshot round at the reopen, plus one. */
 	round: number
 }
-
-/** What `lotState` and `lot status --json` report of a reopened lot. */
-export type ReopenedReport = {
-	/** The time of the reopen transition. */
-	at: string
-	reason: string
-	number: number
-	head: string
-	round: number
-}

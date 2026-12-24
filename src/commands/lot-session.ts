@@ -106,8 +106,8 @@ function refusalsOf(params: { target: SessionTarget; host: string | undefined })
 /** The start already recorded when no event follows it and it names the same hosts; undefined otherwise. */
 function sameStartOf(params: {
 	target: SessionTarget
-	hosts: string[]
-}): { at: string; hosts: string[] } | undefined {
+	hosts: readonly string[]
+}): { at: string; hosts: readonly string[] } | undefined {
 	const { target, hosts } = params
 	const { started } = target.session
 	const last = target.events.at(-1)
@@ -118,7 +118,7 @@ function sameStartOf(params: {
 /** The answer: the started line (or the already line) and the status next, or the JSON of them. */
 function answerOf(params: {
 	target: SessionTarget
-	session: { at: string; hosts: string[] }
+	session: { at: string; hosts: readonly string[] }
 	written: boolean
 	json: boolean
 }): CommandResult {

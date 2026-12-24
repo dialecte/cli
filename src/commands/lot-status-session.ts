@@ -9,11 +9,13 @@ import { lotSessionOf, sessionLine } from '../lib/session/lot-session.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { SESSION_STATUS_STATES } from './lot-status.constants.ts'
 
+import type {
+	LotStatusJson,
+	LotStatusSession,
+} from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
-import type { LotSession } from '../lib/session/lot-session.types.ts'
 import type { TimelineEntry } from '../lib/store/next-station.types.ts'
 import type { LotStateName } from '../lib/store/store.types.ts'
-import type { LotStatusJson } from './lot-status.types.ts'
 
 /** Whether a lot in `state` shows the session (working, input-required, ready); a closed or failed one shows none. */
 export function showsSession(state: LotStateName): boolean {
@@ -33,7 +35,7 @@ export function sessionStatusOf(params: {
 	state: LotStateName
 	events: readonly LotEvent[]
 	timeline: TimelineEntry[]
-}): LotSession | null {
+}): LotStatusSession | null {
 	return showsSession(params.state)
 		? lotSessionOf({ events: params.events, timeline: params.timeline })
 		: null

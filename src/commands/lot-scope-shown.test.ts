@@ -16,7 +16,7 @@ import { runLot } from './lot.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LotHandoverWorkspace } from '../../test/lot-handover-workspace.types.ts'
-import type { LotStatusJson } from './lot-status.types.ts'
+import type { LotStatusJson } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()

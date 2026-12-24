@@ -63,6 +63,7 @@ describe('lot start --json, a usage error', { timeout: STORE_CASE_TIMEOUT }, () 
 			).toEqual({
 				exitCode: 2,
 				json: {
+					schema: 1,
 					error: expect.stringMatching(
 						new RegExp(`^[^\\n]*${escaped(row.token(start.workspace.briefPath))}[^\\n]*$`),
 					),
@@ -112,6 +113,7 @@ describe('lot status --json, a usage error', { timeout: STORE_CASE_TIMEOUT }, ()
 			expect(withJson(runLot({ cwd: workspace.repository, argv: row.argv }))).toEqual({
 				exitCode: 2,
 				json: {
+					schema: 1,
 					error: expect.stringMatching(new RegExp(`^[^\\n]*${escaped(row.token)}[^\\n]*$`)),
 					usage: renderLotUsage(),
 					next: null,
@@ -130,6 +132,7 @@ describe('lot status --json, a refusal', { timeout: STORE_CASE_TIMEOUT }, () => 
 		).toEqual({
 			exitCode: 2,
 			json: {
+				schema: 1,
 				error: expect.stringMatching(new RegExp(`^[^\\n]*no lot ${UNKNOWN_ID}[^\\n]*$`)),
 				next: null,
 			},
@@ -152,7 +155,11 @@ describe('lot status --json, a refusal', { timeout: STORE_CASE_TIMEOUT }, () => 
 			),
 		).toEqual({
 			exitCode: 2,
-			json: { error: expect.stringMatching(/^0005 names several lots[^\n]*$/), next: null },
+			json: {
+				schema: 1,
+				error: expect.stringMatching(/^0005 names several lots[^\n]*$/),
+				next: null,
+			},
 		})
 	})
 
@@ -169,7 +176,11 @@ describe('lot status --json, a refusal', { timeout: STORE_CASE_TIMEOUT }, () => 
 			),
 		).toEqual({
 			exitCode: 2,
-			json: { error: expect.stringMatching(/^[^\n]*is no lot folder[^\n]*$/), next: null },
+			json: {
+				schema: 1,
+				error: expect.stringMatching(/^[^\n]*is no lot folder[^\n]*$/),
+				next: null,
+			},
 		})
 	})
 })

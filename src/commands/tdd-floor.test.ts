@@ -71,7 +71,7 @@ describe('tdd: the cli floor', { timeout: CLI_SURFACE_CASE_TIMEOUT }, () => {
 		expect({ status: run.status, stdout: run.stdout, json: jsonOrUndefined(run.stderr) }).toEqual({
 			status: 2,
 			stdout: '',
-			json: { error: expect.stringContaining(REFUSAL_WORD), next: null },
+			json: { schema: 1, error: expect.stringContaining(REFUSAL_WORD), next: null },
 		})
 	})
 })

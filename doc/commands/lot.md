@@ -60,22 +60,22 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   every verb - the cli floor, read before any verb runs (wait included, help aside): a cli older
     than the version a repository the invocation reaches asks for runs nothing (exit 2, naming the
     path it was started by and its real path, both versions and where the floor came from; --json {
-    error, next: null }); the repositories are the current folder's package and those of each lot a
-    word names (an id, an option's value or a word after --: the lot's worktree and repository,
-    never the cli that started it) and of a brief's repository; a package's floor is the cli
-    repository's own version, else the lowest version its @dialecte/cli pin admits (dependencies,
-    devDependencies, optionalDependencies, peerDependencies); a pin with no lower bound (*, x, an
-    empty spec, workspace:*, <2.0.0, an || alternative without one) or no semver range (file:,
-    link:, a path or url, git+, a dist-tag, workspace:^ or workspace:~ with no version after them)
-    asks for the installed cli's version (none installed: no floor); a package in a subfolder that
-    does not ask for the cli takes the floor of the package above it, up to its repository's root;
-    when the working tree's floor refuses, the base branch's tip is read and the cli is refused only
-    below both (a release or pin-bump lot stays landable by the main checkout's cli); the highest
-    floor across the repositories decides; equal or newer runs; a version the cli cannot read for
-    itself is refused whenever a floor exists; the refusal names the fix: npm install in the
-    package's folder and, from a linked worktree, the main checkout's own cli (cd <main> && npx
-    --no-install dialecte <command> …), the same package path kept below the main checkout's top;
-    tdd and handover are guarded by the same floor
+    schema, error, next: null }); the repositories are the current folder's package and those of
+    each lot a word names (an id, an option's value or a word after --: the lot's worktree and
+    repository, never the cli that started it) and of a brief's repository; a package's floor is the
+    cli repository's own version, else the lowest version its @dialecte/cli pin admits
+    (dependencies, devDependencies, optionalDependencies, peerDependencies); a pin with no lower
+    bound (*, x, an empty spec, workspace:*, <2.0.0, an || alternative without one) or no semver
+    range (file:, link:, a path or url, git+, a dist-tag, workspace:^ or workspace:~ with no version
+    after them) asks for the installed cli's version (none installed: no floor); a package in a
+    subfolder that does not ask for the cli takes the floor of the package above it, up to its
+    repository's root; when the working tree's floor refuses, the base branch's tip is read and the
+    cli is refused only below both (a release or pin-bump lot stays landable by the main checkout's
+    cli); the highest floor across the repositories decides; equal or newer runs; a version the cli
+    cannot read for itself is refused whenever a floor exists; the refusal names the fix: npm
+    install in the package's folder and, from a linked worktree, the main checkout's own cli (cd
+    <main> && npx --no-install dialecte <command> …), the same package path kept below the main
+    checkout's top; tdd and handover are guarded by the same floor
   streams - every result prints through one writer, standard output for exit 0 and for an answer (a
             lot's state, wait's and result's exits, a forecast's verdict), standard error for every
             other exit (a refusal, a failure such as a forecast record that could not be written),
@@ -87,8 +87,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           commit with its .dialecte/lot link; --dry-run checks (the store list included), names the
           lot and the start to run next, writing nothing; exit 1 when the worktree cannot be made
           (the lot failed, nothing removed, next: lot stop); a link that cannot be made leaves the
-          lot working with a note; every --json exit is JSON, a usage error { error, usage, next:
-          null } included
+          lot working with a note; every --json exit is JSON, a usage error { schema, error, usage,
+          next: null } included (the --from with --simulate usage error and the unknown --simulate
+          scenario error, exit 2, print { error, next: null })
   start - --keep <why> or the brief's keep (one line of at most 200 characters) keeps the lot on
           purpose from its start: its first keep.jsonl line, signed by --by (orchestrator in any
           casing recorded orchestrator) or caller, is written with its records before the lot is
@@ -602,7 +603,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          next blocking point, and answered at once when nothing is left to play (5 while it works)
   answer - records the answer to an open question once (the same answer again: already); a person
            question needs --by <who>; a damaged lot takes none (exit 2); runs the onAnswered hooks;
-           next: lot wait
+           --json prints { schema, recorded, next, also, status }, the wait line as next and the
+           status of the lot unmodified nested as status; next: lot wait
   result - never blocks, writes nothing: a ready or committed lot gives its hand-over (card, show
            and run lines), worktree, branch and answered questions; failed or canceled the last
            reason (exit 1); input-required the open questions (3); working exit 5; damaged exit 6
@@ -612,7 +614,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          nothing; a damaged lot has its folder moved to <git common folder>/dialecte-lots-aside/
          with a stopped.json (refused while a live run marker holds it), its index kept claimed; a
          damaged lot kept on purpose is refused, nothing moved, naming its lot unkeep first; a kept
-         lot stopped stays kept (canceled and kept: its items stay)
+         lot stopped stays kept (canceled and kept: its items stay); a lot damaged after the stop
+         answers damaged (exit 6), a lot gone answers no lot (exit 2), the stop's lines first in the
+         text form
   scope - changes a started lot's scope on the record, its brief left as published; --by and
           --reason are required on every call; --drop removes scope entries (an entry, or a folder
           and the entries inside it), --add widens the scope (a path inside a held entry is recorded
@@ -1142,8 +1146,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   cannot be made leaves the lot working (exit 0, a `note:` line, `notes` in JSON; `lot status` reports the link
   missing). Every `--json` exit is JSON: `{ lot, folder, worktree, runner, notes, next }` started,
   `{ dryRun: true, lot, worktree, next }` dry run, `{ lot, folder, state, reason, next }` failed,
-  `{ refused, next: null }` a refused brief, `{ error, usage, next: null }` a usage error (exit 2),
-  `{ error, next: null }` any other exit before a lot exists.
+  `{ refused, next: null }` a refused brief, `{ schema, error, usage, next: null }` a usage error (exit 2),
+  `{ schema, error, next: null }` a stack, carry, word, keep or effort-below-class refusal,
+  `{ error, next: null }` any other exit before a lot exists, `{ error, lot, next: null }` a failure once the
+  lot exists.
   The effort: the risk class of the scope sets the default (high when a scope entry reaches the package's
   `dialecte.risk.high` list, or may reach it: `src/**` holds `src/lib/store/**`; `effort high (risk) · risk class
   high: ...`). On a terminal, without `--json` or `--dry-run`, the effort is asked with that default
@@ -1217,9 +1223,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   simulated lot and `lot start` keep their next. A damaged lot (a folder of the store whose name has a lot
   name's shape and whose records do not hold: no readable `identity.json`, one naming another folder, or a record
   that fails its check) answers `<name> damaged: <reason>` then `next: dialecte lot stop <name> --reason <text>`
-  (`{ lot, state: "damaged", reason, next }` with `--json`), exit 6, never `no lot`; the reason is a fixed word
+  (`{ schema, lot, state: "damaged", reason, next }` with `--json`), exit 6, never `no lot`; the reason is a fixed word
   of the cli, never a field of the record, and a lot with an unreadable identity is named by its folder. Exit 0 for a lot found, 2 for an unknown or ambiguous id
-  (`{ error, next: null }` with `--json`) or a usage error (`{ error, usage, next: null }`). An
+  (`{ schema, error, next: null }` with `--json`) or a usage error (`{ schema, error, usage, next: null }`). An
   `<id>` is an index (`171` = `0171`), a full name, a lot folder or `.dialecte/lot`; a word naming an existing
   folder is that folder; a damaged lot is named by its id (index or full name), a path to it does not find it. The review rounds' verbs take `<id|folder>` the same way (a write needs an index
   unique across every store of the list), and a lot folder is accepted as their hand-over folder although it
@@ -1295,14 +1301,15 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `<git common folder>/dialecte-lots-aside/<name>` (`-2`, `-3`, ... appended when the name is taken, an empty
   folder included), with a `stopped.json` (`reason`, `by`, `at`, `damage`) inside the moved folder (a lot folder
   that is a symbolic link: the link is moved, never its target, and the record is `<aside name>.stopped.json`
-  beside it). It prints `stopped <name>: damaged (<reason>); its folder is now <path>` (`{ lot, state:
+  beside it). It prints `stopped <name>: damaged (<reason>); its folder is now <path>` (`{ schema, lot, state:
   "moved-aside", damage, folder }` with `--json`). Its index stays claimed, its worktree and branch stay; refused
   (exit 2, nothing moved) while a live run marker holds the folder or a pending registry entry names it (first:
-  `handover abandon <entry>`); a stop that finds the folder gone (another
-  stop moved it) says `no lot <id>`. Until it is moved aside, a damaged lot holds its paths: the scope of its
-  `brief.json` when that reads as a list of texts, else every path, so `lot start` refuses an overlap with it
-  (`overlap with <name> (damaged: <reason>): ...`, or `its scope cannot be read: it holds every path`); one whose
-  identity reads simulated holds none.
+  `handover abandon <entry>`); a stop that finds the folder gone (another stop moved it) says `no lot <id>`. A lot
+  damaged after the stop answers damaged (exit 6), a lot gone answers no lot (exit 2), the stop's lines first in
+  the text form. Until it is moved aside, a damaged lot holds its paths: the scope of its `brief.json` when that
+  reads as a list of texts, else every path, so `lot start` refuses an overlap with it (`overlap with <name>
+  (damaged: <reason>): ...`, or `its scope cannot be read: it holds every path`); one whose identity reads
+  simulated holds none.
 - `dialecte lot start --simulate <scenario>` starts a simulated lot that plays one of the scenarios (`ready`,
   `question`, `person`, `two-questions`, `limit`, `failure`, `slow`) under `lot wait`, publishing the records a
   real run would: it writes only its lot folder, one line of the store list and one index claim, never a branch,

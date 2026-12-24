@@ -7,14 +7,16 @@ import {
 	PRIME_SINCE_SECOND,
 } from './prime-fixtures.constants.ts'
 
-import type { LotStatusJson } from '../src/commands/lot-status.types.ts'
-import type { LotSession } from '../src/lib/session/lot-session.types.ts'
+import type {
+	LotStatusJson,
+	LotStatusSession,
+	LotStatusStation,
+} from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { PrimeParams } from '../src/lib/session/prime.types.ts'
-import type { NextStation } from '../src/lib/store/next-station.types.ts'
 import type { PrimeParamsOverrides } from './prime-fixtures.types.ts'
 
 /** The walk's answer for a station to run; the fields not named are empty. */
-export function nextStationOf(fields: Partial<NextStation>): NextStation {
+export function nextStationOf(fields: Partial<LotStatusStation>): LotStatusStation {
 	return {
 		kind: 'station',
 		station: null,
@@ -31,6 +33,7 @@ export function nextStationOf(fields: Partial<NextStation>): NextStation {
 /** A status JSON of a working lot with three steps, medium effort, nothing open. */
 export function statusOf(fields: Partial<LotStatusJson>): LotStatusJson {
 	return {
+		schema: 1,
 		lot: PRIME_LOT,
 		index: PRIME_LOT.slice(0, 4),
 		feature: 'session-fixture',
@@ -64,7 +67,7 @@ export function statusOf(fields: Partial<LotStatusJson>): LotStatusJson {
 }
 
 /** A session read: recorded at second 3, nothing driven, not due. */
-export function primeSessionOf(fields: Partial<LotSession>): LotSession {
+export function primeSessionOf(fields: Partial<LotStatusSession>): LotStatusSession {
 	return {
 		started: { at: sessionTimeOf({ second: 3 }), hosts: [] },
 		steps: 0,

@@ -84,11 +84,11 @@ import {
 	SCOPE_CHANGED_KIND,
 } from './lot-scope.constants.ts'
 
+import type { ScopeChange } from '../factory/json-schema/generated/scope-change.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ForecastLine, ForecastRun } from '../lib/coordination/forecast.types.ts'
 import type { LazyHost, MetLotsSettled } from '../lib/landing/met-lots.types.ts'
 import type { LotOverlapRecord } from '../lib/store/lot-overlaps.types.ts'
-import type { ScopeChange } from '../lib/store/scope-changes.types.ts'
 import type { LotOverlap } from '../lib/store/store.types.ts'
 import type { ScopeRequest, ScopeSeams, ScopeTarget } from './lot-scope.types.ts'
 

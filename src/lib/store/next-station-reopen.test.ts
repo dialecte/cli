@@ -9,12 +9,13 @@ import { nextStation } from './next-station.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { WalkMove } from '../../../test/reopen-lot.types.ts'
-import type { NextStation, StationRecords } from './next-station.types.ts'
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords } from './next-station.types.ts'
 
 type Row = {
 	name: string
 	records: Partial<StationRecords> & { moves: WalkMove[] }
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 /** Step 1 done and reviewed in round 1 (approved): the lot's first landing. */

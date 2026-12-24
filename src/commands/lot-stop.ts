@@ -9,7 +9,7 @@ import { basename, dirname } from 'node:path'
 import { abandonHandover } from '../lib/handover/abandon-handover.ts'
 import { linkedWorktreeLockPath } from '../lib/handover/handover-lock.ts'
 import { readRunningMarker, runningRefusal } from '../lib/handover/handover-run-marker.ts'
-import { registeredEntryOf } from '../lib/handover/handover-store-read.ts'
+import { readStoreEntries, registeredEntryOf } from '../lib/handover/handover-store-read.ts'
 import { recordHandoverState } from '../lib/handover/handover-store.ts'
 import { HANDOVER_ABANDON_TEXTS } from '../lib/handover/handover.constants.ts'
 import { createHost, hostNounsOf } from '../lib/host/select-host.ts'
@@ -19,7 +19,7 @@ import { jsonOf, textOf } from '../lib/print/print.ts'
 import { storedLotByRefusal } from '../lib/review-rounds/option-checks.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { moveLotAside } from '../lib/store/lot-aside.ts'
-import { lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
+import { lotDamagedExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { keepNextOf, keptByDecision } from '../lib/store/lot-keep.ts'
 import {
 	commonFolderOfLotFolder,
@@ -31,14 +31,16 @@ import { refuseUnlessOneLine, refuseWrongBy } from '../lib/store/record-rules.ts
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import {
 	CALLER,
+	LOT_JSON_SCHEMA,
 	MOVED_ASIDE_STATE,
 	NO_POSITION,
 	STORE_REFUSAL,
 } from '../lib/store/store.constants.ts'
 import { appendTransitionIfAny } from '../lib/store/transitions.ts'
-import { lotStatusLines, lotStatusOf } from './lot-status.ts'
+import { lotStatusLines, lotStatusOfInput } from './lot-status.ts'
 import { STOP_FLAGS, STOP_TEXTS, STOP_VALUE_OPTIONS } from './lot-stop.constants.ts'
 
+import type { LotStatusMovedAside } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type {
 	AbandonHandoverParams,
@@ -121,7 +123,7 @@ export function lotStop(params: LotStopParams): CommandResult {
 	const now = params.now ?? new Date()
 	const pending = input.registryEntry?.state === 'pending'
 	if (state === 'canceled' && !pending)
-		return stoppedExit({ lotFolder, json, lines: [STOP_TEXTS.already.replace('{name}', name)] })
+		return stoppedExit({ id, lotFolder, json, lines: [STOP_TEXTS.already.replace('{name}', name)] })
 	// the lot's own registry and its worktree's lock: found without the worktree, which may be gone
 	const lockPath =
 		identity.worktree === null
@@ -181,6 +183,7 @@ export function lotStop(params: LotStopParams): CommandResult {
 		lockLines.push(...late.lockLines)
 	}
 	return stoppedExit({
+		id,
 		lotFolder,
 		json,
 		lines: [STOP_TEXTS.stopped.replace('{name}', name), ...lockLines],
@@ -233,10 +236,17 @@ function stopDamaged(params: {
 	})
 	if (moved.state === 'gone') return lotRefusalExit({ lines: [noLotRefusal(params.id)], json })
 	const lot = basename(lotFolder)
+	const movedAside: LotStatusMovedAside = {
+		schema: LOT_JSON_SCHEMA,
+		lot,
+		state: MOVED_ASIDE_STATE,
+		damage,
+		folder: moved.folder,
+	}
 	if (json)
 		return {
 			exitCode: 0,
-			output: jsonOf({ lot, state: MOVED_ASIDE_STATE, damage, folder: moved.folder }, 2),
+			output: jsonOf(movedAside, 2),
 		}
 	return {
 		exitCode: 0,
@@ -285,10 +295,26 @@ function canceledDraftOf(params: {
 	}
 }
 
-/** Exit 0 with the lot's status after the stop: the JSON under `--json`, else `lines` then the status text. */
-function stoppedExit(params: { lotFolder: string; json: boolean; lines: string[] }): CommandResult {
-	const status = lotStatusOf({ lotFolder: params.lotFolder })
-	if (!status) return { exitCode: 0, output: textOf(params.lines) }
-	if (params.json) return { exitCode: 0, output: jsonOf(status, 2) }
-	return { exitCode: 0, output: textOf([...params.lines, ...lotStatusLines(status)]) }
+/**
+ * The end of a stop whose transition is written: exit 0 with the lot's status, the JSON under `--json`, else `lines`
+ * then the status text. The checked state is read once: a lot damaged since answers as a damaged lot (exit 6), a lot
+ * gone as a refusal (exit 2), the same exit in the text form (which prints `lines` first) and the JSON form.
+ */
+function stoppedExit(params: {
+	id: string
+	lotFolder: string
+	json: boolean
+	lines: string[]
+}): CommandResult {
+	const { id, lotFolder, json, lines } = params
+	const registry = registryOfLotFolder(lotFolder)
+	const entries = readStoreEntries(registry)
+	const checked = readCheckedLotState({ lotFolder, registry, entries })
+	if (checked === undefined)
+		return lotRefusalExit({ lines: json ? [noLotRefusal(id)] : [...lines, noLotRefusal(id)], json })
+	if ('damage' in checked)
+		return lotDamagedExit({ lotFolder, damage: checked.damage, json, lead: lines })
+	const status = lotStatusOfInput({ input: checked.input, keep: checked.keep, lotFolder, entries })
+	if (json) return { exitCode: 0, output: jsonOf(status, 2) }
+	return { exitCode: 0, output: textOf([...lines, ...lotStatusLines(status)]) }
 }

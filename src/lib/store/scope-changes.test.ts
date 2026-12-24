@@ -27,7 +27,7 @@ import {
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ScopeChange } from './scope-changes.types.ts'
+import type { ScopeChange } from '../../factory/json-schema/generated/scope-change.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()

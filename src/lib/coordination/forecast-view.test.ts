@@ -15,7 +15,7 @@ import { forecastLot } from './forecast.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ForecastTestLot } from '../../../test/forecast-workspace.types.ts'
-import type { ForecastView } from './forecast.types.ts'
+import type { LotStatusForecast } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -33,7 +33,7 @@ function recordAt(params: { lot: ForecastTestLot; at: string }): void {
 }
 
 /** What a view says of its main line and its pairs: against what, whose line, the verdict, the run's time. */
-function summaryOf(view: ForecastView): unknown {
+function summaryOf(view: LotStatusForecast): unknown {
 	return {
 		main: view.main && { verdict: view.main.verdict, at: view.main.at },
 		pairs: view.pairs.map((pair) => ({

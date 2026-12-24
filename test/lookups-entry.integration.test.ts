@@ -149,7 +149,7 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the twenty JSON schemas the commands print in dist/schemas', () => {
+	it('ships the twenty-three JSON schemas the commands print in dist/schemas', () => {
 		expect(
 			readdirSync(join(BUILT, 'dist', 'schemas'))
 				.filter((name) => name.endsWith('.json'))
@@ -161,9 +161,12 @@ describe('@dialecte/cli/lookups', () => {
 			'dialecterc-local.schema.json',
 			'dialecterc.schema.json',
 			'keep-decision.schema.json',
+			'lot-answer.schema.json',
+			'lot-exit.schema.json',
 			'lot-renew.schema.json',
 			'lot-risk.schema.json',
 			'lot-session.schema.json',
+			'lot-status.schema.json',
 			'orchestrate-person-lines.schema.json',
 			'orchestrate-status.schema.json',
 			'orchestrator-event.schema.json',

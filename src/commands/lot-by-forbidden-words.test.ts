@@ -216,7 +216,7 @@ function listTheWord(params: { source: WordSource; repository: string }): void {
 function refusalOf(params: { verb: string; json: boolean }): unknown {
 	const line = `lot ${params.verb}: --by holds a forbidden word: nothing written`
 	return params.json
-		? { exitCode: 2, json: { error: line, next: null } }
+		? { exitCode: 2, json: { schema: 1, error: line, next: null } }
 		: { exitCode: 2, output: line }
 }
 

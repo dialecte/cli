@@ -1,6 +1,6 @@
 /**
  * `nextStation` (33L1 section 4, rows 1-17 and cases 1-14 of section 11): the pure walk over hand-written records.
- * Every case asserts the whole `NextStation`; the `why` lines are written out, never read from the constants.
+ * Every case asserts the whole `LotStatusStation`; the `why` lines are written out, never read from the constants.
  */
 import { START_AT } from '../../../test/next-station-routes.constants.ts'
 import { checked, deadRoutes, ended } from '../../../test/next-station-routes.ts'
@@ -8,17 +8,13 @@ import { nextStation } from './next-station.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type {
-	NextStation,
-	StationRecords,
-	StationVerdict,
-	TimelineEntry,
-} from './next-station.types.ts'
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StationRecords, StationVerdict, TimelineEntry } from './next-station.types.ts'
 
 type Case = {
 	name: string
 	records: Partial<StationRecords>
-	expected: Partial<NextStation>
+	expected: Partial<LotStatusStation>
 }
 
 const BASE_RECORDS: StationRecords = {
@@ -35,7 +31,7 @@ const BASE_RECORDS: StationRecords = {
 	timeline: [],
 }
 
-const BASE_EXPECTED: NextStation = {
+const BASE_EXPECTED: LotStatusStation = {
 	kind: 'none',
 	station: null,
 	check: null,

@@ -38,6 +38,7 @@ import {
 } from './inbox.constants.ts'
 import { lotStatusOfInput } from './lot-status.ts'
 
+import type { LotStatusJson } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { StoreEntry } from '../lib/handover/handover.types.ts'
 import type { HealthFinding } from '../lib/health/health.types.ts'
@@ -55,7 +56,6 @@ import type {
 	LotListing,
 	StoreReading,
 } from './inbox.types.ts'
-import type { LotStatusJson } from './lot-status.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
 	await printCommandResult({ result: runInbox({ cwd: process.cwd(), argv }) })

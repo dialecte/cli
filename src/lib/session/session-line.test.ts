@@ -7,15 +7,15 @@ import { sessionLine } from './lot-session.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LotStatusSession } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotTokenTotal } from '../events/token-totals.types.ts'
-import type { LotSession } from './lot-session.types.ts'
 
 const NO_TOKENS: LotTokenTotal = { value: null, exact: false, notExact: 0, stations: 0 }
 const LOWER_BOUND: LotTokenTotal = { value: 1_200_000, exact: false, notExact: 1, stations: 3 }
 const RUNNING = { run: 'run-9', station: 'implementer', at: '2026-11-30T10:30:00.000Z' }
 
 /** A session for the line tests: recorded, not due, 1 step and 1 round, unless the params say otherwise. */
-function sessionWith(params: Partial<LotSession>): LotSession {
+function sessionWith(params: Partial<LotStatusSession>): LotStatusSession {
 	return {
 		started: { at: '2026-11-30T10:00:00.000Z', hosts: [] },
 		steps: 1,
@@ -30,7 +30,7 @@ function sessionWith(params: Partial<LotSession>): LotSession {
 	}
 }
 
-type Row = { name: string; session: LotSession; expected: string; absent?: string[] }
+type Row = { name: string; session: LotStatusSession; expected: string; absent?: string[] }
 
 const FORM_ROWS: Row[] = [
 	{

@@ -1,0 +1,1016 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-status.schema.json",
+	"$comment": "Output of `dialecte lot status|wait|stop <id> --json`, schema version 1.",
+	"title": "The answer of lot status, wait and stop --json",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/json"
+		},
+		{
+			"$ref": "#/$defs/movedAside"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/damaged"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/error"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/usage"
+		}
+	],
+	"$defs": {
+		"base": {
+			"type": "object",
+			"required": ["ref", "commit"],
+			"additionalProperties": false,
+			"properties": {
+				"ref": {
+					"type": "string"
+				},
+				"commit": {
+					"type": "string"
+				}
+			}
+		},
+		"state": {
+			"enum": ["working", "ready", "failed", "canceled", "input-required", "committed"]
+		},
+		"stationKind": {
+			"enum": [
+				"none",
+				"answer",
+				"running",
+				"station",
+				"check",
+				"snapshot",
+				"question",
+				"handover-write",
+				"land",
+				"unknown"
+			]
+		},
+		"checkName": {
+			"enum": ["tdd-red", "tdd-green-and-gate-fast", "gate-fast", "gate-full", "contrib"]
+		},
+		"station": {
+			"description": "The next station the records walk to.",
+			"type": "object",
+			"required": ["kind", "station", "check", "step", "round", "why", "unplaced", "noEnd"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {
+					"$ref": "#/$defs/stationKind"
+				},
+				"station": {
+					"type": ["string", "null"]
+				},
+				"check": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/checkName"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"step": {
+					"type": ["integer", "null"]
+				},
+				"round": {
+					"type": ["integer", "null"]
+				},
+				"why": {
+					"type": "string"
+				},
+				"unplaced": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"noEnd": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"session": {
+			"description": "The driving session: its counts, budget, tokens, due, renewal and running station.",
+			"type": "object",
+			"required": [
+				"started",
+				"steps",
+				"rounds",
+				"stations",
+				"tokens",
+				"budget",
+				"due",
+				"renew",
+				"running"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"started": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["at", "hosts"],
+							"additionalProperties": false,
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"hosts": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"steps": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"rounds": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"stations": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"tokens": {
+					"type": "object",
+					"required": ["value", "exact", "notExact", "stations"],
+					"additionalProperties": false,
+					"properties": {
+						"value": {
+							"oneOf": [
+								{
+									"type": "integer",
+									"minimum": 0
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"exact": {
+							"type": "boolean"
+						},
+						"notExact": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"stations": {
+							"type": "integer",
+							"minimum": 0
+						}
+					}
+				},
+				"budget": {
+					"type": "object",
+					"required": ["steps", "rounds"],
+					"additionalProperties": false,
+					"properties": {
+						"steps": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"rounds": {
+							"type": "integer",
+							"minimum": 1
+						}
+					}
+				},
+				"due": {
+					"oneOf": [
+						{
+							"enum": ["steps", "rounds"]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"renew": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["at", "reason", "due", "forced", "partial"],
+							"additionalProperties": false,
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"reason": {
+									"type": "string"
+								},
+								"due": {
+									"oneOf": [
+										{
+											"enum": ["steps", "rounds"]
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"forced": {
+									"type": "boolean"
+								},
+								"partial": {
+									"type": "boolean"
+								}
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"running": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["run", "station", "at"],
+							"additionalProperties": false,
+							"properties": {
+								"run": {
+									"type": "string"
+								},
+								"station": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"designReason": {
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["kind", "glob", "path"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": {
+							"const": "shared"
+						},
+						"glob": {
+							"type": "string"
+						},
+						"path": {
+							"type": "string"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": {
+							"const": "entry"
+						}
+					}
+				}
+			]
+		},
+		"design": {
+			"description": "Where a lot's design stands.",
+			"type": "object",
+			"required": ["required", "reasons", "state", "by", "uncovered"],
+			"additionalProperties": false,
+			"properties": {
+				"required": {
+					"type": "boolean"
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/designReason"
+					}
+				},
+				"state": {
+					"enum": ["approved", "waived", "unapproved", "stale", "missing", "not-required"]
+				},
+				"by": {
+					"type": ["string", "null"]
+				},
+				"uncovered": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/designReason"
+					}
+				}
+			}
+		},
+		"kept": {
+			"description": "The lot kept on purpose: who, when and why, or the keep file that cannot be trusted; null when not kept.",
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["reason", "by", "at"],
+					"additionalProperties": false,
+					"properties": {
+						"reason": {
+							"type": "string"
+						},
+						"by": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["unreadable"],
+					"additionalProperties": false,
+					"properties": {
+						"unreadable": {
+							"type": "integer",
+							"minimum": 0
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["unreadableFile"],
+					"additionalProperties": false,
+					"properties": {
+						"unreadableFile": {
+							"type": "string"
+						}
+					}
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"reopened": {
+			"description": "A reopened lot: when, why, the landing it supersedes and the reopen round.",
+			"type": "object",
+			"required": ["at", "reason", "number", "head", "round"],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				},
+				"number": {
+					"type": "integer"
+				},
+				"head": {
+					"type": "string"
+				},
+				"round": {
+					"type": "integer"
+				}
+			}
+		},
+		"forecastConflict": {
+			"type": "object",
+			"required": ["path", "kind", "lines"],
+			"additionalProperties": false,
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"kind": {
+					"type": "string"
+				},
+				"lines": {
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						},
+						"minItems": 2,
+						"maxItems": 2
+					}
+				}
+			}
+		},
+		"forecastLine": {
+			"description": "One comparison of a forecast run, as the forecast record holds it.",
+			"type": "object",
+			"required": ["schema", "run", "at", "trigger", "of", "self", "main", "against", "verdict"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"run": {
+					"type": "string"
+				},
+				"at": {
+					"type": "string"
+				},
+				"trigger": {
+					"enum": ["start", "scope", "gate", "forecast", "land"]
+				},
+				"of": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"self": {
+					"type": "object",
+					"required": ["commit", "snapshot", "dirty"],
+					"additionalProperties": false,
+					"properties": {
+						"commit": {
+							"type": ["string", "null"]
+						},
+						"snapshot": {
+							"type": ["string", "null"]
+						},
+						"dirty": {
+							"type": ["boolean", "null"]
+						}
+					}
+				},
+				"main": {
+					"type": "object",
+					"required": ["ref", "commit"],
+					"additionalProperties": false,
+					"properties": {
+						"ref": {
+							"type": "string"
+						},
+						"commit": {
+							"type": ["string", "null"]
+						}
+					}
+				},
+				"against": {
+					"type": "string"
+				},
+				"other": {
+					"type": "object",
+					"required": ["commit", "snapshot", "dirty"],
+					"additionalProperties": false,
+					"properties": {
+						"commit": {
+							"type": ["string", "null"]
+						},
+						"snapshot": {
+							"type": ["string", "null"]
+						},
+						"dirty": {
+							"type": ["boolean", "null"]
+						}
+					}
+				},
+				"verdict": {
+					"enum": ["clean", "exclusive", "conflict", "unknown"]
+				},
+				"shared": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"conflicts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/forecastConflict"
+					}
+				},
+				"more": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"moreShared": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"reason": {
+					"type": "string"
+				}
+			}
+		},
+		"forecastPair": {
+			"type": "object",
+			"required": ["lot", "line", "from"],
+			"additionalProperties": false,
+			"properties": {
+				"lot": {
+					"type": "string"
+				},
+				"line": {
+					"$ref": "#/$defs/forecastLine"
+				},
+				"from": {
+					"enum": ["self", "other"]
+				}
+			}
+		},
+		"forecast": {
+			"description": "The lot's forecast as its readers show it (files only): its newest main line, and per other open lot the newer side.",
+			"type": "object",
+			"required": ["pairs"],
+			"additionalProperties": false,
+			"properties": {
+				"main": {
+					"$ref": "#/$defs/forecastLine"
+				},
+				"pairs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/forecastPair"
+					}
+				}
+			}
+		},
+		"position": {
+			"type": "object",
+			"required": ["step", "of", "station", "round"],
+			"additionalProperties": false,
+			"properties": {
+				"step": {
+					"type": "integer"
+				},
+				"of": {
+					"type": "integer"
+				},
+				"station": {
+					"type": ["string", "null"]
+				},
+				"round": {
+					"type": ["integer", "null"]
+				}
+			}
+		},
+		"question": {
+			"type": "object",
+			"required": ["id", "audience", "station", "text", "asked"],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"audience": {
+					"enum": ["caller", "person"]
+				},
+				"station": {
+					"type": "string"
+				},
+				"text": {
+					"type": "string"
+				},
+				"options": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"details": {
+					"type": "string"
+				},
+				"ask": {
+					"type": "string"
+				},
+				"asked": {
+					"type": "string"
+				}
+			}
+		},
+		"refusal": {
+			"type": "object",
+			"required": ["field", "rule", "detail"],
+			"additionalProperties": false,
+			"properties": {
+				"field": {
+					"type": "string"
+				},
+				"rule": {
+					"enum": [
+						"shape",
+						"repository",
+						"branch-name",
+						"branch-exists",
+						"base",
+						"plan",
+						"spec-heading",
+						"scope",
+						"behaviour",
+						"lots-outside-scope",
+						"lots-overlap",
+						"scope-not-covered",
+						"overlap",
+						"public-text",
+						"wiring"
+					]
+				},
+				"detail": {
+					"type": "string"
+				}
+			}
+		},
+		"checks": {
+			"type": "object",
+			"required": ["worktree", "link", "wouldRefuse"],
+			"additionalProperties": false,
+			"properties": {
+				"worktree": {
+					"oneOf": [
+						{
+							"enum": ["present", "missing", "removed"]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"link": {
+					"oneOf": [
+						{
+							"enum": ["present", "missing", "dangling", "wrong"]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"wouldRefuse": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/refusal"
+					}
+				}
+			}
+		},
+		"scope": {
+			"description": "The lot's scope: the brief's, the effective one, the changes and the count of lines that do not read.",
+			"type": "object",
+			"required": ["brief", "effective", "changes"],
+			"additionalProperties": false,
+			"properties": {
+				"brief": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"effective": {
+					"oneOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"changes": {
+					"type": "array",
+					"items": {
+						"$ref": "scope-change.schema.json"
+					}
+				},
+				"unreadable": {
+					"type": "integer",
+					"minimum": 0
+				}
+			}
+		},
+		"riskClass": {
+			"type": "object",
+			"required": ["class", "at", "reasons"],
+			"additionalProperties": false,
+			"properties": {
+				"class": {
+					"$ref": "risk-line.schema.json#/$defs/class"
+				},
+				"at": {
+					"type": "string"
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"$ref": "risk-line.schema.json#/$defs/reason"
+					}
+				}
+			}
+		},
+		"effort": {
+			"description": "The effective effort, where it came from, the derived class and whether the effort is below it.",
+			"type": "object",
+			"required": ["level", "source", "riskClass", "below"],
+			"additionalProperties": false,
+			"properties": {
+				"level": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				},
+				"riskClass": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/riskClass"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"below": {
+					"type": "boolean"
+				}
+			}
+		},
+		"rounds": {
+			"description": "Snapshots, the cap, the go-aheads above it, the independent rounds.",
+			"type": "object",
+			"required": ["review", "cap", "effort", "steps", "beyondCap", "independent"],
+			"additionalProperties": false,
+			"properties": {
+				"review": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"cap": {
+					"type": ["integer", "null"]
+				},
+				"effort": {
+					"oneOf": [
+						{
+							"enum": ["low", "medium", "high"]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"steps": {
+					"type": "integer"
+				},
+				"beyondCap": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["round", "by", "reason"],
+						"additionalProperties": false,
+						"properties": {
+							"round": {
+								"type": "integer"
+							},
+							"by": {
+								"type": "string"
+							},
+							"reason": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"independent": {
+					"type": "integer",
+					"minimum": 0
+				}
+			}
+		},
+		"json": {
+			"description": "The status of a lot. `forecast` only where the verb computes it (lot status).",
+			"type": "object",
+			"required": [
+				"schema",
+				"lot",
+				"index",
+				"feature",
+				"repository",
+				"branch",
+				"base",
+				"worktree",
+				"folder",
+				"state",
+				"since",
+				"limit",
+				"runner",
+				"position",
+				"questions",
+				"answered",
+				"handover",
+				"effort",
+				"simulated",
+				"scenario",
+				"checks",
+				"notes",
+				"scope",
+				"next",
+				"also",
+				"station",
+				"rounds",
+				"kept",
+				"session"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"$ref": "lot-exit.schema.json#/$defs/version"
+				},
+				"lot": {
+					"type": "string"
+				},
+				"index": {
+					"type": "string"
+				},
+				"feature": {
+					"type": "string"
+				},
+				"repository": {
+					"type": "string"
+				},
+				"branch": {
+					"type": "string"
+				},
+				"base": {
+					"$ref": "#/$defs/base"
+				},
+				"worktree": {
+					"type": ["string", "null"]
+				},
+				"folder": {
+					"type": "string"
+				},
+				"state": {
+					"$ref": "#/$defs/state"
+				},
+				"since": {
+					"type": "string"
+				},
+				"limit": {
+					"type": "boolean"
+				},
+				"runner": {
+					"type": "string"
+				},
+				"position": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/position"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"questions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/question"
+					}
+				},
+				"answered": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"handover": {
+					"oneOf": [
+						{
+							"type": "object",
+							"required": ["name", "state"],
+							"additionalProperties": false,
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"state": {
+									"enum": ["pending", "committed", "abandoned"]
+								}
+							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"effort": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/effort"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"simulated": {
+					"type": "boolean"
+				},
+				"scenario": {
+					"type": ["string", "null"]
+				},
+				"checks": {
+					"$ref": "#/$defs/checks"
+				},
+				"notes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"scope": {
+					"$ref": "#/$defs/scope"
+				},
+				"next": {
+					"type": ["string", "null"]
+				},
+				"also": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"station": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/station"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"rounds": {
+					"$ref": "#/$defs/rounds"
+				},
+				"stack": {
+					"type": "string"
+				},
+				"design": {
+					"$ref": "#/$defs/design"
+				},
+				"kept": {
+					"$ref": "#/$defs/kept"
+				},
+				"session": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/session"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"reopened": {
+					"$ref": "#/$defs/reopened"
+				},
+				"forecast": {
+					"$ref": "#/$defs/forecast"
+				}
+			}
+		},
+		"movedAside": {
+			"description": "A damaged lot stopped: its folder moved aside whole.",
+			"type": "object",
+			"required": ["schema", "lot", "state", "damage", "folder"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"$ref": "lot-exit.schema.json#/$defs/version"
+				},
+				"lot": {
+					"type": "string"
+				},
+				"state": {
+					"const": "moved-aside"
+				},
+				"damage": {
+					"type": "string"
+				},
+				"folder": {
+					"type": "string"
+				}
+			}
+		}
+	}
+}

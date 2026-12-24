@@ -58,7 +58,7 @@ type SuccessRow = {
 	simulated?: boolean
 	/** What the answer file holds. */
 	record: { answer: string; by: string }
-	/** The JSON fields of the status after the answer. */
+	/** The JSON of the answer: `recorded`, `next`, and the status after the answer under `status`. */
 	json: Record<string, unknown>
 }
 
@@ -68,28 +68,32 @@ const SUCCESS_ROWS: SuccessRow[] = [
 		question: questionWith(),
 		words: [QUESTION_LOT, 'q1', 'keep'],
 		record: { answer: 'keep', by: 'caller' },
-		json: { recorded: 'new', state: 'working', answered: 1, questions: [], next: WAIT_LINE },
+		json: {
+			recorded: 'new',
+			next: WAIT_LINE,
+			status: { state: 'working', answered: 1, questions: [] },
+		},
 	},
 	{
 		title: 'the index 0007',
 		question: questionWith(),
 		words: ['0007', 'q1', 'keep'],
 		record: { answer: 'keep', by: 'caller' },
-		json: { lot: QUESTION_LOT, recorded: 'new', next: WAIT_LINE },
+		json: { recorded: 'new', next: WAIT_LINE, status: { lot: QUESTION_LOT } },
 	},
 	{
 		title: 'the index 7',
 		question: questionWith(),
 		words: ['7', 'q1', 'keep'],
 		record: { answer: 'keep', by: 'caller' },
-		json: { lot: QUESTION_LOT, recorded: 'new', next: WAIT_LINE },
+		json: { recorded: 'new', next: WAIT_LINE, status: { lot: QUESTION_LOT } },
 	},
 	{
 		title: 'a person question with --by a-person',
 		question: PERSON_ACCEPT_OR_FIX,
 		words: [QUESTION_LOT, 'q1', 'accept', '--by', 'a-person'],
 		record: { answer: 'accept', by: 'a-person' },
-		json: { recorded: 'new', state: 'working', answered: 1, next: WAIT_LINE },
+		json: { recorded: 'new', next: WAIT_LINE, status: { state: 'working', answered: 1 } },
 	},
 	{
 		title: 'a caller question with --by host-agent',
@@ -113,8 +117,8 @@ const SUCCESS_ROWS: SuccessRow[] = [
 		record: { answer: 'keep', by: 'caller' },
 		json: {
 			recorded: 'new',
-			simulated: true,
 			next: `${WAIT_LINE} --timeout 60`,
+			status: { simulated: true },
 		},
 	},
 	{
@@ -153,7 +157,7 @@ describe('lot answer: the same answer again', { timeout: STORE_CASE_TIMEOUT }, (
 			withJson(answerWith({ lot, words: [QUESTION_LOT, 'q1', 'keep', '--json'] })),
 		).toMatchObject({
 			exitCode: 0,
-			json: { recorded: 'already', answered: 1, next: WAIT_LINE },
+			json: { recorded: 'already', next: WAIT_LINE, status: { answered: 1 } },
 		})
 		expect(snapshotOf(lot.lotFolder)).toEqual(before)
 	})
@@ -355,7 +359,7 @@ describe(
 
 			expect(
 				withJson(answerWith({ lot: first, words: ['0005-repo-c', 'q1', 'keep', '--json'] })),
-			).toMatchObject({ exitCode: 0, json: { lot: '0005-repo-c', recorded: 'new' } })
+			).toMatchObject({ exitCode: 0, json: { recorded: 'new', status: { lot: '0005-repo-c' } } })
 			expect(readAnswerFile({ lotFolder: second.lotFolder, number: 1 })).toMatchObject({
 				answer: 'keep',
 			})

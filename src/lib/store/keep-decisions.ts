@@ -10,7 +10,8 @@ import { errorCodeOf } from '../file-system.ts'
 import { KEEP_KEYS, KEEP_LINE_LIMIT, KEEP_OPS, KEEP_SCHEMA } from './keep-decisions.constants.ts'
 import { STORE_FILES } from './store.constants.ts'
 
-import type { KeepDecision, KeepJson, KeepLine, KeepOp } from './keep-decisions.types.ts'
+import type { LotStatusKept } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { KeepDecision, KeepLine, KeepOp } from './keep-decisions.types.ts'
 
 /**
  * The keep decision of the lot folder: kept by its last line, or kept because a line does not read or the file cannot
@@ -41,7 +42,7 @@ export function appendKeepLine(params: { lotFolder: string; line: KeepLine }): v
 }
 
 /** The keep as every JSON output carries it: `{ reason, by, at }`, the unreadable count or code, or `null`. */
-export function keepJsonOf(params: { keep: KeepDecision | undefined }): KeepJson {
+export function keepJsonOf(params: { keep: KeepDecision | undefined }): LotStatusKept {
 	const { keep } = params
 	if (keep === undefined) return null
 	if ('kept' in keep) return { reason: keep.kept.reason, by: keep.kept.by, at: keep.kept.at }

@@ -45,8 +45,8 @@ import {
 } from './store.constants.ts'
 import { readTransitions } from './transitions.ts'
 
+import type { LotStatusScope } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { KeepDecision } from './keep-decisions.types.ts'
-import type { LotScope } from './scope-changes.types.ts'
 import type {
 	CheckedLotState,
 	LotIdentity,
@@ -301,7 +301,7 @@ export function readLotScope(params: { lotFolder: string }): string[] {
  * A lot's scope as `lot status` and the card show it (FIX-lot-scope D7, D11): the brief's text entries normalised, the
  * effective scope (null when a change line does not read), the readable changes, and the unreadable count when any.
  */
-export function lotScopeOf(params: { lotFolder: string }): LotScope {
+export function lotScopeOf(params: { lotFolder: string }): LotStatusScope {
 	const value = briefScopeValueOf(params)
 	const brief = Array.isArray(value)
 		? value.filter((entry): entry is string => typeof entry === 'string').map(normaliseScopeEntry)

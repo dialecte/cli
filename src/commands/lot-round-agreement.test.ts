@@ -28,8 +28,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../test/station-records-workspace.types.ts'
+import type { LotStatusStation } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RoundAsker } from '../lib/review-rounds/round-cap.types.ts'
-import type { NextStation } from '../lib/store/next-station.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -46,7 +46,7 @@ type Row = {
 	/** The reopen round of a reopen transition appended after the lot's first. */
 	reopenRound?: number
 	/** The next's facts. */
-	next: Pick<NextStation, 'kind' | 'station' | 'check' | 'round'>
+	next: Pick<LotStatusStation, 'kind' | 'station' | 'check' | 'round'>
 	/** The start check's answer to the round start the next names; `NO_START` when it names none. */
 	named: string | undefined
 	asks?: Ask[]

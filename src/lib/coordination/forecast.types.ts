@@ -90,12 +90,6 @@ export type RecordedForecast = {
 	eventFailed?: true
 }
 
-/** One pair of a lot's merged view: the other lot, the newer line of the two sides, and whose line it is. */
-export type ForecastPairView = { lot: string; line: ForecastLine; from: 'self' | 'other' }
-
-/** A lot's forecast as its readers show it (files only): its newest main line, and per other open lot the newer side. */
-export type ForecastView = { main: ForecastLine | undefined; pairs: ForecastPairView[] }
-
 /** One own shared path of a pair that a key of the policy's owner table matches: the key, its owner and side. */
 export type HotFileEntry = { path: string; glob: string; owner: string; side?: 'read' | 'write' }
 

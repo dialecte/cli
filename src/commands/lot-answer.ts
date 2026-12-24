@@ -1,6 +1,6 @@
 /**
  * `dialecte lot answer <id> <question> "<answer>" [--by <who>] [--json]` (33S section 4, Answers): records the answer
- * once, then prints the lot's status after it with `recorded` and the wait line as `next`. A refusal exits 2; an
+ * once, then prints the wait line as `next` and the lot's status after it (nested as `status` under `--json`). A refusal exits 2; an
  * `onAnswered` hook that throws exits 1, the answer kept.
  */
 import { askAnswerHook } from '../lib/knowledge/ask/ask-answer-hook.ts'
@@ -13,7 +13,7 @@ import { recordAnswer } from '../lib/store/answers.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { waitNextOf } from '../lib/store/lot-next.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { STORE_REFUSAL } from '../lib/store/store.constants.ts'
+import { LOT_JSON_SCHEMA, STORE_REFUSAL } from '../lib/store/store.constants.ts'
 import {
 	ANSWER_FLAGS,
 	ANSWER_LINE,
@@ -22,9 +22,10 @@ import {
 } from './lot-answer.constants.ts'
 import { lotStatusLines, lotStatusOf } from './lot-status.ts'
 
+import type { LotAnswerJson } from '../factory/json-schema/generated/lot-answer.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RecordedAnswer } from '../lib/store/answers.types.ts'
-import type { LotAnswerJson, LotAnswerParams } from './lot-answer.types.ts'
+import type { LotAnswerParams } from './lot-answer.types.ts'
 
 // an ask's question answered here records the person's fact (U10): a question without `ask` is left alone
 registerAnswerHook({ hook: askAnswerHook })
@@ -32,8 +33,10 @@ registerAnswerHook({ hook: askAnswerHook })
 /**
  * Answers a question of the lot `<id>` names (an index unique across every store), as text or `--json`: exit 0
  * with the status after the answer, 2 for a usage error or a refusal, 1 when a hook threw after the answer was
- * recorded (JSON `{ error, next: null }` for both under `--json`). The text form prints its lines through the
- * print boundary (a refusal's one-line message escaped whole); JSON carries the text as stored.
+ * recorded (JSON under `--json`: `{ schema, error, usage, next: null }` for a usage error, `{ schema, error,
+ * next: null }` for a refusal or a failure; a success prints the nested `{ schema, recorded, next, also, status }`).
+ * The text form prints its lines through the print boundary (a refusal's one-line message escaped whole); JSON
+ * carries the text as stored.
  */
 export function lotAnswer(params: LotAnswerParams): CommandResult {
 	const read = readArguments({
@@ -75,16 +78,18 @@ export function lotAnswer(params: LotAnswerParams): CommandResult {
 	}
 	const status = lotStatusOf({ lotFolder })
 	if (!status) return lotRefusalExit({ lines: [noLotRefusal(id)], json })
+	const next = waitNextOf({ name: status.lot, simulated: status.simulated })
 	const output: LotAnswerJson = {
-		...status,
+		schema: LOT_JSON_SCHEMA,
 		recorded: recorded.recorded,
-		next: waitNextOf({ name: status.lot, simulated: status.simulated }),
+		next,
 		also: [],
+		status,
 	}
 	if (json) return { exitCode: 0, output: jsonOf(output, 2) }
 	const line = ANSWER_LINE.replace('{question}', recorded.answer.question).replace(
 		'{recorded}',
 		recorded.recorded,
 	)
-	return { exitCode: 0, output: textOf([line, ...lotStatusLines(output)]) }
+	return { exitCode: 0, output: textOf([line, ...lotStatusLines({ ...status, next, also: [] })]) }
 }

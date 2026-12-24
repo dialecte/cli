@@ -1,8 +1,11 @@
+import type {
+	LotStatusReopened,
+	LotStatusStation,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { HandoverRunMarker, StoreEntry } from '../handover/handover.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { KeepDecision } from './keep-decisions.types.ts'
-import type { NextStation } from './next-station.types.ts'
-import type { ReopenedLanding, ReopenedReport } from './reopen-lot.types.ts'
+import type { ReopenedLanding } from './reopen-lot.types.ts'
 import type { LOT_STATE_NAMES, QUESTION_AUDIENCES } from './store.constants.ts'
 
 /** The states the engine writes in a transition. `input-required` and `committed` are derived, never written. */
@@ -150,7 +153,7 @@ export type LotStateReport = {
 	/** Questions asked and not answered; none on a `canceled`, `failed` or `committed` lot. */
 	openQuestions: QuestionRecord[]
 	/** The lot is reopened (a reopen no ready mark followed); absent otherwise. */
-	reopened?: ReopenedReport
+	reopened?: LotStatusReopened
 }
 
 /** The names inside a lot folder that the store itself writes, by what they hold. */
@@ -218,7 +221,7 @@ export type LinkCheck = 'present' | 'missing' | 'dangling' | 'wrong'
 export type NextCommands = { next: string | null; also: string[] }
 
 /** The next station of a real lot as `lot status` reads it: the walk's answer and the run of a running station. */
-export type StationNext = { next: NextStation; run: string | null }
+export type StationNext = { next: LotStatusStation; run: string | null }
 
 /** What a record file holds when published: a text, or bytes written as they are (a brief or a plan as read). */
 export type RecordContent = string | Uint8Array
@@ -267,15 +270,6 @@ export type LotResolution =
 	| { lot: string }
 	| { folder: string; note?: string }
 	| { exitCode: 2; output: PrintedText }
-
-/** What `status`, `wait` and `result --json` answer of a damaged lot (P2.3). */
-export type DamagedLotJson = {
-	/** The lot folder's name. */
-	lot: string
-	state: 'damaged'
-	reason: string
-	next: string
-}
 
 /** What lists the lot names of a store an id is matched against: the lots whose records hold, or every lot folder. */
 export type LotNamesLister = (params: { store: string }) => string[]

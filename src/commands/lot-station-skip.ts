@@ -33,9 +33,9 @@ import {
 	SKIPPABLE_SEPARATOR,
 } from './lot-station-skip.constants.ts'
 
+import type { LotStatusStation } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationSkip } from '../factory/json-schema/generated/station-skip.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { NextStation } from '../lib/store/next-station.types.ts'
 import type { StationSkipRequest } from '../lib/store/station-skips.types.ts'
 import type { StationNext } from '../lib/store/store.types.ts'
 
@@ -186,7 +186,7 @@ function walkRefusalOf(params: {
 }
 
 /** Whether the walk's next is the request's station at its place, the other place left out. */
-function isNextOf(params: { next: NextStation; request: StationSkipRequest }): boolean {
+function isNextOf(params: { next: LotStatusStation; request: StationSkipRequest }): boolean {
 	const { next, request } = params
 	return (
 		next.kind === 'station' &&
@@ -197,7 +197,7 @@ function isNextOf(params: { next: NextStation; request: StationSkipRequest }): b
 }
 
 /** The walk's next in words: its station or check at its position, else its kind. */
-function nextNameOf(next: NextStation): string {
+function nextNameOf(next: LotStatusStation): string {
 	const position = positionOf(next)
 	if ((next.kind === 'station' || next.kind === 'running') && next.station !== null)
 		return fillMessage({

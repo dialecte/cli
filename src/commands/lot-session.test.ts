@@ -252,7 +252,12 @@ describe('lot session start, the refusals', { timeout: STORE_CASE_TIMEOUT }, () 
 			}),
 		).toEqual({
 			exitCode: 2,
-			json: { error: 'lot session takes <id> start', usage: expect.any(String), next: null },
+			json: {
+				schema: 1,
+				error: 'lot session takes <id> start',
+				usage: expect.any(String),
+				next: null,
+			},
 		})
 	})
 

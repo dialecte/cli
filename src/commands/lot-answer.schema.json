@@ -1,0 +1,26 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-answer.schema.json",
+	"$comment": "Output of `dialecte lot answer <id> <question> <answer> --json`, schema version 1.",
+	"title": "The answer of lot answer --json",
+	"oneOf": [
+		{ "$ref": "#/$defs/json" },
+		{ "$ref": "lot-exit.schema.json#/$defs/error" },
+		{ "$ref": "lot-exit.schema.json#/$defs/usage" }
+	],
+	"$defs": {
+		"json": {
+			"description": "The answer recorded: whether it was new, the wait line as next, and the lot's status after it.",
+			"type": "object",
+			"required": ["schema", "recorded", "next", "also", "status"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "$ref": "lot-exit.schema.json#/$defs/version" },
+				"recorded": { "enum": ["new", "already"] },
+				"next": { "type": "string" },
+				"also": { "type": "array", "items": { "type": "string" } },
+				"status": { "$ref": "lot-status.schema.json#/$defs/json" }
+			}
+		}
+	}
+}

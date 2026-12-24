@@ -26,29 +26,28 @@ import {
 } from './forecast.constants.ts'
 import { openLotOf } from './open-lot.ts'
 
-import type { StoreEntry } from '../handover/handover.types.ts'
 import type {
-	ForecastConflict,
-	ForecastLine,
-	ForecastPairView,
-	ForecastRunLine,
-	ForecastView,
-	HotFileEntry,
-} from './forecast.types.ts'
+	LotStatusForecast,
+	LotStatusForecastConflict,
+	LotStatusForecastLine,
+	LotStatusForecastPair,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { StoreEntry } from '../handover/handover.types.ts'
+import type { ForecastLine, ForecastRunLine, HotFileEntry } from './forecast.types.ts'
 
 /** The merged view of the lot's forecast; no git is run. */
 export function forecastViewOf(params: {
 	lotFolder: string
 	/** The registry's entries when the caller read them already: read here when left out. */
 	entries?: readonly StoreEntry[]
-}): ForecastView {
+}): LotStatusForecast {
 	const { lotFolder } = params
 	const self = basename(lotFolder)
 	const own = readForecastRecord({ lotFolder }).lines
 	const registry = registryOfLotFolder(lotFolder)
 	const entries = params.entries ?? readStoreEntries(registry)
 	const pairs = listLotFolderNames({ store: dirname(lotFolder) }).flatMap(
-		function pairOf(name): ForecastPairView[] {
+		function pairOf(name): LotStatusForecastPair[] {
 			if (name === self) return []
 			const otherFolder = join(dirname(lotFolder), name)
 			// a lot that closed or is damaged is no pair any more: its old lines are not shown
@@ -62,14 +61,15 @@ export function forecastViewOf(params: {
 			return newer === undefined ? [] : [{ lot: name, ...newer }]
 		},
 	)
-	return { main: own.find((line) => line.against === AGAINST_MAIN), pairs }
+	const main = own.find((line) => line.against === AGAINST_MAIN)
+	return { ...(main === undefined ? {} : { main }), pairs }
 }
 
 /** The newer of the two sides' lines of a pair (the lot's own on a tie); none when neither side has one. */
 function newerPairOf(params: {
 	mine: ForecastLine | undefined
 	theirs: ForecastLine | undefined
-}): Omit<ForecastPairView, 'lot'> | undefined {
+}): Omit<LotStatusForecastPair, 'lot'> | undefined {
 	const { mine, theirs } = params
 	if (theirs !== undefined && (mine === undefined || theirs.at > mine.at))
 		return { line: theirs, from: 'other' }
@@ -77,7 +77,9 @@ function newerPairOf(params: {
 }
 
 /** A line's conflicts as text, then how many more the line left out; empty for none. */
-export function forecastConflictsText(line: Pick<ForecastLine, 'conflicts' | 'more'>): string {
+export function forecastConflictsText(
+	line: Pick<LotStatusForecastLine, 'conflicts' | 'more'>,
+): string {
 	return [
 		...(line.conflicts ?? []).map(conflictTextOf),
 		...(line.more
@@ -95,7 +97,7 @@ export function forecastConflictsText(line: Pick<ForecastLine, 'conflicts' | 'mo
  * What holds a pair the forecast did not clear, as text: its conflicts, a shared lock file, or why it is unknown;
  * undefined for a clean line.
  */
-export function forecastHoldText(line: ForecastLine): string | undefined {
+export function forecastHoldText(line: LotStatusForecastLine): string | undefined {
 	if (line.verdict === 'clean') return undefined
 	if (line.verdict === 'unknown')
 		return fillMessage({
@@ -150,7 +152,7 @@ function hotEntryTextOf(entry: HotFileEntry): string {
 }
 
 /** One conflict as text: its path, its line ranges when it has some, its kind. */
-function conflictTextOf(conflict: ForecastConflict): string {
+function conflictTextOf(conflict: LotStatusForecastConflict): string {
 	if (conflict.lines.length === 0)
 		return fillMessage({
 			template: FORECAST_CONFLICT_TEXTS.withoutLines,

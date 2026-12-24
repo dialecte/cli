@@ -14,8 +14,11 @@ import {
 	SESSION_LATE,
 } from './lot-session-run.constants.ts'
 import { createStationLot, eventsOf } from './lot-station-workspace.ts'
+import { statusJsonOf } from './lot-status-schema.ts'
 import { playMoves } from './station-records-workspace.ts'
 import { questionTransitionOf, writeRecordFile } from './store-records.ts'
+
+import { expect } from 'vitest'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { DueLotParams, OwnFields } from './lot-session-run.types.ts'
@@ -80,12 +83,10 @@ export function recordedOf(lot: StationLot): OwnFields[] {
 
 /** The `next` of `lot status <id> --json`: the line `lot session start` prints under its own. */
 export function statusNextOf(lot: StationLot): string {
-	const status = JSON.parse(
-		runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] }).output,
-	) as {
-		next: string
-	}
-	return status.next
+	const result = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
+	// the output is a document of the status schema, whichever branch the verb printed
+	expect(statusJsonOf(result).faults).toEqual([])
+	return (JSON.parse(result.output) as { next: string }).next
 }
 
 /** The run of the last station start the lot's events hold. */

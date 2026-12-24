@@ -1,4 +1,4 @@
-import type { KeepJson } from '../store/keep-decisions.types.ts'
+import type { LotStatusKept } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { AgentCount, LotReport, SkillCount } from './lot-report.types.ts'
 import type { LotTokenTotal, StationTokenTotal } from './token-totals.types.ts'
 
@@ -11,7 +11,7 @@ export type ReportedLot = LotReport & {
 	 * The lot kept on purpose (KEEP 3.6): who kept it, when and why, or the keep file that cannot be trusted; null when
 	 * not; left out by a caller that does not know.
 	 */
-	kept?: KeepJson
+	kept?: LotStatusKept
 	/** The one text of its keep (`keptByDecision`), its report's `kept` line; absent when not kept. */
 	keptText?: string
 	/**
@@ -29,7 +29,7 @@ export type KeptLot = {
 	lot: string
 	/** Its state, or `damaged`. */
 	state: string
-	kept: KeepJson
+	kept: LotStatusKept
 	worktree: KeptItemPresence
 	branch: KeptItemPresence
 	next: string | null

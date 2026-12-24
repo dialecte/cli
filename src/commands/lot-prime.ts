@@ -24,8 +24,8 @@ import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { PRIME_FLAGS, PRIME_USAGE_REASONS } from './lot-prime.constants.ts'
 import { lotStatusOfInput } from './lot-status.ts'
 
+import type { Prime } from '../factory/json-schema/generated/prime.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { PrimeJson } from '../lib/session/prime.types.ts'
 import type { LotPrimeParams } from './lot-prime.types.ts'
 
 /** The prime of the lot `<id>` names, as text or `--json`; a damaged lot exits 6, an unknown id or a usage error 2. */
@@ -74,7 +74,7 @@ export function lotPrime(params: LotPrimeParams): CommandResult {
 }
 
 /** The lot folder's own files a fresh session reads: the brief, the plan copy and the last recorded design's copy. */
-function filesOf(params: { lotFolder: string }): PrimeJson['files'] {
+function filesOf(params: { lotFolder: string }): Prime['files'] {
 	const { lotFolder } = params
 	const plan = join(lotFolder, STORE_FILES.plan)
 	const { hash } = shownDesignStandingOf({ lotFolder }) ?? {}

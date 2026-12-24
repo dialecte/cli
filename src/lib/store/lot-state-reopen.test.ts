@@ -17,8 +17,8 @@ import { lotState } from './lot-state.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LotStatusReopened } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
-import type { ReopenedReport } from './reopen-lot.types.ts'
 import type { LotStateName, Transition } from './store.types.ts'
 
 const START = transitionOf({ seq: 1, kind: 'start', at: START_TIME })
@@ -45,7 +45,7 @@ type Row = {
 	state: LotStateName
 	since: string
 	/** The `reopened` key: the report; null when the key is absent; undefined when the row does not say. */
-	reopened?: ReopenedReport | null
+	reopened?: LotStatusReopened | null
 }
 
 const ROWS: Row[] = [

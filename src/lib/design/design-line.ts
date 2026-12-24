@@ -17,12 +17,8 @@ import {
 	DESIGN_STATUS_LINE,
 } from './design.constants.ts'
 
-import type {
-	DesignNeed,
-	DesignNeedReason,
-	DesignStanding,
-	DesignStatusJson,
-} from './design.types.ts'
+import type { LotStatusDesign } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { DesignNeed, DesignNeedReason, DesignStanding } from './design.types.ts'
 
 /**
  * `design <state>[ by <kind>][ · <reasons>]`.
@@ -40,7 +36,7 @@ export function designStatusLine(standing: DesignStanding): string {
  * @intent say in one line where a lot's design stands, from its JSON block
  * @internal
  */
-export function designJsonLine(json: DesignStatusJson): string {
+export function designJsonLine(json: LotStatusDesign): string {
 	const reasons = designReasonsText(json.reasons)
 	return fillMessage({
 		template: DESIGN_STATUS_LINE,
@@ -63,7 +59,7 @@ export function designStateText(standing: DesignStanding): string {
 }
 
 /** The state's words and the approver's kind. */
-function stateTextOf(json: DesignStatusJson): string {
+function stateTextOf(json: LotStatusDesign): string {
 	const by =
 		json.by === null ? '' : fillMessage({ template: DESIGN_BY_PART, values: { kind: json.by } })
 	return `${DESIGN_STATE_WORDS[json.state]}${by}`
@@ -96,7 +92,7 @@ export function designNextOf(params: {
  * @intent give a lot's design standing to a script
  * @internal
  */
-export function designStatusJson(standing: DesignStanding): DesignStatusJson {
+export function designStatusJson(standing: DesignStanding): LotStatusDesign {
 	return {
 		required: standing.need.required,
 		reasons: standing.need.reasons,

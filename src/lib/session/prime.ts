@@ -11,12 +11,13 @@ import { attemptOf } from './prime-attempt.ts'
 import { previousOf } from './prime-previous.ts'
 import { PRIME_TEXTS } from './prime.constants.ts'
 
-import type { LotStatusJson } from '../../commands/lot-status.types.ts'
+import type { LotStatusJson } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { Prime } from '../../factory/json-schema/generated/prime.schema.generated.ts'
 import type { HandedOver } from './handed-over.types.ts'
-import type { PrimeJson, PrimeParams } from './prime.types.ts'
+import type { PrimeParams } from './prime.types.ts'
 
 /** The brief of a fresh session, composed from what the command read (pure: no read, no clock). */
-export function primeOf(params: PrimeParams): PrimeJson {
+export function primeOf(params: PrimeParams): Prime {
 	const { status, session, records } = params
 	return {
 		lot: status.lot,
@@ -57,7 +58,7 @@ export function primeOf(params: PrimeParams): PrimeJson {
 }
 
 /** The text form of a prime, in the order of section 5.3.2; a line with nothing to say is left out. The station line is `stationWhatOf` over the status. */
-export function primeLines(params: { prime: PrimeJson; status: LotStatusJson }): string[] {
+export function primeLines(params: { prime: Prime; status: LotStatusJson }): string[] {
 	const { prime, status } = params
 	return [
 		headLineOf({ prime }),
@@ -109,7 +110,7 @@ function thenLineOf(params: {
 	return fillMessage({ template: NEXT_COMMANDS.sessionStart, values: { name: status.lot } })
 }
 
-function headLineOf(params: { prime: PrimeJson }): string {
+function headLineOf(params: { prime: Prime }): string {
 	const { prime } = params
 	return fillMessage({
 		template: PRIME_TEXTS.head,
@@ -124,7 +125,7 @@ function headLineOf(params: { prime: PrimeJson }): string {
 }
 
 /** The station line and its attempt; none when the walk names no station. */
-function stationLinesOf(params: { prime: PrimeJson; status: LotStatusJson }): string[] {
+function stationLinesOf(params: { prime: Prime; status: LotStatusJson }): string[] {
 	const { prime, status } = params
 	if (prime.station === null || prime.station.kind === 'none') return []
 	const what = stationWhatOf({ status, station: prime.station })
@@ -135,7 +136,7 @@ function stationLinesOf(params: { prime: PrimeJson; status: LotStatusJson }): st
 	return [`${fillMessage({ template: PRIME_TEXTS.station, values: { what } })}${attempt}`]
 }
 
-function questionLinesOf(params: { prime: PrimeJson }): string[] {
+function questionLinesOf(params: { prime: Prime }): string[] {
 	const { questions } = params.prime
 	if (questions.length === 0) return []
 	return [
@@ -146,7 +147,7 @@ function questionLinesOf(params: { prime: PrimeJson }): string[] {
 	]
 }
 
-function findingLinesOf(params: { prime: PrimeJson }): string[] {
+function findingLinesOf(params: { prime: Prime }): string[] {
 	const { findings } = params.prime
 	if (findings.length === 0) return []
 	return [
@@ -170,7 +171,7 @@ function findingLinesOf(params: { prime: PrimeJson }): string[] {
 	]
 }
 
-function scopeLinesOf(params: { prime: PrimeJson }): string[] {
+function scopeLinesOf(params: { prime: Prime }): string[] {
 	const { scope } = params.prime
 	if (scope.length === 0) return []
 	return [
@@ -179,7 +180,7 @@ function scopeLinesOf(params: { prime: PrimeJson }): string[] {
 	]
 }
 
-function previousLinesOf(params: { prime: PrimeJson }): string[] {
+function previousLinesOf(params: { prime: Prime }): string[] {
 	const { entries, from } = params.prime.previous
 	if (entries.length === 0) return []
 	return [
@@ -223,7 +224,7 @@ function worktreeWarningOf(params: { handedOver: HandedOver | null }): string[] 
 }
 
 /** `brief <path> · plan <path> · design <path>`: the files that exist. */
-function readPartsOf(params: { prime: PrimeJson }): string {
+function readPartsOf(params: { prime: Prime }): string {
 	const { files } = params.prime
 	return [
 		fillMessage({ template: PRIME_TEXTS.readBrief, values: { path: files.brief } }),

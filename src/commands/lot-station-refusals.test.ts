@@ -224,7 +224,12 @@ describe('lot station: usage errors', { timeout: STORE_CASE_TIMEOUT }, () => {
 					next: recording.answers[0].json?.next,
 					eventCount: recording.events.length,
 				}))(recordedAfter(lot, [() => station(lot, ['--json', ...row.words])])),
-			).toEqual({ exitCode: 2, keys: ['error', 'next', 'usage'], next: null, eventCount: 0 })
+			).toEqual({
+				exitCode: 2,
+				keys: ['error', 'next', 'schema', 'usage'],
+				next: null,
+				eventCount: 0,
+			})
 		})
 
 	it('no lot id at all → exit 2 with the usage', () => {
