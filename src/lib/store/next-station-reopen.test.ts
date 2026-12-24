@@ -51,10 +51,7 @@ const ROWS: Row[] = [
 	},
 	{
 		name: 'W2: its reviewer is asked once round 2 is snapshotted',
-		records: {
-			moves: [...FIRST_LANDING, ...REOPEN_STEP, { snapshot: 2 }],
-			...REOPENED,
-		},
+		records: { moves: [...FIRST_LANDING, ...REOPEN_STEP, { snapshot: 2 }], ...REOPENED },
 		expected: { kind: 'station', station: 'reviewer', round: 2 },
 	},
 	{

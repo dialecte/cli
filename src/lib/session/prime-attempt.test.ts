@@ -39,16 +39,8 @@ function ran(params: {
 	return [stationStart(position), stationEnd(end)]
 }
 
-const RUNNING_REVIEWER = nextStationOf({
-	kind: 'running',
-	station: 'reviewer',
-	round: 1,
-})
-const RUN_9 = {
-	run: 'run-9',
-	station: 'reviewer',
-	at: '2026-11-30T10:00:40.000Z',
-}
+const RUNNING_REVIEWER = nextStationOf({ kind: 'running', station: 'reviewer', round: 1 })
+const RUN_9 = { run: 'run-9', station: 'reviewer', at: '2026-11-30T10:00:40.000Z' }
 
 const ROWS: Row[] = [
 	{

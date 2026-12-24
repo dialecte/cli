@@ -31,12 +31,7 @@ const SECOND_REOPEN = reopenTransitionOf({
 	reason: SECOND_REOPEN_REASON,
 })
 const BRIEF = transitionOf({ seq: 3, kind: 'brief', at: SECOND_TIME })
-const STOP = transitionOf({
-	seq: 3,
-	state: 'canceled',
-	kind: 'stop',
-	at: SECOND_TIME,
-})
+const STOP = transitionOf({ seq: 3, state: 'canceled', kind: 'stop', at: SECOND_TIME })
 const QUESTION = {
 	...questionTransitionOf({ seq: 3, number: 1 }),
 	at: SECOND_TIME,
