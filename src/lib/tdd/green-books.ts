@@ -1,18 +1,24 @@
 /**
- * The green books: which red-receipted cases of a green run got no verdict in their project. Pure: it reads the
- * ledger, the run's cases and labels, and answers the cases to refuse.
+ * The green books: which red-receipted cases of a green run got no verdict in their project. It reads the ledger, the
+ * run's cases and labels, and answers the cases to refuse; the texts of the ledger files the run did not list are read
+ * once each, to tell a file that left the change.
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { caseLabel, ledgerCasesOf } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
-import { findMovedFroms } from './lot-declaration.ts'
+import { movedOwedLabelsOf, movedSourceLabelsOf } from './moved-entry-use.ts'
 import { isTargeted } from './select-cases.ts'
+import { hashTestCodeText, readAtBase } from './tdd-files.ts'
 import { PROOF_KINDS, REFUSED_LABEL } from './tdd.constants.ts'
 
 import type {
 	GreenBalanceReason,
 	GreenBooksFile,
+	JudgedFile,
 	UnaccountedRed,
 	UnaccountedRedsParams,
 } from './green-books.types.ts'
@@ -25,13 +31,35 @@ import type { TddLedger, TestCaseId } from './tdd.types.ts'
 export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed[] {
 	const { ledger, cases, accounted } = params
 	const known = ledgerCasesOf({ ledger })
-	// the cases a `moved` entry names the run's cases as the new label of: their red is carried, not owed again
+	// the cases a `moved` entry retires through its target (carried, or superseded by the target's own red): their red
+	// is not owed again; an entry nothing carries retires nothing, the red stays owed with the `lot moved` route
+	const useParams = {
+		ledger,
+		cases,
+		files: params.files,
+		acceptances: params.acceptances,
+		revisions: params.revisions,
+		retired: params.retired,
+	}
 	const movedFrom = new Set(
-		cases.flatMap((testCase) =>
-			findMovedFroms({ entries: params.moves, testCase, known }).map(({ from }) => caseLabel(from)),
-		),
+		params.moves.flatMap((entry) => movedSourceLabelsOf({ ...useParams, entry })),
 	)
-	return params.files.flatMap(function unaccountedOfFile(file) {
+	// the sources of an entry nothing carries: gone from their file, their red is owed through that entry
+	const movedOwed = new Set(
+		params.moves.flatMap((entry) => movedOwedLabelsOf({ ...useParams, entry })),
+	)
+	// the run's files, then the ledger files that left the change: no run case holds theirs, so none is accounted
+	const judged: JudgedFile[] = [
+		...params.files.map((file) => ({ file, left: false })),
+		...(namesNothing(params.targets)
+			? leftFilesOf({ ledger, root: params.root, base: params.base, runFiles: params.files })
+			: []
+		).map((file) => ({
+			file: { file, testFileHash: '', movedFile: false },
+			left: true,
+		})),
+	]
+	return judged.flatMap(function unaccountedOfFile({ file, left }) {
 		return known
 			.filter((testCase) => testCase.file === file.file)
 			.filter((testCase) => isTargeted({ testCase, targets: params.targets }))
@@ -51,14 +79,68 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 				const reason = reasonOf({
 					testCase,
 					file,
+					left,
 					cases,
 					ledger,
+					owedByMove: movedOwed.has(caseLabel(testCase)),
 					proofTestFileHash: proof?.testFileHash,
 					running: params.projectsRunning(testCase.file),
 				})
 				return [{ testCase, reason }]
 			})
 	})
+}
+
+/** Whether the run names no file and no case: only then is a ledger file the run did not list judged as left. */
+export function namesNothing(targets: UnaccountedRedsParams['targets']): boolean {
+	return targets.files.length === 0 && targets.cases.length === 0
+}
+
+/**
+ * The ledger files with a `red` receipt, in the order of their first receipt: the one read of which files a lot's reds
+ * name, whatever the change lists.
+ */
+export function ledgerRedFilesOf(ledger: TddLedger): string[] {
+	return [...new Set(ledger.entries.flatMap((entry) => (entry.kind === 'red' ? [entry.file] : [])))]
+}
+
+/**
+ * The ledger's red files the run did not list that left the change: absent at the root, or present with the test-code
+ * hash of the base's text while its red froze another. A file at the base's hash and at its last freeze's hash is the
+ * lot's change already in the base: not left. A present file the base does not hold and the run did not list is left
+ * as well. Only a run that names nothing judges left files: a named run lists only the files it names.
+ */
+function leftFilesOf(params: {
+	ledger: TddLedger
+	root: string
+	base: string
+	runFiles: readonly GreenBooksFile[]
+}): string[] {
+	const listed = new Set(params.runFiles.map(({ file }) => file))
+	return ledgerRedFilesOf(params.ledger).filter(function isLeft(file) {
+		if (listed.has(file)) return false
+		if (!existsSync(join(params.root, file))) return true
+		const baseText = readAtBase({ root: params.root, base: params.base, file })
+		if (baseText === undefined) return true
+		const atBase = hashTestCodeText({ file, text: baseText })
+		const current = hashTestCodeText({
+			file,
+			text: readFileSync(join(params.root, file), 'utf8'),
+		})
+		// only the lot's change already in the base (G-8) is not left
+		return !(current === atBase && redFrozenHashOf({ ledger: params.ledger, file }) === current)
+	})
+}
+
+/** The hash the file's red froze: its last freeze, or, never frozen, the test file hash of its last red. */
+function redFrozenHashOf(params: { ledger: TddLedger; file: string }): string | undefined {
+	return (
+		frozenHashOf(params) ??
+		params.ledger.entries
+			.filter((entry) => entry.kind === 'red' && entry.file === params.file)
+			.map((entry) => ('testFileHash' in entry ? entry.testFileHash : undefined))
+			.at(-1)
+	)
 }
 
 /** The `refused` line of an orphaned red: the one text `tdd green`, `tdd status` and the gate print for it. */
@@ -92,12 +174,24 @@ export function isFileAsFrozen(params: {
 function reasonOf(params: {
 	testCase: TestCaseId
 	file: GreenBooksFile
+	/** The file left the change: its text is gone from the run, so its reds are `left-change` before anything else. */
+	left: boolean
 	cases: UnaccountedRedsParams['cases']
 	ledger: TddLedger
+	/** A `moved` entry was recorded for the case and nothing carries it. */
+	owedByMove: boolean
 	proofTestFileHash: string | undefined
 	running: readonly string[] | undefined
 }): GreenBalanceReason {
 	const { testCase, file, running } = params
+	// first: for an absent file the hash now is '' while the frozen one is defined, `file-changed` would win
+	if (params.left) return 'left-change'
+	// a case an entry was recorded for, gone from its file: the `lot moved` route, before the frozen-file reason
+	if (
+		params.owedByMove &&
+		!params.cases.some((reported) => caseLabel(reported) === caseLabel(testCase))
+	)
+		return 'left-file'
 	if (
 		!file.movedFile &&
 		!isFileAsFrozen({

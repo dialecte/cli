@@ -1,3 +1,4 @@
+import { SCRATCH_BASE, SCRATCH_ROOT } from '../../../test/green-books-scratch.constants.ts'
 import { caseLabel } from './case-id.ts'
 import { GREEN_BALANCE_REASONS } from './green-books.constants.ts'
 import { balanceDetailOf, unaccountedRedsOf } from './green-books.ts'
@@ -204,8 +205,9 @@ const ROWS: Record<string, Row> = {
 		revisions: REVISED_X,
 		expected: [[labelOf({}), 'not-run']],
 	},
-	'a red-receipted case in a file the run does not run → none': {
+	'a red-receipted case in a file the targeted run does not name → none': {
 		entries: [receipt({ kind: 'red', file: 'other.test.ts' })],
+		targets: { cases: [{ file: FILE, name: 'x' }], files: [], named: [] },
 		expected: [],
 	},
 	'targets name one case, absent, and another red-receipted case absent → only the named one is not-run':
@@ -296,6 +298,8 @@ describe('unaccountedRedsOf', () => {
 		it(name, () => {
 			const unaccounted = unaccountedRedsOf({
 				ledger: { version: 3, entries: row.entries },
+				root: SCRATCH_ROOT,
+				base: SCRATCH_BASE,
 				files: row.files ?? [RUN_FILE],
 				targets: row.targets ?? NO_TARGETS,
 				cases: row.cases ?? [],

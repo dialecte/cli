@@ -4,6 +4,7 @@ import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
 import type { UnaccountedRed } from './green-books.types.ts'
+import type { MovedEntryUseLine } from './moved-entry-use.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
 import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
@@ -726,6 +727,8 @@ export type TddState = {
 	/** The lot file's `accept` and `revised` entries, each checked against the lot store (`readAcceptances`, `readRevisions`). */
 	acceptances: DeclaredCaseEntry[]
 	revisions: DeclaredCaseEntry[]
+	/** The use of each `moved` entry of the lot file (`movedEntryUseOf`): what the gate's note and `lot status` read. */
+	movedUses: MovedEntryUseLine[]
 }
 
 /** One case id that more than one case of a run holds: `lines` is each member's line, in run order (undefined without a location). */

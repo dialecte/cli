@@ -7,11 +7,11 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { acceptStandingNoteOf } from './accept-standing.ts'
-import { caseLabel, isCaseForm, ledgerCasesOf, nearestCaseIds } from './case-id.ts'
+import { caseLabel, isCaseForm, nearestCaseIds } from './case-id.ts'
 import { shortMessage } from './classify-failure.ts'
 import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
-import { unaccountedLine } from './green-books.ts'
+import { ledgerRedFilesOf, unaccountedLine } from './green-books.ts'
 import {
 	entryNamesCase,
 	entryNamesFile,
@@ -22,11 +22,11 @@ import {
 	readDeclaredCases,
 	readGoneEntries,
 	readMovedEntries,
-	findMovedFroms,
 	readTddExemption,
 	verifiedEntriesOf,
 } from './lot-declaration.ts'
 import { movedLines } from './moved-cases.ts'
+import { supersededLinesOf } from './moved-entry-use.ts'
 import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
 import { namesRedOnBaseCase } from './red-on-base-entries.ts'
 /**
@@ -170,8 +170,10 @@ async function judgeTddReceipts(params: {
 	const testCode = hashChangedTestCode({ root, base, presence, packageJson })
 	// a change that only deletes test files still lists their cases, as deleted; one that only moves them with their
 	// bytes lists theirs, as the base's (the hook proves them at the production committed)
+	// a red whose file left the change is read by the state, so no early pass while the ledger holds a red
 	if (
 		testCode.size === 0 &&
+		ledgerRedFilesOf(ledger).length === 0 &&
 		listDeletedTestFiles({ root, base, presence }).length === 0 &&
 		listMovedTestFiles({ root, base, presence }).length === 0
 	)
@@ -232,13 +234,13 @@ async function judgeTddReceipts(params: {
 			}),
 		...state.findings.map(findingLine),
 		...movesLines(state.moves),
+		...supersededLinesOf(state.movedUses),
 		...state.cases.flatMap((line) => skippedReceiptsLine(line) ?? []),
 		...state.cases
 			.filter((line) => line.flags.length)
 			.map((line) => `flag  ${caseLabel(line)}  ${line.flags.join(', ')}`),
 	]
 	const labels = state.cases.map((line) => caseLabel(line))
-	const ledgerCases = ledgerCasesOf({ ledger })
 	const movePairs = pairedMovesOf({ root, base, presence })
 	const files = [...new Set(state.cases.map((line) => line.file))]
 	const revisedCases = state.cases.filter((line) => line.status === 'revised')
@@ -299,15 +301,10 @@ async function judgeTddReceipts(params: {
 					candidates: files,
 				}),
 			),
-		...moves
-			.filter(
-				(entry) =>
-					!state.cases.some(
-						(line) =>
-							line.flags.includes('moved') &&
-							findMovedFroms({ entries: [entry], testCase: line, known: ledgerCases }).length > 0,
-					),
-			)
+		...state.movedUses
+			// only an entry whose source holds no red is unused: the red of an in-use entry carries its own refusal
+			.filter((line) => line.use === 'unused')
+			.map(({ entry }) => entry)
 			.map((entry) =>
 				isPairedMove({ entry, pairs: movePairs })
 					? fillMessage({

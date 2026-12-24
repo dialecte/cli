@@ -7,6 +7,7 @@ import { A4_CASE } from '../../test/orphaned-reds-lot.constants.ts'
 import { leftFileLineOf, refusedLinesOf } from '../../test/orphaned-reds-lot.ts'
 import { A4_LABEL } from '../../test/retire-lot.constants.ts'
 import { retireByHand, strandedLotOf } from '../../test/retire-lot.ts'
+import { unaccountedOf } from '../../test/status-json.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { linesOf } from '../lib/print/print.ts'
 
@@ -15,11 +16,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
-
-/** The `unaccounted` key of `tdd status --json`, undefined when the key is absent. */
-function unaccountedOf(output: string): unknown {
-	return (JSON.parse(output) as { unaccounted?: unknown }).unaccounted
-}
 
 describe(
 	'tdd status over a red whose case left its file',

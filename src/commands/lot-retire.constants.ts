@@ -9,7 +9,7 @@ export const RETIRE_LINES = {
 	noSignature:
 		"lot gone {case} {reason}: retiring a red is a person's signature; a person runs, from the main checkout {main}: lot gone {case} {reason} --by <person> --lot {lot}",
 	stillListed:
-		'lot gone: {case} is still in its test file: put it right (restore its test form, or lot revised and tdd red); a red is retired only when its case left the file',
+		'lot gone: {case} is still in its test file: put it right (restore its test form, or lot revised and tdd red); a red is retired only when its case left the file or the change',
 	noRed: 'lot gone: {case} holds no red receipt in lot {lot}: nothing to retire',
 	noRedProjects:
 		'lot gone: {case} holds no red receipt in lot {lot}: nothing to retire; the label is run by the projects {projects}: name the case with its [project]',
