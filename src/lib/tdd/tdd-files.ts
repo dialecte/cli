@@ -5,12 +5,13 @@
  * a file moved with its bytes is no change) and the ledger in the worktree's git folder.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { gitFolderOf, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { gitBlobIds, readCommittedBytes } from '../handover/committed-bytes.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
 import { CLAUDE_SETTINGS_FILE } from '../stations/session-check.constants.ts'
@@ -18,6 +19,8 @@ import {
 	CLAUDE_AGENTS_FOLDER,
 	STATION_AGENT_FILE_PATTERN,
 } from '../stations/station-agents.constants.ts'
+import { lockFolderOf } from '../store/lock-folder.ts'
+import { updateRecord } from '../store/update-record.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
 import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
@@ -29,6 +32,7 @@ import {
 	FIXTURE_FOLDER_PATTERN,
 	FOLDER_ENTRY_REFUSAL,
 	GENERATED_FILE_PATTERN,
+	LEDGER_LOCK_REFUSAL,
 	LEDGER_VERSION,
 	SCRIPT_FILE_PATTERN,
 	SNAPSHOT_FILE_PATTERN,
@@ -247,13 +251,14 @@ export function readLedger(root: string): TddLedger | { failure: string } {
 	if (!existsSync(path)) return { version: LEDGER_VERSION, entries: [] }
 	const ledger = ledgerOfText(readFileSync(path, 'utf8'))
 	if (!('unreadable' in ledger)) return ledger
-	if (ledger.unreadable === 'json')
-		return {
-			failure: `the receipts in ${path} cannot be read (not JSON); move it aside to start again`,
-		}
-	return {
-		failure: `the receipts in ${path} are not of this cli (version ${LEDGER_VERSION} expected); move it aside to start again`,
-	}
+	return { failure: unreadableLedgerLine({ path, unreadable: ledger.unreadable }) }
+}
+
+/** The line that says why the ledger file at `path` cannot be read. */
+function unreadableLedgerLine(params: { path: string; unreadable: LedgerUnreadable }): string {
+	if (params.unreadable === 'json')
+		return `the receipts in ${params.path} cannot be read (not JSON); move it aside to start again`
+	return `the receipts in ${params.path} are not of this cli (version ${LEDGER_VERSION} expected); move it aside to start again`
 }
 
 /**
@@ -277,17 +282,47 @@ export function ledgerOfText(text: string): TddLedger | { unreadable: LedgerUnre
 
 /**
  * Adds the entries to the ledger, with the production state they were taken at (`production`: kept under
- * its base beside the states already recorded); nothing written when there is no entry.
+ * its base beside the states already recorded); nothing written when there is no entry. The ledger is read again
+ * under the lot's record lock and written whole: an unreadable one, or a lock not taken in time, is refused with
+ * its line and nothing is written.
  */
 export function appendEntries(params: {
 	root: string
 	entries: readonly TddEntry[]
 	production?: ProductionState
-}): void {
-	if (params.entries.length === 0) return
-	const ledger = readLedger(params.root)
-	const known: TddLedger = 'failure' in ledger ? { version: LEDGER_VERSION, entries: [] } : ledger
-	const { production } = params
+}): { refused: string } | undefined {
+	if (params.entries.length === 0) return undefined
+	const path = ledgerPath(params.root)
+	const outcome = updateRecord({
+		path,
+		lockFolder: lockFolderOf({ worktree: params.root, record: path }),
+		update: function appendToLedger(text) {
+			const known = text === undefined ? emptyLedger() : ledgerOfText(text)
+			if ('unreadable' in known)
+				return { refuse: unreadableLedgerLine({ path, unreadable: known.unreadable }) }
+			return { text: ledgerTextOf({ known, ...params }) }
+		},
+	})
+	if (!('refused' in outcome)) return undefined
+	return {
+		refused:
+			outcome.by === 'lock'
+				? fillMessage({ template: LEDGER_LOCK_REFUSAL, values: { refusal: outcome.refused } })
+				: outcome.refused,
+	}
+}
+
+function emptyLedger(): TddLedger {
+	return { version: LEDGER_VERSION, entries: [] }
+}
+
+/** The text of `known` with `entries` added and `production` kept under its base. */
+function ledgerTextOf(params: {
+	known: TddLedger
+	entries: readonly TddEntry[]
+	production?: ProductionState
+}): string {
+	const { known, production } = params
 	const states = {
 		...known.production,
 		...(production && {
@@ -302,7 +337,7 @@ export function appendEntries(params: {
 		entries: [...known.entries, ...params.entries],
 		...(Object.keys(states).length && { production: states }),
 	}
-	writeFileSync(ledgerPath(params.root), `${JSON.stringify(next, null, '\t')}\n`)
+	return `${JSON.stringify(next, null, '\t')}\n`
 }
 
 /**

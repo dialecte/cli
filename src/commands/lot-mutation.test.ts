@@ -2,15 +2,16 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SMALL_CASE_TIMEOUT } from '../../test/mutation-package.constants.ts'
-import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { initializeRepository, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { runLot } from './lot.ts'
 
 import { describe, expect, it } from 'vitest'
 
 function packageRoot(): string {
-	const root = temporaryFolder('dialecte-lot-mutation-')
-	writeFiles({ root, files: { 'package.json': '{}\n' } })
-	return root
+	return initializeRepository({
+		root: temporaryFolder('dialecte-lot-mutation-'),
+		files: { 'package.json': '{}\n' },
+	})
 }
 
 function lotText(value: unknown): string {

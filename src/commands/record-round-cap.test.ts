@@ -17,7 +17,7 @@ import {
 	writeLotBrief,
 } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { readDecisions } from '../lib/review-rounds/decisions-file.ts'
+import { readDecisions } from '../lib/review-rounds/decisions-table.ts'
 import { runLot } from './lot.ts'
 import { runRecordVerb } from './record.ts'
 

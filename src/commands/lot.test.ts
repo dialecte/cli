@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { lotCommand } from '../../test/lot-command.ts'
-import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { initializeRepository, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import {
 	REVISED_IN_STATION_AT,
 	TEST_WRITER_START,
@@ -33,9 +33,10 @@ const CASE_B = 'src/a.test.ts::a > two'
 
 /** A package folder (its package.json marks the root). */
 function packageRoot(): string {
-	const root = temporaryFolder('dialecte-lot-')
-	writeFiles({ root, files: { 'package.json': '{}\n' } })
-	return root
+	return initializeRepository({
+		root: temporaryFolder('dialecte-lot-'),
+		files: { 'package.json': '{}\n' },
+	})
 }
 
 function lotFile(root: string): string {

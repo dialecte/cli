@@ -2,7 +2,7 @@
  * The gate and rules records in the worktree's git folder: what `dialecte gate` and `dialecte rules` write
  * after a run, what `handover run` writes after a commit's hook, and what the hand-over card reads back.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { readGit } from '../git.ts'
@@ -106,7 +106,7 @@ export function readRecord<Parsed>(params: { root: string; name: string }): Pars
  * @internal
  */
 export function writeRecord(params: { root: string; name: string; record: object }): void {
-	writeFileSync(recordPathOf(params), `${JSON.stringify(params.record, null, 2)}\n`)
+	replaceWhole({ path: recordPathOf(params), text: `${JSON.stringify(params.record, null, 2)}\n` })
 }
 
 /** HEAD as a full sha. */

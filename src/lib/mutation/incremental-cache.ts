@@ -9,11 +9,12 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { replaceWhole } from '../store/publish.ts'
 import {
 	INCREMENTAL_FILES_KEPT_PER_PACKAGE,
 	INCREMENTAL_STORE_FOLDER,
 } from './incremental-cache.constants.ts'
-import { mutationStoreFolderOf, writeAtomically } from './run-store.ts'
+import { mutationStoreFolderOf } from './run-store.ts'
 
 /**
  * The path of the stored incremental file of a package and key:
@@ -68,7 +69,7 @@ export function storeIncrementalFile(params: {
 	if (text === undefined) return false
 	const path = incrementalCachePathOf(params)
 	mkdirSync(dirname(path), { recursive: true })
-	writeAtomically({ path, text })
+	replaceWhole({ path, text })
 	evictOldFiles({ folder: dirname(path), packageHash: params.packageHash, kept: path })
 	return true
 }

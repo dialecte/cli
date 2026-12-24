@@ -49,7 +49,7 @@ import { renderLegend } from '../lib/legend/render-legend.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { filePartOf, readPackagePrefix } from '../lib/package-path.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
-import { joinedOf, jsonOf, textOf } from '../lib/print/print.ts'
+import { joinedOf, jsonOf, linesOf, textOf } from '../lib/print/print.ts'
 import { relayedTextOf } from '../lib/print/relayed.ts'
 import { formatDuration } from '../lib/progress/format-duration.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
@@ -1104,7 +1104,8 @@ async function runRed(params: {
 			...(Object.keys(conftests).length && { conftests }),
 			at,
 		})
-	appendEntries({ root, entries, production })
+	const ledgerRefusal = appendEntries({ root, entries, production })
+	if (ledgerRefusal) return resultOf({ exitCode: 1, lines: [`tdd red: ${ledgerRefusal.refused}`] })
 	confirmAcceptances({
 		root,
 		lotFolder: params.admission.lotFolder,
@@ -1267,7 +1268,7 @@ function rollbackRefusal(params: {
 	const refused = wholeRedRefusal(params)
 	return resultOf({
 		exitCode: refused.exitCode,
-		lines: [...params.lines, fillMessage({ template: ROLLBACK_ROUTE, values: { lot } })],
+		lines: [...linesOf(refused.output), fillMessage({ template: ROLLBACK_ROUTE, values: { lot } })],
 	})
 }
 
@@ -1284,7 +1285,7 @@ function wholeRedRefusal(params: {
 }): CommandResult {
 	const { context, admission, production } = params
 	const [first] = params.lines
-	appendEntries({
+	const ledgerRefusal = appendEntries({
 		root: context.root,
 		entries: [
 			fileRefusal({
@@ -1297,6 +1298,11 @@ function wholeRedRefusal(params: {
 		],
 		production,
 	})
+	if (ledgerRefusal)
+		return resultOf({
+			exitCode: 1,
+			lines: [...params.lines, `tdd red: ${ledgerRefusal.refused}`],
+		})
 	return resultOf({ exitCode: 1, lines: params.lines })
 }
 
@@ -2611,7 +2617,9 @@ async function runGreen(params: {
 				projectsRunningFile({ selection: context.vitestSelection?.peek(), file }),
 		}).map(unaccountedLine),
 	)
-	appendEntries({ root, entries, production })
+	const ledgerRefusal = appendEntries({ root, entries, production })
+	if (ledgerRefusal)
+		return resultOf({ exitCode: 1, lines: [`tdd green: ${ledgerRefusal.refused}`] })
 	confirmAcceptances({
 		root,
 		lotFolder: params.admission.lotFolder,

@@ -2,9 +2,10 @@
  * The records by tree, shared by every worktree of a repository: `<git-common-dir>/dialecte-checks/<tree>.json`
  * holds every record of that tree, the newest one kept per mode and key.
  */
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { replaceWhole } from '../store/publish.ts'
 import { isGreenRecord, isSameKey, readStoredRecords } from './check-records.ts'
 import { CHECK_STORE_FOLDER } from './gate-records.constants.ts'
 import { resolveGateStore } from './gate-sequence.ts'
@@ -32,10 +33,7 @@ export function storeCheckRecord(params: { held: HeldGateSequence; record: GateR
 		...kept.filter((stored) => !isSameCheck({ record: stored, mode: record.mode, key })),
 		record,
 	]
-	// written aside, then renamed: a reader in another worktree never sees half a file
-	const written = `${path}.${process.pid}.tmp`
-	writeFileSync(written, `${JSON.stringify(records, null, 2)}\n`)
-	renameSync(written, path)
+	replaceWhole({ path, text: `${JSON.stringify(records, null, 2)}\n` })
 }
 
 /** A record of the same check as `record` is stored and newer. */

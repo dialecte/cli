@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { replaceWhole } from '../store/publish.ts'
 import { itemsOf, ledgerKeyOf, withLedgerLock } from './ledger.ts'
 import {
 	LEADING_DOT_SLASH,
@@ -19,7 +20,7 @@ import {
 	REMOVABLE_FAMILIES,
 } from './mutation.constants.ts'
 import { readRecordsFile } from './records-file.ts'
-import { packageNameOf, writeAtomically } from './run-store.ts'
+import { packageNameOf } from './run-store.ts'
 
 import type { RecordedItem, RecordResult } from './mutation-agent.types.ts'
 import type {
@@ -130,7 +131,7 @@ function writeRecords(params: {
 		(next[item.file] ??= {})[item.key] = recordOf({ item, family, reason, removable })
 	const path = join(root, MUTATION_RECORDS_PATH)
 	mkdirSync(dirname(path), { recursive: true })
-	writeAtomically({ path, text: `${JSON.stringify(sortedRecords(next), null, '\t')}\n` })
+	replaceWhole({ path, text: `${JSON.stringify(sortedRecords(next), null, '\t')}\n` })
 }
 
 function recordOf(params: {

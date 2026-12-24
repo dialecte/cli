@@ -6,14 +6,7 @@
  * first and is renamed into place, so a reader never sees half an entry.
  */
 import { randomBytes } from 'node:crypto'
-import {
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { commonGitFolderOf, currentBranchOf } from '../git.ts'
@@ -21,6 +14,7 @@ import { readPackageJson } from '../package-json.ts'
 import { writerStateOf } from '../pid-lock.ts'
 import { processStartTime } from '../process-start-time.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
+import { replaceWhole } from '../store/publish.ts'
 import { MUTATION_RUNS_FOLDER, MUTATION_STORE_FOLDER } from './mutation.constants.ts'
 import { isRunEntry } from './run-entry.ts'
 
@@ -145,13 +139,6 @@ export function packageNameOf(root: string): string {
 	return readPackageJson(root).name ?? basename(root)
 }
 
-/** Writes `text` to `path` through a temporary name renamed into place: a reader never sees half a file. */
-export function writeAtomically(params: { path: string; text: string }): void {
-	const written = `${params.path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-	writeFileSync(written, params.text)
-	renameSync(written, params.path)
-}
-
 function runsFolderOf(root: string): string {
 	return join(mutationStoreFolderOf(root), MUTATION_RUNS_FOLDER)
 }
@@ -159,7 +146,7 @@ function runsFolderOf(root: string): string {
 function writeRunEntry(params: { root: string; entry: RunEntry }): void {
 	const folder = runsFolderOf(params.root)
 	mkdirSync(folder, { recursive: true })
-	writeAtomically({
+	replaceWhole({
 		path: join(folder, `${params.entry.runId}.json`),
 		text: `${JSON.stringify(params.entry, null, '\t')}\n`,
 	})

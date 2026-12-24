@@ -107,12 +107,12 @@ export function takeHandoverLock(params: {
 function heldAgainst(params: { holder: HandoverLockHolder; scriptPath: string }): boolean {
 	const { holder } = params
 	if (realPathOf(holder.script) !== realPathOf(params.scriptPath)) return isLiveHolder(holder)
-	return holder.pid !== process.pid && isWriterRunning(holder)
+	return holder.pid !== process.pid && isWriterRunning({ writer: holder })
 }
 
 /** A lock's holder is live while its writer runs, or while its script exists and names a hand-over not abandoned. */
 function isLiveHolder(holder: HandoverLockHolder): boolean {
-	if (isWriterRunning(holder)) return true
+	if (isWriterRunning({ writer: holder })) return true
 	return existsSync(holder.script) && readAbandonedMarker(dirname(holder.script)) === undefined
 }
 

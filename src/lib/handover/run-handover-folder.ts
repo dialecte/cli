@@ -16,13 +16,7 @@ import { renderSectionCard } from '../card/render-section-card.ts'
 import { realPathOf } from '../file-system.ts'
 import { linesOf, textOf } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
-import {
-	LANDED_LOT_FILE,
-	LOT_FILE_KEPT,
-	LOT_FILE_NOT_ARCHIVED,
-	LOT_FILE_NOT_OWNED,
-} from './archived-declarations.constants.ts'
-import { archivedDeclarationPath, moveDeclarations } from './archived-declarations.ts'
+import { moveDeclarations } from './archived-declarations.ts'
 import { checkHandoverGuards } from './check-handover-guards.ts'
 import { commitLots } from './commit-lots.ts'
 import { findCommittedLots } from './find-committed-lots.ts'
@@ -30,18 +24,12 @@ import { buildHandoverCard, handoverCardSections } from './handover-card.ts'
 import { resolveHandoverGateScope } from './handover-gate-scope.ts'
 import { handoverLockPath, readLockFile } from './handover-lock.ts'
 import { findHandoverStore, recordHandoverState } from './handover-store.ts'
-import {
-	ARCHIVED_LOT_FILE,
-	COMMIT_SCRIPT_FILE,
-	HANDOVER_FILES,
-	LOT_FILE_ARCHIVED,
-	REHEARSAL_SKIPPED_LINE,
-} from './handover.constants.ts'
+import { COMMIT_SCRIPT_FILE, HANDOVER_FILES, REHEARSAL_SKIPPED_LINE } from './handover.constants.ts'
+import { movedDeclarationLines } from './moved-declaration-lines.ts'
 import { recordCardLine } from './record-card-line.ts'
 
 import type { Clock } from '../progress/clock.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
-import type { MovedDeclaration } from './archived-declarations.types.ts'
 import type { CloneLotTree } from './clone-lot-tree.types.ts'
 import type { HandoverGateScope } from './handover-gate-scope.types.ts'
 import type { HandoverFolder, HandoverProbe, WriteLine } from './handover.types.ts'
@@ -208,42 +196,6 @@ export async function runHandoverFolder(params: {
 	// whole on one line, whatever the width: a person copies it
 	if (!card.done) write(textOf([card.command]))
 	return committed ? 0 : (refusalExitCode ?? 1)
-}
-
-/**
- * One line per lot file a move archived (its archive), failed to archive (why), or left non-empty as it is (why);
- * none for the rest.
- */
-function movedDeclarationLines(params: {
-	moved: readonly MovedDeclaration[]
-	folder: string
-}): string[] {
-	return params.moved.flatMap(function movedLine(declaration): string[] {
-		const { decision, file, packagePath } = declaration
-		const { folder } = params
-		if (declaration.failure)
-			return [
-				LOT_FILE_NOT_ARCHIVED.replace('{path}', () => file).replace(
-					'{reason}',
-					() => declaration.failure ?? '',
-				),
-			]
-		if (decision.kind === 'write')
-			return [LOT_FILE_ARCHIVED.replace('{path}', () => declaration.archive)]
-		if (decision.kind === 'untouched' && !declaration.empty)
-			return [LOT_FILE_NOT_OWNED.replace('{path}', () => file)]
-		if (decision.kind === 'keep')
-			return [
-				LOT_FILE_KEPT.replace('{path}', () => file)
-					.replace('{archived}', () =>
-						archivedDeclarationPath({ folder, packagePath, name: ARCHIVED_LOT_FILE }),
-					)
-					.replace('{landed}', () =>
-						archivedDeclarationPath({ folder, packagePath, name: LANDED_LOT_FILE }),
-					),
-			]
-		return []
-	})
 }
 
 /**

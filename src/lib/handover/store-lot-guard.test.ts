@@ -16,7 +16,8 @@ import {
 	REFUSING_LINE,
 } from '../../../test/store-lot-guard-workspace.constants.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { appendDecision, readDecisions } from '../review-rounds/decisions-file.ts'
+import { appendDecision } from '../review-rounds/decisions-file.ts'
+import { readDecisions } from '../review-rounds/decisions-table.ts'
 import { DECISIONS_FILE } from '../review-rounds/review-rounds.constants.ts'
 import { RECORD_DAMAGE_REASONS } from '../store/store.constants.ts'
 import { checkStoreLot, readStoreLotLine, recordNotALotGoAhead } from './store-lot-guard.ts'

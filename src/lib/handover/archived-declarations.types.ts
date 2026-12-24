@@ -53,7 +53,23 @@ export type MovedDeclaration = {
 	empty: boolean
 	/** Why the archive was not written or does not read back: the lot file is left as it is, recorded as pending. */
 	failure?: string
+	/** Its archive was written, then the emptying did not happen (`failure` says why): which arm left it, pending. */
+	notEmptied?: NotEmptied
 }
+
+/** Why an archived lot file was left as it is: it changed since, the lock wait was refused, or the replace threw. */
+export type NotEmptied = 'changed' | 'refused' | 'thrown'
+
+/**
+ * How emptying an archived lot file ended: `archived` (emptied), `kept` (it changed since the archive: left as it
+ * is), `refused` (the record lock or the update refused: `line` is the refusal), `thrown` (the replace threw:
+ * `line` is the error message).
+ */
+export type EmptyingOutcome =
+	| { kind: 'archived' }
+	| { kind: 'kept' }
+	| { kind: 'refused'; line: string }
+	| { kind: 'thrown'; line: string }
 
 /** A lot file a move failed to archive, as the folder's pending record holds it. */
 export type PendingArchive = {
