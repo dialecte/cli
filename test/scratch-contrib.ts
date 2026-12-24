@@ -6,6 +6,7 @@ import { runContrib } from '../src/commands/contrib.ts'
 import { CHECK_STORE_FOLDER } from '../src/lib/gate-records/gate-records.constants.ts'
 import { shellQuote } from '../src/lib/shell-quote.ts'
 import { WIRED_DEFAULT_SCRIPTS } from './rule-gaps-unwired.constants.ts'
+import { createScopedStep } from './scoped-gate-package.ts'
 import { SOURCE_FILE, SOURCE_TEXT } from './scratch-contrib.constants.ts'
 import { createScratchRepository } from './scratch-repository.ts'
 import { commonGitDirOf } from './scratch-tree.ts'
@@ -83,4 +84,34 @@ export function removeCheckStore(root: string): void {
 /** A file of the package as it is on disk. */
 export function readPackageFile(params: { root: string; path: string }): string {
 	return readFileSync(join(params.root, params.path), 'utf8')
+}
+
+/** The step as a plain one: the same name, command and counting, not scoped. */
+function plainOf(step: GateStep): GateStep {
+	return { name: step.name, run: step.run, counts: step.counts }
+}
+
+/**
+ * A contributor whose gate `full` holds `docs` (unscoped, counting in its counter) and `bench` (scoped); its contrib
+ * steps are `docs` as the gate has it and `bench` as a plain step of the same name and command.
+ */
+export function scopedContribPackage(params: { docsCounter: string; release?: GateStep[] }) {
+	const docs = counterStep({ counter: params.docsCounter, name: 'docs' })
+	const bench = createScopedStep({ name: 'bench' })
+	const plainBench = plainOf(bench.step)
+	const full = [docs, bench.step]
+	const root = createScratchRepository({
+		'package.json': `${JSON.stringify({
+			name: 'demo',
+			scripts: {},
+			dialecte: {
+				profile: 'contributor',
+				contrib: { steps: [docs, plainBench] },
+				gate: { fast: full, full, ...(params.release && { release: params.release }) },
+			},
+		})}\n`,
+		'.gitignore': 'node_modules\n',
+		[SOURCE_FILE]: SOURCE_TEXT,
+	})
+	return { root, docs, bench }
 }

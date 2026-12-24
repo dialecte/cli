@@ -82,11 +82,14 @@ export function readFullGateRecords(params: {
 /**
  * The step a current gate record passed for `step` (same name, and today's list runs it with the same command, not
  * scoped unless the list's scoped steps answer), and when it ran: `gate --full`'s records first.
+ *
+ * The origin's mode is always there: every record here is a `GateRecord` (mode required) that passed `isCurrentGreen`.
+ * It names the answering record, while `at` and `head` name the run it answers for.
  */
 export function findPassedGateStep(params: {
 	gate: FullGateRecords
 	step: GateStep
-}): { recorded: RecordedStep; origin: StepOrigin } | undefined {
+}): { recorded: RecordedStep; origin: StepOrigin & { mode: GateRecordMode } } | undefined {
 	const { step } = params
 	for (const source of params.gate.sources) {
 		const sameCommand = source.steps.some(

@@ -3,46 +3,14 @@
  * full step answers its step of the same name and command (A12b), a scoped full step never does (A22), and a
  * matching step of a green gate --release that covers full does (A18); one that does not cover answers nothing.
  */
-import { createScopedStep, readScopedRuns } from '../../test/scoped-gate-package.ts'
+import { readScopedRuns } from '../../test/scoped-gate-package.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { countRuns, createCounter, runGateIn, seedFullGate } from '../../test/scratch-checks.ts'
 import { SOURCE_FILE, SOURCE_TEXT } from '../../test/scratch-contrib.constants.ts'
-import { counterStep, runContribIn } from '../../test/scratch-contrib.ts'
+import { counterStep, runContribIn, scopedContribPackage } from '../../test/scratch-contrib.ts'
 import { createScratchRepository } from '../../test/scratch-repository.ts'
 
 import { describe, expect, it } from 'vitest'
-
-import type { GateStep } from '../lib/gate/gate-config.types.ts'
-
-/** The step as a plain one: the same name, command and counting, not scoped. */
-function plainOf(step: GateStep): GateStep {
-	return { name: step.name, run: step.run, counts: step.counts }
-}
-
-/**
- * A contributor whose gate `full` holds `docs` (unscoped, counting in its counter) and `bench` (scoped); its contrib
- * steps are `docs` as the gate has it and `bench` as a plain step of the same name and command.
- */
-function scopedContribPackage(params: { docsCounter: string; release?: GateStep[] }) {
-	const docs = counterStep({ counter: params.docsCounter, name: 'docs' })
-	const bench = createScopedStep({ name: 'bench' })
-	const plainBench = plainOf(bench.step)
-	const full = [docs, bench.step]
-	const root = createScratchRepository({
-		'package.json': `${JSON.stringify({
-			name: 'demo',
-			scripts: {},
-			dialecte: {
-				profile: 'contributor',
-				contrib: { steps: [docs, plainBench] },
-				gate: { fast: full, full, ...(params.release && { release: params.release }) },
-			},
-		})}\n`,
-		'.gitignore': 'node_modules\n',
-		[SOURCE_FILE]: SOURCE_TEXT,
-	})
-	return { root, docs, bench }
-}
 
 describe('contrib: a scoped package', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 	it('A12b and A22: a green gate --full holds an unscoped step and a scoped one → contrib reuses the unscoped step and runs the one of the same name and command the gate ran scoped', async () => {

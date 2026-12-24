@@ -31,8 +31,8 @@ export const INVALID_CONTRIB_STEPS =
 /** What a built-in row runs, as the record's command hash holds it: the row and the cli that runs it. */
 export const BUILTIN_STEP_COMMAND = 'dialecte {builtin} (cli {version})'
 
-/** The note of a package step a green `gate --full` record of this tree and install passed with the same command. */
-export const GATE_STEP_REUSED_NOTE = 'reused from gate --full at {at}'
+/** The note of a package step a green record of this tree and install passed with the same command: its command and time. */
+export const GATE_STEP_REUSED_NOTE = 'reused from {command} at {at}'
 
 /** The type-bench row of a rehearsal handed no base: the change has nothing to be measured against. */
 export const NO_CHANGE_BASE_REASON = 'no base to compare with'
