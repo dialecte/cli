@@ -87,6 +87,7 @@ export function buildLotReport(params: LotReportInput): LotReport {
 			worktree: identity.worktree,
 			steps: identity.steps,
 			rounds: roundNumbers.length,
+			claimedByGreenAlone: params.claimedByGreenAlone,
 			terminal,
 			paired,
 			ledger: params.ledger,

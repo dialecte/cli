@@ -89,9 +89,13 @@ const HELP_CASES: HelpCase[] = [
 		words: ['tests step only', 'uncommitted work only', 'never stands as the gate'],
 	},
 	{
-		name: 'the lot notes say approve refuses a gate part of another tree',
+		name: 'the lot notes say approve reads the ci-ok job green at the exact head',
 		notes: (COMMAND_MAP.lot.notes ?? []).join('\n'),
-		words: ['ran on another tree', 'judged no test file', 'moved the tree'],
+		words: [
+			'hold the ci-ok job green',
+			'another green check never stands for it',
+			'no gate part is asked for',
+		],
 	},
 ]
 

@@ -188,11 +188,11 @@ const REFUSED_ROWS: Row[] = [
 		expected: (lot) => refusedEnding({ lot, station: 'implementer-strong' }),
 	},
 	{
-		name: 'R22: a round gate-fast next, start implementer without --step -> refused naming the check',
+		name: 'R22: a round claim (tdd green) next, start implementer without --step -> refused naming the check',
 		at: { station: 'fixer', round: 1 },
 		calls: FIXER_FIXED,
 		words: ['start', 'implementer'],
-		expected: (lot) => refusedNaming({ lot, pattern: 'gate.fast' }),
+		expected: (lot) => refusedNaming({ lot, pattern: 'tdd.green' }),
 	},
 	{
 		name: "R12 / END-1 R4-1: round 2 snapshotted and reviewed, start adjudicator --round 1 -> the round refusal alone, one line, not the walk's",

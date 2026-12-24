@@ -6,7 +6,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import { writeStoreLot } from '../../../test/brief-workspace.ts'
-import { writeRecordOf } from '../../../test/gate-record-fixtures.ts'
 import { LOT_NAME } from '../../../test/lot-describe.constants.ts'
 import { changeRequestLot } from '../../../test/lot-describe.ts'
 import {
@@ -44,9 +43,11 @@ import { runRulesIn } from '../../../test/quality-workspace.ts'
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { SOURCE_INDEX_FILE } from '../api/source-functions.constants.ts'
+import { LANDING_FILE } from '../handover/land-lot.constants.ts'
 import { GITHUB_VENDOR } from '../host/github/github-vendor.ts'
 import { GITHUB_NOUNS } from '../host/github/github.constants.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
+import { CI_RECORD_FILE, CI_RECORD_SCHEMA } from '../landing/ci-record.constants.ts'
 import { writeLanded } from '../landing/landed-record.ts'
 import { STACK_RECORD_DAMAGED } from '../landing/lot-landing.constants.ts'
 import { STACK_FILE, STACK_SCHEMA } from '../store/stack.constants.ts'
@@ -56,7 +57,6 @@ import { titleVersionFault } from './compose-change-request.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChangeRequestLot } from '../../../test/lot-describe.types.ts'
-import type { StepStatus } from '../gate/gate.types.ts'
 import type { HostVendorRecord } from '../host/host.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -69,24 +69,6 @@ function sourcesOf(lot: ChangeRequestLot) {
 		lotFolder: lot.lotFolder,
 		worktree: lot.worktree,
 		baseRef: 'main',
-	})
-}
-
-/** A contrib record of the lot's worktree whose docs step ran with `status` on the tree `stateHash`. */
-function writeDocsRecord(params: {
-	lot: ChangeRequestLot
-	stateHash: string
-	status: string
-}): void {
-	writeRecordOf({
-		root: params.lot.worktree,
-		record: {
-			mode: 'contrib',
-			at: '2026-11-17T00:00:00Z',
-			head: 'h',
-			stateHash: params.stateHash,
-			steps: [{ name: 'docs', status: params.status as StepStatus, counts: {} }],
-		},
 	})
 }
 
@@ -155,19 +137,6 @@ describe('readChangeRequestSources', { timeout: STORE_CASE_TIMEOUT }, () => {
 			false,
 			'1.0.1',
 		])
-	})
-
-	it.each([
-		['passed on the landed tree', 'passed', true, true],
-		['failed on the landed tree', 'failed', true, false],
-		['passed on another tree', 'passed', false, undefined],
-	])('a docs step %s → docs %s', (_name, status, landed, docsPassed) => {
-		const lot = changeRequestLot()
-		writeDocsRecord({ lot, status, stateHash: landed ? lot.treeHash : 'another' })
-
-		const sources = sourcesOf(lot)
-
-		expect('refusal' in sources ? sources : sources.docsPassed).toBe(docsPassed)
 	})
 })
 
@@ -1049,6 +1018,64 @@ describe(
 			})
 
 			expect('refusal' in prepared ? prepared.refusal : prepared.nouns).toEqual(nouns)
+		})
+	},
+)
+
+describe(
+	'readChangeRequestSources: ciOk, the ci-ok result green at the lot head',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		const LANDED_NUMBER = 7
+
+		/** The lot's landing record (when `landed`) and one `ci.jsonl` line naming `checks` at `head` (the lot's head by default). */
+		function ciOkOf(params: {
+			landed?: boolean
+			head?: 'lot' | 'another'
+			checks: { name: string; outcome: 'passed' | 'failing' | 'pending' }[]
+		}): boolean | undefined {
+			const lot = changeRequestLot()
+			if (params.landed !== false)
+				writeFileSync(
+					join(lot.lotFolder, LANDING_FILE),
+					JSON.stringify({ number: LANDED_NUMBER, branch: 'feat/x' }),
+				)
+			const head =
+				params.head === 'another'
+					? 'f'.repeat(40)
+					: git({ root: lot.worktree, args: ['rev-parse', 'HEAD'] }).trim()
+			writeFileSync(
+				join(lot.lotFolder, CI_RECORD_FILE),
+				`${JSON.stringify({
+					schema: CI_RECORD_SCHEMA,
+					at: '2026-12-23T10:00:00.000Z',
+					by: 'review',
+					number: LANDED_NUMBER,
+					head,
+					state: 'green',
+					checks: params.checks,
+				})}\n`,
+			)
+			const sources = sourcesOf(lot)
+			return 'refusal' in sources ? undefined : sources.ciOk
+		}
+
+		it('a landing and a ci-ok green recorded at the lot head → ciOk is true', () => {
+			expect(ciOkOf({ checks: [{ name: 'ci-ok', outcome: 'passed' }] })).toBe(true)
+		})
+
+		it('a landing and only a lint green recorded at the lot head → ciOk is false', () => {
+			expect(ciOkOf({ checks: [{ name: 'lint', outcome: 'passed' }] })).toBe(false)
+		})
+
+		it('a landing and a ci-ok green recorded for another head → ciOk is false', () => {
+			expect(ciOkOf({ head: 'another', checks: [{ name: 'ci-ok', outcome: 'passed' }] })).toBe(
+				false,
+			)
+		})
+
+		it('a ci-ok green at the lot head and no landing record → ciOk is false', () => {
+			expect(ciOkOf({ landed: false, checks: [{ name: 'ci-ok', outcome: 'passed' }] })).toBe(false)
 		})
 	},
 )

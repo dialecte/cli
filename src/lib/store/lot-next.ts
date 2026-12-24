@@ -1,6 +1,7 @@
 /** The exact next command of a lot (33S section 7, D18), with its full name: one rule for `start` and `status`. */
 import { verdictOptionOf } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { ciOkGreenOf } from '../landing/ci-ok.ts'
 import { landingFlow, landingFlowOf } from '../landing/flow.ts'
 import { shellQuote } from '../shell-quote.ts'
 import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.constants.ts'
@@ -127,8 +128,9 @@ export function nextCommandsOf(params: {
  * then its landed view: no worktree view -> land;
  * a change not committed (tracked or untracked, even beside a head that moved) -> commit, then land; the worktree
  * off the landed head -> land it; the landed head's newest CI record failing -> fix the
- * failing checks, commit, land (never a full gate); no record, or a pending or empty one -> review, which records the
- * checks; green and not approved at that head -> a person approves; approved -> land (merged, or nothing new).
+ * failing checks, commit, land (never a full gate); no record, or one whose checks do not hold the `ci-ok` job green
+ * (pending beside a passed `ci-ok`, empty, another job alone) -> review, which records the checks; `ci-ok` green and not approved at that head -> a
+ * person approves; approved -> land (merged, or nothing new).
  */
 function landedNextOf(params: {
 	name: string
@@ -155,7 +157,7 @@ function landedNextOf(params: {
 					.join(FAILING_NAMES_SEPARATOR),
 			},
 		})
-	if (ci === undefined || !ci.green)
+	if (ci === undefined || !ci.green || !ciOkGreenOf({ checks: ci.checks }))
 		return fillMessage({ template: LANDED_NEXT_COMMANDS.review, values: { name } })
 	if (!landed.approvedHeads.has(landed.head))
 		return fillMessage({ template: LANDED_NEXT_COMMANDS.approve, values: { name } })

@@ -245,16 +245,16 @@ const NEXT_CASES: StatusCase[] = [
 	},
 	{
 		title:
-			'medium, three steps, implementer step 2 ended and no green: tdd green and gate --fast, the manual line in also (case 1)',
+			'medium, three steps, implementer step 2 ended and no green: tdd green, the manual line in also (case 1)',
 		setup: { steps: 3, moves: STEP_TWO_IMPLEMENTED },
 		station: stationBlock({
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 2,
 			why: 'implementer step 2 ended, claim unchecked',
 		}),
 		rounds: roundsBlock({ steps: 3 }),
-		next: 'dialecte tdd green && dialecte gate --fast',
+		next: 'dialecte tdd green',
 		also: [MANUAL],
 	},
 	{
@@ -309,22 +309,22 @@ const NEXT_CASES: StatusCase[] = [
 		also: [MANUAL],
 	},
 	{
-		title: 'the fixer ended, no fast gate after it: gate --fast',
+		title: 'the fixer ended, no tdd green after it: tdd green',
 		setup: { effort: 'low', moves: FIXED },
 		station: stationBlock({
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			round: 1,
 			why: 'fixer round 1 ended, claim unchecked',
 		}),
 		rounds: roundsBlock({ cap: 1, review: 1 }),
-		next: 'dialecte gate --fast',
+		next: 'dialecte tdd green',
 		also: [MANUAL],
 	},
 	{
 		title:
 			'cap 1 reached after a fix-then-repass, fixed and gated: the question to the person, with the --beyond-cap command of round 2',
-		setup: { effort: 'low', moves: [...FIXED, { check: 'gate-fast' }] },
+		setup: { effort: 'low', moves: [...FIXED, { check: 'tdd-green' }] },
 		station: stationBlock({ kind: 'question', round: 2, why: 'round cap 1 reached' }),
 		rounds: roundsBlock({ cap: 1, review: 1 }),
 		next: `dialecte lot snapshot ${NAME} --round 2 --beyond-cap --by <who> --reason <text>`,
@@ -440,34 +440,28 @@ const NEXT_CASES: StatusCase[] = [
 		also: [MANUAL],
 	},
 	{
-		title:
-			'case 14: a throwaway gate-fast step end is no check: tdd green and gate --fast still asked',
+		title: 'case 14: a throwaway tdd-green step end is no check: tdd green still asked',
 		setup: {
 			effort: 'low',
-			moves: [...IMPLEMENTED, { check: 'tdd-green' }, { check: 'gate-fast', throwaway: true }],
+			moves: [...IMPLEMENTED, { check: 'tdd-green', throwaway: true }],
 		},
 		station: stationBlock({
 			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
+			check: 'tdd-green',
 			step: 1,
 			why: 'implementer step 1 ended, claim unchecked',
 		}),
 		rounds: roundsBlock({ cap: 1 }),
-		next: 'dialecte tdd green && dialecte gate --fast',
+		next: 'dialecte tdd green',
 		also: [MANUAL],
 	},
 	{
 		title:
-			'events mode, D21.1: the gate-fast event passed, then a newer FAILED gate-fast record: the claim is unchecked again',
+			'events mode, D21.1: the green passed, then a newer FAILED gate-fast record stays out, the events decide: the snapshot of round 1',
 		setup: { effort: 'low', moves: [...CHECKED, { gate: 'fast', passed: false }] },
-		station: stationBlock({
-			kind: 'check',
-			check: 'tdd-green-and-gate-fast',
-			step: 1,
-			why: 'implementer step 1 ended, claim unchecked',
-		}),
+		station: stationBlock({ kind: 'snapshot', round: 1, why: 'round 1 not snapshot' }),
 		rounds: roundsBlock({ cap: 1 }),
-		next: 'dialecte tdd green && dialecte gate --fast',
+		next: `dialecte lot snapshot ${NAME} --round 1`,
 		also: [MANUAL],
 	},
 	{
@@ -735,7 +729,7 @@ describe('lot status - a go-ahead row stands (R1-3)', { timeout: STORE_CASE_TIME
 	it('R1-3: cap 1 reached, the go-ahead row of round 2 written, no snapshot yet -> status asks the plain snapshot command and that command is taken', () => {
 		const lot = build({
 			effort: 'low',
-			moves: [...FIXED, { check: 'gate-fast' }],
+			moves: [...FIXED, { check: 'tdd-green' }],
 			ownWorktree: true,
 		})
 		appendDecision({
@@ -822,16 +816,16 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 			position: [],
 		},
 		{
-			title: 'a claim not checked (case 1): tdd green and gate --fast with its reason',
+			title: 'a claim not checked (case 1): tdd green with its reason',
 			build: () => build({ effort: 'low', moves: IMPLEMENTED }),
-			line: 'station tdd green and gate --fast (implementer step 1 ended, claim unchecked) · round -/1 · effort low',
+			line: 'station tdd green (implementer step 1 ended, claim unchecked) · round -/1 · effort low',
 			position: [],
 		},
 		{
 			title:
 				'case 1, medium, three steps, implementer step 2 ended and no green: the line of that lot',
 			build: () => build({ steps: 3, moves: STEP_TWO_IMPLEMENTED }),
-			line: 'station tdd green and gate --fast (implementer step 2 ended, claim unchecked) · round -/2 · effort medium',
+			line: 'station tdd green (implementer step 2 ended, claim unchecked) · round -/2 · effort medium',
 			position: [],
 		},
 		{
@@ -848,7 +842,7 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 		},
 		{
 			title: 'the cap question: "question to the person (<why>)", the blocked round over the cap',
-			build: () => build({ effort: 'low', moves: [...FIXED, { check: 'gate-fast' }] }),
+			build: () => build({ effort: 'low', moves: [...FIXED, { check: 'tdd-green' }] }),
 			line: 'station question to the person (round cap 1 reached) · round 2/1 · effort low',
 			position: [],
 		},
@@ -901,15 +895,14 @@ describe('lot status, the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 			position: [],
 		},
 		{
-			title:
-				'a CI-first lot, review approved, fast gate green, independent review approved: "lot land (<why>)"',
+			title: 'a CI-first lot, review approved, independent review approved: "lot land (<why>)"',
 			build: () =>
 				build({
 					effort: 'low',
 					ciFirst: true,
 					moves: [...APPROVED, { station: 'independent-reviewer', verdict: 'approve' }],
 				}),
-			line: 'station lot land (review approved, fast gate green: land the lot) · round -/1 · effort low',
+			line: 'station lot land (review approved: land the lot) · round -/1 · effort low',
 			jsonKind: 'land',
 			position: [],
 		},
@@ -1020,7 +1013,7 @@ describe(
 				moves: [...APPROVED, { station: 'independent-reviewer', verdict: 'approve' }],
 				station: stationBlock({
 					kind: 'land',
-					why: 'review approved, fast gate green: land the lot',
+					why: 'review approved: land the lot',
 				}),
 				next: `dialecte lot land ${NAME}`,
 			},
@@ -1030,7 +1023,7 @@ describe(
 				producer: true,
 				station: stationBlock({
 					kind: 'land',
-					why: 'review approved, fast gate green: land the lot',
+					why: 'review approved: land the lot',
 				}),
 				next: `dialecte lot land ${NAME}`,
 			},

@@ -74,4 +74,4 @@ export const REOPEN_STATUS_SUFFIX = ' (reopened: {reason})'
 
 /** The next line of a landed lot whose CI is red: `{failing}` the failing checks' names, `{name}` the lot's full name. */
 export const REOPEN_FIX_NEXT =
-	'fix {failing} in a reopened station: dialecte lot station {name} start test-writer --step <n> --reopen "<why>" (implementer for a production-only fix), then follow lot status'
+	'fix {failing} in a reopened station: dialecte lot station {name} start test-writer --step <n> --reopen "<why>" (implementer for a production-only fix), then follow lot status; reproduce it by hand with dialecte gate --fast or vitest on the failing files'

@@ -26,6 +26,7 @@ import type { BriefEffort } from './brief.types.ts'
 import type {
 	CheckName,
 	CheckPoint,
+	ClaimRole,
 	PassedRound,
 	PlacedEnd,
 	RoundOutcome,
@@ -123,7 +124,7 @@ function indexEntry(params: {
 		return
 	}
 	if (entry.kind === 'check') {
-		if (entry.throwaway) return
+		if (entry.throwaway || isNarrowedGreen(entry)) return
 		const points = index.checks.get(entry.check) ?? []
 		points.push({ position, passed: entry.passed, stateHash: entry.stateHash })
 		index.checks.set(entry.check, points)
@@ -142,6 +143,11 @@ function indexEntry(params: {
 	seenEnds.add(entry.run)
 	if (isEditStation(entry.station)) index.editPositions.push(position)
 	placeEnd({ index, entry, position, start: startPositions.get(entry.run) ?? null })
+}
+
+/** A narrowed `tdd green` proves no whole claim (W-17): the walk never reads it. */
+function isNarrowedGreen(entry: Extract<TimelineEntry, { kind: 'check' }>): boolean {
+	return entry.check === 'tdd-green' && entry.narrowed === true
 }
 
 /** A station end into its step, its round, or the independent review; counted `unplaced` when it has no place. */
@@ -382,13 +388,8 @@ function implementationNext(params: {
 	if (!isEnded(implemented)) return againNext({ walk, end: implemented, step })
 	if (implemented.verdict === 'back')
 		return stationNext({ walk, station: 'test-writer', step, why: whyOf({ name: 'testWrong' }) })
-	const green = claimChecked({ walk, check: 'tdd-green', claim: implemented })
-	const fast = claimChecked({ walk, check: 'gate-fast', claim: implemented })
-	if (green !== null && fast !== null) return null
-	const unmet: CheckName[] = [
-		...(green === null ? (['tdd-green'] as const) : []),
-		...(fast === null ? (['gate-fast'] as const) : []),
-	]
+	const unmet = unmetClaimChecks({ walk, claim: implemented, role: 'implementer' })
+	if (unmet.length === 0) return null
 	if (isWindowClosed({ walk, checks: unmet, claim: implemented }))
 		return stationNext({
 			walk,
@@ -401,7 +402,7 @@ function implementationNext(params: {
 		})
 	return checkNext({
 		walk,
-		check: 'tdd-green-and-gate-fast',
+		check: claimCheckAsked({ walk, role: 'implementer' }),
 		step,
 		why: whyOf({ name: 'claimUnchecked', values: { step } }),
 	})
@@ -515,7 +516,7 @@ function roundNext(params: {
 	return roundFixNext({ walk, ends, round, review })
 }
 
-/** Rows 11-12: the fixer after the round's last reviewer end, the adjudicator on `disagreed`, then the fast gate. */
+/** Rows 11-12: the fixer after the round's last reviewer end, the adjudicator on `disagreed`, then the claim (a whole `tdd green` in events mode, the fast gate in records mode). */
 function roundFixNext(params: {
 	walk: StationWalk
 	ends: PlacedEnd[]
@@ -545,12 +546,13 @@ function roundFixNext(params: {
 		if (!isEnded(adjudicated)) return againNext({ walk, end: adjudicated, round })
 		work = adjudicated
 	}
-	if (claimChecked({ walk, check: 'gate-fast', claim: work }) !== null) return 'fixed'
-	// a later edit superseded the claim: the next round's review and the closing gate prove the later tree
-	if (isWindowClosed({ walk, checks: ['gate-fast'], claim: work })) return 'fixed'
+	const unmet = unmetClaimChecks({ walk, claim: work, role: 'fixer' })
+	if (unmet.length === 0) return 'fixed'
+	// a later edit superseded the claim: the next round's review and the closing check prove the later tree
+	if (isWindowClosed({ walk, checks: unmet, claim: work })) return 'fixed'
 	return checkNext({
 		walk,
-		check: 'gate-fast',
+		check: claimCheckAsked({ walk, role: 'fixer' }),
 		round,
 		why: whyOf({ name: 'fixerClaimUnchecked', values: { round } }),
 	})
@@ -588,12 +590,15 @@ function handoverClosingNext(params: { walk: StationWalk; lastEdit: number }): L
 }
 
 /**
- * The CI-first closing rows: a passing fast gate and an independent review, both after the last edit and in either
- * order (the fast gate asked first), then `lot land`. Never the full gate nor contrib: CI runs the suite.
+ * The CI-first closing rows: an independent review after the last edit, then `lot land`; in records mode a passing
+ * fast gate after the last edit is asked first (the claims write no step events there). Never the full gate nor contrib.
  */
 function ciFirstClosingNext(params: { walk: StationWalk; lastEdit: number }): LotStatusStation {
 	const { walk, lastEdit } = params
-	if (checkedAfter({ walk, check: 'gate-fast', after: lastEdit }) === null)
+	if (
+		walk.records.checks !== 'events' &&
+		checkedAfter({ walk, check: 'gate-fast', after: lastEdit }) === null
+	)
 		return checkNext({ walk, check: 'gate-fast', why: whyOf({ name: 'noFastGate' }) })
 	if (reopenReviewStands({ walk, lastEdit }))
 		return nextOf({ walk, kind: 'land', why: whyOf({ name: 'notLanded' }) })
@@ -619,7 +624,7 @@ function reopenReviewStands(params: { walk: StationWalk; lastEdit: number }): bo
 	return review !== undefined && isEnded(review) && review.verdict === 'approve'
 }
 
-/** Row 16b: the last independent review asked for a fix: its fixer (no round), then the fast gate. */
+/** Row 16b: the last independent review asked for a fix: its fixer (no round), then the claim (a whole `tdd green` in events mode, the fast gate in records mode). */
 function independentFixNext(walk: StationWalk): LotStatusStation | null {
 	if (!followsIndependentFix(walk.index)) return null
 	const review = walk.index.independentEnds.at(-1)
@@ -628,8 +633,9 @@ function independentFixNext(walk: StationWalk): LotStatusStation | null {
 	if (fixed === undefined)
 		return stationNext({ walk, station: 'fixer', why: whyOf({ name: 'independentFix' }) })
 	if (!isEnded(fixed)) return againNext({ walk, end: fixed })
-	if (claimChecked({ walk, check: 'gate-fast', claim: fixed }) !== null) return null
-	if (isWindowClosed({ walk, checks: ['gate-fast'], claim: fixed }))
+	const unmet = unmetClaimChecks({ walk, claim: fixed, role: 'fixer' })
+	if (unmet.length === 0) return null
+	if (isWindowClosed({ walk, checks: unmet, claim: fixed }))
 		return stationNext({
 			walk,
 			station: 'fixer',
@@ -640,7 +646,7 @@ function independentFixNext(walk: StationWalk): LotStatusStation | null {
 		})
 	return checkNext({
 		walk,
-		check: 'gate-fast',
+		check: claimCheckAsked({ walk, role: 'fixer' }),
 		why: whyOf({ name: 'independentFixerClaimUnchecked' }),
 	})
 }
@@ -701,6 +707,33 @@ function lastEndOf(params: {
 		if (end.station === station) return end
 	}
 	return undefined
+}
+
+/**
+ * The checks of a claim still unproven: a whole `tdd green` in events mode. In records mode an implementer's claim
+ * needs the pair `tdd green` and the fast gate, a fixer's the fast gate (each worktree record covers earlier claims).
+ */
+function unmetClaimChecks(params: {
+	walk: StationWalk
+	claim: PlacedEnd
+	role: ClaimRole
+}): CheckName[] {
+	const { walk, claim, role } = params
+	return claimChecksOf({ walk, role }).filter(function isUnmet(check) {
+		return claimChecked({ walk, check, claim }) === null
+	})
+}
+
+/** The checks a claim of `role` needs: `tdd green` alone in events mode; records mode adds the fast gate (W-18). */
+function claimChecksOf(params: { walk: StationWalk; role: ClaimRole }): CheckName[] {
+	if (params.walk.records.checks !== 'records') return ['tdd-green']
+	return params.role === 'implementer' ? ['tdd-green', 'gate-fast'] : ['gate-fast']
+}
+
+/** The check a claim asks for: records mode's pair or fast gate, `tdd green` alone otherwise. */
+function claimCheckAsked(params: { walk: StationWalk; role: ClaimRole }): LotStatusCheckName {
+	if (params.walk.records.checks !== 'records') return 'tdd-green'
+	return params.role === 'implementer' ? 'tdd-green-and-gate-fast' : 'gate-fast'
 }
 
 /**

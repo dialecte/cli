@@ -12,9 +12,10 @@ import { readGit } from '../lib/git.ts'
 import { stackQueueOf, stackRouteOf } from '../lib/handover/stack-queue.ts'
 import { hostNounsOf } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { ciOkGreenOf } from '../lib/landing/ci-ok.ts'
+import { REQUIRED_CHECK_JOB } from '../lib/landing/flow.constants.ts'
 import { openBlockingFindings } from '../lib/review-rounds/review-record.ts'
 import { stationOrderEvidenceRefusalOf } from '../lib/store/station-order-evidence.ts'
-import { gateEvidenceRefusalOf } from '../lib/tdd/gate-evidence.ts'
 import { testEvidenceRefusalOf } from '../lib/tdd/test-evidence.ts'
 import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
 import { wiringLotFaultsOf } from '../lib/wiring/wiring-reads.ts'
@@ -288,7 +289,8 @@ function worktreeReasons(params: { place: LotPlace; landed: string }): string[] 
 
 /**
  * Why the checks do not let the approval through: they ran on another head than the landed one (a push between the
- * two reads), one failed, one still runs, or the head has none.
+ * two reads), one failed, one still runs, the head has none, or the `ci-ok` job is not among the green ones (the suite's
+ * evidence, read through `ciOkGreenOf`).
  */
 function checksReasons(params: {
 	changeRequest: ChangeRequest
@@ -307,7 +309,18 @@ function checksReasons(params: {
 				},
 			}),
 		]
-	if (checks.state === 'green') return []
+	if (checks.state === 'green')
+		return ciOkGreenOf({ checks: checks.checks })
+			? []
+			: [
+					fillMessage({
+						template: LOT_APPROVE_LINES.checksNoCiOk,
+						values: {
+							job: REQUIRED_CHECK_JOB,
+							names: checks.checks.map((check) => check.name).join(', '),
+						},
+					}),
+				]
 	if (checks.state === 'none') return [LOT_APPROVE_LINES.checksNone]
 	const failing =
 		checks.failing.length === 0
@@ -330,12 +343,10 @@ function checksReasons(params: {
 	return [...failing, ...pending]
 }
 
-/** A failing test on the lot's tests record, a record that does not read, or a gate part approve does not take, or a gate part `gateEvidenceRefusalOf` refuses (another tree, no test file judged, none; a gate evidence it cannot read, a gate config that does not validate, or no list that can record the tests), as one reason (D6); none otherwise. */
+/** A failing test on the lot's tests record, or a record that does not read, as one reason (D6); none otherwise. */
 function testEvidenceReasons(params: { place: LotPlace }): string[] {
-	const { lotFolder, worktree, lot } = params.place
-	const reason =
-		testEvidenceRefusalOf({ lotFolder, worktree }) ??
-		gateEvidenceRefusalOf({ lotFolder, worktree, lot })
+	const { lotFolder, worktree } = params.place
+	const reason = testEvidenceRefusalOf({ lotFolder, worktree })
 	return reason === undefined
 		? []
 		: [fillMessage({ template: LOT_APPROVE_LINES.failingTests, values: { reason } })]

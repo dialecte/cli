@@ -85,6 +85,8 @@ export type CountSuitesParams = {
 	/** The brief's steps (S) and the rounds (R) of the lot; `null` when unknown. */
 	steps: number | null
 	rounds: number | null
+	/** A CI-first lot whose checks come from the step events: `tdd green` alone is the claim, no fast gate runs. */
+	claimedByGreenAlone: boolean
 	/** The lot is committed, canceled or failed: a start with no end is then an interrupted run. */
 	terminal: boolean
 	/** The events paired as `pairRuns` gives them. */

@@ -147,7 +147,7 @@ function repairsCheck(params: {
 	const { next, station } = params
 	if (next.check === null || !CHECK_REPAIRS[next.check].includes(station)) return false
 	const stepStation = STEP_STATIONS.includes(station)
-	if (next.step !== null) return !stepStation || params.step === next.step
+	if (next.step !== null) return stepStation && params.step === next.step
 	if (next.round === null) return true
 	return stepStation ? isBriefStep(params) : params.round === next.round
 }

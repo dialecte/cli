@@ -72,7 +72,13 @@ export function countSuites(params: CountSuitesParams): SuiteReport {
 		families[family] = familyRow({
 			runs: lotRuns,
 			reason,
-			limit: limitOf({ family, runs: lotRuns, steps: params.steps, rounds: params.rounds }),
+			limit: limitOf({
+				family,
+				runs: lotRuns,
+				steps: params.steps,
+				rounds: params.rounds,
+				claimedByGreenAlone: params.claimedByGreenAlone,
+			}),
 			terminal: params.terminal,
 			owners,
 		})
@@ -212,14 +218,16 @@ function isHeld(params: {
 
 /**
  * The most runs the process allows in the lot's worktree: S + max(R, 1) - 1 fast gates (a lot of no round still has
- * one per step); 1 full gate plus one per failed one.
+ * one per step), none for a lot claimed by `tdd green` alone; 1 full gate plus one per failed one.
  */
 function limitOf(params: {
 	family: SuiteFamily
 	runs: readonly EventRun[]
 	steps: number | null
 	rounds: number | null
+	claimedByGreenAlone: boolean
 }): number | null {
+	if (params.family === FAST_GATE_FAMILY && params.claimedByGreenAlone) return 0
 	if (params.family === FAST_GATE_FAMILY)
 		return params.steps === null || params.rounds === null
 			? null

@@ -359,6 +359,20 @@ const ROWS: Row[] = [
 			}
 		},
 	},
+	{
+		name: 'N2: the CI-red next line names the manual route: gate --fast or vitest on the failing files',
+		run: function nextNamesManualRoute() {
+			const lot = reopenableLot()
+			recordFailingCi(lot)
+
+			return {
+				observed: statusNextOf(lot)?.includes(
+					'dialecte gate --fast or vitest on the failing files',
+				),
+				expected: true,
+			}
+		},
+	},
 ]
 
 describe('the readers of a reopened lot', { timeout: STORE_CASE_TIMEOUT }, () => {

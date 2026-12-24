@@ -81,6 +81,8 @@ import {
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
 import { isFileAsFrozen, unaccountedLine, unaccountedRedsOf } from '../lib/tdd/green-books.ts'
+import { GREEN_HOOK_PARTS_TEXTS } from '../lib/tdd/green-hook-parts.constants.ts'
+import { planGreenHookParts, runGreenHookParts } from '../lib/tdd/green-hook-parts.ts'
 import { redOutdatedRefusalOf } from '../lib/tdd/green-outdated.ts'
 import {
 	budgetDependents,
@@ -228,6 +230,7 @@ import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
+import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
 import type {
 	CountingReceipts,
 	DeclaredCaseEntry,
@@ -352,7 +355,17 @@ export async function runTdd(params: {
 	if (subcommand === 'red' || subcommand === 'green') {
 		trashBaseRunLeftovers()
 		const admission = admitRun({ context, subcommand })
-		if ('refusal' in admission) return admission.refusal
+		const narrowed = subcommand === 'green' && namesTestTarget(context)
+		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
+		const plan =
+			'refusal' in admission && admission.noTestFile !== true
+				? undefined
+				: greenPartsPlanOf({ context, subcommand })
+		// a whole green's parts still run when the change holds no test file: that refusal is theirs to lift
+		const noCasesToJudge =
+			'refusal' in admission && admission.noTestFile === true && plan?.kind === 'parts'
+		if ('refusal' in admission && !noCasesToJudge) return admission.refusal
+		if (plan?.kind === 'refused') return plan.result
 		// the step's events: its lot from the worktree; a refused run writes none; the end after the ledger entry (D12)
 		const recorder = startStep({ cwd: root, step: `tdd-${subcommand}`, heavy: false })
 		/** The end's state hash, asked by the recorder only when it writes the end (R3-2). */
@@ -360,11 +373,23 @@ export async function runTdd(params: {
 			return stepEndStateHashOf(root)
 		}
 		try {
+			const parts =
+				plan?.kind === 'parts' ? await runGreenHookParts({ root, plan: plan.parts }) : undefined
+			if (parts?.passed === false) {
+				recorder.end({ exit: parts.result.exitCode, stateHash: endStateHash })
+				return parts.result
+			}
 			const result =
-				subcommand === 'red'
-					? await runRed({ context, admission, carry: admitted.carry })
-					: await runGreen({ context, admission })
-			recorder.end({ exit: result.exitCode, stateHash: endStateHash })
+				'refusal' in admission
+					? { exitCode: 0, output: textOf([GREEN_HOOK_PARTS_TEXTS.noCases]) }
+					: subcommand === 'red'
+						? await runRed({ context, admission, carry: admitted.carry })
+						: await runGreen({ context, admission })
+			recorder.end({
+				exit: result.exitCode,
+				stateHash: endStateHash,
+				...(narrowed && { narrowed: true }),
+			})
 			return result
 		} catch (error) {
 			recorder.end({ exit: 1, stateHash: endStateHash })
@@ -372,6 +397,25 @@ export async function runTdd(params: {
 		}
 	}
 	return await runStatus(context)
+}
+
+/** True when a `tdd` run names a test file or a case. */
+function namesTestTarget(context: TddContext): boolean {
+	return context.targets.files.length > 0 || context.targets.cases.length > 0
+}
+
+/** The parts a green runs first (`planGreenHookParts`); none for a red. */
+function greenPartsPlanOf(params: {
+	context: TddContext
+	subcommand: 'red' | 'green'
+}): GreenHookPlan {
+	if (params.subcommand !== 'green') return { kind: 'none' }
+	const { root } = params.context
+	return planGreenHookParts({
+		root,
+		narrowed: namesTestTarget(params.context),
+		inLot: ownLotFolderOf({ cwd: root }) !== undefined,
+	})
 }
 
 /** `status --legend`: the legend of the status terms, wrapped to the width. */
@@ -424,7 +468,7 @@ function stepEndStateHashOf(root: string): string | null {
 function admitRun(params: {
 	context: TddContext
 	subcommand: 'red' | 'green'
-}): TddRunAdmission | { refusal: CommandResult } {
+}): TddRunAdmission | { refusal: CommandResult; noTestFile?: true } {
 	const { context, subcommand } = params
 	const { root, ledger } = context
 	const testCode = hashChangedTestCode(context)
@@ -468,6 +512,7 @@ function admitRun(params: {
 			exitCode: 1,
 			lines: [`tdd ${subcommand}: no test file new or changed since the base`],
 		}),
+		noTestFile: true as const,
 	}
 	if (files.length === 0 && subcommand === 'green') return noFileRefusal
 	// the lists read for their shape before any run; their entries are checked against the lot store with the cases

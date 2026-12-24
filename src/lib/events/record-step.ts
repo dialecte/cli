@@ -134,6 +134,7 @@ export function startStep(params: StartStepParams): StepHandle {
 				...(ending.key === undefined ? {} : { key: ending.key }),
 				...(ending.lots === undefined ? {} : { lots: ending.lots }),
 				...(ending.noReuse === undefined ? {} : { noReuse: ending.noReuse }),
+				...(ending.narrowed === true ? { narrowed: true } : {}),
 			}
 			writeStepEvent({ file: place.file, event, parts: ending.parts })
 		})

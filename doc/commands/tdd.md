@@ -42,6 +42,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           left its file, earned by a wrong test form, is retired by a person with lot gone <case>
           <reason> --by <person> --lot <lot>: green no longer owes it, and a case put back under
           that name starts without its earlier receipts
+  parts - a green naming no test file or case, in a lot's own worktree whose package declares
+          dialecte.gate.hook, first runs that list's steps that do not count tests (the green judges
+          the tests itself), scoped to the base as the commit hook runs them: a failing step refuses
+          the green (exit 1, the step's lines, no receipt) and a passing run is stored as the hook's
+          own record, so the next commit reuses it; a green naming a file or a case, a package with
+          no hook list and a worktree of no lot run none; a change with no test file still runs
+          them, and a whole green whose steps pass then exits 0 with no case to judge
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2)
   uncounted - a red, or a green run proving a case for the first time, taken while production is

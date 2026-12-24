@@ -89,6 +89,8 @@ const STEP_FIELDS: readonly string[] = [
 	'lots',
 	// a gate or contrib run given --no-reuse: a deliberate re-run
 	'noReuse',
+	// a `tdd green` named a test file or a case: it proves no whole claim
+	'narrowed',
 ]
 
 /**

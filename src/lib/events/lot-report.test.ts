@@ -61,6 +61,7 @@ function inputOf(overrides: Partial<LotReportInput> = {}): LotReportInput {
 		records: [],
 		goneWorktrees: [],
 		mutationRuns: [],
+		claimedByGreenAlone: false,
 		...overrides,
 	}
 }

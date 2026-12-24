@@ -141,7 +141,7 @@ const FULL: ChangeRequestSources = {
 	riskClass: 'medium',
 	overlaps: [{ lot: '0007-repo-other', reason: 'separate lines in one file' }],
 	effort: 'medium',
-	docsPassed: true,
+	ciOk: true,
 	release: false,
 }
 
@@ -245,9 +245,9 @@ Closes #12
 
 ### Checklist
 
-- [x] Tests: every case of the change answered by tdd on this tree (green, accepted, revised or unchanged), no gate failure recorded on it
+- [x] Tests: ci-ok passed on this head
 - [x] Changelog: a fragment, or a no-entry note with its reason
-- [x] Documentation: the gate's docs step passed
+- [x] Documentation: ci-ok passed on this head
 - [x] Version: bumped only by a release lot
 
 ### For the reviewer
@@ -258,7 +258,13 @@ Closes #12
 
 	it('a lot with no record but its message → every part reads not recorded, no issue named, boxes left', () => {
 		const body = bodyOf({
-			sources: { messages: ['feat(x): x'], treeHash: TREE, bumpedTo: '1.1.0', release: false },
+			sources: {
+				messages: ['feat(x): x'],
+				treeHash: TREE,
+				bumpedTo: '1.1.0',
+				ciOk: false,
+				release: false,
+			},
 		})
 
 		expect(
@@ -286,7 +292,7 @@ Closes #12
 	})
 
 	it('tests.json parts taken on another tree → both read stale, never their counts, tests box left', () => {
-		const body = bodyOf({ sources: { ...FULL, treeHash: OTHER_TREE } })
+		const body = bodyOf({ sources: { ...FULL, ciOk: false, treeHash: OTHER_TREE } })
 
 		expect(partOf({ body, heading: 'Tests' })).toBe(
 			[
@@ -308,10 +314,11 @@ Closes #12
 		)
 	})
 
-	it('a tdd part with a case still red and no gate part → the gate reads not recorded, tests box left', () => {
+	it('a tdd part with a case still red and no gate part → the tdd line alone, no gate line, tests box left without ci-ok', () => {
 		const body = bodyOf({
 			sources: {
 				...FULL,
+				ciOk: false,
 				tests: testsRecordOf({
 					tdd: {
 						at: '2026-11-17T00:00:00Z',
@@ -328,10 +335,7 @@ Closes #12
 		})
 
 		expect(partOf({ body, heading: 'Tests' })).toBe(
-			[
-				'- tdd: 2 cases (1 green, 1 red) on 0123456789ab',
-				'- gate: not recorded, CI is the proof',
-			].join('\n'),
+			'- tdd: 2 cases (1 green, 1 red) on 0123456789ab',
 		)
 		expect(partOf({ body, heading: 'Checklist' })).toContain('- [ ] Tests:')
 	})
@@ -397,57 +401,8 @@ Closes #12
 	})
 })
 
-describe('composeChangeRequest ticks the tests box only on a gate record', () => {
-	it('every case green and no gate record → the box left, saying CI is the proof', () => {
-		const tdd = FULL.tests?.tdd
-		const body = bodyOf({ sources: { ...FULL, tests: testsRecordOf({ ...(tdd && { tdd }) }) } })
-
-		expect(partOf({ body, heading: 'Checklist' }).split('\n')[0]).toBe(
-			'- [ ] Tests: every case of the change answered by tdd on this tree (green, accepted, revised or unchanged), no gate failure recorded on it (gate: not recorded, CI is the proof)',
-		)
-	})
-})
-
 describe('composeChangeRequest reads the gate part’s ledger (D6)', () => {
-	const gate = FULL.tests?.gate
 	const tdd = FULL.tests?.tdd
-
-	it.each([
-		{
-			what: 'a flaky run of this tree (a failure counted, no entry open)',
-			failures: [],
-			ticked: '- [x] Tests:',
-		},
-		{
-			what: 'an open entry of this tree',
-			failures: [
-				{
-					key: 'src/x.test.ts',
-					cases: [],
-					mode: 'full' as const,
-					head: HEAD,
-					stateHash: TREE,
-					at: 'T1',
-					seq: 0,
-				},
-			],
-			ticked: '- [ ] Tests:',
-		},
-	])('$what → the tests box reads $ticked', ({ failures, ticked }) => {
-		const flakyGate = gate && {
-			...gate,
-			tests: { passed: 41, failed: 1, skipped: 0, total: 42 },
-			failures,
-		}
-		const body = bodyOf({
-			sources: {
-				...FULL,
-				tests: testsRecordOf({ ...(tdd && { tdd }), ...(flakyGate && { gate: flakyGate }) }),
-			},
-		})
-
-		expect(partOf({ body, heading: 'Checklist' }).split('\n')[0]).toContain(ticked)
-	})
 
 	it('a seeded part (no mode, one unknown entry) → its gate line names the unknown failure, never a null mode', () => {
 		const seeded = gatePartOf({

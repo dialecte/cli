@@ -11,10 +11,13 @@ export const WALK_STATION_OF: Readonly<Record<string, StationName>> = {
 /**
  * The stations that repair each check the walk asks for (NXT-1 D1 rule 4): the step's red by its test-writer, the
  * step's green and fast gate by its implementer or test-writer, a round's or the closing checks by any edit station.
+ * In events mode `tdd-green` is the claim of a step (its implementer or test-writer), of a round's fixer and of the
+ * independent fixer, so its row is every edit station and `repairsCheck` keeps a step check to its step stations.
  */
 export const CHECK_REPAIRS: Readonly<Record<LotStatusCheckName, readonly StationName[]>> = {
 	'tdd-red': ['test-writer'],
 	'tdd-green-and-gate-fast': ['implementer', 'test-writer'],
+	'tdd-green': EDIT_STATIONS,
 	'gate-fast': EDIT_STATIONS,
 	'gate-full': EDIT_STATIONS,
 	contrib: EDIT_STATIONS,

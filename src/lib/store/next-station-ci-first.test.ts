@@ -49,9 +49,8 @@ const BASE_EXPECTED: LotStatusStation = {
 	noEnd: [],
 }
 
-const NO_FAST_GATE = 'review approved, no fast gate after the last edit'
 const NO_REVIEW = 'no independent review after the last edit'
-const LAND_WHY = 'review approved, fast gate green: land the lot'
+const LAND_WHY = 'review approved: land the lot'
 
 let runCounter = 0
 
@@ -140,12 +139,6 @@ function fast(): TimelineEntry {
 
 const LAND: Partial<LotStatusStation> = { kind: 'land', why: LAND_WHY }
 
-const CHECK_FAST: Partial<LotStatusStation> = {
-	kind: 'check',
-	check: 'gate-fast',
-	why: NO_FAST_GATE,
-}
-
 const ASK_REVIEW: Partial<LotStatusStation> = {
 	kind: 'station',
 	station: 'independent-reviewer',
@@ -160,9 +153,9 @@ const CASES: Case[] = [
 		expected: ASK_REVIEW,
 	},
 	{
-		name: 'neither a fast gate nor an independent review after the last edit: the fast gate first',
+		name: 'W-4: no independent review after the last edit: the independent review, never the fast gate',
 		records: { timeline: lateEdit() },
-		expected: CHECK_FAST,
+		expected: ASK_REVIEW,
 	},
 	{
 		name: 'a fast gate after the last edit, no independent review: the independent review',
@@ -170,9 +163,9 @@ const CASES: Case[] = [
 		expected: ASK_REVIEW,
 	},
 	{
-		name: 'an approving independent review after the last edit, no fast gate: the fast gate',
+		name: 'W-4: an approving independent review after the last edit, no fast gate: land',
 		records: { timeline: [...lateEdit(), ...independent('approve')] },
-		expected: CHECK_FAST,
+		expected: LAND,
 	},
 
 	// Both hold, in either order: land
@@ -238,7 +231,20 @@ const CASES: Case[] = [
 		expected: LAND,
 	},
 	{
-		name: 'a throwaway passing fast gate does not count: the fast gate still asked',
+		name: 'W-18: records mode keeps the closing fast gate: an approving review after the last edit, no fast gate: the fast gate',
+		records: {
+			checks: 'records',
+			worktreeRecords: true,
+			timeline: [...lateEdit(), ...independent('approve')],
+		},
+		expected: {
+			kind: 'check',
+			check: 'gate-fast',
+			why: 'review approved, no fast gate after the last edit',
+		},
+	},
+	{
+		name: 'a throwaway fast gate is not read: the approving review after the last edit, land',
 		records: {
 			timeline: [
 				...lateEdit(),
@@ -246,7 +252,7 @@ const CASES: Case[] = [
 				...independent('approve'),
 			],
 		},
-		expected: CHECK_FAST,
+		expected: LAND,
 	},
 	{
 		name: 'a cli that records no steps: unknown, never land',
@@ -263,16 +269,16 @@ const CASES: Case[] = [
 		},
 	},
 	{
-		name: 'a full gate after the last edit is never the fast gate: the fast gate still asked',
+		name: 'a full gate after the last edit is never the fast gate: the independent review',
 		records: { timeline: [...lateEdit(), checked({ check: 'gate-full' })] },
-		expected: CHECK_FAST,
+		expected: ASK_REVIEW,
 	},
 	{
-		name: 'a full gate and a review, no fast gate: the fast gate asked, never contrib',
+		name: 'a full gate and a review, no fast gate: land, never contrib',
 		records: {
 			timeline: [...lateEdit(), checked({ check: 'gate-full' }), ...independent('approve')],
 		},
-		expected: CHECK_FAST,
+		expected: LAND,
 	},
 	{
 		name: 'a full gate and a fast gate, no review: the independent review, never contrib',
@@ -289,12 +295,12 @@ const CASES: Case[] = [
 
 	// What a later edit or a later failure takes back
 	{
-		name: 'a fast gate that passed, then a failed one: the fast gate again (D12)',
+		name: 'a fast gate that passed, then a failed one: not read, the independent review',
 		records: { timeline: [...lateEdit(), fast(), checked({ check: 'gate-fast', passed: false })] },
-		expected: CHECK_FAST,
+		expected: ASK_REVIEW,
 	},
 	{
-		name: 'fast gate and review, then a failed fast gate: the fast gate again, no land',
+		name: 'fast gate and review, then a failed fast gate: not read, land',
 		records: {
 			timeline: [
 				...lateEdit(),
@@ -303,10 +309,10 @@ const CASES: Case[] = [
 				checked({ check: 'gate-fast', passed: false }),
 			],
 		},
-		expected: CHECK_FAST,
+		expected: LAND,
 	},
 	{
-		name: 'an independent review before the last edit does not count: the fast gate, then a new review',
+		name: 'an independent review before the last edit does not count: a new review',
 		records: {
 			timeline: [
 				...reviewApproved(),
@@ -314,7 +320,7 @@ const CASES: Case[] = [
 				...ended({ station: 'fixer', round: 1, verdict: 'fixed' }),
 			],
 		},
-		expected: CHECK_FAST,
+		expected: ASK_REVIEW,
 	},
 	{
 		name: 'the same, the fast gate green after the edit: the independent review again',
@@ -336,7 +342,7 @@ const CASES: Case[] = [
 		expected: { kind: 'station', station: 'fixer', why: 'independent review: fix-then-repass' },
 	},
 	{
-		name: 'row 16b: the independent fixer ended, no fast gate after it: the fast gate',
+		name: 'row 16b, W-3: the independent fixer ended, no tdd green after it: tdd green alone',
 		records: {
 			timeline: [
 				...reviewApproved(),
@@ -346,18 +352,18 @@ const CASES: Case[] = [
 		},
 		expected: {
 			kind: 'check',
-			check: 'gate-fast',
+			check: 'tdd-green',
 			why: 'independent review fixer ended, claim unchecked',
 		},
 	},
 	{
-		name: 'row 16b: the independent fixer ended and the fast gate green: a new independent review, never land',
+		name: 'row 16b, W-3: the independent fixer ended and a whole tdd green after it: a new independent review, never land',
 		records: {
 			timeline: [
 				...reviewApproved(),
 				...independent('fix-then-repass'),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				fast(),
+				checked({ check: 'tdd-green' }),
 			],
 		},
 		expected: ASK_REVIEW,
@@ -369,7 +375,7 @@ const CASES: Case[] = [
 				...reviewApproved(),
 				...independent('fix-then-repass'),
 				...ended({ station: 'fixer', verdict: 'fixed' }),
-				fast(),
+				checked({ check: 'tdd-green' }),
 				...independent('approve'),
 			],
 		},

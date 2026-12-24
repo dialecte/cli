@@ -94,6 +94,9 @@ export const WORKTREE_ADD_SOURCE_TEXTS: Readonly<Record<string, string>> = {
 /** After the money sums when some stations reported none: `{unknown}` of `{stations}`. */
 export const MONEY_UNKNOWN_STATIONS = '({unknown} of {stations} unknown)'
 
+/** How the fast gate's limit 0 is named: a CI-first lot is claimed by `tdd green` alone. */
+export const NO_FAST_GATE_RULE = 'CI-first: tdd green alone'
+
 /** The mark after a count over its limit. */
 export const OVER_LIMIT_MARK = ' !'
 

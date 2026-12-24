@@ -131,13 +131,13 @@ describe('planStationAgents', () => {
 			],
 			implementer: [
 				'name: dialecte-implementer',
-				'description: "Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until `dialecte tdd green`, then the fast gate. Give it the brief."',
+				'description: "Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: sonnet',
 			],
 			'implementer-strong': [
 				'name: dialecte-implementer-strong',
-				'description: "Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until `dialecte tdd green`, then the fast gate. Give it the brief."',
+				'description: "Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief."',
 				'tools: Read, Write, Edit, Glob, Grep, Bash, Skill',
 				'model: opus',
 			],

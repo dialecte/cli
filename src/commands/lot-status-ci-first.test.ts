@@ -42,6 +42,8 @@ function recordCi(params: {
 	head?: string
 	state: CiRecord['state']
 	failing?: string
+	/** The checks the read held, instead of the ones its state implies. */
+	checks?: CiRecord['checks']
 }): void {
 	const record: CiRecord = {
 		schema: 1,
@@ -51,9 +53,10 @@ function recordCi(params: {
 		head: params.head ?? params.lot.head,
 		state: params.state,
 		checks:
-			params.failing === undefined
+			params.checks ??
+			(params.failing === undefined
 				? [{ name: 'ci-ok', outcome: params.state === 'green' ? 'passed' : 'pending', run: '111' }]
-				: [{ name: params.failing, outcome: 'failing', run: '111' }],
+				: [{ name: params.failing, outcome: 'failing', run: '111' }]),
 	}
 	appendFileSync(join(params.lot.lotFolder, CI_RECORD_FILE), `${JSON.stringify(record)}\n`)
 }
@@ -90,6 +93,29 @@ describe('lot status of a CI-first lot that landed', { timeout: STORE_CASE_TIMEO
 		{
 			name: 'a green record, no approval → a person approves',
 			prepare: (lot) => recordCi({ lot, state: 'green' }),
+			next: APPROVE,
+		},
+		{
+			name: 'W-21 a green record holding a lint check alone (no ci-ok) → review it again, never approve',
+			prepare: (lot) =>
+				recordCi({
+					lot,
+					state: 'green',
+					checks: [{ name: 'lint', outcome: 'passed', run: '111' }],
+				}),
+			next: REVIEW,
+		},
+		{
+			name: 'W-21 a green record holding lint and ci-ok → a person approves',
+			prepare: (lot) =>
+				recordCi({
+					lot,
+					state: 'green',
+					checks: [
+						{ name: 'lint', outcome: 'passed', run: '111' },
+						{ name: 'ci-ok', outcome: 'passed', run: '111' },
+					],
+				}),
 			next: APPROVE,
 		},
 		{

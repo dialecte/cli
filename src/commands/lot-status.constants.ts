@@ -51,6 +51,7 @@ export const STATION_WHAT: Readonly<Record<Exclude<LotStatusStationKind, 'statio
 /** The words of each check in the station line. */
 export const CHECK_WORDS: Readonly<Record<LotStatusCheckName, string>> = {
 	'tdd-red': 'tdd red',
+	'tdd-green': 'tdd green',
 	'tdd-green-and-gate-fast': 'tdd green and gate --fast',
 	'gate-fast': 'gate --fast',
 	'gate-full': 'gate --full',

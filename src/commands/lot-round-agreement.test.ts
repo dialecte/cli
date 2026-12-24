@@ -60,23 +60,22 @@ const NO_START = 'no round start named'
 /** The cap of effort high. */
 const CAP = 3
 
-/** Step 1 done: its test, red, reviewed, its production, green and fast gate. */
+/** Step 1 done: its test, red, reviewed, its production and its claim, a whole green. */
 const STEP_ONE: Move[] = [
 	{ station: 'test-writer', step: 1 },
 	{ check: 'tdd-red' },
 	{ station: 'test-reviewer', step: 1, verdict: 'approve' },
 	{ station: 'implementer', step: 1 },
 	{ check: 'tdd-green' },
-	{ check: 'gate-fast' },
 ]
 
-/** A round snapshot and reviewed `fix-then-repass`, its fixer ended and its claim checked by the fast gate. */
+/** A round snapshot and reviewed `fix-then-repass`, its fixer ended and its claim checked by a whole `tdd green`. */
 function fixedRound(round: number): Move[] {
 	return [
 		{ snapshot: round },
 		{ station: 'reviewer', round, verdict: 'fix-then-repass' },
 		{ station: 'fixer', round, verdict: 'fixed' },
-		{ check: 'gate-fast' },
+		{ check: 'tdd-green' },
 	]
 }
 
@@ -91,7 +90,7 @@ const SUPERSEDED_ROUNDS: Move[] = [
 	{ snapshot: 1 },
 	{ station: 'reviewer', round: 1, verdict: 'back' },
 	{ station: 'fixer', round: 1, verdict: 'fixed' },
-	{ check: 'gate-fast' },
+	{ check: 'tdd-green' },
 	{ snapshot: 2 },
 	{ station: 'reviewer', round: 2, verdict: 'fix-then-repass' },
 	...approvedRound(3),

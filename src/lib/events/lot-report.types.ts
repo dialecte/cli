@@ -44,6 +44,8 @@ export type LotReportInput = {
 	/** Worktrees whose records are gone (no live folder, no frozen line). */
 	goneWorktrees: readonly string[]
 	mutationRuns: readonly MutationRunTime[]
+	/** A CI-first lot whose checks come from the step events: no fast gate is allowed (`tdd green` alone is the claim). */
+	claimedByGreenAlone: boolean
 }
 
 /** A skill as the report counts it: runs that saw it, runs that were asked it, flagged when asked and never seen. */

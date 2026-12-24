@@ -9,12 +9,11 @@ import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { REGEX_SPECIAL_PATTERN, REGEX_SPECIAL_REPLACEMENT } from '../knowledge/ask/ask.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { qualityBodyLines } from '../quality/quality-body.ts'
-import { gateVerdictOf, unknownFailuresText } from '../tdd/tests-record-rules.ts'
+import { unknownFailuresText } from '../tdd/tests-record-rules.ts'
 import {
 	BODY_LINES,
 	CHECKLIST_LINES,
 	CRLF_PATTERN,
-	DONE_CASE_STATUSES,
 	FILLED_PARTS,
 	KEPT_PART,
 	LOT_INDEX_OF_NAME,
@@ -307,7 +306,7 @@ function testsLines(params: { sources: ChangeRequestSources; nouns: HostNouns })
 	if (tests?.tdd === undefined && tests?.gate === undefined) return [NOT_RECORDED]
 	return [
 		`- ${tests.tdd === undefined ? `tdd: ${NOT_RECORDED}` : tddLine({ tdd: tests.tdd, treeHash, nouns })}`,
-		`- ${tests.gate === undefined ? BODY_LINES.noGate : gateLine({ gate: tests.gate, treeHash, nouns })}`,
+		...(tests.gate === undefined ? [] : [`- ${gateLine({ gate: tests.gate, treeHash, nouns })}`]),
 	]
 }
 
@@ -419,35 +418,19 @@ export function reviewerName(by: ReviewerOf): string {
 		: REVIEWER_KINDS.person
 }
 
-/** The author's boxes, each ticked from its record; none ticked on a guess. */
+/**
+ * The author's boxes, each ticked from its record; none ticked on a guess. The tests and docs boxes tick on the `ci-ok`
+ * result green at the head (`sources.ciOk`): CI's `docs` job is one `ci-ok` needs.
+ */
 function checklistLines(sources: ChangeRequestSources): string[] {
 	const boxes: [string, boolean][] = [
-		[
-			sources.tests?.gate === undefined
-				? `${CHECKLIST_LINES.tests} (${BODY_LINES.noGate})`
-				: CHECKLIST_LINES.tests,
-			testsDone(sources),
-		],
+		[CHECKLIST_LINES.tests, sources.ciOk === true],
 		[CHECKLIST_LINES.changelog, sources.changelog !== undefined],
-		[CHECKLIST_LINES.docs, sources.docsPassed === true],
+		[CHECKLIST_LINES.docs, sources.ciOk === true],
 		[
 			CHECKLIST_LINES.version,
 			sources.release ? sources.bumpedTo !== undefined : sources.bumpedTo === undefined,
 		],
 	]
 	return boxes.map(([text, ticked]) => `- [${ticked ? 'x' : ' '}] ${text}`)
-}
-
-/**
- * Every case of the change done (green, or accepted / revised / unchanged) on the landed tree, and a gate record of
- * that tree whose ledger holds no open failure (`gateVerdictOf`: a run flaky in parallel passes); with no gate record
- * the box stays for CI, the proof.
- */
-function testsDone(sources: ChangeRequestSources): boolean {
-	const { tdd, gate } = sources.tests ?? {}
-	if (tdd === undefined || tdd.stateHash !== sources.treeHash || tdd.cases.length === 0)
-		return false
-	if (!tdd.cases.every((testCase) => DONE_CASE_STATUSES.includes(testCase.status))) return false
-	if (gate === undefined) return false
-	return gate.stateHash === sources.treeHash && gateVerdictOf(gate) === 'passing'
 }

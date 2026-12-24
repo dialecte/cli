@@ -4,9 +4,10 @@
  * when there is no such line, gone when there is neither; an unreadable tdd ledger; `next` with the plan command for a
  * terminal lot whose worktree or round folder is on disk. Scratch stores on disk, no git.
  */
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { CI_FIRST_WORKFLOW } from '../../../test/landed-status-lot.constants.ts'
 import {
 	RECORDING_WORKTREE_CLI,
 	REPORT_FEATURE,
@@ -458,6 +459,66 @@ describe(
 			expect(
 				readLotReport({ lotFolder: lot.lotFolder, now: REPORT_NOW })?.suites.families.mutation,
 			).toMatchObject({ known: true, runs: 1 })
+		})
+	},
+)
+
+/** The CI-first workflow of the lot's worktree (or of `root` when given): its `ci-ok` job runs on pull requests, so the repository lands through change requests. */
+function writeCiFirstWorkflow(params: { lot: StationLot; root?: string }): void {
+	const folder = join(params.root ?? params.lot.worktree, '.github', 'workflows')
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, 'ci.yml'), CI_FIRST_WORKFLOW)
+}
+
+describe(
+	'readLotReport: the fast-gate limit of a lot claimed by tdd green alone',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it('a CI-first repository and a worktree cli that writes step events → the gate-fast limit is 0', () => {
+			const lot = createRecordedLot({ state: 'committed' })
+			writeCiFirstWorkflow({ lot })
+
+			expect(fastRowOf(readLotReport({ lotFolder: lot.lotFolder, now: REPORT_NOW }))).toMatchObject(
+				{ limit: 0, over: true },
+			)
+		})
+
+		it('a CI-first repository and a worktree removed by lot close → the gate-fast limit is still 0', () => {
+			const lot = createRecordedLot({ state: 'committed' })
+			writeCiFirstWorkflow({ lot, root: lot.workspace.repository })
+			rmSync(lot.worktree, { recursive: true, force: true })
+
+			expect(fastRowOf(readLotReport({ lotFolder: lot.lotFolder, now: REPORT_NOW }))).toMatchObject(
+				{ limit: 0 },
+			)
+		})
+
+		it('a repository that is not CI-first and a worktree cli that writes step events → the gate-fast limit stays one per step and round', () => {
+			const lot = createRecordedLot({ state: 'committed' })
+
+			expect(
+				fastRowOf(readLotReport({ lotFolder: lot.lotFolder, now: REPORT_NOW }))?.limit,
+			).toBeGreaterThan(0)
+		})
+
+		it('a CI-first repository and a worktree cli that writes no step events → the gate-fast limit stays one per step and round', () => {
+			const lot = createRecordedLot({ state: 'committed' })
+			writeCiFirstWorkflow({ lot })
+			appendLotEvents({
+				lot,
+				events: stepRun({
+					run: 'step-old-cli',
+					step: 'tdd-green',
+					start: '10:50',
+					end: '10:51',
+					worktree: lot.worktree,
+					worktreeCli: { worktreeCli: { version: '0.3.1', stepEvents: false } },
+				}),
+			})
+
+			expect(
+				fastRowOf(readLotReport({ lotFolder: lot.lotFolder, now: REPORT_NOW }))?.limit,
+			).toBeGreaterThan(0)
 		})
 	},
 )
