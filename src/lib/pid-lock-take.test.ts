@@ -100,8 +100,9 @@ describe('takePidLock: a live holder', () => {
 		})
 	})
 
-	it('P-4: the lock names this process by its start time, deadline 5 s → throws at once that a hold never nests', () => {
-		const lockPath = lockHolding(ownLockText())
+	it('P-4: this process took the lock, not released, takes again, deadline 5 s → throws at once that a hold never nests', () => {
+		const lockPath = join(temporaryFolder('dialecte-pid-lock-take-'), 'held.lock')
+		takePidLock({ lockPath, deadlineMs: 0 })
 		const startedAt = Date.now()
 
 		const message = thrownMessageOf(() => takePidLock({ lockPath, deadlineMs: 5000 }))

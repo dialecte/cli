@@ -2,7 +2,7 @@
 import { readGateSource } from '../ci/local-check-steps.ts'
 import { realPathOf } from '../file-system.ts'
 import { isAncestorCommit, readGit, tryReadGit } from '../git.ts'
-import { readLiveHandoverRun } from '../handover/live-handover-run.ts'
+import { readLiveHandoverRun, unconfirmedRefusalOf } from '../handover/live-handover-run.ts'
 import { readPackageJson } from '../package-json.ts'
 import { DEFAULT_BASE_BRANCH } from '../worktree/worktree.constants.ts'
 import {
@@ -28,6 +28,7 @@ import { gateSourceOf, needsBase, resolveGateSteps, resolveHookSteps } from './g
 
 import type { GateSource } from '../ci/local-check-steps.types.ts'
 import type { CommitHookFile } from '../git-hooks.types.ts'
+import type { LiveHandoverRun } from '../handover/live-handover-run.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { Refusal } from '../refusal.types.ts'
 import type {
@@ -66,10 +67,13 @@ export function resolveGateBase(params: {
 	if ('refusal' in found && packageJson.dialecte?.baseBranch !== undefined) return found
 	const branch = 'refusal' in found ? DEFAULT_BASE_BRANCH : found.branch
 	const branchRef = 'refusal' in found ? undefined : found.ref
+	const live = params.handoverBase === undefined ? undefined : readLiveHandoverRun({ root })
+	if (live !== undefined && 'unconfirmed' in live)
+		return { refusal: unconfirmedRefusalOf({ unconfirmed: live.unconfirmed }) }
 	const ignored =
 		params.handoverBase === undefined
 			? undefined
-			: findHandoverBaseProblem({ root, handoverBase: params.handoverBase, branchRef, head })
+			: findHandoverBaseProblem({ root, handoverBase: params.handoverBase, live, branchRef, head })
 	if (params.handoverBase !== undefined && ignored === undefined)
 		return { commit: params.handoverBase.commit, source: 'handover' }
 	const mergeBase =
@@ -350,12 +354,12 @@ function isCommitRef(params: { root: string; ref: string }): boolean {
 function findHandoverBaseProblem(params: {
 	root: string
 	handoverBase: HandoverBase
+	live: LiveHandoverRun | undefined
 	branchRef: string | undefined
 	head: string
 }): string | undefined {
-	const { root, branchRef } = params
+	const { root, branchRef, live } = params
 	const { commit, folder } = params.handoverBase
-	const live = readLiveHandoverRun(root)
 	function reason(template: string): string {
 		return template
 			.replace('{base}', commit)

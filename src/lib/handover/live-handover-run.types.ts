@@ -1,6 +1,9 @@
 /** A hand-over run in progress: the folder of its hand-over. */
 export type LiveHandoverRun = { folder: string }
 
+/** A hand-over run marker whose pid runs but whose writer cannot be confirmed (`unconfirmed` says why, and whose pid). */
+export type UnconfirmedHandoverRun = { unconfirmed: { reason: string; pid: number } }
+
 /**
  * The marker a rehearsal writes in its clone's git folder (`REHEARSAL_MARKER_FILE`): the owner's pid and process
  * start time, when the clone was made, and the real path of the hand-over folder it rehearses. Without `startTime`

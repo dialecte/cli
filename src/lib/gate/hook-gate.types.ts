@@ -1,5 +1,4 @@
 import type { CheckKey, StepOrigin } from '../gate-records/gate-records.types.ts'
-import type { ModeCommandHashes } from '../gate-records/mode-command-hashes.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { GateRunBase, HandoverBase } from './gate-base.types.ts'
@@ -17,15 +16,13 @@ export type HookAnswerPlace = {
 	checkStore: string | undefined
 }
 
-/** What `answerHookSteps` needs beyond the place: the steps, their hashes at the hook base, the whole-key hashes. */
+/** What `answerHookSteps` needs beyond the place: the steps and their hashes at the hook base. */
 export type HookAnswerParams = HookAnswerPlace & {
 	steps: readonly GateStep[]
 	/** Each hook step's `hashGateStep` at the hook base, by name. */
 	stepHashes: ReadonlyMap<string, string>
 	/** The empty tree, where a scoped step recorded by a run that checked everything is looked up too. */
 	emptyTree: string
-	/** The command hashes of each mode, for the answer of a record of an older cli (no step hashes). */
-	hashes: ModeCommandHashes
 }
 
 /** The hook steps a record answered: their results, the run that really ran each, and the lines saying so. */
@@ -42,8 +39,6 @@ export type HookAnswers = {
 export type PreparedHookRun = {
 	/** The package.json the hook runs: in a lot the tier at the base branch tip's. */
 	packageJson: PackageJson
-	/** The lot's own package.json, beside the tier: its full, fast and release lists are the ones the records hash. */
-	ownPackageJson: PackageJson
 	/** The steps the hook runs or answers (`resolveHookSteps`), in list order. */
 	hookSteps: GateStep[]
 	/** The hook base with its lines, when a hook step is scoped (said on the hook's base line). */

@@ -25,7 +25,6 @@ import {
 	runHookIn,
 	runningLineOf,
 	stepReusedLineOf,
-	stripStepHashes,
 } from '../../test/gate-hook.ts'
 import {
 	INSTALLED_LOCK_FILE,
@@ -264,27 +263,6 @@ describe(
 					(stored) => stored.key?.commandHash,
 				),
 			).toEqual([hashGateCommand({ steps: [check, scopedBench, tests], gateBase: hookBase })])
-		})
-	},
-)
-
-describe(
-	'gate --hook: a record of an older cli (no step hashes)',
-	{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
-	() => {
-		it('a whole-key green full record without step hashes → the test steps answered as before (the existing reuse line), the other hook steps run', async () => {
-			const hookPackage = createHookPackage()
-			const { root } = hookPackage
-			await seedFullGate(root)
-			const tree = indexTreeOf({ root })
-			stripStepHashes({ root, tree })
-
-			const result = await runHookIn({ cwd: root })
-
-			expect(result.exitCode).toBe(0)
-			expect(result.output).toMatch(/^gate --hook: tests reused from gate --full green on tree /m)
-			expect(result.output).toMatch(/^ok +check\b/m)
-			expect(runsOf(hookPackage)).toEqual([2, 1])
 		})
 	},
 )

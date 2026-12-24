@@ -49,7 +49,8 @@ jobs:
           DIALECTE_XDIST_PYTHON: ${{ steps.setup-python.outputs.python-path }}
         run: npx vitest run --shard=${{ matrix.shard }}/8
 
-  # the config homes differ per platform (%APPDATA%, path keys compared whatever the case): their tests on Windows
+  # the config homes differ per platform (%APPDATA%, path keys compared whatever the case), and so does reading a
+  # process's start time: their tests on Windows
   config-windows:
     runs-on: windows-2025
     timeout-minutes: 30
@@ -76,7 +77,7 @@ jobs:
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
 
       - name: Run config tests
-        run: npx vitest run src/lib/config/ src/commands/config src/lib/release/
+        run: npx vitest run src/lib/config/ src/commands/config src/lib/release/ src/lib/process-start-time.test.ts src/lib/pid-lock-own.test.ts
 
   # every host read the lot verbs make, run once on the real gh through the cli's own code: a part of `test`, so
   # ci-ok requires it on every pull request and queue run. The token is lowered to these read scopes here; a

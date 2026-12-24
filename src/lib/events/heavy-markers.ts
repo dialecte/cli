@@ -5,15 +5,16 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { isWriterConfirmed, writerStateOf } from '../pid-lock.ts'
 import { isProcessAlive } from '../process-alive.ts'
 import { ownProcessStartTime, processStartTime } from '../process-start-time.ts'
 import { publishOnce } from '../store/publish.ts'
 import { stateFolder } from '../store/state-folder.ts'
 import { HEAVY_MARKER_NAME_PATTERN, HEAVY_MARKER_SEGMENTS } from './heavy-markers.constants.ts'
 
+import type { PidCheck } from '../pid-lock.types.ts'
 import type {
 	HeavyMarker,
-	HeavyMarkerCheck,
 	HeavyMarkerLocation,
 	WriteHeavyMarkerParams,
 } from './heavy-markers.types.ts'
@@ -63,7 +64,7 @@ export function removeHeavyMarker(params: { path: string }): void {
 
 /** The markers whose process runs now with the start time they hold; dead ones are ignored and left. */
 export function readLiveHeavyMarkers(
-	params: HeavyMarkerLocation & { check?: HeavyMarkerCheck } = {},
+	params: HeavyMarkerLocation & { check?: PidCheck } = {},
 ): HeavyMarker[] {
 	const folder = markerFolderOf(params)
 	const live: { name: string; marker: HeavyMarker }[] = []
@@ -94,7 +95,7 @@ function markerNamesIn(params: { folder: string }): string[] {
  * the one it holds (or holds none); one whose pid runs with a start time that cannot be read stays (readers still
  * count it not live); a file that does not parse goes only when the pid in its name does not run.
  */
-function sweepDeadMarkers(params: { folder: string; check: HeavyMarkerCheck | undefined }): void {
+function sweepDeadMarkers(params: { folder: string; check: PidCheck | undefined }): void {
 	const { folder, check } = params
 	for (const name of markerNamesIn({ folder })) {
 		const path = join(folder, name)
@@ -118,47 +119,54 @@ function readMarker(params: { path: string }): HeavyMarker | undefined {
 	}
 }
 
-/** Live: the pid runs AND its start time is the one the marker holds (a missing or unreadable one is dead). */
-function isLive(params: { marker: HeavyMarker; check: HeavyMarkerCheck | undefined }): boolean {
+/** Live: the writer is confirmed running with the start time the marker holds (a missing or unreadable one is not live). */
+function isLive(params: { marker: HeavyMarker; check: PidCheck | undefined }): boolean {
 	const { marker, check } = params
 	if (typeof marker.startTime !== 'string') return false
-	if (!isAlive({ pid: marker.pid, check })) return false
-	const current =
-		marker.pid === process.pid ? ownStartTimeOf({ check }) : startTimeOf({ pid: marker.pid, check })
-	return current !== undefined && current === marker.startTime
+	return isWriterConfirmed({
+		writer: { pid: marker.pid, started: marker.startTime },
+		check: markerCheckOf({ check }),
+	})
 }
 
 /**
  * Dead for the sweep: the pid does not run, or it runs with another start time than the marker's (or the marker holds
  * none). A pid that runs but whose start time cannot be read now is kept: a passing failure of `ps` removes nothing.
  */
-function isSurelyDead(params: {
-	marker: HeavyMarker
-	check: HeavyMarkerCheck | undefined
-}): boolean {
+function isSurelyDead(params: { marker: HeavyMarker; check: PidCheck | undefined }): boolean {
 	const { marker, check } = params
 	if (typeof marker.startTime !== 'string') return true
-	if (!isAlive({ pid: marker.pid, check })) return true
-	const current =
-		marker.pid === process.pid ? ownStartTimeOf({ check }) : startTimeOf({ pid: marker.pid, check })
-	return current !== undefined && current !== marker.startTime
+	return (
+		writerStateOf({
+			writer: { pid: marker.pid, started: marker.startTime },
+			check: markerCheckOf({ check }),
+		}) === 'gone'
+	)
+}
+
+/** The check the rule reads through: this process's own start time comes from the once-per-process read. */
+function markerCheckOf(params: { check: PidCheck | undefined }): PidCheck {
+	const { check } = params
+	return {
+		isAlive: check?.isAlive,
+		startTimeOf: function startTimeOfMarkerWriter(pid) {
+			return pid === process.pid ? ownStartTimeOf({ check }) : startTimeOf({ pid, check })
+		},
+	}
 }
 
 /** Whether the pid runs, through the injected check when given. */
-function isAlive(params: { pid: number; check: HeavyMarkerCheck | undefined }): boolean {
+function isAlive(params: { pid: number; check: PidCheck | undefined }): boolean {
 	return (params.check?.isAlive ?? isProcessAlive)(params.pid)
 }
 
 /** The pid's start time, through the injected check when given. */
-function startTimeOf(params: {
-	pid: number
-	check: HeavyMarkerCheck | undefined
-}): string | undefined {
+function startTimeOf(params: { pid: number; check: PidCheck | undefined }): string | undefined {
 	return (params.check?.startTimeOf ?? processStartTime)(params.pid)
 }
 
 /** This process's start time, read once per process. */
-function ownStartTimeOf(params: { check: HeavyMarkerCheck | undefined }): string | undefined {
+function ownStartTimeOf(params: { check: PidCheck | undefined }): string | undefined {
 	return ownProcessStartTime({
 		read: (pid) => startTimeOf({ pid, check: params.check }),
 	})

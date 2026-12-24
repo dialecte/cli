@@ -1,6 +1,6 @@
 /**
  * `handover run` after a hook that reused a green `gate --full`: the hook record is keyed by the tree the
- * commit records, the reuse line is read into the note and the card, and a merge lot is not marked stale.
+ * commit records, the per-step reuse line is read into the note and the card, and a merge lot is not marked stale.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,6 @@ import {
 	TEST_HOOK_STEP,
 	WRITTEN_REUSE_AT,
 	WRITTEN_REUSE_HEAD,
-	WRITTEN_REUSE_TREE,
 } from '../../test/gate-hook.constants.ts'
 import { readFullRecord, stepReusedLineOf } from '../../test/gate-hook.ts'
 import { readRecordFile } from '../../test/gate-records.ts'
@@ -48,7 +47,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { GateRecord } from '../lib/gate-records/gate-records.types.ts'
 
-const REUSE_LINE = `gate --hook: tests reused from gate --full green on tree ${WRITTEN_REUSE_TREE} at ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`
+const STEP_REUSE_LINE = `gate --hook: reused tests from full ${WRITTEN_REUSE_AT} (HEAD ${WRITTEN_REUSE_HEAD})`
 
 /** A shell command printing each line as given. */
 function printLines(lines: readonly string[]): string {
@@ -83,7 +82,7 @@ describe(
 )
 
 describe('handover run: a hook that reused', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
-	it('the hook output holds the reuse line under test:hook → the recorded step is passed with the note naming the reused run', async () => {
+	it('the hook output holds the per-step reuse line under test:hook → the recorded step is passed with the note naming the reused run', async () => {
 		const root = createHookedPackage({
 			hookCounter: createCounter(),
 			gateCounter: createCounter(),
@@ -91,7 +90,7 @@ describe('handover run: a hook that reused', { timeout: SCRATCH_REPOSITORY_TIMEO
 				'',
 				`> demo@1.0.0 ${TEST_HOOK_STEP}`,
 				'> node src/cli.ts gate --hook',
-				REUSE_LINE,
+				STEP_REUSE_LINE,
 			]),
 		})
 		editReadLot(root)
@@ -110,7 +109,7 @@ describe('handover run: a hook that reused', { timeout: SCRATCH_REPOSITORY_TIMEO
 		})
 	})
 
-	it('the hook output holds the reuse line → the card line says reused by the hook, never (the tree changed since)', async () => {
+	it('the hook output holds the per-step reuse line → the card line says reused by the hook, never (the tree changed since)', async () => {
 		const root = createHookedPackage({
 			hookCounter: createCounter(),
 			gateCounter: createCounter(),
@@ -118,7 +117,7 @@ describe('handover run: a hook that reused', { timeout: SCRATCH_REPOSITORY_TIMEO
 				'',
 				`> demo@1.0.0 ${TEST_HOOK_STEP}`,
 				'> node src/cli.ts gate --hook',
-				REUSE_LINE,
+				STEP_REUSE_LINE,
 			]),
 		})
 		editReadLot(root)

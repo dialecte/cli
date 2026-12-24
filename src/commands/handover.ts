@@ -123,6 +123,7 @@ import { renderLegend } from '../lib/legend/render-legend.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
 import { jsonOf, joinedOf, textOf } from '../lib/print/print.ts'
+import { ownProcessStartTime } from '../lib/process-start-time.ts'
 import { formatDuration } from '../lib/progress/format-duration.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
@@ -615,7 +616,11 @@ async function runHandoverOf(params: {
 	}
 	params.afterCheck?.()
 	// a real run marks its folder: a gate does not run under a hand-over committing now
-	const releaseRunMarker = writeRunMarker({ folder: handover.folder, now: new Date() })
+	const releaseRunMarker = writeRunMarker({
+		folder: handover.folder,
+		now: new Date(),
+		startTime: ownProcessStartTime(),
+	})
 	// an abandon that checked before this marker existed: its marker wins, nothing is committed
 	if (readAbandonedMarker(handover.folder)) {
 		releaseRunMarker()

@@ -90,9 +90,9 @@ gate - The package's Definition of Done with the real counts
     next number of its store's gate sequence (<git common dir>/dialecte-gate-sequence, or the given
     store's), under one lock held only to number, write and store a record and fold the lot's
     tests.json; a run that cannot take it within 30 s, or finds that counter missing or damaged
-    while records are numbered, is not on record: its ! line says so and it exits 1 (before its
-    steps: nothing run); in a lot's worktree a given store other than the repository's is refused; a
-    record without a number reads as none
+    while records are numbered, is not on record: its ! line says so and it exits 1 (a commit hook
+    keeps its steps' exit); in a lot's worktree a given store other than the repository's is
+    refused; a record without a number reads as none
   --full and --release hold the machine awake while they run (macOS: caffeinate -i -w <pid>;
     DIALECTE_KEEP_AWAKE=0 turns it off); a run that spanned a sleep keeps sleptMs on its record and
     the card says it
@@ -243,11 +243,9 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   the gate says so in one line before its verdict (`"stored": false` with `--json`). A run whose steps
   ran is also stored by its tree in the repository's common git folder, `dialecte-checks/<tree>.json`
   (`git rev-parse --git-common-dir`), which every worktree of the repository reads (the newest record
-  kept per mode and key). A writer takes the tree's lock first, `<tree>.json.lock` (its pid and its start time,
-  written beside it and linked into place, so the lock is never seen empty), reads the file again under it and
-  merges its record in, so two writers of one tree lose no record within the wait; a lock whose pid is gone, or
-  alive with another start time (a reused pid), is stale and taken over; a live holder, or an empty lock, is waited
-  for up to 5 s, then the write goes ahead without the lock (re-read, merged, the holder's lock left alone).
+  kept per mode and key). A record is numbered, written and stored under the gate sequence's lock (its pid and its start time):
+  a run that finds it held waits up to 30 s, then refuses and writes nothing past the holder; only the holder
+  releases it, and a run whose lock is no longer its own is not on record.
   Before its steps, a gate looks there: a green record of the same mode and the
   same key answers instead of running them -
   `reused: gate --<mode> green on this tree at <time> (HEAD <sha>)`, the record's step lines, then
@@ -289,9 +287,7 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   one go, after `gate --hook: no green record of tree <tree> with this install answers a hook step: running <steps>`
   (rerun serially on a failure, as the gate does), then one vitest summary line of their summed counts and
   `gate --hook: green` or `gate --hook: failed at <step>` (exit 1); when every step is answered only the reused
-  lines are printed. A record of an older cli (no step hashes) answers the test steps with its whole key only while that
-  key still matches: an older cli keyed the install on the lock file's bytes, so in practice only a package with no
-  installed lock; elsewhere the steps run once and their new record answers from then on.
+  lines are printed.
   Every hook run with a HEAD writes a `hook-gate` record of the index tree - only when the working files are that
   tree, before and after the steps (a partial commit leaves none) - so a later hook of the same tree, install and
   steps is answered from it. Given `DIALECTE_CHECK_STORE` (an absolute path to a git common dir: `handover run

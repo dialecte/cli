@@ -34,7 +34,6 @@ export const HOOK_GATE_COMMAND = [
 /** The time and HEAD a reuse line of a hook output names, when the output is written by hand. */
 export const WRITTEN_REUSE_AT = '2026-11-03T10:00:00.000Z'
 export const WRITTEN_REUSE_HEAD = 'b'.repeat(12)
-export const WRITTEN_REUSE_TREE = 'a'.repeat(12)
 
 /** The hook steps of a hook package (`createHookPackage`), in list order. */
 export const HOOK_STEP_NAMES = ['check', 'tests']

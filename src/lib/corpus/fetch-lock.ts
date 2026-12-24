@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { isProcessAlive } from '../process-alive.ts'
 import { FETCH_LOCK_FILE } from './corpus.constants.ts'
 
 import type { FetchLock } from './corpus.types.ts'
@@ -23,7 +24,7 @@ export function acquireFetchLock(params: { cache: string }): FetchLock {
 	if (createdExclusively(file)) return { kind: 'acquired' }
 	const holder = holderOf(file)
 	if (holder === undefined) return { kind: 'unreadable' }
-	if (isRunning(holder)) return { kind: 'held', pid: holder }
+	if (isProcessAlive(holder)) return { kind: 'held', pid: holder }
 	rmSync(file, { force: true })
 	if (createdExclusively(file)) return { kind: 'acquired' }
 	const taker = holderOf(file)
@@ -55,15 +56,5 @@ function holderOf(file: string): number | undefined {
 		return text !== '' && Number.isSafeInteger(pid) && pid > 0 ? pid : undefined
 	} catch {
 		return undefined
-	}
-}
-
-/** Whether a process with this id runs (one this user may not signal runs too). */
-function isRunning(pid: number): boolean {
-	try {
-		process.kill(pid, 0)
-		return true
-	} catch (error) {
-		return error instanceof Error && 'code' in error && error.code === 'EPERM'
 	}
 }

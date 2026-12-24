@@ -16,8 +16,9 @@ import {
 import { MUTATION_RUNS_FOLDER } from './mutation.constants.ts'
 import { mutationStoreFolderOf, readRuns } from './run-store.ts'
 
+import type { PidCheck } from '../pid-lock.types.ts'
 import type { DropResult } from './mutation-agent.types.ts'
-import type { OwnerCheck, RunEntry } from './mutation.types.ts'
+import type { RunEntry } from './mutation.types.ts'
 
 /**
  * Removes the entry of an abandoned run, or of a reported run that a newer reported run of its package and branch
@@ -29,7 +30,7 @@ export function dropRun(
 		runId: string
 		/** A test seam: called under the ledger lock once the run passed every check, before its file is removed. */
 		afterDecision?: () => void
-	} & OwnerCheck,
+	} & PidCheck,
 ): DropResult {
 	const { root, runId, isAlive, startTimeOf, afterDecision } = params
 	const store = mutationStoreFolderOf(root)

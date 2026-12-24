@@ -9,7 +9,12 @@ import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { FILE, WHOLE_FILES } from '../../test/commit-set-lot.constants.ts'
-import { commitSetLotOf, startHandoverRunIn } from '../../test/commit-set-lot.ts'
+import {
+	commitSetLineOf,
+	commitSetLotOf,
+	lineViewOf,
+	startHandoverRunIn,
+} from '../../test/commit-set-lot.ts'
 import { createHookPackage, runHookIn } from '../../test/gate-hook.ts'
 import { addRoundOf, cancelLot } from '../../test/landing-lot.ts'
 import { manifestOf, stageIn } from '../../test/scope-guard-lot.ts'
@@ -21,18 +26,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ScopeGuardLot } from '../../test/scope-guard-lot.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 
+/** The files of entries b and c of the commit list. */
+const LATER_ENTRIES = { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE }
+
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
-
-/** The commit-set line of a hook run, as `<status>: <reason>`; undefined when the run printed none. */
-function commitSetLineOf(result: CommandResult): string | undefined {
-	for (const line of result.output.split('\n')) {
-		const match = /^(ok|skip|FAIL) +commit-set +(.*)$/.exec(line)
-		if (match) return `${match[1]}: ${match[2]}`
-	}
-	return undefined
-}
 
 /** A hook run read for its commit-set line, its exit and the line naming the step it failed at. */
 function viewOf(result: CommandResult): {
@@ -41,8 +40,7 @@ function viewOf(result: CommandResult): {
 	failedAt: string[]
 } {
 	return {
-		exitCode: result.exitCode,
-		line: commitSetLineOf(result),
+		...lineViewOf(result),
 		failedAt: result.output.split('\n').filter((line) => line.startsWith('gate --hook: failed at')),
 	}
 }
@@ -82,10 +80,7 @@ describe('gate --hook - the commit-set step on a lot branch', { timeout: 240_000
 			title: 'entry a staged, entries b and c left -> ok commit-set, entry 1 of 3 with its message',
 			change: function leaveBAndC(lot) {
 				stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-				writeFiles({
-					root: lot.worktree,
-					files: { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE },
-				})
+				writeFiles({ root: lot.worktree, files: LATER_ENTRIES })
 			},
 			line: 'ok: entry 1 of 3: feat: a',
 			failedAt: [],
@@ -144,10 +139,7 @@ describe('gate --hook - the commit-set step on a lot branch', { timeout: 240_000
 		const check = countingStep({ counter: createCounter(), name: 'check' })
 		const lot = commitSetLotOf({ dialecte: { gate: { full: [check], hook: [check] } } })
 		stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-		writeFiles({
-			root: lot.worktree,
-			files: { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE },
-		})
+		writeFiles({ root: lot.worktree, files: LATER_ENTRIES })
 
 		await expect(
 			runHookIn({ cwd: lot.worktree }).then(function tddLine(result) {
@@ -205,6 +197,8 @@ describe('gate --hook - the commit-set step on a lot branch', { timeout: 240_000
 })
 
 describe('gate --hook - the commit-set step skips', { timeout: 240_000 }, () => {
+	const THROWAWAY_SKIP =
+		"skip: a review throwaway: its round's fixes are held when they reach the lot's branch"
 	it('a merge of the base while MERGE_HEAD is set -> skip commit-set', async () => {
 		const lot = commitSetLotOf()
 		git({ root: lot.worktree, args: ['merge', '-q', '--no-ff', '--no-commit', 'main'] })
@@ -219,9 +213,16 @@ describe('gate --hook - the commit-set step skips', { timeout: 240_000 }, () => 
 		const throwaway = addRoundOf({ lot, round: 1 })
 		stageIn({ root: throwaway, files: { 'src/a1.ts': FILE } })
 
-		await expect(runHookIn({ cwd: throwaway }).then(commitSetLineOf)).resolves.toBe(
-			"skip: a review throwaway: its round's fixes are held when they reach the lot's branch",
-		)
+		await expect(runHookIn({ cwd: throwaway }).then(commitSetLineOf)).resolves.toBe(THROWAWAY_SKIP)
+	})
+
+	it('a review throwaway with an unconfirmed hand-over marker -> skip commit-set', async () => {
+		const lot = commitSetLotOf()
+		const throwaway = addRoundOf({ lot, round: 1 })
+		stageIn({ root: throwaway, files: { 'src/a1.ts': FILE } })
+		startHandoverRunIn({ ...lot, worktree: throwaway }, { pid: process.ppid })
+
+		await expect(runHookIn({ cwd: throwaway }).then(commitSetLineOf)).resolves.toBe(THROWAWAY_SKIP)
 	})
 
 	it("a canceled lot's kept worktree -> skip commit-set, a terminal lot", async () => {
@@ -320,12 +321,10 @@ describe(
 			stageIn({ root: lot.worktree, files: { 'src/a1.ts': 'generated\n' } })
 			writeFiles({ root: lot.worktree, files: { 'src/b1.ts': FILE } })
 
-			await expect(
-				runHookIn({ cwd: lot.worktree }).then((result) => ({
-					exitCode: result.exitCode,
-					line: commitSetLineOf(result),
-				})),
-			).resolves.toEqual({ exitCode: 0, line: 'ok: entry 1 of 2: feat: a' })
+			await expect(runHookIn({ cwd: lot.worktree }).then(lineViewOf)).resolves.toEqual({
+				exitCode: 0,
+				line: 'ok: entry 1 of 2: feat: a',
+			})
 		})
 
 		it('the same with a stray note outside the scope -> the unstaged check still fails, naming the note alone', async () => {
@@ -346,12 +345,10 @@ describe(
 			stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
 			writeFiles({ root: lot.worktree, files: { 'src/b1.ts': 'stale\n' } })
 
-			await expect(
-				runHookIn({ cwd: lot.worktree }).then((result) => ({
-					exitCode: result.exitCode,
-					line: commitSetLineOf(result),
-				})),
-			).resolves.toEqual({ exitCode: 0, line: 'ok: entry 1 of 2: feat: a' })
+			await expect(runHookIn({ cwd: lot.worktree }).then(lineViewOf)).resolves.toEqual({
+				exitCode: 0,
+				line: 'ok: entry 1 of 2: feat: a',
+			})
 		})
 
 		it("a hand-over repository, the generator rewriting a committed entry's file -> fails naming it", async () => {
@@ -408,37 +405,41 @@ describe('gate --hook - the commit-set step on edge commits', { timeout: 240_000
 })
 
 describe('gate --hook - the commit-set step in a hand-over run', { timeout: 240_000 }, () => {
-	it('a hand-over run commit cutting entry b in two -> skip commit-set: the reviewed folder holds its own list', async () => {
+	const REUSED = { pid: process.ppid, startTime: 'Thu Jan  1 00:00:00 1970' }
+	const SKIP = 'skip: a hand-over commit: the reviewed folder holds its own commit list'
+	const UNCONFIRMED = `^FAIL: could not confirm writer ${process.ppid}: .+; run again$`
+	it.each([
+		{
+			title: 'a hand-over marker, a live run of this process: skip',
+			expected: { exitCode: 0, line: SKIP },
+		},
+		{
+			title: 'a hand-over marker, a reused pid: the commit set is judged',
+			marker: REUSED,
+			expected: { exitCode: 1, line: expect.stringMatching(/^FAIL: .*cut in two/) },
+		},
+		{
+			title: 'a hand-over marker, a pid that runs, no start recorded: unconfirmed',
+			marker: { pid: process.ppid },
+			expected: { exitCode: 1, line: expect.stringMatching(new RegExp(UNCONFIRMED)) },
+		},
+	])('$title', async ({ marker, expected }) => {
 		const lot = commitSetLotOf()
 		stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE, 'src/b1.ts': FILE } })
-		writeFiles({
-			root: lot.worktree,
-			files: { 'src/b2.ts': FILE, 'src/c.ts': FILE },
-		})
-		startHandoverRunIn(lot)
-
-		const result = await runHookIn({ cwd: lot.worktree })
-
-		expect({ exitCode: result.exitCode, line: commitSetLineOf(result) }).toEqual({
-			exitCode: 0,
-			line: 'skip: a hand-over commit: the reviewed folder holds its own commit list',
-		})
+		writeFiles({ root: lot.worktree, files: { 'src/b2.ts': FILE, 'src/c.ts': FILE } })
+		startHandoverRunIn(lot, marker)
+		await expect(runHookIn({ cwd: lot.worktree }).then(lineViewOf)).resolves.toEqual(expected)
 	})
 })
 
 describe(
 	'gate --hook - the commit-set step on real deletions, renames and overlapping briefs',
-	{
-		timeout: 240_000,
-	},
+	{ timeout: 240_000 },
 	() => {
 		it('entry a staged as a deletion of its committed file, entries b and c written -> ok commit-set, entry 1 of 3', async () => {
 			const lot = commitSetLotOf({ baseFiles: { 'src/a1.ts': FILE } })
 			git({ root: lot.worktree, args: ['rm', '-q', '--', 'src/a1.ts'] })
-			writeFiles({
-				root: lot.worktree,
-				files: { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE },
-			})
+			writeFiles({ root: lot.worktree, files: LATER_ENTRIES })
 
 			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 				exitCode: 0,
@@ -521,10 +522,10 @@ describe('gate --hook - the commit-set step and the sync outputs', { timeout: 24
 			files: {
 				'.agents/skills/.dialecte-skills.json': `${JSON.stringify({ installed: ['demo'], versions: {} })}\n`,
 				'.agents/skills/demo/SKILL.md': '---\nname: demo\n---\n',
+				'src/b1.ts': FILE,
 			},
 		})
 		stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-		writeFiles({ root: lot.worktree, files: { 'src/b1.ts': FILE } })
 
 		await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 			exitCode: 0,
@@ -564,9 +565,11 @@ describe(
 				],
 			})
 			stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-			writeFiles({ root: lot.worktree, files: { '.dialecte/mutation-records.json': '{}\n' } })
+			writeFiles({
+				root: lot.worktree,
+				files: { '.dialecte/mutation-records.json': '{}\n', 'src/b1.ts': FILE },
+			})
 			git({ root: lot.worktree, args: ['add', '-f', '.dialecte/mutation-records.json'] })
-			writeFiles({ root: lot.worktree, files: { 'src/b1.ts': FILE } })
 
 			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 				exitCode: 0,
@@ -580,10 +583,7 @@ describe(
 			git({ root: lot.root, args: ['branch', '-m', 'main', 'trunk'] })
 			git({ root: lot.root, args: ['remote', 'remove', 'origin'] })
 			stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
-			writeFiles({
-				root: lot.worktree,
-				files: { 'src/b1.ts': FILE, 'src/b2.ts': FILE, 'src/c.ts': FILE },
-			})
+			writeFiles({ root: lot.worktree, files: LATER_ENTRIES })
 
 			await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toEqual({
 				exitCode: 1,

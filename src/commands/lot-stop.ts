@@ -8,8 +8,7 @@ import { basename, dirname } from 'node:path'
 
 import { abandonHandover } from '../lib/handover/abandon-handover.ts'
 import { linkedWorktreeLockPath } from '../lib/handover/handover-lock.ts'
-import { readRunMarker } from '../lib/handover/handover-marker-read.ts'
-import { runningRefusal } from '../lib/handover/handover-run-marker.ts'
+import { readRunningMarker, runningRefusal } from '../lib/handover/handover-run-marker.ts'
 import { registeredEntryOf } from '../lib/handover/handover-store-read.ts'
 import { recordHandoverState } from '../lib/handover/handover-store.ts'
 import { HANDOVER_ABANDON_TEXTS } from '../lib/handover/handover.constants.ts'
@@ -206,7 +205,7 @@ function stopDamaged(params: {
 	beforeMoveAside: InterleavingSeam | undefined
 }): CommandResult {
 	const { lotFolder, damage, json } = params
-	const running = readRunMarker(lotFolder)
+	const running = readRunningMarker(lotFolder)
 	if (running !== undefined)
 		return lotRefusalExit({
 			lines: [

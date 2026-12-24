@@ -1,3 +1,4 @@
+import type { PidCheck } from '../pid-lock.types.ts'
 import type { StateFolderLocation } from '../store/store.types.ts'
 
 /** What a live marker holds: one heavy step running now, machine-wide. */
@@ -13,12 +14,6 @@ export type HeavyMarker = {
 	started: string
 }
 
-/** What tells whether a marker's process still runs: injected by the tests only. */
-export type HeavyMarkerCheck = {
-	isAlive?: (pid: number) => boolean
-	startTimeOf?: (pid: number) => string | undefined
-}
-
 /** Where the state folder comes from: the process's environment and home unless given. */
 export type HeavyMarkerLocation = StateFolderLocation
 
@@ -28,6 +23,6 @@ export type WriteHeavyMarkerParams = HeavyMarkerLocation & {
 	lot: string | null
 	repository: string
 	worktree: string
-	check?: HeavyMarkerCheck
+	check?: PidCheck
 	now?: Date
 }

@@ -120,12 +120,6 @@ export function readFullRecord(root: string): GateRecord {
 	return record
 }
 
-/** The one line a hook answered from a green `gate --full` of `tree` prints. */
-export function reuseLineOf(params: { tree: string; record: GateRecord }): string {
-	const { tree, record } = params
-	return `gate --hook: tests reused from gate --full green on tree ${tree.slice(0, HOOK_TREE_LENGTH)} at ${record.at} (HEAD ${record.head.slice(0, HOOK_TREE_LENGTH)})`
-}
-
 /** The first line of a hook that found no record to answer from: it names the steps it runs (default: a hook package's). */
 export function runningLineOf(params: { tree: string; steps?: readonly string[] }): string {
 	const steps = (params.steps ?? HOOK_STEP_NAMES).join(', ')
@@ -181,17 +175,6 @@ function rewriteTreeRecords(params: {
 		join(commonGitDirOf(params.root), CHECK_STORE_FOLDER, `${params.tree}.json`),
 		`${JSON.stringify(records, null, 2)}\n`,
 	)
-}
-
-/** Every record of `tree` in the store of `root`, as a record of an older cli wrote it: no step carries a `stepHash`. */
-export function stripStepHashes(params: { root: string; tree: string }): void {
-	rewriteTreeRecords({
-		...params,
-		change: (record) => ({
-			...record,
-			steps: record.steps.map(({ stepHash: _stepHash, ...step }) => step),
-		}),
-	})
 }
 
 /** Every record of `tree` in the store of `root` with the step `step` marked skipped. */

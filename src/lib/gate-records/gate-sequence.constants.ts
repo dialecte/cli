@@ -41,3 +41,10 @@ export const WORKTREES_FOLDER = 'worktrees'
 
 /** The place of the mode in the name of a worktree's gate record file (`GATE_RECORD_FILE`). */
 export const MODE_PLACEHOLDER = '{mode}'
+
+/** The refusal of a hold whose lock is no longer this process's: its run is not on record. */
+export const GATE_SEQUENCE_LOST = 'the gate sequence lock is no longer held by this run'
+
+/** The refusal of a hold whose live holder recorded no start time: `{pid}` the holder, `{lock}` the lock's path, `{seconds}` the wait. */
+export const GATE_SEQUENCE_HELD_UNCONFIRMED =
+	'{lock} is held by pid {pid} for over {seconds} s; its start time is not recorded: if process {pid} is not running this cli, remove {lock}'

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { deadPid } from '../../../test/dead-pid.ts'
@@ -6,6 +7,8 @@ import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { writeRecordFile } from '../../../test/store-records.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { readAbandonedMarker, readRunMarker } from './handover-marker-read.ts'
+import { writeRunMarker } from './handover-run-marker.ts'
+import { HANDOVER_RUN_MARKER_FILE } from './handover.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -50,6 +53,52 @@ describe('readRunMarker', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const folder = temporaryFolder('dialecte-markers-')
 
 		expect(readRunMarker(folder)).toBeUndefined()
+	})
+})
+
+const WRITTEN_AT = '2026-11-08T10:00:00.000Z'
+
+describe('the run marker and its start time', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each([
+		{
+			title: 'a start time given → running.json holds it',
+			startTime: 'Wed Nov 18 10:00:00 2026',
+			expected: { pid: process.pid, startedAt: WRITTEN_AT, startTime: 'Wed Nov 18 10:00:00 2026' },
+		},
+		{
+			title: 'no start time (undefined) → running.json has no startTime field',
+			startTime: undefined,
+			expected: { pid: process.pid, startedAt: WRITTEN_AT },
+		},
+	])('writeRunMarker: $title', ({ startTime, expected }) => {
+		const folder = temporaryFolder('dialecte-markers-')
+
+		const release = writeRunMarker({ folder, now: new Date(WRITTEN_AT), startTime })
+		const written: unknown = JSON.parse(
+			readFileSync(join(folder, HANDOVER_RUN_MARKER_FILE), 'utf8'),
+		)
+		release()
+
+		expect(written).toEqual(expected)
+	})
+
+	it('readRunMarker: running.json naming a live pid with a startTime → the marker, startTime kept', () => {
+		const folder = temporaryFolder('dialecte-markers-')
+		writeRecordFile({
+			folder,
+			name: 'running.json',
+			text: JSON.stringify({
+				pid: process.pid,
+				startedAt: WRITTEN_AT,
+				startTime: 'Wed Nov 18 10:00:00 2026',
+			}),
+		})
+
+		expect(readRunMarker(folder)).toEqual({
+			pid: process.pid,
+			startedAt: WRITTEN_AT,
+			startTime: 'Wed Nov 18 10:00:00 2026',
+		})
 	})
 })
 

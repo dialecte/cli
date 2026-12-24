@@ -310,10 +310,6 @@ export const RELEASE_NOT_COVERING_LINE =
 /** `gate --hook` on a package whose hook list resolves to no step. */
 export const GATE_HOOK_NO_STEP_LINE = 'gate --hook: no hook step in gate --full'
 
-/** `gate --hook` answered by a green `gate --full` record of the committed tree: the line it prints. */
-export const GATE_HOOK_REUSED_LINE =
-	'gate --hook: tests reused from gate --full green on tree {tree} at {at} (HEAD {head})'
-
 /**
  * `gate --hook` answered one step from the record of a run of another mode: the step, then the mode, time and short
  * HEAD of the run that really ran it (the origin of the answer).
@@ -327,17 +323,6 @@ export const GATE_HOOK_STEP_REUSED_LINE =
  */
 export const GATE_HOOK_STEP_REUSED_PATTERN =
 	/^gate --hook: reused (\S+) from (\S+) (\S+) \(HEAD ([0-9a-f]+)\)$/gm
-
-/** `gate --hook` answered by a green covering `gate --release` record of the committed tree: the line it prints. */
-export const GATE_HOOK_RELEASE_REUSED_LINE =
-	'gate --hook: tests reused from gate --release green on tree {tree} at {at} (HEAD {head})'
-
-/**
- * `GATE_HOOK_REUSED_LINE` or `GATE_HOOK_RELEASE_REUSED_LINE` as a hook's output holds it: the tree, the time and the
- * HEAD it names (groups 1 to 3).
- */
-export const GATE_HOOK_REUSED_PATTERN =
-	/^gate --hook: tests reused from gate --(?:full|release) green on tree (\S+) at (\S+) \(HEAD ([0-9a-f]+)\)$/m
 
 /**
  * `gate --hook` when no green record of the committed tree and install answers any hook step: the line before the

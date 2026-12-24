@@ -18,16 +18,16 @@ import { basename, join } from 'node:path'
 
 import { commonGitFolderOf, currentBranchOf } from '../git.ts'
 import { readPackageJson } from '../package-json.ts'
-import { isProcessAlive } from '../process-alive.ts'
+import { writerStateOf } from '../pid-lock.ts'
 import { processStartTime } from '../process-start-time.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { MUTATION_RUNS_FOLDER, MUTATION_STORE_FOLDER } from './mutation.constants.ts'
 import { isRunEntry } from './run-entry.ts'
 
+import type { PidCheck } from '../pid-lock.types.ts'
 import type {
 	AbandonResult,
 	MutationMode,
-	OwnerCheck,
 	RunCounts,
 	RunEntry,
 	StartTimeReader,
@@ -103,7 +103,7 @@ export function finishRun(params: {
  * Every run of the repository, oldest first, a `running` one whose owner is gone read as `died`: no process holds
  * its pid, or the process holding it started at another time than the owner did.
  */
-export function readRuns(params: { root: string } & OwnerCheck): RunEntry[] {
+export function readRuns(params: { root: string } & PidCheck): RunEntry[] {
 	return readStoredRuns(params.root).map((entry) => classifyRun({ entry, check: params }))
 }
 
@@ -121,7 +121,7 @@ export function readStoredRuns(root: string): RunEntry[] {
 }
 
 /** Marks a `died` run `abandoned`; a `running` or `reported` run is refused. Deletes nothing. */
-export function abandonRun(params: { root: string; runId: string } & OwnerCheck): AbandonResult {
+export function abandonRun(params: { root: string; runId: string } & PidCheck): AbandonResult {
 	const { root, runId } = params
 	const stored = readStoredRun({ root, runId })
 	if (!stored) return { ok: false, reason: `no mutation run ${runId} in ${runsFolderOf(root)}` }
@@ -181,13 +181,13 @@ function parseRunEntry(path: string): RunEntry | undefined {
 	}
 }
 
-function classifyRun(params: { entry: RunEntry; check: OwnerCheck }): RunEntry {
+function classifyRun(params: { entry: RunEntry; check: PidCheck }): RunEntry {
 	const { entry, check } = params
 	if (entry.state !== 'running') return entry
 	return isOwnerAlive({ entry, check }) ? entry : { ...entry, state: 'died' }
 }
 
-function isOwnerAlive(params: { entry: RunEntry; check: OwnerCheck }): boolean {
+function isOwnerAlive(params: { entry: RunEntry; check: PidCheck }): boolean {
 	const { entry, check } = params
 	return isOwnerProcessAlive({ pid: entry.pid, startedAt: entry.ownerStartedAt, check })
 }
@@ -199,13 +199,10 @@ function isOwnerAlive(params: { entry: RunEntry; check: OwnerCheck }): boolean {
 export function isOwnerProcessAlive(params: {
 	pid: number
 	startedAt: string | undefined
-	check?: OwnerCheck
+	check?: PidCheck
 }): boolean {
-	const { pid, startedAt, check = {} } = params
-	if (!(check.isAlive ?? isProcessAlive)(pid)) return false
-	if (startedAt === undefined) return true
-	const started = (check.startTimeOf ?? processStartTime)(pid)
-	return started === undefined || started === startedAt
+	const { pid, startedAt, check } = params
+	return writerStateOf({ writer: { pid, started: startedAt }, check }) !== 'gone'
 }
 
 /** A run id that sorts by start time and never repeats: `20261102T100000Z-1a2b3c4d`. */

@@ -23,6 +23,7 @@ import {
 } from '../../test/handover-store-scenario.ts'
 import { GO_AHEAD_ARGV } from '../../test/store-lot-guard-workspace.constants.ts'
 import { HANDOVER_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { REUSED_PID_START } from '../lib/handover/handover-lock-start-time.constants.ts'
 import { handoverLockPath } from '../lib/handover/handover-lock.ts'
 import {
 	COMMIT_SCRIPT_FILE,
@@ -99,6 +100,30 @@ describe('handover abandon', { timeout: HANDOVER_CASE_TIMEOUT }, () => {
 		expect(readEntry({ root, name: STORE_FIRST_NAME })).toEqual(entryBefore)
 		expect(existsSync(markerOf(folder))).toBe(false)
 		expect(existsSync(handoverLockPath(root))).toBe(true)
+	})
+
+	it('<name> while a run marker names a pid that runs at another start time (a reused pid) → not refused as running, abandoned, exit 0', () => {
+		const root = createBranchRepository()
+		const { folder } = writeStoreHandover({
+			folder: plainHandoverFolder(),
+			root,
+			name: STORE_FIRST_NAME,
+			changes: CHANGES,
+			keepLock: true,
+		})
+		writeFileSync(
+			join(folder, HANDOVER_RUN_MARKER_FILE),
+			JSON.stringify({
+				pid: process.ppid,
+				startedAt: '2026-11-04T10:00:00.000Z',
+				startTime: REUSED_PID_START,
+			}),
+		)
+
+		expect(abandon({ cwd: root, argv: [STORE_FIRST_NAME] })).toMatchObject({ exitCode: 0 })
+
+		expect(existsSync(markerOf(folder))).toBe(true)
+		expect(readEntry({ root, name: STORE_FIRST_NAME })).toMatchObject({ state: 'abandoned' })
 	})
 
 	it('a hand-over with every lot committed → refused, exit 2, marker absent', async () => {

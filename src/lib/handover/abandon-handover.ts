@@ -12,7 +12,7 @@ import {
 	writeAbandonedMarker,
 } from './handover-abandoned-marker.ts'
 import { handoverLockPath, readLockFile } from './handover-lock.ts'
-import { readRunMarker, runningRefusal } from './handover-run-marker.ts'
+import { readRunningMarker, runningRefusal } from './handover-run-marker.ts'
 import { findHandoverStore, recordHandoverState, registeredEntryOf } from './handover-store.ts'
 import {
 	COMMIT_SCRIPT_FILE,
@@ -51,11 +51,11 @@ export function abandonHandover(params: AbandonHandoverParams): AbandonHandoverR
 		if (store === undefined || registeredEntryOf({ store, folder })?.state !== 'pending')
 			return { state: 'already', message: already, released: false }
 		// the repair waits for a live run as the abandon itself does: the run decides
-		const running = readRunMarker(folder)
+		const running = readRunningMarker(folder)
 		if (running) return refusedWhileRunning({ folder, running })
 		return { state: 'already', ...recordAbandoned({ store, folder, lock, first: already }) }
 	}
-	const running = readRunMarker(folder)
+	const running = readRunningMarker(folder)
 	if (running) return refusedWhileRunning({ folder, running })
 	if (handoverState(handover) === 'committed')
 		return {
@@ -66,7 +66,7 @@ export function abandonHandover(params: AbandonHandoverParams): AbandonHandoverR
 	params.afterCheck?.()
 	writeAbandonedMarker({ folder, now: params.now })
 	// a run that checked before this marker existed: it goes on, so the abandon is taken back
-	const crossed = readRunMarker(folder)
+	const crossed = readRunningMarker(folder)
 	if (crossed) {
 		rmSync(abandonedMarkerPath(folder))
 		return {

@@ -5,13 +5,13 @@ import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { answered, refused, usageResult } from './mutants-output.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { OwnerCheck } from '../lib/mutation/mutation.types.ts'
+import type { PidCheck } from '../lib/pid-lock.types.ts'
 
 /**
  * Removes an abandoned run, or a reported run (the ledger lock takes it in first); refuses a running or died run and
  * the latest reported run of its branch.
  */
-export function dropVerb(params: { root: string; argv: string[] } & OwnerCheck): CommandResult {
+export function dropVerb(params: { root: string; argv: string[] } & PidCheck): CommandResult {
 	const { root, argv, isAlive, startTimeOf } = params
 	const json = asksJson(argv)
 	const read = readArguments({ argv, valueOptions: [], flags: ['json'] })
