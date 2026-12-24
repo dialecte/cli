@@ -13,6 +13,8 @@
 	"files": [
 		"dist",
 		"templates",
+		"skills",
+		"!skills/*/evals",
 		"README.md"
 	],
 	"type": "module",
@@ -103,6 +105,10 @@
 					"name": "rules",
 					"run": "node src/cli.ts rules",
 					"scoped": true
+				},
+				{
+					"name": "skills",
+					"run": "node src/cli.ts skills check"
 				}
 			],
 			"hook": [
