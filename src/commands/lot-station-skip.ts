@@ -1,3 +1,8 @@
+/**
+ * `dialecte lot station <id> skip <station> --step <n>|--round <n> --by <who> --reason <why> [--json]` (NXT-1 D2): a
+ * person, from the main checkout, signs the skip of the walk's next test review or review; one line appended to the lot's
+ * `station-skips.jsonl`, no station event. Every refusal exits 2 and writes nothing.
+ */
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
@@ -28,11 +33,6 @@ import {
 	SKIPPABLE_SEPARATOR,
 } from './lot-station-skip.constants.ts'
 
-/**
- * `dialecte lot station <id> skip <station> --step <n>|--round <n> --by <who> --reason <why> [--json]` (NXT-1 D2): a
- * person, from the main checkout, signs the skip of the walk's next test review or review; one line appended to the lot's
- * `station-skips.jsonl`, no station event. Every refusal exits 2 and writes nothing.
- */
 import type { LotStatusStation } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationSkip } from '../factory/json-schema/generated/station-skip.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'

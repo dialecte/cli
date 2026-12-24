@@ -1,12 +1,12 @@
-import { nextStation } from '../src/lib/store/next-station.ts'
-import { START_AT } from './next-station-routes.constants.ts'
-
 /**
  * The route-pass check of the walk (`nextStation`): for a row's records, the route the printed next asks for, taken
  * (a passing check, or the named station ended with its passing verdict), and a mirror of the start check's
  * `runAlready` guard. A next is a dead end when taking its route leaves the next unchanged, or when the guard would
  * refuse the round station it names. Shared by the walk's test tables; with the timeline builders they need.
  */
+import { nextStation } from '../src/lib/store/next-station.ts'
+import { START_AT } from './next-station-routes.constants.ts'
+
 import type { LotStatusStation } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
 	CheckName,

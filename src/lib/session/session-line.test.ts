@@ -10,23 +10,9 @@ import { describe, expect, it } from 'vitest'
 import type { LotStatusSession } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotTokenTotal } from '../events/token-totals.types.ts'
 
-const NO_TOKENS: LotTokenTotal = {
-	value: null,
-	exact: false,
-	notExact: 0,
-	stations: 0,
-}
-const LOWER_BOUND: LotTokenTotal = {
-	value: 1_200_000,
-	exact: false,
-	notExact: 1,
-	stations: 3,
-}
-const RUNNING = {
-	run: 'run-9',
-	station: 'implementer',
-	at: '2026-11-30T10:30:00.000Z',
-}
+const NO_TOKENS: LotTokenTotal = { value: null, exact: false, notExact: 0, stations: 0 }
+const LOWER_BOUND: LotTokenTotal = { value: 1_200_000, exact: false, notExact: 1, stations: 3 }
+const RUNNING = { run: 'run-9', station: 'implementer', at: '2026-11-30T10:30:00.000Z' }
 
 /** A session for the line tests: recorded, not due, 1 step and 1 round, unless the params say otherwise. */
 function sessionWith(params: Partial<LotStatusSession>): LotStatusSession {
@@ -44,12 +30,7 @@ function sessionWith(params: Partial<LotStatusSession>): LotStatusSession {
 	}
 }
 
-type Row = {
-	name: string
-	session: LotStatusSession
-	expected: string
-	absent?: string[]
-}
+type Row = { name: string; session: LotStatusSession; expected: string; absent?: string[] }
 
 const FORM_ROWS: Row[] = [
 	{
@@ -64,12 +45,7 @@ const FORM_ROWS: Row[] = [
 	},
 	{
 		name: 'due by steps, not recorded, nothing running: the renew command',
-		session: sessionWith({
-			steps: 2,
-			rounds: 0,
-			due: 'steps',
-			tokens: LOWER_BOUND,
-		}),
+		session: sessionWith({ steps: 2, rounds: 0, due: 'steps', tokens: LOWER_BOUND }),
 		expected: `session: 2 steps, 0 review rounds: renew due (steps) · tokens ≥ 1.2M · dialecte lot renew ${SESSION_LOT}`,
 	},
 	{
@@ -79,13 +55,7 @@ const FORM_ROWS: Row[] = [
 	},
 	{
 		name: 'none recorded and due, nothing running: the none-started prefix on the due form',
-		session: sessionWith({
-			started: null,
-			steps: 2,
-			rounds: 0,
-			due: 'steps',
-			tokens: LOWER_BOUND,
-		}),
+		session: sessionWith({ started: null, steps: 2, rounds: 0, due: 'steps', tokens: LOWER_BOUND }),
 		expected: `session (none started: dialecte lot session ${SESSION_LOT} start): 2 steps, 0 review rounds: renew due (steps) · tokens ≥ 1.2M · dialecte lot renew ${SESSION_LOT}`,
 	},
 	{
@@ -123,11 +93,7 @@ const FORM_ROWS: Row[] = [
 	},
 	{
 		name: 'a budget of 3 steps and 1 round: renew at 3 / 1',
-		session: sessionWith({
-			steps: 0,
-			rounds: 0,
-			budget: { steps: 3, rounds: 1 },
-		}),
+		session: sessionWith({ steps: 0, rounds: 0, budget: { steps: 3, rounds: 1 } }),
 		expected: 'session: 0 steps, 0 review rounds (renew at 3 / 1) · tokens n/a',
 	},
 ]

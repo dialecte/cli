@@ -99,20 +99,10 @@ function refusalLines(params: { lot: StationLot; station: string; files: ListedF
 /** The running-edit line for the last start of the lot's events. */
 function runningLine(params: { lot: StationLot }): string {
 	const starts = eventsOf(params.lot).filter((event) => event.kind === 'station.start')
-	const open = starts[starts.length - 1] as unknown as {
-		station: string
-		run: string
-		at: string
-	}
+	const open = starts[starts.length - 1] as unknown as { station: string; run: string; at: string }
 	return fillMessage({
 		template: RUNNING_EDIT_REFUSAL,
-		values: {
-			verb: VERB,
-			station: open.station,
-			lot: params.lot.name,
-			run: open.run,
-			at: open.at,
-		},
+		values: { verb: VERB, station: open.station, lot: params.lot.name, run: open.run, at: open.at },
 	})
 }
 
@@ -222,10 +212,7 @@ const rows: Row[] = [
 			return () => station(lot, ['--from', file])
 		},
 		station: 'implementer',
-		expected: {
-			answer: 'refused',
-			files: [{ kind: 'production', file: 'src/a.ts' }],
-		},
+		expected: { answer: 'refused', files: [{ kind: 'production', file: 'src/a.ts' }] },
 	},
 	{
 		name: 'K18: a start with --event e1 after the end, src/a.ts modified, the same start again → answered already, nothing written',
@@ -243,10 +230,7 @@ const rows: Row[] = [
 		given: (lot) => {
 			recordWalkedAnchorEnd({ lot })
 			station(lot, ['start', 'implementer', '--step', '1'])
-			writeFiles({
-				root: lot.worktree,
-				files: { 'src/b.test.ts': 'export {}\n' },
-			})
+			writeFiles({ root: lot.worktree, files: { 'src/b.test.ts': 'export {}\n' } })
 			return () => station(lot, ['start', 'test-writer', '--step', '1'])
 		},
 		station: 'test-writer',
@@ -281,10 +265,7 @@ const rows: Row[] = [
 		given: (lot) => {
 			recordWalkedAnchorEnd({ lot })
 			modifyA(lot)
-			git({
-				root: lot.worktree,
-				args: ['checkout', '-q', '--orphan', 'other'],
-			})
+			git({ root: lot.worktree, args: ['checkout', '-q', '--orphan', 'other'] })
 			return () => station(lot, ['start', 'implementer', '--step', '1'])
 		},
 		station: 'implementer',
@@ -297,27 +278,18 @@ const roundRows: Row[] = [
 		name: "K22: round 1's reviewer end after snapshot 1, a new src/b.test.ts, fixer --round 1 start → refused, test src/b.test.ts",
 		given: (lot) => {
 			reviewerRoundOne({ lot })
-			writeFiles({
-				root: lot.worktree,
-				files: { 'src/b.test.ts': 'export {}\n' },
-			})
+			writeFiles({ root: lot.worktree, files: { 'src/b.test.ts': 'export {}\n' } })
 			return () => station(lot, ['start', 'fixer', '--round', '1'])
 		},
 		station: 'fixer',
-		expected: {
-			answer: 'refused',
-			files: [{ kind: 'test', file: 'src/b.test.ts' }],
-		},
+		expected: { answer: 'refused', files: [{ kind: 'test', file: 'src/b.test.ts' }] },
 	},
 	{
 		name: 'K23: as K22, with src/a.ts modified too, fixer --round 1 start → refused, production src/a.ts then test src/b.test.ts',
 		given: (lot) => {
 			reviewerRoundOne({ lot })
 			modifyA(lot)
-			writeFiles({
-				root: lot.worktree,
-				files: { 'src/b.test.ts': 'export {}\n' },
-			})
+			writeFiles({ root: lot.worktree, files: { 'src/b.test.ts': 'export {}\n' } })
 			return () => station(lot, ['start', 'fixer', '--round', '1'])
 		},
 		station: 'fixer',
@@ -345,11 +317,7 @@ function outcomeOf(params: {
 	if (expected.answer === 'running')
 		return { exitCode: answered.exitCode, output: answered.output, written }
 	return expected.json === true
-		? {
-				exitCode: answered.exitCode,
-				json: JSON.parse(answered.output),
-				written,
-			}
+		? { exitCode: answered.exitCode, json: JSON.parse(answered.output), written }
 		: { exitCode: answered.exitCode, output: answered.output, written }
 }
 
@@ -360,11 +328,7 @@ function expectedOf(params: { lot: StationLot; expected: Expected; station: stri
 	if (expected.answer === 'already') return { exitCode: 0, written: 0 }
 	if (expected.answer === 'running')
 		return { exitCode: 2, output: runningLine({ lot }), written: 0 }
-	const lines = refusalLines({
-		lot,
-		station: params.station,
-		files: expected.files,
-	})
+	const lines = refusalLines({ lot, station: params.station, files: expected.files })
 	return expected.json === true
 		? {
 				exitCode: 2,
@@ -388,13 +352,7 @@ function runRow(params: { row: Row; lot: StationLot }): void {
 	const answered = start()
 	const written = eventsOf(lot).length - before
 	expect(
-		outcomeOf({
-			lot,
-			expected: row.expected,
-			station: row.station,
-			answered,
-			written,
-		}),
+		outcomeOf({ lot, expected: row.expected, station: row.station, answered, written }),
 	).toEqual(expectedOf({ lot, expected: row.expected, station: row.station }))
 }
 

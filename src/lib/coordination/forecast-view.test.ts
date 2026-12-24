@@ -59,12 +59,7 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(summaryOf(forecastViewOf({ lotFolder: second.lotFolder }))).toEqual({
 			main: { verdict: 'clean', at: '2026-11-17T12:00:00.000Z' },
 			pairs: [
-				{
-					lot: first.name,
-					from: 'other',
-					verdict: 'conflict',
-					at: '2026-11-17T13:00:00.000Z',
-				},
+				{ lot: first.name, from: 'other', verdict: 'conflict', at: '2026-11-17T13:00:00.000Z' },
 			],
 		})
 	})
@@ -88,23 +83,13 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 			{
 				main: { verdict: 'clean', at: '2026-11-17T13:00:00.000Z' },
 				pairs: [
-					{
-						lot: second.name,
-						from: 'other',
-						verdict: 'clean',
-						at: '2026-11-17T14:00:00.000Z',
-					},
+					{ lot: second.name, from: 'other', verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
 				],
 			},
 			{
 				main: { verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
 				pairs: [
-					{
-						lot: first.name,
-						from: 'self',
-						verdict: 'clean',
-						at: '2026-11-17T14:00:00.000Z',
-					},
+					{ lot: first.name, from: 'self', verdict: 'clean', at: '2026-11-17T14:00:00.000Z' },
 				],
 			},
 		])
@@ -117,8 +102,6 @@ describe('the merged forecast view', { timeout: STORE_CASE_TIMEOUT }, () => {
 		rmSync(second.worktree, { recursive: true, force: true })
 		recordAt({ lot: first, at: '2026-11-17T13:00:00.000Z' })
 
-		expect(forecastStandingOf({ lotFolder: first.lotFolder })).toEqual({
-			conflicts: [],
-		})
+		expect(forecastStandingOf({ lotFolder: first.lotFolder })).toEqual({ conflicts: [] })
 	})
 })

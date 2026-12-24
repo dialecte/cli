@@ -38,6 +38,8 @@ import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { LotStatusJson } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
@@ -45,8 +47,8 @@ afterEach(function restoreEnvironment() {
 /** A lot to read: where to run from and its name. */
 type StatusLot = { cwd: string; name: string }
 
-/** The status as far as a probe reads it. */
-type Shown = Record<string, any>
+/** The status a probe reads: the document of the working shape. */
+type Shown = LotStatusJson
 
 type StatusRow = {
 	title: string
@@ -155,11 +157,12 @@ const STATUS_ROWS: StatusRow[] = [
 		title: 'a working lot with a whole forecast',
 		build: lotWithWholeForecast,
 		probe: (status) => ({
-			main: status.forecast.main !== undefined,
-			pairs: status.forecast.pairs.length > 0,
-			range: status.forecast.pairs.some((pair: Shown) =>
-				pair.line.conflicts?.some((conflict: Shown) => conflict.lines.length > 0),
-			),
+			main: status.forecast?.main !== undefined,
+			pairs: (status.forecast?.pairs.length ?? 0) > 0,
+			range:
+				status.forecast?.pairs.some((pair) =>
+					pair.line.conflicts?.some((conflict) => conflict.lines.length > 0),
+				) ?? false,
 		}),
 		expected: { main: true, pairs: true, range: true },
 	},

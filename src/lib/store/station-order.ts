@@ -1,3 +1,7 @@
+/**
+ * The order a station start follows (NXT-1 D1): one pure reader over the walk's next, no second walk, and the line a
+ * refused start prints.
+ */
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { runningEndCommandOf } from './lot-next.ts'
 import { EDIT_STATIONS, STATION_NAMES, STEP_STATIONS } from './next-station.constants.ts'
@@ -5,10 +9,6 @@ import { CHECK_REPAIRS, STATION_ORDER_LINES, WALK_STATION_OF } from './station-o
 import { SKIPPABLE_STATIONS } from './station-skips.constants.ts'
 import { CHECK_NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
 
-/**
- * The order a station start follows (NXT-1 D1): one pure reader over the walk's next, no second walk, and the line a
- * refused start prints.
- */
 import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationName } from './next-station.types.ts'
 import type { StationOrderParams, StationOrderRefusal } from './station-order.types.ts'

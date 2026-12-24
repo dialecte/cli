@@ -123,12 +123,7 @@ export function lotStop(params: LotStopParams): CommandResult {
 	const now = params.now ?? new Date()
 	const pending = input.registryEntry?.state === 'pending'
 	if (state === 'canceled' && !pending)
-		return stoppedExit({
-			id,
-			lotFolder,
-			json,
-			lines: [STOP_TEXTS.already.replace('{name}', name)],
-		})
+		return stoppedExit({ id, lotFolder, json, lines: [STOP_TEXTS.already.replace('{name}', name)] })
 	// the lot's own registry and its worktree's lock: found without the worktree, which may be gone
 	const lockPath =
 		identity.worktree === null
@@ -316,10 +311,7 @@ function stoppedExit(params: {
 	const entries = readStoreEntries(registry)
 	const checked = readCheckedLotState({ lotFolder, registry, entries })
 	if (checked === undefined)
-		return lotRefusalExit({
-			lines: json ? [noLotRefusal(id)] : [...lines, noLotRefusal(id)],
-			json,
-		})
+		return lotRefusalExit({ lines: json ? [noLotRefusal(id)] : [...lines, noLotRefusal(id)], json })
 	if ('damage' in checked)
 		return lotDamagedExit({ lotFolder, damage: checked.damage, json, lead: lines })
 	const status = lotStatusOfInput({ input: checked.input, keep: checked.keep, lotFolder, entries })

@@ -1,3 +1,10 @@
+/**
+ * The order a station start follows (NXT-1 D1), judged on the walk's next alone: a running station first (an edit
+ * station refuses every start, another refuses all but its own retry), a name outside the walk's stations not enforced,
+ * a test re-entry of a brief step always allowed, then the walk's station with its step or round, the station that
+ * repairs a check, nothing while a snapshot is next, and every other next not enforced. `implementer-strong` is the
+ * walk's `implementer` on both sides. Then a strong run's end, placed by the walk as the implementer's.
+ */
 import {
 	createStationLot,
 	eventsOf,
@@ -13,13 +20,6 @@ import { readStationNext } from './station-records.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
-/**
- * The order a station start follows (NXT-1 D1), judged on the walk's next alone: a running station first (an edit
- * station refuses every start, another refuses all but its own retry), a name outside the walk's stations not enforced,
- * a test re-entry of a brief step always allowed, then the walk's station with its step or round, the station that
- * repairs a check, nothing while a snapshot is next, and every other next not enforced. `implementer-strong` is the
- * walk's `implementer` on both sides. Then a strong run's end, placed by the walk as the implementer's.
- */
 import type {
 	LotStatusCheckName,
 	LotStatusStation,

@@ -1,3 +1,11 @@
+/**
+ * `nextStation` on a lot whose events hold a judging end without an own word of its station (END-1, D3): a reviewer
+ * round that ended without `approve` or `fix-then-repass` is passed and the loop takes the next round by its rules,
+ * a test review or an independent review without its word is named again, and nothing is read as approved. The lots
+ * are whole lot folders (`test/fixtures/lot-records/`, copied from real lots and trimmed to the fields the readers
+ * read) or are built with the workspace helpers; every case reads the records of the folder and asserts the whole
+ * `LotStatusStation`, its `why` written out. The pins at the end pass at the base: they keep the reads END-1 leaves alone.
+ */
 import { lotOfFixture, recordsOf } from '../../../test/lot-records-fixture.ts'
 import { appendRawEventLines } from '../../../test/lot-report-workspace.ts'
 import { createStationLot } from '../../../test/lot-station-workspace.ts'
@@ -14,14 +22,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LotRecordsFixture } from '../../../test/lot-records-fixture.types.ts'
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../../test/station-records-workspace.types.ts'
-/**
- * `nextStation` on a lot whose events hold a judging end without an own word of its station (END-1, D3): a reviewer
- * round that ended without `approve` or `fix-then-repass` is passed and the loop takes the next round by its rules,
- * a test review or an independent review without its word is named again, and nothing is read as approved. The lots
- * are whole lot folders (`test/fixtures/lot-records/`, copied from real lots and trimmed to the fields the readers
- * read) or are built with the workspace helpers; every case reads the records of the folder and asserts the whole
- * `LotStatusStation`, its `why` written out. The pins at the end pass at the base: they keep the reads END-1 leaves alone.
- */
 import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StationRecords } from './next-station.types.ts'
 

@@ -1,3 +1,4 @@
+/** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
 import {
 	appendFileSync,
 	chmodSync,
@@ -27,7 +28,6 @@ import { eventOf, timeOf } from './report-events.ts'
 import { SNAPSHOT_BASE_SHA, SNAPSHOT_STATE_HASH } from './station-records-workspace.constants.ts'
 import { entryOf, transitionOf, writeRecordFile } from './store-records.ts'
 
-/** A scratch store with one lot, and the calls of `lot station` the station tests make against it. */
 import type { LotStatusStation } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { LotEvent } from '../src/lib/events/event.types.ts'

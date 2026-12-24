@@ -142,12 +142,7 @@ export function reopenTransitionOf(params: {
 			at: params.at,
 			reason: params.reason ?? REOPEN_REASON,
 			round: params.round ?? 1,
-			landing: {
-				number: LANDED_NUMBER,
-				url: LANDED_URL,
-				head: LANDED_HEAD,
-				landedAt: LANDED_AT,
-			},
+			landing: { number: LANDED_NUMBER, url: LANDED_URL, head: LANDED_HEAD, landedAt: LANDED_AT },
 			step: 1,
 			station: 'test-writer',
 		}),
@@ -156,12 +151,7 @@ export function reopenTransitionOf(params: {
 
 /** A numbered ready mark of the pure rows, as a land after a reopen writes it. */
 export function readyMarkTransitionOf(params: { seq: number; at: string }): Transition {
-	return transitionOf({
-		seq: params.seq,
-		state: 'ready',
-		kind: 'ready',
-		at: params.at,
-	})
+	return transitionOf({ seq: params.seq, state: 'ready', kind: 'ready', at: params.at })
 }
 
 /** What `lotState` is to report of a reopen transition: the key `reopened` holds. */
@@ -244,12 +234,7 @@ export function writeReadyMark(params: {
 				at: params.at ?? GIVEN_TIME,
 				lot: last?.lot ?? '',
 				state: 'ready',
-				position: last?.position ?? {
-					step: 0,
-					of: 1,
-					station: null,
-					round: null,
-				},
+				position: last?.position ?? { step: 0, of: 1, station: null, round: null },
 				cause: {
 					kind: 'ready',
 					by: 'engine',
@@ -353,14 +338,7 @@ function timelineOf(moves: WalkMove[]): TimelineEntry[] {
 		const at = new Date(Date.parse(GIVEN_TIME) + index * 60_000).toISOString()
 		if ('snapshot' in move) return [{ kind: 'snapshot', round: move.snapshot }]
 		if ('check' in move)
-			return [
-				{
-					kind: 'check',
-					check: move.check,
-					passed: move.passed ?? true,
-					throwaway: false,
-				},
-			]
+			return [{ kind: 'check', check: move.check, passed: move.passed ?? true, throwaway: false }]
 		const run = `run-${index}`
 		const position = {
 			...(move.step === undefined ? {} : { step: move.step }),

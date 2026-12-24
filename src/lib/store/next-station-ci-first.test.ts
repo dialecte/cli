@@ -193,25 +193,17 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'fast gate, review, fast gate again: land, nothing more asked',
-		records: {
-			timeline: [...lateEdit(), fast(), ...independent('approve'), fast()],
-		},
+		records: { timeline: [...lateEdit(), fast(), ...independent('approve'), fast()] },
 		expected: LAND,
 	},
 	{
 		name: 'not a producer: land as well',
-		records: {
-			producer: false,
-			timeline: [...reviewApproved(), ...independent('approve')],
-		},
+		records: { producer: false, timeline: [...reviewApproved(), ...independent('approve')] },
 		expected: LAND,
 	},
 	{
 		name: 'a registry entry holds the lot folder: land, never the hand-over write',
-		records: {
-			registered: true,
-			timeline: [...reviewApproved(), ...independent('approve')],
-		},
+		records: { registered: true, timeline: [...reviewApproved(), ...independent('approve')] },
 		expected: LAND,
 	},
 
@@ -284,9 +276,7 @@ const CASES: Case[] = [
 	},
 	{
 		name: 'a full gate and a fast gate, no review: the independent review, never contrib',
-		records: {
-			timeline: [...lateEdit(), checked({ check: 'gate-full' }), fast()],
-		},
+		records: { timeline: [...lateEdit(), checked({ check: 'gate-full' }), fast()] },
 		expected: ASK_REVIEW,
 	},
 	{
@@ -300,9 +290,7 @@ const CASES: Case[] = [
 	// What a later edit or a later failure takes back
 	{
 		name: 'a fast gate that passed, then a failed one: the fast gate again (D12)',
-		records: {
-			timeline: [...lateEdit(), fast(), checked({ check: 'gate-fast', passed: false })],
-		},
+		records: { timeline: [...lateEdit(), fast(), checked({ check: 'gate-fast', passed: false })] },
 		expected: CHECK_FAST,
 	},
 	{
@@ -344,14 +332,8 @@ const CASES: Case[] = [
 	// The independent fix (row 16b, unchanged) and the review that follows it
 	{
 		name: 'row 16b: the independent review asks for a fix: its fixer, no round',
-		records: {
-			timeline: [...reviewApproved(), ...independent('fix-then-repass')],
-		},
-		expected: {
-			kind: 'station',
-			station: 'fixer',
-			why: 'independent review: fix-then-repass',
-		},
+		records: { timeline: [...reviewApproved(), ...independent('fix-then-repass')] },
+		expected: { kind: 'station', station: 'fixer', why: 'independent review: fix-then-repass' },
 	},
 	{
 		name: 'row 16b: the independent fixer ended, no fast gate after it: the fast gate',
