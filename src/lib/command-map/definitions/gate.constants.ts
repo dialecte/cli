@@ -14,6 +14,7 @@ export const GATE_DEFINITION = defineCommand({
 			'dialecte gate --release [--base <ref>] [--no-reuse] [--json]',
 		],
 		notes: [
+			"self-judge - a worktree never judges its own repository, read first in every mode (--hook and --commit-msg included): a cli started from a linked worktree of the cli repository runs no step when the current folder is in a work tree of that same repository (exit 2, naming the worktree, the path it was started by and the main checkout's build to run, node <main>/dist/cli.js gate …; --json { schema, error, next: null }); an installed cli, the main checkout's sources or build, and a cli acting in another repository run",
 			'steps from package.json "dialecte": { "gate", "generatedDocs" } or the defaults; --full then runs npm run type-narrowing when the package has that script and no step runs it (a skip line when it lacks it); refuses while a hand-over script holds the repository',
 			"--fast - the default; starts with the worktree's hygiene (nothing staged, no stash on its branch, new files declared)",
 			"in a lot's own worktree, --fast and --full end with the lot's conflict forecast against main and every open lot (as lot forecast, recorded with trigger gate): forecast: <verdict>, then one ! <against>: <why> line per comparison it does not clear, said before the notes and the verdict; --json adds forecast { verdict, lines }; a warning only, the gate's verdict and exit never change; none in a review throwaway, none for --release",
@@ -36,6 +37,7 @@ export const GATE_DEFINITION = defineCommand({
 		],
 		exitCodes: [
 			'2  an option the usage lines do not name, or --base / --declare given last without its value: the usage printed (--json: { error, usage, next: null }); no step run',
+			'2  the cli runs from a linked worktree of the cli repository and the current folder is in a work tree of that same repository (a worktree never judges its own repository); no step run',
 		],
 		example: 'dialecte gate --full',
 	},

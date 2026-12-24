@@ -1,6 +1,6 @@
 /**
- * A lot never judges itself: a cli started from a linked worktree of the cli repository refuses to act in any work tree
- * of that same repository, and names the main checkout's build.
+ * A worktree never judges its own repository: a cli started from a linked worktree of the cli repository refuses to act
+ * in any work tree of that same repository, and names the main checkout's build.
  */
 import { realPathOf } from '../file-system.ts'
 import { mainCheckoutOf } from '../git.ts'

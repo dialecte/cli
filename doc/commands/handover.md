@@ -20,6 +20,12 @@ handover - The guarded commit-by-lots hand-over a human runs, from a lots file
           hand-overs and lots files its words name (handover <lots.json> included); a cli older than
           their floor runs nothing (exit 2, the refusal and its fix on standard error), the
           repository probe of the card included
+  self-judge - a worktree never judges its own repository, read after the cli floor: a cli started
+               from a linked worktree of the cli repository runs nothing when a folder it reads is
+               in a work tree of that same repository (exit 2, naming the worktree, the path it was
+               started by and the main checkout's build to run, node <main>/dist/cli.js handover …,
+               on standard error; --json { schema, error, next: null }); an installed cli, the main
+               checkout's sources or build, and a cli acting in another repository run
   write - the hand-over folder (lots.json, snapshot, one-line commit.sh) and its card, registered in
           <git common dir>/dialecte-handover/<name>.json under the real path of the folder; handover
           <lots.json> is the same; --out <id> writes into the lot folder, refused (exit 2, nothing
@@ -67,6 +73,7 @@ exit codes:
   2  every verb: an option its usage lines do not name, or a value option given last without its value: the usage printed (--json: { error, usage, next: null } where the verb takes --json); nothing read or written
   2  run: the target branch moved past the hand-over (merge it first) or has no ref, a process left running in the worktree or a process list not known, a gate config the cli cannot run, a canceled lot, a hand-over that is not a lot of the store (without --not-a-lot), a simulated or damaged lot, --not-a-lot without --by and --reason (or --by/--reason without it), a forbidden word in --by or --reason; nothing committed
   2  write: a --target branch with neither a local nor an origin ref, no base branch found without --target, an --out the lot folder refuses; nothing written
+  2  every verb: the cli runs from a linked worktree of the cli repository and the invocation reaches a work tree of that same repository (a worktree never judges its own repository); nothing done
 e.g. dialecte handover write ../handover/lots.json
 ```
 

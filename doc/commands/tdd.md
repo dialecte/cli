@@ -15,6 +15,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           cli older than the package's floor runs nothing (exit 2, the refusal and its fix on
           standard error; --json { schema, error, next: null }); results print on standard output
           when they exit 0, on standard error otherwise, after the progress already written
+  self-judge - a worktree never judges its own repository, read after the cli floor: a cli started
+               from a linked worktree of the cli repository runs nothing when a folder it reads is
+               in a work tree of that same repository (exit 2, naming the worktree, the path it was
+               started by and the main checkout's build to run, node <main>/dist/cli.js tdd …, on
+               standard error; --json { schema, error, next: null }); an installed cli, the main
+               checkout's sources or build, and a cli acting in another repository run
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
         syntax error, a timeout, a .only is refused; the files without a refusal are frozen; a red

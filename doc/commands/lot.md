@@ -76,6 +76,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     install in the package's folder and, from a linked worktree, the main checkout's own cli (cd
     <main> && npx --no-install dialecte <command> …), the same package path kept below the main
     checkout's top; tdd and handover are guarded by the same floor
+  every verb - a worktree never judges its own repository, read after the cli floor (help aside): a
+    cli started from a linked worktree of the cli repository runs nothing when a repository the
+    invocation reaches is a work tree of that same repository (exit 2, naming the worktree, the path
+    it was started by and the main checkout's build to run, node <main>/dist/cli.js lot …; --json {
+    schema, error, next: null }); an installed cli, the main checkout's sources or build, and a cli
+    acting in another repository run
   streams - every result prints through one writer, standard output for exit 0 and for an answer (a
             lot's state, wait's and result's exits, a forecast's verdict), standard error for every
             other exit (a refusal, a failure such as a forecast record that could not be written),
@@ -1048,6 +1054,7 @@ exit codes:
   5  wait --timeout, result: still working
   6  status, wait, result: the lot is damaged: a person must look
   2  every verb: the cli is older than the version a repository the invocation reaches asks for (the cli floor); nothing done
+  2  every verb: the cli runs from a linked worktree of the cli repository and the invocation reaches a work tree of that same repository (a worktree never judges its own repository); nothing done
 e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "a finding"
 ```
 
