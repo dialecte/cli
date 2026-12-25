@@ -20,8 +20,10 @@ import type {
 	AdditiveChangeParams,
 	AdditiveDeclineReason,
 	ImportBinding,
+	LackingReadNamesParams,
 	TargetsLackingReadNamesParams,
 } from './additive-change.types.ts'
+import type { ModuleResolver } from './tdd.types.ts'
 
 /** Whether the lot's text of a modified file only adds declarations to the base's text, read through the syntax tree. */
 export function isAdditiveChange(params: AdditiveChangeParams): AdditiveChange {
@@ -287,21 +289,54 @@ function candidatePathsOf(params: { file: string; specifier: string }): string[]
 
 /** The declined files whose read names, in the test file, hold one the base file does not export, in `targets` order. */
 export function targetsLackingReadNames(params: TargetsLackingReadNamesParams): string[] {
-	const { file, text, targets, baseTextOf, lotTextOf } = params
-	const read = readNamesOf({ file, text, targets })
-	return targets.filter(function lacks(target) {
-		const names = read.get(target) ?? []
-		if (names.length === 0) return false
-		const base = parseText({ file: target, text: baseTextOf(target) })
-		if (firstSyntaxErrorOf({ source: base })) return false
-		const baseExports = exportsOf(base)
-		if (baseExports.includes(EXPORT_STAR_NAME)) return false
-		const whole = names.includes(NAMESPACE_IMPORT_NAME)
-		const lotExports = whole ? lotExportsOf(lotTextOf(target), target) : []
-		if (lotExports === undefined) return true
-		const wanted = [...names.filter((name) => name !== NAMESPACE_IMPORT_NAME), ...lotExports]
-		return wanted.some((name) => !baseExports.includes(name))
+	return [...lackingReadNamesOf(params).keys()]
+}
+
+/**
+ * The names each target lacks that the text reads, by target in `targets` order, each list sorted and unique. A target
+ * the base does not hold lacks every name read; a base `export *` or a base that does not parse lacks none.
+ */
+export function lackingReadNamesOf(params: LackingReadNamesParams): Map<string, string[]> {
+	const { file, text, targets, baseTextOf, lotTextOf, resolveModule } = params
+	const read = readNamesOf({
+		file,
+		text,
+		targets,
+		resolveModule,
+		baseHolds: (target) => baseTextOf(target) !== undefined,
 	})
+	const lacking = new Map<string, string[]>()
+	for (const target of targets) {
+		const names = [...new Set(read.get(target) ?? [])].sort()
+		const lackedNames =
+			names.length === 0 ? [] : lackedNamesOf({ target, names, baseTextOf, lotTextOf })
+		if (lackedNames.length > 0) lacking.set(target, lackedNames)
+	}
+	return lacking
+}
+
+/** The read names of one target that its base text does not export (`*`: the lot's exports hold a name the base lacks). */
+function lackedNamesOf(params: {
+	target: string
+	names: string[]
+	baseTextOf: (target: string) => string | undefined
+	lotTextOf: (target: string) => string
+}): string[] {
+	const { target, names, baseTextOf, lotTextOf } = params
+	const baseText = baseTextOf(target)
+	if (baseText === undefined) return names
+	const base = parseText({ file: target, text: baseText })
+	if (firstSyntaxErrorOf({ source: base })) return []
+	const baseExports = exportsOf(base)
+	if (baseExports.includes(EXPORT_STAR_NAME)) return []
+	const lackedNamed = names.filter(
+		(name) => name !== NAMESPACE_IMPORT_NAME && !baseExports.includes(name),
+	)
+	if (!names.includes(NAMESPACE_IMPORT_NAME)) return lackedNamed
+	const lotExports = lotExportsOf(lotTextOf(target), target)
+	const wholeLacks =
+		lotExports === undefined || lotExports.some((name) => !baseExports.includes(name))
+	return wholeLacks ? [...lackedNamed, NAMESPACE_IMPORT_NAME].sort() : lackedNamed
 }
 
 /** The names the lot's text of a target exports; undefined when it does not parse (it counts as lacking). */
@@ -311,35 +346,57 @@ function lotExportsOf(lotText: string, target: string): string[] | undefined {
 }
 
 /**
- * The names a text reads at run time from each of the target files (direct relative imports only; a type-only and a
- * side-effect import name nothing), keyed by target; a namespace import reads the names it reads, or every name
- * (`*`) when it is passed on. A target nothing imports is absent.
+ * The names a text reads at run time from each of the target files (a type-only import names nothing; a side-effect
+ * import reads `*` of a target the base does not hold); a namespace import reads the names it reads, or every name
+ * (`*`) when it is passed on. A specifier resolves through `resolveModule` first, a relative one then by its mapped
+ * candidate paths. A target nothing imports is absent.
  */
 function readNamesOf(params: {
 	file: string
 	text: string
 	targets: readonly string[]
+	resolveModule?: ModuleResolver
+	baseHolds: (target: string) => boolean
 }): Map<string, string[]> {
-	const { file, text, targets } = params
+	const { file, text, targets, resolveModule, baseHolds } = params
 	const source = parseText({ file, text })
 	const names = new Map<string, string[]>()
 	for (const binding of importBindingsOf(source)) {
-		if (
-			binding.typeOnly ||
-			binding.imported === SIDE_EFFECT_IMPORT_NAME ||
-			!binding.module.startsWith(RELATIVE_SPECIFIER_PREFIX)
-		)
-			continue
-		const candidates = candidatePathsOf({ file, specifier: binding.module })
-		const target = targets.find((path) => candidates.includes(path))
+		if (binding.typeOnly) continue
+		const target = targetOf({ file, specifier: binding.module, targets, resolveModule })
 		if (target === undefined) continue
-		const read =
-			binding.imported === NAMESPACE_IMPORT_NAME
-				? namespaceReadsOf({ source, local: binding.local })
-				: [binding.imported]
+		const read = bindingReadsOf({ source, binding, held: baseHolds(target) })
 		names.set(target, [...(names.get(target) ?? []), ...read])
 	}
 	return names
+}
+
+/** The names one import binding reads; a side-effect import reads `*` only of a target the base does not hold. */
+function bindingReadsOf(params: {
+	source: ts.SourceFile
+	binding: ImportBinding
+	held: boolean
+}): string[] {
+	const { source, binding, held } = params
+	if (binding.imported === SIDE_EFFECT_IMPORT_NAME) return held ? [] : [NAMESPACE_IMPORT_NAME]
+	if (binding.imported === NAMESPACE_IMPORT_NAME)
+		return namespaceReadsOf({ source, local: binding.local })
+	return [binding.imported]
+}
+
+/** The target a specifier read from `file` names: the resolver's local file, else a relative specifier's candidate path. */
+export function targetOf(params: {
+	file: string
+	specifier: string
+	targets: readonly string[]
+	resolveModule?: ModuleResolver
+}): string | undefined {
+	const { file, specifier, targets, resolveModule } = params
+	const resolution = resolveModule?.({ specifier, from: file })
+	if (resolution?.kind === 'local') return targets.find((path) => path === resolution.file)
+	if (!specifier.startsWith(RELATIVE_SPECIFIER_PREFIX)) return undefined
+	const candidates = candidatePathsOf({ file, specifier })
+	return targets.find((path) => candidates.includes(path))
 }
 
 /**

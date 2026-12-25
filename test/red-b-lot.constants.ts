@@ -61,3 +61,6 @@ export const TIMED_OUT_PIN =
 export const MOCKED_BOUND = '2s'
 export const NOTHING_FROZEN_SUMMARY =
 	'tdd red: 0 red, 0 unchanged, 0 kept, 0 accepted, 0 revised, {refused} refused; nothing frozen'
+/** The line printed under a case the base cannot run because the lot adds a name it reads (D5). */
+export const LOT_SYMBOL_EVIDENCE_HEAD = '  cannot run at base: '
+export const LOT_SYMBOL_EVIDENCE_PIN = `${LOT_SYMBOL_EVIDENCE_HEAD}{file} reads {names} of {target}, which the lot adds`

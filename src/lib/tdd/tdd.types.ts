@@ -4,6 +4,7 @@ import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
 import type { UnaccountedRed } from './green-books.types.ts'
+import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type { MovedEntryUseLine } from './moved-entry-use.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
@@ -712,6 +713,11 @@ export type TddContext = {
 	vitestSelection?: VitestSelectionReader
 	/** The head's own red run time in milliseconds (at least 1), the base of the base runs' bound; set by `red` once it ran. */
 	headRunMs?: number
+	/**
+	 * The test-code dependencies of a test file (the red flow's reader), set on the base context only: every base run
+	 * reads the symbols the lot adds that the test file and its dependencies read through it. Absent: the test file alone.
+	 */
+	dependenciesOf?: (file: string) => readonly string[]
 }
 
 /** What a `red` or `green` run read before it runs: nothing refused it, its step is recorded from here. */
@@ -843,6 +849,8 @@ export type RedJudgement = {
 	overlaidAdditive?: string[]
 	/** What its line shows of an entry of the lot file the store does not back (never counted). */
 	notes?: string[]
+	/** The symbols the lot adds that the case reads, when the base cannot run it: printed under its line, never persisted. */
+	evidence?: LotSymbolEvidence
 }
 
 /** The lot file's `accept` and `revised` entries of a run, every one as its reader returned it and those that count. */

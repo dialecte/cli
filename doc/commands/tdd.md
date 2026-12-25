@@ -30,7 +30,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
         unchanged and whose test file or imported test code changed since its red (or a later red
         run froze such a change), with no green: with a revised file or glob entry naming its file
         or a changed file, it runs once on the lot base with the run's other base cases (red there:
-        a red flagged red on base; else refused); without one, refused naming the changed files
+        a red flagged red on base; else refused); without one, refused naming the changed files; a
+        base that cannot load the test file, or whose production lacks a name the lot adds and the
+        test reads, cannot judge the case: an exact lot revised entry records it revised, with no
+        entry it is refused as the base cannot judge it (a case the base cannot run is not accept
+        evidence); the case line is followed by a line naming the file, the names and the file the
+        lot adds
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
           <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
@@ -536,7 +541,18 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     namespace import counts the names it reads, `L.X`, `L['X']` or destructured, and the whole namespace when it is
     passed on; put
     the new export in a file the lot adds, or change the existing export in its own step), a red included, since
-    it may be an `undefined` read. A renamed file keeps the base's bytes. Accepted limits: a test reaching a declined
+    it may be an `undefined` read. A renamed file keeps the base's bytes. A case whose test (or a test-code dependency it imports, or a
+    laid-over production file reachable from them) reads a name the lot adds to production the base holds, or a
+    module the lot adds, and fails on the base with an error, a type error or a missing export, is `cannot run
+    at base`: the base cannot judge it, so it is never a red (a red by assertion is still a red). An exact
+    `lot revised` entry (file::case) records it revised; a file or glob entry is refused with the exact-entry
+    route, and with no entry the case is refused. The line `  cannot run at base: <file> reads <names> of
+    <target>, which the lot adds` is printed under the case line. Limits of that reading: only TypeScript test
+    files are read (a pytest file keeps its own refusals); a specifier the run's resolver does not know, a
+    barrel that re-exports and a dynamic `import()` are not read, and such a case is refused as any failure the
+    reader does not explain; a load failure carries the missing-module error code but not which module, so a
+    file that also reads an added name is counted even if another module was missing (the exact entry and the
+    printed line bound it); the evidence is printed, never stored. Accepted limits: a test reaching a declined
     file through a helper, a dynamic `import()` or a re-export in the test file gets no route; a declined file whose base
     holds an `export *` lets any name through (no route); a local that shadows a namespace binding is read as the
     namespace (a route on a genuine red); an added initializer with a side effect; a `*.types.ts` change to an
@@ -552,7 +568,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     it: lot accept <case> <reason>`; a thrown error (never an assertion or a stub's red, whatever its
     message says) that is a missing file or path by its code or name (`ENOENT`, `FileNotFoundError`, a
     module-not-found code for a relative or absolute path) `the base copy lacks a git-ignored input, not a
-    proof`; a pytest package its interpreter holds installed editable (`direct_url.json`
+    proof` (under an exact `lot revised` entry the case is recorded revised with the entry's reason; under a file
+    or glob entry the refusal names the exact entry); a pytest package its interpreter holds installed editable (`direct_url.json`
     editable, an `__editable__` or `.pth` file of the project its `pyproject.toml` names) `the package is
     installed editable: a base run would import the lot's code`; a failure that is no red, with its kind's
     reason; a case that did not run there; a base run that outlives its bound. The base run is bounded

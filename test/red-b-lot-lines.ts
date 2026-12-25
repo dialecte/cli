@@ -8,6 +8,7 @@ import { readLedger } from '../src/lib/tdd/tdd-files.ts'
 import {
 	BASE_ASSERTION,
 	CANNOT_JUDGE_ROUTE_PIN,
+	LOT_SYMBOL_EVIDENCE_PIN,
 	NOTHING_FROZEN_SUMMARY,
 	RED_ON_BASE_TAIL,
 	TEST_CODE_CHANGED_PIN,
@@ -80,6 +81,29 @@ export function caseLineOf(params: { output: string; id: string }): string | und
 	return params.output
 		.split('\n')
 		.find((line) => line.includes(`  ${params.id}  `) || line.endsWith(`  ${params.id}`))
+}
+
+/** The `count` lines directly under the line that names `id`: where the evidence of a case the base cannot run is printed. */
+export function linesUnderCaseOf(params: { output: string; id: string; count: number }): string[] {
+	const lines = params.output.split('\n')
+	const index = lines.findIndex(
+		(line) => line.includes(`  ${params.id}  `) || line.endsWith(`  ${params.id}`),
+	)
+	return index < 0 ? [] : lines.slice(index + 1, index + 1 + params.count)
+}
+
+/** The line directly under the line that names `id`. */
+export function lineUnderCaseOf(params: { output: string; id: string }): string | undefined {
+	return linesUnderCaseOf({ ...params, count: 1 })[0]
+}
+
+/** The evidence line of a case that reads `names` of `target` in `file` (`its exports` for a namespace). */
+export function lotSymbolEvidenceLineOf(params: {
+	file: string
+	names: string
+	target: string
+}): string {
+	return filled(LOT_SYMBOL_EVIDENCE_PIN, params)
 }
 
 /** The receipts of the case `id` in a worktree's ledger, oldest first. */

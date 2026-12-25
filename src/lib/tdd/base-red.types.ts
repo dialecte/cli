@@ -1,3 +1,4 @@
+import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type { CaseFailure } from './tdd.types.ts'
 
 /** The parts of a base run's bound a caller may set: its floor, its multiple of the head run time and its cap, in milliseconds (the constants by default). */
@@ -41,6 +42,8 @@ export type BaseRedVerdict =
 			timedOut?: true
 			/** The whole run failed without a timeout (a runner, copy, production-hash or project failure): every case of it is refused alike. */
 			wholeRun?: true
-			/** The base cannot judge the case: a missing module the lot adds, or a git-ignored input it lacks. In memory only. */
+			/** The base cannot judge the case: a missing module the lot adds, a name the lot adds that the case reads, or a git-ignored input it lacks. In memory only. */
 			cannotJudge?: true
+			/** What the lot adds that the case reads, which the base lacks (set with `cannotJudge` when a name explains the failure). In memory only. */
+			evidence?: LotSymbolEvidence
 	  }

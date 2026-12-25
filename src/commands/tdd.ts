@@ -126,6 +126,7 @@ import {
 	unverifiedNoteOf,
 	verifiedEntriesOf,
 } from '../lib/tdd/lot-declaration.ts'
+import { evidenceLinesOf } from '../lib/tdd/lot-symbol-evidence-lines.ts'
 import { createModuleResolver } from '../lib/tdd/module-resolver.ts'
 import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
 import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
@@ -811,7 +812,11 @@ async function runRed(params: {
 		modules: reported,
 	})
 	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
-	const baseContext: TddContext = { ...context, headRunMs }
+	const baseContext: TddContext = {
+		...context,
+		headRunMs,
+		dependenciesOf: (file) => dependenciesOf(file).dependencies,
+	}
 	// the greens still green (LEH-SKW A3): a guard case failing in the run and again alone refuses it whole
 	const guard = await guardGreens({
 		context,
@@ -1030,6 +1035,7 @@ async function runRed(params: {
 						.filter(Boolean)
 						.join('  '),
 				}),
+				...evidenceLinesOf(judgement.evidence),
 			)
 		}
 		// the members the run leaves unjudged: listed, no receipt (they still fail the run)
@@ -1647,6 +1653,7 @@ async function judgeRanGreenOnBase(params: {
 					// a run killed at its bound judged nothing: never base evidence for lot accept
 					...(!(verdict?.kind === 'refused' && verdict.timedOut) && { onLotBase: true as const }),
 					...overlayFieldsOf(verdict),
+					...(verdict?.kind === 'refused' && verdict.evidence && { evidence: verdict.evidence }),
 				},
 			]
 		}),
@@ -1669,6 +1676,7 @@ async function runOnBase(params: {
 		observer: runnerObserverOf({ context, name: params.name }),
 		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
+		...(context.dependenciesOf && { dependenciesOf: context.dependenciesOf }),
 	})
 }
 
@@ -2268,7 +2276,11 @@ async function judgePass(params: {
 	const revision = findCaseEntry({ entries: params.revisions, testCase, list: 'revised' })
 	// its test corrected before its green: only the base can still show it red
 	if (revision && prior && prior.caseHash !== testCase.caseHash && awaitsGreen(counted))
-		return await judgeOnBase({ testCase, context: params.context })
+		return await judgeOnBase({
+			testCase,
+			context: params.context,
+			covering: { entry: revision, lot: params.lot },
+		})
 	// a red still awaiting its green, its test code changed around it: a covering entry (the exact entry, or a file or
 	// glob naming its file or the changed code) sends it to the lot base, which says whether it is still red there
 	const covering =
@@ -2352,7 +2364,11 @@ async function judgePass(params: {
 				reason: revision.reason,
 				flags: [],
 			}
-		return await judgeOnBase({ testCase, context: params.context })
+		return await judgeOnBase({
+			testCase,
+			context: params.context,
+			covering: { entry: revision, lot: params.lot },
+		})
 	}
 	// a new or changed case that ran green: the lot base's run says whether it existed or was written after the code
 	if (testCase.ofChange)
@@ -2375,8 +2391,9 @@ async function judgePass(params: {
 async function judgeOnBase(params: {
 	testCase: RunCase
 	context: TddContext
+	covering?: { entry: LotCaseEntry; lot: string | undefined }
 }): Promise<RedJudgement> {
-	const { testCase, context } = params
+	const { testCase, context, covering } = params
 	const verdict = await runCaseOnBase({
 		root: context.root,
 		base: context.base,
@@ -2386,8 +2403,9 @@ async function judgeOnBase(params: {
 		observer: runnerObserverOf({ context, name: 'tdd red on the base' }),
 		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
+		...(context.dependenciesOf && { dependenciesOf: context.dependenciesOf }),
 	})
-	return coveredVerdictOf({ testCase, verdict, context })
+	return coveredVerdictOf({ testCase, verdict, context, ...(covering && { covering }) })
 }
 
 /** The case's last proof is a red with no green after it: its green is still owed. */
