@@ -348,7 +348,65 @@ export type TddFreeze = {
 	conftests?: Record<string, string[]>
 	/** The token hashes of each frozen JS/TS test file's own code (`own-code.ts`): what a moved case may keep of it. */
 	ownCode?: Record<string, string[]>
+	/** The test files this run judged and left open: a refused row and no red row. Each file's hash and refused rows. */
+	open?: Record<string, OpenFile>
 	at: string
+}
+
+/** One row a red refused in a file it left open: the row's case label and the refusal's text. */
+export type OpenRefusal = { row: string; reason: string }
+
+/** A test file a red left open: its hash at that red and the rows it refused. */
+export type OpenFile = { hash: string; refused: OpenRefusal[] }
+
+/**
+ * A test file open now, as `TddState.openFiles` (and `tdd status --json`) carries it: the file, the rows its red
+ * refused, and `editedSince: true` when it was edited since that red.
+ */
+export type OpenFileRead = { file: string; refused: OpenRefusal[]; editedSince?: true }
+
+/**
+ * What the ledger says of one test file at its hash now: frozen there, left open there by the last red (with its
+ * refused rows), edited since a freeze, edited since an open record (its recorded rows), or never recorded.
+ */
+export type FileFreeze =
+	| { kind: 'frozen' }
+	| { kind: 'open'; refused: OpenRefusal[] }
+	| { kind: 'edited'; was: 'frozen' }
+	| { kind: 'editedOpen'; refused: OpenRefusal[] }
+	| { kind: 'never' }
+
+/** What `fileFreezeOf` reads: the ledger, the test file and its hash now. */
+export type FileFreezeParams = { ledger: TddLedger; file: string; hash: string }
+
+/** What `openNoteOf` reads: the case and the freeze of its file now (`fileFreezeOf`, read once per file). */
+export type OpenNoteParams = { freeze: FileFreeze; testCase: TestCaseId }
+
+/** What `freezeReaderOf` reads: the ledger and the test files of the run with their hashes now. */
+export type FreezeReaderParams = { ledger: TddLedger; testCode: ReadonlyMap<string, string> }
+
+/**
+ * What `openRecordOf` reads: the ledger before the run, the file and its hash now, the rows the run refused in it and
+ * the labels of every row the run judged in it.
+ */
+export type OpenRecordParams = {
+	ledger: TddLedger
+	file: string
+	hash: string
+	refused: OpenRefusal[]
+	rejudged: readonly string[]
+}
+
+/** What `routeOf` reads: the reader's lot. */
+export type OpenRouteParams = {
+	/** The reader's lot; `UNNAMED_LOT` stands in when unknown (the gate names none). */
+	lot: string | undefined
+}
+
+/** What `openFileLinesOf` reads: the open file and the reader's lot. */
+export type OpenFileLinesParams = {
+	open: OpenFileRead
+	lot: string | undefined
 }
 
 export type TddEntry = TddReceipt | TddFreeze
@@ -709,7 +767,10 @@ export type TddState = {
 	cases: CaseStatusLine[]
 	/** The case ids more than one case of the change's files holds. */
 	duplicates: DuplicateCaseId[]
+	/** The test code changed outside a red: never recorded, edited since a freeze, every helper not frozen at its bytes. */
 	unfrozen: string[]
+	/** The changed test files a red left open (edited since or not), with the rows it refused. */
+	openFiles: OpenFileRead[]
 	findings: TddFinding[]
 	unlisted: UnlistedFile[]
 	/** The red-receipted cases of the change's files with no verdict in the change: what `tdd green` refuses; `[]` when none. */

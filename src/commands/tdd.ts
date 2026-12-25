@@ -10,7 +10,8 @@
  *   nothing), one the same as at the base is marked unchanged, one with a receipt and the same test call is
  *   kept, one the lot declares revised at review (a proven case, or an edited case the base provably
  *   holds) is recorded revised. A file with a refusal still records its other cases' receipts, and is frozen
- *   only when one of them is red (the refused case stays unproven); the files without a refusal are frozen,
+ *   only when one of them is red (the refused case stays unproven); else it is recorded open, with its hash and its
+ *   refused rows, unless a freeze stands at its bytes; the files without a refusal are frozen,
  *   and the changed helpers, fixtures and snapshots a red or a revised case of theirs depends on, or a
  *   `revised` entry names when every test file depending on them is frozen without a red (recorded revised),
  *   or, with no changed test file depending on them, that the unchanged test files importing them pass with
@@ -80,6 +81,13 @@ import {
 	findDuplicateCaseIds,
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
+import {
+	freezeReaderOf,
+	openFileLinesOf,
+	openFileReadOf,
+	openNoteOf,
+	openRecordOf,
+} from '../lib/tdd/file-freeze.ts'
 import {
 	booksFilesOf,
 	isFileAsFrozen,
@@ -255,6 +263,7 @@ import type {
 	GuardCase,
 	HelperVerdict,
 	NamedPath,
+	OpenFile,
 	ReceiptFlag,
 	RedJudgement,
 	ReportedModule,
@@ -270,6 +279,7 @@ import type {
 	TddRunAdmission,
 	TddEntry,
 	TddFreeze,
+	FileFreeze,
 	TddLedger,
 	TddReceipt,
 	TddSubcommand,
@@ -878,6 +888,8 @@ async function runRed(params: {
 		...zeroCases.pytestIgnored,
 	])
 	const frozen: Record<string, string> = {}
+	// the test files the run leaves with a refused row and no red row, no freeze standing at their bytes
+	const open: Record<string, OpenFile> = {}
 	const judgedFiles = runnable.filter((candidate) => !ranNoCase.has(candidate.file))
 	const {
 		carries: movedCarries,
@@ -1013,7 +1025,24 @@ async function runRed(params: {
 		lines.push(...unjudged.map((testCase) => duplicateLine({ testCase, memberReasons })))
 		// a file with a refused case is frozen for its cases proven red: they need no re-red; the refused case,
 		// with no red receipt, stays unproven
-		if (refused && !judged.some((judgement) => judgement.kind === 'red')) continue
+		if (refused && !judged.some((judgement) => judgement.kind === 'red')) {
+			const hash = testCode.get(file.file) ?? ''
+			// a freeze standing at these bytes (a targeted or no-edit re-red) stays: the file is never turned open
+			if (frozenHashOf({ ledger: context.ledger, file: file.file }) !== hash)
+				open[file.file] = openRecordOf({
+					ledger: context.ledger,
+					file: file.file,
+					hash,
+					refused: judged
+						.filter((judgement) => judgement.kind === 'refused')
+						.map((judgement) => ({
+							row: caseLabel(judgement.testCase),
+							reason: judgement.reason ?? '',
+						})),
+					rejudged: judged.map((judgement) => caseLabel(judgement.testCase)),
+				})
+			continue
+		}
 		frozen[file.file] = testCode.get(file.file) ?? ''
 		// a helper, fixture or snapshot is frozen only by a red it can have shaped, a revision declared, or a
 		// moved case (the helper a split registers its cases through); an accepted case freezes the data it reads
@@ -1093,15 +1122,20 @@ async function runRed(params: {
 			dependenciesOf: (file) => dependenciesOf(file).dependencies,
 		}),
 	)
+	// a file is frozen or open, never both: a dependent's red, a revision or a helper verdict may freeze one left open
+	const openFiles = Object.fromEntries(
+		Object.entries(open).filter(([file]) => frozen[file] === undefined),
+	)
 	const ownCode = ownCodeOfRun({ root, files: runnable, frozen, resolveModule, modules: reported })
 	const conftests = conftestsOfRun({ root, files: runnable, frozen, modules: reported })
-	if (Object.keys(frozen).length)
+	if (Object.keys(frozen).length || Object.keys(openFiles).length)
 		entries.push({
 			kind: 'freeze',
 			files: frozen,
 			...(revisedHelpers.length && { revised: revisedHelpers.map(({ file }) => file) }),
 			...(Object.keys(ownCode).length && { ownCode }),
 			...(Object.keys(conftests).length && { conftests }),
+			...(Object.keys(openFiles).length && { open: openFiles }),
 			at,
 		})
 	const ledgerRefusal = appendEntries({ root, entries, production })
@@ -1116,7 +1150,7 @@ async function runRed(params: {
 	if (covered.refusedTogether) lines.push(covered.refusedTogether)
 	const summary = `tdd red: ${countLines({ lines, label: 'red' })} red, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'kept' })} kept, ${countLines({ lines, label: 'accepted' })} accepted, ${countLines({ lines, label: 'revised' })} revised, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(notCounted)}; ${
 		Object.keys(frozen).length ? `frozen: ${Object.keys(frozen).join(', ')}` : 'nothing frozen'
-	}`
+	}${Object.keys(openFiles).length ? `; open: ${Object.keys(openFiles).join(', ')}` : ''}`
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
@@ -2467,6 +2501,8 @@ async function runGreen(params: {
 	lines.push(...zeroCaseLines(zeroCases))
 	const duplicates = findDuplicateCaseIds(cases)
 	const memberReasons = memberReasonsOf({ duplicates, cases, files })
+	// one scan of the ledger per test file, read by each of its rows and by its open block
+	const freezeOf = freezeReaderOf({ ledger, testCode })
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
 	function isJudgedByGreen(testCase: RunCase): boolean {
 		if (!movedFiles.has(testCase.file)) return isJudgedByRun({ testCase, context })
@@ -2499,7 +2535,7 @@ async function runGreen(params: {
 				greenRefusal({
 					testCase,
 					proof,
-					ledger,
+					freeze: freezeOf(testCase.file),
 					testCode,
 					productionHash,
 					movedFile,
@@ -2592,6 +2628,14 @@ async function runGreen(params: {
 		(testCase) => memberReasons.has(caseLabel(testCase)) && !isJudgedByGreen(testCase),
 	)
 	lines.push(...listedMembers.map((testCase) => duplicateLine({ testCase, memberReasons })))
+	// each file a red left open: its block once, after its refusal lines
+	lines.push(
+		...openBlocksOfGreen({
+			freezeOf,
+			files: files.filter((file) => !movedFiles.has(file.file)).map((file) => file.file),
+			lot: lotNameOf(params.admission.lotFolder),
+		}),
+	)
 	// a red-receipted case the run gave no verdict in its project: refused, no receipt (no verdict exists to record)
 	lines.push(
 		...unaccountedRedsOf({
@@ -2756,8 +2800,20 @@ function movedFileProofOf(params: {
 	}
 }
 
+/** The block of each file of a green run a red left open (`openFileLinesOf`), once per file. */
+function openBlocksOfGreen(params: {
+	freezeOf: (file: string) => FileFreeze
+	files: readonly string[]
+	lot: string | undefined
+}): string[] {
+	return params.files.flatMap(function openBlockOf(file): string[] {
+		const open = openFileReadOf({ file, freeze: params.freezeOf(file) })
+		return open === undefined ? [] : openFileLinesOf({ open, lot: params.lot })
+	})
+}
+
 /**
- * Why a case cannot be green now, or undefined when its green is earned: no proof; its test code edited since the red
+ * Why a case cannot be green now, or undefined when its green is earned: its file left open by a red; no proof; its test code edited since the red
  * that froze it (never for a file moved with its bytes: its bytes are the base's); then, whatever its proof, a run
  * that did not pass it (a pass needing no red the run did not run is none); last, a red proof with nothing changed in
  * production since.
@@ -2765,7 +2821,8 @@ function movedFileProofOf(params: {
 function greenRefusal(params: {
 	testCase: RunCase
 	proof: TddReceipt | undefined
-	ledger: TddContext['ledger']
+	/** The freeze of the case's file at its hash now, read once for the file. */
+	freeze: FileFreeze
 	testCode: Map<string, string>
 	productionHash: string
 	/** The case's file is moved with its bytes: a freeze of its path at other bytes says nothing now. */
@@ -2774,12 +2831,16 @@ function greenRefusal(params: {
 	outdated: (proof: TddReceipt) => string | undefined
 }): string | undefined {
 	const { testCase, proof } = params
+	// a file a red left open: every row of it refused with the open note, before any proof is read
+	if (!params.movedFile) {
+		const open = openNoteOf({ freeze: params.freeze, testCase: idOf(testCase) })
+		if (open !== undefined) return open
+	}
 	if (!proof) return NO_RED_RECEIPT
 	if (!params.movedFile) {
-		// as frozen; a file never frozen (a case of it refused) as its red saw it
+		// as frozen; a file no red recorded, as its proof saw it
 		const fileUntouched = isFileAsFrozen({
-			ledger: params.ledger,
-			file: testCase.file,
+			freeze: params.freeze,
 			testFileHash: params.testCode.get(testCase.file),
 			proofTestFileHash: proof.testFileHash,
 		})
@@ -2826,6 +2887,7 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 	// a test file with cases already says so on each case line
 	const listed = new Set(state.cases.map((line) => line.file))
 	const helpersUnfrozen = state.unfrozen.filter((file) => !listed.has(file))
+	const lot = lotNameOf(ownLotFolderOf({ cwd: context.root }))
 	const lines = [
 		...state.cases.map(
 			(line) =>
@@ -2834,6 +2896,7 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 		...state.cases.flatMap((line) => skippedReceiptsLine(line) ?? []),
 		...movesLines(state.moves),
 		...supersededLinesOf(state.movedUses),
+		...state.openFiles.flatMap((open) => openFileLinesOf({ open, lot })),
 		...(helpersUnfrozen.length
 			? [`test code changed outside tdd red: ${helpersUnfrozen.join(', ')}`]
 			: []),

@@ -16,9 +16,10 @@ import { acceptNoteOf } from './accept-standing.ts'
 import { caseLabel } from './case-id.ts'
 import { CASES_NOT_LISTED_FAILURE } from './case-listing.constants.ts'
 import { isWrittenAsString } from './case-of-change.ts'
-import { caseStatusOf, createSkippedAsWrittenReader, flagsOf, frozenHashOf } from './case-status.ts'
+import { caseStatusOf, createSkippedAsWrittenReader, flagsOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
+import { freezeReaderOf, openFileReadOf, openNoteOf } from './file-freeze.ts'
 import { booksFilesOf, unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
@@ -44,7 +45,7 @@ import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
-import { acceptedOnlyHelpersOf, helperNoteOf, notFrozenNoteOf } from './route-notes.ts'
+import { acceptedOnlyHelpersOf, helperNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { readRunCases } from './select-cases.ts'
 import { resolveTddBase } from './tdd-base.ts'
@@ -79,6 +80,7 @@ import type {
 	LotMovedEntry,
 	ChangedTestFile,
 	DeclaredCaseEntry,
+	FileFreeze,
 	LotGoneEntry,
 	ReportedModule,
 	SyncOutputs,
@@ -105,9 +107,13 @@ export async function readTddState(params: {
 }): Promise<TddState | TestRunFailure> {
 	const { root, ledger, base, presence } = params
 	const testCode = hashChangedTestCode({ root, base, presence, packageJson: params.packageJson })
-	const unfrozen = [...testCode]
-		.filter(([file, hash]) => frozenHashOf({ ledger, file }) !== hash)
-		.map(([file]) => file)
+	// one reader of each file's freeze: an open file (edited since or not) is listed open, never unfrozen
+	const freezeOf = freezeReaderOf({ ledger, testCode })
+	const freezes = [...testCode.keys()].map((file) => ({ file, freeze: freezeOf(file) }))
+	const openFiles = freezes.flatMap((read) => openFileReadOf(read) ?? [])
+	const unfrozen = freezes
+		.filter(({ freeze }) => freeze.kind === 'never' || freeze.kind === 'edited')
+		.map(({ file }) => file)
 	const changed = listChangedTestFiles({ root, base, presence })
 	const gone = readGoneEntries(root)
 	if ('failure' in gone) return gone
@@ -128,6 +134,7 @@ export async function readTddState(params: {
 			cases: [],
 			duplicates: [],
 			unfrozen,
+			openFiles,
 			findings: findDeletedCases({ root, base, presence, ledger, changed, gone }),
 			unlisted: [],
 			unaccounted: unaccountedRedsOf({
@@ -267,11 +274,10 @@ export async function readTddState(params: {
 			retired,
 		})
 		const allNotes = caseNotesOf({
-			ledger,
+			freeze: freezeOf(testCase.file),
 			declared,
 			testCase: id,
 			status,
-			testFileHash: testCode.get(testCase.file) ?? '',
 			caseHash: testCase.caseHash,
 			counting,
 			lot: lotFolder === undefined ? undefined : basename(lotFolder),
@@ -289,9 +295,11 @@ export async function readTddState(params: {
 		}
 	})
 	// a file no vitest config includes is no test code tdd measures
-	const unfrozenCode = unfrozen.filter(
-		(file) => !zeroCases.notVitest.includes(file) && !zeroCases.pytestIgnored.includes(file),
-	)
+	function isMeasured(file: string): boolean {
+		return !zeroCases.notVitest.includes(file) && !zeroCases.pytestIgnored.includes(file)
+	}
+	const unfrozenCode = unfrozen.filter(isMeasured)
+	const openMeasured = openFiles.filter((open) => isMeasured(open.file))
 	const helpers = acceptedOnlyHelpersOf({
 		root,
 		unfrozen: unfrozenCode,
@@ -313,6 +321,7 @@ export async function readTddState(params: {
 		}),
 		duplicates,
 		unfrozen: unfrozenCode,
+		openFiles: openMeasured,
 		findings,
 		unlisted,
 		// the reds tdd green refuses, over every collected case: the gate and status print them as green does
@@ -361,13 +370,13 @@ function movedUsesOf(
 	return movedEntryReadsOf(params).map(({ entry, use }) => ({ entry, use }))
 }
 
-/** The notes of a case's line: those of the lot file's entries that name it, then the not-frozen note. */
+/** The notes of a case's line: those of the lot file's entries that name it, then the open note of its file. */
 function caseNotesOf(params: {
-	ledger: TddLedger
+	/** The freeze of the case's file now, read once for the file. */
+	freeze: FileFreeze
 	declared: Parameters<typeof notesOf>[0]['declared']
 	testCase: TestCaseId
 	status: CaseStatus
-	testFileHash: string
 	caseHash: string
 	counting: readonly TddReceipt[]
 	lot: string | undefined
@@ -381,15 +390,8 @@ function caseNotesOf(params: {
 		counting,
 		lot,
 	})
-	const notFrozen = notFrozenNoteOf({
-		ledger: params.ledger,
-		testCase: params.testCase,
-		testFileHash: params.testFileHash,
-		caseHash: params.caseHash,
-		status,
-		counting,
-	})
-	return [...notes, ...(notFrozen === undefined ? [] : [notFrozen])]
+	const open = openNoteOf({ freeze: params.freeze, testCase: params.testCase })
+	return [...notes, ...(open === undefined ? [] : [open])]
 }
 
 /**

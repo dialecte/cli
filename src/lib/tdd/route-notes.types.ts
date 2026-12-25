@@ -1,17 +1,4 @@
-import type { CaseStatus, CaseStatusLine, TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
-
-/** What `notFrozenNoteOf` reads of one case line: the ledger, the case at its hashes now and its counting receipts. */
-export type NotFrozenNoteParams = {
-	ledger: TddLedger
-	testCase: TestCaseId
-	/** sha256 of the case's test file now. */
-	testFileHash: string
-	/** sha256 of the case's name and test call now. */
-	caseHash: string
-	status: CaseStatus
-	/** The receipts of the case that count (`countingReceipts`). */
-	counting: readonly TddReceipt[]
-}
+import type { CaseStatusLine } from './tdd.types.ts'
 
 /** One changed test file and the kinds (case statuses or red judgements) its cases hold. */
 export type ChangedTestFile = { file: string; kinds: readonly string[] }

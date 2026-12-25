@@ -24,12 +24,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                worktree whose main checkout git cannot read runs nothing
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
-        syntax error, a timeout, a .only is refused; the files without a refusal are frozen; a red
-        case whose own test call is unchanged and whose test file or imported test code changed
-        since its red (or a later red run froze such a change), with no green: with a revised file
-        or glob entry naming its file or a changed file, it runs once on the lot base with the run's
-        other base cases (red there: a red flagged red on base; else refused); without one, refused
-        naming the changed files
+        syntax error, a timeout, a .only is refused; the files without a refusal are frozen, and a
+        file with a refused case and no red case is recorded open (its refused cases named; green,
+        status and the gate read it open until a red freezes it); a red case whose own test call is
+        unchanged and whose test file or imported test code changed since its red (or a later red
+        run froze such a change), with no green: with a revised file or glob entry naming its file
+        or a changed file, it runs once on the lot base with the run's other base cases (red there:
+        a red flagged red on base; else refused); without one, refused naming the changed files
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
           <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
@@ -264,7 +265,12 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     step adding a case to a green file); a case never proven green (only unchanged, accepted or revised)
     is kept without a flag, and no receipt. A file with a refusal still records its other cases'
     receipts, the refusals kept as evidence; it is frozen when one of its cases is red (those need no re-red;
-    the refused case stays unproven), else not frozen; the gate fails on it until no case of it is refused.
+    the refused case stays unproven), else recorded open in the run's freeze entry, with its hash and its refused
+    cases, unless a freeze stands at its bytes (a targeted or no-edit re-red keeps a frozen file frozen); the summary
+    ends `; open: <files>`. A targeted red of an open file keeps the refused cases it did not judge again. Green, the
+    gate, the commit hook and `tdd status` read an open file as open, never as changed outside tdd red: every case of
+    it is refused at green with the open note, and each prints the file's block (`open  <file>  ...`, each refused
+    case with its reason and route, `then dialecte tdd red`) until a red freezes it.
   - Two cases of one run sharing a file, a project and a name share one id, and a receipt names one case: every
     case of such a group is refused (`red` and `green`), whatever its state, with `2 cases share this id
     (lines 12, 12): <hint>` (a case without a location prints `?`). The hint is `rename one` for two plain
@@ -419,7 +425,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     without them (its own red or accept is needed).
   - `status` prints each case (red, green, unchanged, accepted, missing receipt, test edited after red,
     with its flags), one `skipped  <case>  <receipts>` line per case with receipts the read rule skips
-    (below; the gate's details too), the test code changed outside `tdd red`, and the cases the change
+    (below; the gate's details too), each open file's block, the test code changed outside `tdd red`, and the cases the change
     deletes. A test
     call of the base gone without a title (an `it(name, ...)` whose title is a variable: an edited call
     looks deleted) prints `deleted <file> a test call of the base is gone`; when a `gone` entry of
@@ -434,7 +440,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     red at its current call, nothing was carried) prints `superseded  <from>  retired through <to>`, in the gate's
     details too; the red is not owed again. `tdd green` with no test file new or changed still refuses (`no test file
     new or changed since the base`) and, when a red's file left the change, adds that red's `refused  <case>  <detail>`
-    lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `findings`, `unlisted`,
+    lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `openFiles: [{ file, refused: [{ row, reason }], editedSince? }]`, `findings`, `unlisted`,
     `unaccounted: [{ testCase, reason }]` (always, `[]` when none), `movedUses: [{ entry, use }]` (each
     `lot moved` entry with its use: `carries`, `superseded`, `in-use` or `unused`), and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
@@ -449,7 +455,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing runs them, and no status, verdict or exit code moves. `status --json` adds `unverifiedKind` to
     each declared accept the store does not back (`no-lot-store`, `no-accept-line`, `not-read`,
     `other-version`, `file-changed`, `no-evidence`), beside its unchanged `unverified` text.
-  - A case whose proof stands at its file's bytes while the file is not frozen there (the red that judged it refused another case of the file) reads `test edited after red`, and its line names the refused cases: settle each, then `tdd red`.
+  - A case whose proof stands at its file's bytes while the file is open there (the red that judged it refused another case of the file) reads `test edited after red`; its line carries the open note, and the file's `open  <file>` block names each refused case once: settle each, then `tdd red`.
   - `status --flags` prints only the cases whose receipts carry a flag, with their flags.
   - `status --legend` prints the tdd terms of the hand-over card, each in two lines: what it means, and
     whether to look. It needs no package: it works from any folder.

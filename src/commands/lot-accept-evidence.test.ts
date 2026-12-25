@@ -25,13 +25,9 @@ import {
 } from '../../test/test-timing.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { shellWord } from '../lib/shell-quote.ts'
+import { OPEN_NOTE_SELF, OPEN_NOTE_STATES } from '../lib/tdd/file-freeze.constants.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import {
-	FROZEN_AFTER_RED,
-	PASSES_ON_BASE_TOO,
-	PROVES_NOTHING,
-	RED_ON_BASE_FLAG,
-} from '../lib/tdd/tdd.constants.ts'
+import { PASSES_ON_BASE_TOO, PROVES_NOTHING, RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 import { PERSON_ACCEPT_RED_REFUSALS } from './lot.constants.ts'
 import { runLot } from './lot.ts'
@@ -1008,7 +1004,12 @@ describe(
 						},
 					}
 				},
-				setup: [0, 0, BASE_TOO_AFTER_RED, FROZEN_AFTER_RED],
+				setup: [
+					0,
+					0,
+					BASE_TOO_AFTER_RED,
+					fillMessage({ template: OPEN_NOTE_SELF, values: { state: OPEN_NOTE_STATES.open } }),
+				],
 			},
 		])(
 			'$row → exit 2, passesOnBaseAfterRed: put the test file back or make it fail; nothing written',

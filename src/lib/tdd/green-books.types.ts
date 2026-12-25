@@ -14,6 +14,7 @@ export type GreenBalanceReason =
 	| 'left-file'
 	| 'left-change'
 	| 'file-changed'
+	| 'file-open'
 	| 'project-not-run'
 
 /** A red-receipted case of the run that the run gave no verdict in its project, with its reason. */

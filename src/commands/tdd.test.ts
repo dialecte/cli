@@ -269,7 +269,7 @@ describe(
 			})
 		})
 
-		it('a test green before any code → refused at red: it proves nothing yet; the refusal is in the ledger, nothing frozen', async () => {
+		it('a test green before any code → refused at red: it proves nothing yet; the refusal is in the ledger, nothing frozen, the file recorded open', async () => {
 			const root = createVitestPackage({})
 			writeFiles({ root, files: { 'src/add.ts': IMPLEMENTED, 'src/add.test.ts': ADD_TEST } })
 
@@ -279,7 +279,7 @@ describe(
 			expect(red.output).toContain(
 				'refused  src/add.test.ts::add > one plus two → three  it ran green: this test proves nothing yet',
 			)
-			expect(readLedger(root).entries.map((entry) => entry.kind)).toEqual(['refused'])
+			expect(readLedger(root).entries.map((entry) => entry.kind)).toEqual(['refused', 'freeze'])
 		})
 
 		it('failures that are not a red, a matcher-less expect, a .only → refused with their kind; the red case of a file with refusals is recorded, its file frozen for it', async () => {

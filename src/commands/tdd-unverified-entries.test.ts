@@ -41,6 +41,8 @@ import { noRepositoryCli } from '../../test/repository-cli-probe.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { HANDOVER_CASE_TIMEOUT, HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { OPEN_NOTE_SELF, OPEN_NOTE_STATES } from '../lib/tdd/file-freeze.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 import { runGate } from './gate.ts'
 import { runHandover } from './handover.ts'
@@ -192,7 +194,7 @@ describe('a hand-written accept entry in a lot (no store line)', () => {
 				gate: expect.stringMatching(/^FAIL +tdd /),
 				gateCase: expect.stringContaining(shown),
 				gateFirstLine: expect.stringContaining(
-					'its file is not frozen at these bytes: the red that judged it refused ',
+					fillMessage({ template: OPEN_NOTE_SELF, values: { state: OPEN_NOTE_STATES.open } }),
 				),
 				hook: expect.stringMatching(/^FAIL +tdd /),
 				hookCase: expect.stringContaining(shown),

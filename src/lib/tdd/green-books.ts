@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { caseLabel, ledgerCasesOf } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
+import { fileFreezeOf } from './file-freeze.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
 import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { isTargeted } from './select-cases.ts'
@@ -22,7 +23,7 @@ import type {
 	UnaccountedRed,
 	UnaccountedRedsParams,
 } from './green-books.types.ts'
-import type { TddLedger, TestCaseId } from './tdd.types.ts'
+import type { FileFreeze, TddLedger, TestCaseId } from './tdd.types.ts'
 
 /**
  * The red-receipted cases of the run that the run gave no verdict in their project, each with its reason: the files in
@@ -57,6 +58,8 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 		})),
 	]
 	return judged.flatMap(function unaccountedOfFile({ file, left }) {
+		// one scan of the ledger for the file, read by each of its orphaned reds
+		const freeze = fileFreezeOf({ ledger, file: file.file, hash: file.testFileHash })
 		return known
 			.filter((testCase) => testCase.file === file.file)
 			.filter((testCase) => isTargeted({ testCase, targets: params.targets }))
@@ -78,7 +81,7 @@ export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed
 					file,
 					left,
 					cases,
-					ledger,
+					freeze,
 					owedByMove: movedOwed.has(caseLabel(testCase)),
 					proofTestFileHash: proof?.testFileHash,
 					running: params.projectsRunning(testCase.file),
@@ -171,20 +174,17 @@ export function balanceDetailOf(reason: GreenBalanceReason): string {
 }
 
 /**
- * The test file is as its red froze it: the frozen hash equals the file's hash now, or, never frozen, the proof's
- * `testFileHash` does.
+ * The test file is as its red froze it (`fileFreezeOf`): frozen at its hash now, or, never recorded, the proof's
+ * `testFileHash` is its hash now. A file a red left open is not.
  */
 export function isFileAsFrozen(params: {
-	ledger: TddLedger
-	file: string
+	/** The file's freeze at its hash now (`fileFreezeOf`). */
+	freeze: FileFreeze
 	testFileHash: string | undefined
 	proofTestFileHash: string | undefined
 }): boolean {
-	const frozen = frozenHashOf({ ledger: params.ledger, file: params.file })
-	return (
-		frozen === params.testFileHash ||
-		(frozen === undefined && params.proofTestFileHash === params.testFileHash)
-	)
+	const { kind } = params.freeze
+	return kind === 'frozen' || (kind === 'never' && params.proofTestFileHash === params.testFileHash)
 }
 
 /** Why the case has no verdict, the first shape that fits. */
@@ -194,7 +194,8 @@ function reasonOf(params: {
 	/** The file left the change: its text is gone from the run, so its reds are `left-change` before anything else. */
 	left: boolean
 	cases: UnaccountedRedsParams['cases']
-	ledger: TddLedger
+	/** The freeze of the case's file at its hash now, read once for the file. */
+	freeze: FileFreeze
 	/** A `moved` entry was recorded for the case and nothing carries it. */
 	owedByMove: boolean
 	proofTestFileHash: string | undefined
@@ -209,11 +210,12 @@ function reasonOf(params: {
 		!params.cases.some((reported) => caseLabel(reported) === caseLabel(testCase))
 	)
 		return 'left-file'
+	if (!file.movedFile && (params.freeze.kind === 'open' || params.freeze.kind === 'editedOpen'))
+		return 'file-open'
 	if (
 		!file.movedFile &&
 		!isFileAsFrozen({
-			ledger: params.ledger,
-			file: file.file,
+			freeze: params.freeze,
 			testFileHash: file.testFileHash,
 			proofTestFileHash: params.proofTestFileHash,
 		})
