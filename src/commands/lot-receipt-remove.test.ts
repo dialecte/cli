@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { lotCommand } from '../../test/lot-command.ts'
-import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { initializeRepository, temporaryFolder } from '../../test/scratch-repository.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { runLot } from './lot.ts'
 
@@ -34,12 +34,10 @@ function lotText(value: unknown): string {
 
 /** A package folder whose lot declaration is `declaration`. */
 function declaredPackage(declaration: unknown): string {
-	const root = temporaryFolder('dialecte-lot-remove-')
-	writeFiles({
-		root,
+	return initializeRepository({
+		root: temporaryFolder('dialecte-lot-remove-'),
 		files: { 'package.json': '{}\n', '.dialecte/lot.json': lotText(declaration) },
 	})
-	return root
 }
 
 function declarationOf(root: string): unknown {

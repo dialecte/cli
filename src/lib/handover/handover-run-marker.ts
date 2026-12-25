@@ -26,7 +26,9 @@ export { readRunMarker } from './handover-marker-read.ts'
 export function readRunningMarker(folder: string): HandoverRunMarker | undefined {
 	const marker = readRunMarker(folder)
 	if (marker === undefined) return undefined
-	return isWriterRunning({ pid: marker.pid, started: marker.startTime }) ? marker : undefined
+	return isWriterRunning({ writer: { pid: marker.pid, started: marker.startTime } })
+		? marker
+		: undefined
 }
 
 /** Marks `folder` as running in this process; the answer removes the marker (also run on a forwarded signal). */

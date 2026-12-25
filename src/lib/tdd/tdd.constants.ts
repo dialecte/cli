@@ -1582,3 +1582,6 @@ export const OVERLAY_DECLINED_ROUTE =
 /** The refusal of a red read against a constants or types file the lot modifies beyond additions: it may be a false red; `{route}` the route. */
 export const OVERLAY_DECLINED_RED =
 	'the case reads a name the base file lacks, so its red on the base may be an undefined read, not a proof: {route}'
+
+/** What a run says when the ledger's record lock was not taken in time; `{refusal}` the lock's line naming the holder. */
+export const LEDGER_LOCK_REFUSAL = "{refusal}; the run's receipts are not written"

@@ -1,0 +1,8 @@
+### Fixed
+
+- Two writers of one lot's records no longer lose each other's lines. `.dialecte/lot.json`, the tdd ledger, the findings ledger, `decisions.md` and the review record are each read, changed and replaced whole under the lot's record lock, so a person line written from the main checkout while a lane runs a lot verb survives, and two findings written at once get two ids.
+- A record write that waits more than 10 s for the record lock writes nothing and says which process holds it: `the record at {path} is locked by process {pid} (started {started}): wait for it or stop it, then run this again`. A `tdd red` or `tdd green` refused this way adds that the run's receipts are not written, and exits 1.
+- An unreadable tdd ledger is refused under the lock, before anything is written.
+- A hand-over run that finds a lot file changed after it archived it keeps the file and says so (`lot file left as it is: <file> (it changed after its archive <archive> was written); the next run archives it as it is now`); the next run archives it once. One whose emptying is refused at the lock wait keeps the file with its archive written and says so (`lot file archived to <archive>, not emptied: <why>; the next run empties it if it still holds the archived bytes`); one that cannot replace a symbolic link at `lot.json` says to fix that first (`lot file archived to <archive>, not emptied: <why>; fix that, then run the hand-over again`).
+- A `lot accept` or `lot revised` whose write to `.dialecte/lot.json` is refused no longer records its accept or revision line in the lot store.
+- `.dialecte/lot.json`, the review records and the other records written whole now refuse a symbolic link at their path instead of writing through it.

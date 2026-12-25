@@ -21,9 +21,10 @@ import { tryReadGit } from '../git.ts'
 import { readIdentity } from '../store/identity.ts'
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 import { folderPlanEntryIds, publicWordTestOf } from '../store/public-text.ts'
-import { replaceWhole } from '../store/publish.ts'
+import { lockFolderOfRecordFile } from '../store/record-lock-folder.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
-import { findLedgerTable, tableCells, unescapeCell } from './findings-ledger.ts'
+import { updateRecord } from '../store/update-record.ts'
+import { findLedgerTable, tableCells, unescapeCell } from './ledger-table.ts'
 import {
 	APPROVE_VERDICT,
 	BASE_FILES_ARGUMENTS,
@@ -69,10 +70,32 @@ export function readReviewRecord(params: { folder: string }): ReviewRecord | und
 }
 
 /**
- * Derives the folder's rows from its sources and writes `review.jsonl` whole: the findings in ledger order, then the
+ * Derives the folder's rows from its sources, read under the record lock, and writes `review.jsonl` whole: the findings in ledger order, then the
  * verdicts by time. A folder with no row and no file yet is left without one.
  */
 export function writeReviewRecord(params: { folder: string }): void {
+	const { folder } = params
+	const path = join(folder, STORE_FILES.review)
+	const outcome = updateRecord({
+		path,
+		lockFolder: lockFolderOfRecordFile({ path }),
+		update: function deriveRecord() {
+			const rows = derivedRowsOf({ folder })
+			if (rows.length === 0 && !existsSync(path)) return { keep: true }
+			return {
+				text: rows
+					.map(function lineOfRow(row) {
+						return `${JSON.stringify(row)}\n`
+					})
+					.join(''),
+			}
+		},
+	})
+	if ('refused' in outcome) throw new Error(outcome.refused)
+}
+
+/** The rows the folder's sources give now: the findings in ledger order, the verdicts by time, the design row. */
+function derivedRowsOf(params: { folder: string }): ReviewRow[] {
 	const { folder } = params
 	const isPublicWord = publicWordTestOf({
 		root: worktreeOf(folder),
@@ -85,21 +108,11 @@ export function writeReviewRecord(params: { folder: string }): void {
 	].sort(function byTime(left, right) {
 		return left.at.localeCompare(right.at)
 	})
-	const rows: ReviewRow[] = [
+	return [
 		...findingRowsOf({ folder, inTree: treeFileTestOf(folder) }),
 		...verdicts,
 		...designRowsOf({ folder }),
 	]
-	const path = join(folder, STORE_FILES.review)
-	if (rows.length === 0 && !existsSync(path)) return
-	replaceWhole({
-		path,
-		text: rows
-			.map(function lineOfRow(row) {
-				return `${JSON.stringify(row)}\n`
-			})
-			.join(''),
-	})
 }
 
 /**

@@ -14,8 +14,8 @@
  * asynchronous verb (`run` awaits it; `runLot` stays synchronous for the others). A review rounds' verb takes `<id|folder>`: an id resolves to its lot folder first.
  * The usage is the map's lot section.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, join, relative } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 
 import { floorRefusalResultOf } from '../lib/cli-floor/cli-floor.ts'
@@ -42,6 +42,7 @@ import { effortOfClass, isEffort } from '../lib/risk/risk-records.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
 import { readIdentity } from '../lib/store/identity.ts'
+import { lockFolderOf } from '../lib/store/lock-folder.ts'
 import { lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { requireLot, resolveLot } from '../lib/store/resolve-lot.ts'
@@ -54,6 +55,7 @@ import {
 import { readStationNext } from '../lib/store/station-records.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from '../lib/store/store-folder.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { updateRecord } from '../lib/store/update-record.ts'
 import {
 	acceptEvidenceOf,
 	appendAcceptLine,
@@ -140,7 +142,9 @@ import {
 	LOT_NOT_RUN_BY_RUN_LOT,
 	LOT_REMOVE_CLOSEST_LIMIT,
 	LOT_REMOVE_KEYS,
+	LOT_DECLARATION_LINES,
 	LOT_REMOVE_LINES,
+	LOT_WRITTEN_LINE,
 	LOT_REMOVE_OPTION,
 	LOT_REVISED_LISTING_FAILURE,
 	LOT_REVISED_REFUSALS,
@@ -173,7 +177,13 @@ import type {
 	HashedTestCase,
 	TestCaseId,
 } from '../lib/tdd/tdd.types.ts'
-import type { AskFunction, RemovableList, RunLotCommandParams } from './lot.types.ts'
+import type {
+	AskFunction,
+	DeclarationChange,
+	DeclarationOfText,
+	RemovableList,
+	RunLotCommandParams,
+} from './lot.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
 	const [verb, ...words] = argv
@@ -618,15 +628,16 @@ async function runCaseListVerb(params: {
 	const entry = await revisedEntryOf({ root: read.root, written: words[0] })
 	if (typeof entry !== 'string') return entry
 	const written = writeDeclared({ read, verb: list, words: [entry, words[1]] })
-	appendRevisionLine({
-		lotFolder: station.lotFolder,
-		line: {
-			entry,
-			reason: words[1],
-			at: now.toISOString(),
-			station: { start: station.start },
-		},
-	})
+	if (written.exitCode === 0)
+		appendRevisionLine({
+			lotFolder: station.lotFolder,
+			line: {
+				entry,
+				reason: words[1],
+				at: now.toISOString(),
+				station: { start: station.start },
+			},
+		})
 	return written
 }
 
@@ -771,7 +782,10 @@ async function writeAccept(params: {
 		read,
 		verb: 'accept',
 		words: [label, line?.kind === 'accept' ? line.reason : params.reason],
+		lotFolder,
 	})
+	// a refused declaration write leaves the accept store as it was
+	if (written.exitCode !== 0) return written
 	if (line !== undefined) appendAcceptLine({ lotFolder, line })
 	return written
 }
@@ -889,7 +903,8 @@ async function writePersonAccept(params: {
 		by,
 	})
 	if (redRefusal !== undefined) return resultOf({ exitCode: 2, lines: [redRefusal] })
-	const written = writeDeclared({ read, verb: 'accept', words: [label, params.reason] })
+	const written = writeDeclared({ read, verb: 'accept', words: [label, params.reason], lotFolder })
+	if (written.exitCode !== 0) return written
 	appendAcceptLine({
 		lotFolder,
 		line: {
@@ -1049,44 +1064,105 @@ function workplaceOf(identity: LotIdentity): string | undefined {
 /**
  * `lot accept|revised <case> <reason>`, `lot gone <file> <reason>`, `lot moved <from> <to> <reason>`, `lot mutation <mode>`,
  * `lot exempt <reason>`, the words already checked: the entry written (an entry of the same case, file or `to` replaced
- * in place), or the key set.
+ * in place), or the key set. The lot file is read again under the lot's record lock and only this entry is changed,
+ * so a line another writer wrote since the verb began (a person's accept) is kept.
  */
 function writeDeclared(params: {
 	read: LotDeclarationToWrite
 	verb: string
 	words: string[]
+	/** The lot's folder, where the verb has found it; else the one the worktree's own lot names. */
+	lotFolder?: string
 }): CommandResult {
 	const { verb, words } = params
-	const list: LotCaseList | undefined = verb === 'accept' || verb === 'revised' ? verb : undefined
-	const gone = verb === 'gone'
-	const { path, declaration } = params.read
-	if (list) {
+	return changeLotFile({
+		read: params.read,
+		lotFolder: params.lotFolder,
+		change: function enterDeclared(declaration) {
+			return {
+				declaration: declaredWith({ declaration, verb, words }),
+				lines: [fillMessage({ template: LOT_WRITTEN_LINE, values: { path: params.read.path } })],
+			}
+		},
+	})
+}
+
+/** `declaration` with the entry or key one declaring verb sets; the input is never changed. */
+function declaredWith(params: {
+	declaration: Record<string, unknown>
+	verb: string
+	words: string[]
+}): Record<string, unknown> {
+	const { declaration, verb, words } = params
+	if (verb === 'accept' || verb === 'revised') {
 		const [testCase, reason] = words
-		const entries = Array.isArray(declaration[list]) ? (declaration[list] as LotCaseEntry[]) : []
+		const entries = Array.isArray(declaration[verb]) ? (declaration[verb] as LotCaseEntry[]) : []
 		const known = entries.some((entry) => entry.case === testCase)
-		declaration[list] = known
-			? entries.map((entry) => (entry.case === testCase ? { case: testCase, reason } : entry))
-			: [...entries, { case: testCase, reason }]
-	} else if (gone) {
+		return {
+			...declaration,
+			[verb]: known
+				? entries.map((entry) => (entry.case === testCase ? { case: testCase, reason } : entry))
+				: [...entries, { case: testCase, reason }],
+		}
+	}
+	if (verb === 'gone') {
 		const [file, reason] = words
 		const entries = Array.isArray(declaration.gone) ? (declaration.gone as LotGoneEntry[]) : []
 		const known = entries.some((entry) => entry.file === file)
-		declaration.gone = known
-			? entries.map((entry) => (entry.file === file ? { file, reason } : entry))
-			: [...entries, { file, reason }]
-	} else if (verb === 'moved') {
+		return {
+			...declaration,
+			gone: known
+				? entries.map((entry) => (entry.file === file ? { file, reason } : entry))
+				: [...entries, { file, reason }],
+		}
+	}
+	if (verb === 'moved') {
 		const [from, to, reason] = words
 		const entries = Array.isArray(declaration.moved) ? (declaration.moved as LotMovedEntry[]) : []
 		const known = entries.some((entry) => entry.from === from && entry.to === to)
-		declaration.moved = known
-			? entries.map((entry) =>
-					entry.from === from && entry.to === to ? { from, to, reason } : entry,
-				)
-			: [...entries, { from, to, reason }]
-	} else if (verb === 'mutation') declaration.mutation = words[0]
-	else declaration.tdd = `exempt: ${words[0]}`
-	writeDeclaration({ path, declaration })
-	return resultOf({ exitCode: 0, lines: [`lot: ${path} written`] })
+		return {
+			...declaration,
+			moved: known
+				? entries.map((entry) =>
+						entry.from === from && entry.to === to ? { from, to, reason } : entry,
+					)
+				: [...entries, { from, to, reason }],
+		}
+	}
+	if (verb === 'mutation') return { ...declaration, mutation: words[0] }
+	return { ...declaration, tdd: `exempt: ${words[0]}` }
+}
+
+/**
+ * Applies one change to the lot file under the lot's record lock: the file is read again there, the change is
+ * computed from what it holds now and written whole. A file that cannot be read, a change that refuses and a lock
+ * not taken in time write nothing and answer exit 1 with the line.
+ */
+function changeLotFile(params: {
+	read: LotDeclarationToWrite
+	lotFolder?: string
+	change: (declaration: Record<string, unknown>) => DeclarationChange
+}): CommandResult {
+	const { path } = params.read
+	let lines: string[] = []
+	const outcome = updateRecord({
+		path,
+		lockFolder: lockFolderOf({
+			lotFolder: params.lotFolder,
+			worktree: params.read.root,
+			record: path,
+		}),
+		update: function updateLotFile(text) {
+			const read = declarationOfText({ path, text })
+			if ('refuse' in read) return read
+			const changed = params.change(read.declaration)
+			if ('refuse' in changed) return changed
+			lines = changed.lines
+			return { text: `${JSON.stringify(changed.declaration, null, '\t')}\n` }
+		},
+	})
+	if ('refused' in outcome) return resultOf({ exitCode: 1, lines: [outcome.refused] })
+	return resultOf({ exitCode: 0, lines })
 }
 
 /**
@@ -1098,44 +1174,71 @@ function readLotDeclarationToWrite(params: { cwd: string }): LotDeclarationToWri
 	if (!root)
 		return resultOf({ exitCode: 1, lines: [`lot: no package.json at or above ${params.cwd}`] })
 	const path = join(root, LOT_FILE)
-	let read: unknown = {}
-	if (existsSync(path))
-		try {
-			read = JSON.parse(readFileSync(path, 'utf8'))
-		} catch (error) {
-			return resultOf({
-				exitCode: 1,
-				lines: [`lot: ${path} is not JSON (${(error as Error).message}); fix or remove it first`],
-			})
-		}
-	if (typeof read !== 'object' || read === null || Array.isArray(read))
-		return resultOf({
-			exitCode: 1,
-			lines: [`lot: ${path} holds no object (${JSON.stringify(read)}); fix or remove it first`],
-		})
-	return { root, path, declaration: read as Record<string, unknown> }
+	const read = declarationOfText({
+		path,
+		text: existsSync(path) ? readFileSync(path, 'utf8') : undefined,
+	})
+	if ('refuse' in read) return resultOf({ exitCode: 1, lines: [read.refuse] })
+	return { root, path, declaration: read.declaration }
 }
 
-/** The declaration written at `path`: tab-indented JSON, a final newline. */
-function writeDeclaration(params: { path: string; declaration: Record<string, unknown> }): void {
-	mkdirSync(dirname(params.path), { recursive: true })
-	writeFileSync(params.path, `${JSON.stringify(params.declaration, null, '\t')}\n`)
+/** The declaration a lot file's text holds (empty when the file is absent), or the line of why it holds none. */
+function declarationOfText(params: { path: string; text: string | undefined }): DeclarationOfText {
+	const { path } = params
+	let read: unknown = {}
+	if (params.text !== undefined)
+		try {
+			read = JSON.parse(params.text)
+		} catch (error) {
+			return {
+				refuse: fillMessage({
+					template: LOT_DECLARATION_LINES.notJson,
+					values: { path, reason: (error as Error).message },
+				}),
+			}
+		}
+	if (typeof read !== 'object' || read === null || Array.isArray(read))
+		return {
+			refuse: fillMessage({
+				template: LOT_DECLARATION_LINES.noObject,
+				values: { path, found: JSON.stringify(read) },
+			}),
+		}
+	return { declaration: read as Record<string, unknown> }
 }
 
 /**
  * `lot <list> --remove <entry>`: every entry of `list` written exactly as `words` (an `accept` or `revised` entry by
  * its case, a `gone` one by its file, a `moved` one by its from and to) dropped, the list left out once empty; refused
- * naming the list's closest entries when it holds no such entry, nothing written.
+ * naming the list's closest entries when it holds no such entry, nothing written. The entry is looked up in the file
+ * as the lock holds it.
  */
 function removeEntry(params: {
 	read: LotDeclarationToWrite
 	list: RemovableList
 	words: string[]
+	lotFolder?: string
 }): CommandResult {
-	const { list } = params
+	const { list, words } = params
+	return changeLotFile({
+		read: params.read,
+		lotFolder: params.lotFolder,
+		change: function dropEntry(declaration) {
+			return declarationWithout({ declaration, list, words, path: params.read.path })
+		},
+	})
+}
+
+/** The change one `--remove` makes to `declaration`: the entries named dropped, or the refusal when none is. */
+function declarationWithout(params: {
+	declaration: Record<string, unknown>
+	list: RemovableList
+	words: string[]
+	path: string
+}): DeclarationChange {
+	const { list, declaration, path } = params
 	// shown joined by a space; compared word by word, so a space inside a path never spells another entry
 	const entry = params.words.join(' ')
-	const { path, declaration } = params.read
 	const entries: unknown[] = Array.isArray(declaration[list]) ? declaration[list] : []
 	const names = entries.map((item) => namesOfEntry({ item, list }))
 	/** The entry at `position` is written exactly as the words. */
@@ -1150,21 +1253,18 @@ function removeEntry(params: {
 			candidates: names.flatMap((named) => (named === undefined ? [] : [named.join(' ')])),
 			limit: LOT_REMOVE_CLOSEST_LIMIT,
 		})
-		return resultOf({
-			exitCode: 1,
-			lines: [
-				LOT_REMOVE_LINES.absent
-					.replace('{list}', list)
-					.replace('{entry}', () => JSON.stringify(entry))
-					.replace('{closest}', () =>
-						closest.length === 0
-							? ''
-							: LOT_REMOVE_LINES.closest.replace('{entries}', () =>
-									closest.map((name) => JSON.stringify(name)).join(', '),
-								),
-					),
-			],
-		})
+		return {
+			refuse: LOT_REMOVE_LINES.absent
+				.replace('{list}', list)
+				.replace('{entry}', () => JSON.stringify(entry))
+				.replace('{closest}', () =>
+					closest.length === 0
+						? ''
+						: LOT_REMOVE_LINES.closest.replace('{entries}', () =>
+								closest.map((name) => JSON.stringify(name)).join(', '),
+							),
+				),
+		}
 	}
 	const removed = entries[index] as { reason?: unknown }
 	const reason =
@@ -1173,11 +1273,10 @@ function removeEntry(params: {
 			: ''
 	// a copy written twice by hand goes too: none of it keeps exempting
 	const kept = entries.filter((_, position) => !isNamed(position))
-	if (kept.length === 0) delete declaration[list]
-	else declaration[list] = kept
-	writeDeclaration({ path, declaration })
-	return resultOf({
-		exitCode: 0,
+	const { [list]: _dropped, ...others } = declaration
+	return {
+		// a list that keeps entries stays where it sat in the file: only an emptied list leaves
+		declaration: kept.length === 0 ? others : { ...declaration, [list]: kept },
 		lines: [
 			LOT_REMOVE_LINES.removed
 				.replace('{path}', () => path)
@@ -1185,7 +1284,7 @@ function removeEntry(params: {
 				.replace('{entry}', () => entry)
 				.replace('{reason}', () => reason),
 		],
-	})
+	}
 }
 
 /**

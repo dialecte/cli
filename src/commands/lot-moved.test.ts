@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { lotCommand } from '../../test/lot-command.ts'
 import { A4B_LABEL, A4_LABEL } from '../../test/retire-lot.constants.ts'
 import { strandedLotOf } from '../../test/retire-lot.ts'
-import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { initializeRepository, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { runLot } from './lot.ts'
@@ -17,15 +17,13 @@ const NEW_CASE = 'src/b.test.ts::a > one'
 
 /** A package folder whose lot declaration is `declaration`. */
 function declaredPackage(declaration: unknown): string {
-	const root = temporaryFolder('dialecte-lot-moved-')
-	writeFiles({
-		root,
+	return initializeRepository({
+		root: temporaryFolder('dialecte-lot-moved-'),
 		files: {
 			'package.json': '{}\n',
 			'.dialecte/lot.json': `${JSON.stringify(declaration, null, '\t')}\n`,
 		},
 	})
-	return root
 }
 
 function declarationOf(root: string): unknown {

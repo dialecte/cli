@@ -3,9 +3,10 @@
  * headings, definitions, tables and cross-references per file, the logical lines of each file
  * (`lines/<name>.jsonl`), the word index with the units, and a tags file per set of installed dialectes.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { replaceWhole } from '../../store/publish.ts'
 import {
 	FILE_ID_SEPARATOR,
 	INDEX_FILES,
@@ -14,7 +15,6 @@ import {
 	LINES_FOLDER,
 	PER_FILE_PARTS,
 	TAGS_FILE_PREFIX,
-	TEMPORARY_INFIX,
 } from './standard-cache.constants.ts'
 
 import type {
@@ -100,11 +100,9 @@ export function tagsPathOf(params: { folder: string; installedHash: string }): s
 	return join(params.folder, `${TAGS_FILE_PREFIX}${params.installedHash}${JSON_EXTENSION}`)
 }
 
-/** Writes a tags file whole: into a temporary file beside it, then renamed into place. */
+/** Writes a tags file whole, through `replaceWhole`. */
 export function writeTagsFile(params: { path: string; content: StandardTagsFile }): void {
-	const temporary = `${params.path}${TEMPORARY_INFIX}${process.pid}`
-	writeJson({ path: temporary, content: params.content })
-	renameSync(temporary, params.path)
+	replaceWhole({ path: params.path, text: jsonTextOf(params.content) })
 }
 
 export function readTagsFile(params: { path: string }): StandardTagsFile {
@@ -131,7 +129,11 @@ function perFile<Value>(params: {
 }
 
 function writeJson(params: { path: string; content: unknown }): void {
-	writeFileSync(params.path, `${JSON.stringify(params.content)}\n`)
+	writeFileSync(params.path, jsonTextOf(params.content))
+}
+
+function jsonTextOf(content: unknown): string {
+	return `${JSON.stringify(content)}\n`
 }
 
 function readJson<Content>(params: { path: string }): Content {

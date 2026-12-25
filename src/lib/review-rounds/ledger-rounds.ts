@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { OPEN_LEDGER_STATES } from '../gate-records/gate-records.constants.ts'
-import { findLedgerTable, tableCells, unescapeCell } from './findings-ledger.ts'
+import { findLedgerTable, tableCells, unescapeCell } from './ledger-table.ts'
 import { STATE_CELL_PATTERN } from './review-record.constants.ts'
 import { LEDGER_FILE, SEVERITY_SPELLINGS } from './review-rounds.constants.ts'
 

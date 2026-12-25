@@ -94,8 +94,8 @@ export function lockWriterOfText(params: { text: string; fields?: number }): Loc
  * The lock's writer still runs: its pid is alive and, when the lock holds a start time that can be compared, that
  * pid started then (another start time is a reused pid). One that cannot be told apart counts as running.
  */
-export function isWriterRunning(writer: LockWriter): boolean {
-	return writerStateOf({ writer }) !== 'gone'
+export function isWriterRunning(params: { writer: LockWriter; check?: PidCheck }): boolean {
+	return writerStateOf(params) !== 'gone'
 }
 
 /**
@@ -192,7 +192,7 @@ function lockFoundOf(params: { lockPath: string; found: Buffer }): LockFound {
 		}
 		return { state: 'gone' }
 	}
-	if (writer.pid === undefined || !isWriterRunning(writer)) return { state: 'gone' }
+	if (writer.pid === undefined || !isWriterRunning({ writer })) return { state: 'gone' }
 	const holder =
 		writer.started === undefined
 			? { pid: writer.pid }

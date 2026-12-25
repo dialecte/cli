@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 
-import { findTable, tableCells, unescapeCell } from '../review-rounds/findings-ledger.ts'
+import { findTable, tableCells, unescapeCell } from '../review-rounds/ledger-table.ts'
 import { ROUND_PATTERN, SEVERITY_SPELLINGS } from '../review-rounds/review-rounds.constants.ts'
 import {
 	ABSOLUTE_PATH_PATTERN,

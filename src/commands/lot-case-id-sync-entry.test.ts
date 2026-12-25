@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { A4B_LABEL, A4_LABEL } from '../../test/retire-lot.constants.ts'
-import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
+import { initializeRepository, temporaryFolder } from '../../test/scratch-repository.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -21,9 +21,10 @@ const REASON = 'the case id names the case'
 describe('lot moved through the sync runLot', () => {
 	/** A package folder whose lot file holds `{}`. */
 	function declaredPackage(): string {
-		const root = temporaryFolder('dialecte-lot-case-id-')
-		writeFiles({ root, files: { 'package.json': '{}\n', [LOT_FILE]: '{}\n' } })
-		return root
+		return initializeRepository({
+			root: temporaryFolder('dialecte-lot-case-id-'),
+			files: { 'package.json': '{}\n', [LOT_FILE]: '{}\n' },
+		})
 	}
 
 	it('3.6 two case-form words → exit 2, LOT_NOT_RUN_BY_RUN_LOT, nothing written', () => {

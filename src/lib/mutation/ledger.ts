@@ -28,6 +28,7 @@ import {
 import { join } from 'node:path'
 
 import { ownProcessStartTime } from '../process-start-time.ts'
+import { replaceWhole } from '../store/publish.ts'
 import { isListed } from './judge.ts'
 import {
 	LEDGER_KEY_SEPARATOR,
@@ -45,7 +46,6 @@ import {
 	packageNameOf,
 	readRuns,
 	readStoredRuns,
-	writeAtomically,
 } from './run-store.ts'
 
 import type { PidCheck } from '../pid-lock.types.ts'
@@ -182,11 +182,11 @@ export function withLedgerLock<Result>(params: {
 		foldMissedRuns({ root, state, given })
 		const result = work(state)
 		if (state.changed) {
-			writeAtomically({
+			replaceWhole({
 				path: join(folder, MUTATION_LEDGER_FILE),
 				text: `${JSON.stringify(state.ledger, null, '\t')}\n`,
 			})
-			writeAtomically({
+			replaceWhole({
 				path: join(folder, MUTATION_APPLIED_RUNS_FILE),
 				text: `${JSON.stringify([...state.applied], null, '\t')}\n`,
 			})

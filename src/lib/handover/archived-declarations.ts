@@ -6,13 +6,17 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
+import { lockFolderOf } from '../store/lock-folder.ts'
+import { updateRecord } from '../store/update-record.ts'
 import { lotFilesOf } from '../worktree/lot-files.ts'
+import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	ARCHIVE_NAMES,
 	ARCHIVE_PENDING_FILE,
 	ARCHIVE_READ_BACK_DIFFERS,
 	LANDED_LOT_FILE,
 	LOT_FILE_CHANGED,
+	LOT_FILE_CHANGED_REASON,
 	PACKAGE_ARCHIVES_FOLDER,
 } from './archived-declarations.constants.ts'
 import { ARCHIVED_LOT_FILE, EMPTY_LOT_DECLARATION } from './handover.constants.ts'
@@ -25,6 +29,7 @@ import type {
 	ArchiveName,
 	MovedDeclaration,
 	DeclarationArchive,
+	EmptyingOutcome,
 	ClosingDeclarations,
 	PendingArchive,
 	ReadDeclaration,
@@ -129,6 +134,10 @@ export function moveDeclarations(params: {
 }): MovedDeclaration[] {
 	const { folder } = params
 	const pending = readPendingArchives(folder)
+	const lockFolder = lockFolderOf({
+		worktree: params.worktree,
+		record: join(params.worktree, LOT_FILE),
+	})
 	const moved = lotFilesOf({ root: params.worktree, bases: params.bases }).map(
 		function moveDeclaration(lotFile): MovedDeclaration {
 			const { packagePath, file } = lotFile
@@ -151,8 +160,19 @@ export function moveDeclarations(params: {
 			const outcome = { packagePath, file, decision, archive, empty: isEmptyDeclaration(bytes) }
 			const failure = decision.kind === 'write' ? writeArchive({ archive, bytes }) : undefined
 			if (failure) return { ...outcome, failure }
-			if (stored) writeFileSync(file, EMPTY_LOT_DECLARATION)
-			return outcome
+			if (!stored) return outcome
+			const emptying = emptyLotFile({ file, bytes, lockFolder })
+			switch (emptying.kind) {
+				case 'archived':
+					return outcome
+				case 'kept':
+					return { ...outcome, failure: LOT_FILE_CHANGED_REASON, notEmptied: 'changed' }
+				case 'refused':
+				case 'thrown':
+					return { ...outcome, failure: emptying.line, notEmptied: emptying.kind }
+				default:
+					return emptying satisfies never
+			}
 		},
 	)
 	writePendingArchives({
@@ -169,6 +189,32 @@ export function moveDeclarations(params: {
 		),
 	})
 	return moved
+}
+
+/**
+ * Empties the lot file under the record lock, only when it still holds `bytes`, the bytes just archived: a line
+ * written since (a person's accept) is never lost. Answers what happened: emptied, kept (changed since), refused
+ * (the lock wait or the update said why), or thrown (the replace failed, e.g. a link).
+ */
+function emptyLotFile(params: {
+	file: string
+	bytes: string
+	lockFolder: string
+}): EmptyingOutcome {
+	try {
+		const outcome = updateRecord({
+			path: params.file,
+			lockFolder: params.lockFolder,
+			update: function emptyWhenSame(text) {
+				return text === params.bytes ? { text: EMPTY_LOT_DECLARATION } : { keep: true }
+			},
+		})
+		if ('written' in outcome) return { kind: 'archived' }
+		if ('kept' in outcome) return { kind: 'kept' }
+		return { kind: 'refused', line: outcome.refused }
+	} catch (error) {
+		return { kind: 'thrown', line: error instanceof Error ? error.message : String(error) }
+	}
 }
 
 /**

@@ -16,5 +16,6 @@
 	"src/lib/session/prime.ts",
 	"src/commands/lot-prime.ts",
 	"src/commands/lot-session.ts",
-	"src/commands/lot-renew.ts"
+	"src/commands/lot-renew.ts",
+	"src/lib/store/update-record.ts"
 ]

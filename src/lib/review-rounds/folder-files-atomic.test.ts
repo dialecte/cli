@@ -12,8 +12,8 @@ import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runRecordVerb } from '../../commands/record.ts'
 import { STANDARD_FILE } from '../standard/standard.constants.ts'
 import { appendDecision } from './decisions-file.ts'
-import { appendFinding, appendTableRow, findTable } from './findings-ledger.ts'
-import { FIXED_NOW, LEDGER_ROW, PLAIN_TABLE_HEAD } from './folder-files-atomic.constants.ts'
+import { appendFinding } from './findings-ledger.ts'
+import { FIXED_NOW, LEDGER_ROW } from './folder-files-atomic.constants.ts'
 import {
 	DECISIONS_FILE,
 	DECISIONS_TABLE_HEAD,
@@ -58,55 +58,6 @@ function seed(params: SeedParams): void {
 	if (params.before !== undefined) writeFileSync(params.path, params.before)
 }
 
-const TABLE_CASES = [
-	{
-		name: 'a file holding the table → the row right after the last row, the rest kept',
-		before: '# T\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nnotes\n',
-		expected: '# T\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nnotes\n',
-	},
-	{
-		name: 'a file without the table → the header and the row at its end',
-		before: 'intro',
-		expected: 'intro\n\n| a | b |\n|---|---|\n| 3 | 4 |\n',
-	},
-	{
-		name: 'an empty file → the title, the header and the row',
-		before: '',
-		expected: '# New\n\n| a | b |\n|---|---|\n| 3 | 4 |\n',
-	},
-	{
-		name: 'an absent file → the title, the header and the row, nothing at the name until the rename',
-		before: undefined,
-		expected: '# New\n\n| a | b |\n|---|---|\n| 3 | 4 |\n',
-	},
-]
-
-describe('appendTableRow replaces the file whole', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it.each(TABLE_CASES)('$name', ({ before, expected }) => {
-		const path = join(handoverFolder(), 'table.md')
-		seed({ path, before })
-		const lines = (before ?? '').split('\n')
-		const observer = observeReplacement({ path })
-
-		expect(
-			appendTableRow({
-				path,
-				lines,
-				table: findTable({ lines, firstCell: 'a' }),
-				title: '# New',
-				head: PLAIN_TABLE_HEAD,
-				row: '| 3 | 4 |',
-				afterTemporaryWritten: observer.seam,
-			}),
-		).toBeUndefined()
-
-		expect(observer.observations).toEqual(interruptedWrite({ before, expected }))
-		expect(readFileSync(path)).toEqual(Buffer.from(expected))
-		expect(publishedFromTemporary({ observer, path })).toBe(true)
-		expect(temporariesLeftBeside(path)).toEqual([])
-	})
-})
-
 describe(
 	'appendFinding and appendDecision replace the file whole',
 	{ timeout: STORE_CASE_TIMEOUT },
@@ -123,6 +74,24 @@ describe(
 				before: `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}${LEDGER_ROW}\n`,
 				expected: `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}${LEDGER_ROW}\n| R1-2 | 1 | blocking | a.ts:1 | the finding | open |\n`,
 				id: 'R1-2',
+			},
+			{
+				name: 'a ledger holding the table, then other text → the row right after the last row, the rest kept',
+				before: `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}${LEDGER_ROW}\n\nnotes\n`,
+				expected: `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}${LEDGER_ROW}\n| R1-2 | 1 | blocking | a.ts:1 | the finding | open |\n\nnotes\n`,
+				id: 'R1-2',
+			},
+			{
+				name: 'a file without the table → the header and the row at its end',
+				before: 'intro',
+				expected: `intro\n\n${LEDGER_TABLE_HEAD}| R1-1 | 1 | blocking | a.ts:1 | the finding | open |\n`,
+				id: 'R1-1',
+			},
+			{
+				name: 'an empty file → the title, the header and the row',
+				before: '',
+				expected: `# Findings ledger - lot\n\n${LEDGER_TABLE_HEAD}| R1-1 | 1 | blocking | a.ts:1 | the finding | open |\n`,
+				id: 'R1-1',
 			},
 		])(
 			'appendFinding, $name → the whole ledger waits in a temporary, the id answered',

@@ -38,3 +38,18 @@ export const PACKAGE_LOT_FILE_LINE =
 /** Why a close keeps a worktree whose lot file changed after the close decided on it. */
 export const LOT_FILE_CHANGED =
 	'lot file changed since the close read it: {file}; nothing archived or moved, close it again'
+
+/** Why a move keeps a lot file it archived: its bytes changed between the archive and the emptying. */
+export const LOT_FILE_CHANGED_REASON = 'it changed after its archive was written'
+
+/** The line for a lot file a move archived that changed before its emptying: kept (a line written meanwhile is never lost), pending. */
+export const LOT_FILE_CHANGED_DURING_HANDOVER =
+	'lot file left as it is: {path} (it changed after its archive {archive} was written); the next run archives it as it is now'
+
+/** The line for a lot file a move archived whose emptying the lock wait refused: kept, pending; the refusal names the file. */
+export const LOT_FILE_NOT_EMPTIED_REFUSED =
+	'lot file archived to {archive}, not emptied: {reason}; the next run empties it if it still holds the archived bytes'
+
+/** The line for a lot file a move archived whose emptying threw (a link at lot.json): kept, pending; every run throws again until it is fixed. */
+export const LOT_FILE_NOT_EMPTIED_THROWN =
+	'lot file archived to {archive}, not emptied: {reason}; fix that, then run the hand-over again'

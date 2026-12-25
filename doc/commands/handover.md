@@ -502,7 +502,19 @@ the merge queue runs and what its ruleset requires. Nothing is configured: a `ci
   `lot.landed.json` beside it, never written over; when both hold other bytes the file is left as it is,
   naming both. Each archive is read back after it is written; one that cannot be written or read back
   leaves its lot file as it is, named with why (`lot file not archived: <file> (<why>)`), and the folder
-  records those bytes in `lot-archive.pending.json`; the other lot files are still archived. A package
+  records those bytes in `lot-archive.pending.json`; the other lot files are still archived. The emptying runs
+  under the lot's record lock and only when the lot file still holds the bytes just archived: one changed in
+  between (an accept written meanwhile) is left as it is, named (`lot file left as it is: <file> (it changed after
+  its archive <archive> was written); the next run archives it as it is now`), and recorded as pending; the next
+  run writes `lot.landed.json` beside the archive. An emptying the lock wait refuses (another writer held the
+  lock past its wait) also leaves the file as it is, recorded as pending, with its archive written (`lot file
+  archived to <archive>, not emptied: <why>; the next run empties it if it still holds the archived bytes`):
+  the next run empties a file still holding those bytes. The pending record is read when the run ends, so a
+  file the other writer rewrote before then is handled like a changed one on the next run (`lot.landed.json`
+  beside the archive); one rewritten after the run is left as it is, as it is not this hand-over's. An
+  emptying that cannot replace the file (a symbolic link at `lot.json`) is refused on every run (`lot file
+  archived to <archive>, not emptied: <why>; fix that, then run the hand-over again`): replace the link with a
+  regular file holding the same bytes, and the next run empties it. A package
   the lots deleted (its `package.json` gone since the hand-over's HEAD) still counts. An empty lot file, a
   rehearsal and a stopped run leave the lot files as they are. So does a run that committed nothing, such
   as a done hand-over run again: each non-empty lot file is named (`lot file left as it is: <file>`),

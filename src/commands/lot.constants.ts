@@ -102,3 +102,12 @@ export const LOT_CASE_LIST_VERBS: readonly LotCaseList[] = ['accept', 'revised']
 /** The sync `runLot`'s answer to a verb only `runLotCommand` runs: `{verb}` the verb. */
 export const LOT_NOT_RUN_BY_RUN_LOT =
 	'lot {verb}: it reads the cases in process; run it through runLotCommand, the async entry of dialecte lot'
+
+/** What a verb answers once it wrote the lot file; `{path}` the lot file. */
+export const LOT_WRITTEN_LINE = 'lot: {path} written'
+
+/** Why a lot file holds no declaration; `{path}` the file, `{reason}` the parser's, `{found}` what it holds. */
+export const LOT_DECLARATION_LINES = {
+	notJson: 'lot: {path} is not JSON ({reason}); fix or remove it first',
+	noObject: 'lot: {path} holds no object ({found}); fix or remove it first',
+} as const

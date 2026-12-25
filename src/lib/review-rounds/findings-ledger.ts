@@ -4,11 +4,11 @@
  * decision rewrites one row's state cell; every other byte of the file stays as it was, so a ledger
  * written or annotated by hand stays readable.
  */
-import { existsSync, readFileSync } from 'node:fs'
 
-import { replaceWhole } from '../store/publish.ts'
+import { lockFolderOfRecordFile } from '../store/record-lock-folder.ts'
+import { updateRecord } from '../store/update-record.ts'
+import { escapeCell, findLedgerTable } from './ledger-table.ts'
 import {
-	CELL_SEPARATOR_PATTERN,
 	DECISION_STATES,
 	FINDING_ID_PATTERN,
 	LEDGER_TABLE_HEAD,
@@ -16,75 +16,13 @@ import {
 } from './review-rounds.constants.ts'
 
 import type { TemporaryFileSeam } from '../store/store.types.ts'
-import type { DecisionState, LedgerTable, MarkdownTable } from './review-rounds.types.ts'
-
-/** A value as a ledger cell writes it: `|` escaped. */
-export function escapeCell(value: string): string {
-	return value.replace(/\|/g, '\\|')
-}
-
-/** A ledger cell's value as written by `escapeCell`, read back: `\|` is `|`. */
-export function unescapeCell(cell: string): string {
-	return cell.replace(/\\\|/g, '|')
-}
-
-/**
- * The cells of a table line (`| a | b \| c |` → `a`, `b \| c`), trimmed; undefined when the line is no
- * table line. An escaped `\|` is no separator.
- */
-export function tableCells(line: string): string[] | undefined {
-	const trimmed = line.replace(/\r$/, '').trim()
-	if (!trimmed.startsWith('|')) return undefined
-	const cells = trimmed.split(CELL_SEPARATOR_PATTERN).slice(1)
-	if (/(?<!\\)\|$/.test(trimmed)) cells.pop()
-	return cells.map((cell) => cell.trim())
-}
-
-/** The findings table among the ledger's lines: a header whose first cell is `id`, its separator, its rows. */
-export function findLedgerTable(lines: string[]): LedgerTable | undefined {
-	const table = findTable({ lines, firstCell: 'id' })
-	if (!table) return undefined
-	return {
-		lastLine: table.lastLine,
-		rows: table.rowLines.map(function ledgerRow(line) {
-			const cells = tableCells(lines[line]) ?? []
-			return { line, id: cells[0], round: roundOfRow(cells) }
-		}),
-	}
-}
-
-/**
- * The first markdown table among the lines whose header's first cell is `firstCell`: a header, its
- * separator, the row lines up to the first line that is no table line.
- */
-export function findTable(params: {
-	lines: string[]
-	firstCell: string
-}): MarkdownTable | undefined {
-	const { lines } = params
-	for (let index = 0; index + 1 < lines.length; index++) {
-		const header = tableCells(lines[index])
-		const separator = tableCells(lines[index + 1])
-		if (header?.[0] !== params.firstCell || !separator?.every((cell) => /^:?-+:?$/.test(cell)))
-			continue
-		const rowLines: number[] = []
-		let line = index + 2
-		for (; line < lines.length && tableCells(lines[line]); line++) rowLines.push(line)
-		return { lastLine: line - 1, rowLines }
-	}
-	return undefined
-}
-
-/** A row's round: its round cell, else the round its id names. */
-function roundOfRow(cells: string[]): number | undefined {
-	if (ROUND_PATTERN.test(cells[1] ?? '')) return Number(cells[1])
-	const id = FINDING_ID_PATTERN.exec(cells[0])
-	return id ? Number(id[1]) : undefined
-}
+import type { DecisionState, MarkdownTable } from './review-rounds.types.ts'
 
 /**
  * Appends the finding `| R<round>-<k> | ... | open |` to the ledger at `path` (made when absent) and
- * answers its id: k is one past the highest number of the round's ids in the id cells.
+ * answers its id: k is one past the highest number of the round's ids in the id cells. The ledger is read, the id
+ * computed and the row written under the record lock, so two writers never share an id; a lock not taken in time
+ * throws its line and writes nothing.
  */
 export function appendFinding(params: {
 	path: string
@@ -97,53 +35,57 @@ export function appendFinding(params: {
 	/** Called once the ledger's temporary file is written and before it replaces the ledger. */
 	afterTemporaryWritten?: TemporaryFileSeam
 }): string {
-	const text = existsSync(params.path) ? readFileSync(params.path, 'utf8') : ''
-	const lines = text.split('\n')
-	const table = findLedgerTable(lines)
-	const numbers = (table?.rows ?? []).map(function numberInRound(row) {
-		const id = FINDING_ID_PATTERN.exec(row.id)
-		return id && Number(id[1]) === params.round ? Number(id[2]) : 0
-	})
-	const id = `R${params.round}-${Math.max(0, ...numbers) + 1}`
-	const row = `| ${id} | ${params.round} | ${params.severity} | ${escapeCell(params.at)} | ${escapeCell(params.finding)} | open |`
-	appendTableRow({
+	let id = ''
+	const refusal = updateReviewFile({
 		path: params.path,
-		lines,
-		table,
-		title: `# Findings ledger - ${params.title}`,
-		head: LEDGER_TABLE_HEAD,
-		row,
 		afterTemporaryWritten: params.afterTemporaryWritten,
+		change: function addFinding(text) {
+			const lines = text.split('\n')
+			const table = findLedgerTable(lines)
+			const numbers = (table?.rows ?? []).map(function numberInRound(row) {
+				const found = FINDING_ID_PATTERN.exec(row.id)
+				return found && Number(found[1]) === params.round ? Number(found[2]) : 0
+			})
+			id = `R${params.round}-${Math.max(0, ...numbers) + 1}`
+			const row = `| ${id} | ${params.round} | ${params.severity} | ${escapeCell(params.at)} | ${escapeCell(params.finding)} | open |`
+			return {
+				text: textWithRow({
+					lines,
+					table,
+					title: `# Findings ledger - ${params.title}`,
+					head: LEDGER_TABLE_HEAD,
+					row,
+				}),
+			}
+		},
 	})
+	if (refusal !== undefined) throw new Error(refusal)
 	return id
 }
 
 /**
- * Writes `row` into the file at `path` whose lines are `lines`: right after the table's last row (its line
- * end kept), every other byte as it was; a file without that table gets the header and the row at its end,
- * an empty or absent file the title first.
+ * Changes the review file at `path` (a ledger or a decisions file) under the record lock of its lot, or of its own
+ * folder when that is no lot's: `change` gets the text read under the lock (empty for an absent file) and answers
+ * the whole new text or the line of its refusal. The line of why nothing was written, or undefined once written.
  */
-export function appendTableRow(params: {
+export function updateReviewFile(params: {
 	path: string
-	lines: string[]
-	table: Pick<MarkdownTable, 'lastLine'> | undefined
-	/** The title line of a new file. */
-	title: string
-	/** The table's header row and separator, each followed by a line feed. */
-	head: string
-	row: string
-	/** Called once the file's temporary file is written and before it replaces the file. */
+	change: (text: string) => { text: string } | { refuse: string }
 	afterTemporaryWritten?: TemporaryFileSeam
-}): void {
-	replaceWhole({
+}): string | undefined {
+	const outcome = updateRecord({
 		path: params.path,
-		text: textWithRow(params),
+		lockFolder: lockFolderOfRecordFile({ path: params.path }),
+		update: function changeReviewText(text) {
+			return params.change(text ?? '')
+		},
 		afterTemporaryWritten: params.afterTemporaryWritten,
 	})
+	return 'refused' in outcome ? outcome.refused : undefined
 }
 
 /** The file's text with `row` written in: after the table's last row, else the header (and the title) first. */
-function textWithRow(params: {
+export function textWithRow(params: {
 	lines: string[]
 	table: Pick<MarkdownTable, 'lastLine'> | undefined
 	title: string

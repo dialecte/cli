@@ -14,13 +14,15 @@ import { basename, join, resolve } from 'node:path'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { appendDecision, dayOf } from '../lib/review-rounds/decisions-file.ts'
+import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
+import { dayOf } from '../lib/review-rounds/decisions-table.ts'
 import {
 	appendFinding,
-	findLedgerTable,
 	parseDecision,
 	replaceStateCell,
+	updateReviewFile,
 } from '../lib/review-rounds/findings-ledger.ts'
+import { findLedgerTable } from '../lib/review-rounds/ledger-table.ts'
 import { forbiddenWordRefusal, isOneLine } from '../lib/review-rounds/option-checks.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { recordVerbOfWord, verbPrefix } from '../lib/review-rounds/review-round-verbs.ts'
@@ -66,7 +68,6 @@ import { isEffortBelow, riskCapOf } from '../lib/risk/risk-records.ts'
 import { recordStandard } from '../lib/standard/record-standard.ts'
 import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
-import { replaceWhole } from '../lib/store/publish.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
@@ -248,18 +249,7 @@ function recordDecision(params: {
 	const lines = readFileSync(ledger, 'utf8').split('\n')
 	const rows = findLedgerTable(lines)?.rows ?? []
 	const row = rows.find((candidate) => candidate.id === id)
-	if (!row)
-		return answerOf({
-			exitCode: 1,
-			line: fillMessage({
-				template: DECIDE_REFUSALS.unknownId,
-				values: {
-					verb: verbPrefix('decide'),
-					id,
-					known: rows.map((known) => known.id).join(', ') || LEDGER_HOLDS_NONE,
-				},
-			}),
-		})
+	if (!row) return answerOf({ exitCode: 1, line: unknownIdLineOf({ ledgerLines: lines, id }) })
 	if (
 		decision.fixedRound !== undefined &&
 		row.round !== undefined &&
@@ -277,18 +267,37 @@ function recordDecision(params: {
 			? undefined
 			: fixedRoundRefusal({ folder, round: decision.fixedRound })
 	if (fixedLine) return answerOf({ exitCode: 2, line: fixedLine })
-	lines[row.line] = replaceStateCell({ line: lines[row.line], written: decision.written })
-	replaceWhole({
+	const unchanged = updateReviewFile({
 		path: ledger,
-		text: lines.join('\n'),
 		afterTemporaryWritten: params.afterTemporaryWritten,
+		change: function setState(text) {
+			const current = text.split('\n')
+			const held = findLedgerTable(current)?.rows.find((candidate) => candidate.id === id)
+			if (!held) return { refuse: unknownIdLineOf({ ledgerLines: current, id }) }
+			current[held.line] = replaceStateCell({ line: current[held.line], written: decision.written })
+			return { text: current.join('\n') }
+		},
 	})
+	if (unchanged !== undefined) return answerOf({ exitCode: 1, line: unchanged })
 	return linesOf({
 		line: fillMessage({
 			template: DECIDE_LINES.written,
 			values: { verb: verbPrefix('decide'), id, written: decision.written, path: ledger },
 		}),
 		warning: refreshReviewRecord({ folder }),
+	})
+}
+
+/** The refusal of a decision whose id the ledger's rows do not hold, naming the ids they hold. */
+function unknownIdLineOf(params: { ledgerLines: string[]; id: string }): string {
+	const rows = findLedgerTable(params.ledgerLines)?.rows ?? []
+	return fillMessage({
+		template: DECIDE_REFUSALS.unknownId,
+		values: {
+			verb: verbPrefix('decide'),
+			id: params.id,
+			known: rows.map((known) => known.id).join(', ') || LEDGER_HOLDS_NONE,
+		},
 	})
 }
 

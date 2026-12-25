@@ -72,7 +72,7 @@ export function takeSessionLock(params: SessionLockLocation): SessionLock | Runn
 		const writer = lockWriterOfText({ text, fields: SESSION_LOCK_FIELDS })
 		if (first !== SESSION_LOCK_FIRST_LINE || version !== SESSION_LOCK_VERSION || !writer.pid)
 			return refusalOf({ refusal: 'lock-unreadable', detail: path })
-		if (isWriterRunning(writer))
+		if (isWriterRunning({ writer }))
 			return refusalOf({ refusal: 'session-owned', detail: `pid ${writer.pid} holds ${path}` })
 		const aside = `${path}${SESSION_LOCK_ASIDE_INFIX}${process.pid}-${randomUUID()}`
 		setStaleLockAside({ lockPath: path, found, aside })
