@@ -8,16 +8,17 @@ import { dirname, join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { gatedLot } from '../../test/design-workspace.ts'
-import { runHookIn } from '../../test/gate-hook.ts'
 import { STORE_LOT_SCOPE } from '../../test/handover-store-scenario.constants.ts'
 import { headOf, storeOf } from '../../test/handover-store-scenario.ts'
 import { ADD_TEST } from '../../test/hook-tdd-package.constants.ts'
 import { hookPackage, redThenGreen, tdd } from '../../test/hook-tdd-package.ts'
 import { git } from '../../test/scratch-repository.ts'
+import { recordingLiveOutput } from '../../test/tdd-runners-progress-workspace.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { computeStateTree } from '../lib/gate-records/state-hash.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { hashText, readLedger } from '../lib/tdd/tdd-files.ts'
+import { runGate } from './gate.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -48,6 +49,16 @@ const EDITED_PRODUCTION =
 /** What the hook's tdd step says when it refuses an edit of a frozen test: the failure reason. */
 const FROZEN_REASON =
 	'FAIL  tdd  test code a red froze or left open changed after the last station end, outside a test-writer station'
+
+/** The tdd lines the hook prints when it does not refuse: the case proven, no case in the change, the merge skip. */
+const TDD_PROVEN = 'ok    tdd  1 case(s) of the change: 1 red then green'
+const TDD_NO_CASE = 'ok    tdd  no test case of the change'
+const TDD_MERGE_SKIP =
+	'skip  tdd  a merge commit: its cases were proven on their branches, CI runs the merged suite'
+
+/** The tdd line of the first entry of a two-entry commit list: its receipts prove the last commit only. */
+const TDD_DECLARED_SKIP =
+	"skip  tdd  entry 1 of 2 of the brief's commit list: the receipts prove the lot's last commit"
 
 /** A package holding the red then green of one case, committed; the lot linked to it, when it is one. */
 type GivenPackage = {
@@ -131,11 +142,25 @@ function declareCommitList(params: {
 }
 
 /** A lot whose package holds the committed case and whose last station end handed that state over. */
-async function lotAfterEnd(
-	params: { entries?: { paths: string[]; message: string }[] } = {},
-): Promise<GivenPackage> {
+async function lotAfterEnd(): Promise<GivenPackage> {
 	const lot = gatedLot({ declared: [], hook: true })
-	if (params.entries !== undefined) declareCommitList({ lot, entries: params.entries })
+	return endedLot({ lot })
+}
+
+/** The same lot with the brief's commit list `entries` published before the end (the commit-lots flow). */
+async function lotWithCommitList(params: {
+	entries: { paths: string[]; message: string }[]
+}): Promise<GivenPackage> {
+	const lot = gatedLot({ declared: [], hook: true })
+	declareCommitList({ lot, entries: params.entries })
+	return endedLot({ lot })
+}
+
+/** `lot` with the case committed and a station end handing that state over. */
+async function endedLot(params: {
+	lot: { root: string; lotFolder: string; name: string }
+}): Promise<GivenPackage> {
+	const { lot } = params
 	await commitCase(lot.root)
 	const given = { root: lot.root, lot: { lotFolder: lot.lotFolder, name: lot.name } }
 	return endStation({ given, run: 'ev-hook-run', station: 'implementer' })
@@ -175,6 +200,14 @@ function openTestWriter(given: GivenPackage): GivenPackage {
 	return given
 }
 
+/** A production edit of the first entry's files, staged: a declared partial commit that holds no test edit. */
+function stageProductionEdit(given: GivenPackage): GivenPackage {
+	const { root } = given
+	writeFileSync(join(root, 'src/add.ts'), `${EDITED_PRODUCTION}// the first entry\n`)
+	git({ root, args: ['add', 'src/add.ts'] })
+	return given
+}
+
 /** The second entry of the commit list: a file the first commit leaves out. */
 function leaveSecondEntry(given: GivenPackage): GivenPackage {
 	writeFileSync(join(given.root, 'src/later.ts'), 'export const later = 1\n')
@@ -191,11 +224,22 @@ function startMerge(given: GivenPackage): GivenPackage {
 	return given
 }
 
+/** The tdd lines among `all`, as the hook prints them. */
+function tddLinesOf(all: readonly string[]): string[] {
+	return all.map((line) => line.trimEnd()).filter((line) => line.includes(' tdd  '))
+}
+
+/** A row of the live output: how its package is made, and the tdd line the hook writes live, once. */
+type LiveRow = { name: string; given: () => Promise<GivenPackage>; tddLine: string }
+
 /** A row: how its package is made, whether the hook's tdd step refuses the frozen edit, and the lines under the reason. */
 type HookRow = {
 	name: string
 	given: () => Promise<GivenPackage>
-	refused: boolean
+	/** The exit code of the hook. */
+	exitCode: number
+	/** The tdd line the hook prints, once. */
+	tddLine: string
 	tail: (given: GivenPackage) => string[]
 }
 
@@ -232,7 +276,8 @@ describe(
 					const lot = await lotAfterEnd()
 					return editFrozenTest(lot)
 				},
-				refused: true,
+				exitCode: 1,
+				tddLine: FROZEN_REASON,
 				tail: refusalTailOf,
 			},
 			{
@@ -241,7 +286,8 @@ describe(
 					const lot = await lotAfterEnd()
 					return editFrozenTest(openTestWriter(lot))
 				},
-				refused: false,
+				exitCode: 0,
+				tddLine: TDD_PROVEN,
 				tail: noTail,
 			},
 			{
@@ -250,10 +296,17 @@ describe(
 					const plain = await packageWithoutLot()
 					return editFrozenTest(plain)
 				},
-				refused: false,
+				exitCode: 0,
+				tddLine: TDD_PROVEN,
 				tail: noTail,
 			},
-			{ name: 'H4: a clean lot, no edit', given: lotAfterEnd, refused: false, tail: noTail },
+			{
+				name: 'H4: a clean lot, no edit',
+				given: lotAfterEnd,
+				exitCode: 0,
+				tddLine: TDD_NO_CASE,
+				tail: noTail,
+			},
 			{
 				name: 'H5: H1 during a merge in progress',
 				given: async () => {
@@ -261,17 +314,19 @@ describe(
 					const edited = await editFrozenTest(lot)
 					return startMerge(edited)
 				},
-				refused: false,
+				exitCode: 0,
+				tddLine: TDD_MERGE_SKIP,
 				tail: noTail,
 			},
 			{
 				name: 'H7: H1 committed as entry 1 of a two-entry commit list -> the frozen refusal, not the declared skip, refused not held',
 				given: async () => {
-					const lot = await lotAfterEnd({ entries: TWO_ENTRIES })
+					const lot = await lotWithCommitList({ entries: TWO_ENTRIES })
 					const edited = await editFrozenTest(lot)
 					return leaveSecondEntry(edited)
 				},
-				refused: true,
+				exitCode: 1,
+				tddLine: FROZEN_REASON,
 				tail: refusalTailOf,
 			},
 			{
@@ -281,7 +336,8 @@ describe(
 					const edited = await editFrozenTest(openTestWriter(lot))
 					return endStation({ given: edited, run: WRITER_RUN, station: 'test-writer' })
 				},
-				refused: false,
+				exitCode: 0,
+				tddLine: TDD_PROVEN,
 				tail: noTail,
 			},
 		])(
@@ -289,13 +345,51 @@ describe(
 			async (row) => {
 				const given = await row.given()
 
-				const result = await runHookIn({ cwd: given.root })
+				const result = await runGate({ cwd: given.root, argv: ['--hook'] })
 
+				const lines = result.output.split('\n').map((line) => line.trimEnd())
 				expect({
-					refused: result.output.split('\n').includes(FROZEN_REASON),
+					exitCode: result.exitCode,
+					tddLines: lines.filter((line) => line.includes(' tdd  ')),
+					refused: lines.includes(FROZEN_REASON),
 					tail: tailOf(result.output).slice(0, row.tail(given).length),
-				}).toEqual({ refused: row.refused, tail: row.tail(given) })
+				}).toEqual({
+					exitCode: row.exitCode,
+					tddLines: [row.tddLine],
+					refused: row.tddLine === FROZEN_REASON,
+					tail: row.tail(given),
+				})
 			},
 		)
+
+		it.each<LiveRow>([
+			{
+				name: 'H8: H7 run with a live output -> the frozen refusal is written live once',
+				given: async () => {
+					const lot = await lotWithCommitList({ entries: TWO_ENTRIES })
+					const edited = await editFrozenTest(lot)
+					return leaveSecondEntry(edited)
+				},
+				tddLine: FROZEN_REASON,
+			},
+			{
+				name: 'H9: a declared partial commit that holds no test edit, live output -> the declared skip is written live once',
+				given: async () => {
+					const lot = await lotWithCommitList({ entries: TWO_ENTRIES })
+					return leaveSecondEntry(stageProductionEdit(lot))
+				},
+				tddLine: TDD_DECLARED_SKIP,
+			},
+		])('$name -> the tdd line is live once, not again in the output', async (row) => {
+			const given = await row.given()
+			const { live, lines } = recordingLiveOutput()
+
+			const result = await runGate({ cwd: given.root, argv: ['--hook'], live })
+
+			expect({
+				live: tddLinesOf(lines),
+				output: tddLinesOf(result.output.split('\n')),
+			}).toEqual({ live: [row.tddLine], output: [] })
+		})
 	},
 )

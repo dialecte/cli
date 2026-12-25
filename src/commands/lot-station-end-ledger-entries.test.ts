@@ -8,13 +8,16 @@ import {
 	createFrozenEditLot,
 	endRun,
 	ledgerEntriesOf,
-	recordAnchorEndWith,
 	refreezeEntry,
 	startStep,
 } from '../../test/frozen-edit-lot.ts'
 import { recordWalkUpTo } from '../../test/lot-station-workspace.ts'
 import { eventsOf } from '../../test/lot-station-workspace.ts'
-import { rawEndLines, createStationTreeLot } from '../../test/station-tree-lot.ts'
+import {
+	createStationTreeLot,
+	rawEndLines,
+	recordAnchorEndOf,
+} from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { hashText } from '../lib/tdd/tdd-files.ts'
 
@@ -32,7 +35,7 @@ describe(
 			const lot = createFrozenEditLot()
 			const [, last] = ledgerEntriesOf({ lot })
 
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const [end] = rawEndLines({ lot }).slice(-1)
 
 			expect({ ledgerEntries: end?.ledgerEntries, ledgerTail: end?.ledgerTail }).toEqual({
@@ -45,7 +48,7 @@ describe(
 			const lot = createStationTreeLot()
 			recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const [end] = rawEndLines({ lot }).slice(-1)
 
 			expect({
@@ -56,7 +59,7 @@ describe(
 
 		it('R2: a retried end whose ledger grew since the first reads as the same end -> already, one end kept', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const run = startStep({ lot, name: 'implementer' })
 			const words = ['--event', 'ledger-record-end']
 			const first = endRun({ lot, name: 'implementer', run, words })

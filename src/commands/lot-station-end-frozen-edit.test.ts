@@ -9,9 +9,9 @@ import { FROZEN_EDIT_REWRITE } from '../../test/frozen-edit-lot.constants.ts'
 import {
 	appendLedger,
 	createFrozenEditLot,
+	createFrozenEditLotAtRound,
 	endRun,
 	overwriteFile,
-	recordAnchorEndWith,
 	recordReviewerFixEnd,
 	refreezeEntry,
 	replaceLedger,
@@ -24,7 +24,7 @@ import { eventsOf, recordWalkUpTo, station } from '../../test/lot-station-worksp
 import { RAW_START_ID } from '../../test/runner-attestation.constants.ts'
 import { judgingStation, rawRunnerStart } from '../../test/runner-attestation.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { rawEndLines } from '../../test/station-tree-lot.ts'
+import { rawEndLines, recordAnchorEndOf } from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 
@@ -217,11 +217,11 @@ function endAfter(row: Row): {
 	written: number
 } {
 	const lot = createFrozenEditLot()
-	recordAnchorEndWith({ lot, verdict: row.anchor })
+	recordAnchorEndOf({ lot, verdict: row.anchor })
 	const run = startStep({ lot, name: row.station })
 	row.edit(lot)
 	const before = eventsOf(lot).length
-	const answered = endRun({ lot, name: row.station, run })
+	const answered = endRun({ lot, name: row.station, run, words: [] })
 	return { lot, answered, written: eventsOf(lot).length - before }
 }
 
@@ -259,20 +259,20 @@ describe(
 		/** The legitimate flow up to the implementer: a test review back, a test-writer edits and re-freezes a frozen file, its end, a test review approve, the implementer started. */
 		function legitimateFlow(): { lot: StationLot; run: string } {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'back' })
+			recordAnchorEndOf({ lot, verdict: 'back' })
 			const writer = startStep({ lot, name: 'test-writer' })
 			rewrite({ lot, file: FROZEN_A })
 			appendLedger({ lot, entries: [refreezeEntry({ lot, files: [FROZEN_A] })] })
-			endRun({ lot, name: 'test-writer', run: writer })
+			endRun({ lot, name: 'test-writer', run: writer, words: [] })
 			recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			return { lot, run: startStep({ lot, name: 'implementer' }) }
 		}
 
 		it('E13: the legitimate flow, the implementer ends having changed nothing -> written (the freeze as of the last end holds the new bytes)', () => {
 			const { lot, run } = legitimateFlow()
 
-			const answered = endRun({ lot, name: 'implementer', run })
+			const answered = endRun({ lot, name: 'implementer', run, words: [] })
 			const [end] = rawEndLines({ lot }).slice(-1)
 
 			expect({ exitCode: answered.exitCode, ledgerEntries: end?.ledgerEntries }).toEqual({
@@ -285,7 +285,7 @@ describe(
 			const { lot, run } = legitimateFlow()
 			overwriteFile({ lot, file: FROZEN_A, text: 'export {}\n' })
 
-			const answered = endRun({ lot, name: 'implementer', run })
+			const answered = endRun({ lot, name: 'implementer', run, words: [] })
 
 			expect({ exitCode: answered.exitCode, output: answered.output }).toEqual({
 				exitCode: 2,
@@ -299,7 +299,7 @@ describe(
 
 		it('E15: an implementer open, a frozen file rewritten, a test-writer end recorded alone -> refused (head: no test-writer station open) (no test-writer start to close)', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			startStep({ lot, name: 'implementer' })
 			rewrite({ lot, file: FROZEN_A })
 			const before = eventsOf(lot).length
@@ -323,13 +323,13 @@ describe(
 
 		it('E15b: E15, then the implementer ends with the file still rewritten -> refused (the refused end left no mark; head: no test-writer station open)', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const run = startStep({ lot, name: 'implementer' })
 			rewrite({ lot, file: FROZEN_A })
 			station(lot, ['end', 'test-writer', '--step', '1'])
 			const before = eventsOf(lot).length
 
-			const answered = endRun({ lot, name: 'implementer', run })
+			const answered = endRun({ lot, name: 'implementer', run, words: [] })
 
 			expect({
 				exitCode: answered.exitCode,
@@ -348,7 +348,7 @@ describe(
 
 		it('E12: the E1 edit, a repeated --event end of a recorded end -> already, no check, no second event', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'approve' })
+			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const run = startStep({ lot, name: 'implementer' })
 			const words = ['--event', 'frozen-edit-end']
 			const first = endRun({ lot, name: 'implementer', run, words })
@@ -376,7 +376,7 @@ describe(
 
 		it('E3r: 0742 on a read-only station: a test-reviewer open, a frozen file edited and re-frozen, its end -> refused (head: no test-writer station open) (no station list)', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'back' })
+			recordAnchorEndOf({ lot, verdict: 'back' })
 			rawRunnerStart({ lot })
 			rewrite({ lot, file: FROZEN_A })
 			appendLedger({ lot, entries: [refreezeEntry({ lot, files: [FROZEN_A] })] })
@@ -403,7 +403,7 @@ describe(
 		})
 
 		it('E3b: a fixer open (a review round asked a fix), a frozen file edited, fixer end -> refused (head: no test-writer station open) (a fixer writes no frozen test)', () => {
-			const lot = createFrozenEditLot({ round: 1 })
+			const lot = createFrozenEditLotAtRound({ round: 1 })
 			recordReviewerFixEnd({ lot, round: 1 })
 			const run = startFixer({ lot, round: 1 })
 			rewrite({ lot, file: FROZEN_A })
@@ -422,7 +422,7 @@ describe(
 
 		it('E16: a read-only station open, a test-writer started, a frozen file edited under lot revised, the read-only end -> written (the writer is open)', () => {
 			const lot = createFrozenEditLot()
-			recordAnchorEndWith({ lot, verdict: 'back' })
+			recordAnchorEndOf({ lot, verdict: 'back' })
 			rawRunnerStart({ lot })
 			startStep({ lot, name: 'test-writer' })
 			rewrite({ lot, file: FROZEN_A })
@@ -445,7 +445,7 @@ describe(
 			const run = startStep({ lot, name: 'implementer' })
 			rewrite({ lot, file: FROZEN_A })
 
-			const answered = endRun({ lot, name: 'implementer', run })
+			const answered = endRun({ lot, name: 'implementer', run, words: [] })
 			const [end] = rawEndLines({ lot }).slice(-1)
 
 			expect({ exitCode: answered.exitCode, ledgerEntries: end?.ledgerEntries }).toEqual({

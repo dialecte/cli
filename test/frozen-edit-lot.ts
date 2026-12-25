@@ -14,22 +14,33 @@ import { recordWalkUpTo, station } from './lot-station-workspace.ts'
 import { judgingStation } from './runner-attestation.ts'
 import { git, writeFiles } from './scratch-repository.ts'
 import { STATION_TREE_ANCHOR_STATION } from './station-tree-lot.constants.ts'
-import { createStationTreeLot, recordAnchorEnd } from './station-tree-lot.ts'
+import { createStationTreeLot } from './station-tree-lot.ts'
 
 import type { TddEntry } from '../src/lib/tdd/tdd.types.ts'
-import type { AnchorVerdict } from './frozen-edit-lot.types.ts'
 import type { StationLot } from './lot-station-workspace.types.ts'
 
 /** A station-tree lot with the frozen-edit files committed, the ledger's two freezes written, and the walk recorded up to the test review. */
-export function createFrozenEditLot(params: { round?: number } = {}): StationLot {
+export function createFrozenEditLot(): StationLot {
+	const lot = frozenEditFilesCommitted()
+	recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
+	appendLedger({ lot, entries: ledgerEntriesOf({ lot }) })
+	return lot
+}
+
+/** The same lot with the walk recorded up to the reviewer of `round` instead: a fixer can start. */
+export function createFrozenEditLotAtRound(params: { round: number }): StationLot {
+	const lot = frozenEditFilesCommitted()
+	recordWalkUpTo({ lot, station: 'reviewer', round: params.round })
+	appendLedger({ lot, entries: ledgerEntriesOf({ lot }) })
+	return lot
+}
+
+/** A station-tree lot with the frozen-edit files committed on top of it. */
+function frozenEditFilesCommitted(): StationLot {
 	const lot = createStationTreeLot()
 	writeFiles({ root: lot.worktree, files: { ...FROZEN_EDIT_COMMITTED_FILES } })
 	git({ root: lot.worktree, args: ['add', '-A'] })
 	git({ root: lot.worktree, args: ['commit', '-q', '-m', FROZEN_EDIT_COMMIT_MESSAGE] })
-	if (params.round === undefined)
-		recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
-	else recordWalkUpTo({ lot, station: 'reviewer', round: params.round })
-	appendLedger({ lot, entries: ledgerEntriesOf({ lot }) })
 	return lot
 }
 
@@ -73,11 +84,6 @@ export function refreezeEntry(params: { lot: StationLot; files: string[] }): Tdd
 	return { kind: 'freeze', files, at: '2026-01-02T00:00:00.000Z' }
 }
 
-/** The test review's start and end with the verdict given (`recordAnchorEnd`): the end the cases read as the last one. Returns the run. */
-export function recordAnchorEndWith(params: { lot: StationLot; verdict: AnchorVerdict }): string {
-	return recordAnchorEnd(params)
-}
-
 /** Starts `name` at step 1 and returns its run. */
 export function startStep(params: { lot: StationLot; name: string }): string {
 	const started = judgingStation({ lot: params.lot, words: ['start', params.name, '--step', '1'] })
@@ -87,8 +93,8 @@ export function startStep(params: { lot: StationLot; name: string }): string {
 }
 
 /** Ends the run of `name` through the verb: the call a case judges. */
-export function endRun(params: { lot: StationLot; name: string; run: string; words?: string[] }) {
-	const words = ['end', params.name, '--run', params.run, ...(params.words ?? [])]
+export function endRun(params: { lot: StationLot; name: string; run: string; words: string[] }) {
+	const words = ['end', params.name, '--run', params.run, ...params.words]
 	return params.name === 'test-reviewer'
 		? judgingStation({ lot: params.lot, words })
 		: station(params.lot, words)
