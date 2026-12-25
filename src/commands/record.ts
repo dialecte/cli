@@ -9,10 +9,11 @@
  * forms gives it.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
+import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
 import { dayOf } from '../lib/review-rounds/decisions-table.ts'
@@ -336,7 +337,10 @@ function recordSnapshot(params: {
 	const folderRefusal = handoverFolderRefusal(folder)
 	if (folderRefusal)
 		return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${folderRefusal}` })
-	// a snapshot holds the run lock of its lot (a hand-over folder of no lot: the folder itself) before it reads the tree
+	// a snapshot holds the run lock of its lot (a hand-over folder of no lot: the folder itself) before it reads the tree;
+	// the folder is made first, since a hand-over folder of no lot holds the lock file itself; a refused call then
+	// removes what it made (D30)
+	const firstMade = mkdirSync(folder, { recursive: true })
 	const lockFolder = lotFolderOf({ folder }) ?? folder
 	const lock = takeRunLock({ lockFolder, name: basename(lockFolder) })
 	if ('refused' in lock) return answerOf({ exitCode: 1, line: lock.refused })
@@ -344,6 +348,8 @@ function recordSnapshot(params: {
 		return recordSnapshotHeld({ ...params, root, folder, round, goAhead, lockFolder })
 	} finally {
 		lock.release()
+		// only the levels this call made (`firstMade` the highest), deepest first, each while empty
+		if (firstMade !== undefined) removeEmptiedFolders({ clone: dirname(firstMade), folder })
 	}
 }
 

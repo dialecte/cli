@@ -1413,7 +1413,7 @@ describe(
 			const root = createVitestPackage({
 				devDependencies: { '@vitest/browser-playwright': '^4.1.10' },
 			})
-			const holderFile = join(root, 'holder.txt')
+			const holderFile = join(temporaryFolder('dialecte-tdd-holder-'), 'holder.txt')
 			writeFiles({
 				root,
 				files: {

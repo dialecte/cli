@@ -145,7 +145,7 @@ describe('the step events of the entry points carry their record’s key', () =>
 
 describe('a gate run whose state changes while it runs', () => {
 	it(
-		'a run that leaves a key, then a run whose step edits a tracked file (no record stored) → the second end has no key',
+		'a run that leaves a key, then a run whose step edits a tracked file (the tree moved: no record stored) → the second end has no key, no exit, and the outcome tree moved',
 		{ timeout: SCRATCH_REPOSITORY_TIMEOUT },
 		async () => {
 			const flag = seenFile()
@@ -165,12 +165,12 @@ describe('a gate run whose state changes while it runs', () => {
 			const stored = readTreeRecords({ root: lot.worktree, tree: firstKey?.tree ?? '' })
 
 			expect({
-				ends: ends.map((end) => ({ exit: end.exit, hasKey: 'key' in end })),
+				ends: ends.map((end) => ({ exit: end.exit, outcome: end.outcome, hasKey: 'key' in end })),
 				stored: stored.map((record) => record.key),
 			}).toEqual({
 				ends: [
-					{ exit: 0, hasKey: true },
-					{ exit: 0, hasKey: false },
+					{ exit: 0, outcome: undefined, hasKey: true },
+					{ exit: undefined, outcome: 'tree moved', hasKey: false },
 				],
 				stored: [ends[0]?.key],
 			})

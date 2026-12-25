@@ -821,7 +821,7 @@ function recordGateRun(params: {
 		}
 	const keyAfter =
 		reuse.reused?.key ?? computeCheckKey({ root: cwd, commandHash: setup.commandHash })
-	const { drafted, movedLine } = draftCheckedRun({
+	const { drafted, movedLine, notStoredLine } = draftCheckedRun({
 		root: cwd,
 		mode,
 		verb: `gate --${mode}`,
@@ -845,7 +845,10 @@ function recordGateRun(params: {
 		stateHash: put.written?.stateHash ?? null,
 		...(stored && { key: keyAfter }),
 		...(movedLine !== undefined && { treeMoved: true as const }),
-		notStored: put.testsWarning === undefined ? [] : [put.testsWarning],
+		notStored: [
+			...(put.testsWarning === undefined ? [] : [put.testsWarning]),
+			...(notStoredLine === undefined ? [] : [notStoredLine]),
+		],
 		...((put.notOnRecord ?? movedLine) !== undefined && {
 			notOnRecord: put.notOnRecord ?? movedLine,
 		}),

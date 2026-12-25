@@ -470,7 +470,7 @@ function isCaseFormMove(params: { verb: string | undefined; words: readonly stri
 async function writeCaseMove(params: { cwd: string; words: string[] }): Promise<CommandResult> {
 	const read = readLotDeclarationToWrite({ cwd: params.cwd })
 	if ('exitCode' in read) return read
-	// the move's listing runs under the lot's run lock, taken before anything is read
+	// the move's listing runs under the lot's run lock, taken after lot.json's declaration is read and before the listing
 	const lock = takeWorktreeRunLock({ worktree: read.root, json: false })
 	if ('refusal' in lock) return lock.refusal
 	try {
@@ -724,7 +724,7 @@ function signatureOf(
  * id naming none is refused. Outside a lot's own worktree no case of the lot can be read: refused with its own line.
  */
 async function writeAccept(params: Parameters<typeof writeAcceptHeld>[0]): Promise<CommandResult> {
-	// the accept's listing runs under the lot's run lock, taken before anything is read and held until the write
+	// the accept's listing runs under the lot's run lock, taken after lot.json's declaration is read (by the caller) and before the listing, held until the write
 	const lock = takeWorktreeRunLock({ worktree: params.read.root, json: false })
 	if ('refusal' in lock) return lock.refusal
 	try {

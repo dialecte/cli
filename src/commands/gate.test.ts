@@ -330,13 +330,14 @@ describe('runGate given a store', { timeout: 30_000 }, () => {
 
 describe('runGate under a written hand-over', { timeout: 30_000 }, () => {
 	it('the lock names a hand-over written for this repository (its lots file naming the real path) → the gate runs its steps and records them, one line naming the hand-over it runs under', async () => {
-		const root = packageWith({ fast: [{ name: 'check', run: 'touch ran' }] })
+		const ran = join(temporaryFolder('dialecte-ran-'), 'ran')
+		const root = packageWith({ fast: [{ name: 'check', run: `touch ${shellQuote(ran)}` }] })
 		const folder = writtenHandover({ root, repository: realpathSync(root) })
 
 		const result = await gate({ cwd: root, argv: [] })
 
 		expect(result.exitCode).toBe(0)
-		expect(existsSync(join(root, 'ran'))).toBe(true)
+		expect(existsSync(ran)).toBe(true)
 		expect(existsSync(join(root, '.git/dialecte-gate-fast.json'))).toBe(true)
 		expect(result.output.split('\n').filter((line) => line.includes(folder))).toHaveLength(1)
 	})
@@ -393,13 +394,14 @@ describe('runGate under a written hand-over', { timeout: 30_000 }, () => {
 	})
 
 	it('a hand-over of this repository whose run marker names a process that is gone → not running: the gate runs its steps', async () => {
-		const root = packageWith({ fast: [{ name: 'check', run: 'touch ran' }] })
+		const ran = join(temporaryFolder('dialecte-ran-'), 'ran')
+		const root = packageWith({ fast: [{ name: 'check', run: `touch ${shellQuote(ran)}` }] })
 		writtenHandover({ root, repository: root, runningPid: deadPid() })
 
 		const result = await gate({ cwd: root, argv: [] })
 
 		expect(result.exitCode).toBe(0)
-		expect(existsSync(join(root, 'ran'))).toBe(true)
+		expect(existsSync(ran)).toBe(true)
 	})
 })
 
@@ -439,6 +441,7 @@ describe('runGate: hygiene, no machine lock', { timeout: 30_000 }, () => {
 	})
 
 	it('--full, the old machine lock file of the cache folder held by a live process → the steps run: no gate takes a lock', async () => {
+		const ran = join(temporaryFolder('dialecte-ran-'), 'ran')
 		const cache = temporaryFolder('dialecte-gate-cache-')
 		writeFileSync(
 			join(cache, 'heavy-run.lock'),
@@ -452,32 +455,34 @@ describe('runGate: hygiene, no machine lock', { timeout: 30_000 }, () => {
 		// a run under an older cli that still names a holder must not decide this case
 		vi.stubEnv('DIALECTE_MACHINE_LOCK_HOLDER', undefined)
 		const root = packageWith({
-			full: [{ name: 'build', run: 'printf %s "$DIALECTE_MACHINE_LOCK_HOLDER" > ran' }],
+			full: [
+				{ name: 'build', run: `printf %s "$DIALECTE_MACHINE_LOCK_HOLDER" > ${shellQuote(ran)}` },
+			],
 		})
 
 		const result = await gate({ cwd: root, argv: ['--full'] })
 
 		expect(result.exitCode).toBe(0)
 		// no step runs as the holder of a lock
-		expect(
-			existsSync(join(root, 'ran')) ? readFileSync(join(root, 'ran'), 'utf8') : undefined,
-		).toBe('')
+		expect(existsSync(ran) ? readFileSync(ran, 'utf8') : undefined).toBe('')
 	})
 
 	it('a step → run with GIT_OPTIONAL_LOCKS=0, so a git status inside it never takes index.lock', async () => {
+		const locks = join(temporaryFolder('dialecte-locks-'), 'locks.txt')
 		const root = packageWith({
-			fast: [{ name: 'locks', run: 'printf %s "$GIT_OPTIONAL_LOCKS" > locks.txt' }],
+			fast: [{ name: 'locks', run: `printf %s "$GIT_OPTIONAL_LOCKS" > ${shellQuote(locks)}` }],
 		})
 
 		const result = await gate({ cwd: root, argv: [] })
 
 		expect(result.exitCode).toBe(0)
-		expect(readFileSync(join(root, 'locks.txt'), 'utf8')).toBe('0')
+		expect(readFileSync(locks, 'utf8')).toBe('0')
 	})
 })
 
 describe('runGate: a package whose tests run in a browser', { timeout: 30_000 }, () => {
 	it('its test step, declared heavy, the old machine lock file held by a live process → the step runs', async () => {
+		const ran = join(temporaryFolder('dialecte-ran-'), 'ran')
 		const cache = temporaryFolder('dialecte-gate-cache-')
 		writeFileSync(
 			join(cache, 'heavy-run.lock'),
@@ -498,7 +503,7 @@ describe('runGate: a package whose tests run in a browser', { timeout: 30_000 },
 						fast: [
 							{
 								name: 'tests',
-								run: "touch ran; printf ' Tests  1 passed (1)\\n'",
+								run: `touch ${shellQuote(ran)}; printf ' Tests  1 passed (1)\\n'`,
 								counts: 'tests',
 								// a key of the old lock: ignored
 								heavy: true,
@@ -514,7 +519,7 @@ describe('runGate: a package whose tests run in a browser', { timeout: 30_000 },
 		const result = await gate({ cwd: root, argv: [] })
 
 		expect(result.exitCode).toBe(0)
-		expect(existsSync(join(root, 'ran'))).toBe(true)
+		expect(existsSync(ran)).toBe(true)
 	})
 })
 

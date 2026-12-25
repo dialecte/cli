@@ -25,6 +25,7 @@ import {
 	lotLine,
 	lotLinePattern,
 	runFolder,
+	runGateIn,
 	seedFullGate,
 	writeHandoverFolder,
 	writeMergeHandover,
@@ -565,14 +566,15 @@ describe(
 			])
 		})
 
-		it("a gate run whose files changed while its steps ran (no key, nothing stored) → the worktree's own card does not read it as green for the state after the run", async () => {
+		it("a gate run whose files changed while its steps ran (the tree moved: exit 1, nothing stored) → the worktree's own card does not read it as green for the state after the run", async () => {
 			const root = createHookedPackage({
 				hookCounter: createCounter(),
 				gateCounter: createCounter(),
 				gateEdits: 'src/read.ts',
 			})
 			editReadLot(root)
-			await seedFullGate(root)
+			const gated = await runGateIn({ cwd: root, argv: ['--full'] })
+			expect(gated.exitCode).toBe(1)
 
 			const { output } = writeReadLotHandover(root)
 

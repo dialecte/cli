@@ -30,6 +30,8 @@ function buildPackage(): string {
 			name: 'demo',
 			dialecte: { gate: { fast: [{ name: 'build', run: 'touch ran' }] } },
 		}),
+		// the step's marker file is ignored: the step leaves the tree where it was
+		'.gitignore': 'ran\n',
 	})
 }
 
