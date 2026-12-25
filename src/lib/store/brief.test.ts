@@ -337,16 +337,21 @@ describe('checkBriefFields: every refusal of the git-free fields, in one run', (
 	it('a brief with reviewer sections -> the parsed brief holds them as given', () => {
 		const sections = [{ heading: 'Deviations from the design', text: 'One pass kept.' }]
 
-		expect(checkBriefFields({ value: briefWith({ sections }) }).brief?.sections).toEqual(sections)
+		expect(
+			checkBriefFields({ value: briefWith({ sections }), rules: 'start' }).brief?.sections,
+		).toEqual(sections)
 	})
 
 	it.each(FIELD_ROWS)('$name', (row) => {
 		const value = briefWith(row.overrides)
 		if (row.partial)
-			expect(refusalKeysOf(checkBriefFields({ value }).refused)).toEqual(
+			expect(refusalKeysOf(checkBriefFields({ value, rules: 'start' }).refused)).toEqual(
 				expect.arrayContaining(row.refused),
 			)
-		else expect(refusalKeysOf(checkBriefFields({ value }).refused)).toEqual(row.refused)
+		else
+			expect(refusalKeysOf(checkBriefFields({ value, rules: 'start' }).refused)).toEqual(
+				row.refused,
+			)
 	})
 })
 
@@ -354,13 +359,15 @@ const NOT_AN_OBJECT: unknown[] = [null, [], 'a brief', 5, true]
 
 describe('checkBriefFields: a value that is not an object', () => {
 	it.each(NOT_AN_OBJECT)('%j -> shape', (value) => {
-		expect(checkBriefFields({ value }).refused.map((refusal) => refusal.rule)).toContain('shape')
+		expect(
+			checkBriefFields({ value, rules: 'start' }).refused.map((refusal) => refusal.rule),
+		).toContain('shape')
 	})
 })
 
 describe('checkBriefFields: what a refusal and the parsed brief hold', () => {
 	it('a refusal names its field, its rule and what is wrong', () => {
-		expect(checkBriefFields({ value: briefWith({ goal: 'one\ntwo' }) })).toEqual({
+		expect(checkBriefFields({ value: briefWith({ goal: 'one\ntwo' }), rules: 'start' })).toEqual({
 			refused: [{ field: 'goal', rule: 'shape', detail: expect.stringMatching(/\S/) }],
 			brief: undefined,
 		})
@@ -371,7 +378,7 @@ describe('checkBriefFields: what a refusal and the parsed brief hold', () => {
 			scope: ['./src//a/', 'src/b/**/*.test.ts'],
 			lots: [{ paths: ['./src//a/', 'src/b/'], message: 'feat: both' }],
 		})
-		expect(checkBriefFields({ value })).toMatchObject({
+		expect(checkBriefFields({ value, rules: 'start' })).toMatchObject({
 			refused: [],
 			brief: {
 				scope: ['src/a', 'src/b/**/*.test.ts'],
@@ -381,7 +388,9 @@ describe('checkBriefFields: what a refusal and the parsed brief hold', () => {
 	})
 
 	it('a valid brief keeps its other fields as given, the effort undefined when absent', () => {
-		expect(checkBriefFields({ value: briefWith({ effort: undefined }) }).brief).toMatchObject({
+		expect(
+			checkBriefFields({ value: briefWith({ effort: undefined }), rules: 'start' }).brief,
+		).toMatchObject({
 			schema: 1,
 			feature: 'dataflow-subscribe',
 			repository: RELATIVE_REPOSITORY,
@@ -395,7 +404,9 @@ describe('checkBriefFields: what a refusal and the parsed brief hold', () => {
 	})
 
 	it('the effort is kept when given', () => {
-		expect(checkBriefFields({ value: briefWith({ effort: 'high' }) }).brief?.effort).toBe('high')
+		expect(
+			checkBriefFields({ value: briefWith({ effort: 'high' }), rules: 'start' }).brief?.effort,
+		).toBe('high')
 	})
 })
 

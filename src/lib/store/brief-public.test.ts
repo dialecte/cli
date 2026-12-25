@@ -25,7 +25,10 @@ const PUBLIC_SUMMARY = 'The review rounds keep a public record of their findings
 
 describe('brief summary and issue - the fields', () => {
 	it('a summary and an issue -> no refusal, both in the parsed brief', () => {
-		const fields = checkBriefFields({ value: briefWith({ summary: PUBLIC_SUMMARY, issue: 42 }) })
+		const fields = checkBriefFields({
+			value: briefWith({ summary: PUBLIC_SUMMARY, issue: 42 }),
+			rules: 'start',
+		})
 
 		expect({
 			refused: fields.refused,
@@ -35,7 +38,7 @@ describe('brief summary and issue - the fields', () => {
 	})
 
 	it('neither -> no refusal, neither in the parsed brief', () => {
-		const fields = checkBriefFields({ value: briefWith() })
+		const fields = checkBriefFields({ value: briefWith(), rules: 'start' })
 
 		expect({ refused: fields.refused, brief: fields.brief }).toEqual({
 			refused: [],
@@ -50,7 +53,7 @@ describe('brief summary and issue - the fields', () => {
 		['a number', 7, 'summary must be a non-empty string'],
 	] as const)
 		it(`a summary of ${what} -> refused: ${detail}`, () => {
-			expect(checkBriefFields({ value: briefWith({ summary }) }).refused).toEqual([
+			expect(checkBriefFields({ value: briefWith({ summary }), rules: 'start' }).refused).toEqual([
 				{ field: 'summary', rule: 'shape', detail },
 			])
 		})
@@ -69,7 +72,7 @@ describe('brief summary and issue - the fields', () => {
 		['a dot-folder path', 'Keeps the lot under .dialecte/plan as it was.'],
 	])
 		it(`a summary holding ${what} -> refused: summary holds a path or a link`, () => {
-			expect(checkBriefFields({ value: briefWith({ summary }) }).refused).toEqual([
+			expect(checkBriefFields({ value: briefWith({ summary }), rules: 'start' }).refused).toEqual([
 				{ field: 'summary', rule: 'public-text', detail: 'summary holds a path or a link' },
 			])
 		})
@@ -83,7 +86,9 @@ describe('brief summary and issue - the fields', () => {
 		'Reads the profile:3 times faster.',
 	])
 		it(`an ordinary sentence "${summary}" -> no refusal`, () => {
-			expect(checkBriefFields({ value: briefWith({ summary }) }).refused).toEqual([])
+			expect(checkBriefFields({ value: briefWith({ summary }), rules: 'start' }).refused).toEqual(
+				[],
+			)
 		})
 
 	for (const [what, issue] of [
@@ -93,7 +98,7 @@ describe('brief summary and issue - the fields', () => {
 		['a string', '#12'],
 	] as const)
 		it(`an issue of ${what} -> refused: issue must be a positive integer`, () => {
-			expect(checkBriefFields({ value: briefWith({ issue }) }).refused).toEqual([
+			expect(checkBriefFields({ value: briefWith({ issue }), rules: 'start' }).refused).toEqual([
 				{ field: 'issue', rule: 'shape', detail: 'issue must be a positive integer' },
 			])
 		})

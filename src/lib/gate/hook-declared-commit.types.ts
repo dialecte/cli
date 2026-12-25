@@ -11,8 +11,8 @@ export type EntryState = 'idle' | 'left' | 'committed' | 'split'
  */
 export type PathsRefusedReason = 'split' | 'reverted' | 'order' | 'empty' | 'no-base'
 
-/** Why a partial commit is refused: a reason naming an entry and paths, or two entries sharing a path. */
-export type RefusedReason = PathsRefusedReason | 'overlap'
+/** Why a commit is refused: a reason naming an entry and paths, two entries sharing a path, or paths in no entry. */
+export type RefusedReason = PathsRefusedReason | 'overlap' | 'unplaced'
 
 /** An entry of the commit list as the verdict reads it: its place, the touched paths it owns, its state and the paths it leaves. */
 export type ListedEntry = {
@@ -36,6 +36,10 @@ export type DeclaredCommit =
 			paths: string[]
 	  }
 	| { kind: 'refused'; reason: 'overlap'; earlier: number; later: number; shared: string }
+	| { kind: 'refused'; reason: 'unplaced'; paths: string[] }
+
+/** A verdict whose paths all sit in an entry: every verdict but `unplaced`, judged against the list. */
+export type JudgedCommit = Exclude<DeclaredCommit, { reason: 'unplaced' }>
 
 /** The inputs of the verdict: the commit list, the lot's work, what the commit holds, what it leaves, the base kind. */
 export type DeclaredCommitParams = {

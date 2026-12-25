@@ -3,6 +3,8 @@
  * brief's commit list (`declaredCommitOf`): whole, a commit the list declares, or refused.
  */
 
+import { basename } from 'node:path'
+
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { listLotChangePaths } from '../git.ts'
 import { readLiveHandoverRun, unconfirmedRefusalOf } from '../handover/live-handover-run.ts'
@@ -22,6 +24,7 @@ import {
 	COMMIT_SET_STEP,
 	COMMIT_SET_TDD_REASON,
 	COMMIT_SET_TEXTS,
+	COMMIT_SET_UNPLACED_SEPARATOR,
 } from './hook-declared-commit.constants.ts'
 import { declaredCommitOf } from './hook-declared-commit.ts'
 import { hasHead, isMergeInProgress } from './hook-tdd.ts'
@@ -29,7 +32,7 @@ import { hasHead, isMergeInProgress } from './hook-tdd.ts'
 import type { BriefLot } from '../store/brief.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
-import type { CommitSetRun, DeclaredCommit, DeclaredPartial } from './hook-declared-commit.types.ts'
+import type { CommitSetRun, DeclaredPartial, JudgedCommit } from './hook-declared-commit.types.ts'
 import type { HookLot } from './hook-design.types.ts'
 
 /**
@@ -94,7 +97,46 @@ export function runHookCommitSetStep(params: {
 		left,
 		baseKind: base.kind === 'head' ? 'head' : 'fork',
 	})
+	if (verdict.kind === 'refused' && verdict.reason === 'unplaced')
+		return unplacedRunOf({
+			paths: verdict.paths,
+			lot: basename(lotFolder),
+			committed: listLotChangePaths({ root: cwd, from: base.commit, to: 'HEAD' }),
+		})
 	return runOf({ verdict, left })
+}
+
+/**
+ * The step's run for paths in no entry: refused, the paths the lot's branch has not committed routed to a move, an
+ * append or a removal, the ones it has committed to the last entry (`lot brief`), each part naming its paths.
+ */
+function unplacedRunOf(params: {
+	paths: string[]
+	lot: string
+	committed: string[]
+}): CommitSetRun {
+	const { paths, lot } = params
+	const committed = new Set(params.committed)
+	const parts = [
+		{ template: COMMIT_SET_TEXTS.unplaced, named: paths.filter((path) => !committed.has(path)) },
+		{
+			template: COMMIT_SET_TEXTS.unplacedCommitted,
+			named: paths.filter((path) => committed.has(path)),
+		},
+	]
+	const reason = parts
+		.filter((part) => part.named.length > 0)
+		.map((part) =>
+			fillMessage({
+				template: part.template,
+				values: { lot, paths: part.named.join(COMMIT_SET_PATH_SEPARATOR) },
+			}),
+		)
+		.join(COMMIT_SET_UNPLACED_SEPARATOR)
+	return {
+		result: resultOf({ status: 'failed', reason, tail: COMMIT_SET_TEXTS.unplacedWayOut }),
+		declared: undefined,
+	}
 }
 
 /** The tdd step's result for a declared partial commit: skipped, the receipts prove the lot's last commit. */
@@ -111,8 +153,8 @@ export function declaredTddSkipOf(declared: DeclaredPartial): StepResult {
 	}
 }
 
-/** The step's run for a verdict: its result, and the declared commit when the verdict declares one. */
-function runOf(params: { verdict: DeclaredCommit; left: string[] }): CommitSetRun {
+/** The step's run for a verdict other than `unplaced`: its result, and the declared commit when the verdict declares one. */
+function runOf(params: { verdict: JudgedCommit; left: string[] }): CommitSetRun {
 	const { verdict } = params
 	if (verdict.kind === 'whole')
 		return {
@@ -150,7 +192,7 @@ function runOf(params: { verdict: DeclaredCommit; left: string[] }): CommitSetRu
 }
 
 /** The text of a refusal: which rule, the entry and the paths it names. */
-function refusalTextOf(verdict: Extract<DeclaredCommit, { kind: 'refused' }>): string {
+function refusalTextOf(verdict: Extract<JudgedCommit, { kind: 'refused' }>): string {
 	return fillMessage({
 		template: COMMIT_SET_REFUSAL_TEMPLATES[verdict.reason],
 		values: refusalValuesOf(verdict),
@@ -159,7 +201,7 @@ function refusalTextOf(verdict: Extract<DeclaredCommit, { kind: 'refused' }>): s
 
 /** The values a refusal's text names: the shared path and both entries (1-based), or the entry and its paths. */
 function refusalValuesOf(
-	verdict: Extract<DeclaredCommit, { kind: 'refused' }>,
+	verdict: Extract<JudgedCommit, { kind: 'refused' }>,
 ): Record<string, string> {
 	if (verdict.reason === 'overlap')
 		return {

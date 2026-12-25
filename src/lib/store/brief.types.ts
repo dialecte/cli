@@ -9,6 +9,9 @@ export type BriefStep = { title: string; spec: string; behaviours: string[] }
 
 export type BriefLot = { paths: string[]; message: string }
 
+/** The rules `checkBriefFields` judges by: `start` runs every check; `rewrite` every check but the scope coverage pair. */
+export type BriefRules = 'start' | 'rewrite'
+
 /** A section a lot writes for its reviewer: a one-line heading (no `#`) and its markdown text, shown verbatim. */
 export type BriefSection = { heading: string; text: string }
 

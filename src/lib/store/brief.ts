@@ -87,6 +87,7 @@ import type {
 	BriefEffort,
 	BriefFieldsResult,
 	BriefLot,
+	BriefRules,
 	BriefSection,
 	BriefStep,
 	CheckBriefResult,
@@ -106,10 +107,11 @@ import type {
 
 /**
  * The checks that need no file system and no git: `shape`, `scope`, `behaviour`, `lots-outside-scope`,
- * `scope-not-covered`. Every refusal is returned, not the first.
+ * `scope-not-covered`. Every refusal is returned, not the first. `start` rules run every check; `rewrite` rules (a
+ * brief changed after the start) skip the scope coverage pair, which belongs to the start.
  */
-export function checkBriefFields(params: { value: unknown }): BriefFieldsResult {
-	const { value } = params
+export function checkBriefFields(params: { value: unknown; rules: BriefRules }): BriefFieldsResult {
+	const { value, rules } = params
 	if (!isRecord(value))
 		return {
 			refused: [
@@ -141,7 +143,7 @@ export function checkBriefFields(params: { value: unknown }): BriefFieldsResult 
 		...scope.refused,
 		...lots.refused,
 		...headlineFaults(lots.lots),
-		...lotScopeFaults({ scope: scope.entries, lots: lots.lots }),
+		...(rules === 'rewrite' ? [] : lotScopeFaults({ scope: scope.entries, lots: lots.lots })),
 		...lotsOverlapFaults(lots.lots),
 	]
 	if (refused.length > 0) return { refused, brief: undefined }
@@ -196,7 +198,7 @@ export function checkBrief(params: {
 	const read = readBriefFile(briefPath)
 	if (read.refusal) return { refused: [read.refusal], checked: undefined }
 	const { value, text, bytes } = read
-	const fields = checkBriefFields({ value })
+	const fields = checkBriefFields({ value, rules: 'start' })
 	if (!isRecord(value)) return { refused: fields.refused, checked: undefined }
 	const repository = resolveRepository({ value: value.repository, briefFolder })
 	const location = repository.main ? locateStore({ from: repository.main }) : undefined

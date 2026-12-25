@@ -1,10 +1,13 @@
 /**
  * `dialecte lot brief <id> --from <brief.json> --by <who> --reason <text>`: a started lot's public text rewritten - the
  * summary, the issue, the reviewer sections, step titles and behaviours, each lot's commit message, which its change
- * request shows - and nothing
- * else (scope, the steps' and lots' count and order, specs, a lot's paths, branch, plan... stay as started). The new brief passes the start's field and
- * public-text checks; it replaces the stored one whole, and a `brief` transition records the old and new hashes, who
- * and why, the lot's state and position kept.
+ * request shows - its lots' paths moved between its commit entries and lots appended (SCE-1), and nothing else (scope,
+ * the steps' count, specs, branch, plan... stay as started; the lots never get shorter). The new brief passes the field
+ * checks of a rewrite and the start's public-text checks; a move is signed by a person or the orchestrator from the
+ * main checkout, places paths in the lot's effective scope only, and is judged against the paths the lot's worktree
+ * committed (`lot-brief-moves.ts`). The brief
+ * replaces the stored one whole, and a `brief` transition records the old and new hashes, who and why, the lot's state
+ * and position kept.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,6 +29,16 @@ import { appendTransition } from '../lib/store/transitions.ts'
 import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
 import { wiringBriefChangeOf } from '../lib/wiring/wiring-reads.ts'
 import {
+	entryPathsOf,
+	isMoving,
+	itemsOf,
+	judgedMovesOf,
+	movedLinesOf,
+	moveSignerRefusalOf,
+	writtenPathsOf,
+} from './lot-brief-moves.ts'
+import {
+	APPENDABLE_LISTS,
 	LOT_BRIEF_LINES,
 	LOT_BRIEF_VALUE_OPTIONS,
 	PUBLIC_LIST_FIELDS,
@@ -66,6 +79,8 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 		next: parsed,
 		root: checked.input.identity.repository,
 		lotFolder,
+		cwd: params.cwd,
+		by,
 	})
 	if (fault.refusals.length > 0) return { exitCode: 1, output: textOf(fault.refusals) }
 	const changed = publicFieldsChanged({ old: JSON.parse(oldText) as unknown, next: parsed })
@@ -85,6 +100,7 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 	return {
 		exitCode: 0,
 		output: textOf([
+			...fault.moved,
 			...fault.notes,
 			LOT_BRIEF_LINES.rewritten
 				.replace('{lot}', () => lot)
@@ -95,20 +111,32 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 }
 
 /**
- * Why the new brief is refused, as lines: a field only the start sets changed, a field check, a public-text check of
- * the start (`briefTextFaults`, its first fault), or every wiring fault the new brief makes that the stored one lacks
- * (one line per site); no line when it passes. The wiring faults both briefs share are notes, the brief is written.
+ * Why the new brief is refused, as lines, in the order of SCE-1 step 2: a field only the start sets changed; a path
+ * move signed by a session or outside the main checkout (read from the lists alone, before any git read); a field
+ * check of a rewrite, a public-text check of the start (`briefTextFaults`, its first fault); a placed path outside the
+ * effective scope; a committed path filed under another entry, or an uncommitted one moved into or out of an entry
+ * owning committed work (the worktree read); then every wiring fault the new brief makes that the stored one lacks (one
+ * line per site). No line when it passes: the wiring faults both briefs share are notes, the moves are printed, the
+ * brief is written.
  */
 function briefFaultLines(params: {
 	old: unknown
 	next: Record<string, unknown>
 	root: string
 	lotFolder: string
-}): { refusals: string[]; notes: string[] } {
+	cwd: string
+	by: string
+}): { refusals: string[]; notes: string[]; moved: string[] } {
 	const fixed = fixedFieldChanged({ old: params.old, next: params.next })
 	if (fixed !== undefined)
-		return { refusals: [LOT_BRIEF_LINES.fixedField.replace('{field}', () => fixed)], notes: [] }
-	const fields = checkBriefFields({ value: params.next })
+		return refusedWith(LOT_BRIEF_LINES.fixedField.replace('{field}', () => fixed))
+	const oldLots = (params.old as Record<string, unknown> | null)?.lots
+	const before = entryPathsOf(oldLots)
+	const after = entryPathsOf(params.next.lots)
+	const moving = isMoving({ before, after })
+	const signer = moving ? moveSignerRefusalOf(params) : undefined
+	if (signer !== undefined) return refusedWith(signer)
+	const fields = checkBriefFields({ value: params.next, rules: 'rewrite' })
 	const faults =
 		fields.brief === undefined
 			? fields.refused
@@ -119,15 +147,31 @@ function briefFaultLines(params: {
 				})
 	const [first] = faults
 	if (first !== undefined)
-		return {
-			refusals: [
-				LOT_BRIEF_LINES.refused.replace('{detail}', () =>
-					first.detail.startsWith(first.field) ? first.detail : `${first.field}: ${first.detail}`,
-				),
-			],
-			notes: [],
-		}
-	return wiringLinesOfBrief({ ...params, next: fields.brief })
+		return refusedWith(
+			LOT_BRIEF_LINES.refused.replace('{detail}', () =>
+				first.detail.startsWith(first.field) ? first.detail : `${first.field}: ${first.detail}`,
+			),
+		)
+	const lots = fields.brief?.lots ?? []
+	const judged =
+		!moving || fields.brief === undefined
+			? { moves: [] }
+			: judgedMovesOf({ lotFolder: params.lotFolder, before, after: lots })
+	if ('refusal' in judged) return refusedWith(judged.refusal)
+	return {
+		...wiringLinesOfBrief({ ...params, next: fields.brief }),
+		moved: movedLinesOf({
+			moves: judged.moves,
+			lots,
+			kept: before.length,
+			written: writtenPathsOf([oldLots, params.next.lots]),
+		}),
+	}
+}
+
+/** A refusal of the new brief: its one line, no note, no move. */
+function refusedWith(line: string): { refusals: string[]; notes: string[]; moved: string[] } {
+	return { refusals: [line], notes: [], moved: [] }
 }
 
 /** The wiring lines of a new brief that passes the other checks: refusals for what it makes worse, notes for the rest. */
@@ -139,7 +183,7 @@ function wiringLinesOfBrief(params: {
 	const lot = basename(params.lotFolder)
 	const change = wiringBriefChangeOf({
 		lotFolder: params.lotFolder,
-		stored: checkBriefFields({ value: params.old }).brief,
+		stored: checkBriefFields({ value: params.old, rules: 'rewrite' }).brief,
 		next: params.next,
 	})
 	return {
@@ -231,7 +275,8 @@ function parsedOf(text: string): Record<string, unknown> | undefined {
 
 /**
  * The first field the new brief changes that only the start sets: any top-level field but the public ones, then a
- * public list's length, then an item's field but its public ones; undefined when it changes none.
+ * public list's length (an appendable list may only grow, SCE-1 D1), then an existing item's field but its public
+ * ones; undefined when it changes none.
  */
 function fixedFieldChanged(params: {
 	old: unknown
@@ -247,7 +292,10 @@ function fixedFieldChanged(params: {
 	for (const [list, fields] of Object.entries(PUBLIC_LIST_FIELDS)) {
 		const before = itemsOf(old[list])
 		const after = itemsOf(params.next[list])
-		if (before.length !== after.length) return list
+		const lengthKept = APPENDABLE_LISTS.includes(list)
+			? after.length >= before.length
+			: after.length === before.length
+		if (!lengthKept) return list
 		for (const [index, item] of before.entries()) {
 			const next = after[index] ?? {}
 			const field = [...new Set([...Object.keys(item), ...Object.keys(next)])].find(
@@ -259,7 +307,10 @@ function fixedFieldChanged(params: {
 	return undefined
 }
 
-/** The public fields the new brief changes, as their refusals would name them: the text fields, then each list's. */
+/**
+ * The public fields the new brief changes, as their refusals would name them: the text fields, then each list's, then
+ * each appended item.
+ */
 function publicFieldsChanged(params: { old: unknown; next: Record<string, unknown> }): string[] {
 	const old = (params.old ?? {}) as Record<string, unknown>
 	const top = PUBLIC_TEXT_FIELDS.filter(
@@ -277,10 +328,15 @@ function publicFieldsChanged(params: { old: unknown; next: Record<string, unknow
 			),
 		)
 	})
-	return [...top, ...lists]
+	const appended = APPENDABLE_LISTS.flatMap(function appendedItems(list) {
+		const kept = itemsOf(old[list]).length
+		return itemsOf(params.next[list])
+			.slice(kept)
+			.map((_item, offset) => `${list}[${kept + offset}]`)
+	})
+	return [...top, ...lists, ...appended]
 }
 
-// dialecte-allow duplicate-read: it compares one public field's values, the callers walk the brief's fields
 /** How a public field changed: a list field per element when its length holds, else the field whole; [] unchanged. */
 function fieldChanges(params: { path: string; before: unknown; after: unknown }): string[] {
 	const { path, before, after } = params
@@ -289,15 +345,6 @@ function fieldChanges(params: { path: string; before: unknown; after: unknown })
 			stableJson(value) === stableJson(after[index]) ? [] : [`${path}[${index}]`],
 		)
 	return stableJson(before) === stableJson(after) ? [] : [path]
-}
-
-/** The items of a brief list, each an object (a malformed one read as empty). */
-function itemsOf(value: unknown): Record<string, unknown>[] {
-	return Array.isArray(value)
-		? value.map((item: unknown) =>
-				item !== null && typeof item === 'object' ? (item as Record<string, unknown>) : {},
-			)
-		: []
 }
 
 function refused(line: string): CommandResult {

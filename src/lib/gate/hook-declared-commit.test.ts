@@ -50,13 +50,12 @@ const VERDICT_ROWS: VerdictRow[] = [
 		verdict: { kind: 'declared', index: 1, of: 3, message: 'feat(b): the second effect' },
 	},
 	{
-		title:
-			'a scoped path in no entry, left alone -> it belongs to the last entry: declared index 0',
+		title: 'a scoped path in no entry, left alone -> refused unplaced, naming it',
 		lots: THREE,
 		work: [A, 'src/new.ts'],
 		done: [A],
 		left: ['src/new.ts'],
-		verdict: { kind: 'declared', index: 0, of: 3 },
+		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/new.ts'] },
 	},
 	{
 		title: 'half of entry 2 file staged (path in done and in left) -> refused split, entry 1',
@@ -158,12 +157,12 @@ const VERDICT_ROWS: VerdictRow[] = [
 	},
 	{
 		title:
-			'a scoped path in no entry, left out while the last entry is committed -> refused split, the last entry',
+			'a scoped path in no entry, left out while the last entry is committed -> refused unplaced, not split',
 		lots: THREE,
 		work: [A, B1, B2, C, 'src/zz.ts'],
 		done: [A, B1, B2, C],
 		left: ['src/zz.ts'],
-		verdict: { kind: 'refused', reason: 'split', entry: 2, paths: ['src/zz.ts'] },
+		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/zz.ts'] },
 	},
 	{
 		title: 'a base of kind head, a whole commit -> whole',
@@ -199,7 +198,7 @@ const VERDICT_ROWS: VerdictRow[] = [
 			'overlap file/file, both entries name src/a.ts, a partial commit -> overlap src/a.ts, entries 0, 1',
 		lots: [
 			{ paths: [A], message: 'feat(a): the first effect' },
-			{ paths: [A], message: 'feat(b): the second effect' },
+			{ paths: [A, B1], message: 'feat(b): the second effect' },
 		],
 		work: [A, B1],
 		done: [A],
@@ -244,8 +243,108 @@ const VERDICT_ROWS: VerdictRow[] = [
 	},
 ]
 
+/** The paths of the `UNPLACED_ROWS`: in the scope, in no entry of `THREE`. */
+const NEW = 'src/new.ts'
+const ZZ = 'src/zz.ts'
+
+/** D7: a held path in no entry is refused `unplaced` first, every such path named, sorted; a folder entry places its new file. */
+const UNPLACED_ROWS: VerdictRow[] = [
+	{
+		title: 'H1: a left-out new file in no entry -> refused unplaced, naming it',
+		lots: THREE,
+		work: [A, B1, B2, NEW],
+		done: [A],
+		left: [B1, B2, NEW],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
+	},
+	{
+		title: 'two paths in no entry, one staged and one left -> refused unplaced, both named, sorted',
+		lots: THREE,
+		work: [A, ZZ, B1, B2, NEW],
+		done: [A, ZZ],
+		left: [B1, B2, NEW],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW, ZZ] },
+	},
+	{
+		title: 'H2: a deleted file in no entry, staged with entry 1 -> refused unplaced, naming it',
+		lots: THREE,
+		work: [A, B1, B2, 'src/gone.ts'],
+		done: [A, 'src/gone.ts'],
+		left: [B1, B2],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/gone.ts'] },
+	},
+	{
+		title: 'H3: a whole commit holding a path in no entry -> refused unplaced before whole',
+		lots: THREE,
+		work: [A, B1, B2, C, NEW],
+		done: [A, B1, B2, C, NEW],
+		left: [],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
+	},
+	{
+		title:
+			'H5: a new file under a folder lot path, its entry committed -> placed: declared index 0',
+		lots: [
+			{ paths: ['src/lib/'], message: 'feat(lib): the folder effect' },
+			{ paths: [B1], message: 'feat(b): the second effect' },
+		],
+		work: ['src/lib/new.ts', B1],
+		done: ['src/lib/new.ts'],
+		left: [B1],
+		verdict: { kind: 'declared', index: 0, of: 2 },
+	},
+	{
+		title:
+			'H6: a rename from a placed path to a path in no entry -> refused unplaced naming the new side',
+		lots: THREE,
+		work: [A, 'src/moved.ts', B1],
+		done: [A, 'src/moved.ts'],
+		left: [B1],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/moved.ts'] },
+	},
+	{
+		title:
+			'D7: a staged path in no entry with the last entry committed, entry 2 left -> refused unplaced, not order',
+		lots: THREE,
+		work: [B1, B2, C, ZZ],
+		done: [C, ZZ],
+		left: [B1, B2],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [ZZ] },
+	},
+	{
+		title:
+			'a base of kind head, a partial commit leaving a path in no entry -> unplaced before no-base',
+		lots: THREE,
+		work: [A, B1, B2, C, NEW],
+		done: [A],
+		left: [B1, B2, C, NEW],
+		baseKind: 'head',
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
+	},
+	{
+		title:
+			'an overlapping brief, a partial commit leaving a path in no entry -> unplaced before overlap',
+		lots: [
+			{ paths: [A], message: 'feat(a): the first effect' },
+			{ paths: [A, B1], message: 'feat(b): the second effect' },
+		],
+		work: [A, B1, NEW],
+		done: [A],
+		left: [B1, NEW],
+		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
+	},
+]
+
 describe('declaredCommitOf', () => {
 	it.each(VERDICT_ROWS)('$title', ({ lots, work, done, left, baseKind, verdict }) => {
+		expect(
+			declaredCommitOf({ lots, work, done, left, baseKind: baseKind ?? 'fork' }),
+		).toMatchObject(verdict)
+	})
+})
+
+describe('declaredCommitOf - a path in no entry (D7)', () => {
+	it.each(UNPLACED_ROWS)('$title', ({ lots, work, done, left, baseKind, verdict }) => {
 		expect(
 			declaredCommitOf({ lots, work, done, left, baseKind: baseKind ?? 'fork' }),
 		).toMatchObject(verdict)

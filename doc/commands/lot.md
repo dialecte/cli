@@ -170,12 +170,24 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
                entry; it never blocks a real lot
   brief - a working or ready real lot takes a new brief whose only changes are its public text (the
           summary, the issue, the reviewer sections, step titles and behaviours, and each lot's
-          commit message, which titles its change request); any other change is refused naming the
-          field, nothing written; the new brief passes the start's field and public-text checks; it
-          replaces the stored brief and a brief transition records the sha256 of the old and new
-          brief, --by and --reason, the state and position kept; the same brief again answers
-          already, nothing written; a simulated lot is refused; brief.json edited any other way
-          reads as damage
+          commit message, which titles its change request), each lot's paths and lots appended at
+          the end; the lots never get shorter (an equal-length rewrite of entries owning no
+          committed work passes, a move touching committed work is refused by the move rules below),
+          and any other change is refused naming the field, nothing written; a change of a lot's
+          paths or an appended lot is a move: signed by a person or the orchestrator (not
+          lot-session nor a station), run from the main checkout, each moved path inside the
+          effective scope (else lot scope --add first), and judged against the paths the lot's
+          worktree committed since its lot base: a committed path keeps the entry that owns it (one
+          in no entry goes only into the last existing entry, and an append waits until every
+          committed path sits in an entry), a path not committed cannot move into or out of an entry
+          owning committed work; a lot with no worktree, a missing one or no base branch refuses a
+          move; the move prints moved <path>: entry <i> → entry <j>, placed <path>: entry <j>,
+          removed <path> from entry <i>, and appended entry <k>: <message>, each counted from 1; the
+          new brief passes the field checks of a rewrite (every start check but the scope coverage
+          pair) and the start's public-text checks; it replaces the stored brief and a brief
+          transition records the sha256 of the old and new brief, --by and --reason, the state and
+          position kept; the same brief again answers already, nothing written; a simulated lot is
+          refused; brief.json edited any other way reads as damage
   describe - renders the lot's change request from its records through the repository's
              change-request template (its host's path; with no host known, the first host template
              the tree holds): the title is the brief's first commit message (changed with lot
@@ -1057,12 +1069,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
            --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
            outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
-           the lot's worktree; scope: where --by says; brief: where --by says; choice: where --by
-           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
-           anywhere; status: anywhere; session: anywhere; report: anywhere; prime: anywhere; result:
-           anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt: anywhere;
-           revised: anywhere; gone: --by from the main checkout, anywhere; moved: anywhere;
-           mutation: anywhere
+           the lot's worktree; scope: where --by says; brief: where --by says (a path move or an
+           appended lot from the main checkout); choice: where --by says; start: anywhere; stop:
+           anywhere; keep: anywhere; describe: anywhere; recap: anywhere; status: anywhere; session:
+           anywhere; report: anywhere; prime: anywhere; result: anywhere; wait: anywhere; forecast:
+           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: --by from the main
+           checkout, anywhere; moved: anywhere; mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -1091,64 +1103,64 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 
 ## Where each verb runs
 
-| Verb                        | Runs                       |
-| --------------------------- | -------------------------- |
-| `lot station skip`          | from the main checkout     |
-| `lot station start`         | in the lot's worktree      |
-| `lot station end`           | in the lot's worktree      |
-| `lot station --from`        | in the lot's worktree      |
-| `lot finding`               | in the lot's worktree      |
-| `lot renew`                 | in the lot's worktree      |
-| `lot standard`              | in the lot's worktree      |
-| `lot decide open`           | in the lot's worktree      |
-| `lot decide fix-to-verify`  | in the lot's worktree      |
-| `lot decide fixed`          | in the lot's worktree      |
-| `lot decide accepted`       | from the main checkout     |
-| `lot decide logged`         | from the main checkout     |
-| `lot delta --worktree`      | in the lot's worktree      |
-| `lot delta`                 | anywhere                   |
-| `lot review --comments`     | in the lot's worktree      |
-| `lot review`                | anywhere                   |
-| `lot land`                  | in the lot's worktree      |
-| `lot approve`               | from the main checkout     |
-| `lot verify`                | from the main checkout     |
-| `lot close --feature`       | from the main checkout     |
-| `lot close`                 | from the main checkout     |
-| `lot prune`                 | from the main checkout     |
-| `lot snapshot --beyond-cap` | from the main checkout     |
-| `lot snapshot`              | anywhere                   |
-| `lot accept --by`           | from the main checkout     |
-| `lot accept`                | anywhere                   |
-| `lot risk --effort`         | anywhere                   |
-| `lot risk --class`          | anywhere                   |
-| `lot risk`                  | anywhere                   |
-| `lot design --approve`      | outside the lot's worktree |
-| `lot design --waive`        | outside the lot's worktree |
-| `lot design`                | anywhere                   |
-| `lot unkeep`                | outside the lot's worktree |
-| `lot answer`                | outside the lot's worktree |
-| `lot scope`                 | where --by says            |
-| `lot brief`                 | where --by says            |
-| `lot choice`                | where --by says            |
-| `lot start`                 | anywhere                   |
-| `lot stop`                  | anywhere                   |
-| `lot keep`                  | anywhere                   |
-| `lot describe`              | anywhere                   |
-| `lot recap`                 | anywhere                   |
-| `lot status`                | anywhere                   |
-| `lot session`               | anywhere                   |
-| `lot report`                | anywhere                   |
-| `lot prime`                 | anywhere                   |
-| `lot result`                | anywhere                   |
-| `lot wait`                  | anywhere                   |
-| `lot forecast`              | anywhere                   |
-| `lot export`                | anywhere                   |
-| `lot exempt`                | anywhere                   |
-| `lot revised`               | anywhere                   |
-| `lot gone --by`             | from the main checkout     |
-| `lot gone`                  | anywhere                   |
-| `lot moved`                 | anywhere                   |
-| `lot mutation`              | anywhere                   |
+| Verb                        | Runs                                                                    |
+| --------------------------- | ----------------------------------------------------------------------- |
+| `lot station skip`          | from the main checkout                                                  |
+| `lot station start`         | in the lot's worktree                                                   |
+| `lot station end`           | in the lot's worktree                                                   |
+| `lot station --from`        | in the lot's worktree                                                   |
+| `lot finding`               | in the lot's worktree                                                   |
+| `lot renew`                 | in the lot's worktree                                                   |
+| `lot standard`              | in the lot's worktree                                                   |
+| `lot decide open`           | in the lot's worktree                                                   |
+| `lot decide fix-to-verify`  | in the lot's worktree                                                   |
+| `lot decide fixed`          | in the lot's worktree                                                   |
+| `lot decide accepted`       | from the main checkout                                                  |
+| `lot decide logged`         | from the main checkout                                                  |
+| `lot delta --worktree`      | in the lot's worktree                                                   |
+| `lot delta`                 | anywhere                                                                |
+| `lot review --comments`     | in the lot's worktree                                                   |
+| `lot review`                | anywhere                                                                |
+| `lot land`                  | in the lot's worktree                                                   |
+| `lot approve`               | from the main checkout                                                  |
+| `lot verify`                | from the main checkout                                                  |
+| `lot close --feature`       | from the main checkout                                                  |
+| `lot close`                 | from the main checkout                                                  |
+| `lot prune`                 | from the main checkout                                                  |
+| `lot snapshot --beyond-cap` | from the main checkout                                                  |
+| `lot snapshot`              | anywhere                                                                |
+| `lot accept --by`           | from the main checkout                                                  |
+| `lot accept`                | anywhere                                                                |
+| `lot risk --effort`         | anywhere                                                                |
+| `lot risk --class`          | anywhere                                                                |
+| `lot risk`                  | anywhere                                                                |
+| `lot design --approve`      | outside the lot's worktree                                              |
+| `lot design --waive`        | outside the lot's worktree                                              |
+| `lot design`                | anywhere                                                                |
+| `lot unkeep`                | outside the lot's worktree                                              |
+| `lot answer`                | outside the lot's worktree                                              |
+| `lot scope`                 | where --by says                                                         |
+| `lot brief`                 | where --by says (a path move or an appended lot from the main checkout) |
+| `lot choice`                | where --by says                                                         |
+| `lot start`                 | anywhere                                                                |
+| `lot stop`                  | anywhere                                                                |
+| `lot keep`                  | anywhere                                                                |
+| `lot describe`              | anywhere                                                                |
+| `lot recap`                 | anywhere                                                                |
+| `lot status`                | anywhere                                                                |
+| `lot session`               | anywhere                                                                |
+| `lot report`                | anywhere                                                                |
+| `lot prime`                 | anywhere                                                                |
+| `lot result`                | anywhere                                                                |
+| `lot wait`                  | anywhere                                                                |
+| `lot forecast`              | anywhere                                                                |
+| `lot export`                | anywhere                                                                |
+| `lot exempt`                | anywhere                                                                |
+| `lot revised`               | anywhere                                                                |
+| `lot gone --by`             | from the main checkout                                                  |
+| `lot gone`                  | anywhere                                                                |
+| `lot moved`                 | anywhere                                                                |
+| `lot mutation`              | anywhere                                                                |
 
 <!-- /dialecte-reference -->
 
@@ -1931,6 +1943,30 @@ base, or its work contained in it. The hook entries stay in the configuration af
 
 Contributors: the cli's tests of the real hooks need git 2.54 on the machine that runs them; on an older git their
 guard fails naming the floor.
+
+## Commit entries and path moves
+
+The brief's `lots` is the list of the lot's commits, and every path the lot commits sits in its own entry: a path
+inside a listed file or folder (`lib/` places `lib/new.ts`), the first such entry when two hold it. The commit hook's
+commit-set step refuses, before any other verdict, a commit while a held path of the lot's work sits in no entry, a
+whole commit included; it names each such path and the route `lot brief <lot> --from <file> --by <person or
+orchestrator> --reason <why>`: move the path into an open entry, append an entry, or remove the path if it is not
+meant to be committed; a path the lot's branch committed already goes into the last entry.
+
+`lot brief` takes that move: a new brief whose lots never get shorter, a lot's paths (or message) changed in place, or
+lots appended at the end. An equal-length rewrite of entries that own no committed work passes; a move touching
+committed work is refused by the rules below, not by the field check. The new brief passes the field checks of a rewrite
+(every start check but the scope coverage pair) and the start's public-text checks. A move is signed by a person or the
+orchestrator, from the main checkout, each moved path inside the effective scope (a path added with `lot scope --add`
+first), and is judged against the paths the lot's worktree committed since its lot base: a committed path keeps the
+entry that owns it, a committed path in no entry goes only into the last existing entry, an append waits until every
+committed path sits in an entry, and a path not committed never moves into or out of an entry owning committed work.
+Each moved path prints one line, entries counted from 1: `moved <path>: entry <i> → entry <j>`, `placed <path>: entry
+<j>`, `removed <path> from entry <i> (unplaced: the next commit touching it is refused)`, and `appended entry <k>:
+<message>` before the lines of the paths it places.
+
+A lot started before this rule, holding a committed path in no entry, places that path into its last entry once
+(`lot brief`, signed), then commits as before.
 
 ## Wiring sites
 

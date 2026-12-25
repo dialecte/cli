@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
 import { FIRST_WORD } from '../../test/forbidden-words-workspace.constants.ts'
 import { configureMachine } from '../../test/forbidden-words-workspace.ts'
+import { FIXED_FIELD_TAIL } from '../../test/lot-brief-move.constants.ts'
+import { refusalNaming } from '../../test/lot-brief-move.ts'
 import { LOT_NAME, LOT_STEP } from '../../test/lot-describe.constants.ts'
 import { changeRequestLot } from '../../test/lot-describe.ts'
 import { planEntryOf, writeMarkedPlan } from '../../test/plan-block.ts'
@@ -137,9 +139,7 @@ describe('dialecte lot brief', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const { result } = rewrite({ lot, changes })
 
 		expect(result.exitCode).toBe(1)
-		expect(result.output).toBe(
-			`lot brief: ${field} changed: only the summary, the issue, the reviewer sections, step titles and behaviours, and each lot's commit message change after the start, nothing written`,
-		)
+		expect(result.output).toBe(`lot brief: ${field} ${FIXED_FIELD_TAIL}`)
 		expect(storedBriefOf(lot).text).toBe(before)
 		expect(readTransitions({ lotFolder: lot.lotFolder })).toHaveLength(transitions)
 	})
@@ -148,19 +148,19 @@ describe('dialecte lot brief', { timeout: STORE_CASE_TIMEOUT }, () => {
 		{
 			label: "a lot's paths",
 			change: (lots: BriefLot[]) => ({ lots: [{ ...lots[0], paths: ['src/other.ts'] }] }),
-			field: 'lots[0].paths',
+			line: expect.stringMatching(refusalNaming({ words: ['changes/x.md', 'committed'] })),
 		},
 		{
 			label: 'a lot added',
 			change: (lots: BriefLot[]) => ({ lots: [...lots, { ...lots[0], message: 'feat(x): more' }] }),
-			field: 'lots',
+			line: expect.stringMatching(refusalNaming({ words: ['is in lots[0] and lots[1]'] })),
 		},
 		{
 			label: 'a lot removed',
 			change: (lots: BriefLot[]) => ({ lots: lots.slice(1) }),
-			field: 'lots',
+			line: `lot brief: lots ${FIXED_FIELD_TAIL}`,
 		},
-	])('a change of $label → refused, the field named, nothing written', ({ change, field }) => {
+	])('a change of $label → refused, its line, nothing written', ({ change, line }) => {
 		const lot = changeRequestLot()
 		const before = storedBriefOf(lot).text
 		const transitions = readTransitions({ lotFolder: lot.lotFolder }).length
@@ -168,9 +168,7 @@ describe('dialecte lot brief', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const { result } = rewrite({ lot, changes: change(lotsOf(lot)) })
 
 		expect(result.exitCode).toBe(1)
-		expect(result.output).toBe(
-			`lot brief: ${field} changed: only the summary, the issue, the reviewer sections, step titles and behaviours, and each lot's commit message change after the start, nothing written`,
-		)
+		expect(result.output).toEqual(line)
 		expect(storedBriefOf(lot).text).toBe(before)
 		expect(readTransitions({ lotFolder: lot.lotFolder })).toHaveLength(transitions)
 	})

@@ -129,26 +129,32 @@ gate - The package's Definition of Done with the real counts
            base that cannot be read fails it; with no base branch it holds the staged change (held
            against HEAD: no base branch); a branch no lot names gives no line; then the design step;
            then, on a commit of a lot's branch, the commit-set step: the brief's commit list (lots)
-           is the list of the lot's commits, so a whole commit (nothing of the lot's work left out)
-           passes, a partial commit that leaves out exactly the later entries (itself the last entry
-           it holds, whole) passes as entry <k> of <n> and skips the tdd step (the receipts prove
-           the lot's last commit) and reads the install at the working tree, and any other partial
-           commit fails naming the paths left out (and the entry a split cuts in two) (an entry cut
-           in two, a path staged in a state the disk does not hold (on disk as the lot base), an
-           entry committed while an earlier one is left out, no entry held, no base branch,
-           overlapping entries, naming the shared path and both entries); a throwaway, a terminal or
-           simulated lot, a first commit and a merge in progress skip it; with "dialecte.gate.hook"
-           declared, the tdd receipts of the lot first (every new or changed case since the lot base
-           proven red then green, unchanged, accepted or revised, each closed case proven passing at
-           the production as committed: its last run at its test file now passed it there, else
-           listed stale (proven at another production) or refused (its last run refused it), both
-           naming a tdd green run (measured from the lot base), or unproven (no proof receipt: a
-           case moved into a file a red ran before the move) naming a tdd red run; a case skipped as
-           written is never listed; a test file moved with its bytes lists its cases too; a first or
-           merge commit skips it), then the declared steps (the cli: check, then rules on the
-           touched files); without one, every step of --full, a scoped one against the hook base;
-           each step answered by a green record (any mode) of the committed tree and install that
-           ran it as it is now, else run; the running line names the steps it runs
+           is the list of the lot's commits; first, a held path of the lot's work in no entry of the
+           list (a new file under a folder lot path is in that entry) fails every commit, a whole
+           one included, naming each such path, sorted, and the lot brief <lot> --from <file> --by
+           <person or orchestrator> --reason <why> route: move it into an open entry, append one, or
+           remove it if it is not meant to be committed, and for a path the lot's branch committed
+           already, place it into the last entry; then a whole commit (nothing of the lot's work
+           left out) passes, a partial commit that leaves out exactly the later entries (itself the
+           last entry it holds, whole) passes as entry <k> of <n> and skips the tdd step (the
+           receipts prove the lot's last commit) and reads the install at the working tree, and any
+           other partial commit fails naming the paths left out (and the entry a split cuts in two)
+           (an entry cut in two, a path staged in a state the disk does not hold (on disk as the lot
+           base), an entry committed while an earlier one is left out, no entry held, no base
+           branch, overlapping entries, naming the shared path and both entries); a throwaway, a
+           terminal or simulated lot, a first commit and a merge in progress skip it; with
+           "dialecte.gate.hook" declared, the tdd receipts of the lot first (every new or changed
+           case since the lot base proven red then green, unchanged, accepted or revised, each
+           closed case proven passing at the production as committed: its last run at its test file
+           now passed it there, else listed stale (proven at another production) or refused (its
+           last run refused it), both naming a tdd green run (measured from the lot base), or
+           unproven (no proof receipt: a case moved into a file a red ran before the move) naming a
+           tdd red run; a case skipped as written is never listed; a test file moved with its bytes
+           lists its cases too; a first or merge commit skips it), then the declared steps (the cli:
+           check, then rules on the touched files); without one, every step of --full, a scoped one
+           against the hook base; each step answered by a green record (any mode) of the committed
+           tree and install that ran it as it is now, else run; the running line names the steps it
+           runs
   --hook - with dialecte.gate.hook declared, in a lot's own worktree the tdd step also fails while a
            test-code file differs from the freeze the lot's ledger held at its last station end (an
            edit after the last end, before the next station end could check it), unless a

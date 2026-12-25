@@ -72,6 +72,13 @@ export function isInsideEntry(params: { path: string; entry: string }): boolean 
 	return isOnSegments({ path: params.path, folder: literal.replace(TRAILING_SEPARATORS, '') })
 }
 
+/** The index of the first entry whose paths hold the path (`isInsideEntry`); undefined when none does. */
+export function entryOf(params: { lots: { paths: string[] }[]; path: string }): number | undefined {
+	const { lots, path } = params
+	const found = lots.findIndex((lot) => lot.paths.some((entry) => isInsideEntry({ path, entry })))
+	return found === -1 ? undefined : found
+}
+
 /** Every path of a later entry inside, or holding, a path of an earlier entry: a path belongs to one commit. */
 export function lotOverlapsOf(lots: { paths: string[] }[]): CommitListOverlap[] {
 	return lots.flatMap((lot, later) =>

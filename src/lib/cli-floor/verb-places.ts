@@ -24,6 +24,7 @@ import {
 	NAMELESS_VERBS,
 	OUTSIDE_COMMANDS,
 	PLACE_REFUSALS,
+	SIGNER_PLACES,
 	VERB_PLACES,
 } from './verb-places.constants.ts'
 
@@ -93,11 +94,12 @@ function refusalLineOf(params: {
 }): string | undefined {
 	const { row, argv } = params
 	if (row.place === 'main') return mainLineOf(params)
+	const signer = SIGNER_PLACES.includes(row.place)
 	// a signer row's verb requires --by: with none it is a usage error the verb answers, never a place refusal
-	if (row.place === 'signer' && wordsOf({ argv }).by === undefined) return undefined
-	if (row.place === 'workplace' || (row.place === 'signer' && !isPersonSigner({ argv })))
+	if (signer && wordsOf({ argv }).by === undefined) return undefined
+	if (row.place === 'workplace' || (signer && !isPersonSigner({ argv })))
 		return workplaceLineOf(params)
-	if (row.place === 'outside' || row.place === 'signer') return outsideLineOf(params)
+	if (row.place === 'outside' || signer) return outsideLineOf(params)
 	return undefined
 }
 
