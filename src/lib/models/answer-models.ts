@@ -35,7 +35,7 @@ export function answerModels(params: {
 				jsonOf(
 					{
 						vendor: params.vendor,
-						checkedAt: MODEL_TIERS.checkedAt,
+						checkedAt: models.checkedAt,
 						tiers: models.tiers,
 						...(models.note === undefined ? {} : { note: models.note }),
 						definitions: TIER_DEFINITIONS,
@@ -47,7 +47,7 @@ export function answerModels(params: {
 		}
 	const width = Math.max(...TIER_NAMES.map((tier) => tier.length)) + 2
 	const lines = [
-		`vendor ${params.vendor}  (checked ${MODEL_TIERS.checkedAt})`,
+		`vendor ${params.vendor}  (checked ${models.checkedAt})`,
 		...TIER_NAMES.map((tier) => `${tier.padEnd(width)}${renderModel(models.tiers[tier])}`),
 		...(models.note === undefined ? [] : [`note: ${models.note}`]),
 		'',

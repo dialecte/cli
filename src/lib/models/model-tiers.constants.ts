@@ -17,19 +17,23 @@ export const TIER_DEFINITIONS: Readonly<Record<ModelTierName, string>> = {
 		'rare: a plan challenge, a cross-repo architecture decision, a stuck lot after the 3-round cap',
 }
 
-/** The model each vendor family offers per tier. Refresh with each cli release, against each vendor's own model page. */
+/**
+ * The model each vendor family offers per tier. Refresh with each cli release: a vendor's date is set when its names
+ * are checked against its own model page.
+ */
 export const MODEL_TIERS: ModelTierMap = {
-	checkedAt: '2026-10-28',
 	vendors: {
 		anthropic: {
+			checkedAt: '2026-12-25',
 			tiers: {
 				fast: { model: 'Haiku 5.5' },
-				standard: { model: 'Sonnet 5.5' },
-				strong: { model: 'Opus 5.5' },
+				standard: { model: 'Sonnet 5.6' },
+				strong: { model: 'Opus 5.6' },
 				frontier: { model: 'Fable 5.2' },
 			},
 		},
 		openai: {
+			checkedAt: '2026-10-28',
 			tiers: {
 				fast: { model: 'Luna' },
 				standard: { model: 'Sol' },
@@ -38,6 +42,7 @@ export const MODEL_TIERS: ModelTierMap = {
 			},
 		},
 		google: {
+			checkedAt: '2026-10-28',
 			note: "frontier: check Google's own model page for the current flagship (4 Argon, if generally available)",
 			tiers: {
 				fast: { model: 'Flash-Lite' },
@@ -47,6 +52,7 @@ export const MODEL_TIERS: ModelTierMap = {
 			},
 		},
 		microsoft: {
+			checkedAt: '2026-10-28',
 			note: 'served by the Copilot host only: the ids are what `copilot --model` takes',
 			tiers: {
 				fast: { model: 'mai-code-2-flash' },

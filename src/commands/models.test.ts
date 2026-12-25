@@ -25,7 +25,7 @@ describe('runModels', () => {
 			JSON.stringify({ installed: [], vendor: 'anthropic' }),
 		)
 
-		expect(runModels({ argv: [], cwd: root }).output).toMatch(/^standard {2}Sonnet 5\.5$/m)
+		expect(runModels({ argv: [], cwd: root }).output).toMatch(/^standard {2}Sonnet 5\.6$/m)
 		expect(runModels({ argv: ['--vendor', 'openai'], cwd: root }).output).toMatch(
 			/^standard {2}Sol$/m,
 		)

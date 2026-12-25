@@ -12,13 +12,13 @@ export type TierModel = {
 }
 
 export type VendorModels = {
+	/** ISO date the vendor's rows were last checked against its model page. */
+	checkedAt: string
 	note?: string
 	tiers: Record<ModelTierName, TierModel>
 }
 
 export type ModelTierMap = {
-	/** ISO date the rows were last checked against the vendors' model pages. */
-	checkedAt: string
 	vendors: Record<VendorId, VendorModels>
 }
 
