@@ -53,6 +53,8 @@ export type TargetsLackingReadNamesParams = {
 	baseTextOf: (target: string) => string
 	/** The same file's text in the lot. */
 	lotTextOf: (target: string) => string
+	/** Resolves a specifier to a local file first (aliases included). Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
 }
 
 /** The inputs of the read of the names a text reads that a target's base text does not export. */
@@ -67,6 +69,6 @@ export type LackingReadNamesParams = {
 	baseTextOf: (target: string) => string | undefined
 	/** The same file's text in the lot. */
 	lotTextOf: (target: string) => string
-	/** Resolves a specifier to a local file first; a relative one falls back to the mapped candidate paths. */
+	/** Resolves a specifier to a local file first; a relative one falls back to the mapped candidate paths. Default: relative specifiers only. */
 	resolveModule?: ModuleResolver
 }

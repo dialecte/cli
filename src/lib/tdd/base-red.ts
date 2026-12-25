@@ -24,6 +24,7 @@ import { copyBaseTree } from './base-tree.ts'
 import { caseLabel } from './case-id.ts'
 import { notARed } from './classify-failure.ts'
 import { createBaseRunEvidenceReader, explainsLoadFailure } from './lot-symbol-evidence-base-run.ts'
+import { createModuleResolver } from './module-resolver.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { readRunCases } from './select-cases.ts'
@@ -56,7 +57,13 @@ import { baseLacksProjects } from './vitest-selection.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
-import type { RunCase, RunnerObserver, SyncOutputs, VitestSelectionReader } from './tdd.types.ts'
+import type {
+	ModuleResolver,
+	RunCase,
+	RunnerObserver,
+	SyncOutputs,
+	VitestSelectionReader,
+} from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
@@ -298,9 +305,12 @@ export async function runCasesOnBase(params: {
 			packageJson: params.packageJson,
 			dependenciesOf: params.dependenciesOf,
 		})
+		// the declined route resolves a specifier as the evidence does (an alias too); built once, only when a file is declined
+		const resolveModule =
+			(overlay.declined ?? []).length > 0 ? createModuleResolver({ root }) : undefined
 		for (const testCase of testCases) {
 			const failure = unlisted.get(testCase.file)
-			const route = routeOf({ root, folder, overlay, file: testCase.file })
+			const route = routeOf({ root, folder, overlay, file: testCase.file, resolveModule })
 			const onBase = run.cases.find(
 				(candidate) =>
 					candidate.file === testCase.file &&
@@ -454,8 +464,10 @@ function routeOf(params: {
 	folder: string
 	overlay: BaseOverlay
 	file: string
+	/** Resolves a specifier to a local file (aliases included). Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
 }): string | undefined {
-	const { root, folder, overlay, file } = params
+	const { root, folder, overlay, file, resolveModule } = params
 	const declined = overlay.declined ?? []
 	if (declined.length === 0) return undefined
 	const lacking = targetsLackingReadNames({
@@ -464,6 +476,7 @@ function routeOf(params: {
 		targets: declined,
 		baseTextOf: (target) => readFileSync(join(folder, target), 'utf8'),
 		lotTextOf: (target) => readFileSync(join(root, target), 'utf8'),
+		resolveModule,
 	})
 	return lacking.length > 0
 		? OVERLAY_DECLINED_ROUTE.replace('{files}', () => lacking.join(', '))

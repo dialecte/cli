@@ -29,6 +29,7 @@ export function createBaseRunEvidenceReader(params: {
 	presence: TestCodePresence
 	packageJson: PackageJson
 	overlay: BaseOverlay
+	/** The test code a test file reaches, whatever the walk loads. Default: the file alone. */
 	dependenciesOf?: (file: string) => readonly string[]
 }): (file: string) => LotSymbolEvidence | undefined {
 	const { root, folder, presence, packageJson, overlay } = params
@@ -66,7 +67,11 @@ export function createBaseRunEvidenceReader(params: {
 		}
 		return text
 	}
-	function textIn(path: string, read: (path: string) => string | undefined): TextFile[] {
+	function textIn(params: {
+		path: string
+		read: (path: string) => string | undefined
+	}): TextFile[] {
+		const { path, read } = params
 		const text = read(path)
 		return text === undefined ? [] : [{ path, text }]
 	}
@@ -84,13 +89,15 @@ export function createBaseRunEvidenceReader(params: {
 				SOURCE_FILE_PATTERN.test(path),
 			)
 			return lotSymbolEvidenceOf({
-				files: textIn(file, baseTextOf),
+				files: textIn({ path: file, read: baseTextOf }),
 				overlaid: [
-					...dependencies.flatMap((path) => textIn(path, baseTextOf)),
+					...dependencies.flatMap((path) => textIn({ path, read: baseTextOf })),
 					...(overlay.overlaid ?? []).flatMap((path) =>
-						textIn(path, (candidate) =>
-							existsSync(join(root, candidate)) ? lotTextOf(candidate) : undefined,
-						),
+						textIn({
+							path,
+							read: (candidate) =>
+								existsSync(join(root, candidate)) ? lotTextOf(candidate) : undefined,
+						}),
 					),
 				],
 				targets,

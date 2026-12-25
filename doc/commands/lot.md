@@ -843,9 +843,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             covers it while it waits for its green: its file or a changed file is enough, then tdd
             red judges it on the lot base (red there: flagged red on base); an exact entry
             (file::case) sends it to the base too, and records it revised when the base cannot run
-            it: it cannot load the test file, its production lacks a name the lot adds and the test
-            reads, or it lacks a git-ignored input (a file or glob entry is refused, naming the
-            exact entry)
+            it: it cannot load the test file for a module the lot adds, its production lacks a name
+            the lot adds and the test reads, or it lacks a git-ignored input (a file or glob entry
+            is refused, naming the exact entry)
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
             <lot> start test-writer --step <n>): else refused naming the running station, nothing
             written; the revision is appended to the lot store's revisions.jsonl, and an entry

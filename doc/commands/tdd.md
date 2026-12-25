@@ -31,11 +31,11 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
         run froze such a change), with no green: with a revised file or glob entry naming its file
         or a changed file, it runs once on the lot base with the run's other base cases (red there:
         a red flagged red on base; else refused); without one, refused naming the changed files; a
-        base that cannot load the test file, or whose production lacks a name the lot adds and the
-        test reads, cannot judge the case: an exact lot revised entry records it revised, with no
-        entry it is refused as the base cannot judge it (a case the base cannot run is not accept
-        evidence); the case line is followed by a line naming the file, the names and the file the
-        lot adds
+        base that cannot load the test file for a module the lot adds, or whose production lacks a
+        name the lot adds and the test reads, cannot judge the case: an exact lot revised entry
+        records it revised, with no entry it is refused as the base cannot judge it (a case the base
+        cannot run is not accept evidence); the case line is followed by a line naming the file, the
+        names and the file the lot adds
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
           <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
