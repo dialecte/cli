@@ -74,6 +74,21 @@ function freeze(files: Record<string, string>): TddEntry {
 	return { kind: 'freeze', files, at: '2026-12-20T00:00:00.000Z' }
 }
 
+/** The entry of a red that left the file open at `hash`: one refused row recorded, nothing frozen. */
+function openRecord(params: { hash: string }): TddEntry {
+	return {
+		kind: 'freeze',
+		files: {},
+		open: {
+			[FILE]: {
+				hash: params.hash,
+				refused: [{ row: `${FILE}::y [a]`, reason: 'it ran green: this test proves nothing yet' }],
+			},
+		},
+		at: '2026-12-20T00:00:00.000Z',
+	}
+}
+
 function labelOf(params: { name?: string; file?: string; project?: string }): string {
 	return caseLabel({
 		file: params.file ?? FILE,
@@ -153,6 +168,16 @@ const ROWS: Record<string, Row> = {
 		{
 			entries: [receipt({ kind: 'red' }), freeze({ [FILE]: 'h0' })],
 			expected: [[labelOf({}), 'file-changed']],
+		},
+	'V11 · a red-receipted case missing, a later red left its file open at the bytes now → file-open, never not-run':
+		{
+			entries: [receipt({ kind: 'red' }), openRecord({ hash: HASH })],
+			expected: [[labelOf({}), 'file-open']],
+		},
+	'V11 · a red-receipted case missing, its file edited since the red that left it open → file-open, never file-changed':
+		{
+			entries: [receipt({ kind: 'red', fileHash: 'h0' }), openRecord({ hash: 'h0' })],
+			expected: [[labelOf({}), 'file-open']],
 		},
 	'a red at other bytes then a counted revised proof at the bytes now, never frozen, the case absent → not-run':
 		{

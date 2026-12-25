@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { caseLabel, ledgerCasesOf } from './case-id.ts'
 import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
+import { fileFreezeOf } from './file-freeze.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
 import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { isTargeted } from './select-cases.ts'
@@ -171,8 +172,8 @@ export function balanceDetailOf(reason: GreenBalanceReason): string {
 }
 
 /**
- * The test file is as its red froze it: the frozen hash equals the file's hash now, or, never frozen, the proof's
- * `testFileHash` does.
+ * The test file is as its red froze it (`fileFreezeOf`): frozen at its hash now, or, never recorded, the proof's
+ * `testFileHash` is its hash now. A file a red left open is not.
  */
 export function isFileAsFrozen(params: {
 	ledger: TddLedger
@@ -180,11 +181,12 @@ export function isFileAsFrozen(params: {
 	testFileHash: string | undefined
 	proofTestFileHash: string | undefined
 }): boolean {
-	const frozen = frozenHashOf({ ledger: params.ledger, file: params.file })
-	return (
-		frozen === params.testFileHash ||
-		(frozen === undefined && params.proofTestFileHash === params.testFileHash)
-	)
+	const { kind } = fileFreezeOf({
+		ledger: params.ledger,
+		file: params.file,
+		hash: params.testFileHash ?? '',
+	})
+	return kind === 'frozen' || (kind === 'never' && params.proofTestFileHash === params.testFileHash)
 }
 
 /** Why the case has no verdict, the first shape that fits. */
@@ -209,6 +211,14 @@ function reasonOf(params: {
 		!params.cases.some((reported) => caseLabel(reported) === caseLabel(testCase))
 	)
 		return 'left-file'
+	if (!file.movedFile) {
+		const { kind } = fileFreezeOf({
+			ledger: params.ledger,
+			file: file.file,
+			hash: file.testFileHash,
+		})
+		if (kind === 'open' || kind === 'editedOpen') return 'file-open'
+	}
 	if (
 		!file.movedFile &&
 		!isFileAsFrozen({

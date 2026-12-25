@@ -14,13 +14,19 @@ import {
 } from '../../../test/accept-standing-lot.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { OPEN_NOTE_SELF, OPEN_NOTE_STATES } from './file-freeze.constants.ts'
 import { UNVERIFIED_ACCEPT_LINE, UNVERIFIED_WHY } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
+/** The open note of the double case, a row its file's red refused, in the file's `state` (design FRZ-1 D5). */
+function doubleOpenNoteOf(state: string): string {
+	return fillMessage({ template: OPEN_NOTE_SELF, values: { state } })
+}
+
 describe('tdd status: the note of an accept that does not count', () => {
 	it(
-		'accepted, receipt not written (case 1) → its line carries the receiptNotWritten note for its file',
+		'accepted, receipt not written (case 1) → its line carries the receiptNotWritten note for its file, then the open note (its red left the file open)',
 		async () => {
 			const lot = await receiptNotWrittenLot()
 
@@ -28,14 +34,17 @@ describe('tdd status: the note of an accept that does not count', () => {
 
 			expect({ status: line?.status, notes: line?.notes }).toEqual({
 				status: 'missing receipt',
-				notes: [caseHashNoteOf({ lot, label: LOT_DOUBLE_CASE, standing: 'receipt-not-written' })],
+				notes: [
+					caseHashNoteOf({ lot, label: LOT_DOUBLE_CASE, standing: 'receipt-not-written' }),
+					doubleOpenNoteOf(OPEN_NOTE_STATES.open),
+				],
 			})
 		},
 		LOT_TDD_SCENARIO_TIMEOUT,
 	)
 
 	it(
-		'an accept of another version of the case (V1) → its line carries the otherVersionRed note, never plain accepted',
+		'an accept of another version of the case (V1) → its line carries the otherVersionRed note, never plain accepted, then the edited-since open note',
 		async () => {
 			const lot = await otherVersionLot()
 
@@ -43,7 +52,10 @@ describe('tdd status: the note of an accept that does not count', () => {
 
 			expect({ status: line?.status, notes: line?.notes }).toEqual({
 				status: 'missing receipt',
-				notes: [caseHashNoteOf({ lot, label: LOT_DOUBLE_CASE, standing: 'other-version' })],
+				notes: [
+					caseHashNoteOf({ lot, label: LOT_DOUBLE_CASE, standing: 'other-version' }),
+					doubleOpenNoteOf(OPEN_NOTE_STATES.edited),
+				],
 			})
 		},
 		LOT_TDD_SCENARIO_TIMEOUT,

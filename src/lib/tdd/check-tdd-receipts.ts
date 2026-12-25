@@ -11,6 +11,8 @@ import { caseLabel, isCaseForm, nearestCaseIds } from './case-id.ts'
 import { shortMessage } from './classify-failure.ts'
 import { receiptsOf, restsOnRollback } from './counting-receipts.ts'
 import { writtenLinesOf } from './duplicate-case-ids.ts'
+import { FILE_OPEN_REASON } from './file-freeze.constants.ts'
+import { openFileLinesOf } from './file-freeze.ts'
 import { ledgerRedFilesOf, unaccountedLine } from './green-books.ts'
 import {
 	entryNamesCase,
@@ -378,26 +380,62 @@ async function judgeTddReceipts(params: {
 			],
 		}
 	}
-	if (state.unfrozen.length)
+	const missing = open.length || unlisted.length || orphaned.length
+	const missingReason = `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${orphaned.length ? `; ${fillMessage({ template: ORPHANED_REDS_REASON, values: { count: String(orphaned.length) } })}` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}${restingOnRollback.length ? `; ${restingOnRollback.length} of ${state.cases.length} rest on a rollback (receipts not counted)` : ''}`
+	const unfrozenReason = `test code changed outside tdd red: ${state.unfrozen.join(', ')}`
+	// a test file a red left open: its block after the case lines, never "changed outside tdd red"; the gate names no lot
+	if (state.openFiles.length) {
 		return {
 			status: 'failed',
 			cases,
-			reason: `test code changed outside tdd red: ${state.unfrozen.join(', ')}`,
+			reason: [
+				...(missing ? [missingReason] : []),
+				fillMessage({
+					template: FILE_OPEN_REASON,
+					values: {
+						count: String(state.openFiles.length),
+						files: state.openFiles.map(({ file }) => file).join(', '),
+					},
+				}),
+				...(state.unfrozen.length ? [unfrozenReason] : []),
+			].join('; '),
 			lines: [
 				...caseLines,
 				...unlisted,
 				...orphaned,
 				...evidence,
-				...receiptNotWrittenLinesOf({ open, unfrozen: state.unfrozen }),
+				...state.openFiles.flatMap((openFile) =>
+					openFileLinesOf({ open: openFile, lot: undefined }),
+				),
+				...receiptNotWrittenLinesOf({
+					open,
+					files: [...state.openFiles.map(({ file }) => file), ...state.unfrozen],
+				}),
 				...acceptedOnlyHelperLinesOf({ cases: state.cases, unfrozen: state.unfrozen }),
 				TDD_NEXT_STEPS,
 			],
 		}
-	if (open.length || unlisted.length || orphaned.length)
+	}
+	if (state.unfrozen.length)
 		return {
 			status: 'failed',
 			cases,
-			reason: `${open.length} of ${state.cases.length} case(s) of the change without a red receipt then a green one${state.unlisted.length ? `; ${state.unlisted.length} test file(s) whose cases cannot be listed` : ''}${orphaned.length ? `; ${fillMessage({ template: ORPHANED_REDS_REASON, values: { count: String(orphaned.length) } })}` : ''}${zeroCases.length ? `; ${zeroCases.length} test file(s) that ran no case` : ''}${restingOnRollback.length ? `; ${restingOnRollback.length} of ${state.cases.length} rest on a rollback (receipts not counted)` : ''}`,
+			reason: unfrozenReason,
+			lines: [
+				...caseLines,
+				...unlisted,
+				...orphaned,
+				...evidence,
+				...receiptNotWrittenLinesOf({ open, files: state.unfrozen }),
+				...acceptedOnlyHelperLinesOf({ cases: state.cases, unfrozen: state.unfrozen }),
+				TDD_NEXT_STEPS,
+			],
+		}
+	if (missing)
+		return {
+			status: 'failed',
+			cases,
+			reason: missingReason,
 			lines: [...caseLines, ...unlisted, ...orphaned, ...evidence, TDD_NEXT_STEPS],
 		}
 	const counts = [
@@ -542,14 +580,14 @@ function unusedEntryLine(params: {
 }
 
 /**
- * The route of each unfrozen file whose open cases include one accepted with no `accepted` receipt written: the
+ * The route of each open or unfrozen file whose open cases include one accepted with no `accepted` receipt written: the
  * note the case line shows (`acceptStandingNoteOf`), said once for the file, before the tail.
  */
 function receiptNotWrittenLinesOf(params: {
 	open: readonly CaseStatusLine[]
-	unfrozen: readonly string[]
+	files: readonly string[]
 }): string[] {
-	return params.unfrozen.flatMap(function noteOf(file): string[] {
+	return params.files.flatMap(function noteOf(file): string[] {
 		const note = acceptStandingNoteOf({
 			standing: 'receipt-not-written',
 			testCase: { file, name: '', project: '' },

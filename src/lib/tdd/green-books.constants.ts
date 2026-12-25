@@ -1,3 +1,4 @@
+import { FILE_OPEN_ORPHANED } from './file-freeze.constants.ts'
 import { FROZEN_AFTER_RED } from './tdd.constants.ts'
 
 import type { GreenBalanceReason } from './green-books.types.ts'
@@ -23,4 +24,5 @@ export const GREEN_BALANCE_DETAILS: Record<GreenBalanceReason, string> = {
 	'left-change': GREEN_BALANCE_REASONS.leftChange,
 	'project-not-run': GREEN_BALANCE_REASONS.projectNotRun,
 	'file-changed': FROZEN_AFTER_RED,
+	'file-open': FILE_OPEN_ORPHANED,
 }

@@ -3,6 +3,8 @@ import { join } from 'node:path'
 
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { OPEN_NOTE_OTHER, OPEN_NOTE_STATES } from '../lib/tdd/file-freeze.constants.ts'
 import { runGate } from './gate.ts'
 import { runTdd } from './tdd.ts'
 
@@ -25,9 +27,11 @@ const BASE_TEST = [
 /** The lot's test file: the base case, and a new case that already passes, so a red refuses it. */
 const LOT_TEST = `${BASE_TEST}it('new case', () => { expect(add(2, 2)).toBe(4) })\n`
 
-/** A note naming the case the red refused and the route that settles it. */
-const NOTE =
-	'its file is not frozen at these bytes: the red that judged it refused src/add.test.ts::new case; settle each (prove it red, accept it, or fix why it is refused), then dialecte tdd red'
+/** The open note of a row with no refusal of its own: its file is open, one row of it refused (design FRZ-1 D5). */
+const NOTE = fillMessage({
+	template: OPEN_NOTE_OTHER,
+	values: { state: OPEN_NOTE_STATES.open, count: '1' },
+})
 
 /** A package whose base holds the production and the test file, the lot's test file in the working tree, red run once. */
 async function redRefusedPackage(): Promise<string> {
@@ -44,7 +48,7 @@ describe(
 	'a base case unchanged beside a new case a red refused',
 	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
-		it('a base case unchanged beside a new case refused at red -> tdd status names the refused case and tdd red on its line', async () => {
+		it('a base case unchanged beside a new case refused at red -> tdd status gives its line the open note: its file is open, one row refused, not this one', async () => {
 			const root = await redRefusedPackage()
 
 			const status = await runTdd({ cwd: root, argv: ['status'], now: () => NOW })
@@ -54,7 +58,7 @@ describe(
 			)
 		})
 
-		it("the same lot -> the gate's tdd step lists the case line with the same note", async () => {
+		it("the same file -> the gate's tdd step lists the case line with the same open note", async () => {
 			const root = await redRefusedPackage()
 
 			// the gate's hygiene step wants the new files declared; the lot's files are under src/
