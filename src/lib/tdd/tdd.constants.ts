@@ -996,9 +996,6 @@ export const MODULE_NOT_FOUND_CODES: readonly string[] = [
 ]
 export const MODULE_PATH_NOT_FOUND_PATTERN =
 	/Cannot find (?:module|package) ['"](?:\.{1,2}[\\/]|[\\/])/
-/** The module a not-found message names (`<path>`, the first group) and, when it says so, the file importing it (the second). */
-export const MODULE_REFERENCE_PATTERN =
-	/Cannot find (?:module|package) ['"]([^'"]+)['"](?: imported from ['"]?([^'"\n]+?)['"]?)?$/m
 
 /**
  * The failure kinds of a thrown error a base run may blame on a missing input: never an assertion or a stub's
@@ -1011,6 +1008,12 @@ export const MISSING_INPUT_KINDS: readonly FailureKind[] = [
 ]
 
 /**
+ * The failure kinds a name the lot adds can explain at the base (a base run that fails for one of these while the case
+ * reads such a name cannot run there): a thrown error, a type error, a missing export.
+ */
+export const LOT_SYMBOL_KINDS: readonly FailureKind[] = ['error', 'type-error', 'missing-export']
+
+/**
  * The entries of a `node_modules` folder a tool writes its caches into (Vite's `.vite` and `.vite-temp`, `.cache`):
  * never linked into a base copy, so a base run writes its own there.
  */
@@ -1019,9 +1022,16 @@ export const NODE_MODULES_CACHE_ENTRY_PATTERN = /^\.(?:vite|cache)/
 /** A revised case whose base run failed on a missing file or path: the base copy lacks what git ignores. */
 export const BASE_LACKS_IGNORED_INPUT = 'the base copy lacks a git-ignored input, not a proof'
 
+/** The line printed under a case the base cannot run because the lot adds a name it reads (`{file}`, `{names}`, `{target}`). */
+export const BASE_LACKS_LOT_SYMBOL_LINE =
+	'  cannot run at base: {file} reads {names} of {target}, which the lot adds'
+
+/** What the line names for a namespace read or a side-effect import of a target the base lacks. */
+export const LOT_SYMBOL_ALL_NAMES = 'its exports'
+
 /**
  * Appended after `; ` to the refusal of a covered case the base cannot judge (a load failure on a module the lot adds, a
- * missing input) whose entry is a file or glob entry: `{lot}` the lot id, `{case}` the case id as tdd prints it.
+ * missing input, a name the lot adds that the case reads) whose entry is a file or glob entry: `{lot}` the lot id, `{case}` the case id as tdd prints it.
  */
 export const BASE_CANNOT_JUDGE_ROUTE =
 	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red records it revised'

@@ -146,7 +146,6 @@ import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
 import { hashProduction, hashTestCode, readLedger, readSyncOutputs } from '../lib/tdd/tdd-files.ts'
 import {
-	BASE_LACKS_IGNORED_INPUT,
 	BASE_RED_FOLDER_PREFIX,
 	BASE_RED_OWNER_FILE,
 	INSTALLED_EDITABLE,
@@ -1342,7 +1341,7 @@ describe(
 			])
 		})
 
-		it("a revised case whose test imports an export the base lacks → refused with the base run's kind (missing-export), no receipt, nothing frozen", async () => {
+		it("a revised case whose test imports an export the base lacks, exact entry → recorded revised: the entry's reason, a revised receipt, its file frozen", async () => {
 			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: WRONG_PRODUCTION_BASE,
@@ -1355,15 +1354,11 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
-			expect(red.exitCode).toBe(1)
-			expect(caseLines(red.output)).toEqual([
-				expect.stringMatching(
-					new RegExp(`^refused {2}${ADD_CASE.replaceAll('/', '\\/')} {2}.*missing-export`),
-				),
-			])
-			expect(receiptLines(root)).toEqual(['refused add > one'])
-			expect(receiptsOf(root).map((receipt) => receipt.kind)).not.toContain('red')
-			expect(frozenFiles(root)).toEqual([])
+			expect(red.exitCode).toBe(0)
+			expect(caseLines(red.output)).toEqual([`revised  ${ADD_CASE}  ${REVISION_REASON}`])
+			expect(receiptLines(root)).toEqual(['revised add > one'])
+			expect(receiptsOf(root).map((receipt) => receipt.kind)).toEqual(['revised'])
+			expect(frozenFiles(root)).toEqual([ADD_TEST_FILE])
 		})
 
 		it('a file of two cases, the revised one passing on the base production and the other failing there → the revised one refused: passes on the base too; the other, new, refused as it ran green and fails on the lot base', async () => {
@@ -1503,7 +1498,7 @@ describe(
 			expect(caseLines(red.output)[0]).toMatch(LOT_ACCEPT_HINT_PATTERN)
 		})
 
-		it('a revised case whose production reads an input git ignores, failing on the base copy that lacks it → refused: the base copy lacks a git-ignored input, no red receipt, nothing frozen', async () => {
+		it('a revised case whose production reads an input git ignores, failing on the base copy that lacks it → recorded revised: the entry’s reason, a revised receipt, its file frozen', async () => {
 			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: { '.gitignore': IGNORING_VALUES_GITIGNORE_TEXT, [TOTAL_FILE]: TOTAL_TEXT },
@@ -1516,10 +1511,10 @@ describe(
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
-			expect(red.exitCode).toBe(1)
-			expect(caseLines(red.output)).toEqual([`refused  ${ADD_CASE}  ${BASE_LACKS_IGNORED_INPUT}`])
-			expect(receiptsOf(root).map((receipt) => receipt.kind)).not.toContain('red')
-			expect(frozenFiles(root)).toEqual([])
+			expect(red.exitCode).toBe(0)
+			expect(caseLines(red.output)).toEqual([`revised  ${ADD_CASE}  ${REVISION_REASON}`])
+			expect(receiptsOf(root).map((receipt) => receipt.kind)).toEqual(['revised'])
+			expect(frozenFiles(root)).toEqual([ADD_TEST_FILE])
 		})
 
 		it('a revised case whose assertion fails on the base with ENOENT in its message → a real red: recorded red on base, not refused as a missing input', async () => {

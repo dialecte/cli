@@ -1,3 +1,5 @@
+import type { ModuleResolver } from './tdd.types.ts'
+
 /** Why a modified constants or types file is not an additive change (precedence: syntax, import, removed/changed, added). */
 export type AdditiveDeclineReason = 'changed' | 'removed' | 'added' | 'import' | 'syntax'
 
@@ -33,6 +35,12 @@ export type ImportBinding = {
 	typeOnly: boolean
 }
 
+/** One name a file exports, with whether the export is erased at run time (a type only). */
+export type ExportEntry = {
+	name: string
+	typeOnly: boolean
+}
+
 /** The inputs of the read of which declined files a test file reads a lacking name from. */
 export type TargetsLackingReadNamesParams = {
 	/** The test file's path, relative to the root. */
@@ -45,4 +53,22 @@ export type TargetsLackingReadNamesParams = {
 	baseTextOf: (target: string) => string
 	/** The same file's text in the lot. */
 	lotTextOf: (target: string) => string
+	/** Resolves a specifier to a local file first (aliases included). Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
+}
+
+/** The inputs of the read of the names a text reads that a target's base text does not export. */
+export type LackingReadNamesParams = {
+	/** The reading file's path, relative to the root. */
+	file: string
+	/** The reading file's text in the lot. */
+	text: string
+	/** The production files the lot adds or changes. */
+	targets: readonly string[]
+	/** A target's text on the base; undefined when the base does not hold it (it lacks every name read). */
+	baseTextOf: (target: string) => string | undefined
+	/** The same file's text in the lot. */
+	lotTextOf: (target: string) => string
+	/** Resolves a specifier to a local file first; a relative one falls back to the mapped candidate paths. Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
 }

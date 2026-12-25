@@ -2,8 +2,13 @@ import { posix } from 'node:path'
 
 import { firstSyntaxErrorOf } from '../first-syntax-error.ts'
 import {
+	declaredNamesOf,
+	exportsOf,
+	importBindingsOf,
+	typeOnlyExportsOf,
+} from './additive-change-exports.ts'
+import {
 	BINDING_KEY_SEPARATOR,
-	DEFAULT_EXPORT_NAME,
 	DEFAULT_SOURCE_SUFFIX,
 	EXPORT_STAR_NAME,
 	FOLDER_INDEX_FILE,
@@ -20,8 +25,10 @@ import type {
 	AdditiveChangeParams,
 	AdditiveDeclineReason,
 	ImportBinding,
+	LackingReadNamesParams,
 	TargetsLackingReadNamesParams,
 } from './additive-change.types.ts'
+import type { ModuleResolver } from './tdd.types.ts'
 
 /** Whether the lot's text of a modified file only adds declarations to the base's text, read through the syntax tree. */
 export function isAdditiveChange(params: AdditiveChangeParams): AdditiveChange {
@@ -130,67 +137,6 @@ function isAddableKind(statement: ts.Statement): boolean {
 	)
 }
 
-/** The names a statement declares or exports (an export list: its local and exported names); none for an expression. */
-function declaredNamesOf(statement: ts.Statement): string[] {
-	if (ts.isVariableStatement(statement))
-		return statement.declarationList.declarations.flatMap((declaration) =>
-			bindingNamesOf(declaration.name),
-		)
-	if (ts.isExportAssignment(statement)) return [DEFAULT_EXPORT_NAME]
-	if (ts.isExportDeclaration(statement)) return exportListNamesOf(statement)
-	if (hasModifier({ node: statement, kind: ts.SyntaxKind.DefaultKeyword }))
-		return [DEFAULT_EXPORT_NAME]
-	const name = (statement as { name?: ts.Node }).name
-	return name && ts.isIdentifier(name) ? [name.text] : []
-}
-
-/** The local and exported names an export declaration's clause lists. */
-function exportListNamesOf(statement: ts.ExportDeclaration): string[] {
-	const clause = statement.exportClause
-	if (clause === undefined) return []
-	if (ts.isNamespaceExport(clause)) return [clause.name.text]
-	return clause.elements.flatMap((element) => [
-		element.name.text,
-		...(element.propertyName ? [element.propertyName.text] : []),
-	])
-}
-
-/** The identifiers a binding name (possibly a destructuring pattern) declares. */
-function bindingNamesOf(name: ts.BindingName): string[] {
-	if (ts.isIdentifier(name)) return [name.text]
-	return name.elements.flatMap((element) =>
-		ts.isOmittedExpression(element) ? [] : bindingNamesOf(element.name),
-	)
-}
-
-/** The names the file exports, in order; `*` when an `export *` lets any name through. */
-function exportsOf(source: ts.SourceFile): string[] {
-	const names = source.statements.flatMap((statement): string[] => {
-		if (ts.isExportAssignment(statement))
-			return [statement.isExportEquals ? 'export=' : DEFAULT_EXPORT_NAME]
-		if (ts.isExportDeclaration(statement)) return exportedNamesOf(statement)
-		if (!hasModifier({ node: statement, kind: ts.SyntaxKind.ExportKeyword })) return []
-		return declaredNamesOf(statement)
-	})
-	return [...new Set(names)]
-}
-
-/** The names an export declaration exposes. */
-function exportedNamesOf(statement: ts.ExportDeclaration): string[] {
-	const clause = statement.exportClause
-	if (clause === undefined) return [EXPORT_STAR_NAME]
-	if (ts.isNamespaceExport(clause)) return [clause.name.text]
-	return clause.elements.map((element) => element.name.text)
-}
-
-/** Whether the node carries the modifier. */
-function hasModifier(params: { node: ts.Node; kind: ts.SyntaxKind }): boolean {
-	return (
-		ts.canHaveModifiers(params.node) &&
-		(ts.getModifiers(params.node) ?? []).some((modifier) => modifier.kind === params.kind)
-	)
-}
-
 /** The names the file reads or declares as identifiers; a name only after a dot, a property name or in a property signature is left out (it cannot be shadowed). */
 function identifierNamesOf(source: ts.SourceFile): Set<string> {
 	const names = new Set<string>()
@@ -211,34 +157,6 @@ function isPropertyNameSide(node: ts.Identifier): boolean {
 			ts.isPropertySignature(parent)) &&
 		parent.name === node
 	)
-}
-
-/** Every name the file's import declarations bind, once each. */
-function importBindingsOf(source: ts.SourceFile): ImportBinding[] {
-	return source.statements.filter(ts.isImportDeclaration).flatMap(function bindingsOf(declaration) {
-		const module = ts.isStringLiteral(declaration.moduleSpecifier)
-			? declaration.moduleSpecifier.text
-			: ''
-		const clause = declaration.importClause
-		if (clause === undefined)
-			return [{ module, imported: SIDE_EFFECT_IMPORT_NAME, local: '', typeOnly: false }]
-		const typeOnly = clause.isTypeOnly
-		const bindings: ImportBinding[] = []
-		if (clause.name)
-			bindings.push({ module, imported: DEFAULT_EXPORT_NAME, local: clause.name.text, typeOnly })
-		const named = clause.namedBindings
-		if (named && ts.isNamespaceImport(named))
-			bindings.push({ module, imported: NAMESPACE_IMPORT_NAME, local: named.name.text, typeOnly })
-		if (named && ts.isNamedImports(named))
-			for (const element of named.elements)
-				bindings.push({
-					module,
-					imported: (element.propertyName ?? element.name).text,
-					local: element.name.text,
-					typeOnly: typeOnly || element.isTypeOnly,
-				})
-		return bindings
-	})
 }
 
 /** What identifies a binding: its module, imported name, local name and whether it is erased. */
@@ -285,61 +203,144 @@ function candidatePathsOf(params: { file: string; specifier: string }): string[]
 	return [path, ...mapped, path + DEFAULT_SOURCE_SUFFIX, posix.join(path, FOLDER_INDEX_FILE)]
 }
 
-/** The declined files whose read names, in the test file, hold one the base file does not export, in `targets` order. */
+/**
+ * The declined files whose read names, in the test file, hold one the base file does not export and the lot's text
+ * exports as a value (a lot `export *` or a text that does not parse counts), in `targets` order.
+ */
 export function targetsLackingReadNames(params: TargetsLackingReadNamesParams): string[] {
-	const { file, text, targets, baseTextOf, lotTextOf } = params
-	const read = readNamesOf({ file, text, targets })
-	return targets.filter(function lacks(target) {
-		const names = read.get(target) ?? []
-		if (names.length === 0) return false
-		const base = parseText({ file: target, text: baseTextOf(target) })
-		if (firstSyntaxErrorOf({ source: base })) return false
-		const baseExports = exportsOf(base)
-		if (baseExports.includes(EXPORT_STAR_NAME)) return false
-		const whole = names.includes(NAMESPACE_IMPORT_NAME)
-		const lotExports = whole ? lotExportsOf(lotTextOf(target), target) : []
-		if (lotExports === undefined) return true
-		const wanted = [...names.filter((name) => name !== NAMESPACE_IMPORT_NAME), ...lotExports]
-		return wanted.some((name) => !baseExports.includes(name))
-	})
-}
-
-/** The names the lot's text of a target exports; undefined when it does not parse (it counts as lacking). */
-function lotExportsOf(lotText: string, target: string): string[] | undefined {
-	const lot = parseText({ file: target, text: lotText })
-	return firstSyntaxErrorOf({ source: lot }) ? undefined : exportsOf(lot)
+	return [...lackingReadNamesOf(params).keys()]
 }
 
 /**
- * The names a text reads at run time from each of the target files (direct relative imports only; a type-only and a
- * side-effect import name nothing), keyed by target; a namespace import reads the names it reads, or every name
- * (`*`) when it is passed on. A target nothing imports is absent.
+ * The names each target lacks that the text reads, by target in `targets` order, each list sorted and unique. A target
+ * the base does not hold lacks every name read; a base `export *` or a base that does not parse lacks none. A held
+ * target lacks only the names the lot's text supplies: exported as a value, or through a lot `export *`.
+ */
+export function lackingReadNamesOf(params: LackingReadNamesParams): Map<string, string[]> {
+	const { file, text, targets, baseTextOf, lotTextOf, resolveModule } = params
+	const read = readNamesOf({
+		file,
+		text,
+		targets,
+		resolveModule,
+		baseHolds: (target) => baseTextOf(target) !== undefined,
+	})
+	const lacking = new Map<string, string[]>()
+	for (const target of targets) {
+		const names = [...new Set(read.get(target) ?? [])].sort()
+		const lackedNames =
+			names.length === 0 ? [] : lackedNamesOf({ target, names, baseTextOf, lotTextOf })
+		if (lackedNames.length > 0) lacking.set(target, lackedNames)
+	}
+	return lacking
+}
+
+/** Whether the lot supplies the name: any name through an `export *` or an unparsed text, else an exported non-type-only one. */
+function lotSuppliesName(params: {
+	name: string
+	lotExports: string[] | undefined
+	typeOnly: string[]
+}): boolean {
+	const { name, lotExports, typeOnly } = params
+	return (
+		lotExports === undefined ||
+		lotExports.includes(EXPORT_STAR_NAME) ||
+		(lotExports.includes(name) && !typeOnly.includes(name))
+	)
+}
+
+/**
+ * The read names of one target that its base text does not export and the lot's text does (`*`: the lot's exports hold
+ * a name the base lacks). A lot `export *` may supply any name; a lot text that does not parse keeps its read names; a
+ * name the lot exports only as a type is erased at run time and is left out.
+ */
+function lackedNamesOf(params: {
+	target: string
+	names: string[]
+	baseTextOf: (target: string) => string | undefined
+	lotTextOf: (target: string) => string
+}): string[] {
+	const { target, names, baseTextOf, lotTextOf } = params
+	const baseText = baseTextOf(target)
+	if (baseText === undefined) return names
+	const base = parseText({ file: target, text: baseText })
+	if (firstSyntaxErrorOf({ source: base })) return []
+	const baseExports = exportsOf(base)
+	if (baseExports.includes(EXPORT_STAR_NAME)) return []
+	const lacksFromBase = names.filter(
+		(name) => name === NAMESPACE_IMPORT_NAME || !baseExports.includes(name),
+	)
+	if (lacksFromBase.length === 0) return []
+	const lot = parseText({ file: target, text: lotTextOf(target) })
+	const lotParses = !firstSyntaxErrorOf({ source: lot })
+	const lotExports = lotParses ? exportsOf(lot) : undefined
+	const typeOnly = lotParses ? typeOnlyExportsOf(lot) : []
+	const lackedNamed = names.filter(
+		(name) =>
+			name !== NAMESPACE_IMPORT_NAME &&
+			!baseExports.includes(name) &&
+			lotSuppliesName({ name, lotExports, typeOnly }),
+	)
+	if (!names.includes(NAMESPACE_IMPORT_NAME)) return lackedNamed
+	const wholeLacks =
+		lotExports === undefined ||
+		lotExports.some((name) => !baseExports.includes(name) && !typeOnly.includes(name))
+	return wholeLacks ? [...lackedNamed, NAMESPACE_IMPORT_NAME].sort() : lackedNamed
+}
+
+/**
+ * The names a text reads at run time from each of the target files (a type-only import names nothing; a side-effect
+ * import reads `*` of a target the base does not hold); a namespace import reads the names it reads, or every name
+ * (`*`) when it is passed on. A specifier resolves through `resolveModule` first, a relative one then by its mapped
+ * candidate paths. A target nothing imports is absent.
  */
 function readNamesOf(params: {
 	file: string
 	text: string
 	targets: readonly string[]
+	resolveModule?: ModuleResolver
+	baseHolds: (target: string) => boolean
 }): Map<string, string[]> {
-	const { file, text, targets } = params
+	const { file, text, targets, resolveModule, baseHolds } = params
 	const source = parseText({ file, text })
 	const names = new Map<string, string[]>()
 	for (const binding of importBindingsOf(source)) {
-		if (
-			binding.typeOnly ||
-			binding.imported === SIDE_EFFECT_IMPORT_NAME ||
-			!binding.module.startsWith(RELATIVE_SPECIFIER_PREFIX)
-		)
-			continue
-		const candidates = candidatePathsOf({ file, specifier: binding.module })
-		const target = targets.find((path) => candidates.includes(path))
+		if (binding.typeOnly) continue
+		const target = targetOf({ file, specifier: binding.module, targets, resolveModule })
 		if (target === undefined) continue
-		const read =
-			binding.imported === NAMESPACE_IMPORT_NAME
-				? namespaceReadsOf({ source, local: binding.local })
-				: [binding.imported]
+		const read = bindingReadsOf({ source, binding, held: baseHolds(target) })
 		names.set(target, [...(names.get(target) ?? []), ...read])
 	}
 	return names
+}
+
+/** The names one import binding reads; a side-effect import reads `*` only of a target the base does not hold. */
+function bindingReadsOf(params: {
+	source: ts.SourceFile
+	binding: ImportBinding
+	held: boolean
+}): string[] {
+	const { source, binding, held } = params
+	if (binding.imported === SIDE_EFFECT_IMPORT_NAME) return held ? [] : [NAMESPACE_IMPORT_NAME]
+	if (binding.imported === NAMESPACE_IMPORT_NAME)
+		return namespaceReadsOf({ source, local: binding.local })
+	return [binding.imported]
+}
+
+/** The target a specifier read from `file` names: the resolver's local file, else a relative specifier's candidate path. */
+export function targetOf(params: {
+	file: string
+	specifier: string
+	targets: readonly string[]
+	/** Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
+}): string | undefined {
+	const { file, specifier, targets, resolveModule } = params
+	const resolution = resolveModule?.({ specifier, from: file })
+	if (resolution?.kind === 'local') return targets.find((path) => path === resolution.file)
+	if (!specifier.startsWith(RELATIVE_SPECIFIER_PREFIX)) return undefined
+	const candidates = candidatePathsOf({ file, specifier })
+	return targets.find((path) => candidates.includes(path))
 }
 
 /**

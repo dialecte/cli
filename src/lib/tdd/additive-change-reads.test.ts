@@ -231,4 +231,20 @@ describe('targetsLackingReadNames', () => {
 			}),
 		).toEqual(row.expected)
 	})
+
+	it('R11b: a named read of a lacking name → the declined target; a side-effect import → none', () => {
+		function declinedOf(text: string): string[] {
+			return targetsLackingReadNames({
+				file: FILE,
+				text,
+				targets: [LIMITS],
+				baseTextOf: () => BASE,
+				lotTextOf: () => LOT,
+			})
+		}
+		expect([
+			declinedOf(["import { LIMITS } from './limits.constants.ts'", TAIL, ''].join('\n')),
+			declinedOf(["import './limits.constants.ts'", TAIL, ''].join('\n')),
+		]).toEqual([[LIMITS], []])
+	})
 })

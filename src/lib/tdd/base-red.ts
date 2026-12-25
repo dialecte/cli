@@ -11,9 +11,8 @@ import {
 	rmSync,
 	statSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 
-import { realPathOf } from '../file-system.ts'
 import { isProcessAlive } from '../process-alive.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
@@ -24,6 +23,8 @@ import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.consta
 import { copyBaseTree } from './base-tree.ts'
 import { caseLabel } from './case-id.ts'
 import { notARed } from './classify-failure.ts'
+import { createBaseRunEvidenceReader, explainsLoadFailure } from './lot-symbol-evidence-base-run.ts'
+import { createModuleResolver } from './module-resolver.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { readRunCases } from './select-cases.ts'
@@ -44,8 +45,8 @@ import {
 	BASE_RED_TREE_FOLDER,
 	DID_NOT_RUN_ON_BASE,
 	FAILED_ON_BASE_WITHOUT_ERROR,
+	LOT_SYMBOL_KINDS,
 	MISSING_INPUT_KINDS,
-	MODULE_REFERENCE_PATTERN,
 	OVERLAID_ROLE_PATTERN,
 	OVERLAY_DECLINED_RED,
 	OVERLAY_DECLINED_ROUTE,
@@ -55,8 +56,9 @@ import { baseLacksProjects } from './vitest-selection.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
+import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type {
-	CaseFailure,
+	ModuleResolver,
 	RunCase,
 	RunnerObserver,
 	SyncOutputs,
@@ -175,6 +177,8 @@ export async function runCaseOnBase(params: {
 	vitestSelection?: VitestSelectionReader
 	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
 	headRunMs?: number
+	/** The test-code dependencies of a file (a helper it imports): the reader of the lot's symbols reads them too. Default: the file alone. */
+	dependenciesOf?: (file: string) => readonly string[]
 	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
 	bound?: BaseRunBound
 }): Promise<BaseRedVerdict> {
@@ -201,6 +205,8 @@ export async function runCasesOnBase(params: {
 	vitestSelection?: VitestSelectionReader
 	/** The head's own run time in milliseconds, the base of the base run's bound. Default: unknown (the floor). */
 	headRunMs?: number
+	/** The test-code dependencies of a file (a helper it imports): the reader of the lot's symbols reads them too. Default: the file alone. */
+	dependenciesOf?: (file: string) => readonly string[]
 	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
 	bound?: BaseRunBound
 }): Promise<Map<string, BaseRedVerdict>> {
@@ -291,30 +297,43 @@ export async function runCasesOnBase(params: {
 			})),
 		})
 		const unlisted = new Map(run.unlisted.map((file) => [file.file, file.failure]))
-		const addedFiles = listAdded(params.presence)
-		// the runner names its files by their real path: the scratch folder may sit behind a link
-		const realFolder = realPathOf(folder)
+		const evidenceOf = createBaseRunEvidenceReader({
+			root,
+			folder,
+			overlay,
+			presence: params.presence,
+			packageJson: params.packageJson,
+			dependenciesOf: params.dependenciesOf,
+		})
+		// the declined route resolves a specifier as the evidence does (an alias too); built once, only when a file is declined
+		const resolveModule =
+			(overlay.declined ?? []).length > 0 ? createModuleResolver({ root }) : undefined
 		for (const testCase of testCases) {
 			const failure = unlisted.get(testCase.file)
-			const route = routeOf({ root, folder, overlay, file: testCase.file })
+			const route = routeOf({ root, folder, overlay, file: testCase.file, resolveModule })
 			const onBase = run.cases.find(
 				(candidate) =>
 					candidate.file === testCase.file &&
 					candidate.name === testCase.name &&
 					candidate.project === testCase.project,
 			)
+			function evidence(): LotSymbolEvidence | undefined {
+				return evidenceOf(testCase.file)
+			}
 			verdicts.set(
 				caseLabel(testCase),
 				failure
 					? {
 							kind: 'refused',
 							reason: routed({ reason: notARed(failure), route }),
-							...(isMissingLotModule({
-								failure,
-								realFolder,
-								testFile: testCase.file,
-								added: addedFiles,
-							}) && { cannotJudge: true as const }),
+							...loadCannotJudge({
+								cannotJudge: explainsLoadFailure({
+									failure,
+									evidence: evidence(),
+									declined: Boolean(route),
+								}),
+								evidence,
+							}),
 						}
 					: verdictOf({
 							onBase,
@@ -322,6 +341,7 @@ export async function runCasesOnBase(params: {
 							overlaid: overlay.overlaid,
 							additive: overlay.additive,
 							route,
+							evidence,
 						}),
 			)
 		}
@@ -384,6 +404,8 @@ function verdictOf(params: {
 	additive: string[] | undefined
 	/** The route to name when the case reads a name of a declined file; none when it reads no such name. */
 	route: string | undefined
+	/** The symbols the lot adds that the case's file reads; asked only for a failure a name can explain. */
+	evidence: () => LotSymbolEvidence | undefined
 }): BaseRedVerdict {
 	const { onBase, route } = params
 	const overlaid = params.overlaid && {
@@ -397,8 +419,14 @@ function verdictOf(params: {
 	// a thrown error only (never an assertion or a stub's red, whatever its message says), told by its code or name
 	if (onBase.failure.missingInput && MISSING_INPUT_KINDS.includes(onBase.failure.kind))
 		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT, cannotJudge: true }
-	if (!RED_KINDS.includes(onBase.failure.kind))
-		return { kind: 'refused', reason: routed({ reason: notARed(onBase.failure), route }) }
+	if (!RED_KINDS.includes(onBase.failure.kind)) {
+		const evidence = !route && LOT_SYMBOL_KINDS.includes(onBase.failure.kind) && params.evidence()
+		return {
+			kind: 'refused',
+			reason: routed({ reason: notARed(onBase.failure), route }),
+			...(evidence && { cannotJudge: true as const, evidence }),
+		}
+	}
 	// a red read against a declined file may be an `undefined` against an assertion: proof of nothing
 	if (route)
 		return { kind: 'refused', reason: OVERLAY_DECLINED_RED.replace('{route}', () => route) }
@@ -410,29 +438,14 @@ function verdictOf(params: {
 	}
 }
 
-/**
- * The test file fails to load on the base because a module the lot adds is missing there: its error is a missing-module
- * error whose module, resolved against the file that imports it, is one of the lot's added files. Any other load
- * failure (even of a file that also imports an added module) is a failure the base can judge.
- */
-function isMissingLotModule(params: {
-	failure: CaseFailure
-	/** The real path of the base-run folder. */
-	realFolder: string
-	testFile: string
-	added: readonly string[]
-}): boolean {
-	const { failure, realFolder: root, added } = params
-	if (!failure.missingInput) return false
-	const reference = MODULE_REFERENCE_PATTERN.exec(failure.message)
-	if (!reference) return false
-	const [, specifier, importer] = reference
-	const importerPath = importer ?? join(root, params.testFile)
-	const resolved = isAbsolute(specifier) ? specifier : resolve(dirname(importerPath), specifier)
-	const path = relative(root, resolved).split(sep).join(posix.sep)
-	return added.some(
-		(file) => file === path || file.startsWith(`${path}.`) || file.startsWith(`${path}/index.`),
-	)
+/** `cannotJudge` with the evidence when the load failure is explained by a name the lot adds; nothing otherwise. */
+function loadCannotJudge(params: {
+	cannotJudge: boolean
+	evidence: () => LotSymbolEvidence | undefined
+}): { cannotJudge?: true; evidence?: LotSymbolEvidence } {
+	if (!params.cannotJudge) return {}
+	const evidence = params.evidence()
+	return { cannotJudge: true, ...(evidence && { evidence }) }
 }
 
 /** The reason with the route after it; the reason alone without a route. */
@@ -442,7 +455,8 @@ function routed(params: { reason: string; route: string | undefined }): string {
 
 /**
  * The route a case's refusal names: the declined files the test file reads a name from (an import, or a read through
- * a namespace import) that the base copy of the file does not export (a base `export *` lets any name through, so such
+ * a namespace import) that the base copy of the file does not export and the lot's text exports as a value, not only
+ * as a type (a lot `export *` or a text that does not parse counts; a base `export *` lets any name through, so such
  * a file never counts). Undefined when none.
  */
 function routeOf(params: {
@@ -450,8 +464,10 @@ function routeOf(params: {
 	folder: string
 	overlay: BaseOverlay
 	file: string
+	/** Resolves a specifier to a local file (aliases included). Default: relative specifiers only. */
+	resolveModule?: ModuleResolver
 }): string | undefined {
-	const { root, folder, overlay, file } = params
+	const { root, folder, overlay, file, resolveModule } = params
 	const declined = overlay.declined ?? []
 	if (declined.length === 0) return undefined
 	const lacking = targetsLackingReadNames({
@@ -460,6 +476,7 @@ function routeOf(params: {
 		targets: declined,
 		baseTextOf: (target) => readFileSync(join(folder, target), 'utf8'),
 		lotTextOf: (target) => readFileSync(join(root, target), 'utf8'),
+		resolveModule,
 	})
 	return lacking.length > 0
 		? OVERLAY_DECLINED_ROUTE.replace('{files}', () => lacking.join(', '))

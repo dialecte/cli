@@ -136,6 +136,7 @@ export function coveredVerdictOf(params: {
 				detail: covering.entry.reason,
 				reason: covering.entry.reason,
 				flags: [],
+				...(verdict.evidence && { evidence: verdict.evidence }),
 			}
 		const reason =
 			verdict.cannotJudge && covering
@@ -150,6 +151,7 @@ export function coveredVerdictOf(params: {
 			detail: reason,
 			reason,
 			flags: [],
+			...(verdict.evidence && { evidence: verdict.evidence }),
 			...(context.atLotBase && !verdict.timedOut && { onLotBase: true as const }),
 		}
 	}
