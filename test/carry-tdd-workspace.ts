@@ -8,6 +8,7 @@ import { basename, join } from 'node:path'
 import { runLot } from '../src/commands/lot.ts'
 import { runTdd } from '../src/commands/tdd.ts'
 import { readIdentity } from '../src/lib/store/identity.ts'
+import { VALID_BRIEF } from './brief-workspace.constants.ts'
 import { briefWith } from './brief-workspace.ts'
 import {
 	CARRY_CANCELED,
@@ -23,6 +24,7 @@ import { createStartWorkspace, entriesOf } from './lot-start-workspace.ts'
 import { git, writeFiles } from './scratch-repository.ts'
 import { VITEST_FOLDER } from './scratch-vitest-package.constants.ts'
 
+import type { BriefLot } from '../src/lib/store/brief.types.ts'
 import type { CarryTddSource, RebuiltLot } from './carry-tdd-workspace.types.ts'
 
 /** `tdd` in `cwd` as the lot's station runs it. */
@@ -41,7 +43,8 @@ function linkVitest(worktree: string): void {
 /**
  * The workspace's repository on `main` holding a vitest package (whose hook runs one passing `check`) and `committed`,
  * a canceled source lot (`source`), and the lot `lot start --from` makes from it (a start without `--from` when
- * `from` is false), its worktree holding `rebuilt` and linked to vitest; the brief's own scope unless `scope` is given.
+ * `from` is false), its worktree holding `rebuilt` and linked to vitest; the brief's own scope and entry unless `scope`
+ * is given, then one entry holding that scope (`scopedEntriesOf`), so the hook places every scoped path.
  */
 export async function rebuiltLot(params: {
 	committed?: Record<string, string>
@@ -49,14 +52,16 @@ export async function rebuiltLot(params: {
 	/** The files the rebuilt lot's worktree starts with (the cherry-picked work). */
 	rebuilt: Record<string, string>
 	from?: boolean
-	/** The rebuilt lot's scope, in place of the brief's. */
+	/** The rebuilt lot's scope, in place of the brief's; its one commit entry holds it. */
 	scope?: string[]
 }): Promise<RebuiltLot> {
 	const workspace = createStartWorkspace({
 		brief: briefWith({
 			branch: CARRY_REBUILT_BRANCH,
 			feature: CARRY_REBUILT_FEATURE,
-			...(params.scope === undefined ? {} : { scope: params.scope }),
+			...(params.scope === undefined
+				? {}
+				: { scope: params.scope, lots: scopedEntriesOf(params.scope) }),
 		}),
 	})
 	const check = { name: 'check', run: 'true' }
@@ -139,4 +144,10 @@ export function reviewThrowawayOf(params: {
 	linkVitest(throwaway)
 	writeFiles({ root: throwaway, files: params.files })
 	return throwaway
+}
+
+/** One commit entry holding `scope`, with the valid brief's message: a scope given in place of the brief's is placed whole. */
+function scopedEntriesOf(scope: string[]): BriefLot[] {
+	const [entry] = VALID_BRIEF.lots as BriefLot[]
+	return [{ ...entry, paths: scope }]
 }

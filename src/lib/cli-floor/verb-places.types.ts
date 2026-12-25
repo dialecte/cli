@@ -1,5 +1,9 @@
-/** Where a lot verb runs: the lot's workplace, its repository's main checkout, anywhere but the workplace, anywhere, or where `--by` says. */
-export type VerbPlace = 'workplace' | 'main' | 'outside' | 'anywhere' | 'signer'
+/**
+ * Where a lot verb runs: the lot's workplace, its repository's main checkout, anywhere but the workplace, anywhere,
+ * where `--by` says, or where `--by` says with a path move or an appended lot from the main checkout (`lot brief`,
+ * which the verb itself judges: the words alone cannot tell a move from a text edit).
+ */
+export type VerbPlace = 'workplace' | 'main' | 'outside' | 'anywhere' | 'signer' | 'signerOrMain'
 
 /** One verb form of `dialecte lot` and the place it runs from. */
 export type VerbPlaceRow = {

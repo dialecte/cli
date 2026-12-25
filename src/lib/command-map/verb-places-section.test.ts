@@ -28,6 +28,7 @@ const PLACE_PHRASES: Record<VerbPlace, string> = {
 	outside: "outside the lot's worktree",
 	anywhere: 'anywhere',
 	signer: 'where --by says',
+	signerOrMain: 'where --by says (a path move or an appended lot from the main checkout)',
 }
 
 const SECTION_HEADING = '## Where each verb runs'

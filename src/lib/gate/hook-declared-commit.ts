@@ -1,5 +1,5 @@
 /** The commit-set verdict: which commit of the brief's commit list an index holds (pure). */
-import { isInsideEntry, lotOverlapsOf } from '../store/brief-scope.ts'
+import { entryOf, lotOverlapsOf } from '../store/brief-scope.ts'
 
 import type { BriefLot } from '../store/brief.types.ts'
 import type {
@@ -11,13 +11,16 @@ import type {
 
 /**
  * The verdict of a commit against the commit list: `whole` when nothing is left out; else the last committed entry
- * when the left entries are the tail of the touching ones and no entry is cut in two; else a refusal. A scoped path
- * in no entry belongs to the last entry. The refusals: an entry cut in two (`split`); a cut entry's path staged in a
- * state the disk does not hold (`reverted`); an earlier entry left out while a later one is committed (`order`);
- * nothing of the list committed (`empty`); no base branch (`no-base`); overlapping entries (`overlap`).
+ * when the left entries are the tail of the touching ones and no entry is cut in two; else a refusal. First, a held
+ * path in no entry refuses every commit, whole included (`unplaced`, each such path named, sorted). Then the
+ * refusals: no base branch (`no-base`); overlapping entries (`overlap`); an entry cut in two (`split`); a cut entry's
+ * path staged in a state the disk does not hold (`reverted`); an earlier entry left out while a later one is committed
+ * (`order`); nothing of the list committed (`empty`).
  */
 export function declaredCommitOf(params: DeclaredCommitParams): DeclaredCommit {
 	const { lots, work, done, left, baseKind } = params
+	const unplaced = unplacedPathsOf({ lots, paths: [...work, ...done, ...left] })
+	if (unplaced.length > 0) return { kind: 'refused', reason: 'unplaced', paths: unplaced }
 	if (left.length === 0) return { kind: 'whole' }
 	if (baseKind === 'head')
 		return {
@@ -80,11 +83,10 @@ export function declaredCommitOf(params: DeclaredCommitParams): DeclaredCommit {
 	}
 }
 
-/** The entry a path belongs to: the first whose paths hold it, the last entry when none does. */
-function entryOf(params: { lots: BriefLot[]; path: string }): number {
-	const { lots, path } = params
-	const found = lots.findIndex((lot) => lot.paths.some((entry) => isInsideEntry({ path, entry })))
-	return found === -1 ? lots.length - 1 : found
+/** The paths no entry holds (`entryOf` undefined), each once, sorted. */
+function unplacedPathsOf(params: { lots: BriefLot[]; paths: string[] }): string[] {
+	const { lots, paths } = params
+	return [...new Set(paths)].filter((path) => entryOf({ lots, path }) === undefined).sort()
 }
 
 /** An entry's state: `idle` with no touched path, `left` with none staged, `committed` with all staged and none left, else `split`. */
@@ -111,7 +113,7 @@ function revertedPathsOf(params: {
 	return paths.filter((path) => doneSet.has(path) && !workSet.has(path))
 }
 
-/** Each entry of the list with the touched paths it owns, its state and the paths it leaves. */
+/** Each entry of the list with the touched paths it owns (`entryOf`: an unplaced path is owned by none), its state and the paths it leaves. */
 function entriesOf(params: {
 	lots: BriefLot[]
 	work: string[]

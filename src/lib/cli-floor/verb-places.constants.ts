@@ -1,4 +1,4 @@
-import type { VerbPlaceRow } from './verb-places.types.ts'
+import type { VerbPlace, VerbPlaceRow } from './verb-places.types.ts'
 
 /**
  * Every verb form of `dialecte lot` and the place it runs from; the guard, the cli's signer check and the docs read
@@ -61,7 +61,7 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'unkeep', place: 'outside' },
 	{ command: 'lot', verb: 'answer', place: 'outside' },
 	{ command: 'lot', verb: 'scope', place: 'signer' },
-	{ command: 'lot', verb: 'brief', place: 'signer' },
+	{ command: 'lot', verb: 'brief', place: 'signerOrMain' },
 	{ command: 'lot', verb: 'choice', place: 'signer' },
 	{ command: 'lot', verb: 'start', place: 'anywhere' },
 	{ command: 'lot', verb: 'stop', place: 'anywhere' },
@@ -90,6 +90,12 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'moved', place: 'anywhere', checkedBy: 'verb' },
 	{ command: 'lot', verb: 'mutation', place: 'anywhere', checkedBy: 'verb' },
 ] as const satisfies readonly VerbPlaceRow[]
+
+/**
+ * The places the guard judges as a signer row: `--by` required, the lot's session in its workplace, anyone else outside
+ * it; a `signerOrMain` verb's own main-checkout rule is the verb's to check.
+ */
+export const SIGNER_PLACES: readonly VerbPlace[] = ['signer', 'signerOrMain']
 
 /** The verbs whose form is a positional word, and which positional it is (the lot word is the first, 0). */
 export const FORM_WORD_POSITIONS: Readonly<Record<string, number | undefined>> = {

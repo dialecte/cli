@@ -146,7 +146,7 @@ const OVERLAP_ROWS: OverlapRow[] = [
 
 describe('checkBriefFields: the commit list names each path once', () => {
 	it.each(OVERLAP_ROWS)('$title', ({ lots, scope, refused }) => {
-		const result = checkBriefFields({ value: briefWith({ lots, scope }) })
+		const result = checkBriefFields({ value: briefWith({ lots, scope }), rules: 'start' })
 
 		expect({ refused: result.refused, accepted: result.brief !== undefined }).toEqual({
 			refused,

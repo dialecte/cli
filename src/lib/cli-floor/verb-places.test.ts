@@ -130,7 +130,7 @@ describe('verbPlaceOf', () => {
 		},
 		{
 			argv: ['brief', LOT_WORD, '--from', 'brief.json', '--by', 'person-a', '--reason', 'r'],
-			place: 'signer',
+			place: 'signerOrMain',
 		},
 		{ argv: ['choice', LOT_WORD, '--by', 'person-a', 'decision'], place: 'signer' },
 		{ argv: ['start', 'brief.json'], place: 'anywhere' },
@@ -607,6 +607,33 @@ describe('placeRefusalOf: outside and signer verbs', { timeout: STORE_CASE_TIMEO
 				refused({ line: outsideLine({ command: 'lot scope' }) }),
 			)
 		})
+
+	it("lot brief reads its own place, and the guard judges it as a signer row: --by lot-session from the main checkout -> the workplace line, --by person-a from the lot's worktree -> the outside text, --by person-a from the main checkout -> no refusal", () => {
+		const lot = landingLotOf()
+		function briefOf(params: { by: string }): string[] {
+			return ['brief', LOT_WORD, '--from', 'brief.json', '--by', params.by, '--reason', 'r']
+		}
+		const session = briefOf({ by: 'lot-session' })
+		const person = briefOf({ by: 'person-a' })
+		const main = placeOf({ lot, place: 'main' })
+
+		expect({
+			place: verbPlaceOf({ argv: person })?.place,
+			session: placeRefusalOf({ cwd: main, argv: argvOf({ argv: session, lot: lot.name }) }),
+			worktree: placeRefusalOf({
+				cwd: lot.worktree,
+				argv: argvOf({ argv: person, lot: lot.name }),
+			}),
+			main: placeRefusalOf({ cwd: main, argv: argvOf({ argv: person, lot: lot.name }) }),
+		}).toEqual({
+			place: 'signerOrMain',
+			session: refused({
+				line: `lot brief writes into lot ${lot.name}: run it in its worktree: cd ${lot.worktree} && npx --no-install dialecte lot ${wordsOf({ argv: session, name: lot.name })}`,
+			}),
+			worktree: refused({ line: outsideLine({ command: 'lot brief' }) }),
+			main: undefined,
+		})
+	})
 
 	it('lot scope --by person-a from a folder outside git -> no refusal', () => {
 		const lot = landingLotOf()

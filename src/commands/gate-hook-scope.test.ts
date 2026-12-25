@@ -5,7 +5,7 @@
  * and a merge in progress skip it; a damaged lot or a base that cannot be read fail it; the main checkout and a
  * rehearsal clone give no scope line.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
@@ -24,11 +24,13 @@ import { countRuns } from '../../test/scratch-checks.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { eventsOfStep, partsOf } from '../../test/step-events-lot.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ScopeGuardLot } from '../../test/scope-guard-lot.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { BriefLot } from '../lib/store/brief.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -254,11 +256,15 @@ describe('gate --hook - the scope step on a lot branch', { timeout: 240_000 }, (
 		})
 	})
 
-	it('the named path added with lot scope --add -> the same commit passes', async () => {
+	it('the named path added with lot scope --add, then placed in an appended entry by lot brief -> the same commit passes', async () => {
 		const lot = scopeGuardLotOf()
 		stageIn({ root: lot.worktree, files: { 'src/out.ts': 'export const out = 1\n' } })
 		addToScope({ lot, path: 'src/out.ts' })
 
+		expect(placeInAppendedEntry({ lot, path: 'src/out.ts' })).toEqual({
+			exitCode: 0,
+			lines: expect.arrayContaining(['appended entry 2: feat: out', 'placed src/out.ts: entry 2']),
+		})
 		await expect(hookScopeIn(lot.worktree)).resolves.toMatchObject({
 			exitCode: 0,
 			first: 'ok    scope  2 path(s) inside the scope',
@@ -432,4 +438,37 @@ function releaseLotOf(): ScopeGuardLot {
 		},
 		lotFiles: { 'CHANGELOG.md': '# Changelog\n\n## Unreleased\n' },
 	})
+}
+
+/**
+ * `path` placed in a commit entry appended by `lot brief --from` (the first entry owns committed work, so it takes no
+ * move), signed by a person from the main checkout: its exit code and output lines.
+ */
+function placeInAppendedEntry(params: { lot: ScopeGuardLot; path: string }): {
+	exitCode: number
+	lines: string[]
+} {
+	const { lot, path } = params
+	const brief = JSON.parse(readFileSync(join(lot.lotFolder, STORE_FILES.brief), 'utf8')) as {
+		lots: BriefLot[]
+	}
+	const from = join(temporaryFolder('dialecte-placed-brief-'), 'brief.json')
+	writeFileSync(
+		from,
+		`${JSON.stringify({ ...brief, lots: [...brief.lots, { paths: [path], message: 'feat: out' }] }, null, 2)}\n`,
+	)
+	const placed = runLot({
+		cwd: lot.root,
+		argv: [
+			'brief',
+			lot.name,
+			'--from',
+			from,
+			'--by',
+			'person-a',
+			'--reason',
+			'place the added path',
+		],
+	})
+	return { exitCode: placed.exitCode, lines: placed.output.split('\n') }
 }
