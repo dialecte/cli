@@ -47,6 +47,7 @@ import {
 	HANDOVER_CASE_TIMEOUT,
 	PRINT_TABLE_TIMEOUT_PER_RUN,
 } from '../../../test/test-timing.constants.ts'
+import { takeWorktreeRunLock } from '../store/run-lock.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -186,22 +187,34 @@ describe(
 			vi.stubEnv('DIALECTE_CACHE_DIR', temporaryFolder('dialecte-print-cache-'))
 			const shared = createScratchRepository({ 'package.json': TABLE_PACKAGE_JSON })
 
-			await expect(
-				printReportOf({
-					keys: rowKeysOf(),
-					cwdOf: (row) =>
-						row.isolated ? createScratchRepository({ 'package.json': TABLE_PACKAGE_JSON }) : shared,
-				}),
-			).resolves.toEqual({
-				missingRows: [],
-				staleRows: [],
-				missingReasons: [],
-				jsonUnaccounted: [],
-				timedOut: [],
-				faults: {},
-				notShown: [],
-				jsonFaults: {},
-			})
+			// the shared repository's run lock is held while the table runs: a row that takes it and is not isolated
+			// answers busy every time, not only when two such rows happen to overlap
+			const lock = takeWorktreeRunLock({ worktree: shared, json: false })
+			if ('refusal' in lock) throw new Error(lock.refusal.output)
+
+			try {
+				await expect(
+					printReportOf({
+						keys: rowKeysOf(),
+						cwdOf: (row) =>
+							row.isolated
+								? createScratchRepository({ 'package.json': TABLE_PACKAGE_JSON })
+								: shared,
+					}),
+				).resolves.toEqual({
+					missingRows: [],
+					staleRows: [],
+					missingReasons: [],
+					jsonUnaccounted: [],
+					timedOut: [],
+					faults: {},
+					notShown: [],
+					jsonFaults: {},
+					lockRefused: [],
+				})
+			} finally {
+				lock.release()
+			}
 		})
 	},
 )

@@ -1,3 +1,5 @@
+import { RUN_LOCK_LINES } from '../src/lib/store/run-lock.constants.ts'
+
 import type { FixedRow, PrintRow } from './print-table.types.ts'
 
 /**
@@ -11,6 +13,12 @@ export const FORGED_WORD_ESCAPED_OVERRIDE = '\\u{202e}'
 
 /** The package of the scratch repository every row runs in: no profile (the consumer profile), no dialecte. */
 export const TABLE_PACKAGE_JSON = '{"name":"scratch","version":"0.0.0"}\n'
+
+/** What both busy refusals of the run lock write between the name of what is busy and its holder, cut from the lock's own line. */
+export const RUN_LOCK_BUSY_MARK = RUN_LOCK_LINES.busy.slice(
+	RUN_LOCK_LINES.busy.indexOf(' '),
+	RUN_LOCK_LINES.busy.indexOf('{pid}'),
+)
 
 /** The `--json` flag a usage line writes, the prefix of a usage line in the map, and the prefix of a fixed row's key. */
 export const JSON_FLAG = '--json'
@@ -164,8 +172,14 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		reason: REFUSES_PROFILE,
 		noJson: PLAIN_TEXT,
 	},
-	'tdd red': { argv: ['red', '--base', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
-	'tdd green': { argv: ['green', '--base', FORGED_WORD], quotes: true },
+	// red and green take the run lock before they read `--base`: in one repository, one of two answers busy
+	'tdd red': {
+		argv: ['red', '--base', FORGED_WORD],
+		quotes: true,
+		noJson: PLAIN_TEXT,
+		isolated: true,
+	},
+	'tdd green': { argv: ['green', '--base', FORGED_WORD], quotes: true, isolated: true },
 	'tdd status': { argv: ['status', '--base', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
 	'new verb': { argv: ['verb', FORGED_WORD, 'query', 'name'], quotes: true },
 	'handover write': { argv: ['write', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
