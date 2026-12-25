@@ -27,6 +27,8 @@ import { git } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runLotClose } from '../../commands/lot-close.ts'
 import { runLotPrune } from '../../commands/lot-prune.ts'
+import { runBoundedGit } from '../coordination/bounded-git.ts'
+import { FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { ACT_TEXTS } from './act-lot-prune.constants.ts'
 import { BRANCH_GONE_TEXTS } from './throwaway-proof.constants.ts'
@@ -253,11 +255,13 @@ describe('the proof of a throwaway whose branch is gone', { timeout: STORE_CASE_
 /** A folder that holds no git folder: a worktree whose link names it cannot be read. */
 const NOWHERE = '/nowhere/worktrees/x'
 
-/** The keep of a worktree whose branch probe git refused, up to the path git names. */
+/** The keep of a worktree whose branch probe git refuses, with the reason this git gives (its words vary by version). */
 function unreadBranchText(worktree: string): string {
-	const [before] = BRANCH_GONE_TEXTS.unread.split('{reason}')
-	const named = fillMessage({ template: before, values: { worktree } })
-	return expect.stringContaining(`${named}fatal: not a git repository`) as string
+	const probe = ['symbolic-ref', '--quiet', 'HEAD']
+	const refused = runBoundedGit({ root: worktree, args: probe, limitMs: FORECAST_STEP_LIMIT_MS })
+	const [reason] = refused.stderr.trim().split('\n')
+	expect({ status: refused.status, said: reason !== '' }).toEqual({ status: 128, said: true })
+	return fillMessage({ template: BRANCH_GONE_TEXTS.unread, values: { worktree, reason } })
 }
 
 /** The proof of a lot's round throwaway standing at `path`. */
