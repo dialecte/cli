@@ -52,42 +52,42 @@ export const STATIONS: readonly StationDefinition[] = [
 		tier: 'standard',
 		access: 'edit',
 		description:
-			'Dialecte lot, test station of one brief step: writes the tests (and stubs) from the brief and the existing code, then proves them red with `dialecte tdd red`. Give it the brief step.',
+			'Dialecte lot, test writer of one brief step: writes the tests (and stubs) from the brief and the existing code, proved red with `dialecte tdd red`. Give it the brief step.',
 	},
 	{
 		name: 'test-reviewer',
 		tier: 'strong',
 		access: 'review',
 		description:
-			'Dialecte lot, test review before any code: reads only the tests against the brief (does each pin a behaviour, would a plausible wrong implementation fail it). Read-only.',
+			'Dialecte lot, test reviewer of one brief step: reads only the tests against the brief (does each pin a behaviour, would a plausible wrong implementation fail it). Read-only.',
 	},
 	{
 		name: 'implementer',
 		tier: 'standard',
 		access: 'edit',
 		description:
-			'Dialecte lot, Station 1 (implement) on a mechanical or fully specified lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief.',
+			'Dialecte lot, implementer on a mechanical or fully specified lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief.',
 	},
 	{
 		name: 'implementer-strong',
 		tier: 'strong',
 		access: 'edit',
 		description:
-			'Dialecte lot, Station 1 (implement) on a design-heavy lot: production code only until a whole `dialecte tdd green`, the claim. Give it the brief.',
+			'Dialecte lot, implementer on a design-heavy lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief.',
 	},
 	{
 		name: 'reviewer',
 		tier: 'strong',
 		access: 'review',
 		description:
-			'Dialecte lot, Station 3 (independent review): pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions.',
+			'Dialecte lot, independent reviewer: pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions.',
 	},
 	{
 		name: 'fixer',
 		tier: 'standard',
 		access: 'edit',
 		description:
-			'Dialecte lot, Station 4 (fix mode) on wording and naming findings: fixed, disagreed or escalated per finding. Give it the findings.',
+			'Dialecte lot, fixer on wording and naming findings: fixed, disagreed or escalated per finding. Give it the findings.',
 	},
 	{
 		name: 'eval-runner',

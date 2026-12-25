@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
+import { onDiskPathOf, realPathOf } from './file-system.ts'
 import {
 	CAT_FILE_HEADER_PATTERN,
 	FETCH_ENVIRONMENT,
@@ -224,6 +225,24 @@ export function mainCheckoutOf(root: string): string {
 	const main = basename(common) === '.git' ? dirname(common) : common
 	// git answers the real path (`/private/var` for `/var` on macOS): keep the caller's spelling of itself
 	return realpathSync(main) === realpathSync(root) ? root : main
+}
+
+/**
+ * The real path of the main checkout of the repository `folder` is in; undefined when git cannot read it, when `folder`
+ * is in no work tree, or, with `topLevelOnly`, when `folder` is not its work tree's top.
+ */
+export function mainCheckoutAt(params: {
+	folder: string
+	topLevelOnly: boolean
+}): string | undefined {
+	try {
+		const top = readGit({ root: params.folder, args: ['rev-parse', '--show-toplevel'] }).trim()
+		// the folder as the file system holds it: a caller may name it in another case where case folds
+		if (params.topLevelOnly && onDiskPathOf(top) !== onDiskPathOf(params.folder)) return undefined
+		return realPathOf(mainCheckoutOf(top))
+	} catch {
+		return undefined
+	}
 }
 
 /** `ancestor` is `descendant` or one of its ancestors; a commit git does not hold is not. */

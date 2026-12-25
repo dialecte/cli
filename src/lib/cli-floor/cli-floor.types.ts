@@ -17,9 +17,13 @@ export type CliFloor = {
 /** The cli that runs: its version (undefined when unreadable) and the path it was started by and its real path. */
 export type RunningCli = {
 	version: string | undefined
-	invokedPath: string
-	realPath: string
+	/** Undefined when nothing names it (`node -e`): `process.argv[1]` is then absent. */
+	invokedPath: string | undefined
+	realPath: string | undefined
 }
 
 /** A command the cli floor guards: its refusal and hints name it. */
 export type FloorCommand = 'lot' | 'tdd' | 'handover'
+
+/** A command the self-judge guard guards: the floor's, and `gate`. */
+export type GuardedCommand = FloorCommand | 'gate'

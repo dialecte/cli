@@ -15,6 +15,15 @@ At the start of a session, run `node_modules/.bin/dialecte doctor --brief` from 
 In this repository the cli is its own source: run `node src/cli.ts doctor --brief` instead, and
 `node src/cli.ts skills sync` when it says so.
 
+## Where the cli runs
+
+In the main checkout the cli runs from its sources, `node src/cli.ts <command>`. In a linked worktree of this
+repository (every lot worktree is one), `tdd`, `gate`, `lot` and `handover` run from the main checkout's build,
+`node <main checkout>/dist/cli.js <verb>` (`npm run build` in the main checkout first), and refuse the worktree's own
+sources; every other command, and every `--help`, runs as `node src/cli.ts`. The commit hook holds the same rule: it
+runs the main checkout's build, or the cli entry whose absolute path `DIALECTE_JUDGE` holds (a judge started from a
+linked worktree's sources is refused); `npm run test:hook` runs the same script.
+
 ## Skills to load
 
 Load `dialecte` first, then `dialecte-contributing` to change this package; to run a lot, `dialecte-lot`.
@@ -48,18 +57,10 @@ pass.
 
 Tests first, red before green, co-located with the code.
 
-- Every step: `node src/cli.ts tdd red`, then one whole `node src/cli.ts tdd green`: in the lot's worktree it runs
-  the package's hook steps (`check`, `rules` on the touched files), then the cases of the changed test files; tests
-  related to changed production run on CI.
-- No local `gate --fast` per step or behaviour: the closing gate is CI on the lot's exact head.
-- Every lot: the full suite runs on CI, on every push of its change request; a commit's hook runs no test: the tdd
-  receipts of the lot (every case red then green, its green taken at the production as committed: after a change of
-  production, `node src/cli.ts tdd green --base <lot base>` again), then `check` and `rules` on the touched files
-  (`dialecte.gate.hook`). The hook runs the main checkout's build (or the cli entry whose absolute path
-  `DIALECTE_JUDGE` holds): the cli that judges a commit is never the lot's own source. `npm run build` in the main
-  checkout comes first, and `npm run test:hook` runs the same script. A local hand-over of a plain lot asks for a
-  `node src/cli.ts gate --full` record (a merge lot too: under the fast hook its hook record proves no full suite); a lot landed through a change request
-  needs none (`node src/cli.ts gate --help` prints the configured steps).
+- In a lot, the engine decides the steps, the checks, the gates and their order: the cli's `lot status <id>` names
+  the one next command and `lot prime <id>` briefs a fresh session, each run from where the rule above says. This
+  file restates none of them; run what they name. What the gate and the commit hook check is
+  `node src/cli.ts gate --help`'s. Outside a lot, `doc/guide/by-hand.md` says what runs.
 - A change to a command, a flag or a visible behaviour also updates the command's help definition
   (`src/lib/command-map/definitions/<command>.constants.ts`; a new command also joins `COMMAND_DEFINITIONS` and
   `COMMANDS`), its page `doc/commands/<command>.md` (the block at its top regenerates from the definitions:
@@ -71,8 +72,10 @@ Tests first, red before green, co-located with the code.
 ## Stations
 
 In a lot, each station changes only what its role may change (the role rule in `dialecte-lot`): reviewers change
-nothing; the test station changes tests, test data and stub production code; the implementer changes production
-code in scope and the changelog fragment; only the lot session deletes.
+nothing; the test station changes tests, test data and stubs: a new function or class with its real types whose body
+throws `not implemented: <name>`; a constants module is never a stub (its values are the behaviour: a test states the
+expected text, the implementer writes the constant); the implementer changes production code in scope and the
+changelog fragment; only the lot session deletes.
 
 ## Never
 

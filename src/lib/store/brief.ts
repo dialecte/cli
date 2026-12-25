@@ -8,8 +8,7 @@ import { FORECAST_HOLD_TEXTS } from '../coordination/forecast.constants.ts'
 import { forecastLot } from '../coordination/forecast.ts'
 import { WORKTREE_ADD_STEP } from '../events/lot-report.constants.ts'
 import { readEvents } from '../events/read-events.ts'
-import { onDiskPathOf, realPathOf } from '../file-system.ts'
-import { branchExists, mainCheckoutOf, readGit } from '../git.ts'
+import { branchExists, mainCheckoutAt, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
 import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
@@ -799,21 +798,6 @@ function namedRepositoryOf(params: { name: string; briefFolder: string }): strin
 	if (workspace) return join(workspace, params.name)
 	const host = mainCheckoutAt({ folder: params.briefFolder, topLevelOnly: false })
 	return host ? join(dirname(host), params.name) : undefined
-}
-
-/**
- * The real path of the main checkout of the repository at `folder`; undefined when `folder` is no repository's top
- * (or, with `topLevelOnly: false`, in no repository).
- */
-function mainCheckoutAt(params: { folder: string; topLevelOnly: boolean }): string | undefined {
-	try {
-		const top = readGit({ root: params.folder, args: ['rev-parse', '--show-toplevel'] }).trim()
-		// the folder as the file system holds it: a brief may name it in another case where case folds
-		if (params.topLevelOnly && onDiskPathOf(top) !== onDiskPathOf(params.folder)) return undefined
-		return realPathOf(mainCheckoutOf(top))
-	} catch {
-		return undefined
-	}
 }
 
 /** The branch well formed, and absent as a ref of the repository (the real lots naming it named). */

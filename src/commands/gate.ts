@@ -46,10 +46,17 @@
  * the hand-over base `handover run` hands down (`DIALECTE_HANDOVER_BASE` with `DIALECTE_HANDOVER_FOLDER`) when a live
  * run of that folder holds it, else the base branch's - and prints it on one more line with what was selected (or
  * `reused`).
+ *
+ * Every mode (`--hook` and `--commit-msg` too) first refuses a cli started from a linked worktree of the cli repository
+ * when the cwd is in a work tree of that same repository (`selfJudgeRefusalOf`): exit 2, the one line naming the main
+ * checkout's build on standard error (under `--json` the shared refusal `{ schema, error, next: null }`,
+ * `lotRefusalExit`), and no step runs. The started path is `GateRunParams.invokedPath`, default `process.argv[1]`.
  */
 import { join } from 'node:path'
 
 import { readCiCheckJob } from '../lib/ci/local-check-steps.ts'
+import { runningCliOf } from '../lib/cli-floor/running-cli.ts'
+import { selfJudgeRefusalOf } from '../lib/cli-floor/self-judge.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag } from '../lib/config.ts'
@@ -117,12 +124,15 @@ import { readHandoverHold } from '../lib/handover/handover-lock.ts'
 import { GATE_UNDER_HANDOVER, HANDOVER_FILES } from '../lib/handover/handover.constants.ts'
 import { startLongRun } from '../lib/keep-awake/long-run.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { asksJson } from '../lib/parse-invocation.ts'
+import { printCommandResult } from '../lib/print/command-output.ts'
 import { jsonOf, joinedOf, printOut, textOf } from '../lib/print/print.ts'
 import { childLinesOf, relayedTextOf } from '../lib/print/relayed.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellQuote, shellWord } from '../lib/shell-quote.ts'
+import { lotRefusalExit } from '../lib/store/lot-exits.ts'
 import { isStackedLotWorktree } from '../lib/tdd/tdd-base.ts'
 import { TDD_BASE_SOURCES, TDD_STEP } from '../lib/tdd/tdd.constants.ts'
 import { UNFOLDED_GATE_REFUSAL } from '../lib/tdd/tests-record.constants.ts'
@@ -159,6 +169,12 @@ import type {
 } from './gate.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
+	// the self-judge refusal before any environment read, on standard error as tdd's, lot's and handover's
+	const selfJudged = selfJudgeExitOf({ cwd: process.cwd(), argv, invokedPath: process.argv[1] })
+	if (selfJudged !== undefined) {
+		await printCommandResult({ result: selfJudged })
+		return
+	}
 	// git hands a commit hook the index it commits; the cli cleared it from its own environment at start. When the
 	// git variables given name another repository than this folder's, the cli ignores them: what is committed is
 	// then unknown, and `gate --hook` runs the tests instead of keying an index that may not be the commit's
@@ -198,7 +214,27 @@ export async function run(argv: string[]): Promise<void> {
 	if (result.exitCode !== 0) process.exit(result.exitCode)
 }
 
+/** The gate's self-judge refusal over the cwd, the one folder it acts in (exit 2, `lotRefusalExit`); undefined when allowed. */
+function selfJudgeExitOf(params: {
+	cwd: string
+	argv: readonly string[]
+	invokedPath: string | undefined
+}): CommandResult | undefined {
+	const lines = selfJudgeRefusalOf({
+		folders: [params.cwd],
+		command: 'gate',
+		running: runningCliOf({ invokedPath: params.invokedPath }),
+	})
+	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
+}
+
 export async function runGate(params: GateRunParams): Promise<CommandResult> {
+	const selfJudged = selfJudgeExitOf({
+		cwd: params.cwd,
+		argv: params.argv,
+		invokedPath: params.invokedPath ?? process.argv[1],
+	})
+	if (selfJudged !== undefined) return selfJudged
 	const unknown = unknownOptionRefusal({ name: 'gate', argv: params.argv })
 	if (unknown) return unknown
 	const refused = refuseModeFlags(params.argv)
