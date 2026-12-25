@@ -1,7 +1,7 @@
 /**
  * `dialecte lot station <id> start|end <station> ... | --from <file.json> [--json]` (33L0 sections 3, 4 "Station
- * events", 5, 12): records one station event in the lot's `events.jsonl`. The run an end names and its first end are read from the file
- * before the one append (no lock); concurrent retries are resolved by readers.
+ * events", 5, 12): records one station event in the lot's `events.jsonl`. A call reads the lot, decides and appends
+ * inside one hold of the lot's station lock, so two racing calls never decide from the same records.
  */
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -56,6 +56,7 @@ import {
 } from '../lib/store/running-edit-refusal.constants.ts'
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
+import { underStationLock } from '../lib/store/station-lock.ts'
 import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-order.ts'
 import { readStationOrderInput } from '../lib/store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
@@ -109,15 +110,47 @@ function stationEventCall(params: LotStationParams): CommandResult {
 	const required = requiredLotOf({ argument: request.id, cwd: params.cwd, mode: 'write' })
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const lotFolder = required.lot
+	const file = join(lotFolder, STORE_FILES.events)
+	const held = underStationLock({
+		lotFolder,
+		work: function decideAndAppend() {
+			return recordStationEvent({ request, lotFolder, file, params, json })
+		},
+	})
+	if ('refused' in held) return lotFailureExit({ lines: [held.refused], json })
+	if ('failed' in held) return writeFailedExit({ file, error: held.failed, json })
+	const recorded = held.value
+	if ('exit' in recorded) return recorded.exit
+	return answerAfterWrite({ ...recorded, request, lotFolder, json })
+}
+
+/**
+ * What runs inside the station lock: the lot read, the call decided and checked, its writes, then what an end leaves
+ * open; the exit of a refusal or a failure, else what the answer says. The start checks run in no `try`: a read they
+ * cannot make reaches `main().catch` as its own line, nothing written.
+ */
+function recordStationEvent(args: {
+	request: StationRequest
+	lotFolder: string
+	file: string
+	params: LotStationParams
+	json: boolean
+}):
+	| { exit: CommandResult }
+	| {
+			outcome: StationOutcome
+			identity: LotIdentity
+			open: OpenEditNote | undefined
+			reopen: { notes: string[]; already: boolean }
+	  } {
+	const { request, lotFolder, file, params, json } = args
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
-	if (!input) return lotRefusalExit({ lines: [noLotRefusal(request.id)], json })
+	if (!input) return { exit: lotRefusalExit({ lines: [noLotRefusal(request.id)], json }) }
 	const { identity } = input
 	const { state } = lotState(input)
-	const file = join(lotFolder, STORE_FILES.events)
 	const decided = startDecisionOf({ request, identity, state, lotFolder, file, params, json })
-	if ('exit' in decided) return decided.exit
+	if ('exit' in decided) return decided
 	const { decision } = decided
-	// the start checks run in no `try`: a read they cannot make reaches `main().catch` as its own line, nothing written
 	const started = startChecksOf({
 		request,
 		input,
@@ -126,7 +159,7 @@ function stationEventCall(params: LotStationParams): CommandResult {
 		json,
 		runner: params.runner,
 	})
-	if ('exit' in started) return started.exit
+	if ('exit' in started) return started
 	const { reopen } = started
 	try {
 		const ended = endChecksOf({
@@ -137,7 +170,7 @@ function stationEventCall(params: LotStationParams): CommandResult {
 			json,
 			runner: params.runner,
 		})
-		if ('exit' in ended) return ended.exit
+		if ('exit' in ended) return ended
 		const runner = started.runner ?? ended.runner
 		const stamp = { ...(started.ordered && { [ORDERED_FIELD]: true }), ...(runner && { runner }) }
 		let reopenNotes: string[] = []
@@ -152,22 +185,23 @@ function stationEventCall(params: LotStationParams): CommandResult {
 				host: params.host,
 				json,
 			})
-			if ('exit' in written) return written.exit
+			if ('exit' in written) return written
 			reopenNotes = written.notes
 			if (written.reopened !== undefined) outcome = { ...outcome, reopened: written.reopened }
 		}
 		if (reopen.kind === 'already') outcome = { ...outcome, reopened: alreadyReopenedOf({ input }) }
-		return answerAfterWrite({
-			decision,
+		const open =
+			'write' in decision && decision.write.kind === 'station.end'
+				? openEditAfterEnd({ lotFolder, input, identity })
+				: undefined
+		return {
 			outcome,
-			request,
-			input,
-			lotFolder,
-			json,
+			identity,
+			open,
 			reopen: { notes: reopenNotes, already: reopen.kind === 'already' },
-		})
+		}
 	} catch (error) {
-		return writeFailedExit({ file, error, json })
+		return { exit: writeFailedExit({ file, error, json }) }
 	}
 }
 
@@ -214,30 +248,25 @@ function writeFailedExit(params: { file: string; error: unknown; json: boolean }
 	})
 }
 
-/** The answer once the writes are done: a review end's record refreshed (a retried end heals one a crash left behind), the open edit station an end leaves, then the lines. */
+/** The answer once the writes are done and the station lock is free: a review end's record refreshed (a retried end heals one a crash left behind), then the lines. */
 function answerAfterWrite(params: {
-	decision: StationDecision
 	outcome: StationOutcome
 	request: StationRequest
-	input: LotStateInput
+	identity: LotIdentity
 	lotFolder: string
 	json: boolean
+	open: OpenEditNote | undefined
 	reopen: { notes: string[]; already: boolean }
 }): CommandResult {
-	const { decision, request, input, lotFolder } = params
-	const { identity } = input
+	const { request, lotFolder } = params
 	const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
-	const open =
-		'write' in decision && decision.write.kind === 'station.end'
-			? openEditAfterEnd({ lotFolder, input, identity })
-			: undefined
 	return answerOf({
 		outcome: params.outcome,
 		request,
-		identity,
+		identity: params.identity,
 		json: params.json,
 		warning,
-		open,
+		open: params.open,
 		reopen: params.reopen,
 	})
 }
