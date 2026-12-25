@@ -16,7 +16,7 @@ import { STORE_FILES } from './store.constants.ts'
 import type { LotEvent } from '../events/event.types.ts'
 
 /**
- * The reason `lot land` and `lot approve` refuse the lot in `lotFolder`: its walk asks for a step station (its station, step and why)
+ * The reason `lot land` and `lot approve` refuse the lot in `lotFolder`: its walk asks for a step station or a step-level check (its station or check, step and why)
  * or holds an open run (its why); undefined when it does not, and for a lot the backstop exempts: a simulated lot, a lot
  * that does not read, a lot whose first station start carries no `ordered` mark (none at all included: started before the check), a lot whose
  * checks the walk cannot read, and a hand-over lot. `stateAside`: the walk read over the station records with the lot's
@@ -41,6 +41,15 @@ export function stationOrderEvidenceRefusalOf(params: {
 	})
 	if (next.kind === 'running')
 		return fillMessage({ template: STATION_ORDER_EVIDENCE.running, values: { why: next.why } })
+	if (next.kind === 'check' && next.step !== null)
+		return fillMessage({
+			template: STATION_ORDER_EVIDENCE.check,
+			values: {
+				check: next.check ?? '',
+				position: positionOf(next),
+				why: next.why,
+			},
+		})
 	if (next.kind !== 'station' || next.step === null) return undefined
 	return fillMessage({
 		template: STATION_ORDER_EVIDENCE.station,

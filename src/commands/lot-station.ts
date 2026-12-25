@@ -57,7 +57,7 @@ import {
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
 import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-order.ts'
-import { readStationNext } from '../lib/store/station-records.ts'
+import { readStationOrderInput } from '../lib/store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import { appendTransition } from '../lib/store/transitions.ts'
 import { lotStationSkip } from './lot-station-skip.ts'
@@ -355,17 +355,26 @@ function orderRefusalOf(params: {
 	steps: number
 }): string | undefined {
 	const { request, input } = params
-	const station = readStationNext({ lotFolder: params.lotFolder, input })
+	const { station, stepNexts } = readStationOrderInput({ lotFolder: params.lotFolder, input })
 	const { step, round } = request.fields
 	const refusal = stationOrderRefusalOf({
 		next: station?.next ?? null,
 		steps: params.steps,
 		station: request.station,
+		stepNexts,
 		...(typeof step === 'number' && { step }),
 		...(typeof round === 'number' && { round }),
 	})
 	if (refusal === undefined || station === null) return undefined
-	return stationOrderLineOf({ verb: STATION_VERB, lot: input.identity.name, station })
+	return stationOrderLineOf({
+		verb: STATION_VERB,
+		lot: input.identity.name,
+		station,
+		...(refusal.waiting !== undefined &&
+			typeof step === 'number' && {
+				waiting: { station: request.station, step, next: refusal.waiting },
+			}),
+	})
 }
 
 /**

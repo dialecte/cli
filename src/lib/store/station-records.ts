@@ -23,7 +23,7 @@ import { riskCapOf } from '../risk/risk-records.ts'
 import { readBriefStepCount } from './lot-records.ts'
 import { lotState } from './lot-state.ts'
 import { NEXT_STATION_WHY } from './next-station.constants.ts'
-import { nextStation, runningStart } from './next-station.ts'
+import { nextStation, runningStart, stationWalkOf } from './next-station.ts'
 import { reopenRoundsOf } from './reopen-state.ts'
 import { walkStationOf } from './station-order.ts'
 import {
@@ -36,6 +36,7 @@ import {
 import { skipTimelineEntries } from './station-skips.ts'
 import { STORE_FILES } from './store.constants.ts'
 
+import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
 import type { RecordTimesRead } from '../events/record-times.types.ts'
 import type { TddEntryTime } from '../events/unrecorded-steps.types.ts'
@@ -122,6 +123,21 @@ export function readStationNext(params: {
 }
 
 /**
+ * What a station start is judged against (STP-1 D7): the walk's next and its next for each brief step, from one read of
+ * the records, the timeline mapped and indexed once; a simulated lot: no station, no step read.
+ */
+export function readStationOrderInput(params: { lotFolder: string; input: LotStateInput }): {
+	station: StationNext | null
+	stepNexts: ReadonlyMap<number, LotStatusStation | null>
+} {
+	if (params.input.identity.simulated) return { station: null, stepNexts: new Map() }
+	const records = readStationRecords(params)
+	const timeline = records.timeline.map(asWalkPlacesIt)
+	const { next, stepNexts } = stationWalkOf({ ...records, timeline })
+	return { station: namedRunOf({ next, timeline: records.timeline }), stepNexts }
+}
+
+/**
  * The next station over records already read (the pure half of `readStationNext`): null for a simulated lot.
  */
 export function stationNextOf(params: {
@@ -139,8 +155,14 @@ export function stationNextOf(params: {
 export function walkedNextOf(params: { records: StationRecords }): StationNext {
 	const { records } = params
 	const next = nextStation({ ...records, timeline: records.timeline.map(asWalkPlacesIt) })
+	return namedRunOf({ next, timeline: records.timeline })
+}
+
+/** The walk's next with, for a running station, its raw name, run and why (the running start, R1). */
+function namedRunOf(params: { next: LotStatusStation; timeline: TimelineEntry[] }): StationNext {
+	const { next } = params
 	if (next.kind !== 'running') return { next, run: null }
-	const running = runningStart(records.timeline)
+	const running = runningStart(params.timeline)
 	if (running === null) return { next, run: null }
 	const values = { station: running.station, at: running.at, run: running.run }
 	return {

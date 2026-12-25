@@ -11,6 +11,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { CASE_ID_AMBIGUOUS } from './case-id.constants.ts'
 import { caseIdRefusalOf, caseLabel, nearestCaseIds, resolveCaseId } from './case-id.ts'
+import * as caseId from './case-id.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -183,6 +184,85 @@ describe('resolveCaseId: an id naming no case → unknown, the nearest whole id 
 			caseLabel(PAIR_DECOY),
 		])
 	})
+})
+
+/** The cut pieces of a name through the module's export: its absence is an assertion failure, not a missing-export error. */
+function cutPiecesThroughExport(name: string): unknown {
+	const read: unknown = Reflect.get(caseId, 'cutPiecesOf')
+	expect(typeof read).toBe('function')
+	return typeof read === 'function' ? read({ name }) : undefined
+}
+
+/** `holdsInOrder` through the module's export, as `cutPiecesThroughExport` reads `cutPiecesOf`. */
+function holdsThroughExport(params: { text: string; pieces: string[] }): unknown {
+	const read: unknown = Reflect.get(caseId, 'holdsInOrder')
+	expect(typeof read).toBe('function')
+	return typeof read === 'function' ? read(params) : undefined
+}
+
+describe('cutPiecesOf: the pieces of a cut name, split at each ellipsis and the quote after it (STP-1 R-5)', () => {
+	const CASES: Record<string, { name: string; pieces: string[] }> = {
+		'a name cut once, its closing quote after the ellipsis → the piece before it': {
+			name: "'WS-5 alive, no start recorded -> unco…'",
+			pieces: ["'WS-5 alive, no start recorded -> unco"],
+		},
+		'a name of two cut fields → the pieces around each cut, in order': {
+			name: "pair > 'b…' and 'c…'",
+			pieces: ["pair > 'b", " and 'c"],
+		},
+		'a name with no ellipsis → the name whole': {
+			name: 'adds two numbers',
+			pieces: ['adds two numbers'],
+		},
+		'an ellipsis alone → no piece': {
+			name: "…'",
+			pieces: [],
+		},
+		'a name holding curly quotes → not folded: the pieces keep them': {
+			name: '\u{2018}WS-5 unco…\u{2019}',
+			pieces: ['\u{2018}WS-5 unco', '\u{2019}'],
+		},
+	}
+
+	for (const [name, row] of Object.entries(CASES))
+		it(name, () => {
+			expect(cutPiecesThroughExport(row.name)).toEqual(row.pieces)
+		})
+})
+
+describe('holdsInOrder: the text holds every piece, each after the one before (STP-1 R-5)', () => {
+	const CASES: Record<string, { text: string; pieces: string[]; holds: boolean }> = {
+		'the pieces in order → holds': {
+			text: "'WS-5 alive, no start recorded -> unconfirmed'",
+			pieces: ["'WS-5 alive", ' -> unconf'],
+			holds: true,
+		},
+		'the pieces out of order → does not hold': {
+			text: 'abcdef',
+			pieces: ['cd', 'ab'],
+			holds: false,
+		},
+		'a piece the text lacks → does not hold': {
+			text: 'abcdef',
+			pieces: ['ab', 'xy'],
+			holds: false,
+		},
+		'the second piece inside the first one only → does not hold': {
+			text: 'abcdef',
+			pieces: ['abcd', 'cd'],
+			holds: false,
+		},
+		'no piece → holds': {
+			text: 'abcdef',
+			pieces: [],
+			holds: true,
+		},
+	}
+
+	for (const [name, row] of Object.entries(CASES))
+		it(name, () => {
+			expect(holdsThroughExport({ text: row.text, pieces: row.pieces })).toBe(row.holds)
+		})
 })
 
 /** A name ending in a literal bracketed word: the label of A equals the file and name of B. */

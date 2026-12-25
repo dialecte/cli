@@ -53,7 +53,11 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           refused line, the routes named: restore the file, lot moved then tdd red, or lot gone);
           the red of a case that left its file or the change, earned by a wrong test form, is
           retired by a person with lot gone <case> <reason> --by <person> --lot <lot>: green no
-          longer owes it, and a case put back under that name starts without its earlier receipts
+          longer owes it, and a case put back under that name starts without its earlier receipts; a
+          case with no receipt whose file holds a counted red under a cut title of it (a title
+          vitest cut with an ellipsis, quotes folded on both names) is refused with one line per cut
+          and whole pair, giving the route lot moved <cut> <whole> "<reason>", then tdd red, then
+          tdd green
   parts - a green naming no test file or case, in a lot's own worktree whose package declares
           dialecte.gate.hook, first runs that list's steps that do not count tests (the green judges
           the tests itself), scoped to the base as the commit hook runs them: a failing step refuses

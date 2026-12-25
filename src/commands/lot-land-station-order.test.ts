@@ -1,8 +1,9 @@
 /**
- * `lot land` and the walk's order (NXT-1 D4, R8, R10, R19): a CI-first lot whose first station start carries the
- * `ordered` mark and whose walk still asks a step station (the FC-2 final state: the implementer ran past the test
- * review) or holds an open run is refused, exit 1, naming the station, its step and the walk's why: nothing pushed, no
- * change request opened. A lot whose test review a person skipped before the implementer started, a lot with no
+ * `lot land` and the walk's order (NXT-1 D4, R8, R10, R19, STP-1 A-18): a CI-first lot whose first station start
+ * carries the `ordered` mark and whose walk still asks a step station (the FC-2 final state: the implementer ran past
+ * the test review), a step-level check (its red, its claim's green, the green of a revised step) or holds an open run
+ * is refused, exit 1, naming the station or the check, its step and the walk's why: nothing pushed, no change request
+ * opened. A lot whose test review a person skipped before the implementer started, a lot with no
  * station entry and a lot whose first start has no mark (started before the check) land as today. Every record is
  * written whole, raw, at the test day's clock.
  */
@@ -35,24 +36,29 @@ function stationLines(params: {
 	start: string
 	end: string | null
 	ordered: boolean
+	verdict?: string
 }): unknown[] {
 	const position = { step: 1, worktreeCli: STEP_EVENTS_CLI }
 	const [start, ...end] = stationRun({
-		run: `run-${params.station}`,
+		run: `run-${params.station}-${params.start}`,
 		station: params.station,
 		start: params.start,
 		end: params.end,
 		startFields: { ...position, ...(params.ordered && { ordered: true }) },
-		endFields: position,
+		endFields: { ...position, ...(params.verdict !== undefined && { verdict: params.verdict }) },
 	})
 	return [start, ...end]
 }
 
-/** A passing `tdd red` of the lot's worktree at `clock`. */
-function redLines(params: { lot: ScopeGuardLot; clock: string }): unknown[] {
+/** A passing `tdd red` or `tdd green` of the lot's worktree at `clock`. */
+function checkLines(params: {
+	lot: ScopeGuardLot
+	check: 'tdd-red' | 'tdd-green'
+	clock: string
+}): unknown[] {
 	return stepRun({
-		run: 'run-tdd-red',
-		step: 'tdd-red',
+		run: `run-${params.check}-${params.clock}`,
+		step: params.check,
 		start: params.clock,
 		end: params.clock,
 		worktree: params.lot.worktree,
@@ -68,7 +74,7 @@ function fc2Lines(params: { lot: ScopeGuardLot; ordered: boolean }): unknown[] {
 			end: '09:00:01',
 			ordered: params.ordered,
 		}),
-		...redLines({ lot: params.lot, clock: '09:00:02' }),
+		...checkLines({ lot: params.lot, check: 'tdd-red', clock: '09:00:02' }),
 		...stationLines({
 			station: 'implementer',
 			start: '09:00:04',
@@ -183,10 +189,121 @@ describe(
 	},
 )
 
+/** The test-writer ended and its red proved at 09:00:00-09:00:02, as the first run of a lot. */
+function writtenLines(lot: ScopeGuardLot): unknown[] {
+	return [
+		...stationLines({ station: 'test-writer', start: '09:00:00', end: '09:00:01', ordered: true }),
+		...checkLines({ lot, check: 'tdd-red', clock: '09:00:02' }),
+	]
+}
+
+/** An implemented step 1 (reviewed, implemented, a green) revised: its test-writer again, a red, an approving review; no green after it. */
+function revisedLines(lot: ScopeGuardLot): unknown[] {
+	return [
+		...writtenLines(lot),
+		...stationLines({
+			station: 'test-reviewer',
+			start: '09:00:03',
+			end: '09:00:04',
+			ordered: true,
+			verdict: 'approve',
+		}),
+		...stationLines({ station: 'implementer', start: '09:00:05', end: '09:00:06', ordered: true }),
+		...checkLines({ lot, check: 'tdd-green', clock: '09:00:07' }),
+		...stationLines({ station: 'test-writer', start: '09:00:08', end: '09:00:09', ordered: true }),
+		...checkLines({ lot, check: 'tdd-red', clock: '09:00:10' }),
+		...stationLines({
+			station: 'test-reviewer',
+			start: '09:00:11',
+			end: '09:00:12',
+			ordered: true,
+			verdict: 'approve',
+		}),
+	]
+}
+
+describe(
+	'lot land: a walk that still asks a step-level check refuses the land (A-18)',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it.each(
+			[
+				{
+					name: "A-18: the test-writer ended, its red not proved -> refused naming the check tdd-red, step 1 and the walk's why",
+					records: function redAsked(lot: ScopeGuardLot) {
+						writeEvents({
+							lot,
+							lines: stationLines({
+								station: 'test-writer',
+								start: '09:00:00',
+								end: '09:00:01',
+								ordered: true,
+							}),
+						})
+					},
+					pattern:
+						/^lot land: .*tdd-red.*step 1.*test-writer step 1 ended, red not proved.*: nothing pushed$/,
+				},
+				{
+					name: "A-18: the implementer ended after a skipped review, no green after it -> refused naming the check tdd-green, step 1 and the walk's why",
+					records: function claimAsked(lot: ScopeGuardLot) {
+						writeEvents({ lot, lines: writtenLines(lot) })
+						writeTestReviewSkip({ lot, clock: '09:00:03' })
+						writeEvents({
+							lot,
+							lines: stationLines({
+								station: 'implementer',
+								start: '09:00:04',
+								end: '09:00:05',
+								ordered: true,
+							}),
+						})
+					},
+					pattern:
+						/^lot land: .*tdd-green.*step 1.*implementer step 1 ended, claim unchecked.*: nothing pushed$/,
+				},
+				{
+					name: "A-18: a step revised after its implementation, no green after the review -> refused naming the check tdd-green, step 1 and the walk's why",
+					records: function revisedAsked(lot: ScopeGuardLot) {
+						writeEvents({ lot, lines: revisedLines(lot) })
+					},
+					pattern:
+						/^lot land: .*tdd-green.*step 1.*step 1: revised after implementation, a passing whole tdd green closes it.*: nothing pushed$/,
+				},
+			].map(function titled(row): [string, typeof row] {
+				return [row.name, row]
+			}),
+		)('%s', (_title, { records, pattern }) => {
+			const lot = lotWith(records)
+
+			expect(landed(lot)).toEqual({
+				exitCode: 1,
+				lines: [expect.stringMatching(pattern)],
+				pushed: false,
+				opened: [],
+			})
+		})
+
+		it('A-18: a step revised after its implementation, a passing green after the review: nothing is owed, it lands, pushed', () => {
+			const lot = lotWith(function revisedClosed(scoped) {
+				writeEvents({
+					lot: scoped,
+					lines: [
+						...revisedLines(scoped),
+						...checkLines({ lot: scoped, check: 'tdd-green', clock: '09:00:13' }),
+					],
+				})
+			})
+
+			expect(landed(lot)).toMatchObject({ exitCode: 0, pushed: true })
+		})
+	},
+)
+
 describe('lot land: what lands as today (R10, R19)', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 	it.each([
 		{
-			name: 'R10: the test review skipped by a person before the implementer started',
+			name: 'R10: the test review skipped by a person before the implementer started, its claim proven by a green',
 			records: function skipped(lot: ScopeGuardLot) {
 				writeEvents({
 					lot,
@@ -197,18 +314,21 @@ describe('lot land: what lands as today (R10, R19)', { timeout: SCRATCH_GIT_CASE
 							end: '09:00:01',
 							ordered: true,
 						}),
-						...redLines({ lot, clock: '09:00:02' }),
+						...checkLines({ lot, check: 'tdd-red', clock: '09:00:02' }),
 					],
 				})
 				writeTestReviewSkip({ lot, clock: '09:00:03' })
 				writeEvents({
 					lot,
-					lines: stationLines({
-						station: 'implementer',
-						start: '09:00:04',
-						end: '09:00:05',
-						ordered: true,
-					}),
+					lines: [
+						...stationLines({
+							station: 'implementer',
+							start: '09:00:04',
+							end: '09:00:05',
+							ordered: true,
+						}),
+						...checkLines({ lot, check: 'tdd-green', clock: '09:00:06' }),
+					],
 				})
 			},
 		},

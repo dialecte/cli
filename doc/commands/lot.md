@@ -459,10 +459,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          longer holds stops counting
   land - then the walk of a lot whose first station start carries the ordered mark (a start the
          walk's order accepted) is held: a walk that still asks for a step station (test-writer,
-         test-reviewer, implementer) or holds an open run refuses (exit 1, no entry, no move,
-         nothing pushed, no change request), naming the station, its step and the walk's why; a lot
-         whose first start has no mark (started before the check), a simulated lot, a hand-over lot
-         and a lot whose checks the walk cannot read land as before
+         test-reviewer, implementer) or holds an open run, or still asks a step-level check (tdd
+         green after a revision of an implemented step, tdd red, an implementer claim's check)
+         refuses (exit 1, no entry, no move, nothing pushed, no change request), naming the station
+         or the check, its step and the walk's why; a lot whose first start has no mark (started
+         before the check), a simulated lot, a hand-over lot and a lot whose checks the walk cannot
+         read land as before
   land - between the scope hold and the tests.json hold, the lot's commits since its lot base: a
          trailer, an author or a committer naming a coding-agent host (its signatures in the host
          table), or a forbidden word or reference in a message, refuses (exit 1, no entry, no move,
@@ -718,15 +720,22 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     but the retry of a running non-edit station; a test-writer --step <n> of a brief step always
     starts (the revise route re-walks that step); while a check is next only the station that
     repairs it starts (tdd red: the step's test-writer; the step's claim (tdd green, and the fast
-    gate in records mode): the step's implementer or test-writer; a round's claim: its fixer, or an
-    implementer or test-writer of a brief step; the independent fixer's claim and a closing check:
-    an edit station) and the line names the check and its command; while a snapshot is next only a
-    test-writer re-entry starts and the line names lot snapshot; implementer-strong is the walk's
-    implementer; a name outside the walk's seven stations, a simulated lot, a --reopen start and a
-    walk with no station to compare (a question, an answer, a hand-over, land, none, unknown) are
-    not checked; the lot state, round, running-edit and kind refusals come first; a start the check
-    accepts is written with ordered: true, a field no request sets (a --from file holding ordered is
-    refused, naming it)
+    gate in records mode): the step's implementer or test-writer, and while the check is a step's
+    tdd green also the implementer of a later brief step (--step m above that step, once that
+    implementer ended (not back, exit 0) the walk asks tdd green for its step, and a passing whole
+    tdd green that proves its claim also closes the earlier step; the later implementer is admitted
+    only when every brief step between is done and the walk names that step's implementer (or the
+    step is done), and the station the walk names for the lowest later step not done (its
+    test-reviewer too) is admitted; else the refusal adds <station> --step m waits for step k, not
+    done yet: <the command the walk asks for step k> (a test-writer's followed by: then dialecte tdd
+    red before any other station)); a round's claim: its fixer, or an implementer or test-writer of
+    a brief step; the independent fixer's claim and a closing check: an edit station) and the line
+    names the check and its command; while a snapshot is next only a test-writer re-entry starts and
+    the line names lot snapshot; implementer-strong is the walk's implementer; a name outside the
+    walk's seven stations, a simulated lot, a --reopen start and a walk with no station to compare
+    (a question, an answer, a hand-over, land, none, unknown) are not checked; the lot state, round,
+    running-edit and kind refusals come first; a start the check accepts is written with ordered:
+    true, a field no request sets (a --from file holding ordered is refused, naming it)
   station skip - a person's signature (from the main checkout of the lot's repository; never an
     orchestrator, a lot session or a station) on the skip of the walk's next test-reviewer (--step
     <n>) or reviewer (--round <n>): appends { schema, at, station, step|round, by, reason }

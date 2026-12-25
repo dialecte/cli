@@ -35,6 +35,9 @@ export const STATION_ORDER_LINES = {
 	check: "{verb}: refused: {lot}'s next check is {check}{position}: {why}; run it first: {command}",
 	snapshot:
 		"{verb}: refused: {lot}'s next is the snapshot of round {round}: {why}; take it first: {command}",
+	waits: '; {station} --step {step} waits for step {waiting}, not done yet: {command}',
+	waitsThenRed:
+		'; {station} --step {step} waits for step {waiting}, not done yet: {command}, then {red} before any other station',
 	step: ' (step {step})',
 	round: ' (round {round})',
 } as const
@@ -45,6 +48,7 @@ export const STATION_ORDER_LINES = {
  */
 export const STATION_ORDER_EVIDENCE = {
 	station: 'the walk still asks for {station}{position}: {why}',
+	check: 'the walk still asks for the check {check}{position}: {why}',
 	running: 'the walk holds an open run: {why}',
 	land: 'lot land: {reason}: nothing pushed',
 } as const
