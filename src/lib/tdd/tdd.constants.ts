@@ -473,6 +473,13 @@ export const REPORT_LINE_SEPARATOR = ' / '
 
 export const NO_RED_RECEIPT = 'no red receipt: the test station runs tdd red first'
 
+/**
+ * The refusal of a case with no receipt whose file holds a counted red under a cut title of it, one line per pair:
+ * `{cut}` and `{whole}` the ids as shell words. The route: `lot moved`, then `tdd red` (carries the cut red), then `tdd green`.
+ */
+export const CUT_TITLE_RED_RECEIPT =
+	'no red receipt under this title, its red sits under a cut title: lot moved {cut} {whole} "<reason>", then tdd red, then tdd green'
+
 export const TDD_SUBCOMMANDS = ['red', 'green', 'status'] as const
 
 /** The gate step that checks the receipts, after the hygiene. */

@@ -72,6 +72,12 @@ export const NEXT_STATION_WHY = {
 	testReviewBackLimit: 'test review back {limit} times',
 	notImplemented: 'step {step}: tests approved, not implemented',
 	notImplementedLow: 'step {step}: red proved, not implemented',
+	revisedGreenAsked:
+		'step {step}: revised after implementation, a passing whole tdd green closes it',
+	revisedGreenFailed:
+		'step {step}: the whole tdd green failed after the revision, the implementer repairs it',
+	revisedWindowClosed:
+		'step {step}: revised after implementation, then {edit}: an implementer run closes it',
 	testWrong: 'the implementer says a test is wrong',
 	claimUnchecked: 'implementer step {step} ended, claim unchecked',
 	redWindowClosed:

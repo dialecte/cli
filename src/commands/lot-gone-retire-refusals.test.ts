@@ -118,7 +118,8 @@ const ROWS: Refusal[] = [
 				},
 			}),
 	},
-	...['orchestrator', 'lot-session'].map((by): Refusal => ({
+	// a station name signs as a session: refused like the lot-session (STP-1 R-4)
+	...['orchestrator', 'lot-session', 'implementer', 'test-reviewer'].map((by): Refusal => ({
 		row: `X3: --by ${by} from the main checkout → exit 2, the signer refusal of verb gone, nothing written`,
 		cwd: (stranded) => stranded.lot.start.repository,
 		words: (stranded) => retireWordsOf({ stranded, by }),

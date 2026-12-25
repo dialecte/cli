@@ -169,7 +169,10 @@ function landedNextOf(params: {
  * one), a running one to end, a check, a snapshot, the beyond-cap snapshot of the cap question; undefined for a
  * hand-over to write, an unknown position and any other answer (the manual line stands).
  */
-function stationCommandOf(params: { name: string; station: StationNext }): string | undefined {
+export function stationCommandOf(params: {
+	name: string
+	station: StationNext
+}): string | undefined {
 	const { name } = params
 	const { next, run } = params.station
 	const round = String(next.round)

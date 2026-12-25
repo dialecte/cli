@@ -53,7 +53,11 @@ export function capOf(params: { effort: BriefEffort | undefined }): number {
  * section 4). One pass indexes the timeline by position; each phase then reads that index.
  */
 export function nextStation(records: StationRecords): LotStatusStation {
-	const walk: StationWalk = { records, index: indexTimeline(records.timeline) }
+	return walkNextOf({ records, index: indexTimeline(records.timeline) })
+}
+
+/** The first unmet row of the walk over an indexed timeline. */
+function walkNextOf(walk: StationWalk): LotStatusStation {
 	return (
 		terminalStateNext(walk) ??
 		questionNext(walk) ??
@@ -63,6 +67,20 @@ export function nextStation(records: StationRecords): LotStatusStation {
 		reviewRoundsNext(walk) ??
 		closingNext(walk)
 	)
+}
+
+/**
+ * The walk's next and, for each brief step, its `stepNext` (null: done), from one `indexTimeline` pass over the
+ * timeline as the walk places it (`asWalkPlacesIt` already applied) (STP-1 D7).
+ */
+export function stationWalkOf(records: StationRecords): {
+	next: LotStatusStation
+	stepNexts: ReadonlyMap<number, LotStatusStation | null>
+} {
+	const walk: StationWalk = { records, index: indexTimeline(records.timeline) }
+	const stepNexts = new Map<number, LotStatusStation | null>()
+	for (let step = 1; step <= records.steps; step++) stepNexts.set(step, stepNext({ walk, step }))
+	return { next: walkNextOf(walk), stepNexts }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -384,13 +402,20 @@ function implementationNext(params: {
 }): LotStatusStation | null {
 	const { walk, ends, step, after, why } = params
 	const implemented = lastEndOf({ ends, station: 'implementer', after })
-	if (implemented === undefined) return stationNext({ walk, station: 'implementer', step, why })
+	if (implemented === undefined) {
+		const revised = revisedNext({ walk, ends, step, after })
+		return revised === undefined
+			? stationNext({ walk, station: 'implementer', step, why })
+			: revised
+	}
 	if (!isEnded(implemented)) return againNext({ walk, end: implemented, step })
 	if (implemented.verdict === 'back')
 		return stationNext({ walk, station: 'test-writer', step, why: whyOf({ name: 'testWrong' }) })
 	const unmet = unmetClaimChecks({ walk, claim: implemented, role: 'implementer' })
 	if (unmet.length === 0) return null
-	if (isWindowClosed({ walk, checks: unmet, claim: implemented }))
+	if (isWindowClosed({ walk, checks: unmet, claim: implemented })) {
+		const later = laterStepClaimNext({ walk, step, from: implemented.position })
+		if (later !== undefined) return later
 		return stationNext({
 			walk,
 			station: 'implementer',
@@ -400,11 +425,102 @@ function implementationNext(params: {
 				values: { step, edit: closingEditOf({ walk, claim: implemented }) },
 			}),
 		})
+	}
 	return checkNext({
 		walk,
 		check: claimCheckAsked({ walk, role: 'implementer' }),
 		step,
 		why: whyOf({ name: 'claimUnchecked', values: { step } }),
+	})
+}
+
+/**
+ * A step revised after its implementation (STP-1 D1): its last implementer end ended, not `back`, before the last
+ * test-writer end, in events mode. One window from `max(after, written)` reads the whole `tdd green`: a passing point
+ * closes the step (`null`), a failed one names the implementer, none asks the green while the window is open and names
+ * the implementer once an edit station closed it. `undefined` when the step is not such a revision (the caller's row).
+ */
+function revisedNext(params: {
+	walk: StationWalk
+	ends: PlacedEnd[]
+	step: number
+	after: number
+}): LotStatusStation | null | undefined {
+	const { walk, ends, step, after } = params
+	if (walk.records.checks !== 'events') return undefined
+	const written = lastEndOf({ ends, station: 'test-writer' })
+	const implemented = lastEndOf({ ends, station: 'implementer' })
+	if (written === undefined || implemented === undefined) return undefined
+	if (!isEnded(implemented) || implemented.verdict === 'back') return undefined
+	if (implemented.position >= written.position) return undefined
+	const start = Math.max(after, written.position)
+	const point = lastCheckPoint({
+		walk,
+		check: 'tdd-green',
+		from: start,
+		before: boundOf({ walk, check: 'tdd-green', after: start }),
+	})
+	if (point?.passed === true) return null
+	const later = laterStepClaimNext({ walk, step, from: start })
+	if (later !== undefined) return later
+	if (point !== undefined)
+		return stationNext({
+			walk,
+			station: 'implementer',
+			step,
+			why: whyOf({ name: 'revisedGreenFailed', values: { step } }),
+		})
+	if (isWindowClosed({ walk, checks: ['tdd-green'], claim: { position: start } }))
+		return stationNext({
+			walk,
+			station: 'implementer',
+			step,
+			why: whyOf({
+				name: 'revisedWindowClosed',
+				values: { step, edit: closingEditOf({ walk, claim: { position: start } }) },
+			}),
+		})
+	return checkNext({
+		walk,
+		check: 'tdd-green',
+		step,
+		why: whyOf({ name: 'revisedGreenAsked', values: { step } }),
+	})
+}
+
+/**
+ * A later brief step's implementer that ended after `from` carries the earlier step it bounded (STP-1 D5), events mode
+ * only: `null` when a whole `tdd green` proves its claim (the earlier step is done), the later step's green check while
+ * its claim is open, `undefined` when D5 is off or its window closed unproven (the caller's result stands).
+ */
+function laterStepClaimNext(params: {
+	walk: StationWalk
+	step: number
+	from: number
+}): LotStatusStation | null | undefined {
+	const { walk, step, from } = params
+	if (walk.records.checks !== 'events') return undefined
+	let later: { claim: PlacedEnd; step: number } | undefined
+	for (let at = step + 1; at <= walk.records.steps; at += 1) {
+		const claim = lastEndOf({
+			ends: walk.index.stepEnds.get(at) ?? [],
+			station: 'implementer',
+			after: from,
+		})
+		if (claim === undefined) continue
+		if (later === undefined || claim.position > later.claim.position) later = { claim, step: at }
+	}
+	if (later === undefined) return undefined
+	const { claim } = later
+	if (!isEnded(claim) || claim.verdict === 'back') return undefined
+	const proof = claimChecked({ walk, check: 'tdd-green', claim })
+	if (proof !== null && proof > from) return null
+	if (isWindowClosed({ walk, checks: ['tdd-green'], claim })) return undefined
+	return checkNext({
+		walk,
+		check: 'tdd-green',
+		step: later.step,
+		why: whyOf({ name: 'claimUnchecked', values: { step: later.step } }),
 	})
 }
 
@@ -800,7 +916,7 @@ function claimChecked(params: {
 function isWindowClosed(params: {
 	walk: StationWalk
 	checks: readonly CheckName[]
-	claim: PlacedEnd
+	claim: Pick<PlacedEnd, 'position'>
 }): boolean {
 	const { walk, checks, claim } = params
 	if (walk.records.checks === 'none') return false
@@ -810,7 +926,7 @@ function isWindowClosed(params: {
 }
 
 /** The edit station that closed a claim's window, as `<station> start` or `<station> end`. */
-function closingEditOf(params: { walk: StationWalk; claim: PlacedEnd }): string {
+function closingEditOf(params: { walk: StationWalk; claim: Pick<PlacedEnd, 'position'> }): string {
 	const { walk, claim } = params
 	const position = walk.index.editPositions.find(function isLaterEdit(at) {
 		return at > claim.position

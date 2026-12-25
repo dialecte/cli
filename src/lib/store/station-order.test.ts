@@ -52,7 +52,15 @@ function nextOf(params: {
 	}
 }
 
-type Start = { station: string; step?: number; round?: number }
+/** The walk's next for each brief step (`null`: done), as `stationOrderRefusalOf` reads it to admit a later start. */
+type StepNexts = ReadonlyMap<number, LotStatusStation | null>
+
+type Start = {
+	station: string
+	step?: number
+	round?: number
+	stepNexts?: StepNexts
+}
 
 /** One start against one next: the refusal expected (the walk's next it names), none when allowed. */
 type Row = {
@@ -68,6 +76,8 @@ type Group = {
 	label: string
 	next: LotStatusStation | null
 	steps?: number
+	/** The walk's next of each brief step, merged into every start of the group. */
+	stepNexts?: StepNexts
 	allowed: Start[]
 	refused: Start[]
 }
@@ -93,7 +103,7 @@ function rowsOf(group: Group): Row[] {
 			name: `${group.label}, start ${startText(start)} -> ${refused ? 'refused' : 'allowed'}`,
 			next: group.next,
 			steps: group.steps ?? 1,
-			start,
+			start: { ...start, ...(group.stepNexts === undefined ? {} : { stepNexts: group.stepNexts }) },
 			expected: refused && group.next !== null ? { next: group.next } : undefined,
 		}
 	})
@@ -105,6 +115,12 @@ const TEST_REVIEWER_1 = { station: 'test-reviewer', step: 1 }
 const REVIEWER_1 = { station: 'reviewer', round: 1 }
 const INDEPENDENT = { station: 'independent-reviewer' }
 const FIXER = { station: 'fixer' }
+
+/** The walk's step-level `tdd-green` check of `step`. */
+const GREEN_STEP_1 = nextOf({ kind: 'check', check: 'tdd-green', step: 1 })
+const GREEN_STEP_2 = nextOf({ kind: 'check', check: 'tdd-green', step: 2 })
+const IMPLEMENTER_STEP_2 = nextOf({ kind: 'station', station: 'implementer', step: 2 })
+const IMPLEMENTER_STEP_3 = nextOf({ kind: 'station', station: 'implementer', step: 3 })
 
 const GROUPS: Group[] = [
 	{
@@ -191,13 +207,56 @@ const GROUPS: Group[] = [
 		next: nextOf({ kind: 'check', check: 'tdd-green', step: 1 }),
 		steps: 2,
 		allowed: [IMPLEMENTER_1, TEST_WRITER_1],
-		refused: [
-			FIXER,
+		refused: [FIXER, { station: 'implementer' }, TEST_REVIEWER_1, REVIEWER_1],
+	},
+	{
+		label:
+			'A-14: next check tdd-green step 1 of two, the exit: a later step implementer (m above n) repairs it',
+		next: GREEN_STEP_1,
+		steps: 2,
+		stepNexts: new Map([
+			[1, GREEN_STEP_1],
+			[2, IMPLEMENTER_STEP_2],
+		]),
+		allowed: [{ station: 'implementer', step: 2 }],
+		refused: [],
+	},
+	{
+		label: 'A-14: next check tdd-green step 2 of three, m above n allowed, m not above n as today',
+		next: GREEN_STEP_2,
+		steps: 3,
+		stepNexts: new Map([
+			[1, GREEN_STEP_2],
+			[2, GREEN_STEP_2],
+			[3, IMPLEMENTER_STEP_3],
+		]),
+		allowed: [
+			{ station: 'implementer', step: 3 },
 			{ station: 'implementer', step: 2 },
-			{ station: 'implementer' },
-			TEST_REVIEWER_1,
-			REVIEWER_1,
+			{ station: 'test-writer', step: 2 },
 		],
+		refused: [
+			IMPLEMENTER_1,
+			{ station: 'implementer' },
+			{ station: 'implementer', step: 4 },
+			FIXER,
+			{ station: 'fixer', round: 1 },
+			TEST_REVIEWER_1,
+		],
+	},
+	{
+		label: 'A-14: next check tdd-red step 1 of two, the exit does not reach it',
+		next: nextOf({ kind: 'check', check: 'tdd-red', step: 1 }),
+		steps: 2,
+		allowed: [TEST_WRITER_1],
+		refused: [{ station: 'implementer', step: 2 }],
+	},
+	{
+		label: 'A-14: next check tdd-green-and-gate-fast step 1 of two, the exit does not reach it',
+		next: nextOf({ kind: 'check', check: 'tdd-green-and-gate-fast', step: 1 }),
+		steps: 2,
+		allowed: [IMPLEMENTER_1],
+		refused: [{ station: 'implementer', step: 2 }],
 	},
 	{
 		label:

@@ -56,6 +56,7 @@ import { formatDuration } from '../lib/progress/format-duration.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
+import { shellWord } from '../lib/shell-quote.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import {
@@ -64,7 +65,15 @@ import {
 	CARRIED_PASSES_ON_BASE,
 } from '../lib/tdd/carry-over.constants.ts'
 import { lotCarryOf, readCarry } from '../lib/tdd/carry-over.ts'
-import { caseLabel, isCaseForm, ledgerCasesOf } from '../lib/tdd/case-id.ts'
+import { CUT_PIECE_SEPARATOR } from '../lib/tdd/case-id.constants.ts'
+import {
+	caseLabel,
+	cutPiecesOf,
+	foldQuotes,
+	holdsInOrder,
+	isCaseForm,
+	ledgerCasesOf,
+} from '../lib/tdd/case-id.ts'
 import { createSkippedAsWrittenReader, frozenHashOf, isProvenNow } from '../lib/tdd/case-status.ts'
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
@@ -182,6 +191,7 @@ import {
 	MODULE_MOCK_REFUSAL,
 	VITEST_PROJECTS_STEP,
 	VITEST_VI_BINDING,
+	CUT_TITLE_RED_RECEIPT,
 	NO_RED_RECEIPT,
 	NOT_RUN_CASE_STATES,
 	NOTHING_CHANGED_SINCE_RED,
@@ -284,6 +294,7 @@ import type {
 	TddReceipt,
 	TddSubcommand,
 	TddTargets,
+	CutTitlePair,
 	TestCaseId,
 	TestDependencies,
 	TestRunFailure,
@@ -2511,6 +2522,8 @@ async function runGreen(params: {
 			(!NOT_RUN_CASE_STATES.includes(testCase.state) || isSkippedAtThisRun(testCase))
 		)
 	}
+	// the ledger's red cases, read once: the cut-title orphans of a case with no proof are among them
+	const redCases = ledgerCasesOf({ ledger: context.ledger, kind: 'red' })
 	const verdicts = cases.filter(isJudgedByGreen).map(function judgeCase(testCase) {
 		const movedFile = movedFiles.has(testCase.file)
 		const testFileHash = testCode.get(testCase.file) ?? ''
@@ -2536,6 +2549,15 @@ async function runGreen(params: {
 					testCase,
 					proof,
 					freeze: freezeOf(testCase.file),
+					cutPairs: proof
+						? []
+						: cutTitlePairsOf({
+								context,
+								testCase: idOf(testCase),
+								redCases,
+								acceptances,
+								revisions,
+							}),
 					testCode,
 					productionHash,
 					movedFile,
@@ -2580,13 +2602,16 @@ async function runGreen(params: {
 			proven: refusal === undefined && !isTestOnlyProof(proof),
 		})
 		if (refusal) {
-			entries.push({ ...base, kind: 'refused', reason: refusal })
+			// a refusal of several lines (one per cut-title pair): the first on the case's line, the others beneath it
+			const [first, ...more] = refusal.split('\n')
+			entries.push({ ...base, kind: 'refused', reason: joinParts([first, ...more]) })
 			lines.push(
 				statusLine({
 					label: 'refused',
 					id: caseLabel(testCase),
-					detail: joinParts([refusal, ...notes]),
+					detail: joinParts([first, ...notes]),
 				}),
+				...more,
 			)
 		} else if (proof && isTestOnlyProof(proof)) {
 			// a pass needing no red: recorded again when the production or the test file moved on since its last run
@@ -2823,6 +2848,8 @@ function greenRefusal(params: {
 	proof: TddReceipt | undefined
 	/** The freeze of the case's file at its hash now, read once for the file. */
 	freeze: FileFreeze
+	/** The counted reds recorded under a cut title of the case, each with the case (only read when there is no proof). */
+	cutPairs: readonly CutTitlePair[]
 	testCode: Map<string, string>
 	productionHash: string
 	/** The case's file is moved with its bytes: a freeze of its path at other bytes says nothing now. */
@@ -2836,7 +2863,20 @@ function greenRefusal(params: {
 		const open = openNoteOf({ freeze: params.freeze, testCase: idOf(testCase) })
 		if (open !== undefined) return open
 	}
-	if (!proof) return NO_RED_RECEIPT
+	if (!proof)
+		return params.cutPairs.length === 0
+			? NO_RED_RECEIPT
+			: params.cutPairs
+					.map((pair) =>
+						fillMessage({
+							template: CUT_TITLE_RED_RECEIPT,
+							values: {
+								cut: shellWord(caseLabel(pair.cut)),
+								whole: shellWord(caseLabel(pair.whole)),
+							},
+						}),
+					)
+					.join('\n')
 	if (!params.movedFile) {
 		// as frozen; a file no red recorded, as its proof saw it
 		const fileUntouched = isFileAsFrozen({
@@ -3249,6 +3289,38 @@ function unlistedLineOf(file: UnlistedFile): string {
 /** The parts of a line's detail that are not empty, two spaces apart. */
 function joinParts(parts: readonly string[]): string {
 	return parts.filter(Boolean).join('  ')
+}
+
+/**
+ * The counted reds of the file and project of the case whose name is a cut form of its name (quotes folded on both: the
+ * name holds a cut separator, and the case's name holds its pieces in order), each paired with the case. A plain
+ * substring name is no cut; a red retired, rolled back or skipped does not count.
+ */
+function cutTitlePairsOf(params: {
+	context: TddContext
+	testCase: TestCaseId
+	redCases: readonly TestCaseId[]
+	acceptances: readonly LotCaseEntry[]
+	revisions: readonly LotCaseEntry[]
+}): CutTitlePair[] {
+	const { context, testCase, redCases, acceptances, revisions } = params
+	const whole = foldQuotes(testCase.name)
+	return redCases
+		.filter((red) => red.file === testCase.file && red.project === testCase.project)
+		.filter(function isCutOf(red) {
+			const cut = foldQuotes(red.name)
+			return (
+				red.name !== testCase.name &&
+				CUT_PIECE_SEPARATOR.test(cut) &&
+				holdsInOrder({ text: whole, pieces: cutPiecesOf({ name: cut }) })
+			)
+		})
+		.filter((red) =>
+			countingOfCase({ context, testCase: red, acceptances, revisions }).counting.some(
+				(receipt) => receipt.kind === 'red',
+			),
+		)
+		.map((cut) => ({ cut, whole: testCase }))
 }
 
 /** The receipts of the case split by the read rule, read with the run's ledger and the lot store's retirements. */

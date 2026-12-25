@@ -16,6 +16,9 @@ import type { TestCodePath, TestCodePresence } from './test-code-presence.types.
  */
 export type TestCaseId = { file: string; name: string; project: string }
 
+/** A counted red recorded under the cut title of a case (`cut`) and the whole case it belongs to (`whole`). */
+export type CutTitlePair = { cut: TestCaseId; whole: TestCaseId }
+
 /** Which projects a case id without a ` [project]` suffix names: the one case, or the case in every project. */
 export type CaseIdProjects = 'exact' | 'every'
 

@@ -237,7 +237,7 @@ export function nearestCaseIds(params: {
 		...inFile.filter((testCase) => testCase.project === reading.project),
 		...inFile.filter((testCase) => testCase.project !== reading.project),
 	]
-	const pieces = reading.name.split(CUT_PIECE_SEPARATOR).filter((piece) => piece !== '')
+	const pieces = cutPiecesOf({ name: reading.name })
 	const holding = ranked
 		.filter((testCase) => holdsInOrder({ text: foldQuotes(testCase.name), pieces }))
 		.map(caseLabel)
@@ -249,8 +249,13 @@ export function nearestCaseIds(params: {
 	return [...holding, ...closest].slice(0, NEAREST_CASE_ID_LIMIT)
 }
 
+/** The pieces of a name around each cut (`CUT_PIECE_SEPARATOR`), empty ones dropped. The name is not folded: callers fold first. */
+export function cutPiecesOf(params: { name: string }): string[] {
+	return params.name.split(CUT_PIECE_SEPARATOR).filter((piece) => piece !== '')
+}
+
 /** The text holds every piece, each after the one before. */
-function holdsInOrder(params: { text: string; pieces: readonly string[] }): boolean {
+export function holdsInOrder(params: { text: string; pieces: readonly string[] }): boolean {
 	let from = 0
 	for (const piece of params.pieces) {
 		const at = params.text.indexOf(piece, from)
