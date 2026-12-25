@@ -115,7 +115,7 @@ const ROWS: Row[] = [
 			kind: 'station',
 			station: 'implementer',
 			step: 1,
-			why: 'step 1: the whole tdd green failed after the revision, the implementer repairs it',
+			why: 'step 1: the whole tdd green failed after the revision (a red case of this step or of a later one), the implementer repairs it',
 		},
 	},
 	{

@@ -75,7 +75,7 @@ export const NEXT_STATION_WHY = {
 	revisedGreenAsked:
 		'step {step}: revised after implementation, a passing whole tdd green closes it',
 	revisedGreenFailed:
-		'step {step}: the whole tdd green failed after the revision, the implementer repairs it',
+		'step {step}: the whole tdd green failed after the revision (a red case of this step or of a later one), the implementer repairs it',
 	revisedWindowClosed:
 		'step {step}: revised after implementation, then {edit}: an implementer run closes it',
 	testWrong: 'the implementer says a test is wrong',

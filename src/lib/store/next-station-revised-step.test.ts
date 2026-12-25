@@ -35,7 +35,7 @@ const BASE_RECORDS: StationRecords = {
 
 const GREEN_ASKED = 'step 1: revised after implementation, a passing whole tdd green closes it'
 const GREEN_FAILED =
-	'step 1: the whole tdd green failed after the revision, the implementer repairs it'
+	'step 1: the whole tdd green failed after the revision (a red case of this step or of a later one), the implementer repairs it'
 const NOT_IMPLEMENTED = 'step 1: tests approved, not implemented'
 const CLAIM_UNCHECKED = 'implementer step 1 ended, claim unchecked'
 
