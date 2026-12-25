@@ -29,6 +29,8 @@ import {
 	createLotVitestPackage,
 	reviseInStation,
 } from '../../test/tdd-store-lot-package.ts'
+import { TDO_GUARD_ROUTE, TDO_WHOLE_STATE_ROUTE } from '../../test/tdo-rollback-routes.constants.ts'
+import { routePatternOf } from '../../test/tdo-rollback-routes.ts'
 import {
 	HELPER_SCENARIO_TIMEOUT,
 	LOT_TDD_SCENARIO_TIMEOUT,
@@ -173,9 +175,11 @@ function guardRefusal(label: string): RegExp {
 	)
 }
 
-/** The route every rollback refusal ends with (design LEH-SKW A3). */
-const ROLLBACK_ROUTE =
-	/if the revert is honest, the case goes on without a red: after its green a person accepts it \(lot accept .+ --by .+ --lot .+, from the main checkout\)$/m
+/** The route a whole-state refusal ends with (design TDO-1 D2). */
+const WHOLE_STATE_ROUTE = routePatternOf(TDO_WHOLE_STATE_ROUTE)
+
+/** The route a guard refusal ends with (design TDO-1 D2). */
+const GUARD_ROUTE = routePatternOf(TDO_GUARD_ROUTE)
 
 /** What the line of a receipt flagged rollback ends with: it is written but not counted. */
 const NOT_COUNTED_END = 'flags: rollback · not counted (production rolled back)'
@@ -503,7 +507,7 @@ describe(
 			expect({
 				exitCode: red.exitCode,
 				refusal: wholeStateRefusal('src/add.test.ts::add > one plus two → three').test(red.output),
-				route: ROLLBACK_ROUTE.test(red.output),
+				route: WHOLE_STATE_ROUTE.test(red.output),
 				recorded: kindsSince({ root, before }),
 				status: status.output.split('\n'),
 			}).toEqual({
@@ -1008,7 +1012,7 @@ describe(
 			expect({
 				exitCode: red.exitCode,
 				refusal: guardRefusal('src/add.test.ts::add > one plus two → three').test(red.output),
-				route: ROLLBACK_ROUTE.test(red.output),
+				route: GUARD_ROUTE.test(red.output),
 				recorded: kindsSince({ root, before }),
 			}).toEqual({ exitCode: 1, refusal: true, route: true, recorded: ['refused'] })
 			const receipts = readLedger(root).entries.filter(
@@ -1093,7 +1097,7 @@ describe(
 					refusal: guardRefusal('src/add.test.ts::add > one plus two → three').test(
 						rolledBack.output,
 					),
-					route: ROLLBACK_ROUTE.test(rolledBack.output),
+					route: GUARD_ROUTE.test(rolledBack.output),
 					receipts: redCaseLines(rolledBack.output),
 					recorded: rolledBackRecorded,
 				},

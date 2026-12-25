@@ -1,0 +1,4 @@
+### Fixed
+
+- `tdd red` no longer refuses a green case that fails at the production its last green or kept receipt was taken at, as "production went back on a green": such a case failed because its test changed around it (a table or constant outside its call), not because of production. It is now judged red and flagged `red after green`, also when its last receipt is a kept case; a case-form `lot revised` entry names it without the flag. A refusal for a production that did move stays.
+- The route a rollback refusal prints is now one the engine accepts. A whole-state refusal names `tdd green` of the cases already green, then `tdd red`, or the no-green clause; a guard-case refusal names editing the case's call (`lot revised`, then `tdd red`) or putting its test file back, `tdd green`, making the change again and `tdd red`, and a person's `lot gone` for a deleted case. Before, both named a person accept, which a guard case's red receipt always refused.
