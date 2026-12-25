@@ -10,13 +10,14 @@ export type StationWordRow = {
 export type StationPhase = 'start' | 'end'
 
 /** What `lot station`'s words ask for, once read and checked (every fault answered at once). */
-export type StationRequest = {
+export type StationRequest = StationRequestFields &
+	({ phase: 'start'; run?: undefined } | { phase: 'end'; run: string })
+
+/** What a request holds whatever its phase. */
+type StationRequestFields = {
 	/** The lot as the person named it (index, full name, path). */
 	id: string
-	phase: StationPhase
 	station: string
-	/** `--run` of an end. */
-	run?: string
 	/** The `--event <host id>` of the call. */
 	hostEvent: string | null
 	/**

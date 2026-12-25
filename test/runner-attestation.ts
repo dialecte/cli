@@ -6,10 +6,12 @@ import { isJudging } from '../src/lib/events/station-words.ts'
 import { ownProcessStartTime } from '../src/lib/process-start-time.ts'
 import { AGAIN_VERDICTS } from '../src/lib/store/next-station.constants.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
+import { RUN_TOKEN } from './lot-station-workspace.constants.ts'
 import {
 	createStationLot,
 	recordWalkUpTo,
 	station as handStation,
+	withRunToken,
 	workplaceOf,
 } from './lot-station-workspace.ts'
 import { eventOf } from './report-events.ts'
@@ -50,7 +52,7 @@ export function attestedStation(params: {
 	const { lot } = params
 	return lotStation({
 		cwd: params.cwd ?? workplaceOf({ lot }),
-		argv: [lot.name, ...params.words],
+		argv: [lot.name, ...withRunToken({ lot, words: params.words })],
 		runner: params.runner,
 		...(params.now !== undefined && { now: params.now }),
 	})
@@ -77,17 +79,18 @@ export function reviewStartWords(params: { session: string | null }): string[] {
 	]
 }
 
-/** The words of the test review's end: `--verdict` and `--exit` as given, naming `session` unless it is null. */
+/** The words of the test review's end: its run, `--verdict` and `--exit` as given, naming `session` unless it is null. */
 export function reviewEndWords(params: {
 	session: string | null
 	verdict?: string
 	exit?: number
+	/** The run the end names: that of the lot's last start (`RUN_TOKEN`) when left out, none when null. */
+	run?: string | null
 }): string[] {
 	return [
 		'end',
 		'test-reviewer',
-		'--step',
-		'1',
+		...(params.run === null ? [] : ['--run', params.run ?? RUN_TOKEN]),
 		...(params.verdict === undefined ? [] : ['--verdict', params.verdict]),
 		...(params.exit === undefined ? [] : ['--exit', String(params.exit)]),
 		...(params.session === null ? [] : ['--session', params.session]),

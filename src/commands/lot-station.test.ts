@@ -8,13 +8,19 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
-import { STATION, STATION_LOT, VERDICTS } from '../../test/lot-station-workspace.constants.ts'
+import {
+	RUN_TOKEN,
+	STATION,
+	STATION_LOT,
+	VERDICTS,
+} from '../../test/lot-station-workspace.constants.ts'
 import {
 	commitStationLot,
 	createStationLot,
 	recordedAfter,
 	station,
 	stationOfGoneWorktree,
+	writeStart,
 } from '../../test/lot-station-workspace.ts'
 import { initializeRepository, writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -24,7 +30,10 @@ import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { StationRecording } from '../../test/lot-station-workspace.types.ts'
+import type {
+	StationLot as StationLotOf,
+	StationRecording,
+} from '../../test/lot-station-workspace.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -44,6 +53,39 @@ function withoutVolatile(event: LotEvent | undefined) {
 	const { id, at, pid, run, ...rest } = event
 	void [id, at, pid, run]
 	return rest
+}
+
+/**
+ * A start of `STATION`, then each end the words give (each names the start's run and takes the words after it), the
+ * recording read without the start: what a case compares is the ends.
+ */
+function endedAfterStart(params: { lot: StationLotOf; ends: string[][] }): StationRecording {
+	const { lot } = params
+	const recording = recordedAfter(lot, [
+		() => station(lot, ['start', STATION]),
+		...params.ends.map(
+			(words) => () => station(lot, ['end', STATION, '--run', RUN_TOKEN, ...words]),
+		),
+	])
+	return { answers: recording.answers.slice(1), events: recording.events.slice(1) }
+}
+
+/** A start, an end with `words`, `change` run, the same end again: the recording without the start. */
+function endedAfterSkillRetry(params: {
+	lot: StationLotOf
+	words: string[]
+	change: () => void
+}): StationRecording {
+	const { lot, words } = params
+	const recording = recordedAfter(lot, [
+		() => station(lot, ['start', STATION]),
+		() => station(lot, words),
+		() => {
+			params.change()
+			return station(lot, words)
+		},
+	])
+	return { answers: recording.answers.slice(1), events: recording.events.slice(1) }
 }
 
 /** The version this cli's package.json declares. */
@@ -220,118 +262,6 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 		})
 	})
 
-	it('end without --run → the run is the start of its own step, not the other one', () => {
-		const lot = createStationLot({ simulated: true })
-
-		expect(
-			((recording) => recording.events[2]?.run === recording.events[1]?.id)(
-				recordedAfter(lot, [
-					() => station(lot, ['start', STATION, '--step', '1']),
-					() => station(lot, ['start', STATION, '--step', '2']),
-					() => station(lot, ['end', STATION, '--step', '2']),
-				]),
-			),
-		).toBe(true)
-	})
-
-	it('end without --run → a start of another station is not its start', () => {
-		const lot = createStationLot({ simulated: true })
-
-		expect(
-			((recording) => ({
-				endRunIsOwnStart: recording.events[2]?.run === recording.events[0]?.id,
-				endRunIsOtherStation: recording.events[2]?.run === recording.events[1]?.id,
-			}))(
-				recordedAfter(lot, [
-					() => station(lot, ['start', STATION]),
-					() => station(lot, ['start', 'test-writer']),
-					() => station(lot, ['end', STATION]),
-				]),
-			),
-		).toEqual({ endRunIsOwnStart: true, endRunIsOtherStation: false })
-	})
-
-	for (const option of ['--step', '--round', '--attempt'])
-		it(`end ${option} 1 → pairs with the start of ${option} 1 written first, not the later one`, () => {
-			const lot = createStationLot({ simulated: true })
-
-			expect(
-				((recording) => recording.events[2]?.run === recording.events[0]?.id)(
-					recordedAfter(lot, [
-						() => station(lot, ['start', STATION, option, '1']),
-						() => station(lot, ['start', STATION, option, '2']),
-						() => station(lot, ['end', STATION, option, '1']),
-					]),
-				),
-			).toBe(true)
-		})
-
-	it('start A, end, start B, end → the second end pairs with B (a closed start is not open)', () => {
-		const lot = createStationLot()
-
-		expect(
-			((recording) => ({
-				firstEnd: recording.events[1]?.run === recording.events[0]?.id,
-				secondEnd: recording.events[3]?.run === recording.events[2]?.id,
-				answers: recording.answers.map((answer) => answer.exitCode),
-			}))(
-				recordedAfter(lot, [
-					() => station(lot, ['start', STATION]),
-					() => station(lot, ['end', STATION]),
-					() => station(lot, ['start', STATION]),
-					() => station(lot, ['end', STATION]),
-				]),
-			),
-		).toEqual({ firstEnd: true, secondEnd: true, answers: [0, 0, 0, 0] })
-	})
-
-	it('end without --run and two open starts of one station → exit 2 listing both runs, nothing written', () => {
-		const lot = createStationLot()
-
-		expect(
-			((recording) => ({
-				exitCode: recording.answers[2].exitCode,
-				errorNamesBothRuns:
-					String(recording.answers[2].json?.error).includes(recording.events[0]?.id ?? '<none>') &&
-					String(recording.answers[2].json?.error).includes(recording.events[1]?.id ?? '<none>'),
-				next: recording.answers[2].json?.next,
-				eventCount: recording.events.length,
-			}))(
-				recordedAfter(lot, [
-					() => station(lot, ['start', STATION]),
-					() => station(lot, ['start', STATION]),
-					() => station(lot, ['end', STATION, '--json']),
-				]),
-			),
-		).toEqual({ exitCode: 2, errorNamesBothRuns: true, next: null, eventCount: 2 })
-	})
-
-	it('end without any start → recorded alone: its run is its own id, started null', () => {
-		const lot = createStationLot()
-
-		expect(
-			((recording) => ({
-				exitCode: recording.answers[0].exitCode,
-				recorded: recording.answers[0].json?.recorded,
-				runIsOwnId: recording.events[0]?.run === recording.events[0]?.id,
-				answeredRun: recording.answers[0].json?.run === recording.events[0]?.id,
-				next: recording.answers[0].json?.next,
-				started: recording.events[0]?.started,
-				hasStarted: 'started' in (recording.events[0] ?? {}),
-				kind: recording.events[0]?.kind,
-			}))(recordedAfter(lot, [() => station(lot, ['end', STATION, '--json'])])),
-		).toEqual({
-			exitCode: 0,
-			recorded: 'new',
-			runIsOwnId: true,
-			answeredRun: true,
-			next: null,
-			started: null,
-			hasStarted: true,
-			kind: 'station.end',
-		})
-	})
-
 	it('--run naming no start of the lot → exit 2, nothing written', () => {
 		const lot = createStationLot()
 
@@ -357,7 +287,7 @@ describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT 
 
 		const recording = recordedAfter(lot, [
 			() => station(lot, ['start', STATION]),
-			() => station(lot, ['end', STATION]),
+			() => station(lot, ['end', STATION, '--run', RUN_TOKEN]),
 		])
 
 		expect({
@@ -376,7 +306,7 @@ describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT 
 
 		const recording = recordedAfter(lot, [
 			() => stationOfGoneWorktree({ lot, words: ['start', STATION] }),
-			() => stationOfGoneWorktree({ lot, words: ['end', STATION] }),
+			() => stationOfGoneWorktree({ lot, words: ['end', STATION, '--run', RUN_TOKEN] }),
 		])
 
 		expect({
@@ -388,114 +318,6 @@ describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT 
 			kinds: ['station.start', 'station.end'],
 			endHasHash: false,
 		})
-	})
-})
-
-describe('lot station end: retries', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('the same unpaired end again, with a cost field and equal host fields → already, nothing written', () => {
-		const lot = createStationLot()
-		const words = ['end', STATION, '--agent', 'agent-a', '--tokens-in', '10', '--json']
-
-		expect(
-			((recording) => ({
-				recorded: recording.answers.map((answer) => answer.json?.recorded),
-				sameRun: recording.answers[1].json?.run === recording.answers[0].json?.run,
-				exits: recording.answers.map((answer) => answer.exitCode),
-				eventCount: recording.events.length,
-			}))(recordedAfter(lot, [() => station(lot, words), () => station(lot, words)])),
-		).toEqual({
-			recorded: ['new', 'already'],
-			sameRun: true,
-			exits: [0, 0],
-			eventCount: 1,
-		})
-	})
-
-	it('the same unpaired end again with other host fields → recorded alone, both kept', () => {
-		const lot = createStationLot()
-
-		expect(
-			recordedAfter(lot, [
-				() => station(lot, ['end', STATION, '--tokens-in', '10']),
-				() => station(lot, ['end', STATION, '--tokens-in', '11']),
-			]).events.length,
-		).toBe(2)
-	})
-
-	it('two unpaired ends with no cost field → both written', () => {
-		const lot = createStationLot()
-		const words = ['end', STATION, '--json']
-
-		expect(
-			((recording) => ({
-				recorded: recording.answers.map((answer) => answer.json?.recorded),
-				eventCount: recording.events.length,
-			}))(recordedAfter(lot, [() => station(lot, words), () => station(lot, words)])),
-		).toEqual({ recorded: ['new', 'new'], eventCount: 2 })
-	})
-
-	it('the same unpaired end again, in text → prints already', () => {
-		const lot = createStationLot()
-		const words = ['end', STATION, '--tokens-in', '10']
-
-		expect(
-			((recording) => [
-				recording.answers[1].exitCode,
-				/already/i.test(recording.answers[1].output),
-				recording.events.length,
-			])(recordedAfter(lot, [() => station(lot, words), () => station(lot, words)])),
-		).toEqual([0, true, 1])
-	})
-
-	it('the same tokens with another --agent → a different end, both kept', () => {
-		const lot = createStationLot()
-
-		expect(
-			recordedAfter(lot, [
-				() => station(lot, ['end', STATION, '--agent', 'agent-a', '--tokens-in', '10']),
-				() => station(lot, ['end', STATION, '--agent', 'agent-b', '--tokens-in', '10']),
-			]).events.length,
-		).toBe(2)
-	})
-
-	for (const option of ['--round', '--attempt'])
-		it(`the same end differing only in ${option} → a different end, both kept`, () => {
-			const lot = createStationLot()
-
-			expect(
-				recordedAfter(lot, [
-					() => station(lot, ['end', STATION, option, '1', '--tokens-in', '10']),
-					() => station(lot, ['end', STATION, option, '2', '--tokens-in', '10']),
-				]).events.length,
-			).toBe(2)
-		})
-
-	it('end A, end B, end A again → recorded: only the last end is the retry reference', () => {
-		const lot = createStationLot()
-
-		expect(
-			((recording) => ({
-				recorded: recording.answers.map((answer) => answer.json?.recorded),
-				eventCount: recording.events.length,
-			}))(
-				recordedAfter(lot, [
-					() => station(lot, ['end', STATION, '--tokens-in', '10', '--json']),
-					() => station(lot, ['end', STATION, '--tokens-in', '11', '--json']),
-					() => station(lot, ['end', STATION, '--tokens-in', '10', '--json']),
-				]),
-			),
-		).toEqual({ recorded: ['new', 'new', 'new'], eventCount: 3 })
-	})
-
-	it('the same end of another step → a different end, not a retry', () => {
-		const lot = createStationLot()
-
-		expect(
-			recordedAfter(lot, [
-				() => station(lot, ['end', STATION, '--step', '1', '--tokens-in', '10']),
-				() => station(lot, ['end', STATION, '--step', '2', '--tokens-in', '10']),
-			]).events.length,
-		).toBe(2)
 	})
 })
 
@@ -538,10 +360,13 @@ describe('lot station: --event', { timeout: STORE_CASE_TIMEOUT }, () => {
 				),
 				eventCount: recording.events.length,
 			}))(
-				recordedAfter(lot, [
-					() => station(lot, ['end', STATION, '--event', 'h-7', '--tokens-in', '10']),
-					() => station(lot, ['end', STATION, '--event', 'h-7', '--tokens-in', '99', '--json']),
-				]),
+				endedAfterStart({
+					lot,
+					ends: [
+						['--event', 'h-7', '--tokens-in', '10'],
+						['--event', 'h-7', '--tokens-in', '99', '--json'],
+					],
+				}),
 			),
 		).toEqual({ exitCode: 2, namesFirst: true, eventCount: 1 })
 	})
@@ -630,53 +455,11 @@ describe('lot station: end --run against its start', { timeout: STORE_CASE_TIMEO
 				recordedAfter(lot, [
 					() => station(lot, STARTED),
 					(previous) =>
-						station(lot, [
-							'end',
-							'other',
-							'--run',
-							String(previous[0].json?.run),
-							'--step',
-							'1',
-							'--round',
-							'1',
-							'--attempt',
-							'1',
-							'--json',
-						]),
+						station(lot, ['end', 'other', '--run', String(previous[0].json?.run), '--json']),
 				]),
 			),
 		).toEqual({ exitCode: 2, namesStart: true, eventCount: 1 })
 	})
-
-	for (const field of ['step', 'round', 'attempt'])
-		it(`end with the run of a start but another ${field} → exit 2 naming the start, nothing written`, () => {
-			const lot = createStationLot()
-			const ended = ['--step', '1', '--round', '1', '--attempt', '1']
-			ended[ended.indexOf(`--${field}`) + 1] = '2'
-
-			expect(
-				((recording) => ({
-					exitCode: recording.answers[1].exitCode,
-					namesStart: String(recording.answers[1].json?.error).includes(
-						recording.events[0]?.id ?? '<none>',
-					),
-					eventCount: recording.events.length,
-				}))(
-					recordedAfter(lot, [
-						() => station(lot, STARTED),
-						(previous) =>
-							station(lot, [
-								'end',
-								STATION,
-								'--run',
-								String(previous[0].json?.run),
-								...ended,
-								'--json',
-							]),
-					]),
-				),
-			).toEqual({ exitCode: 2, namesStart: true, eventCount: 1 })
-		})
 
 	it('a second end --run of a run that has an end, every host-given field equal → recorded already, nothing written', () => {
 		const lot = createStationLot()
@@ -768,12 +551,14 @@ describe('lot station: the lot state', { timeout: STORE_CASE_TIMEOUT }, () => {
 	for (const state of ['committed', 'canceled', 'failed'] as const)
 		it(`end on a ${state} lot → recorded`, () => {
 			const lot = createStationLot({ state })
+			const run = writeStart({ lot, station: STATION })
 
 			expect(
 				((recording) => ({
 					exitCode: recording.answers[0].exitCode,
-					kinds: recording.events.map((event) => event.kind),
-				}))(recordedAfter(lot, [() => station(lot, ['end', STATION, '--json'])])),
+					// the start written before the call is left out: a lot in this state takes no start from the verb
+					kinds: recording.events.slice(1).map((event) => event.kind),
+				}))(recordedAfter(lot, [() => station(lot, ['end', STATION, '--run', run, '--json'])])),
 			).toEqual({ exitCode: 0, kinds: ['station.end'] })
 		})
 
@@ -784,7 +569,7 @@ describe('lot station: the lot state', { timeout: STORE_CASE_TIMEOUT }, () => {
 			fieldsOf({
 				recording: recordedAfter(lot, [
 					() => station(lot, ['start', STATION]),
-					() => station(lot, ['end', STATION]),
+					() => station(lot, ['end', STATION, '--run', RUN_TOKEN]),
 				]),
 				keys: ['simulated'],
 			}),
@@ -798,9 +583,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [
-					() => station(lot, ['end', STATION, '--tokens-in', '100', '--tokens-out', '50']),
-				]),
+				recording: endedAfterStart({ lot, ends: [['--tokens-in', '100', '--tokens-out', '50']] }),
 				keys: ['tokens'],
 			}),
 		).toEqual([
@@ -813,11 +596,10 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [
-					() =>
-						station(lot, [
-							'end',
-							STATION,
+				recording: endedAfterStart({
+					lot,
+					ends: [
+						[
 							'--tokens-in',
 							'1',
 							'--tokens-out',
@@ -828,8 +610,9 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 							'4',
 							'--tokens-total',
 							'10',
-						]),
-				]),
+						],
+					],
+				}),
 				keys: ['tokens'],
 			}),
 		).toEqual([{ tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 } }])
@@ -840,9 +623,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [
-					() => station(lot, ['end', STATION, '--tokens-total', '0']),
-				]),
+				recording: endedAfterStart({ lot, ends: [['--tokens-total', '0']] }),
 				keys: ['tokens'],
 			}),
 		).toEqual([
@@ -855,11 +636,10 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [
-					() =>
-						station(lot, [
-							'end',
-							STATION,
+				recording: endedAfterStart({
+					lot,
+					ends: [
+						[
 							'--money',
 							'1.25',
 							'eur',
@@ -873,8 +653,9 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 							'unit=3',
 							'--suite',
 							'browser=0',
-						]),
-				]),
+						],
+					],
+				}),
 				keys: ['money', 'duration', 'exit', 'verdict', 'suites'],
 			}),
 		).toEqual([
@@ -895,7 +676,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 			((recording) =>
 				Object.keys(recording.events[0] ?? {}).filter((key) =>
 					['tokens', 'money', 'duration', 'exit', 'verdict', 'suites'].includes(key),
-				))(recordedAfter(lot, [() => station(lot, ['end', STATION])])),
+				))(endedAfterStart({ lot, ends: [[]] })),
 		).toEqual([])
 	})
 
@@ -905,9 +686,7 @@ describe('lot station: the cost fields', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 			expect(
 				fieldsOf({
-					recording: recordedAfter(lot, [
-						() => station(lot, ['end', STATION, '--verdict', verdict]),
-					]),
+					recording: endedAfterStart({ lot, ends: [['--verdict', verdict]] }),
 					keys: ['verdict'],
 				}),
 			).toEqual([{ verdict }])
@@ -939,7 +718,17 @@ describe('lot station: skills', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const lot = createStationLot()
 		const file = `${AGENT_SKILL_FOLDERS.claude}/subscribe/SKILL.md`
 		writeFiles({ root: lot.workspace.repository, files: { [file]: SKILL_TEXT } })
-		const words = ['end', STATION, '--tokens-in', '10', '--skill', 'subscribe', '--json']
+		const words = [
+			'end',
+			STATION,
+			'--run',
+			RUN_TOKEN,
+			'--tokens-in',
+			'10',
+			'--skill',
+			'subscribe',
+			'--json',
+		]
 
 		expect(
 			((recording) => ({
@@ -947,13 +736,12 @@ describe('lot station: skills', { timeout: STORE_CASE_TIMEOUT }, () => {
 				exits: recording.answers.map((answer) => answer.exitCode),
 				eventCount: recording.events.length,
 			}))(
-				recordedAfter(lot, [
-					() => station(lot, words),
-					() => {
-						writeFiles({ root: lot.workspace.repository, files: { [file]: '# edited\n' } })
-						return station(lot, words)
-					},
-				]),
+				endedAfterSkillRetry({
+					lot,
+					words,
+					change: () =>
+						writeFiles({ root: lot.workspace.repository, files: { [file]: '# edited\n' } }),
+				}),
 			),
 		).toEqual({ recorded: ['new', 'already'], exits: [0, 0], eventCount: 1 })
 	})
@@ -1077,9 +865,7 @@ describe('lot station: skills', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [
-					() => station(lot, ['end', STATION, '--suite', 'unit=3', '--suite', 'lint=1']),
-				]),
+				recording: endedAfterStart({ lot, ends: [['--suite', 'unit=3', '--suite', 'lint=1']] }),
 				keys: ['suites'],
 			}),
 		).toEqual([{ suites: { unit: 3, lint: 1 } }])
@@ -1153,11 +939,13 @@ describe('lot station: --from', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('an end file with every cost field → the fields as the flags write them', () => {
 		const lot = createStationLot()
 		const file = join(lot.workspace.workspace, 'end.json')
+		const run = writeStart({ lot, station: STATION })
 		writeFileSync(
 			file,
 			JSON.stringify({
 				phase: 'end',
 				station: STATION,
+				run,
 				tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 },
 				money: { amount: 1.25, currency: 'eur' },
 				duration: 12.5,
@@ -1167,9 +955,11 @@ describe('lot station: --from', { timeout: STORE_CASE_TIMEOUT }, () => {
 			}),
 		)
 
+		const recorded = recordedAfter(lot, [() => station(lot, ['--from', file])])
+
 		expect(
 			fieldsOf({
-				recording: recordedAfter(lot, [() => station(lot, ['--from', file])]),
+				recording: { ...recorded, events: recorded.events.slice(1) },
 				keys: ['kind', 'station', 'tokens', 'money', 'duration', 'exit', 'verdict', 'suites'],
 			}),
 		).toEqual([

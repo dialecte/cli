@@ -8,6 +8,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, eventsOf, recordWalkUpTo } from '../../test/lot-station-workspace.ts'
 import { ATTESTED_SESSION } from '../../test/runner-attestation.constants.ts'
 import { judgingStation } from '../../test/runner-attestation.ts'
@@ -54,7 +55,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 		judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 		const count = eventsOf(lot).length
 
-		const refused = judgingStation({ lot, words: ['end', 'reviewer', '--round', '1'] })
+		const refused = judgingStation({ lot, words: ['end', 'reviewer', '--run', RUN_TOKEN] })
 
 		expect({
 			exitCode: refused.exitCode,
@@ -66,7 +67,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 	type EndRow = { source: string; words: (lot: StationLot) => string[] }
 
 	const ROWS: EndRow[] = [
-		{ source: 'argv', words: () => ['end', 'independent-reviewer'] },
+		{ source: 'argv', words: () => ['end', 'independent-reviewer', '--run', RUN_TOKEN] },
 		{
 			source: 'a --from file',
 			words: (lot) => {
@@ -106,7 +107,10 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 		judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 		const count = eventsOf(lot).length
 
-		const ended = judgingStation({ lot, words: ['end', 'reviewer', '--round', '1', '--exit', '1'] })
+		const ended = judgingStation({
+			lot,
+			words: ['end', 'reviewer', '--run', RUN_TOKEN, '--exit', '1'],
+		})
 
 		expect({
 			exitCode: ended.exitCode,
@@ -122,7 +126,7 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 		judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 		const count = eventsOf(lot).length
 
-		const refused = judgingStation({ lot, words: ['end', 'test-reviewer', '--step', '1'] })
+		const refused = judgingStation({ lot, words: ['end', 'test-reviewer', '--run', RUN_TOKEN] })
 
 		expect({
 			exitCode: refused.exitCode,

@@ -82,7 +82,7 @@ function reopenAt(station: string): Case {
 }
 
 /** A reopening start of a fresh ready lot, its answer kept (a refusal is a fact the row compares). */
-function startedReopenOf(): { lot: ReadyLot; started: number } {
+function startedReopenOf(): { lot: ReadyLot; started: number; run: string } {
 	const lot = reopenableLot()
 	const result = startIn({
 		lot,
@@ -90,7 +90,7 @@ function startedReopenOf(): { lot: ReadyLot; started: number } {
 		now: VERB_NOW,
 		host: reopenHost({ head: lot.head }).host,
 	})
-	return { lot, started: result.exitCode }
+	return { lot, started: result.exitCode, run: /--run (\S+)/.exec(result.output)?.[1] ?? 'no-run' }
 }
 
 const ROWS: Row[] = [
@@ -109,9 +109,9 @@ const ROWS: Row[] = [
 	{
 		name: 'O3: O1 then end test-writer --step 1 -> the walk asks tdd-red, step 1',
 		run: function walkAskedTddRedAfterEnd() {
-			const { lot, started } = startedReopenOf()
+			const { lot, started, run } = startedReopenOf()
 
-			const ended = startIn({ lot, words: ['end', 'test-writer', '--step', '1'], now: VERB_NOW })
+			const ended = startIn({ lot, words: ['end', 'test-writer', '--run', run], now: VERB_NOW })
 
 			const next = walkOf(lot)?.next
 			return {

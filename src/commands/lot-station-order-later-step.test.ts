@@ -4,6 +4,7 @@
  * the line saying the start waits for step 2 and naming its implementer; admitted once step 2 is done. Three-step lots
  * whose walk is played as the lot's events, then the starts run through the verb.
  */
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
 import {
 	playMoves,
@@ -154,7 +155,7 @@ const ADMITTED_ROWS: readonly Row[] = Object.freeze([
 	{
 		name: 'A-25d: implementer step 2 started and ended after A-25a, the walk asks check tdd-green step 2, start implementer --step 3 -> accepted',
 		moves: REVISED_PATH,
-		calls: [IMPLEMENTER_2, ['end', 'implementer', '--step', '2']],
+		calls: [IMPLEMENTER_2, ['end', 'implementer', '--run', RUN_TOKEN]],
 		words: IMPLEMENTER_3,
 		expected: admitted,
 	},

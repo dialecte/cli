@@ -11,6 +11,7 @@ import {
 	eventsOf,
 	recordWalkUpTo,
 	station,
+	writeStart,
 } from '../../test/lot-station-workspace.ts'
 import { judgingStation } from '../../test/runner-attestation.ts'
 import {
@@ -224,11 +225,28 @@ describe(
 			return { lot, open: startOf({ lot, name: 'implementer' }) }
 		}
 
-		it('an implementer start open, end fixer of the first round alone -> exit 0, one station.end written, the output holds the implementer end command', () => {
-			const { lot, open } = lotWithOpenImplementer()
+		/**
+		 * A lot holding a fixer start and, after it, an implementer start, both open: the records two `lot station start`
+		 * calls leave when they race (the verb reads the file before its one append, under no lock), written raw because
+		 * the verb refuses the second start. The fixer's run and the implementer's start come back.
+		 */
+		function lotWithRacedStarts(): {
+			lot: StationLot
+			fixerRun: string
+			open: { run: string; at: string }
+		} {
+			const lot = createStationLot()
+			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
+			const fixerRun = writeStart({ lot, station: 'fixer', key: { round: 1 } })
+			writeStart({ lot, station: 'implementer', key: { step: 1 } })
+			return { lot, fixerRun, open: startOf({ lot, name: 'implementer' }) }
+		}
+
+		it('an implementer start open beside a fixer start (two starts that raced), end of the fixer run -> exit 0, one station.end written, the output holds the implementer end command', () => {
+			const { lot, fixerRun, open } = lotWithRacedStarts()
 			const count = eventsOf(lot).length
 
-			const ended = station(lot, ['end', 'fixer', '--round', '1', '--verdict', 'fixed'])
+			const ended = station(lot, ['end', 'fixer', '--run', fixerRun, '--verdict', 'fixed'])
 			const written = eventsOf(lot).slice(count)
 
 			expect({
@@ -238,10 +256,18 @@ describe(
 			}).toEqual({ exitCode: 0, written: ['station.end'], holdsRoute: true })
 		})
 
-		it('an implementer start open, end fixer of the first round alone with --json -> open names the implementer run, its start time and its end command', () => {
-			const { lot, open } = lotWithOpenImplementer()
+		it('an implementer start open beside a fixer start (two starts that raced), end of the fixer run with --json -> open names the implementer run, its start time and its end command', () => {
+			const { lot, fixerRun, open } = lotWithRacedStarts()
 
-			const ended = station(lot, ['end', 'fixer', '--round', '1', '--verdict', 'fixed', '--json'])
+			const ended = station(lot, [
+				'end',
+				'fixer',
+				'--run',
+				fixerRun,
+				'--verdict',
+				'fixed',
+				'--json',
+			])
 
 			expect({
 				exitCode: ended.exitCode,

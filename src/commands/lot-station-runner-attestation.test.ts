@@ -151,9 +151,26 @@ const REFUSED_ROWS: RefusedRow[] = [
 		call: (lot) => attestedStation({ lot, ...OWN_WORD_END }),
 	},
 	{
-		name: 'A7: an attested end recorded alone, with no start -> exit 2, nothing written',
-		setup: () => {},
-		call: (lot) => attestedStation({ lot, ...OWN_WORD_END }),
+		name: 'A7: an attested end with no --run -> exit 2 naming --run <run>, nothing written',
+		setup: (lot) => attestedStart({ lot, session: SESSION }),
+		call: (lot) =>
+			attestedStation({
+				lot,
+				runner: OWN_WORD_RUNNER,
+				words: reviewEndWords({ session: SESSION, verdict: 'approve', run: null }),
+			}),
+		names: '--run <run>',
+	},
+	{
+		name: 'A7: an attested end naming a run that is no start of the lot -> exit 2 naming the run, nothing written',
+		setup: (lot) => attestedStart({ lot, session: SESSION }),
+		call: (lot) =>
+			attestedStation({
+				lot,
+				runner: OWN_WORD_RUNNER,
+				words: reviewEndWords({ session: SESSION, verdict: 'approve', run: 'nope' }),
+			}),
+		names: '--run nope names no start of the lot',
 	},
 	{
 		name: 'A9: an attested start naming a verdict origin -> exit 2 naming verdictFrom, nothing written',

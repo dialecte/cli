@@ -91,7 +91,7 @@ export function endKeyLot(): StationLot {
 
 /**
  * `lot station <lot> <words> --json`, its answer read as the rows compare it. A start or an end of a judging station
- * is the runner's (`judgingStation`) unless `hand` is true: an end recorded alone, or a retry matched against a stored end with no session.
+ * is the runner's (`judgingStation`) unless `hand` is true: a retry matched against a stored end with no session.
  */
 export function callIn(params: { lot: StationLot; words: string[]; hand?: boolean }): EndCall {
 	const words = [...params.words, '--json']

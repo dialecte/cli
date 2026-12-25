@@ -32,7 +32,7 @@ export const STATION_WORD_FIELDS: readonly string[] = [
 /** The fields holding an integer 1-999. */
 export const STATION_COUNT_FIELDS = ['step', 'round', 'attempt'] as const
 
-/** The cost fields: only an end carries them; one of them makes an unpaired end a retry candidate. */
+/** The cost fields: only an end carries them. */
 export const STATION_COST_FIELDS: readonly string[] = [
 	'tokens',
 	'money',
@@ -203,6 +203,7 @@ export const STATION_FAULTS = {
 	executor: 'executor {value}: {executors}',
 	endField: "{name}: an end field, not a start's",
 	startField: "{name}: a start field, not an end's",
+	endRun: '{name}: an end names its run: --run <run>',
 	wordOutsideRow:
 		'verdict {verdict}: not a {station} word; {station} ends with {words}, or {again} to run it again',
 	judgingNoWord:

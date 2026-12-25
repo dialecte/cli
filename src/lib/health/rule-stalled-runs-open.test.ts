@@ -5,6 +5,7 @@ import {
 	INTERRUPTED_MS,
 	ONE_HOUR_MS,
 	ONE_MS,
+	STALL_LOT,
 	STALL_PID,
 	THREE_HOURS_MS,
 	TWO_AND_A_HALF_HOURS_MS,
@@ -218,14 +219,39 @@ function stationOf(at: string) {
 }
 const stationCases: StallCase[] = [
 	{
-		name: 'station.start with no end at 4 h + 1 ms -> amber, no detail, no next',
+		name: 'station.start with no end at 4 h + 1 ms -> amber, no detail, the text names the run and the next is its end command',
 		alive: true,
 		lots: [{ events: [stationOf(stationOpenAt)] }],
 		expected: [
 			stallFinding({
 				severity: 'amber',
 				at: stationOpenAt,
-				text: `station test-writer open 4 h 0 m since ${stationOpenAt}`,
+				text: `station test-writer run st-1 open 4 h 0 m since ${stationOpenAt}`,
+				next: `dialecte lot station ${STALL_LOT} end test-writer --run st-1`,
+			}),
+		],
+	},
+	{
+		name: 'a reviewer station.start with no end at 4 h + 1 ms -> amber, the next is its end command with the verdict placeholder',
+		alive: true,
+		lots: [
+			{
+				events: [
+					stationEventOf({
+						kind: 'station.start',
+						run: 'st-3',
+						station: 'reviewer',
+						at: stationOpenAt,
+					}),
+				],
+			},
+		],
+		expected: [
+			stallFinding({
+				severity: 'amber',
+				at: stationOpenAt,
+				text: `station reviewer run st-3 open 4 h 0 m since ${stationOpenAt}`,
+				next: `dialecte lot station ${STALL_LOT} end reviewer --run st-3 --verdict <approve|fix-then-repass>`,
 			}),
 		],
 	},

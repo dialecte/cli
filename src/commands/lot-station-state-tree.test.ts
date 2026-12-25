@@ -3,6 +3,7 @@
  * every end of a lot whose worktree can be read, kept by the events reader, left out when the worktree cannot be read,
  * never compared by a retry.
  */
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import {
 	createStationLot,
 	station,
@@ -50,7 +51,7 @@ describe('lot station end: the state tree (ST-1)', { timeout: STORE_CASE_TIMEOUT
 		const lot = createStationLot()
 		stationOfGoneWorktree({ lot, words: ['start', 'implement'] })
 
-		const ended = stationOfGoneWorktree({ lot, words: ['end', 'implement'] })
+		const ended = stationOfGoneWorktree({ lot, words: ['end', 'implement', '--run', RUN_TOKEN] })
 		const [end] = rawEndLines({ lot })
 
 		expect({

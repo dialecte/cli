@@ -36,18 +36,11 @@ describe(
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
 		it('end reviewer with back, in the --json form -> exit 2, the JSON error names the row, nothing written', () => {
-			const lot = createStationLot()
+			const lot = endKeyLot()
+			const run = startRun({ lot, kind: REVIEWER_KIND })
 			const count = eventsOf(lot).length
 
-			const refused = station(lot, [
-				'end',
-				'reviewer',
-				'--round',
-				'1',
-				'--verdict',
-				'back',
-				'--json',
-			])
+			const refused = station(lot, ['end', 'reviewer', '--run', run, '--verdict', 'back', '--json'])
 
 			expect({
 				exitCode: refused.exitCode,
@@ -75,8 +68,8 @@ describe(
 			const refused = station(lot, [
 				'end',
 				'reviewer',
-				'--round',
-				'1',
+				'--run',
+				'run-stored-1',
 				'--verdict',
 				'back',
 				'--event',

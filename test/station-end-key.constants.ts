@@ -26,7 +26,7 @@ export const BEFORE_REOPEN = '2026-11-30T09:00:00.000Z'
 export const START_VENDOR = 'vendor-a'
 export const START_MODEL = 'model-a'
 
-/** The verdict every end of the shape matrix gives (a cost field, so a retry without `--run` can repeat it); each kind holds another. */
+/** The verdict every end of the shape matrix gives (a cost field); each kind holds another. */
 export const END_VERDICT = 'approve'
 
 /** The host event id of the `--event` rows. */

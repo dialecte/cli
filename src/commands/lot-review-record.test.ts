@@ -10,11 +10,13 @@ import { join } from 'node:path'
 
 import { SNAPSHOT_TIME } from '../../test/late-fixes-workspace.constants.ts'
 import { lotWithStory } from '../../test/late-fixes-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import {
 	caseEventsOf,
 	eventsOf,
 	recordWalkUpTo,
 	station,
+	writeStart,
 } from '../../test/lot-station-workspace.ts'
 import { NIT_ROW, PRIVATE_TEXT, TREE_FILE } from '../../test/review-record-workspace.constants.ts'
 import {
@@ -162,12 +164,13 @@ describe('review.jsonl - findings', { timeout: STORE_CASE_TIMEOUT }, () => {
 describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('a reviewer end with its round, an approve verdict, a vendor and a model -> one verdict row by the station', () => {
 		const lot = reviewedLot()
+		writeStart({ lot, station: 'reviewer', key: { round: 1 } })
 
 		station(lot, [
 			'end',
 			'reviewer',
-			'--round',
-			'1',
+			'--run',
+			RUN_TOKEN,
 			'--verdict',
 			'approve',
 			'--vendor',
@@ -180,7 +183,7 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 			{
 				schema: 1,
 				kind: 'verdict',
-				at: eventsOf(lot)[0].at,
+				at: eventsOf(lot).at(-1)?.at,
 				by: { kind: 'station', station: 'reviewer', round: 1 },
 				vendor: 'anthropic',
 				model: 'opus',
@@ -226,8 +229,9 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 		it(`a review station end with verdict ${verdict} (it runs again) -> the finding row alone, no verdict row`, () => {
 			const lot = reviewedLot()
 			finding({ lot, severity: 'nit', at: `${TREE_FILE}:3` })
+			writeStart({ lot, station: 'reviewer', key: { round: 1 } })
 
-			station(lot, ['end', 'reviewer', '--round', '1', '--verdict', verdict])
+			station(lot, ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', verdict])
 
 			expect(reviewRowsOf(lot.lotFolder)).toEqual([NIT_ROW])
 		})
@@ -235,8 +239,9 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('a test-reviewer end with a verdict -> the finding row alone, no verdict row (the tests record holds it)', () => {
 		const lot = reviewedLot()
 		finding({ lot, severity: 'nit', at: `${TREE_FILE}:3` })
+		writeStart({ lot, station: 'test-reviewer', key: { step: 1 } })
 
-		station(lot, ['end', 'test-reviewer', '--step', '1', '--verdict', 'approve'])
+		station(lot, ['end', 'test-reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'])
 
 		expect(reviewRowsOf(lot.lotFolder)).toEqual([NIT_ROW])
 	})
@@ -266,7 +271,8 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('findings and verdicts -> the findings in ledger order, then the verdicts by time', () => {
 		const lot = lotWithStory([{ snapshot: 1 }])
 		writeFiles({ root: lot.cwd, files: { [TREE_FILE]: 'export const reviewed = 2\n' } })
-		station(lot, ['end', 'reviewer', '--round', '1', '--verdict', 'fix-then-repass'])
+		writeStart({ lot, station: 'reviewer', key: { round: 1 } })
+		station(lot, ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'fix-then-repass'])
 		finding({ lot, severity: 'blocking', at: `${TREE_FILE}:1` })
 		finding({ lot, severity: 'nit', at: `${TREE_FILE}:2` })
 

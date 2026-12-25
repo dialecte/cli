@@ -297,28 +297,22 @@ describe(
 			})
 		})
 
-		it('E15: an implementer open, a frozen file rewritten, a test-writer end recorded alone -> refused (head: no test-writer station open) (no test-writer start to close)', () => {
+		it("E15: an implementer open, a frozen file rewritten, a test-writer end naming the implementer's run -> refused for the station of that run, nothing written", () => {
 			const lot = createFrozenEditLot()
 			recordAnchorEndOf({ lot, verdict: 'approve' })
-			startStep({ lot, name: 'implementer' })
+			const run = startStep({ lot, name: 'implementer' })
 			rewrite({ lot, file: FROZEN_A })
 			const before = eventsOf(lot).length
 
-			const answered = station(lot, ['end', 'test-writer', '--step', '1'])
+			const answered = station(lot, ['end', 'test-writer', '--run', run])
 
 			expect({
 				exitCode: answered.exitCode,
-				output: answered.output,
+				namesStation: answered.output.includes(
+					`--run ${run} is the start ${run} of station implementer`,
+				),
 				written: eventsOf(lot).length - before,
-			}).toEqual({
-				exitCode: 2,
-				output: refusalOf({
-					lot,
-					station: 'test-writer',
-					files: [{ state: 'frozen', file: FROZEN_A }],
-				}),
-				written: 0,
-			})
+			}).toEqual({ exitCode: 2, namesStation: true, written: 0 })
 		})
 
 		it('E15b: E15, then the implementer ends with the file still rewritten -> refused (the refused end left no mark; head: no test-writer station open)', () => {
@@ -326,7 +320,7 @@ describe(
 			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const run = startStep({ lot, name: 'implementer' })
 			rewrite({ lot, file: FROZEN_A })
-			station(lot, ['end', 'test-writer', '--step', '1'])
+			station(lot, ['end', 'test-writer', '--run', run])
 			const before = eventsOf(lot).length
 
 			const answered = endRun({ lot, name: 'implementer', run, words: [] })

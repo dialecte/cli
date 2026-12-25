@@ -14,6 +14,7 @@ import {
 	createRecordedLot,
 	stationAt,
 } from '../../test/lot-report-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, stationAtOnShortWalk } from '../../test/lot-station-workspace.ts'
 import { writeStoreListFile } from '../../test/lot-stores.ts'
 import { stationRun } from '../../test/report-events.ts'
@@ -194,6 +195,8 @@ describe(
 							words: [
 								'end',
 								'test-writer',
+								'--run',
+								RUN_TOKEN,
 								'--tokens-total',
 								'182000',
 								'--skill',
@@ -226,6 +229,8 @@ describe(
 							words: [
 								'end',
 								'implementer',
+								'--run',
+								RUN_TOKEN,
 								'--tokens-in',
 								'300000',
 								'--tokens-out',

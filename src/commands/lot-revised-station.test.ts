@@ -10,10 +10,12 @@ import { basename, join } from 'node:path'
 
 import { rebuiltLot, reviewThrowawayOf } from '../../test/carry-tdd-workspace.ts'
 import { lotCommand } from '../../test/lot-command.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import {
 	createStationLot,
 	recordWalkUpTo,
 	recordWalkUpToSnapshot,
+	withRunTokenIn,
 } from '../../test/lot-station-workspace.ts'
 import { judgingCallOf } from '../../test/runner-attestation.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
@@ -165,7 +167,7 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 			verbs: [
 				['snapshot', '--round', '1'],
 				['station', 'start', 'reviewer', '--round', '1'],
-				['station', 'end', 'reviewer', '--round', '1', '--verdict', 'fix-then-repass'],
+				['station', 'end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'fix-then-repass'],
 				['station', 'start', 'fixer', '--round', '1'],
 			],
 			running: 'fixer',
@@ -177,8 +179,9 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 		// each `[verb, ...words]` run as `lot <verb> <lot> <words>`, one minute apart from now: after the walk's
 		// records, which follow the events the lot's start wrote
 		const setupStart = Date.now()
-		const setupExits = row.verbs.map(function runSetupVerb([verb, ...words], index) {
+		const setupExits = row.verbs.map(function runSetupVerb([verb, ...given], index) {
 			const now = new Date(setupStart + index * 60_000)
+			const words = withRunTokenIn({ lotFolder: lot.lotFolder, words: given })
 			const judged = verb === 'station' ? judgingCallOf({ words }) : undefined
 			if (judged !== undefined)
 				return lotStation({
@@ -244,8 +247,13 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 
 	it('the test-writer station ended → exit 2: no station runs, nothing written', async () => {
 		const lot = await lotWithCase()
-		stationVerb({ lot, words: ['start', 'test-writer', '--step', '1'], now: STATION_START })
-		stationVerb({ lot, words: ['end', 'test-writer'], now: STATION_END })
+		const started = stationVerb({
+			lot,
+			words: ['start', 'test-writer', '--step', '1'],
+			now: STATION_START,
+		})
+		const run = /--run (\S+)/.exec(started.output)?.[1] ?? 'no-run'
+		stationVerb({ lot, words: ['end', 'test-writer', '--run', run], now: STATION_END })
 
 		const result = await revised({ cwd: lot.worktree, words: [CASE, REASON], now: AFTER_END })
 

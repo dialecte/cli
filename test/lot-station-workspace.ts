@@ -21,7 +21,11 @@ import { readStationNext } from '../src/lib/store/station-records.ts'
 import { appendStoreList } from '../src/lib/store/store-list.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
-import { LINKED_WORKTREES_FOLDER, STATION_LOT } from './lot-station-workspace.constants.ts'
+import {
+	LINKED_WORKTREES_FOLDER,
+	RUN_TOKEN,
+	STATION_LOT,
+} from './lot-station-workspace.constants.ts'
 import { LOT_LINK_SEGMENTS } from './lot-stores.constants.ts'
 import { linkLot } from './lot-stores.ts'
 import { eventOf, timeOf } from './report-events.ts'
@@ -125,9 +129,30 @@ export function workplaceOf(params: { lot: StationLot }): string {
 	return lot.worktree
 }
 
+/**
+ * The words with each `RUN_TOKEN` filled in with the run of the lot's last `station.start` (the walk's own records left out): a table row names its end's
+ * run before any run exists, and the call that ends it reads the run its own start printed. A lot with no start leaves
+ * the token as the run id `no-start`, which names no start of the lot.
+ */
+export function withRunToken(params: { lot: StationLot; words: string[] }): string[] {
+	return withRunTokenIn({ lotFolder: params.lot.lotFolder, words: params.words })
+}
+
+/** `withRunToken` for a lot known by its store folder alone (the rebuilt lots of the tdd tests). */
+export function withRunTokenIn(params: { lotFolder: string; words: string[] }): string[] {
+	if (!params.words.includes(RUN_TOKEN)) return params.words
+	const { events } = readEvents({ file: join(params.lotFolder, STORE_FILES.events) })
+	const started = events.filter((event) => event.kind === 'station.start' && !isWalkRecord(event))
+	const run = String(started.at(-1)?.run ?? 'no-start')
+	return params.words.map((word) => (word === RUN_TOKEN ? run : word))
+}
+
 /** `lot station <lot's full name> <words>` from the lot's workplace. */
 export function station(lot: StationLot, words: string[]): CommandResult {
-	return runLot({ cwd: workplaceOf({ lot }), argv: ['station', lot.name, ...words] })
+	return runLot({
+		cwd: workplaceOf({ lot }),
+		argv: ['station', lot.name, ...withRunToken({ lot, words })],
+	})
 }
 
 /**
@@ -135,7 +160,39 @@ export function station(lot: StationLot, words: string[]): CommandResult {
  * worktree made. For the cases of what the verb records when the lot's worktree is gone, which `runLot` refuses.
  */
 export function stationOfGoneWorktree(params: { lot: StationLot; words: string[] }): CommandResult {
-	return lotStation({ cwd: params.lot.cwd, argv: [params.lot.name, ...params.words] })
+	return lotStation({
+		cwd: params.lot.cwd,
+		argv: [params.lot.name, ...withRunToken({ lot: params.lot, words: params.words })],
+	})
+}
+
+/**
+ * A `station.start` of `station` appended to the lot's events with plain `fs`: the run it holds is returned. For a lot
+ * whose state refuses the verb's own start (a committed, canceled or failed lot), or a case that needs no start verb.
+ */
+export function writeStart(params: {
+	lot: StationLot
+	station: string
+	/** The start's step, round or attempt. */
+	key?: Record<string, number>
+}): string {
+	const id = `ev-written-start-${params.station}`
+	appendFileSync(
+		params.lot.eventsFile,
+		`${JSON.stringify(
+			eventOf({
+				id,
+				at: new Date().toISOString(),
+				kind: 'station.start',
+				lot: params.lot.name,
+				run: id,
+				station: params.station,
+				...params.key,
+				pid: process.pid,
+			}),
+		)}\n`,
+	)
+	return id
 }
 
 /** The events the lot's file holds, read by the library. */
@@ -239,7 +296,7 @@ export function stationAtOnShortWalk(params: {
 	recordWalkUpTo({ lot, station: words[1], step: Number(words[words.indexOf('--step') + 1]) })
 	return runLot({
 		cwd: workplaceOf({ lot }),
-		argv: ['station', lot.name, ...words],
+		argv: ['station', lot.name, ...withRunToken({ lot, words })],
 		now: new Date(timeOf(params.clock)),
 	})
 }

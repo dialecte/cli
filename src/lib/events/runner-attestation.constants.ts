@@ -13,7 +13,6 @@ export const RUNNER_ATTESTATION_FAULTS = {
 	startTimeUnreadable: 'runner: the start time of this process cannot be read',
 	sessionRequired: 'runner: --session {session} is required',
 	sessionDiffers: 'runner: --session {given} differs from the attested session {session}',
-	endAlone: 'runner: an attested end closes a start of this run: none found',
 	startNotAttested: 'runner: the start of run {run} carries no runner attestation',
 	startOtherSession: 'runner: the start of run {run} is of session {started}, not {session}',
 	startOtherProcess: 'runner: the start of run {run} was written by another process',

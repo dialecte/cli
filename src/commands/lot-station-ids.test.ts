@@ -121,11 +121,19 @@ describe(
 )
 
 describe('the command map: lot station', () => {
+	it('the end usage names no key flag: an end names its run and takes its start key', () => {
+		const end = COMMAND_MAP.lot.usage.find((line) =>
+			line.startsWith('dialecte lot station <id> end'),
+		)
+
+		expect(['--step', '--round', '--attempt'].filter((flag) => end?.includes(flag))).toEqual([])
+	})
+
 	it('the lot usage lists the four forms of the verb', () => {
 		expect(COMMAND_MAP.lot.usage.filter((line) => line.startsWith('dialecte lot station'))).toEqual(
 			[
 				expect.stringMatching(/^dialecte lot station <id> start <station>/),
-				expect.stringMatching(/^dialecte lot station <id> end <station> \[--run <run>\]/),
+				expect.stringMatching(/^dialecte lot station <id> end <station> --run <run> /),
 				expect.stringMatching(/^dialecte lot station <id> --from <file\.json>/),
 				expect.stringMatching(
 					/^dialecte lot station <id> skip <station> .*--by <who> --reason <text>/,

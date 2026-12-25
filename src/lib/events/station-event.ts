@@ -90,15 +90,14 @@ export function readStationRequest(params: {
 	]
 	if (faults.length > 0) return { faults, usage: false }
 	const { phase, run, hostEvent, ...rest } = source.values
-	return {
+	const common = {
 		id,
-		phase: phase as StationPhase,
 		station: rest.station as string,
-		...(run === undefined ? {} : { run: run as string }),
 		hostEvent: (hostEvent as string | null | undefined) ?? null,
 		fields: fieldsOf({ phase: phase as StationPhase, values: rest }),
 		json: read.flags.has('json'),
 	}
+	return phase === 'end' ? { ...common, phase, run: run as string } : { ...common, phase: 'start' }
 }
 
 /** True when the text holds a character the display escapes (D4): a control, a line break, a direction mark. */
@@ -309,7 +308,9 @@ function valueFaults(params: { values: StationValues }): string[] {
 				faults.push(fillMessage({ template: STATION_FAULTS.endField, values: { name } }))
 	}
 	if (phase === 'end') {
-		for (const name of STATION_START_FIELDS)
+		if (values.run === undefined)
+			faults.push(fillMessage({ template: STATION_FAULTS.endRun, values: { name: 'run' } }))
+		for (const name of [...STATION_START_FIELDS, ...STATION_COUNT_FIELDS])
 			if (values[name] !== undefined)
 				faults.push(fillMessage({ template: STATION_FAULTS.startField, values: { name } }))
 		faults.push(...endWordFaults({ values }))

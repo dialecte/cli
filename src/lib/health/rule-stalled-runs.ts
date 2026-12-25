@@ -1,6 +1,7 @@
 import { INTERRUPTED_OUTCOME } from '../events/unrecorded-steps.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { formatDuration } from '../progress/format-duration.ts'
+import { runningEndCommandOf } from '../store/lot-next.ts'
 import { isClosedState } from '../store/lot-state.ts'
 import {
 	HEAVY_STEP_STALL_MS,
@@ -118,7 +119,9 @@ function openStationFinding(params: {
 	const { start } = params
 	const ageMs = params.now.getTime() - timeOf(start.at)
 	if (ageMs <= STATION_STALL_MS) return undefined
-	const values = { station: String(start.station), duration: formatDuration(ageMs), at: start.at }
+	const station = String(start.station)
+	const run = String(start.run)
+	const values = { station, run, duration: formatDuration(ageMs), at: start.at }
 	return {
 		rule: 'stalled-run',
 		severity: 'amber',
@@ -127,6 +130,7 @@ function openStationFinding(params: {
 		at: start.at,
 		text: fillMessage({ template: STALL_TEXTS.station, values }),
 		detail: [],
+		next: runningEndCommandOf({ name: params.lot.name, station, run }),
 	}
 }
 
