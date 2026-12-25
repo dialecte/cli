@@ -1,11 +1,10 @@
 /**
  * The repository's husky `post-merge` hook (and `post-rewrite` after a rebase): a merge in the main checkout (`git pull`,
- * `lot close`'s fast-forward) rebuilds `dist/` when the checkout has one, so `node dist/cli.js` never reads the store
- * with old code. The build goes to a folder of its own, swapped in only when it succeeds: a failed build never empties
- * `dist/`, and the build it replaces is moved aside, never deleted under a cli running from it.
+ * `lot close`'s fast-forward) runs a plain `npm run build` when the checkout has a `dist/`, so `node dist/cli.js` never
+ * reads the store with old code. The build swaps `dist/` in itself; the hook makes no swap of its own.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SCRATCH_REPOSITORY_TIMEOUT } from './scratch-checks.constants.ts'
@@ -15,17 +14,19 @@ import { describe, expect, it } from 'vitest'
 
 const HOOKS = join(import.meta.dirname, '..', '.husky')
 
-/** A build that empties its output folder first (as tsup does), then writes `built.txt` there, or fails when asked. */
+/** The file the build writes the arguments it was given into. */
+const ARGUMENTS_FILE = 'build-arguments.txt'
+
+/** A build that notes its arguments, then writes `dist/built.txt`, or fails when asked. */
 function buildScript(failing: boolean): string {
 	const steps = [
 		"const fs = require('node:fs')",
-		"const at = process.argv.indexOf('--out-dir')",
-		"const out = at === -1 ? 'dist' : process.argv[at + 1]",
-		'fs.rmSync(out, { recursive: true, force: true })',
-		'fs.mkdirSync(out, { recursive: true })',
-		failing ? 'process.exit(3)' : "fs.writeFileSync(out + '/built.txt', 'built')",
+		`fs.writeFileSync('${ARGUMENTS_FILE}', process.argv.slice(1).join(' '))`,
+		failing
+			? 'process.exit(3)'
+			: "fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/built.txt', 'built')",
 	]
-	// `--` ends node's options: the `--out-dir <folder>` npm appends reaches the script
+	// `--` ends node's options: an argument npm appends reaches the script
 	return `node -e "${steps.join('; ')}" --`
 }
 
@@ -61,38 +62,43 @@ function distOf(root: string): { built: boolean; old: boolean } {
 	}
 }
 
+/** The arguments the build of `root` was given; undefined when nothing was built. */
+function buildArgumentsOf(root: string): string | undefined {
+	const file = join(root, ARGUMENTS_FILE)
+	return existsSync(file) ? readFileSync(file, 'utf8') : undefined
+}
+
 describe('the post-merge hook', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
-	it('a merge in the main checkout holding dist/ → dist/ replaced by the new build', () => {
+	it('a merge in the main checkout holding dist/ → a plain npm run build, no swap of its own', () => {
 		const root = checkoutWith({ dist: true })
 
 		const { exitCode } = runHookOf({ cwd: root })
 
-		expect({ exitCode, dist: distOf(root) }).toEqual({
+		expect({ exitCode, args: buildArgumentsOf(root), dist: distOf(root) }).toEqual({
 			exitCode: 0,
-			dist: { built: true, old: false },
+			args: '',
+			dist: { built: true, old: true },
 		})
 	})
 
-	it('the build it replaces → moved aside whole, never deleted under a cli running from it', () => {
-		const root = checkoutWith({ dist: true })
-
-		runHookOf({ cwd: root })
-
-		expect(existsSync(join(root, 'node_modules', '.cache', 'dialecte-dist.old', 'old.txt'))).toBe(
-			true,
-		)
-	})
-
-	it('a merge in the main checkout whose build fails → dist/ kept as it was, the merge not failed, one line saying so', () => {
+	it('a merge in the main checkout whose build fails → the merge not failed, one line saying so', () => {
 		const root = checkoutWith({ dist: true, failingBuild: true })
 
 		const { exitCode, stderr } = runHookOf({ cwd: root })
 
 		expect({
 			exitCode,
+			args: buildArgumentsOf(root),
 			dist: distOf(root),
-			said: stderr.includes('dist/ not rebuilt (npm run build failed), kept as it was'),
-		}).toEqual({ exitCode: 0, dist: { built: false, old: true }, said: true })
+			said: stderr.split('\n').filter((line) => line !== '' && !line.includes('rebuilding')),
+		}).toEqual({
+			exitCode: 0,
+			args: '',
+			dist: { built: false, old: true },
+			said: [
+				'post-merge: dist/ not rebuilt (npm run build failed), kept as it was: run npm run build yourself',
+			],
+		})
 	})
 
 	it('a merge in a linked worktree holding dist/ → nothing built', () => {
@@ -134,17 +140,21 @@ describe('the post-merge hook', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 
 		git({ root, args: ['merge', '-q', '--ff-only', 'feat/next'] })
 
-		expect(distOf(root)).toEqual({ built: true, old: false })
+		expect({ args: buildArgumentsOf(root), dist: distOf(root) }).toEqual({
+			args: '',
+			dist: { built: true, old: true },
+		})
 	})
 
-	it('a rebase rewriting the main checkout (git pull --rebase) holding dist/ → dist/ rebuilt', () => {
+	it('a rebase rewriting the main checkout (git pull --rebase) holding dist/ → a plain npm run build', () => {
 		const root = checkoutWith({ dist: true })
 
 		const { exitCode } = runHookOf({ cwd: root, hook: 'post-rewrite', argument: 'rebase' })
 
-		expect({ exitCode, dist: distOf(root) }).toEqual({
+		expect({ exitCode, args: buildArgumentsOf(root), dist: distOf(root) }).toEqual({
 			exitCode: 0,
-			dist: { built: true, old: false },
+			args: '',
+			dist: { built: true, old: true },
 		})
 	})
 
