@@ -72,7 +72,7 @@ export type WorktreeAddParts = {
 /** What ends a recorded step: its exit, or that it was interrupted, and what it checked. */
 export type EndStepParams = {
 	exit?: number
-	outcome?: 'interrupted'
+	outcome?: 'interrupted' | 'tree moved'
 	/** A gate's or contrib's parts, a worktree's `node_modules`; left out by a step that has none. */
 	parts?: StepPart[] | WorktreeAddParts
 	/** Left out by a step no record answers (tdd, mutation, a hand-over run, a throwaway, a worktree). */

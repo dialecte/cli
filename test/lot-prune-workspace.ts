@@ -20,6 +20,7 @@ import { processStartTime } from '../src/lib/process-start-time.ts'
 import { addThrowaway } from '../src/lib/review-rounds/review-delta.ts'
 import { takeSnapshot } from '../src/lib/review-rounds/snapshot-round.ts'
 import { readWorktreeState } from '../src/lib/review-rounds/worktree-state.ts'
+import { takeRunLock } from '../src/lib/store/run-lock.ts'
 import { LANDING_NOW } from './landing-lot.constants.ts'
 import { addLandingLot, cardsLogOf, registerLotEntry } from './landing-lot.ts'
 import { commitIn, landingHostOf } from './landing-repository.ts'
@@ -79,11 +80,10 @@ export function createThrowawayWorkspace(params: {
 	params.beforeSnapshot?.(lotWorktree)
 	const lotFolder = join(top, 'lots', '0001-repo-fix')
 	mkdirSync(lotFolder, { recursive: true })
-	takeSnapshot({
+	snapshotUnderRunLock({
 		root: lotWorktree,
 		folder: lotFolder,
 		round: 1,
-		state: readWorktreeState(lotWorktree),
 		at: THROWAWAY_WORKSPACE_NOW,
 	})
 	const made = addThrowaway({
@@ -133,13 +133,7 @@ export function recordedRoundOf(params: {
 }): RecordedRound {
 	const { lot, round } = params
 	writeFiles({ root: lot.worktree, files: params.changed })
-	takeSnapshot({
-		root: lot.worktree,
-		folder: lot.lotFolder,
-		round,
-		state: readWorktreeState(lot.worktree),
-		at: LANDING_NOW,
-	})
+	snapshotUnderRunLock({ root: lot.worktree, folder: lot.lotFolder, round, at: LANDING_NOW })
 	let recorder: StepHandle | undefined
 	const made = addThrowaway({
 		root: lot.worktree,
@@ -520,4 +514,20 @@ export function addRehearsalFolderWithMarker(params: {
 	if (params.marker !== undefined)
 		writeFileSync(join(gitFolder, REHEARSAL_MARKER_FILE), params.marker)
 	return folder
+}
+
+/** A snapshot of round `round` of the worktree `root`, taken under the run lock of `folder` as `lot snapshot` takes it. */
+function snapshotUnderRunLock(params: {
+	root: string
+	folder: string
+	round: number
+	at: Date
+}): void {
+	const lock = takeRunLock({ lockFolder: params.folder, name: basename(params.folder) })
+	if ('refused' in lock) throw new Error(lock.refused)
+	try {
+		takeSnapshot({ ...params, state: readWorktreeState(params.root), lockFolder: params.folder })
+	} finally {
+		lock.release()
+	}
 }

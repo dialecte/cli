@@ -11,7 +11,9 @@ import { realPathOf } from '../lib/file-system.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { packageRootOf } from '../lib/package-root.ts'
 import { shellWord } from '../lib/shell-quote.ts'
+import { caseFileHashOf, caseFileMovedRefusalOf } from '../lib/store/case-file-hash.ts'
 import { readIdentity } from '../lib/store/identity.ts'
+import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { requireLot } from '../lib/store/resolve-lot.ts'
 import { mainCheckoutPlaceOf, personSignerRefusal } from '../lib/store/signer-rules.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
@@ -80,8 +82,12 @@ export async function runLotRetire(params: {
 			],
 		})
 	const [testCase] = resolved.cases
+	// the case's file as it is before the listing: the line is appended only while it is still the one judged
+	const fileBefore = caseFileHashOf({ root: seat.root, file: testCase.file })
 	const listed = await readCaseHashes({ root: seat.root })
 	if ('failure' in listed) return failureResultOf({ failure: listed.failure })
+	const moved = caseFileMovedRefusalOf({ root: seat.root, file: testCase.file, before: fileBefore })
+	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
 	const retired = readRetiredReds({ lotFolder, package: seat.packagePath })
 	const refused = retireRefusalOf({
 		ledger,

@@ -35,3 +35,16 @@ export const RELEASE_SCRIPT = `
 	writeFileSync(join(folder, '${RELEASED_AT_FILE}'), String(Date.now()))
 	releasePidLock({ lockPath: args[1] })
 `
+
+/** The run lock's file in the folder of the lot (or hand-over folder, or git folder) it guards. */
+export const RUN_LOCK_FILE = 'run.lock'
+
+/** The file `release` writes in the held child's folder: the child then frees the lock. */
+export const RUN_LOCK_RELEASE_FILE = 'release-run-lock'
+
+/** The child that only holds the run lock (`args[1]`): waits for the release file, then frees it. */
+export const RUN_LOCK_RELEASE_SCRIPT = `
+	while (!existsSync(join(folder, '${RUN_LOCK_RELEASE_FILE}'))) await new Promise((resolve) => setTimeout(resolve, 20))
+	const { releasePidLock } = await import(args[0])
+	releasePidLock({ lockPath: args[1] })
+`

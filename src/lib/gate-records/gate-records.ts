@@ -124,13 +124,8 @@ export function draftGateRecord(params: {
 	root: string
 	mode: Exclude<GateRecordMode, 'hook'>
 	results: StepResult[]
-	/** What the run checked; absent when the state changed while the steps ran (the record is then not stored). */
+	/** What the run checked; absent for a run that checked no tree (the record is then not stored). */
 	key?: CheckKey
-	/**
-	 * Without a key, the tree the steps started on: the record's state hash, so the card never reads the record
-	 * as current for the state the steps left.
-	 */
-	checkedTree?: string
 	/** The run the record was answered from: its time, HEAD and number. */
 	reused?: RecordOrigin
 	/** The gate base the run resolved for its scoped steps; absent without one. */
@@ -193,9 +188,9 @@ export function writeGateRecord(params: {
 	return record
 }
 
-/** The state hash a gate record holds: of the tree its key names, else of the tree its steps started on. */
-function stateHashOf(params: { root: string; key?: CheckKey; checkedTree?: string }): string {
-	const tree = params.key?.tree ?? params.checkedTree
+/** The state hash a gate record holds: of the tree its key names, else of the tree now. */
+function stateHashOf(params: { root: string; key?: CheckKey }): string {
+	const tree = params.key?.tree
 	return tree ? hashStateTree(tree) : computeStateHash(params.root)
 }
 

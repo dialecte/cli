@@ -1,3 +1,5 @@
+import type { LockWriter } from '../src/lib/pid-lock.types.ts'
+
 /** One writer process: the script it runs (an ES module body, `process.argv[1]` its writer number) and its extra arguments. */
 export type TwoWritersParams = {
 	/** A folder the helper owns: the barrier and the ready files go in it. */
@@ -36,4 +38,17 @@ export type HeldChild = {
 	ready: Promise<void>
 	/** Resolves when the child ended (killed past the bound). */
 	exited: Promise<WriterOutcome>
+	/** Ends the child with SIGKILL, by its handle: what it held stays on disk, naming a process that is gone. */
+	kill: () => void
+}
+
+/** A child that holds one lot's run lock until `release` is called or `kill` ends it. */
+export type HeldRunLock = {
+	/** Resolves once the child holds the lock (or ended). */
+	ready: Promise<void>
+	/** Who the lock file names: the child's pid and start time, read from the file while it is held. */
+	holder: () => LockWriter
+	/** Frees the lock and resolves when the child ended. */
+	release: () => Promise<WriterOutcome>
+	kill: () => void
 }

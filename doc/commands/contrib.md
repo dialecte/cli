@@ -9,6 +9,9 @@ contrib - The contributor checks of a dialecte package (profile contributor)
 
   dialecte contrib [--no-reuse] [--json]
 
+  tree moved - a contrib run whose tree moved while its steps ran writes no record (as the commit
+    hook does) and exits 1 with the tree moved during the run: contrib judged <state>, the tree is
+    <state>; nothing was recorded; run it again
   after gate --full and before handover: rules on the changed files (against the base of the lot,
     the order the rules step of the gate shares: the lot base of the store lot read from git (its
     fork point, never the base recorded at its start), else the merge-base with the base branch, as

@@ -68,6 +68,7 @@ import { isEffortBelow, riskCapOf } from '../lib/risk/risk-records.ts'
 import { recordStandard } from '../lib/standard/record-standard.ts'
 import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
+import { takeRunLock } from '../lib/store/run-lock.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
@@ -335,6 +336,29 @@ function recordSnapshot(params: {
 	const folderRefusal = handoverFolderRefusal(folder)
 	if (folderRefusal)
 		return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${folderRefusal}` })
+	// a snapshot holds the run lock of its lot (a hand-over folder of no lot: the folder itself) before it reads the tree
+	const lockFolder = lotFolderOf({ folder }) ?? folder
+	const lock = takeRunLock({ lockFolder, name: basename(lockFolder) })
+	if ('refused' in lock) return answerOf({ exitCode: 1, line: lock.refused })
+	try {
+		return recordSnapshotHeld({ ...params, root, folder, round, goAhead, lockFolder })
+	} finally {
+		lock.release()
+	}
+}
+
+/** The rest of a snapshot, run under the run lock of `lockFolder`. */
+function recordSnapshotHeld(params: {
+	cwd: string
+	now?: Date
+	afterTemporaryWritten?: TemporaryFileSeam
+	root: string
+	folder: string
+	round: number
+	goAhead: SnapshotGoAhead | undefined
+	lockFolder: string
+}): CommandResult {
+	const { root, folder, round, goAhead } = params
 	const state = readWorktreeState(root)
 	const refusal = snapshotRefusal({ root, folder, round, state })
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${refusal}` })
@@ -363,7 +387,7 @@ function recordSnapshot(params: {
 			afterTemporaryWritten: params.afterTemporaryWritten,
 		})
 	}
-	const taken = takeSnapshot({ root, folder, round, state, at: now })
+	const taken = takeSnapshot({ root, folder, round, state, at: now, lockFolder: params.lockFolder })
 	const raised = raisedLineOf({ derivation, effort, cap })
 	return resultOf({
 		exitCode: 0,

@@ -20,6 +20,19 @@ gate - The package's Definition of Done with the real counts
                null }); an installed cli, the main checkout's sources or build, and a cli acting in
                another repository run; a linked worktree whose main checkout git cannot read runs
                nothing
+  run lock - the modes --fast, --full and --release hold the lot's run lock (run.lock in the lot's
+    folder; a checkout of no lot: its git folder) from the start of the run to its end, taken after
+    the self-judge refusal and before anything is read; a second run on the same lot is refused at
+    once, no step run and no record written: <lot> is busy: process <pid> (started <time>) is
+    running a record verb on it; wait for it or stop it (kill <pid>), then run this again (exit 1;
+    --json { schema, error, next: null }); --hook and --commit-msg take no run lock, so a commit
+    never fails for a run in the background; the lock of a killed run is set aside by the next verb;
+    a lock held by a live process whose start time cannot be confirmed (none recorded) is refused
+    with <lot> is busy: process <pid> holds its run lock and its start time is not recorded: if
+    process <pid> is not running this cli, remove <lock> (exit 1; never a kill)
+  tree moved - a plain gate run whose tree moved while its steps ran writes no record (as --hook
+    does) and exits 1 with the tree moved during the run: <verb> judged <state>, the tree is
+    <state>; nothing was recorded; run it again (--json: ok false, stored false)
   steps from package.json "dialecte": { "gate", "generatedDocs" } or the defaults; --full then runs
     npm run type-narrowing when the package has that script and no step runs it (a skip line when it
     lacks it); refuses while a hand-over script holds the repository
@@ -259,9 +272,10 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   time; an exclusion (`!…`) is left out and a glob is walked from the folder before its wildcard, a
   superset of what npm packs; a dependency without package.json or `files` is taken whole;
   `node_modules` and `.git` are always left out). The key is taken before the steps and again after
-  them: when they differ (a step edited a file, an install or a rebuilt dependency during the run) the
-  record is written without a key, with the state hash of the tree the steps started on, and not stored;
-  the gate says so in one line before its verdict (`"stored": false` with `--json`). A run whose steps
+  them: when the tree differs (a step edited a file during the run) no record is written, as for the
+  commit hook, and the gate exits 1 with the tree-moved line before its verdict (`"ok": false,
+  "stored": false` with `--json`); another part of the key moving (an install or a rebuilt dependency)
+  leaves the tree where it was, and the run is recorded under the key taken after the steps. A run whose steps
   ran is also stored by its tree in the repository's common git folder, `dialecte-checks/<tree>.json`
   (`git rev-parse --git-common-dir`), which every worktree of the repository reads (the newest record
   kept per mode and key). A record is numbered, written and stored under the gate sequence's lock (its pid and its start time):

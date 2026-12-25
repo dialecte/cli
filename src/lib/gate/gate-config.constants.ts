@@ -222,10 +222,6 @@ export const STEP_DETAIL_INDENT = '        '
 /** The verdict of a gate whose steps a green record answered. */
 export const GATE_REUSED_VERDICT = 'gate --{mode}: green (reused)'
 
-/** Before the verdict, when the tree, the install or a linked dependency changed while the steps ran. */
-export const GATE_STATE_CHANGED_LINE =
-	'not stored for reuse: the files, node_modules or a linked dependency changed while the steps ran'
-
 /** What a step's command must run (itself, or through the npm script it runs) to be rerun serially on a failure. */
 export const VITEST_COMMAND_PATTERN = /\bvitest\b/
 

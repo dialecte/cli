@@ -4,13 +4,20 @@
  * reader). The pattern of the two-process cases of the event writer, once.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lockWriterOfText } from '../src/lib/pid-lock.ts'
+import { temporaryFolder } from './scratch-repository.ts'
 import {
 	BARRIER_FILE,
 	HELD_READY_FILE,
+	HOLD_SCRIPT,
+	PID_LOCK_MODULE,
 	READY_FILE_PREFIX,
+	RUN_LOCK_FILE,
+	RUN_LOCK_RELEASE_FILE,
+	RUN_LOCK_RELEASE_SCRIPT,
 	TWO_WRITERS_BOUND_MS,
 	TWO_WRITERS_POLL_MS,
 	WRITER_NUMBERS,
@@ -19,6 +26,7 @@ import {
 import type {
 	HeldChild,
 	HeldChildParams,
+	HeldRunLock,
 	TwoWritersParams,
 	TwoWritersResult,
 	WriterOutcome,
@@ -158,5 +166,48 @@ export function startHeldChild(params: HeldChildParams): HeldChild {
 	setTimeout(() => {
 		for (const child of children) if (child.exitCode === null) child.kill('SIGKILL')
 	}, TWO_WRITERS_BOUND_MS).unref()
-	return { ready, exited }
+	return {
+		ready,
+		exited,
+		kill: function killChild() {
+			for (const child of children) if (child.exitCode === null) child.kill('SIGKILL')
+		},
+	}
+}
+
+/**
+ * Starts one child that only takes the run lock of `lockFolder` (the file `run.lock` there, taken straight through the
+ * pid lock, never through the code under test) and keeps it until `release`; the verb under test then runs in process.
+ */
+export function holdRunLock(params: { lockFolder: string }): HeldRunLock {
+	const folder = temporaryFolder('run-lock-held-')
+	const lockPath = join(params.lockFolder, RUN_LOCK_FILE)
+	const held = startHeldChild({
+		folder,
+		hold: HOLD_SCRIPT,
+		release: RUN_LOCK_RELEASE_SCRIPT,
+		holdMs: 0,
+		args: [PID_LOCK_MODULE, lockPath],
+	})
+	return {
+		ready: held.ready,
+		holder: function holderOfLock() {
+			return lockWriterOfText({ text: readFileSync(lockPath, 'utf8') })
+		},
+		release: function releaseLock() {
+			writeFileSync(join(folder, RUN_LOCK_RELEASE_FILE), '')
+			return held.exited
+		},
+		kill: held.kill,
+	}
+}
+
+/** The end of the run-lock refusal, after the name of what is busy: written out, never read from the code under test. */
+export function busyTailOf(params: { pid: number; started: string }): string {
+	return `is busy: process ${params.pid} (started ${params.started}) is running a record verb on it; wait for it or stop it (kill ${params.pid}), then run this again`
+}
+
+/** The whole run-lock refusal for `name`. */
+export function busyLineOf(params: { name: string; pid: number; started: string }): string {
+	return `${params.name} ${busyTailOf(params)}`
 }

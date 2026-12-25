@@ -51,6 +51,8 @@ import { replaceWhole } from '../store/publish.ts'
 import { REOPEN_LAND_LINES } from '../store/reopen-lot.constants.ts'
 import { readyMarkOf } from '../store/reopen-lot.ts'
 import { openReopenOf } from '../store/reopen-state.ts'
+import { RUN_LOCK_LINES } from '../store/run-lock.constants.ts'
+import { holdsRunLock, takeRunLock } from '../store/run-lock.ts'
 import { SCOPE_REFUSAL_LINES } from '../store/scope-guard.constants.ts'
 import { scopeGuardOf, scopeRefusalLinesOf } from '../store/scope-guard.ts'
 import { stationOrderEvidenceRefusalOf } from '../store/station-order-evidence.ts'
@@ -92,7 +94,13 @@ import type { HostAdapter, HostRefusal, ChangeRequest } from '../host/host.types
 import type { LandedFact } from '../landing/landed-record.types.ts'
 import type { LotCommit, LotCommitsRange } from '../rules/commit-messages.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
-import type { LandingRecord, LandingResult, LandLotParams, OriginMove } from './land-lot.types.ts'
+import type {
+	LandingRecord,
+	LandingResult,
+	LandLotHeldParams,
+	LandLotParams,
+	OriginMove,
+} from './land-lot.types.ts'
 import type { StackLanding } from './land-stack.types.ts'
 import type { LandingChangeEntry } from './landing-names.types.ts'
 
@@ -104,6 +112,28 @@ import type { LandingChangeEntry } from './landing-names.types.ts'
  * @internal
  */
 export function landLot(params: LandLotParams): LandingResult {
+	// the lot's run lock is held from the start to the end of the landing, host calls included: no run starts under it
+	const lock = takeRunLock({ lockFolder: params.lotFolder, name: params.lot })
+	if ('refused' in lock) return { exitCode: 1, lines: [lock.refused] }
+	try {
+		return landLotHeld({ ...params, lock })
+	} finally {
+		lock.release()
+	}
+}
+
+/**
+ * The landing of `landLot`, under the run lock its caller holds (`lot land` takes it before it reads anything).
+ *
+ * @intent land a lot under a run lock already held
+ * @internal
+ */
+export function landLotHeld(params: LandLotHeldParams): LandingResult {
+	if (
+		params.lock.lockFolder !== params.lotFolder ||
+		!holdsRunLock({ lockFolder: params.lotFolder })
+	)
+		throw new Error(fillMessage({ template: RUN_LOCK_LINES.notHeld, values: { name: params.lot } }))
 	// read first, once: the head every hold judges, every move starts from and the push sends (LND-1)
 	const entryHead = tryReadGit({ root: params.worktree, args: ['rev-parse', 'HEAD'] })?.trim() ?? ''
 	const entered = enteredLanding(params)

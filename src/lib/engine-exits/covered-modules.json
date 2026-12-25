@@ -19,5 +19,8 @@
 	"src/commands/lot-session.ts",
 	"src/commands/lot-renew.ts",
 	"src/lib/store/update-record.ts",
-	"src/lib/events/runner-attestation.ts"
+	"src/lib/events/runner-attestation.ts",
+	"src/lib/store/run-lock.ts",
+	"src/lib/store/tree-moved.ts",
+	"src/lib/store/case-file-hash.ts"
 ]

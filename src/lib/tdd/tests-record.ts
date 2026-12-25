@@ -27,6 +27,7 @@ import { readIdentity } from '../store/identity.ts'
 import { replaceWhole } from '../store/publish.ts'
 import { lotOfWorktree } from '../store/resolve-lot.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { TREE_MOVED_NOT_WRITTEN_REASON } from '../store/tree-moved.constants.ts'
 import { foldGateRecords, seededGatePart } from './gate-ledger.ts'
 import { readLedger } from './tdd-files.ts'
 import { readTddState } from './tdd-state.ts'
@@ -152,8 +153,13 @@ export async function refreshTddPart(params: {
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
 	at: string
+	/**
+	 * The state the run judged, or null when none was read: the part is folded only while the tree is still that state
+	 * after the collect, else the not-written line is answered and nothing is written.
+	 */
+	judged: string | null
 }): Promise<string | undefined> {
-	const { folder, ...read } = params
+	const { folder, judged, ...read } = params
 	try {
 		const ledger = readLedger(read.root)
 		if ('failure' in ledger) return notWrittenLine(ledger.failure)
@@ -161,7 +167,10 @@ export async function refreshTddPart(params: {
 		if ('failure' in state) return notWrittenLine(state.failure)
 		const head = tryReadGit({ root: read.root, args: [...HEAD_ARGUMENTS] })?.trim()
 		if (head === undefined) return notWrittenLine(NO_HEAD_REASON)
-		const tdd = { at: read.at, head, stateHash: computeStateHash(read.root), cases: state.cases }
+		const stateHash = computeStateHash(read.root)
+		if (judged !== null && stateHash !== judged)
+			return notWrittenLine(TREE_MOVED_NOT_WRITTEN_REASON)
+		const tdd = { at: read.at, head, stateHash, cases: state.cases }
 		// the worktree's own store: tdd green reads no given store, so it is never refused as a lot's
 		const store = resolveGateStore({ root: read.root, lotWorktree: false })
 		if ('refused' in store) return notWrittenLine(store.refused)

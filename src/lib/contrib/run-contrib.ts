@@ -47,7 +47,6 @@ import { draftCheckedRun, renderReuseLine, reusedResults } from '../gate-records
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { resolveConfiguredBase } from '../gate/gate-base.ts'
 import {
-	GATE_STATE_CHANGED_LINE,
 	STEP_DETAIL_INDENT,
 	STEP_LINE_MARKS,
 	UNWIRED_NOT_RUN_REASON,
@@ -254,9 +253,10 @@ export async function runContrib(params: {
 	const keyAfter = found
 		? keyBefore
 		: withReleaseChangelog({ key: computeCheckKey({ root: cwd, commandHash }), releaseChangelog })
-	const { drafted, changedWhileRunning } = draftCheckedRun({
+	const { drafted, movedLine } = draftCheckedRun({
 		root: cwd,
 		mode: CONTRIB_RECORD_MODE,
+		verb: CONTRIB_COMMAND,
 		results,
 		keyBefore,
 		keyAfter,
@@ -270,7 +270,7 @@ export async function runContrib(params: {
 	const stored = Boolean(written) && (drafted?.stored ?? false)
 	const stateHash = written?.stateHash ?? null
 	// a record that could not be numbered: an earlier record of the tree must not stand for this run (exit 1)
-	const notOnRecord = hold && 'refused' in hold ? notOnRecordLine(hold.refused) : undefined
+	const notOnRecord = hold && 'refused' in hold ? notOnRecordLine(hold.refused) : movedLine
 
 	const mutation = mutationLine(cwd)
 	if (mutation && progress)
@@ -315,7 +315,6 @@ export async function runContrib(params: {
 		// no release row to stand before (a reused record): after the rows
 		...(live?.tty || results.some((result) => isReleaseRow(result.step)) ? [] : absentLines),
 		...(mutation && !live?.tty ? renderContribLines(mutation) : []),
-		...(changedWhileRunning ? [GATE_STATE_CHANGED_LINE] : []),
 		...(notOnRecord === undefined ? [] : [notOnRecord]),
 		failed.length
 			? CONTRIB_FAILED_VERDICT.replace('{rows}', failed.join(', '))

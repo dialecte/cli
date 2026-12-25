@@ -303,7 +303,7 @@ describe('gate: what a record may answer', { timeout: SCRATCH_REPOSITORY_TIMEOUT
 		const first = await runGateIn({ cwd: root, argv: [] })
 
 		const after = treeOfWorkingFiles(root)
-		expect(first.exitCode).toBe(0)
+		expect(first.exitCode).toBe(1)
 		expect(after).not.toBe(before)
 		expect(readTreeRecords({ root, tree: after })).toEqual([])
 		expect(readTreeRecords({ root, tree: before })).toEqual([])
@@ -312,7 +312,7 @@ describe('gate: what a record may answer', { timeout: SCRATCH_REPOSITORY_TIMEOUT
 		expect(countRuns(counter)).toBe(2)
 	})
 
-	it('--json of a run whose record was not stored (a step edited a tracked file) → stored: false; of an ordinary green run → stored: true', async () => {
+	it('--json of a run whose tree moved (a step edited a tracked file) → exit 1, ok: false, stored: false; of an ordinary green run → stored: true', async () => {
 		const editing = createGatePackage({
 			fast: [countingStep({ counter: createCounter(), edits: 'src/a.ts' })],
 			files: { 'src/a.ts': 'export {}\n' },
@@ -322,7 +322,8 @@ describe('gate: what a record may answer', { timeout: SCRATCH_REPOSITORY_TIMEOUT
 		const unstored = await runGateIn({ cwd: editing, argv: ['--json'] })
 		const stored = await runGateIn({ cwd: ordinary, argv: ['--json'] })
 
-		expect(JSON.parse(unstored.output)).toMatchObject({ ok: true, stored: false })
+		expect(unstored.exitCode).toBe(1)
+		expect(JSON.parse(unstored.output)).toMatchObject({ ok: false, stored: false })
 		expect(JSON.parse(stored.output)).toMatchObject({ ok: true, stored: true })
 	})
 

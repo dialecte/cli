@@ -258,6 +258,10 @@ export const SNAPSHOT_REFUSALS = {
 	roundTaken: '{path} exists already: round {round} was taken',
 } as const
 
+/** The programming error of a copy asked for without the run lock held: `{folder}` the folder snapshotted. */
+export const SNAPSHOT_RUN_LOCK_NOT_HELD =
+	'a snapshot of {folder} was asked for without the run lock held: a programming error'
+
 /** The success line of `lot snapshot`. */
 export const SNAPSHOT_LINES = {
 	taken: '{verb}: round-{round} - {copied} copied, {deleted} deleted, base {base} - {folder}',
