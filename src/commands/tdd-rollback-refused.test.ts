@@ -27,6 +27,8 @@ import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.
 import { VITEST_FOLDER } from '../../test/scratch-vitest-package.constants.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { stationMove, timeAtSecond } from '../../test/station-records-workspace.ts'
+import { TDO_GUARD_ROUTE, TDO_WHOLE_STATE_ROUTE } from '../../test/tdo-rollback-routes.constants.ts'
+import { routePatternOf } from '../../test/tdo-rollback-routes.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runTdd } from './tdd.ts'
 
@@ -132,9 +134,11 @@ function flakyLine(params: { file: string; name: string }): RegExp {
 	return new RegExp(`${casePattern(params)} failed once, passed alone \\(flaky\\?\\)$`, 'm')
 }
 
-/** The route every rollback refusal ends with: the case and the lot filled in or left as placeholders. */
-const ROUTE =
-	/if the revert is honest, the case goes on without a red: after its green a person accepts it \(lot accept .+ <reason> --by <who> --lot \S+, from the main checkout\)$/m
+/** The route of a whole-state refusal and the route of a guard refusal (design TDO-1 D2): the refusals of these cases are of both kinds. */
+const ROUTE = new RegExp(
+	`${routePatternOf(TDO_WHOLE_STATE_ROUTE).source}|${routePatternOf(TDO_GUARD_ROUTE).source}`,
+	'm',
+)
 
 const STUB =
 	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"

@@ -97,10 +97,16 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
             file could not be listed (its load error named), or whose file the run never named
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
-             receipt is green (or kept) now fails, run again alone (passing alone: a (flaky?) line,
-             the run goes on); the guard cases its own run does not cover run in one runner call of
-             their own, and production is read again after it: moved, the run is refused (run tdd
-             red again)
+             receipt is green (or kept), taken at another production, now fails, run again alone
+             (passing alone: a (flaky?) line, the run goes on); a case failing at the very
+             production of its green is judged red, flagged red after green; a guard case taken at
+             another production that its own run does not cover runs apart, in one runner call of
+             its own, and production is read again after it: moved, the run is refused (run tdd red
+             again); a guard case taken at this production that its own run does not cover is not
+             run: the red that runs its file judges it; the refusal prints its route: for a whole
+             state, tdd green of the cases already green, then tdd red; for a guard case, edit its
+             call (lot revised) or put its test file back, tdd green, make the change again, tdd
+             red, or a person lot gone
   production - each file by its bytes, a link by its target text (never followed); a folder git
                lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
                standard error, nothing recorded); the untracked outputs of a skills sync its
@@ -318,17 +324,23 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     moved away stays reached: bringing it back later flags the reds and the first greens taken there.
     A state read at another
     base, a lot committed since, is not compared;
-    `red after green` when the case's own last receipt is a green at the same production state;
+    `red after green` when the case's own last receipt is a green (or a kept one) at the same production state;
     `red on base` when a revised case earned it on the base's production (below), its production hash the
     base's. `tdd status`, the hand-over card and `tdd status --legend` show the flag.
   - A rollback red is refused whole (exit 1, one `refused` entry at this production, no receipt and no freeze, then
-    the route: after its green a person accepts the case from the main checkout): a production back at a state the
-    lot left after a green (`red refused: production is back at a state the lot left at <at> after the green of
-    <case> (rollback)`), or a guard case failing at this production (`red refused: <case>, green at <at>, fails at
-    this production: production went back on a green`). A guard case is a case of a changed test file of the lot
+    the route of its kind): a production back at a state the lot left after a green (`red refused: production is
+    back at a state the lot left at <at> after the green of <case> (rollback)`; its route: `tdd green` of the cases
+    already green, then `tdd red`, or the no-green clause), or a guard case failing at a production other than the
+    one its last guard receipt (green or kept) was taken at (`red refused: <case>, green at <at>, fails at this production: production went back
+    on a green`; its route, in the test station: edit the case's call and declare it with `lot revised`, then
+    `tdd red`, or put its test file back as its last red froze it, `tdd green` of it, make the change again and
+    `tdd red`; a case deleted instead keeps its red until a person retires it with `lot gone`). A guard case
+    failing at the very production its green was taken at is not refused: it is judged red, flagged `red after
+    green` unless a case-form `lot revised` names it. A guard case is a case of a changed test file of the lot
     whose last receipt (refusals left out) is a green or a kept one, at that receipt's test call, its dependent test
-    code as frozen. The guards the red's own run holds are read from it; the others run in one runner call of their
-    own inside the same `tdd red`, before any receipt is written; a guard that failed runs once more alone (passing
+    code as frozen. The guards the red's own run holds are read from it; a guard taken at another production that the run does not
+    cover runs apart, in one runner call of its own inside the same `tdd red`, before any receipt is written, and one
+    taken at this production that the run does not cover is not run at all: the red that runs its file judges it; a guard that failed runs once more alone (passing
     alone: `<case> failed once, passed alone (flaky?)`, the run goes on). After that call production is read again:
     moved, the run is refused (`red refused: production changed while the guard cases ran; run tdd red again`).
   - The production hash is taken over git's tree of the working files (HEAD with the changed and untracked

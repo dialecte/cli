@@ -802,9 +802,15 @@ export const ROLLBACK_REFUSALS = {
 export const PRODUCTION_MOVED_REFUSAL =
 	'red refused: production changed while the guard cases ran; run tdd red again'
 
-/** The route every rollback refusal ends with: `{lot}` the lot's name, or `<lot>` when the run knows none. */
-export const ROLLBACK_ROUTE =
-	'if the revert is honest, the case goes on without a red: after its green a person accepts it (lot accept <case> <reason> --by <who> --lot {lot}, from the main checkout)'
+/**
+ * The route a rollback refusal ends with, per refusal kind (every route is one the engine takes): `{lot}` the lot's
+ * name, or `<lot>` when the run knows none. A guard case holds a red receipt, so no accept counts for it.
+ */
+export const ROLLBACK_ROUTE = {
+	wholeState: `if the revert is honest: ${ROLLBACK_UNCOUNTED_ROUTES.red}; ${ROLLBACK_NO_GREEN_ROUTE}`,
+	guard:
+		'if the revert is honest: a case named above stays a guard until its own call changes (a change outside its call keeps it one), and holds a red receipt, so no accept counts for it; in the test station (lot station {lot} start test-writer --step <n>), either edit its call to what production does now (lot revised <case> "<reason>", then tdd red), or put its test file back as its last red froze it, run tdd green <file> at this production, make the change again and run tdd red; a case deleted instead keeps its red until a person retires it (lot gone <case> <reason> --by <person> --lot {lot}, from the main checkout)',
+} as const
 
 /** The lot a rollback route names when the run reaches no lot store. */
 export const ROLLBACK_ROUTE_NO_LOT = '<lot>'

@@ -49,15 +49,18 @@ export function wholeStateReturnOf(params: {
 }
 
 /**
- * The cases that guard a red: each case of a changed test file (`files`) whose last receipt but refusals is `green` or
- * `kept`, with the case hash it proved and the time of its last green (the proof's own when it has none). A case gone
- * or moved has no changed file of its name; an edited case or one whose test code changed is left out by the caller,
- * which knows the case's hash and dependencies now.
+ * The cases that guard a red: each case of a changed test file (`files`) whose last guard receipt (green or flagged
+ * `kept`) is the last receipt but refusals, with the case hash it proved and the time of its last green (the proof's own
+ * when it has none). The group follows that last guard receipt: `refusing` when it was taken at another production than
+ * `productionHash`, `ownProduction` when it was taken at this one (a failure there is not production's). A case gone or
+ * moved has no changed file of its name; an edited case or one whose test code changed is left out by the caller, which
+ * knows the case's hash and dependencies now.
  */
 export function guardCasesOf(params: {
 	ledger: TddLedger
 	files: ReadonlySet<string>
-}): GuardCase[] {
+	productionHash: string
+}): { refusing: GuardCase[]; ownProduction: GuardCase[] } {
 	const last = new Map<string, TddReceipt>()
 	const lastGreen = new Map<string, TddReceipt>()
 	for (const entry of params.ledger.entries) {
@@ -67,17 +70,19 @@ export function guardCasesOf(params: {
 		last.set(label, entry)
 		if (entry.kind === 'green') lastGreen.set(label, entry)
 	}
-	return [...last].flatMap(function guardOf([label, receipt]) {
-		if (!GUARD_RECEIPT_KINDS.includes(receipt.kind)) return []
+	const refusing: GuardCase[] = []
+	const ownProduction: GuardCase[] = []
+	for (const [label, receipt] of last) {
+		if (!GUARD_RECEIPT_KINDS.includes(receipt.kind)) continue
 		const { file, name, project } = receipt
-		return [
-			{
-				testCase: { file, name, project },
-				caseHash: receipt.caseHash,
-				greenAt: (lastGreen.get(label) ?? receipt).at,
-			},
-		]
-	})
+		const guard: GuardCase = {
+			testCase: { file, name, project },
+			caseHash: receipt.caseHash,
+			greenAt: (lastGreen.get(label) ?? receipt).at,
+		}
+		;(receipt.productionHash === params.productionHash ? ownProduction : refusing).push(guard)
+	}
+	return { refusing, ownProduction }
 }
 
 /** The run's case of a guard at the hash its green proved; undefined when the run listed none (an edited case). */

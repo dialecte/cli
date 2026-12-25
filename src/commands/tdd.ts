@@ -193,6 +193,7 @@ import {
 	VITEST_PROJECTS_STEP,
 	VITEST_VI_BINDING,
 	CUT_TITLE_RED_RECEIPT,
+	GUARD_RECEIPT_KINDS,
 	NO_RED_RECEIPT,
 	NOT_RUN_CASE_STATES,
 	NOTHING_CHANGED_SINCE_RED,
@@ -751,6 +752,7 @@ async function runRed(params: {
 			context: admitted,
 			admission: params.admission,
 			production,
+			refusal: 'wholeState',
 			lines: [
 				fillMessage({
 					template: ROLLBACK_REFUSALS.wholeState,
@@ -819,13 +821,14 @@ async function runRed(params: {
 			return dependenciesOf(file).dependencies
 		},
 	}
-	// the greens still green (LEH-SKW A3): a guard case failing in the run and again alone refuses it whole
+	// the greens still green (LEH-SKW A3): a guard case taken at another production failing in the run and again alone refuses it whole (one taken at this production failing alone is judged red)
 	const guard = await guardGreens({
 		context,
 		changed: params.admission.changed,
 		cases: listed.cases,
 		testCode,
 		listDependencies: dependenciesOf,
+		productionHash,
 	})
 	if ('failure' in guard) return runFailureResult({ subcommand: 'red', failure: guard.failure })
 	// a guard call of its own runs other code at this production (D11): production read again, the run refused if it moved
@@ -845,6 +848,7 @@ async function runRed(params: {
 			context,
 			admission: params.admission,
 			production,
+			refusal: 'guard',
 			lines: guard.refusals,
 		})
 	const run = { ...listed, cases: guard.cases }
@@ -1197,10 +1201,44 @@ async function runRed(params: {
 }
 
 /**
+ * The guards a red checks (`guardCasesOf`) whose dependent test code is as frozen: the refusing ones, and the own-production
+ * ones the run holds (one the run does not hold is judged by the red that runs its file: not run here).
+ */
+function guardsOfRed(params: {
+	context: TddContext
+	changed: readonly ChangedTestFile[]
+	cases: readonly RunCase[]
+	testCode: Map<string, string>
+	listDependencies: (file: string) => TestDependencies
+	productionHash: string
+}): { refusing: GuardCase[]; guards: GuardCase[] } {
+	const { context, testCode, listDependencies } = params
+	const groups = guardCasesOf({
+		ledger: context.ledger,
+		files: new Set(params.changed.map((file) => file.file)),
+		productionHash: params.productionHash,
+	})
+	function isFrozen(guard: GuardCase): boolean {
+		return isFrozenAsListed({ context, testCode, listDependencies, file: guard.testCase.file })
+	}
+	function isRunning(guard: GuardCase): boolean {
+		const testCase = guardRunCaseOf({ guard, cases: params.cases })
+		return testCase !== undefined && testCase.state !== 'skipped'
+	}
+	const refusing = groups.refusing.filter(isFrozen)
+	return {
+		refusing,
+		guards: [...refusing, ...groups.ownProduction.filter(isFrozen).filter(isRunning)],
+	}
+}
+
+/**
  * The guard cases of a red (LEH-SKW A3, `guardCasesOf`) checked at this production: each case whose green stands, at the
  * hash that green proved, its dependent test code as frozen (`frozenHashOf`). Those the red's run ran are read from it;
- * the others run in one call of their own. A guard that failed runs once more alone: still failing, it is a refusal
- * line; passing, a `(flaky?)` line, and the run's case counts as passed (never judged a red). Never a receipt.
+ * the others run in one call of their own. A guard that failed runs once more alone: passing, a `(flaky?)` line, and
+ * the run's case counts as passed (never judged a red); still failing, a refusal line when its last guard receipt was
+ * taken at another production, else (own production, only cases the run holds) left failed and judged with the run.
+ * Never a receipt.
  */
 async function guardGreens(params: {
 	context: TddContext
@@ -1210,17 +1248,15 @@ async function guardGreens(params: {
 	testCode: Map<string, string>
 	/** The test code a file depends on, as the red's run lists it. */
 	listDependencies: (file: string) => TestDependencies
+	/** The production the red runs at: a guard whose last receipt was taken at it is never a refusal. */
+	productionHash: string
 }): Promise<
 	| { refusals: string[]; flaky: string[]; cases: RunCase[]; ranApart: boolean }
 	| { failure: TestRunFailure }
 > {
-	const { context, changed, testCode, listDependencies } = params
-	const guards = guardCasesOf({
-		ledger: context.ledger,
-		files: new Set(changed.map((file) => file.file)),
-	}).filter((guard) =>
-		isFrozenAsListed({ context, testCode, listDependencies, file: guard.testCase.file }),
-	)
+	const { context, changed } = params
+	const { refusing, guards } = guardsOfRed(params)
+	const refusingLabels = new Set(refusing.map((guard) => caseLabel(guard.testCase)))
 	const inRun = new Map(
 		guards.flatMap((guard) => {
 			const testCase = guardRunCaseOf({ guard, cases: params.cases })
@@ -1246,7 +1282,11 @@ async function guardGreens(params: {
 	const flakyLabels = new Set(passedAlone.map((guard) => caseLabel(guard.testCase)))
 	return {
 		refusals: failing
-			.filter((guard) => !flakyLabels.has(caseLabel(guard.testCase)))
+			.filter(
+				(guard) =>
+					refusingLabels.has(caseLabel(guard.testCase)) &&
+					!flakyLabels.has(caseLabel(guard.testCase)),
+			)
 			.map((guard) =>
 				fillMessage({
 					template: ROLLBACK_REFUSALS.guard,
@@ -1315,13 +1355,18 @@ function rollbackRefusal(params: {
 	context: TddContext
 	admission: TddRunAdmission
 	production: ProductionState
+	/** The refusal kind: which route follows its lines. */
+	refusal: keyof typeof ROLLBACK_ROUTE
 	lines: readonly string[]
 }): CommandResult {
 	const lot = lotNameOf(params.admission.lotFolder) ?? ROLLBACK_ROUTE_NO_LOT
 	const refused = wholeRedRefusal(params)
 	return resultOf({
 		exitCode: refused.exitCode,
-		lines: [...linesOf(refused.output), fillMessage({ template: ROLLBACK_ROUTE, values: { lot } })],
+		lines: [
+			...linesOf(refused.output),
+			fillMessage({ template: ROLLBACK_ROUTE[params.refusal], values: { lot } }),
+		],
 	})
 }
 
@@ -1534,7 +1579,8 @@ async function judgeRed(params: {
 		// records only passing cases revised, so it never excuses a red
 		const revised = findCaseEntry({ entries: revisions, testCase, list: 'revised' })
 		const namedRevised = revised !== undefined && isCaseForm(revised.case)
-		if (prior?.kind === 'green' && prior.productionHash === productionHash && !namedRevised)
+		const guarded = prior !== undefined && GUARD_RECEIPT_KINDS.includes(prior.kind)
+		if (guarded && prior.productionHash === productionHash && !namedRevised)
 			flags.push('red after green')
 		return {
 			testCase,
