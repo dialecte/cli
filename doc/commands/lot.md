@@ -1000,10 +1000,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           to delete from the trash for more than ten minutes are listed with their git status and
           the forced removal, a throwaway its second proof left in the trash with why and the
           command that moves it back; a git read an item's decision rests on that fails keeps the
-          item (could not read <what>: <git's error>), never reads as empty; ids, --feature and
-          --all exclude each other; exit 1 when an item meant to go was kept (one another run
-          removed since the plan is no failure), 2 for a usage error or an id that names no lot or
-          more than one
+          item (could not read <what>: <git's error>), never reads as empty; a lot whose repository
+          is gone (moved or renamed) is listed <lot> (<state>, repository gone: <path>) with no
+          item, nothing of it touched, exit 0 as for a kept lot; ids, --feature and --all exclude
+          each other; exit 1 when an item meant to go was kept (one another run removed since the
+          plan is no failure), 2 for a usage error or an id that names no lot or more than one
   close - closes a lot or a hand-over: a hand-over of the registry (by name or index), or a lot (its
           id, name or index), with no registry entry needed; first the landing of every lot the
           arguments reach (the lot named, the lot an entry registers, the open lots naming an
@@ -1083,8 +1084,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           read keeps them at the plan with its damaged text; a clone of another hand-over is listed,
           never moved; --json { open, lots: [{ lot, state, landing, items: [{ item:
           worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone, kept }] }; a
-          lot name beside --feature is a usage error (exit 2); exit 0 when every item of the feature
-          went, 1 when one was kept
+          lot name beside --feature is a usage error (exit 2); a lot whose repository is gone (moved
+          or renamed) is listed <lot> (<state>, repository gone: <path>) with no item, nothing of it
+          touched, exit 1; exit 0 when every item of the feature went, 1 when one was kept
   places - station: skip from the main checkout, start | end | --from in the lot's worktree;
            finding: in the lot's worktree; renew: in the lot's worktree; standard: in the lot's
            worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged

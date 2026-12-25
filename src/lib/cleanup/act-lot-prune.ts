@@ -50,7 +50,7 @@ import type {
 	LotPruneFacts,
 	RepositoryFacts,
 } from './lot-prune-facts.types.ts'
-import type { LotPrunePlan, PlannedItem } from './plan-lot-prune.types.ts'
+import type { LotPrunePlan, PlannedItem, PresentRepositoryPlan } from './plan-lot-prune.types.ts'
 
 /**
  * The plan's items acted on, each proof read again at the move: every item's outcome, by lot then `<item> <name>`.
@@ -75,6 +75,8 @@ export function actLotPrune(params: {
 	const outcomes: LotPruneOutcomes = new Map()
 	params.plan.repositories.forEach(function actRepository(planned, index) {
 		const repository = params.facts.repositories[index]
+		// a repository that is gone has no item: nothing of its lots is written nor moved
+		if ('missing' in planned || 'missing' in repository) return
 		commitLanded({ repository })
 		const closed = closeWorktrees({ ...params, repository, planned })
 		const throwaways = moveThrowaways({ ...params, repository, planned })
@@ -126,7 +128,7 @@ export function outcomeKeyOf(params: { lot: string; item: PlannedItem }): string
 /** The lot worktrees the plan lets go, closed by one `closeHandovers` call: each outcome, and where each moved. */
 function closeWorktrees(params: {
 	repository: RepositoryFacts
-	planned: LotPrunePlan['repositories'][number]
+	planned: PresentRepositoryPlan
 	by: RemovalBy
 	runFrom: string
 	now: Date
@@ -218,7 +220,7 @@ function lotOf(params: { repository: RepositoryFacts; lot: string }): LotFacts {
  */
 function moveThrowaways(params: {
 	repository: RepositoryFacts
-	planned: LotPrunePlan['repositories'][number]
+	planned: PresentRepositoryPlan
 	by: RemovalBy
 	now: Date
 	spawner: BackgroundSpawner
@@ -433,7 +435,7 @@ function checkedOutOutcomeOf(params: {
  */
 function deleteBranches(params: {
 	repository: RepositoryFacts
-	planned: LotPrunePlan['repositories'][number]
+	planned: PresentRepositoryPlan
 	/** The trashed worktrees whose removal started in this run. */
 	started: ReadonlySet<string>
 	by: RemovalBy

@@ -16,11 +16,18 @@ import type {
 	BranchHolders,
 	LotFacts,
 	LotPruneFacts,
+	MissingRepository,
 	RepositoryFacts,
 	ThrowawayFacts,
 	WorktreeFacts,
 } from './lot-prune-facts.types.ts'
-import type { ItemDecision, LotPlan, LotPrunePlan, PlannedItem } from './plan-lot-prune.types.ts'
+import type {
+	ItemDecision,
+	LotPlan,
+	LotPrunePlan,
+	PlannedItem,
+	RepositoryPlan,
+} from './plan-lot-prune.types.ts'
 
 /**
  * Each lot's worktree, throwaways and branches decided from `facts`, nothing read nor moved.
@@ -31,9 +38,29 @@ import type { ItemDecision, LotPlan, LotPrunePlan, PlannedItem } from './plan-lo
 export function planLotPrune(facts: LotPruneFacts): LotPrunePlan {
 	return {
 		repositories: facts.repositories.map(function planRepository(repository) {
+			if ('missing' in repository) return planMissing(repository)
 			const planned = uniqueLots(repository.lots).map((lot) => planLot({ repository, lot }))
 			return { main: repository.main, lots: firstDecisions(planned) }
 		}),
+	}
+}
+
+/** The lots of a repository that is gone, each listed with that line and no item: nothing of it is decided. */
+function planMissing(repository: MissingRepository): RepositoryPlan {
+	const landing = fillMessage({
+		template: PRUNE_PLAN_TEXTS.repositoryGone,
+		values: { main: repository.missing },
+	})
+	return {
+		missing: repository.missing,
+		lots: repository.lots.map((lot) => ({
+			lot: lot.name,
+			state: lot.state,
+			landing,
+			simulated: lot.simulated,
+			stale: undefined,
+			items: [],
+		})),
 	}
 }
 

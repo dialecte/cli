@@ -1,6 +1,7 @@
 /** Why `lot prune` keeps an item, or how it names a lot's landing; `{...}` filled. */
 export const PRUNE_PLAN_TEXTS = {
 	openLot: 'lot {lot} {state}',
+	repositoryGone: 'repository gone: {main}',
 	baseBranch: 'the base branch',
 	mainBranch: 'the branch the main checkout is on',
 	stackParent: 'the stack parent of {child}',

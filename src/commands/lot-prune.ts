@@ -99,7 +99,7 @@ export function runLotPrune(params: LotPruneParams): CommandResult {
 	const output: LotPruneOutput = {
 		lots: lotsOutputOf({ plan, outcomes, acting }),
 		refused: plan.repositories.flatMap((repository) =>
-			refusedTrashOf({ main: repository.main, now }),
+			'missing' in repository ? [] : refusedTrashOf({ main: repository.main, now }),
 		),
 	}
 	const failed = acting && output.lots.some((lot) => lot.items.some((item) => wentWrong(item)))
