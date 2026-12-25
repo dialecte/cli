@@ -22,6 +22,28 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                standard error; --json { schema, error, next: null }); an installed cli, the main
                checkout's sources or build, and a cli acting in another repository run; a linked
                worktree whose main checkout git cannot read runs nothing
+  run-lock - red and green hold the lot's run lock (run.lock in the lot's folder; a worktree of no
+             lot: its git folder) from the start of the run to its end, taken after the self-judge
+             refusal and before anything is read; a second red or green, gate mode, lot snapshot or
+             lot land on the same lot is refused at once, nothing run or written: <lot> is busy:
+             process <pid> (started <time>) is running a record verb on it; wait for it or stop it
+             (kill <pid>), then run this again (exit 1; --json { schema, error, next: null }); a
+             person line and lot status take no run lock and never wait for a run; the lock of a
+             killed run is set aside by the next verb; a lock held by a live process whose start
+             time cannot be confirmed (none recorded) is refused with <lot> is busy: process <pid>
+             holds its run lock and its start time is not recorded: if process <pid> is not running
+             this cli, remove <lock> (exit 1; never a kill)
+  tree-moved - red and green read the state of the tree when they start and again just before the
+               ledger write: a tree that moved meanwhile (a file edited while the tests ran) writes
+               nothing, folds nothing into tests.json and exits 1 with the tree moved during the
+               run: <verb> judged <state>, the tree is <state>; nothing was recorded; run it again;
+               the step's end event carries the outcome tree moved; a tree that moves during green's
+               second collect leaves tests.json as it was, with the not-written line; a tree whose
+               state cannot be read at that second look (a git failure) refuses the same way without
+               the tree-moved outcome: <verb>: the tree could not be read before the write
+               (<reason>); nothing was recorded; run it again (exit 1; --json { schema, error, next:
+               null }), and the step ends with exit 1; a run whose start state could not be read
+               compares nothing, and records as before
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
         syntax error, a timeout, a .only is refused; the files without a refusal are frozen, and a

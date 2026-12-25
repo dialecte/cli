@@ -354,6 +354,10 @@ export const RECORD_FROM_DETAIL = 'from {head}'
 /** The line before the steps a green record of the same check answers: `{command}` is `gate --full` or `contrib`. */
 export const RECORD_REUSED_LINE = 'reused: {command} green on this tree at {at} (HEAD {head})'
 
+/** What a gate says when its run is not stored because a linked dependency changed while its steps ran. */
+export const RUN_NOT_STORED_LINE =
+	'not stored for reuse: a linked dependency changed while the steps ran'
+
 /** How many characters of a sha or tree id the reuse lines and the card's record suffixes show. */
 export const SHORT_SHA_LENGTH = 12
 

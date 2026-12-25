@@ -124,12 +124,12 @@ export function draftGateRecord(params: {
 	root: string
 	mode: Exclude<GateRecordMode, 'hook'>
 	results: StepResult[]
-	/** What the run checked; absent when the state changed while the steps ran (the record is then not stored). */
-	key?: CheckKey
 	/**
-	 * Without a key, the tree the steps started on: the record's state hash, so the card never reads the record
-	 * as current for the state the steps left.
+	 * What the run checked; absent for a run that checked no tree, and for one that checked a tree whose linked
+	 * dependency moved while its steps ran (the record is then not stored).
 	 */
+	key?: CheckKey
+	/** The tree a run without a key checked: the record's state hash is of it. */
 	checkedTree?: string
 	/** The run the record was answered from: its time, HEAD and number. */
 	reused?: RecordOrigin
@@ -150,7 +150,7 @@ export function draftGateRecord(params: {
 		mode: params.mode,
 		at: new Date().toISOString(),
 		head: readHead(params.root),
-		stateHash: stateHashOf(params),
+		stateHash: stateHashOf({ root: params.root, tree: params.key?.tree ?? params.checkedTree }),
 		steps: params.results
 			.filter((result) => !UNRECORDED_STEPS.includes(result.step.name))
 			.map((result) =>
@@ -193,10 +193,9 @@ export function writeGateRecord(params: {
 	return record
 }
 
-/** The state hash a gate record holds: of the tree its key names, else of the tree its steps started on. */
-function stateHashOf(params: { root: string; key?: CheckKey; checkedTree?: string }): string {
-	const tree = params.key?.tree ?? params.checkedTree
-	return tree ? hashStateTree(tree) : computeStateHash(params.root)
+/** The state hash a gate record holds: of the tree the run checked, else of the tree now. */
+function stateHashOf(params: { root: string; tree: string | undefined }): string {
+	return params.tree ? hashStateTree(params.tree) : computeStateHash(params.root)
 }
 
 function recordedStepOf(params: {

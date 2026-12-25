@@ -76,6 +76,24 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     install in the package's folder and, from a linked worktree, the main checkout's own cli (cd
     <main> && npx --no-install dialecte <command> …), the same package path kept below the main
     checkout's top; tdd and handover are guarded by the same floor
+  run-lock - lot land, lot snapshot, the agent form of lot accept and the case-form lot moved hold
+             the lot's run lock (run.lock in the lot's folder; a snapshot of a hand-over folder of
+             no lot: the folder itself) from their start to their end, land through its host calls,
+             and tdd red, tdd green and the gate modes hold the same lock: a verb started while
+             another holds it is refused at once, nothing written: <lot> is busy: process <pid>
+             (started <time>) is running a record verb on it; wait for it or stop it (kill <pid>),
+             then run this again (exit 1); only lot land prints a --json form of it ({ schema,
+             error, next: null }), as do tdd and gate; snapshot, accept and moved take no --json; a
+             person line (--by) and lot status take no run lock; the lock of a killed run is set
+             aside by the next verb; a lock held by a live process that recorded no start time is
+             refused with <lot> is busy: process <pid> holds its run lock and its start time is not
+             recorded: if process <pid> is not running this cli, remove <lock> (never a kill)
+  case-file-moved - lot accept (agent and --by forms), the case-form lot moved and lot gone <case>
+                    --by hash the file of the case before their listing and again after it: a file
+                    that changed refuses with the case's file changed during the run: retype the
+                    line (exit 1, plain text: these verbs take no --json; nothing written); an
+                    accept line records the hash taken before the listing; an edit of another file
+                    refuses neither
   every verb - a worktree never judges its own repository, read after the cli floor (help aside): a
     cli started from a linked worktree of the cli repository runs nothing when a repository the
     invocation reaches is a work tree of that same repository (exit 2, naming the worktree, the path

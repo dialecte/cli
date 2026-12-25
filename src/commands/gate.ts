@@ -92,7 +92,6 @@ import {
 	GATE_HOOK_MODE_REFUSAL,
 	GATE_RELEASE_MODE_REFUSAL,
 	GATE_REUSED_VERDICT,
-	GATE_STATE_CHANGED_LINE,
 	GENERATED_LINE,
 	GENERATED_NOTHING_LINE,
 	GENERATED_PATH_SEPARATOR,
@@ -133,6 +132,8 @@ import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellQuote, shellWord } from '../lib/shell-quote.ts'
 import { lotRefusalExit } from '../lib/store/lot-exits.ts'
+import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
+import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { isStackedLotWorktree } from '../lib/tdd/tdd-base.ts'
 import { TDD_BASE_SOURCES, TDD_STEP } from '../lib/tdd/tdd.constants.ts'
 import { UNFOLDED_GATE_REFUSAL } from '../lib/tdd/tests-record.constants.ts'
@@ -319,6 +320,17 @@ async function runHookMode(params: GateRunParams): Promise<CommandResult> {
  * the list, answered by a green record of the same key or run; the run is recorded, then said.
  */
 async function runModeGate(params: GateRunParams & { mode: GateMode }): Promise<CommandResult> {
+	// a run holds the lot's run lock from its start to its end: a second one is refused before it reads anything
+	const lock = takeWorktreeRunLock({ worktree: params.cwd, json: asksJson(params.argv) })
+	if ('refusal' in lock) return lock.refusal
+	try {
+		return await runModeGateHeld(params)
+	} finally {
+		lock.release()
+	}
+}
+
+async function runModeGateHeld(params: GateRunParams & { mode: GateMode }): Promise<CommandResult> {
 	const { cwd, argv, mode } = params
 	// a long run: the machine stays awake while it lasts, and its record says when it slept all the same
 	const sleptSinceStart =
@@ -757,7 +769,7 @@ function endGateEvents(params: {
 	worktree: GatePhase
 	checked: GatePhase
 	reuse: GateReuse
-	recorded: RecordedRun & { key?: CheckKey }
+	recorded: RecordedRun & { key?: CheckKey; treeMoved?: true }
 }): void {
 	const { worktree, checked, recorded } = params
 	const results = [...worktree.results, ...checked.results]
@@ -767,7 +779,10 @@ function endGateEvents(params: {
 		reused: new Set(params.reuse.reused ? checked.results : []),
 	})
 	params.recorder.end({
-		exit: results.some((result) => result.status === 'failed') ? 1 : 0,
+		// a run that recorded nothing for a moved tree ends with that outcome, no exit, as a tdd run does
+		...(recorded.treeMoved
+			? { outcome: TREE_MOVED_OUTCOME }
+			: { exit: results.some((result) => result.status === 'failed') ? 1 : 0 }),
 		parts,
 		reuse: reuseOf(parts),
 		stateHash: recorded.stateHash,
@@ -778,8 +793,8 @@ function endGateEvents(params: {
 
 /**
  * The run's record, for the card and the repository's store, with the key it was stored under (none when it stored
- * nothing: a reused run, a state changed while it ran) and the lines saying why it was not kept: the working files
- * changed while the steps ran, or no HEAD to key it on. The record is drafted first, then numbered, written, stored
+ * nothing: a reused run, a tree that moved while it ran, which writes no record and exits 1 with the tree-moved line)
+ * and the lines saying why it was not kept: no HEAD to key it on. The record is drafted first, then numbered, written, stored
  * and folded into the lot's tests.json under one hold; a run whose record could not be put on record says why.
  */
 function recordGateRun(params: {
@@ -790,7 +805,12 @@ function recordGateRun(params: {
 	reuse: GateReuse
 	sleptMs: number | undefined
 	record: GateRecordPlace
-}): RecordedRun & { key?: CheckKey; notStored: string[]; notOnRecord?: string } {
+}): RecordedRun & {
+	key?: CheckKey
+	notStored: string[]
+	notOnRecord?: string
+	treeMoved?: true
+} {
 	const { cwd, mode, setup, reuse, sleptMs } = params
 	const { gateBase } = setup
 	if (reuse.head === undefined)
@@ -801,9 +821,10 @@ function recordGateRun(params: {
 		}
 	const keyAfter =
 		reuse.reused?.key ?? computeCheckKey({ root: cwd, commandHash: setup.commandHash })
-	const { drafted, changedWhileRunning } = draftCheckedRun({
+	const { drafted, movedLine, notStoredLine } = draftCheckedRun({
 		root: cwd,
 		mode,
+		verb: `gate --${mode}`,
 		results: params.results,
 		keyBefore: reuse.keyBefore,
 		keyAfter,
@@ -823,11 +844,14 @@ function recordGateRun(params: {
 		stored,
 		stateHash: put.written?.stateHash ?? null,
 		...(stored && { key: keyAfter }),
+		...(movedLine !== undefined && { treeMoved: true as const }),
 		notStored: [
-			...(changedWhileRunning ? [GATE_STATE_CHANGED_LINE] : []),
 			...(put.testsWarning === undefined ? [] : [put.testsWarning]),
+			...(notStoredLine === undefined ? [] : [notStoredLine]),
 		],
-		...(put.notOnRecord !== undefined && { notOnRecord: put.notOnRecord }),
+		...((put.notOnRecord ?? movedLine) !== undefined && {
+			notOnRecord: put.notOnRecord ?? movedLine,
+		}),
 	}
 }
 

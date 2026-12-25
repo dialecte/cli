@@ -1,12 +1,18 @@
 /**
  * What `dialecte gate` and `dialecte contrib` share around their records: the line naming the record that answers a
- * run, the steps that record holds as results, and the record of a run, written without a key when the state
- * changed while its steps ran.
+ * run, the steps that record holds as results, and the record of a run, drafted only for the tree its steps
+ * judged.
  */
 
 import { textOf } from '../print/print.ts'
-import { isSameKey, originOfRecord } from './check-store.ts'
-import { RECORD_REUSED_LINE, SHORT_SHA_LENGTH } from './gate-records.constants.ts'
+import { treeMovedLineOf } from '../store/tree-moved.ts'
+import { isSameKey } from './check-records.ts'
+import { originOfRecord } from './check-store.ts'
+import {
+	RECORD_REUSED_LINE,
+	RUN_NOT_STORED_LINE,
+	SHORT_SHA_LENGTH,
+} from './gate-records.constants.ts'
 import { draftGateRecord } from './gate-records.ts'
 
 import type { GateStep } from '../gate/gate-config.types.ts'
@@ -75,13 +81,18 @@ export function reusedResults(params: {
 
 /**
  * Drafts the record of a run with the key of what it checked, before the sequence hold. A state changed while the
- * steps ran (a step edited a file, an install, a rebuilt dependency) was not the state they checked: the run is then
- * drafted without a key, holding the tree its steps started on (never current for the one they left), and never
- * stored. Answers the draft (none for a run refused at the hygiene) and whether the state changed.
+ * steps ran (a step edited a tracked or working file) was not the tree they checked: nothing is drafted for it, as for
+ * the commit hook (which compares the tree only), and the answer carries the tree-moved line (the run exits 1). Another
+ * part of the key moving (a rebuilt linked dependency) leaves the tree where it was and the run's exit as its steps
+ * made it, but the steps ran before the change: the run is drafted keyless, so it is written as the run's record and
+ * not stored for reuse. Answers three things: the draft (none for a run refused at the hygiene, or whose tree moved),
+ * the tree-moved line of a moved tree, and the not-stored line of a key that moved besides its tree.
  */
 export function draftCheckedRun(params: {
 	root: string
 	mode: Exclude<GateRecordMode, 'hook'>
+	/** What ran, as the tree-moved line names it (`gate --fast`, `contrib`). */
+	verb: string
 	results: StepResult[]
 	/** The key before the steps; undefined when the run stopped before them. */
 	keyBefore: CheckKey | undefined
@@ -94,24 +105,41 @@ export function draftCheckedRun(params: {
 	sleptMs?: number
 	/** What each configured step ran as (`hashGateStep`), by name; a reused run keeps the answering record's instead. */
 	stepHashes?: ReadonlyMap<string, string>
-}): { drafted: DraftedGateRecord | undefined; changedWhileRunning: boolean } {
+}): {
+	drafted: DraftedGateRecord | undefined
+	movedLine: string | undefined
+	/** The line saying a run whose key moved besides its tree is not stored for reuse; undefined otherwise. */
+	notStoredLine: string | undefined
+} {
 	const { keyBefore, keyAfter } = params
-	const changedTree =
-		keyBefore !== undefined && !isSameKey({ key: keyBefore, other: keyAfter })
-			? keyBefore.tree
-			: undefined
+	if (keyBefore !== undefined && keyBefore.tree !== keyAfter.tree)
+		return {
+			drafted: undefined,
+			movedLine: treeMovedLineOf({
+				verb: params.verb,
+				start: keyBefore.tree,
+				now: keyAfter.tree,
+			}),
+			notStoredLine: undefined,
+		}
+	// the tree is equal here: any other part of the key that moved means the steps ran on another key
+	const keyMoved = keyBefore !== undefined && !isSameKey({ key: keyAfter, other: keyBefore })
 	const stepHashes = params.reused ? stepHashesOf(params.reused) : params.stepHashes
 	const drafted = draftGateRecord({
 		root: params.root,
 		mode: params.mode,
 		results: params.results,
-		...(changedTree === undefined ? { key: keyAfter } : { checkedTree: changedTree }),
+		...(keyMoved ? { checkedTree: keyAfter.tree } : { key: keyAfter }),
 		...(params.reused && { reused: originOfRecord(params.reused) }),
 		...(params.base && { base: params.base }),
 		...(params.sleptMs !== undefined && { sleptMs: params.sleptMs }),
 		...(stepHashes && { stepHashes }),
 	})
-	return { drafted, changedWhileRunning: changedTree !== undefined }
+	return {
+		drafted,
+		movedLine: undefined,
+		notStoredLine: keyMoved ? RUN_NOT_STORED_LINE : undefined,
+	}
 }
 
 /** The step hashes a record holds, by step name. */

@@ -10,21 +10,24 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { hasFlag, positionalArguments } from '../lib/config.ts'
 import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
 import { isAncestorCommit, mainCheckoutOf } from '../lib/git.ts'
-import { landLot } from '../lib/handover/land-lot.ts'
+import { landLotHeld } from '../lib/handover/land-lot.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { moveStaleLanded, readLiveLanded } from '../lib/landing/landed-record.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { textOf } from '../lib/print/print.ts'
 import { readIdentity } from '../lib/store/identity.ts'
+import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
+import { takeRunLock } from '../lib/store/run-lock.ts'
 import { readStack } from '../lib/store/stack.ts'
 import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
 import { LOT_LAND_LINES } from './lot-land.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { HeldRunLock } from '../lib/store/run-lock.types.ts'
 
 export function runLotLand(params: {
 	cwd: string
@@ -39,6 +42,25 @@ export function runLotLand(params: {
 	if (ids.length !== 1) return { exitCode: 2, output: renderLotUsage() }
 	const required = requiredLotOf({ argument: ids[0], cwd: params.cwd, mode: 'write' })
 	if (!('lot' in required)) return { exitCode: 2, output: textOf(required.lines) }
+	// the lot's run lock is held from here to the end of the landing: before any state is read, judged or written
+	const lock = takeRunLock({ lockFolder: required.lot, name: basename(required.lot) })
+	if ('refused' in lock)
+		return lotFailureExit({ lines: [lock.refused], json: hasFlag(params.argv, 'json') })
+	try {
+		return runLotLandHeld({ params, ids, lock })
+	} finally {
+		lock.release()
+	}
+}
+
+/** The landing of the lot at `lotFolder`, run under its run lock. */
+function runLotLandHeld(held: {
+	params: { cwd: string; argv: string[]; host?: HostAdapter; now?: Date }
+	ids: string[]
+	lock: HeldRunLock
+}): CommandResult {
+	const { params, ids, lock } = held
+	const required = { lot: lock.lockFolder }
 	const lot = basename(required.lot)
 	// only a lot still at work lands: committed, canceled or failed is refused before any git step
 	const checked = readCheckedLotState({
@@ -87,7 +109,8 @@ export function runLotLand(params: {
 					.replace('{base}', () => base.branch),
 			]),
 		}
-	const landed = landLot({
+	const landed = landLotHeld({
+		lock,
 		lot,
 		worktree: identity.worktree,
 		branch: identity.branch,

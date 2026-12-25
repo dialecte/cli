@@ -13,7 +13,13 @@ import { copyFileOrLink, isFileOrLink } from '../copy-file-or-link.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
 import { readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { PARTIAL_SUFFIX, ROUND_STATE_SCHEMA, SNAPSHOT_REFUSALS } from './review-rounds.constants.ts'
+import { holdsRunLock } from '../store/run-lock.ts'
+import {
+	PARTIAL_SUFFIX,
+	ROUND_STATE_SCHEMA,
+	SNAPSHOT_REFUSALS,
+	SNAPSHOT_RUN_LOCK_NOT_HELD,
+} from './review-rounds.constants.ts'
 import { roundNames } from './round-names.ts'
 import { worktreeStateRefusal } from './worktree-state.ts'
 
@@ -45,8 +51,12 @@ export function takeSnapshot(params: {
 	round: number
 	state: WorktreeState
 	at: Date
+	/** The folder of the run lock the caller holds: a copy is taken only while this process holds it. */
+	lockFolder: string
 }): TakenSnapshot {
 	const { root, folder } = params
+	if (!holdsRunLock({ lockFolder: params.lockFolder }))
+		throw new Error(fillMessage({ template: SNAPSHOT_RUN_LOCK_NOT_HELD, values: { folder } }))
 	const names = roundNames(params.round)
 	mkdirSync(folder, { recursive: true })
 	removeLeftovers({ folder, round: params.round })

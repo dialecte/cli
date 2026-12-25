@@ -41,11 +41,13 @@ import { REVIEW_ROUND_VALUE_OPTIONS } from '../lib/review-rounds/review-rounds.c
 import { effortOfClass, isEffort } from '../lib/risk/risk-records.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
+import { caseFileHashOf, caseFileMovedRefusalOf } from '../lib/store/case-file-hash.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { lockFolderOf } from '../lib/store/lock-folder.ts'
-import { lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
+import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { requireLot, resolveLot } from '../lib/store/resolve-lot.ts'
+import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import {
 	lotWorkplaceOf,
 	mainCheckoutPlaceOf,
@@ -59,7 +61,6 @@ import { updateRecord } from '../lib/store/update-record.ts'
 import {
 	acceptEvidenceOf,
 	appendAcceptLine,
-	fileHashOf,
 	lastRedReceiptOf,
 	readAcceptLines,
 } from '../lib/tdd/accept-evidence.ts'
@@ -467,9 +468,25 @@ function isCaseFormMove(params: { verb: string | undefined; words: readonly stri
  * no suffix when written without one). An id naming no case, or a `to` outside the change, is refused, nothing written.
  */
 async function writeCaseMove(params: { cwd: string; words: string[] }): Promise<CommandResult> {
-	const [from, to, reason] = params.words
 	const read = readLotDeclarationToWrite({ cwd: params.cwd })
 	if ('exitCode' in read) return read
+	// the move's listing runs under the lot's run lock, taken after lot.json's declaration is read and before the listing
+	const lock = takeWorktreeRunLock({ worktree: read.root, json: false })
+	if ('refusal' in lock) return lock.refusal
+	try {
+		return await writeCaseMoveHeld({ read, words: params.words })
+	} finally {
+		lock.release()
+	}
+}
+
+/** The case-form move, run under the lot's run lock. */
+async function writeCaseMoveHeld(params: {
+	read: LotDeclarationToWrite
+	words: string[]
+}): Promise<CommandResult> {
+	const [from, to, reason] = params.words
+	const { read } = params
 	const { root } = read
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return movedListingFailureOf(ledger.failure)
@@ -480,8 +497,13 @@ async function writeCaseMove(params: { cwd: string; words: string[] }): Promise<
 			exitCode: 2,
 			lines: [caseIdRefusalOf({ written: from, resolution: fromResolved, known: reds })],
 		})
+	// the to-case's file as it is before the listing: the move is written only while it is still the one
+	const toFile = splitCaseId(to).file
+	const fileBefore = caseFileHashOf({ root, file: toFile })
 	const listing = await readCaseHashes({ root })
 	if ('failure' in listing) return movedListingFailureOf(listing.failure)
+	const moved = caseFileMovedRefusalOf({ root, file: toFile, before: fileBefore })
+	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
 	const toResolved = namedInChange({ root, written: to, listing, projects: 'every' })
 	if ('refusal' in toResolved) return resultOf({ exitCode: 2, lines: [toResolved.refusal] })
 	return writeDeclared({
@@ -701,7 +723,19 @@ function signatureOf(
  * line, nothing written. The case is read among the change's cases (exact) and stored by its canonical label; an
  * id naming none is refused. Outside a lot's own worktree no case of the lot can be read: refused with its own line.
  */
-async function writeAccept(params: {
+async function writeAccept(params: Parameters<typeof writeAcceptHeld>[0]): Promise<CommandResult> {
+	// the accept's listing runs under the lot's run lock, taken after lot.json's declaration is read (by the caller) and before the listing, held until the write
+	const lock = takeWorktreeRunLock({ worktree: params.read.root, json: false })
+	if ('refusal' in lock) return lock.refusal
+	try {
+		return await writeAcceptHeld(params)
+	} finally {
+		lock.release()
+	}
+}
+
+/** The agent accept, run under the lot's run lock. */
+async function writeAcceptHeld(params: {
 	cwd: string
 	read: LotDeclarationToWrite
 	testCase: string
@@ -721,14 +755,19 @@ async function writeAccept(params: {
 				}),
 			],
 		})
+	// the case's file as it is before the listing: the line records it, and is written only while it is still the one
+	const caseFile = splitCaseId(params.testCase).file
+	const fileBefore = caseFileHashOf({ root, file: caseFile })
 	const listing = await readCaseHashes({ root })
 	if ('failure' in listing) return acceptListingFailureOf(listing.failure)
+	const moved = caseFileMovedRefusalOf({ root, file: caseFile, before: fileBefore })
+	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
 	const named = oneNamedInChange({ root, written: params.testCase, listing })
 	if ('refusal' in named) return resultOf({ exitCode: 2, lines: [named.refusal] })
 	const { testCase, caseHash } = named
 	const label = caseLabel(testCase)
 	const packagePath = readPackagePrefix({ root })
-	const fileHash = fileHashOf({ root, file: testCase.file }) ?? ''
+	const fileHash = fileBefore
 	const storeLines = foldedLinesOf({
 		storeLines: readAcceptLines({ lotFolder, package: packagePath }),
 		entry: { case: label, reason: params.reason },
@@ -880,6 +919,9 @@ async function writePersonAccept(params: {
 	const root = packagePath === '' ? worktree : join(worktree, packagePath)
 	const read = readLotDeclarationToWrite({ cwd: root })
 	if ('exitCode' in read) return read
+	// the case's file as it is before the listing: the line records it, and is written only while it is still the one
+	const caseFile = splitCaseId(params.testCase).file
+	const fileBefore = caseFileHashOf({ root, file: caseFile })
 	const listing = await readCaseHashes({ root })
 	if ('failure' in listing)
 		return resultOf({
@@ -891,6 +933,8 @@ async function writePersonAccept(params: {
 				}),
 			],
 		})
+	const moved = caseFileMovedRefusalOf({ root, file: caseFile, before: fileBefore })
+	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
 	const named = oneNamedInChange({ root, written: params.testCase, listing })
 	if ('refusal' in named) return resultOf({ exitCode: 2, lines: [named.refusal] })
 	const label = caseLabel(named.testCase)
@@ -912,7 +956,7 @@ async function writePersonAccept(params: {
 			package: packagePath,
 			case: label,
 			caseHash: named.caseHash,
-			fileHash: fileHashOf({ root, file: named.testCase.file }) ?? '',
+			fileHash: fileBefore,
 			evidence: 'person',
 			reason: params.reason,
 			at: now.toISOString(),

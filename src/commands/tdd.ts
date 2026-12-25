@@ -57,6 +57,10 @@ import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellWord } from '../lib/shell-quote.ts'
+import { lotFailureExit } from '../lib/store/lot-exits.ts'
+import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
+import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
+import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import {
@@ -253,7 +257,6 @@ import { judgeZeroCaseFiles, zeroCaseLines } from '../lib/tdd/zero-case-verdict.
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { LiveOutput } from '../lib/progress/step-progress.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
 import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
@@ -303,6 +306,7 @@ import type {
 	ProbeAnnouncer,
 } from '../lib/tdd/tdd.types.ts'
 import type { TestCodePresence } from '../lib/tdd/test-code-presence.types.ts'
+import type { TddRunParams, TddTreeMoved } from './tdd.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
 	// a cli older than the package asks for runs no subcommand, before any live output opens
@@ -330,16 +334,20 @@ export async function run(argv: string[]): Promise<void> {
 	await printCommandResult({ result })
 }
 
-export async function runTdd(params: {
-	cwd: string
-	argv: string[]
-	/** Where the start line (or spinner) of the vitest run goes while it runs. */
-	live?: LiveOutput
-	/** The time a receipt records. */
-	now: () => Date
-	/** The width `status --legend` wraps its lines to. Default: 80. */
-	columns?: number
-}): Promise<CommandResult> {
+export async function runTdd(params: TddRunParams): Promise<CommandResult> {
+	const [subcommand] = positionalArguments({ argv: params.argv, valueOptions: ['base'] })
+	if (subcommand !== 'red' && subcommand !== 'green') return await runTddHeld(params)
+	// a run holds the lot's run lock from its start to its end: a second one is refused before it reads anything
+	const lock = takeWorktreeRunLock({ worktree: params.cwd, json: hasFlag(params.argv, 'json') })
+	if ('refusal' in lock) return lock.refusal
+	try {
+		return await runTddHeld(params)
+	} finally {
+		lock.release()
+	}
+}
+
+async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 	const { cwd: root, argv } = params
 	const [subcommand, ...words] = positionalArguments({ argv, valueOptions: ['base'] })
 	if (!isSubcommand(subcommand))
@@ -383,6 +391,8 @@ export async function runTdd(params: {
 	if ('refusal' in admitted) return admitted.refusal
 	if (subcommand === 'red' || subcommand === 'green') {
 		trashBaseRunLeftovers()
+		// the state this run judges: its record is written only while the tree is still it
+		const startHash = stepEndStateHashOf(root)
 		const admission = admitRun({ context, subcommand })
 		const narrowed = subcommand === 'green' && namesTestTarget(context)
 		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
@@ -412,8 +422,13 @@ export async function runTdd(params: {
 				'refusal' in admission
 					? { exitCode: 0, output: textOf([GREEN_HOOK_PARTS_TEXTS.noCases]) }
 					: subcommand === 'red'
-						? await runRed({ context, admission, carry: admitted.carry })
-						: await runGreen({ context, admission })
+						? await runRed({ context, admission, carry: admitted.carry, startHash })
+						: await runGreen({ context, admission, startHash })
+			if ('treeMoved' in result) {
+				// nothing was recorded: the step ends with its outcome, no exit, and the command exits 1
+				recorder.end({ outcome: TREE_MOVED_OUTCOME, stateHash: endStateHash })
+				return lotFailureExit({ lines: [result.treeMoved], json: hasFlag(argv, 'json') })
+			}
 			recorder.end({
 				exit: result.exitCode,
 				stateHash: endStateHash,
@@ -426,6 +441,18 @@ export async function runTdd(params: {
 		}
 	}
 	return await runStatus(context)
+}
+
+/**
+ * What a red or green answers when its tree moved before its ledger write: the moved tree (its step ends with the
+ * outcome `tree moved`), or a tree whose state could not be read, refused as a plain failure (exit 1).
+ */
+function treeRefusalAnswerOf(params: {
+	refusal: { kind: 'moved' | 'unreadable'; line: string }
+	json: boolean
+}): CommandResult | TddTreeMoved {
+	if (params.refusal.kind === 'moved') return { treeMoved: params.refusal.line }
+	return lotFailureExit({ lines: [params.refusal.line], json: params.json })
 }
 
 /** True when a `tdd` run names a test file or a case. */
@@ -732,7 +759,9 @@ async function runRed(params: {
 	admission: TddRunAdmission
 	/** What the lot was started from (`lot start --from`); undefined: it carries nothing. */
 	carry: Carry | undefined
-}): Promise<CommandResult> {
+	/** The state the run started on; its ledger entries are written only while the tree is still it. */
+	startHash: string | null
+}): Promise<CommandResult | TddTreeMoved> {
 	// `admitted` holds the command line's targets; `context` (after the run) holds the cases the run resolved them to
 	const admitted = withSelectionReader({ context: params.context, files: params.admission.files })
 	const { root } = admitted
@@ -1157,6 +1186,8 @@ async function runRed(params: {
 			...(Object.keys(openFiles).length && { open: openFiles }),
 			at,
 		})
+	const redMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd red' })
+	if (redMoved !== undefined) return treeRefusalAnswerOf({ refusal: redMoved, json: context.json })
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal) return resultOf({ exitCode: 1, lines: [`tdd red: ${ledgerRefusal.refused}`] })
 	confirmAcceptances({
@@ -2479,7 +2510,9 @@ async function runAndResolveGreen(params: {
 async function runGreen(params: {
 	context: TddContext
 	admission: TddRunAdmission
-}): Promise<CommandResult> {
+	/** The state the run started on; its ledger entries are written only while the tree is still it. */
+	startHash: string | null
+}): Promise<CommandResult | TddTreeMoved> {
 	// `admitted` holds the command line's targets; `context` (after the run) holds the cases the run resolved them to
 	const admitted = withSelectionReader({ context: params.context, files: params.admission.files })
 	const { root, ledger } = admitted
@@ -2501,7 +2534,10 @@ async function runGreen(params: {
 	if ('failure' in declarations)
 		return resultOf({ exitCode: 1, lines: [`tdd green: ${declarations.failure}`] })
 	const { acceptances, revisions, declared } = declarations
-	const production = readProductionState(context)
+	// git failing on this read is a tree that cannot be read: refused with its route, nothing recorded
+	const read = readTreeOrUnreadable({ verb: 'tdd green', read: () => readProductionState(context) })
+	if ('unreadable' in read) return lotFailureExit({ lines: [read.unreadable], json: context.json })
+	const production = read.value
 	// a folder among the production paths cannot be hashed: refused, nothing recorded
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
@@ -2706,6 +2742,9 @@ async function runGreen(params: {
 				projectsRunningFile({ selection: context.vitestSelection?.peek(), file }),
 		}).map(unaccountedLine),
 	)
+	const greenMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd green' })
+	if (greenMoved !== undefined)
+		return treeRefusalAnswerOf({ refusal: greenMoved, json: params.context.json })
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal)
 		return resultOf({ exitCode: 1, lines: [`tdd green: ${ledgerRefusal.refused}`] })
@@ -2723,7 +2762,7 @@ async function runGreen(params: {
 	lines.push(...rollbackLinesOf({ notCounted: rollbackLabels.size, movedBack, kind: 'green' }))
 	// counted before: the module mock's line names the cause of its cases' refusals, once per file
 	lines.push(...mocking.map(moduleMockLine))
-	const warning = await recordTddPart({ context, at })
+	const warning = await recordTddPart({ context, at, judged: params.startHash })
 	// the projects the run selected, said before its lines
 	const notes = selectionNotes({ selection: context.vitestSelection?.peek(), refused: [] })
 	return finish({
@@ -2745,6 +2784,8 @@ async function runGreen(params: {
 async function recordTddPart(params: {
 	context: TddContext
 	at: string
+	/** The state the run started on: the part is folded only while the tree is still it after the collect. */
+	judged: string | null
 }): Promise<string | undefined> {
 	const { context } = params
 	const found = testsRecordFolderOf({ cwd: context.root })
@@ -2760,6 +2801,7 @@ async function recordTddPart(params: {
 		base: context.base,
 		presence: context.presence,
 		at: params.at,
+		judged: params.judged,
 	})
 	running?.finish(
 		`${warning === undefined ? '✓' : '✗'} ${TESTS_RECORD_STEP}  ${formatDuration(clock.now() - startedAt)}`,
