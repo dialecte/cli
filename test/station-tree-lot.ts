@@ -23,7 +23,7 @@ export function createStationTreeLot(): StationLot {
 }
 
 /** Runs a start and its end of the anchor station through the verb, as the runner (`judgingStation`); the run they share. */
-export function recordAnchorEnd(params: { lot: StationLot }): string {
+export function recordAnchorEnd(params: { lot: StationLot; verdict?: 'approve' | 'back' }): string {
 	const { lot } = params
 	const started = judgingStation({
 		lot,
@@ -33,7 +33,14 @@ export function recordAnchorEnd(params: { lot: StationLot }): string {
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
 	const ended = judgingStation({
 		lot,
-		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', 'approve'],
+		words: [
+			'end',
+			STATION_TREE_ANCHOR_STATION,
+			'--run',
+			run,
+			'--verdict',
+			params.verdict ?? 'approve',
+		],
 	})
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 	return run

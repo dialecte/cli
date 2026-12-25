@@ -1,0 +1,3 @@
+### Changed
+
+- A station end and the commit hook refuse an edit of a frozen test file made outside a test-writer station. The end of any other station, and the commit that follows the lot's last end, fail while a test file or test helper differs from the freeze the lot's ledger held at the previous end; the lines name that end, each file as frozen or open, and the route (undo the edit, or change the test in a test-writer station with `lot revised`). The hook runs this check on a declared partial commit too, before its tdd skip. A whitespace-only rewrite passes, and so do a test-writer's own end, a file no red ever named, and a lot with no earlier end. Every station end now also records the ledger's entry count and the fingerprint of its last entry.

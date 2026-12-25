@@ -5,6 +5,10 @@ import { PASS_KINDS } from '../tdd/tdd.constants.ts'
 export const HOOK_TDD_MERGE_REASON =
 	'a merge commit: its cases were proven on their branches, CI runs the merged suite'
 
+/** Why the tdd step fails on a test-code file that differs from the freeze held at the lot's last station end (FRZ-W): the lines under it name the end, the files and the route. */
+export const HOOK_TDD_FROZEN_EDIT_REASON =
+	'test code a red froze or left open changed after the last station end, outside a test-writer station'
+
 /** Why the tdd step fails when the working files are not the commit: `{paths}` the paths tdd reads that differ. */
 export const HOOK_TDD_NOT_THE_COMMIT_REASON = 'the working files are not the commit: {paths}'
 

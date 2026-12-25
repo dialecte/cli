@@ -149,6 +149,12 @@ gate - The package's Definition of Done with the real counts
            touched files); without one, every step of --full, a scoped one against the hook base;
            each step answered by a green record (any mode) of the committed tree and install that
            ran it as it is now, else run; the running line names the steps it runs
+  --hook - in a lot's own worktree the tdd step also fails while a test-code file differs from the
+           freeze the lot's ledger held at its last station end (an edit after the last end, before
+           the next station end could check it), unless a test-writer station is open: the lines
+           name the last end, each file as frozen or open and the route; a declared partial commit
+           (entry k of n) runs this check too, before its tdd skip; outside a lot, and in a merge
+           commit, the step is as before
   --release - alone: "dialecte.gate.release" (default: the --full steps), every scoped step against
               the empty tree (--base feeds only the tdd step); records dialecte-gate-release.json;
               each of its steps answers a hook step of the same step hash (a scoped one at any base:

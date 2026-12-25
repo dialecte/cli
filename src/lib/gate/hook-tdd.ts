@@ -12,7 +12,10 @@ import { basename, join } from 'node:path'
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
+import { JUDGE_ARGUMENTS } from '../hook-script.constants.ts'
 import { readPackagePrefix } from '../package-path.ts'
+import { frozenEditRefusal } from '../store/frozen-edit-refusal.ts'
+import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
 import { ledgerCasesOf } from '../tdd/case-id.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
@@ -37,6 +40,7 @@ import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	HOOK_TDD_FIRST_COMMIT_REASON,
+	HOOK_TDD_FROZEN_EDIT_REASON,
 	HOOK_TDD_GREEN_AGAIN_LINE,
 	HOOK_TDD_MERGE_REASON,
 	HOOK_TDD_NOT_THE_COMMIT_HINT,
@@ -88,6 +92,8 @@ export async function runHookTddStep(params: {
 			),
 			tail: HOOK_TDD_NOT_THE_COMMIT_HINT,
 		})
+	const frozen = frozenEditStepOf({ cwd })
+	if (frozen !== undefined) return frozen
 	// the whole lot: a commit of production alone can make an earlier commit's proof stale
 	const { base } = params
 	if ('failure' in base) return failed({ reason: base.failure })
@@ -124,6 +130,40 @@ export async function runHookTddStep(params: {
 			...unproven.map((stale) => stale.line),
 			...(greenAgain ? [HOOK_TDD_GREEN_AGAIN_LINE] : []),
 		].join('\n'),
+	}
+}
+
+/**
+ * The tdd step failed on a test-code file that differs from the freeze held at the lot's last station end (FRZ-W), for a
+ * commit of the lot's own worktree that is neither a first commit nor a merge (the caller skipped those); undefined
+ * when nothing differs, outside a lot, or when anything cannot be read.
+ */
+export function frozenEditStepOf(params: { cwd: string }): StepResult | undefined {
+	const lines = frozenEditLinesOf(params)
+	return lines === undefined
+		? undefined
+		: failed({ reason: HOOK_TDD_FROZEN_EDIT_REASON, tail: lines.join('\n') })
+}
+
+/**
+ * The lines refusing a test-code file that differs from the freeze held at the lot's last station end (FRZ-W: the stretch
+ * after the last end, where no station end checked it); undefined outside a lot (the main checkout, a rehearsal clone),
+ * and when nothing differs or anything cannot be read.
+ */
+function frozenEditLinesOf(params: { cwd: string }): string[] | undefined {
+	const lotFolder = ownLotFolderOf({ cwd: params.cwd })
+	if (lotFolder === undefined) return undefined
+	try {
+		const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+		if (input === undefined) return undefined
+		return frozenEditRefusal({
+			input,
+			lotFolder,
+			verb: JUDGE_ARGUMENTS,
+			moment: 'commit',
+		})
+	} catch {
+		return undefined
 	}
 }
 

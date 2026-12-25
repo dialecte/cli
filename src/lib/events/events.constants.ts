@@ -65,11 +65,13 @@ const STATION_FIELDS: readonly string[] = [
 /** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), and the runner's `runner` attestation. */
 const STATION_START_FIELDS: readonly string[] = [...STATION_FIELDS, ORDERED_FIELD, RUNNER_FIELD]
 
-/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, and the runner's `runner` attestation. */
+/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, the ledger's entry count and tail fingerprint at the end (FRZ-W), and the runner's `runner` attestation. */
 const STATION_END_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	'stateHash',
 	'stateTree',
+	'ledgerEntries',
+	'ledgerTail',
 	RUNNER_FIELD,
 ]
 
