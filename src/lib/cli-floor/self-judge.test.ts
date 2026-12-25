@@ -1,15 +1,18 @@
 /**
  * A lot never judges itself: a cli started from a linked worktree of the cli repository refuses to act in any work tree
  * of that same repository (the worktree itself, another worktree, the main checkout, a sub-folder), and allows main's
- * build, main's sources, an installed cli, another repository and a folder outside any repository.
+ * build, main's sources, an installed cli, another repository and a folder outside any repository. The main checkout is
+ * told from its `.git` folder with no git process; a linked worktree whose main checkout git cannot read is refused
+ * whatever it acts on: fail closed.
  */
-import { join } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 
 import { OWN_VERSION } from '../../../test/cli-floor-workspace.constants.ts'
 import { createSelfJudgeWorkspace } from '../../../test/self-judge-workspace.ts'
 import { selfJudgeRefusalOf } from './self-judge.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RunningCli } from './cli-floor.types.ts'
 
@@ -130,5 +133,50 @@ describe('selfJudgeRefusalOf', () => {
 		})
 
 		expect(judged).toEqual(expected(workspace))
+	})
+})
+
+/** A `git` first on the PATH that leaves a mark when run and fails; the mark's path. */
+function gitFirstOnPathMarking(params: { folder: string }): string {
+	const bin = join(params.folder, 'bin')
+	const marker = join(params.folder, 'git-ran')
+	mkdirSync(bin)
+	writeFileSync(join(bin, 'git'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`, { mode: 0o755 })
+	vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH ?? ''}`)
+	return marker
+}
+
+describe('selfJudgeRefusalOf: git', () => {
+	afterEach(function restoreEnvironment() {
+		vi.unstubAllEnvs()
+	})
+
+	it("S15 the main checkout's src/cli.ts acting in worktree A -> allowed, no git process run", () => {
+		const workspace = createSelfJudgeWorkspace()
+		const marker = gitFirstOnPathMarking({ folder: workspace.outside })
+
+		const refusal = selfJudgeRefusalOf({
+			folders: [workspace.worktreeA],
+			command: 'tdd',
+			running: runningFrom(join(workspace.main, 'src', 'cli.ts')),
+		})
+
+		expect({ refusal, gitRun: existsSync(marker) }).toEqual({ refusal: undefined, gitRun: false })
+	})
+
+	it("S14 worktree A's src/cli.ts, its .git naming a folder git cannot read, acting in another repository -> refused", () => {
+		const workspace = createSelfJudgeWorkspace()
+		writeFileSync(join(workspace.worktreeA, '.git'), `gitdir: ${join(workspace.outside, 'gone')}\n`)
+		const started = join(workspace.worktreeA, 'src', 'cli.ts')
+
+		const refusal = selfJudgeRefusalOf({
+			folders: [workspace.unrelated],
+			command: 'tdd',
+			running: runningFrom(started),
+		})
+
+		expect(refusal).toEqual([
+			`tdd: this cli runs from the linked worktree ${workspace.worktreeA} (started as ${started}), whose main checkout git cannot read, and a worktree never judges its own repository: run the main checkout’s build; nothing done`,
+		])
 	})
 })

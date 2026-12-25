@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 import { isAtOrInside, isFolder, realPathOf } from '../file-system.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
-import { readFilesAtRevision } from '../git.ts'
+import { mainCheckoutAt, readFilesAtRevision } from '../git.ts'
 import { resolveHandoverArgument } from '../handover/handover-store.ts'
 import { storeOfFolder } from '../handover/named-handover.ts'
 import { readHandoverFolder } from '../handover/read-handover-folder.ts'
@@ -44,14 +44,7 @@ import {
 	STALE_INSTALL_HINT,
 	UNREADABLE_VERSION_LINE,
 } from './cli-floor.constants.ts'
-import {
-	cliCheckoutOf,
-	mainCheckoutOrNone,
-	manifestOf,
-	runningCliOf,
-	startedAsOf,
-	textOf,
-} from './running-cli.ts'
+import { cliCheckoutOf, manifestOf, runningCliOf, startedAsOf, textOf } from './running-cli.ts'
 import { selfJudgeRefusalOf } from './self-judge.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
@@ -173,8 +166,8 @@ export function floorRefusalResultOf(params: {
 	cwd: string
 	argv: string[]
 	command: FloorCommand
-	/** The path the running cli was started by (`process.argv[1]`). */
-	invokedPath: string
+	/** The path the running cli was started by (`process.argv[1]`); undefined when nothing names it. */
+	invokedPath: string | undefined
 }): CommandResult | undefined {
 	const running = runningCliOf({ invokedPath: params.invokedPath })
 	const { command } = params
@@ -360,7 +353,7 @@ function compareFloors(params: { first: CliFloor; second: CliFloor }): number {
  */
 function refusalLinesOf(params: {
 	floor: CliFloor
-	/** Every folder the invocation acts in, the floor's among them: the guard judges them all. */
+	/** Every folder the invocation acts in, as the guard judges them. */
 	folders: readonly string[]
 	running: RunningCli
 	readable: boolean
@@ -443,7 +436,7 @@ function mainCheckoutPackageOf(params: { root: string }): string | undefined {
 	const root = realPathOf(params.root)
 	const top = workTreeTopOf(root)
 	if (top === undefined) return undefined
-	const main = mainCheckoutOrNone({ root: top })
+	const main = mainCheckoutAt({ folder: top, topLevelOnly: false })
 	if (main === undefined) return undefined
 	const inMain = join(main, relative(realPathOf(top), root))
 	return realPathOf(inMain) === root ? undefined : inMain
@@ -457,6 +450,8 @@ function runsInstalledCli(params: { floor: CliFloor; running: RunningCli }): boo
 	const installs = [params.floor.root, realPathOf(params.floor.root)]
 		.map((cwd) => findInstalledPackage({ cwd, name: CLI_PACKAGE }))
 		.flatMap((installed) => (installed === undefined ? [] : [installed, realPathOf(installed)]))
-	const paths = [params.running.realPath, realPathOf(params.running.realPath)]
+	const { realPath } = params.running
+	if (realPath === undefined) return false
+	const paths = [realPath, realPathOf(realPath)]
 	return installs.some((folder) => paths.some((path) => isAtOrInside({ path, folder })))
 }

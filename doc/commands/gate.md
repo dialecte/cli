@@ -16,9 +16,10 @@ gate - The package's Definition of Done with the real counts
                --commit-msg included): a cli started from a linked worktree of the cli repository
                runs no step when the current folder is in a work tree of that same repository (exit
                2, naming the worktree, the path it was started by and the main checkout's build to
-               run, node <main>/dist/cli.js gate …; --json { schema, error, next: null }); an
-               installed cli, the main checkout's sources or build, and a cli acting in another
-               repository run
+               run, node <main>/dist/cli.js gate …, on standard error; --json { schema, error, next:
+               null }); an installed cli, the main checkout's sources or build, and a cli acting in
+               another repository run; a linked worktree whose main checkout git cannot read runs
+               nothing
   steps from package.json "dialecte": { "gate", "generatedDocs" } or the defaults; --full then runs
     npm run type-narrowing when the package has that script and no step runs it (a skip line when it
     lacks it); refuses while a hand-over script holds the repository

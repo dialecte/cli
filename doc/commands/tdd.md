@@ -20,7 +20,8 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                in a work tree of that same repository (exit 2, naming the worktree, the path it was
                started by and the main checkout's build to run, node <main>/dist/cli.js tdd …, on
                standard error; --json { schema, error, next: null }); an installed cli, the main
-               checkout's sources or build, and a cli acting in another repository run
+               checkout's sources or build, and a cli acting in another repository run; a linked
+               worktree whose main checkout git cannot read runs nothing
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
         syntax error, a timeout, a .only is refused; the files without a refusal are frozen; a red

@@ -7,13 +7,12 @@ import { dirname, join } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
 import { GIT_FOLDER_NAME } from '../git-hooks.constants.ts'
-import { mainCheckoutOf } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { packageRootOf } from '../package-root.ts'
 import { readCliVersion } from '../read-cli-version.ts'
 import { CLI_PACKAGE } from '../skills/cli-invocations.constants.ts'
-import { STARTED_AS_LINKED } from './cli-floor.constants.ts'
+import { STARTED_AS_LINKED, STARTED_AS_UNNAMED } from './cli-floor.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { RunningCli } from './cli-floor.types.ts'
@@ -22,11 +21,12 @@ import type { RunningCli } from './cli-floor.types.ts'
  * The cli that runs this process, started by `invokedPath`: its own version (undefined when unreadable) and the real
  * path of what started it.
  */
-export function runningCliOf(params: { invokedPath: string }): RunningCli {
+export function runningCliOf(params: { invokedPath: string | undefined }): RunningCli {
+	const { invokedPath } = params
 	return {
 		version: readableCliVersion(),
-		invokedPath: params.invokedPath,
-		realPath: realPathOf(params.invokedPath),
+		invokedPath,
+		realPath: invokedPath ? realPathOf(invokedPath) : undefined,
 	}
 }
 
@@ -42,26 +42,20 @@ function readableCliVersion(): string | undefined {
 /** The running cli as the refusal names it: its invoked path, and its real path when that differs. */
 export function startedAsOf(params: { running: RunningCli }): string {
 	const { invokedPath, realPath } = params.running
+	if (invokedPath === undefined || realPath === undefined) return STARTED_AS_UNNAMED
 	return invokedPath === realPath
 		? invokedPath
 		: fillMessage({ template: STARTED_AS_LINKED, values: { invoked: invokedPath, real: realPath } })
 }
 
-/** The root of the git checkout of the cli the running cli was started from; undefined when it is none. */
+/** The root of the git checkout of the cli the running cli was started from; undefined when it is none or unnamed. */
 export function cliCheckoutOf(params: { running: RunningCli }): string | undefined {
-	const root = packageRootOf(dirname(params.running.realPath))
+	const { realPath } = params.running
+	if (!realPath) return undefined
+	const root = packageRootOf(dirname(realPath))
 	if (root === undefined || !existsSync(join(root, GIT_FOLDER_NAME))) return undefined
 	const manifest = manifestOf({ text: textOf({ path: join(root, PACKAGE_MANIFEST_FILE) }) })
 	return manifest?.name === CLI_PACKAGE ? root : undefined
-}
-
-/** The real path of the main checkout of the work tree `root`; undefined when git cannot read it. */
-export function mainCheckoutOrNone(params: { root: string }): string | undefined {
-	try {
-		return realPathOf(mainCheckoutOf(params.root))
-	} catch {
-		return undefined
-	}
 }
 
 /** A file's text; undefined when it cannot be read. */

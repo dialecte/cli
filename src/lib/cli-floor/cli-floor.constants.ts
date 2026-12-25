@@ -11,6 +11,9 @@ export const UNREADABLE_VERSION_LINE =
 /** How the running cli is named: the path it was started by, and its real path when that differs. */
 export const STARTED_AS_LINKED = '{invoked} ({real})'
 
+/** How a running cli started with no path to name (`node -e`) is named. */
+export const STARTED_AS_UNNAMED = 'no path'
+
 /** What a running version that is missing reads as in the refusal. */
 export const MISSING_VERSION = 'none'
 
@@ -28,7 +31,8 @@ export const AT_BRANCH_SUFFIX = ' at {branch}'
 export const OWN_CLI_HINT = 'run the repository’s own cli: node {root}/src/cli.ts {command} …'
 
 /** The hint of a floor read in a linked worktree of the cli repository: the main checkout's build, its one judge. */
-export const OWN_BUILD_HINT = 'run the main checkout’s build: node {main}/dist/cli.js {command} …'
+export const OWN_BUILD_HINT =
+	'run the main checkout’s build: node {main}/dist/cli.js {command} … (npm run build in {main} first)'
 
 /** The hint of a package's floor in a worktree: install there, or run the main checkout's own cli. */
 export const PACKAGE_CLI_HINT =
@@ -47,6 +51,10 @@ export const CHECKOUT_UPDATE_HINT = 'or update that checkout: git -C {root} pull
 /** The refusal of a running cli started from a linked worktree of the cli repository, acting in that same repository. */
 export const SELF_JUDGE_REFUSAL_LINE =
 	'{command}: this cli runs from the linked worktree {worktree} (started as {started}), and a worktree never judges its own repository: run the main checkout’s build, node {main}/dist/cli.js {command} … (npm run build in {main} first); nothing done'
+
+/** The refusal of a running cli started from a linked worktree whose main checkout git cannot read: refused, unjudged. */
+export const SELF_JUDGE_UNREADABLE_LINE =
+	'{command}: this cli runs from the linked worktree {worktree} (started as {started}), whose main checkout git cannot read, and a worktree never judges its own repository: run the main checkout’s build; nothing done'
 
 /** The start of an option word: never a lot, a brief or a folder. */
 export const OPTION_PREFIX = '-'

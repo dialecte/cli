@@ -25,7 +25,8 @@ handover - The guarded commit-by-lots hand-over a human runs, from a lots file
                in a work tree of that same repository (exit 2, naming the worktree, the path it was
                started by and the main checkout's build to run, node <main>/dist/cli.js handover …,
                on standard error; --json { schema, error, next: null }); an installed cli, the main
-               checkout's sources or build, and a cli acting in another repository run
+               checkout's sources or build, and a cli acting in another repository run; a linked
+               worktree whose main checkout git cannot read runs nothing
   write - the hand-over folder (lots.json, snapshot, one-line commit.sh) and its card, registered in
           <git common dir>/dialecte-handover/<name>.json under the real path of the folder; handover
           <lots.json> is the same; --out <id> writes into the lot folder, refused (exit 2, nothing

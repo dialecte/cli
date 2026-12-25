@@ -81,7 +81,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     invocation reaches is a work tree of that same repository (exit 2, naming the worktree, the path
     it was started by and the main checkout's build to run, node <main>/dist/cli.js lot …; --json {
     schema, error, next: null }); an installed cli, the main checkout's sources or build, and a cli
-    acting in another repository run
+    acting in another repository run; a linked worktree whose main checkout git cannot read runs
+    nothing
   streams - every result prints through one writer, standard output for exit 0 and for an answer (a
             lot's state, wait's and result's exits, a forecast's verdict), standard error for every
             other exit (a refusal, a failure such as a forecast record that could not be written),

@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 
 import { isFolder, isPresent } from '../file-system.ts'
+import { gitEntryKindOf } from '../git.ts'
 import { locateStore } from '../store/store-folder.ts'
 import { COMMON_FOLDER_FILE, COMMON_FOLDER_FOLDERS, GIT_ENTRY } from '../store/store.constants.ts'
 
@@ -50,10 +51,11 @@ export function mainCheckoutFaultOf(params: { path: string }): string | undefine
 	const { path } = params
 	if (!isPresent(path)) return `${path} is missing: not a git main checkout`
 	if (!isFolder(path)) return `${path} is not a folder: not a git main checkout`
-	const git = join(path, GIT_ENTRY)
-	if (!isPresent(git)) return `${path} holds no ${GIT_ENTRY} of its own: not a git main checkout`
-	if (!isFolder(git))
+	const kind = gitEntryKindOf({ root: path })
+	if (kind === 'none') return `${path} holds no ${GIT_ENTRY} of its own: not a git main checkout`
+	if (kind === 'file')
 		return `${path} holds a ${GIT_ENTRY} file (a linked worktree): not a git main checkout, name the main checkout`
+	const git = join(path, GIT_ENTRY)
 	const missing = [
 		...(isPresent(join(git, COMMON_FOLDER_FILE)) && !isFolder(join(git, COMMON_FOLDER_FILE))
 			? []

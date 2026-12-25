@@ -36,7 +36,7 @@ describe('floorRefusalOf: the hint of a floor of source own', () => {
 
 		expect(lines).toEqual([
 			`tdd: this cli is @dialecte/cli ${OWN_VERSION}, started as ${invokedPath}, older than ${ABOVE_VERSION} that ${workspace.worktreeA} asks for (its package.json version at main); nothing done`,
-			`run the main checkout’s build: node ${workspace.main}/dist/cli.js tdd …`,
+			`run the main checkout’s build: node ${workspace.main}/dist/cli.js tdd … (npm run build in ${workspace.main} first)`,
 		])
 	})
 })
