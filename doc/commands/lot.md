@@ -121,7 +121,15 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           (the lot failed, nothing removed, next: lot stop); a link that cannot be made leaves the
           lot working with a note; every --json exit is JSON, a usage error { schema, error, usage,
           next: null } included (the --from with --simulate usage error and the unknown --simulate
-          scenario error, exit 2, print { error, next: null })
+          scenario error, exit 2, print { error, next: null }); before the new lot, a real start
+          sweeps the settled lots of the repository (merged, past a grace of 10 minutes: their
+          worktrees and recorded throwaways closed on the proof lot close asks, branches kept), one
+          swept line (--json swept, or sweepSkipped when it did not run), then one line for each
+          kept worktree whose node_modules it went to move and for each lot whose records cannot be
+          read; then it refuses a new lot under 15 GB of free disk (exit 2; a dry run refuses it
+          too, sweeping nothing); it counts the worktrees made outside the engine, one outside the
+          engine line (--json outside), never removed; a free disk that cannot be read is one line
+          (--json diskUnread) and refuses nothing; a simulated start does none of the three
   start - --keep <why> or the brief's keep (one line of at most 200 characters) keeps the lot on
           purpose from its start: its first keep.jsonl line, signed by --by (orchestrator in any
           casing recorded orchestrator) or caller, is written with its records before the lot is
@@ -1085,6 +1093,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           commit(s) its removal would lose: <commits>: a commit only its HEAD or HEAD reflog
           reaches, that no surviving branch, branch reflog, tag, landed tip or remote-tracking ref
           holds, nor the same change at the same place (a commit of theirs with the same diff, its
+<<<<<<< HEAD
           hunk line numbers included) - a commit made on a detached HEAD; a commit of a landed lot
           whose change the landed tip holds is none), or the git read it rests on fails or reads
           damaged data (named, with its route): dialecte lot close <name> once git reads it again,
@@ -1100,6 +1109,24 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           fact still recorded when the host proves the merge (its landed line beside already
           closed); exit 1 when one is kept, 2 when a name or index is neither a hand-over nor a lot
           (the others are still closed)
+=======
+          hunk line numbers included) - a commit made on a detached HEAD), it holds ignored files
+          its removal would delete that nothing else holds (rebuilt folders, dialecte.rebuiltIgnored
+          folders, the .dialecte/lot link, an empty or archived .dialecte/lot.json and copies
+          byte-equal to the main checkout's go), a process or a mutation run works there, lot close
+          itself runs from inside it, or the processes are not known, or the final record cannot be
+          kept or the lot's commit is not known; the branch never touched; a hand-over already
+          closed, or a lot whose worktree a recorded removal moved, answers <the id given> already
+          closed (<the other id of the same lot>), exit 0 (--json: handover the id given, also the
+          other id), nothing moved (a lot whose worktree is gone with no such removal: nothing to
+          close), its lot's landed fact still recorded when the host proves the merge (its landed
+          line beside already closed); exit 1 when one is kept, 2 when a name or index is neither a
+          hand-over nor a lot (the others are still closed); then the other settled lots of the
+          repository are swept as at lot start and the worktrees made outside the engine counted,
+          one line each when there is something to say, not on a usage error; --json stays the array
+          of the named outcomes (the lines of the sweep and of the outside count go to standard
+          error)
+>>>>>>> 9c8c5c9aa (feat(lot): lot start and lot close sweep the worktrees of settled lots)
   close - --feature <name> closes a feature at a pipeline's last step: its lots in every store of
           the list (simulated ones left out); none answers no lot of the feature, exit 1; a lot of
           it neither committed nor canceled refuses the whole close, listing each with its state,

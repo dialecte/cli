@@ -23,6 +23,7 @@ import {
 } from '../handover/handover-store.ts'
 import { REMOVAL_ID_PREFIX } from '../handover/handover.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { isContainedIn } from '../landing/contained.ts'
 import { lostWorkText, readLostWork } from '../landing/lost-work.ts'
 import { KEEP_TEXTS } from '../store/keep-decisions.constants.ts'
 import { keptByDecisionOf } from '../store/lot-keep.ts'
@@ -42,6 +43,7 @@ import {
 } from './lot-prune-facts.ts'
 import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 import { heldByOthers } from './plan-lot-prune.ts'
+import { throwawayHoldersOf } from './throwaway-holders.ts'
 import { proveThrowaway } from './throwaway-proof.ts'
 
 import type { RemovalBy } from '../events/cards-log.types.ts'
@@ -400,11 +402,17 @@ function reprove(params: {
 			branch: params.branch,
 			lotFolder: facts.lotFolder,
 			round,
-			holders: [
-				...(lotBranch === undefined ? [] : [`refs/heads/${lotBranch}`]),
-				...(landedTip === undefined ? [] : [landedTip]),
-				...(repository.baseRef === undefined ? [] : [repository.baseRef]),
-			],
+			// the deleted tip's containment read again here: the base may have moved since the plan
+			holders: throwawayHoldersOf({
+				root: repository.main,
+				branch: lotBranch,
+				landedTip,
+				// a hand-made throwaway is matched by name alone: a deleted tip holds only a recorded one
+				deletedBranchTip: params.handMade ? undefined : facts.deletedBranchTip,
+				landedBase: 'landed' in facts.settled ? facts.settled.landed.base : undefined,
+				baseRef: repository.baseRef,
+				contained: isContainedIn,
+			}),
 			landedTips: landedTip === undefined ? [] : [landedTip],
 			by: params.by,
 			...(params.handMade && { handMadeOf: facts.lot }),

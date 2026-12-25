@@ -7,11 +7,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import { firstLineOf, runBoundedGit } from '../coordination/bounded-git.ts'
+import { FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
 import { realPathOf } from '../file-system.ts'
-import { readCommitOrNone, readGit, tryReadGit } from '../git.ts'
+import { gitFolderOf, readCommitOrNone, readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DELETION_ROUTES, THROWAWAY_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { BRANCH_REF_PREFIX } from '../landing/lost-work.constants.ts'
 import { lostWorkText, readLostWork } from '../landing/lost-work.ts'
 import { readDeletedPaths } from '../review-rounds/review-delta.ts'
 import { roundNames } from '../review-rounds/round-names.ts'
@@ -21,6 +24,7 @@ import { STATUS_WITH_ORIGINAL_PATH } from './removable-ignored.constants.ts'
 import { removableIgnored } from './removable-ignored.ts'
 import {
 	BLOB_MODE,
+	BRANCH_GONE_TEXTS,
 	EXECUTABLE_MODE,
 	GITLINK_MODE,
 	HIDDEN_FLAG_PATTERN,
@@ -42,9 +46,10 @@ import type {
 } from './throwaway-proof.types.ts'
 
 /**
- * Whether the throwaway may go, or the first reason that keeps it: its HEAD off its branch, a path git status cannot
- * see (a gitlink, an assume-unchanged or skip-worktree flag, an untracked folder it does not descend), a changed path
- * kept nowhere else, an ignored entry nothing rebuilds or copies, a commit only it holds.
+ * Whether the throwaway may go, or the first reason that keeps it: its HEAD's branch gone or not readable, its HEAD off
+ * its branch, a path git status cannot see (a gitlink, an assume-unchanged or skip-worktree flag, an untracked folder it
+ * does not descend), a changed path kept nowhere else, an ignored entry nothing rebuilds or copies, a commit only it
+ * holds.
  *
  * Throws when git cannot read the throwaway (its folder gone, a broken repository): the caller keeps it then.
  *
@@ -53,12 +58,72 @@ import type {
  */
 export function proveThrowaway(params: ThrowawayProofParameters): ThrowawayProof {
 	const kept =
+		// no cards log here: the restore names the reflog
+		goneBranchKeepOf({ worktree: params.throwaway, recordedTipOf: () => undefined }) ??
 		headMoved(params) ??
 		hiddenFromStatus(params.throwaway) ??
 		changedNotKept(params) ??
 		ignoredKept(params) ??
 		lostCommits(params)
 	return kept === undefined ? { goes: true } : { goes: false, kept }
+}
+
+/**
+ * Why a worktree whose HEAD names a missing branch stays, or one whose branch cannot be read; undefined when HEAD is
+ * detached or its branch exists (a tag of its name is none). Read before anything that throws on a missing branch.
+ *
+ * @intent keep a worktree whose branch is gone, naming the way to restore it
+ * @internal
+ */
+export function goneBranchKeepOf(params: {
+	worktree: string
+	/** The tip a removal recorded for the branch; undefined when none did. */
+	recordedTipOf: (branch: string) => string | undefined
+}): string | undefined {
+	const { worktree } = params
+	const probe = probeHeadBranch(worktree)
+	if (probe === undefined) return undefined
+	if ('unread' in probe)
+		return fillMessage({
+			template: BRANCH_GONE_TEXTS.unread,
+			values: { worktree, reason: probe.unread },
+		})
+	const branch = probe.gone
+	return goneBranchText({ worktree, branch, recordedTip: params.recordedTipOf(branch) })
+}
+
+/** The missing branch `worktree`'s HEAD names, or why git cannot tell; undefined when HEAD is detached or on a branch. */
+function probeHeadBranch(worktree: string): { gone: string } | { unread: string } | undefined {
+	const limits = { root: worktree, limitMs: FORECAST_STEP_LIMIT_MS }
+	const head = runBoundedGit({ ...limits, args: ['symbolic-ref', '--quiet', 'HEAD'] })
+	// exit 1 is git's answer for a detached HEAD, any other one a failure
+	if (head.status === 1) return undefined
+	if (head.status !== 0) return { unread: firstLineOf(head) }
+	const ref = head.stdout.trim()
+	if (!ref.startsWith(BRANCH_REF_PREFIX)) return undefined
+	// `for-each-ref` also lists the refs under `<ref>/`: only the ref itself counts
+	const listed = runBoundedGit({ ...limits, args: ['for-each-ref', '--format=%(refname)', ref] })
+	if (listed.status !== 0) return { unread: firstLineOf(listed) }
+	return listed.stdout.split('\n').includes(ref)
+		? undefined
+		: { gone: ref.slice(BRANCH_REF_PREFIX.length) }
+}
+
+/** The keep of a worktree whose branch is gone: the create-only restore, at its recorded tip else its HEAD reflog's. */
+function goneBranchText(params: {
+	worktree: string
+	branch: string
+	recordedTip: string | undefined
+}): string {
+	const { worktree, branch, recordedTip } = params
+	const tip =
+		recordedTip ??
+		fillMessage({
+			template: BRANCH_GONE_TEXTS.reflogTip,
+			// git's own folder of the worktree: a moved worktree keeps the name it was made with
+			values: { name: basename(gitFolderOf(worktree)) },
+		})
+	return fillMessage({ template: BRANCH_GONE_TEXTS.kept, values: { branch, worktree, tip } })
 }
 
 /** The throwaway's HEAD is no longer on its branch: where it is now. */

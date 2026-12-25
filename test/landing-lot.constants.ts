@@ -21,8 +21,15 @@ export const LANDING_CHANGE_REQUEST_NUMBER = 9
 /** When the landing-lot cases run. */
 export const LANDING_NOW = new Date('2026-11-17T22:00:00.000Z')
 
+/** Past the sweep's grace of a lot whose landing fact is written at `LANDING_NOW`. */
+export const AGED = new Date(LANDING_NOW.getTime() + 60 * 60_000)
+
 /** The declaration a lot worktree holds (`.dialecte/lot.json`). */
 export const OWN_DECLARATION = '{ "tdd": "exempt: a landing case" }\n'
 
 /** A base branch the repository's package.json names that exists nowhere: no base branch resolves. */
 export const MISSING_BASE_BRANCH = 'trunk'
+
+/** The uncommitted note that makes a settled lot's worktree dirty. */
+export const DIRTY_NOTE = 'notes.md'
+export const DIRTY_NOTE_TEXT = 'not committed\n'

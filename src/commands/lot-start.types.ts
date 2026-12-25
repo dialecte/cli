@@ -11,6 +11,7 @@ import type { CarrySource } from '../lib/store/carry-source.types.ts'
 import type { KeepLine } from '../lib/store/keep-decisions.types.ts'
 import type { ScenarioStep, ScenarioTable } from '../lib/store/scenarios.types.ts'
 import type { SynchronousPause } from '../lib/store/store.types.ts'
+import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
 
 /** The scenario a `--simulate` start copies into its lot: its name and its steps. */
 export type Simulation = { name: string; steps: readonly ScenarioStep[] }
@@ -29,6 +30,9 @@ export type AddWorktreeFunction = (params: {
 
 /** The function that makes the `.dialecte/lot` link, as `fs.symlinkSync` has it (target, then path; the tests stand in for it). */
 export type SymlinkFunction = (target: string, path: string) => void
+
+/** The bytes free on the volume of `path`, as `readDiskFree` reads them; undefined when it cannot be read. */
+export type ReadDiskFreeFunction = (params: { path: string }) => number | undefined
 
 /** What the tests inject into `startLot`: each step of the start that a test needs to fail or to interleave. */
 export type StartSeams = {
@@ -55,6 +59,14 @@ export type StartSeams = {
 	readGitVersion?: OwnCommitHookSeams['readGitVersion']
 	/** The git config writer of the own-commit recording; real git when left out. */
 	writeGitConfig?: WriteGitConfigFunction
+	/** Starts the sweep's background removals; a detached process when left out. */
+	spawner?: BackgroundSpawner
+	/** Lists the processes and their working folders for the sweep; a throw is "not known". */
+	listProcesses?: () => ProcessFolder[] | string
+	/** Where a link may reach a swept worktree; this machine's scratch roots when left out. */
+	scratchRoots?: readonly string[]
+	/** The disk reading of the floor; `readDiskFree` when left out. */
+	diskFree?: ReadDiskFreeFunction
 }
 
 /**
@@ -79,6 +91,8 @@ export type StartGoAhead = { by: string; reason: string }
 /** A start checked up to its effort: what `finishStart` needs once the effort is known (asked or not). */
 export type PreparedStart = {
 	brief: CheckedBrief
+	/** Where the command runs from: the sweep keeps a worktree it stands in. */
+	runFrom: string
 	/** The brief path as the command was given it. */
 	briefPath: string
 	worktreesFolder: string

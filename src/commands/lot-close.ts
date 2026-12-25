@@ -2,8 +2,11 @@
  * `dialecte lot close <hand-over name|lot id|index>... [--json]`: see `closeHandovers`; `lot close --feature <name>`:
  * see `runLotCloseFeature`.
  */
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
+import { readOutsideWorktrees } from '../lib/cleanup/outside-worktrees.ts'
+import { SWEEP_TIME_BOX_MS } from '../lib/cleanup/sweep-settled.constants.ts'
+import { sweepLinesOf, sweepOf, withSweepOutput } from '../lib/cleanup/sweep-settled.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { hasFlag, positionalArguments } from '../lib/config.ts'
@@ -18,17 +21,20 @@ import {
 import { machineScratchRoots } from '../lib/handover/rehearse-handover.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { jsonOf } from '../lib/print/print.ts'
+import { jsonOf, printLines } from '../lib/print/print.ts'
+import { locateStore } from '../lib/store/store-folder.ts'
 import { WORKTREES_FOLDER } from '../lib/workspace.constants.ts'
 import { listWorktrees } from '../lib/worktree/add-worktree.ts'
 import { syncBaseBranch } from '../lib/worktree/base-sync.ts'
+import { listProcessFolders } from '../lib/worktree/process-folders.ts'
 import { isParked, spawnDetached } from '../lib/worktree/trash.ts'
 import { TRASH_FOLDER } from '../lib/worktree/worktree.constants.ts'
 import { FEATURE_FLAG } from './lot-close-feature.constants.ts'
 import { runLotCloseFeature } from './lot-close-feature.ts'
 
+import type { OutsideRead, SweepParams, SweepResult } from '../lib/cleanup/sweep-settled.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { CloseResult } from '../lib/handover/handover.types.ts'
+import type { CloseResult, CloseTarget } from '../lib/handover/handover.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
 
@@ -72,10 +78,13 @@ export function runLotClose(params: {
 		(worktree) => !isParked({ path: worktree.path, main }),
 	)
 	const targets = closeTargetsOf({ main, names, worktrees })
+	const host = params.host ?? createHost()
+	const spawner = params.spawner ?? spawnDetached
+	const scratchRoots = params.scratchRoots ?? Object.values(machineScratchRoots())
 	const settled = settleCloseTargets({
 		main,
 		targets,
-		host: params.host ?? createHost(),
+		host,
 		now,
 	})
 	const closed = closeHandovers({
@@ -83,9 +92,9 @@ export function runLotClose(params: {
 		runFrom: params.cwd,
 		settled,
 		now,
-		spawner: params.spawner ?? spawnDetached,
+		spawner,
 		listProcesses: params.listProcesses,
-		scratchRoots: params.scratchRoots ?? Object.values(machineScratchRoots()),
+		scratchRoots,
 		afterDecisions: params.afterDecisions,
 	})
 	// each outcome with the lines of the lots it reached that landed
@@ -102,7 +111,24 @@ export function runLotClose(params: {
 		: outcomes.every((outcome) => 'closed' in outcome)
 			? 0
 			: 1
-	if (hasFlag(params.argv, 'json')) return { exitCode, output: jsonOf(outcomes, 2) }
+	// the other settled lots, once the named ones are done; a usage error sweeps nothing
+	const sweep =
+		exitCode === 2
+			? undefined
+			: sweepAfterClose({
+					main,
+					targets,
+					now,
+					host,
+					runFrom: params.cwd,
+					spawner,
+					listProcesses: params.listProcesses ?? listProcessFolders,
+					scratchRoots,
+				})
+	// a usage error counts nothing, as it sweeps nothing
+	const outside: OutsideRead =
+		exitCode === 2 ? { worktrees: [] } : readOutsideWorktrees({ repository: main, scratchRoots })
+	if (hasFlag(params.argv, 'json')) return jsonCloseOf({ exitCode, outcomes, sweep, outside })
 	// each line names what moved and where node_modules went; a landed lot's line under it, indented, then the
 	// commits only its branch's reflog holds now
 	const lines = results.flatMap(function closeLines(result) {
@@ -121,7 +147,44 @@ export function runLotClose(params: {
 			`the closed worktrees wait in ${trash}, removed in the background; their branches are kept`,
 			`the deletion is git's own git worktree remove, without --force: git may refuse a worktree written into since the check, and a refused one stays registered in ${trash} for you to look at`,
 		)
-	return resultOf({ exitCode, lines: [...synced, ...lines] })
+	const result = resultOf({ exitCode, lines: [...synced, ...lines] })
+	return withSweepOutput({ result, sweep, outside, json: false })
+}
+
+/** The sweep of the store's settled lots but those the close named; none without a lot store. */
+function sweepAfterClose(
+	params: Pick<
+		SweepParams,
+		'now' | 'host' | 'runFrom' | 'spawner' | 'listProcesses' | 'scratchRoots'
+	> & { main: string; targets: readonly CloseTarget[] },
+): SweepResult | undefined {
+	const { main, targets, ...seams } = params
+	const store = locateStore({ from: main })?.store
+	if (store === undefined) return undefined
+	return sweepOf({
+		...seams,
+		store,
+		repository: main,
+		named: targets.flatMap(function namedLot(target) {
+			return target.kind === 'unknown' || target.lotFolder === undefined
+				? []
+				: [basename(target.lotFolder)]
+		}),
+		deadline: Date.now() + SWEEP_TIME_BOX_MS,
+	})
+}
+
+/** The `--json` answer: the array of the named targets alone, the sweep and the outside count on standard error. */
+function jsonCloseOf(params: {
+	exitCode: number
+	outcomes: CloseResult['outcome'][]
+	sweep: SweepResult | undefined
+	outside: OutsideRead
+}): CommandResult {
+	const { exitCode, outcomes } = params
+	const lines = sweepLinesOf(params)
+	if (lines.length > 0) printLines({ stream: 'stderr', lines })
+	return { exitCode, output: jsonOf(outcomes, 2) }
 }
 
 /** The line of one outcome: what moved and where node_modules went, or why it was kept. */

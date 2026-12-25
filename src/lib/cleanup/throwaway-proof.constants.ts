@@ -13,6 +13,13 @@ export const THROWAWAY_KEEP_REASONS = {
 	ignoredMany: '{count} ignored files git worktree remove would delete, first: {paths}',
 } as const
 
+/** The keep of a worktree whose HEAD names a missing branch, and where its last tip is when none is recorded. */
+export const BRANCH_GONE_TEXTS = {
+	kept: 'branch {branch} is gone from {worktree}: restore it (git update-ref refs/heads/{branch} {tip} "", create-only) or remove the worktree by hand; the cli keeps it',
+	reflogTip: 'the last tip in .git/worktrees/{name}/logs/HEAD',
+	unread: 'the branch of {worktree} could not be read ({reason}); the cli keeps it',
+} as const
+
 /** The argument that adds the ignored entries to git status. */
 export const IGNORED_MATCHING_ARGUMENT = '--ignored=matching'
 

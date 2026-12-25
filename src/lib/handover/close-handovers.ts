@@ -3,8 +3,8 @@
  * (the path the registry entry holds) goes to the trash and its `node_modules` to the pool. Every keep rule
  * first, with no exemption: a worktree an open lot names (reason `lot <full name> <state>`), a hand-over not
  * committed nor abandoned, the main checkout, a worktree that is no
- * registered worktree (or one already in the trash or the pool), one on another branch than the hand-over's, a
- * locked one, a mutation run from it, a process working in it, processes that cannot be listed, another
+ * registered worktree (or one already in the trash or the pool), one on another branch than the hand-over's, one
+ * whose branch is gone, a locked one, a mutation run from it, a process working in it, processes that cannot be listed, another
  * hand-over of the same worktree still open, a link from outside reaching into it, a dirty worktree, a landed lot's
  * commits made since its landing (`workSinceLanding`), commits its removal would lose (`readLostWork`: only its HEAD and
  * HEAD reflog reach them, no surviving branch, branch reflog, tag, landed tip or remote-tracking ref holds them nor
@@ -22,6 +22,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { readLinkScanSet } from '../cleanup/read-link-scan-set.ts'
 import { registeredArchivesOf, removableIgnored } from '../cleanup/removable-ignored.ts'
+import { goneBranchKeepOf } from '../cleanup/throwaway-proof.ts'
 import { CARDS_LOG_FILE } from '../events/cards-log.constants.ts'
 import { readCardsLog } from '../events/cards-log.ts'
 import { isAtOrInsideReal, realPathOf, realPathThroughAncestors } from '../file-system.ts'
@@ -31,6 +32,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DELETION_ROUTES, WORKTREE_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
 import { landedChangesOf } from '../landing/landed-changes.ts'
+import { deletedBranchTipOf } from '../landing/deleted-branch-tip.ts'
 import { readLiveLanded } from '../landing/landed-record.ts'
 import {
 	droppedHeldText,
@@ -77,7 +79,14 @@ import type {
 	DeclarationArchive,
 	ReadDeclaration,
 } from './archived-declarations.types.ts'
-import type { CloseContext, CloseDecisionParams, Decision, Kept } from './close-handovers.types.ts'
+import type {
+	CloseContext,
+	CloseDecisionParams,
+	Decision,
+	KeepDecision,
+	Kept,
+	WorktreeContents,
+} from './close-handovers.types.ts'
 import type { CloseSettle } from './close-targets.types.ts'
 import type { CloseResult, CloseTarget, StoreEntry } from './handover.types.ts'
 
@@ -295,14 +304,14 @@ function closeDecisionsOf(params: CloseDecisionParams): {
 	const cardsLog = join(store ?? handoverStoreOf(main), CARDS_LOG_FILE)
 	const decisions = params.settled.map(function decide({ kept }, index): Decision {
 		const target = targets[index]
-		if (kept !== undefined) return { kept }
+		if (kept !== undefined) return keptFor(kept)
 		if (target.kind === 'unknown')
-			return {
-				kept: fillMessage({
+			return keptFor(
+				fillMessage({
 					template: CLOSE_TARGET_TEXTS.unknown,
 					values: { argument: target.argument },
 				}),
-			}
+			)
 		return decideTarget({
 			target,
 			cardsLog,
@@ -394,25 +403,25 @@ function decideTarget(params: {
 	if (target.kind === 'lot') {
 		const { worktreePath } = target
 		if (worktreePath === undefined)
-			return { kept: fillMessage({ template: NO_LOT_WORKTREE, values: { lot: target.lot } }) }
+			return keptFor(fillMessage({ template: NO_LOT_WORKTREE, values: { lot: target.lot } }))
 		// a lot's worktree gone: closed when a recorded removal moved it, else nothing to close
 		if (target.worktree === undefined)
 			return movedByRemoval({ file: params.cardsLog, lot: target.lot, worktree: worktreePath })
 				? { alreadyClosed: true }
-				: {
-						kept: fillMessage({
+				: keptFor(
+						fillMessage({
 							template: CLOSE_TARGET_TEXTS.nothingToClose,
 							values: { worktree: worktreePath },
 						}),
-					}
+					)
 	}
 	try {
 		const why = whyKeep(params)
 		if ('kept' in why) return why
 		if (!existsSync(params.worktreesFolder))
-			return {
-				kept: `no ${WORKTREES_FOLDER}/ beside ${params.main}: the pool and the trash live there`,
-			}
+			return keptFor(
+				`no ${WORKTREES_FOLDER}/ beside ${params.main}: the pool and the trash live there`,
+			)
 		const { worktree } = why
 		if (!existsSync(join(worktree.path, 'node_modules')))
 			return { ...why, check: undefined, checkedLockText: undefined }
@@ -423,7 +432,7 @@ function decideTarget(params: {
 			check: checkNodeModules({ worktree: worktree.path }),
 		}
 	} catch (error) {
-		return { kept: (error as Error).message.trim() }
+		return keptFor((error as Error).message.trim())
 	}
 }
 
@@ -441,6 +450,24 @@ function movedByRemoval(params: { file: string; lot: string; worktree: string })
 			(removal.outcome === 'trashed' || removal.outcome === 'deleted') &&
 			(removal.lot === params.lot || realPathThroughAncestors(removal.path) === worktree),
 	)
+}
+
+/** Why a target's worktree stays when its branch is gone or cannot be read; the tip a lot's removal recorded named. */
+function keptByGoneBranch(params: {
+	target: CloseTarget
+	worktree: string
+	cardsLog: string
+}): string | undefined {
+	const { target, worktree, cardsLog } = params
+	return goneBranchKeepOf({
+		worktree,
+		recordedTipOf: function recordedTipOf(branch) {
+			// only a lot's removals name it: an entry's restore names the reflog
+			if (target.kind !== 'lot') return undefined
+			const { removals } = readCardsLog({ file: cardsLog })
+			return deletedBranchTipOf({ removals, lot: target.lot, branch })
+		},
+	})
 }
 
 /**
@@ -464,63 +491,115 @@ export function whyKeep(params: {
 	links: readonly FolderLink[]
 	/** The verb that runs: an unread worktree's line routes back to it. */
 	by: RemovalBy
-}): { kept: string } | Kept {
+	/** The repository's `cards.log`: read for the tip a gone branch had. */
+	cardsLog: string
+}): KeepDecision | Kept {
 	const { target } = params
 	if (target.kind === 'unknown' || target.worktreePath === undefined)
-		return { kept: 'no hand-over of that name or index' }
+		return keptFor('no hand-over of that name or index')
 	const { entry, worktreePath } = target
 	// a target whose identity names no branch has nothing to compare its worktree with: kept
-	if (target.branch === undefined) return { kept: CLOSE_TARGET_TEXTS.noBranch }
+	if (target.branch === undefined) return keptFor(CLOSE_TARGET_TEXTS.noBranch)
 	const { branch } = target
 	// a held lot only, by the worktree or its root link (never its branch, no throwaway): a closed lot's item closes
 	const lotItem = lotItemOf({ items: params.lotItems, worktree: worktreePath, link: true })
-	if (lotItem?.held) return { kept: lotItem.reason }
+	if (lotItem?.held) return keptFor(lotItem.reason)
 	// a lot target closes on its own settled state; one an entry registers, by that entry's state too
-	if (target.kind === 'lot' && target.lotState === undefined) return { kept: 'not decided' }
+	if (target.kind === 'lot' && target.lotState === undefined) return keptFor('not decided')
 	if (entry && entry.state !== 'committed' && entry.state !== 'abandoned')
-		return { kept: `${entry.state}: only a committed or abandoned hand-over closes` }
+		return keptFor(`${entry.state}: only a committed or abandoned hand-over closes`)
 	const open = openHandoverOfWorktree({
 		worktree: worktreePath,
 		name: entry?.name,
 		registered: params.registered,
 	})
 	if (open)
-		return {
-			kept: `another hand-over of this worktree is ${open.state}: ${open.name} (only committed or abandoned ones let it close)`,
-		}
+		return keptFor(
+			`another hand-over of this worktree is ${open.state}: ${open.name} (only committed or abandoned ones let it close)`,
+		)
 	if (worktreePath === realPathOf(params.main))
-		return {
-			kept: `its worktree is the main checkout ${params.main}: never parked, moved or trashed`,
-		}
+		return keptFor(
+			`its worktree is the main checkout ${params.main}: never parked, moved or trashed`,
+		)
 	const worktree = target.worktree
 	if (!worktree)
-		return {
-			kept: `${entry?.worktree ?? worktreePath} is no worktree of the repository (closed already, moved, or in the trash): nothing to close`,
-		}
+		return keptFor(
+			`${entry?.worktree ?? worktreePath} is no worktree of the repository (closed already, moved, or in the trash): nothing to close`,
+		)
 	if (worktree.branch !== branch)
-		return {
-			kept: `on ${worktree.branch ?? 'a detached HEAD'}, not on the hand-over's branch ${branch}: the worktree holds other work now`,
-		}
+		return keptFor(
+			`on ${worktree.branch ?? 'a detached HEAD'}, not on the hand-over's branch ${branch}: the worktree holds other work now`,
+		)
+	// before any git read that throws on a missing branch
+	const gone = keptByGoneBranch({ target, worktree: worktree.path, cardsLog: params.cardsLog })
+	if (gone !== undefined) return keptFor(gone)
 	if (worktree.locked)
-		return { kept: `locked: ${worktree.path} (git worktree unlock it first, if it may go)` }
+		return keptFor(`locked: ${worktree.path} (git worktree unlock it first, if it may go)`)
 	const run = mutationRunKeeping({ runs: params.runs, folder: worktree.path })
-	if (run) return { kept: `${run} (from ${worktree.path})` }
+	if (run) return keptFor(`${run} (from ${worktree.path})`)
 	if (isAtOrInsideReal({ path: params.runFrom, folder: worktree.path }))
-		return {
-			kept: CLOSE_FROM_INSIDE.replace('{worktree}', worktree.path).replace('{main}', params.main),
-		}
-	if (typeof params.processes === 'string') return { kept: params.processes }
+		return keptFor(
+			CLOSE_FROM_INSIDE.replace('{worktree}', worktree.path).replace('{main}', params.main),
+		)
+	if (typeof params.processes === 'string') return keptFor(params.processes)
 	const working = processWorkingIn({ processes: params.processes, folder: worktree.path })
-	if (working) return { kept: `a process works in ${worktree.path}: pid ${working.pid}` }
+	if (working) return keptFor(`a process works in ${worktree.path}: pid ${working.pid}`)
 	const link = linkFromOutside({ worktree: worktree.path, links: params.links })
-	if (link) return { kept: `the link ${link} points to it` }
+	if (link) return keptFor(`the link ${link} points to it`)
 	const status = readGit({ root: worktree.path, args: [...WORKTREE_STATUS_ARGUMENTS] })
 		.split('\n')
 		.filter(Boolean)
-	if (status.length)
-		return { kept: `dirty: ${status.length} path(s) git status lists in ${worktree.path}` }
-	// the landing a target closes by: its lot's folder (a hand-over's lot keeps its fact there), else the entry's
-	const landedFolder = target.lotFolder ?? entry?.folder ?? worktreePath
+	const contents: WorktreeContents = {
+		target,
+		worktree,
+		branch,
+		// the landing a target closes by: its lot's folder (a hand-over's lot keeps its fact there), else the entry's
+		landedFolder: target.lotFolder ?? entry?.folder ?? worktreePath,
+		main: params.main,
+		registered: params.registered,
+		by: params.by,
+	}
+	if (status.length === 0) return whyKeepContents(contents)
+	return {
+		kept: `dirty: ${status.length} path(s) git status lists in ${worktree.path}`,
+		ownFilesOnly: isKeptForFilesAlone(contents),
+	}
+}
+
+/** A keep for a reason other than the worktree's own files. */
+function keptFor(reason: string): KeepDecision {
+	return { kept: reason, ownFilesOnly: false }
+}
+
+/**
+ * Whether the worktree's uncommitted files alone keep it: none lies in its node_modules, which a reclaim trashes
+ * whole, and what else it holds lets it go. A read that throws says no.
+ */
+function isKeptForFilesAlone(contents: WorktreeContents): boolean {
+	try {
+		return (
+			!hasNodeModulesChanges({ worktree: contents.worktree.path }) &&
+			!('kept' in whyKeepContents(contents))
+		)
+	} catch {
+		return false
+	}
+}
+
+/** Whether git lists a change in the worktree's own node_modules: a rename out of it reads as its deletion there. */
+function hasNodeModulesChanges(params: { worktree: string }): boolean {
+	// any case: a file system that ignores it trashes a tracked `Node_Modules` too
+	const pathspec = ':(top,icase)node_modules'
+	const args = [...WORKTREE_STATUS_ARGUMENTS, '--no-renames', '--', pathspec]
+	return readGit({ root: params.worktree, args }).trim() !== ''
+}
+
+/**
+ * Why what the worktree holds beside its uncommitted files keeps it, or the worktree itself when it may close: work
+ * since its landing, a commit its removal would lose, its declarations, an ignored file nothing else holds.
+ */
+function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
+	const { target, worktree, branch, landedFolder } = params
 	const landedFact = readLiveLanded({ lotFolder: landedFolder })
 	const landedBase = readIdentity({ lotFolder: landedFolder })?.base.commit
 	const landed = landedFact !== undefined && 'tip' in landedFact ? landedFact : undefined
@@ -537,12 +616,12 @@ export function whyKeep(params: {
 					baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${landed.base}`,
 				})
 	if (since.length > 0)
-		return {
-			kept: fillMessage({
+		return keptFor(
+			fillMessage({
 				template: CLOSE_KEPT_WORK,
 				values: { work: workSinceLandingText(since), worktree: worktree.path },
 			}),
-		}
+		)
 	const removes = { worktrees: [worktree.path], branches: [] }
 	const loss = readLostWork({ root: worktree.path, removes, landedTips })
 	const deletion = worktreeDeletionOf({
@@ -555,14 +634,14 @@ export function whyKeep(params: {
 	})
 	// a damaged read's line ends on a forced removal: it stands only once the checks naming the files it deletes pass
 	const forced = 'unread' in loss && loss.unread.kind === 'damaged'
-	if ('unread' in deletion && !forced) return { kept: deletion.unread }
+	if ('unread' in deletion && !forced) return keptFor(deletion.unread)
 	if ('lost' in deletion)
-		return {
-			kept: fillMessage({
+		return keptFor(
+			fillMessage({
 				template: CLOSE_KEPT_WORK,
 				values: { work: lostWorkText(deletion.lost), worktree: worktree.path },
 			}),
-		}
+		)
 	const own = ownDeclarationsOf({
 		worktree: worktree.path,
 		lotFolder: target.lotFolder,
@@ -570,7 +649,7 @@ export function whyKeep(params: {
 		base: landedBase,
 		owned: landedTips.length > 0 || (target.kind === 'lot' && target.lotState === 'canceled'),
 	})
-	if ('kept' in own) return own
+	if ('kept' in own) return keptFor(own.kept)
 	const { kept } = removableIgnored({
 		worktree: worktree.path,
 		main: params.main,
@@ -581,12 +660,12 @@ export function whyKeep(params: {
 		],
 	})
 	if (kept.length > IGNORED_FILES_SHOWN)
-		return {
-			kept: `${kept.length} ignored files git worktree remove would delete, first: ${kept.slice(0, IGNORED_FILES_SHOWN).join(', ')}`,
-		}
+		return keptFor(
+			`${kept.length} ignored files git worktree remove would delete, first: ${kept.slice(0, IGNORED_FILES_SHOWN).join(', ')}`,
+		)
 	if (kept.length)
-		return { kept: `ignored files git worktree remove would delete: ${kept.join(', ')}` }
-	if ('unread' in deletion) return { kept: deletion.unread }
+		return keptFor(`ignored files git worktree remove would delete: ${kept.join(', ')}`)
+	if ('unread' in deletion) return keptFor(deletion.unread)
 	return {
 		worktree,
 		branch,
