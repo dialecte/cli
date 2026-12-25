@@ -260,6 +260,37 @@ describe('readEvents', () => {
 		},
 	)
 
+	const RUNNER_FIELD = {
+		session: 'session-r1',
+		agent: 'agent-a',
+		processStarted: 'Thu Dec 24 15:00:00 2026',
+	}
+
+	const RUNNER_ROWS = [
+		{
+			name: 'R1: a station start with runner → the runner comes back whole',
+			event: { kind: 'station.start', runner: RUNNER_FIELD },
+			expected: RUNNER_FIELD,
+		},
+		{
+			name: 'R1: a station end with runner and verdictFrom → the runner comes back whole',
+			event: { kind: 'station.end', runner: { ...RUNNER_FIELD, verdictFrom: 'station' } },
+			expected: { ...RUNNER_FIELD, verdictFrom: 'station' },
+		},
+	]
+
+	for (const row of RUNNER_ROWS)
+		it(row.name, { timeout: STORE_CASE_TIMEOUT }, () => {
+			const file = fileWith(`${line({ id: 'ev-a', station: 'test-reviewer', ...row.event })}\n`)
+
+			const read = readEvents({ file })
+
+			expect({ runner: read.events[0]?.runner, unknownFields: read.unknownFields }).toEqual({
+				runner: row.expected,
+				unknownFields: 0,
+			})
+		})
+
 	it(
 		'a file that does not exist → no events, nothing counted',
 		{ timeout: STORE_CASE_TIMEOUT },

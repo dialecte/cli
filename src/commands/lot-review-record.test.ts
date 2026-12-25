@@ -24,6 +24,7 @@ import {
 	reviewRowsOf,
 	reviewTextOf,
 } from '../../test/review-record-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { roundNames } from '../lib/review-rounds/round-names.ts'
@@ -192,16 +193,22 @@ describe('review.jsonl - verdicts', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const lot = reviewedLot()
 		// the walk's records before the independent review: its reviewer's approve of round 1 is a verdict row of its own
 		recordWalkUpTo({ lot, station: 'independent-reviewer' })
-		const started = station(lot, ['start', 'independent-reviewer', '--model', 'opus', '--json'])
+		const started = judgingStation({
+			lot,
+			words: ['start', 'independent-reviewer', '--model', 'opus', '--json'],
+		})
 
-		station(lot, [
-			'end',
-			'independent-reviewer',
-			'--run',
-			JSON.parse(started.output).run,
-			'--verdict',
-			'approve',
-		])
+		judgingStation({
+			lot,
+			words: [
+				'end',
+				'independent-reviewer',
+				'--run',
+				JSON.parse(started.output).run,
+				'--verdict',
+				'approve',
+			],
+		})
 
 		expect(reviewRowsOf(lot.lotFolder).filter(isIndependentRow)).toEqual([
 			{

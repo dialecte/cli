@@ -14,9 +14,9 @@ import {
 	createStationLot,
 	eventsOf,
 	recordWalkUpTo,
-	station,
 	workplaceOf,
 } from '../../test/lot-station-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import { setIdentityEffort } from '../../test/station-records-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runLot } from './lot.ts'
@@ -179,7 +179,7 @@ function givenOf(row: Row): StationLot {
 	const lot = createStationLot()
 	setIdentityEffort({ lot, level: 'medium' })
 	recordWalkUpTo({ lot, ...row.walkTo })
-	for (const words of row.calls ?? []) station(lot, words)
+	for (const words of row.calls ?? []) judgingStation({ lot, words })
 	row.arrange?.()
 	return lot
 }

@@ -7,6 +7,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { eventsOf, recordWalkUpTo, station } from '../../test/lot-station-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
 	playMoves,
@@ -143,19 +144,13 @@ function reviewerRoundOne(params: { lot: StationLot }): void {
 	const { lot } = params
 	recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
 	playMoves({ lot, moves: [{ snapshot: 1 }] })
-	const started = station(lot, ['start', 'reviewer', '--round', '1'])
+	const started = judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 	const run = /--run (\S+)/.exec(started.output)?.[1]
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = station(lot, [
-		'end',
-		'reviewer',
-		'--run',
-		run,
-		'--round',
-		'1',
-		'--verdict',
-		'fix-then-repass',
-	])
+	const ended = judgingStation({
+		lot,
+		words: ['end', 'reviewer', '--run', run, '--round', '1', '--verdict', 'fix-then-repass'],
+	})
 	if (ended.exitCode !== 0) throw new Error(`the reviewer end failed: ${ended.output}`)
 }
 
@@ -197,7 +192,7 @@ const rows: Row[] = [
 		given: (lot) => {
 			recordWalkedTestWriterEnd({ lot })
 			modifyA(lot)
-			return () => station(lot, ['start', 'test-reviewer', '--step', '1'])
+			return () => judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 		},
 		station: 'test-reviewer',
 		expected: { answer: 'written' },

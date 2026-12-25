@@ -1,7 +1,8 @@
 /** A station lot whose worktree is a real git repository with committed files: the Given of the tree-book cases. */
 import { readFileSync } from 'node:fs'
 
-import { createStationLot, station } from './lot-station-workspace.ts'
+import { createStationLot } from './lot-station-workspace.ts'
+import { judgingStation } from './runner-attestation.ts'
 import { git, writeFiles } from './scratch-repository.ts'
 import {
 	STATION_TREE_ANCHOR_STATION,
@@ -21,20 +22,19 @@ export function createStationTreeLot(): StationLot {
 	return lot
 }
 
-/** Runs a start and its end of the anchor station through the verb; the run they share. */
+/** Runs a start and its end of the anchor station through the verb, as the runner (`judgingStation`); the run they share. */
 export function recordAnchorEnd(params: { lot: StationLot }): string {
 	const { lot } = params
-	const started = station(lot, ['start', STATION_TREE_ANCHOR_STATION, '--step', '1'])
+	const started = judgingStation({
+		lot,
+		words: ['start', STATION_TREE_ANCHOR_STATION, '--step', '1'],
+	})
 	const run = /--run (\S+)/.exec(started.output)?.[1]
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = station(lot, [
-		'end',
-		STATION_TREE_ANCHOR_STATION,
-		'--run',
-		run,
-		'--verdict',
-		'approve',
-	])
+	const ended = judgingStation({
+		lot,
+		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', 'approve'],
+	})
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 	return run
 }

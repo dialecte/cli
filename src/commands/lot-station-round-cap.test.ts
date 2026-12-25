@@ -71,8 +71,8 @@ type Call = {
 	eventsUnchanged: boolean
 }
 
-/** `lot station <lot> <words>` at `clock` of the test day (after every story), and what it appended. */
-function callAt(params: { lot: StationLot; words: string[]; clock: string }): Call {
+/** `lot station <lot> <words>` at `clock` of the test day (after every story), and what it appended; `hand` for an end recorded alone, or a retry matched against a stored end with no session. */
+function callAt(params: { lot: StationLot; words: string[]; clock: string; hand?: boolean }): Call {
 	const before = eventBytes(params.lot)
 	const count = eventsOf(params.lot).length
 	const result = stationAt(params)
@@ -362,7 +362,7 @@ describe('lot station end is never refused', { timeout: STORE_CASE_TIMEOUT }, ()
 			const lot = lotWith({ moves: [{ snapshot: 1 }] })
 
 			const started = callAt({ lot, words: start, clock: '10:30' })
-			const ended = callAt({ lot, words: end, clock: '10:31' })
+			const ended = callAt({ lot, words: end, clock: '10:31', hand: true })
 
 			expect({
 				started: { exitCode: started.exitCode, eventsUnchanged: started.eventsUnchanged },

@@ -11,6 +11,7 @@ import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { pairRuns } from '../lib/events/pair-runs.ts'
 import { startsByRun, startsOf, withStartKey } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
+import { runnerAttestationFaults, runnerRecordOf } from '../lib/events/runner-attestation.ts'
 import { ORDERED_FIELD, STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { verdictOptionOf } from '../lib/events/station-words.ts'
@@ -29,6 +30,7 @@ import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
+import { ownProcessStartTime } from '../lib/process-start-time.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
 import { REVIEW_STATIONS } from '../lib/review-rounds/review-record.constants.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
@@ -70,8 +72,10 @@ import {
 	STATION_VERB_WORD,
 } from './lot-station.constants.ts'
 
+import type { RunnerAttestation } from '../factory/runner/runner-attestation.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
+import type { RunnerRecord } from '../lib/events/runner-attestation.types.ts'
 import type {
 	NamedSkill,
 	StationFaults,
@@ -114,24 +118,17 @@ function stationEventCall(params: LotStationParams): CommandResult {
 		const events = needsEvents(request) ? readEvents({ file }).events : []
 		const roundLine = startRoundRefusal({ request, lotFolder, events })
 		if (roundLine !== undefined) return lotRefusalExit({ lines: [roundLine], json })
-		const decision = decide({
-			request,
-			identity,
-			state,
-			event: eventOf({ request, identity, cwd: params.cwd, now: params.now }),
-			events,
-		})
+		const event = eventOf({ request, identity, cwd: params.cwd, now: params.now })
+		const decision = decide({ request, identity, state, event, events })
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
-		const checked = startChecksOf({ request, input, lotFolder, decision, json })
+		const checked = callChecksOf({ request, input, lotFolder, decision, json, events, ...params })
 		if ('exit' in checked) return checked.exit
 		const { reopen } = checked
 		let reopenNotes: string[] = []
 		let outcome = decision.outcome
 		if ('write' in decision) {
 			const written = writeStation({
-				decision: {
-					write: checked.ordered ? { ...decision.write, [ORDERED_FIELD]: true } : decision.write,
-				},
+				decision: { write: { ...decision.write, ...checked.stamp } },
 				reopen,
 				input,
 				lotFolder,
@@ -267,9 +264,10 @@ function writeStation(params: {
 }
 
 /**
- * What a start is checked against before anything is written: the reopen decision, then the running edit station and
- * ST-1's kind guard, then the walk's order (NXT-1 D1) for a start that reopens nothing; the refusal's exit, else the
- * reopen decision and whether the order check accepted the start (its event then carries the `ordered` mark).
+ * What a start is checked against before anything is written: the runner's attestation first (a reopen start too),
+ * then the reopen decision, then the running edit station and ST-1's kind guard, then the walk's order (NXT-1 D1) for
+ * a start that reopens nothing; the refusal's exit, else the reopen decision, whether the order check accepted the
+ * start (its event then carries the `ordered` mark) and the attestation the event carries.
  */
 function startChecksOf(params: {
 	request: StationRequest
@@ -277,20 +275,76 @@ function startChecksOf(params: {
 	lotFolder: string
 	decision: StationDecision
 	json: boolean
-}): { exit: CommandResult } | { reopen: ReopenDecision; ordered: boolean } {
+	runner?: RunnerAttestation
+	events: LotEvent[]
+}): { exit: CommandResult } | { reopen: ReopenDecision; ordered: boolean; runner?: RunnerRecord } {
 	const { request, input, lotFolder, decision, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.start')
 		return { reopen: { kind: 'none' }, ordered: false }
+	const attested = attestedOf({ ...params, event: decision.write })
+	if ('exit' in attested) return attested
+	const { runner } = attested
 	const steps = readBriefStepCount({ lotFolder })
 	const reopen = reopenOf({ request, input, lotFolder, steps, at: decision.write.at })
 	if (reopen.kind === 'refused') return { exit: lotRefusalExit({ lines: reopen.lines, json }) }
 	const startLines = startRefusalOf({ lotFolder, input, station: request.station })
 	if (startLines !== undefined) return { exit: lotRefusalExit({ lines: startLines, json }) }
-	if (reopen.kind !== 'none') return { reopen, ordered: false }
+	if (reopen.kind !== 'none') return { reopen, ordered: false, runner }
 	const orderLine = orderRefusalOf({ request, input, lotFolder, steps })
 	return orderLine === undefined
-		? { reopen, ordered: true }
+		? { reopen, ordered: true, runner }
 		: { exit: lotRefusalExit({ lines: [orderLine], json }) }
+}
+
+/** The checks of the call's event: a start's, an end's; the refusal's exit, else the reopen decision and the fields the cli stamps on the event (the `ordered` mark, the attestation). */
+function callChecksOf(params: {
+	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
+	decision: StationDecision
+	json: boolean
+	runner?: RunnerAttestation
+	events: LotEvent[]
+}): { exit: CommandResult } | { reopen: ReopenDecision; stamp: Record<string, unknown> } {
+	const started = startChecksOf(params)
+	if ('exit' in started) return started
+	const ended = endChecksOf(params)
+	if ('exit' in ended) return ended
+	const runner = started.runner ?? ended.runner
+	return {
+		reopen: started.reopen,
+		stamp: { ...(started.ordered && { [ORDERED_FIELD]: true }), ...(runner && { runner }) },
+	}
+}
+
+/** What an end that writes is checked against: the runner's attestation; the refusal's exit, else the attestation the event carries. */
+function endChecksOf(params: {
+	request: StationRequest
+	decision: StationDecision
+	json: boolean
+	runner?: RunnerAttestation
+	events: LotEvent[]
+}): { exit: CommandResult } | { runner?: RunnerRecord } {
+	const { decision } = params
+	if (!('write' in decision) || decision.write.kind !== 'station.end') return {}
+	return attestedOf({ ...params, event: decision.write })
+}
+
+/** The attestation a call carries checked (every fault at once), as its event records it; none for a call without one. */
+function attestedOf(params: {
+	request: StationRequest
+	json: boolean
+	runner?: RunnerAttestation
+	events: LotEvent[]
+	event: LotEvent
+}): { exit: CommandResult } | { runner?: RunnerRecord } {
+	const { runner, json } = params
+	if (runner === undefined) return {}
+	const ownStarted = ownProcessStartTime()
+	const faults = runnerAttestationFaults({ ...params, runner, ownStarted })
+	if (faults.length > 0 || ownStarted === undefined)
+		return { exit: lotRefusalExit({ lines: faults, json }) }
+	return { runner: runnerRecordOf({ runner, ownStarted }) }
 }
 
 /** The line of a start the walk's next does not ask for (NXT-1 D1); undefined when it follows it or is not enforced. */

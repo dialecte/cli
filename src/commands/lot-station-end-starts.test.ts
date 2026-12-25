@@ -130,7 +130,11 @@ describe(
 			const { events, run } = given()
 			appendLotEvents({ lot, events })
 
-			const ended = callIn({ lot, words: endWords({ kind: KIND, tail: ['--run', run] }) })
+			const ended = callIn({
+				lot,
+				words: endWords({ kind: KIND, tail: ['--run', run] }),
+				hand: true,
+			})
 
 			expect({
 				refused: ended.output.includes(unknownLine({ run, lot: lot.name })),

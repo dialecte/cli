@@ -1,3 +1,4 @@
+import type { RunnerAttestation } from '../factory/runner/runner-attestation.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
 import type { StationRequest } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
@@ -12,6 +13,8 @@ export type LotStationParams = {
 	now?: Date
 	/** Where a reopen takes an approved change request out of the queue; the repository's host when left out. */
 	host?: HostAdapter
+	/** What the runner alone hands in process: no command word or file can fill it. */
+	runner?: RunnerAttestation
 }
 
 /** What a call recorded: a new event or one already there, its run, the command to run next (an end's: none). */

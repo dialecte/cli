@@ -10,8 +10,8 @@ import {
 	eventsOf,
 	recordWalkUpTo,
 	recordWalkUpToSnapshot,
-	station,
 } from '../../test/lot-station-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import {
 	playMoves,
 	setIdentityEffort,
@@ -311,14 +311,14 @@ function givenOf(row: Pick<Row, 'at' | 'calls'>): StationLot {
 		if (words[0] === 'walk-to-test-reviewer')
 			recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 		else if (words[0] === 'tdd-ledger-red') playMoves({ lot, moves: [{ ledger: 'red' }] })
-		else station(lot, words)
+		else judgingStation({ lot, words })
 	return lot
 }
 
 /** The row's call under test: its exit, its output and how many events it wrote. */
 function actOf(params: { lot: StationLot; words: string[] }): Record<string, unknown> {
 	const before = eventsOf(params.lot).length
-	const result = station(params.lot, params.words)
+	const result = judgingStation({ lot: params.lot, words: params.words })
 	return {
 		exitCode: result.exitCode,
 		output: result.output,

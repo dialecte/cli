@@ -12,6 +12,7 @@ import {
 	recordWalkUpTo,
 	station,
 } from '../../test/lot-station-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import {
 	playMoves,
 	setIdentityEffort,
@@ -63,12 +64,12 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 		const open = startOf({ lot, name: 'test-writer' })
 		const count = caseEventsOf(lot).length
 
-		const refused = station(lot, ['start', 'test-reviewer', '--step', '1'])
+		const refused = judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 		const afterRefusal = caseEventsOf(lot).length
 		const ended = station(lot, ['end', 'test-writer', '--run', open.run])
 		// the red the walk asks for between the test-writer's end and the test-reviewer
 		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
-		const written = station(lot, ['start', 'test-reviewer', '--step', '1'])
+		const written = judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 
 		expect({
 			refused,
@@ -136,7 +137,7 @@ describe('lot station start while an edit station is open', { timeout: STORE_CAS
 	it("a test-reviewer start open (no edit station), start implementer -> exit 2 naming the walk's running test-reviewer and its end line, nothing written (NXT-1 R20)", () => {
 		const lot = createStationLot()
 		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
-		const reviewer = station(lot, ['start', 'test-reviewer', '--step', '1'])
+		const reviewer = judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 		const open = startOf({ lot, name: 'test-reviewer' })
 		const count = eventsOf(lot).length
 

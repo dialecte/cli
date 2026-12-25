@@ -121,6 +121,7 @@ const ROWS: Row[] = [
 			const ended = callIn({
 				lot,
 				words: endWords({ kind, tail: fieldWords({ kind, value: kind.value }) }),
+				hand: true,
 			})
 			const [end] = endEventsOf(lot)
 

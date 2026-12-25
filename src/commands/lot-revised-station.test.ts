@@ -15,12 +15,14 @@ import {
 	recordWalkUpTo,
 	recordWalkUpToSnapshot,
 } from '../../test/lot-station-workspace.ts'
+import { judgingCallOf } from '../../test/runner-attestation.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
+import { lotStation } from './lot-station.ts'
 import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -176,11 +178,16 @@ describe('lot revised and the running station (A2)', { timeout: HELPER_SCENARIO_
 		// records, which follow the events the lot's start wrote
 		const setupStart = Date.now()
 		const setupExits = row.verbs.map(function runSetupVerb([verb, ...words], index) {
-			return runLot({
-				cwd: lot.worktree,
-				argv: [verb, nameOf(lot), ...words],
-				now: new Date(setupStart + index * 60_000),
-			}).exitCode
+			const now = new Date(setupStart + index * 60_000)
+			const judged = verb === 'station' ? judgingCallOf({ words }) : undefined
+			if (judged !== undefined)
+				return lotStation({
+					cwd: lot.worktree,
+					argv: [nameOf(lot), ...judged.words],
+					now,
+					runner: judged.runner,
+				}).exitCode
+			return runLot({ cwd: lot.worktree, argv: [verb, nameOf(lot), ...words], now }).exitCode
 		})
 
 		const result = await revised({ cwd: lot.worktree, words: [CASE, REASON] })

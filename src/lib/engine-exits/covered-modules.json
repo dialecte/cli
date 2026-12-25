@@ -17,5 +17,6 @@
 	"src/commands/lot-prime.ts",
 	"src/commands/lot-session.ts",
 	"src/commands/lot-renew.ts",
-	"src/lib/store/update-record.ts"
+	"src/lib/store/update-record.ts",
+	"src/lib/events/runner-attestation.ts"
 ]

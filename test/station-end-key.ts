@@ -14,6 +14,7 @@ import { writeRound } from './reopen-lot-rounds.ts'
 import { VERB_NOW } from './reopen-lot.constants.ts'
 import { reopenableLot, startIn, writeReadyMark, writeReopen } from './reopen-lot.ts'
 import { eventOf } from './report-events.ts'
+import { judgingStation } from './runner-attestation.ts'
 import {
 	AFTER_REOPEN_END,
 	AFTER_REOPEN_START,
@@ -88,9 +89,14 @@ export function endKeyLot(): StationLot {
 	return lot
 }
 
-/** `lot station <lot> <words> --json`, its answer read as the rows compare it. */
-export function callIn(params: { lot: StationLot; words: string[] }): EndCall {
-	const result = station(params.lot, [...params.words, '--json'])
+/**
+ * `lot station <lot> <words> --json`, its answer read as the rows compare it. A start or an end of a judging station
+ * is the runner's (`judgingStation`) unless `hand` is true: an end recorded alone, or a retry matched against a stored end with no session.
+ */
+export function callIn(params: { lot: StationLot; words: string[]; hand?: boolean }): EndCall {
+	const words = [...params.words, '--json']
+	const result =
+		params.hand === true ? station(params.lot, words) : judgingStation({ lot: params.lot, words })
 	let json: { recorded?: string; run?: string } | undefined
 	try {
 		json = JSON.parse(result.output)
