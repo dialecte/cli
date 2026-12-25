@@ -124,14 +124,15 @@ describe('releasePidLock: only the holder releases, and only its own lock', () =
 
 	it("RL-2: held, then the lock replaced by the parent's text, released → the parent's bytes kept, no aside file left", () => {
 		const lockPath = heldLockPath()
-		writeFileSync(lockPath, parentLockText())
+		const parentText = parentLockText()
+		writeFileSync(lockPath, parentText)
 
 		releasePidLock({ lockPath })
 
 		const kept = { lock: readFileSync(lockPath, 'utf8'), names: namesBeside(lockPath) }
 		writeFileSync(lockPath, ownLockText())
 		expect({ kept, forgotten: takeOutcomeOf(lockPath) }).toEqual({
-			kept: { lock: parentLockText(), names: [LOCK_NAME] },
+			kept: { lock: parentText, names: [LOCK_NAME] },
 			forgotten: { taken: true },
 		})
 	})
