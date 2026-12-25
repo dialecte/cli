@@ -815,7 +815,9 @@ async function runRed(params: {
 	const baseContext: TddContext = {
 		...context,
 		headRunMs,
-		dependenciesOf: (file) => dependenciesOf(file).dependencies,
+		dependenciesOf: function dependenciesOfFile(file) {
+			return dependenciesOf(file).dependencies
+		},
 	}
 	// the greens still green (LEH-SKW A3): a guard case failing in the run and again alone refuses it whole
 	const guard = await guardGreens({

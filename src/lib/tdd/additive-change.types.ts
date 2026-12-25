@@ -35,6 +35,12 @@ export type ImportBinding = {
 	typeOnly: boolean
 }
 
+/** One name a file exports, with whether the export is erased at run time (a type only). */
+export type ExportEntry = {
+	name: string
+	typeOnly: boolean
+}
+
 /** The inputs of the read of which declined files a test file reads a lacking name from. */
 export type TargetsLackingReadNamesParams = {
 	/** The test file's path, relative to the root. */

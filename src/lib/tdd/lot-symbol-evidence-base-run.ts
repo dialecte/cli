@@ -4,18 +4,23 @@ import { join } from 'node:path'
 import { lotSymbolEvidenceOf, targetsOf } from './lot-symbol-evidence.ts'
 import { createModuleResolver } from './module-resolver.ts'
 import { isProductionPath, readSyncOutputs } from './tdd-files.ts'
-import { LOT_SYMBOL_KINDS } from './tdd.constants.ts'
+import { LOT_SYMBOL_KINDS, SOURCE_FILE_PATTERN } from './tdd.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay } from './base-red.types.ts'
-import type { LotSymbolEvidence, TextFile } from './lot-symbol-evidence.types.ts'
-import type { CaseFailure, ModuleResolver } from './tdd.types.ts'
+import type {
+	LotSymbolEvidence,
+	SharedEvidenceInputs,
+	TextFile,
+} from './lot-symbol-evidence.types.ts'
+import type { CaseFailure } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
  * The reader of the symbols the lot adds for one base run: asks `lotSymbolEvidenceOf` once per test file (cached),
- * with the test file and its dependencies read from the base copy after the overlay, and the lot's own production
- * predicate. The targets and the resolver are computed once, on the first ask; base and lot texts are read once each.
+ * with the test file as the only root, its test-code dependencies (read from the base copy after the overlay) and the
+ * overlaid files as the pool the walk may reach through a value edge, and the lot's own production predicate. The
+ * targets and the resolver are computed once, on the first ask; base and lot texts are read once each.
  */
 export function createBaseRunEvidenceReader(params: {
 	root: string
@@ -30,8 +35,8 @@ export function createBaseRunEvidenceReader(params: {
 	const cache = new Map<string, LotSymbolEvidence | undefined>()
 	const baseTexts = new Map<string, string | undefined>()
 	const lotTexts = new Map<string, string>()
-	let shared: { targets: readonly string[]; resolveModule: ModuleResolver } | undefined
-	function sharedInputs() {
+	let shared: SharedEvidenceInputs | undefined
+	function sharedInputs(): SharedEvidenceInputs {
 		if (shared) return shared
 		const syncOutputs = readSyncOutputs(root)
 		shared = {
@@ -67,23 +72,35 @@ export function createBaseRunEvidenceReader(params: {
 	}
 	return function evidenceOf(file) {
 		if (cache.has(file)) return cache.get(file)
-		const { targets, resolveModule } = sharedInputs()
-		const evidence = lotSymbolEvidenceOf({
-			files: [file, ...(params.dependenciesOf?.(file) ?? [])].flatMap((path) =>
-				textIn(path, baseTextOf),
-			),
-			overlaid: (overlay.overlaid ?? []).flatMap((path) =>
-				textIn(path, (candidate) =>
-					existsSync(join(root, candidate)) ? lotTextOf(candidate) : undefined,
-				),
-			),
-			targets,
-			resolveModule,
-			baseTextOf,
-			lotTextOf,
-		})
+		const evidence = readEvidenceOf(file)
 		cache.set(file, evidence)
 		return evidence
+	}
+	/** The evidence of one file; undefined when there is none or a read fails (the base refusal then stands). */
+	function readEvidenceOf(file: string): LotSymbolEvidence | undefined {
+		try {
+			const { targets, resolveModule } = sharedInputs()
+			const dependencies = (params.dependenciesOf?.(file) ?? []).filter((path) =>
+				SOURCE_FILE_PATTERN.test(path),
+			)
+			return lotSymbolEvidenceOf({
+				files: textIn(file, baseTextOf),
+				overlaid: [
+					...dependencies.flatMap((path) => textIn(path, baseTextOf)),
+					...(overlay.overlaid ?? []).flatMap((path) =>
+						textIn(path, (candidate) =>
+							existsSync(join(root, candidate)) ? lotTextOf(candidate) : undefined,
+						),
+					),
+				],
+				targets,
+				resolveModule,
+				baseTextOf,
+				lotTextOf,
+			})
+		} catch {
+			return undefined
+		}
 	}
 }
 
@@ -97,7 +114,7 @@ export function createBaseRunEvidenceReader(params: {
 export function explainsLoadFailure(params: {
 	failure: CaseFailure
 	evidence: LotSymbolEvidence | undefined
-	declined?: boolean
+	declined: boolean
 }): boolean {
 	const { failure, evidence, declined } = params
 	if (!evidence) return false

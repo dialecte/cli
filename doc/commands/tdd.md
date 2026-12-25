@@ -537,7 +537,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     the change is additive (read through the syntax tree: every base statement and import kept, only new
     declarations, imports that resolve added), and its line then adds `of which <files> modified by additions
     only` (receipt: `overlaidAdditive`). A modification that changes or removes anything is declined and the base
-    keeps its bytes; a case that imports from it a name the base file lacks is refused naming the route (a
+    keeps its bytes; a case that imports from it a name the base file lacks and the lot's file exports as a
+    value (not only as a type) is refused naming the route (a
     namespace import counts the names it reads, `L.X`, `L['X']` or destructured, and the whole namespace when it is
     passed on; put
     the new export in a file the lot adds, or change the existing export in its own step), a red included, since
@@ -547,12 +548,19 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     at base`: the base cannot judge it, so it is never a red (a red by assertion is still a red). An exact
     `lot revised` entry (file::case) records it revised; a file or glob entry is refused with the exact-entry
     route, and with no entry the case is refused. The line `  cannot run at base: <file> reads <names> of
-    <target>, which the lot adds` is printed under the case line. Limits of that reading: only TypeScript test
-    files are read (a pytest file keeps its own refusals); a specifier the run's resolver does not know, a
-    barrel that re-exports and a dynamic `import()` are not read, and such a case is refused as any failure the
+    <target>, which the lot adds` is printed under the case line. Limits of that reading: only TypeScript and JavaScript source files (as the
+    source-file pattern matches) are read, starting from the test file and following value imports, `export ... from`,
+    dynamic `import()` and `require` to the test-code dependencies and laid-over files (never `import type`,
+    `export type ... from` or `vi.mock`), so a dependency reached only that way is not read (a pytest file keeps
+    its own refusals); a specifier the run's resolver does not know and a production barrel that re-exports are not read,
+    and the names read through a dynamic `import()` are not read, and such a case is refused as any failure the
     reader does not explain; a load failure carries the missing-module error code but not which module, so a
     file that also reads an added name is counted even if another module was missing (the exact entry and the
-    printed line bound it); the evidence is printed, never stored. Accepted limits: a test reaching a declined
+    printed line bound it); the evidence is read per test file, so a read in one case gives evidence to every
+    case of the file; a name the lot exports only as a type (an interface or a type alias, also through an
+    export list) is not evidence when it is imported without the `type` keyword, since the import is erased at
+    run time (a name exported as both a type and a value stays evidence); the evidence is printed, never stored.
+    Accepted limits: a test reaching a declined
     file through a helper, a dynamic `import()` or a re-export in the test file gets no route; a declined file whose base
     holds an `export *` lets any name through (no route); a local that shadows a namespace binding is read as the
     namespace (a route on a genuine red); an added initializer with a side effect; a `*.types.ts` change to an

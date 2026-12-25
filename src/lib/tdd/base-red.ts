@@ -445,7 +445,8 @@ function routed(params: { reason: string; route: string | undefined }): string {
 
 /**
  * The route a case's refusal names: the declined files the test file reads a name from (an import, or a read through
- * a namespace import) that the base copy of the file does not export (a base `export *` lets any name through, so such
+ * a namespace import) that the base copy of the file does not export and the lot's text exports as a value, not only
+ * as a type (a lot `export *` or a text that does not parse counts; a base `export *` lets any name through, so such
  * a file never counts). Undefined when none.
  */
 function routeOf(params: {

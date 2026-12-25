@@ -19,6 +19,7 @@ import type {
 	AdditiveChange,
 	AdditiveChangeParams,
 	AdditiveDeclineReason,
+	ExportEntry,
 	ImportBinding,
 	LackingReadNamesParams,
 	TargetsLackingReadNamesParams,
@@ -167,22 +168,86 @@ function bindingNamesOf(name: ts.BindingName): string[] {
 
 /** The names the file exports, in order; `*` when an `export *` lets any name through. */
 function exportsOf(source: ts.SourceFile): string[] {
-	const names = source.statements.flatMap((statement): string[] => {
-		if (ts.isExportAssignment(statement))
-			return [statement.isExportEquals ? 'export=' : DEFAULT_EXPORT_NAME]
-		if (ts.isExportDeclaration(statement)) return exportedNamesOf(statement)
-		if (!hasModifier({ node: statement, kind: ts.SyntaxKind.ExportKeyword })) return []
-		return declaredNamesOf(statement)
-	})
-	return [...new Set(names)]
+	return [...new Set(exportEntriesOf(source).map((entry) => entry.name))]
 }
 
-/** The names an export declaration exposes. */
-function exportedNamesOf(statement: ts.ExportDeclaration): string[] {
+/**
+ * The names the file exports only as a type, never as a value: an interface or type alias, an `export type` list, an
+ * inline `type` specifier, or a local list name declared only through an interface or type alias. A binding imported
+ * without `type` and passed on, and a re-export from another module, are value exports.
+ */
+function typeOnlyExportsOf(source: ts.SourceFile): string[] {
+	const entries = exportEntriesOf(source)
+	const values = new Set(entries.filter((entry) => !entry.typeOnly).map((entry) => entry.name))
+	return [...new Set(entries.map((entry) => entry.name))].filter((name) => !values.has(name))
+}
+
+/** The one exports reader: every exported name in order, with whether that export is erased at run time. */
+function exportEntriesOf(source: ts.SourceFile): ExportEntry[] {
+	const valueLocals = valueLocalsOf(source)
+	const typeLocals = typeLocalsOf(source)
+	function isTypeLocal(name: string): boolean {
+		return typeLocals.has(name) && !valueLocals.has(name)
+	}
+	return source.statements.flatMap((statement): ExportEntry[] => {
+		if (ts.isExportAssignment(statement))
+			return [{ name: statement.isExportEquals ? 'export=' : DEFAULT_EXPORT_NAME, typeOnly: false }]
+		if (ts.isExportDeclaration(statement))
+			return exportDeclarationEntriesOf({ statement, isTypeLocal })
+		if (!hasModifier({ node: statement, kind: ts.SyntaxKind.ExportKeyword })) return []
+		const typeOnly = ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
+		return declaredNamesOf(statement).map((name) => ({ name, typeOnly }))
+	})
+}
+
+/** The entries of one export declaration. */
+function exportDeclarationEntriesOf(params: {
+	statement: ts.ExportDeclaration
+	isTypeLocal: (name: string) => boolean
+}): ExportEntry[] {
+	const { statement, isTypeLocal } = params
 	const clause = statement.exportClause
-	if (clause === undefined) return [EXPORT_STAR_NAME]
-	if (ts.isNamespaceExport(clause)) return [clause.name.text]
-	return clause.elements.map((element) => element.name.text)
+	const fromModule = statement.moduleSpecifier !== undefined
+	if (clause === undefined) return [{ name: EXPORT_STAR_NAME, typeOnly: statement.isTypeOnly }]
+	if (ts.isNamespaceExport(clause))
+		return [{ name: clause.name.text, typeOnly: statement.isTypeOnly }]
+	return clause.elements.map((element) => ({
+		name: element.name.text,
+		typeOnly:
+			statement.isTypeOnly ||
+			element.isTypeOnly ||
+			(!fromModule && isTypeLocal((element.propertyName ?? element.name).text)),
+	}))
+}
+
+/** The local names the file declares as values or imports without `type`. */
+function valueLocalsOf(source: ts.SourceFile): Set<string> {
+	const names = source.statements.flatMap((statement) =>
+		isTypeDeclaration(statement) ||
+		ts.isImportDeclaration(statement) ||
+		ts.isExportDeclaration(statement) ||
+		ts.isExportAssignment(statement)
+			? []
+			: declaredNamesOf(statement),
+	)
+	const imported = importBindingsOf(source)
+		.filter((binding) => !binding.typeOnly && binding.local !== '')
+		.map((binding) => binding.local)
+	return new Set([...names, ...imported])
+}
+
+/** The local names the file declares through an interface or type alias, or imports with `type`. */
+function typeLocalsOf(source: ts.SourceFile): Set<string> {
+	const names = source.statements.filter(isTypeDeclaration).flatMap(declaredNamesOf)
+	const imported = importBindingsOf(source)
+		.filter((binding) => binding.typeOnly && binding.local !== '')
+		.map((binding) => binding.local)
+	return new Set([...names, ...imported])
+}
+
+/** Whether the statement is an interface or a type alias. */
+function isTypeDeclaration(statement: ts.Statement): boolean {
+	return ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
 }
 
 /** Whether the node carries the modifier. */
@@ -287,14 +352,18 @@ function candidatePathsOf(params: { file: string; specifier: string }): string[]
 	return [path, ...mapped, path + DEFAULT_SOURCE_SUFFIX, posix.join(path, FOLDER_INDEX_FILE)]
 }
 
-/** The declined files whose read names, in the test file, hold one the base file does not export, in `targets` order. */
+/**
+ * The declined files whose read names, in the test file, hold one the base file does not export and the lot's text
+ * exports as a value (a lot `export *` or a text that does not parse counts), in `targets` order.
+ */
 export function targetsLackingReadNames(params: TargetsLackingReadNamesParams): string[] {
 	return [...lackingReadNamesOf(params).keys()]
 }
 
 /**
  * The names each target lacks that the text reads, by target in `targets` order, each list sorted and unique. A target
- * the base does not hold lacks every name read; a base `export *` or a base that does not parse lacks none.
+ * the base does not hold lacks every name read; a base `export *` or a base that does not parse lacks none. A held
+ * target lacks only the names the lot's text supplies: exported as a value, or through a lot `export *`.
  */
 export function lackingReadNamesOf(params: LackingReadNamesParams): Map<string, string[]> {
 	const { file, text, targets, baseTextOf, lotTextOf, resolveModule } = params
@@ -315,7 +384,25 @@ export function lackingReadNamesOf(params: LackingReadNamesParams): Map<string, 
 	return lacking
 }
 
-/** The read names of one target that its base text does not export (`*`: the lot's exports hold a name the base lacks). */
+/** Whether the lot supplies the name: any name through an `export *` or an unparsed text, else an exported non-type-only one. */
+function lotSuppliesName(params: {
+	name: string
+	lotExports: string[] | undefined
+	typeOnly: string[]
+}): boolean {
+	const { name, lotExports, typeOnly } = params
+	return (
+		lotExports === undefined ||
+		lotExports.includes(EXPORT_STAR_NAME) ||
+		(lotExports.includes(name) && !typeOnly.includes(name))
+	)
+}
+
+/**
+ * The read names of one target that its base text does not export and the lot's text does (`*`: the lot's exports hold
+ * a name the base lacks). A lot `export *` may supply any name; a lot text that does not parse keeps its read names; a
+ * name the lot exports only as a type is erased at run time and is left out.
+ */
 function lackedNamesOf(params: {
 	target: string
 	names: string[]
@@ -329,20 +416,25 @@ function lackedNamesOf(params: {
 	if (firstSyntaxErrorOf({ source: base })) return []
 	const baseExports = exportsOf(base)
 	if (baseExports.includes(EXPORT_STAR_NAME)) return []
+	const lacksFromBase = names.filter(
+		(name) => name === NAMESPACE_IMPORT_NAME || !baseExports.includes(name),
+	)
+	if (lacksFromBase.length === 0) return []
+	const lot = parseText({ file: target, text: lotTextOf(target) })
+	const lotParses = !firstSyntaxErrorOf({ source: lot })
+	const lotExports = lotParses ? exportsOf(lot) : undefined
+	const typeOnly = lotParses ? typeOnlyExportsOf(lot) : []
 	const lackedNamed = names.filter(
-		(name) => name !== NAMESPACE_IMPORT_NAME && !baseExports.includes(name),
+		(name) =>
+			name !== NAMESPACE_IMPORT_NAME &&
+			!baseExports.includes(name) &&
+			lotSuppliesName({ name, lotExports, typeOnly }),
 	)
 	if (!names.includes(NAMESPACE_IMPORT_NAME)) return lackedNamed
-	const lotExports = lotExportsOf(lotTextOf(target), target)
 	const wholeLacks =
-		lotExports === undefined || lotExports.some((name) => !baseExports.includes(name))
+		lotExports === undefined ||
+		lotExports.some((name) => !baseExports.includes(name) && !typeOnly.includes(name))
 	return wholeLacks ? [...lackedNamed, NAMESPACE_IMPORT_NAME].sort() : lackedNamed
-}
-
-/** The names the lot's text of a target exports; undefined when it does not parse (it counts as lacking). */
-function lotExportsOf(lotText: string, target: string): string[] | undefined {
-	const lot = parseText({ file: target, text: lotText })
-	return firstSyntaxErrorOf({ source: lot }) ? undefined : exportsOf(lot)
 }
 
 /**

@@ -3,8 +3,9 @@ import type { TestCodePath } from './test-code-presence.types.ts'
 
 /**
  * What the lot adds that a test file reads, per file and production target, sorted by file then target. `names` are
- * the names read that the target's base text does not export (`*`: the namespace passed on whole, or a side-effect
- * import of a target the base lacks); `entirelyNew`: the base does not hold the target.
+ * the names read that the target's base text does not export and the lot's text exports as a value (not only as a
+ * type); for a target the base does not hold (`entirelyNew`) every name read is listed. `*`: the namespace passed on
+ * whole, or a side-effect import of a target the base lacks.
  */
 export type LotSymbolEvidence = readonly {
 	file: string
@@ -15,9 +16,12 @@ export type LotSymbolEvidence = readonly {
 
 /** The inputs of the read of the symbols the lot adds that a test reads. */
 export type LotSymbolEvidenceParams = {
-	/** The test file and its test-code dependencies: all reachability roots, each read when it matches SOURCE_FILE_PATTERN. */
+	/** The roots of the walk (the test file), each read when it matches SOURCE_FILE_PATTERN. */
 	files: readonly TextFile[]
-	/** The overlaid production files, each read only when reachable from `files` through import or export-from. */
+	/**
+	 * The pool the walk may reach: the overlaid production files and the test-code dependencies, each read only when
+	 * reachable from `files` through a value import, export-from, dynamic `import()` or `require`.
+	 */
 	overlaid: readonly TextFile[]
 	/** The production paths the lot adds, renames to or modifies, not overlaid, not declined (`targetsOf`). */
 	targets: readonly string[]
@@ -41,3 +45,9 @@ export type TargetsOfParams = {
 
 /** A file's path and its text. */
 export type TextFile = { path: string; text: string }
+
+/** What every file's read shares in one base run: the production targets and the module resolver. */
+export type SharedEvidenceInputs = {
+	targets: readonly string[]
+	resolveModule: ModuleResolver
+}

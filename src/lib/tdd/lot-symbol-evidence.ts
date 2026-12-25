@@ -11,8 +11,9 @@ import type {
 
 /**
  * The symbols the lot adds that a test file and its dependencies read, per reading file and target; undefined when
- * there are none. The roots are `files`; an overlaid file is read only when an import or an `export ... from` of a
- * file already read reaches it. Only source files are parsed.
+ * there are none. The roots are `files`; a file of the `overlaid` pool is read only when a value import, an
+ * `export ... from`, a dynamic `import()` or a `require` of a file already read reaches it (never `import type`,
+ * `export type ... from` or `vi.mock`). Only source files are parsed.
  */
 export function lotSymbolEvidenceOf(
 	params: LotSymbolEvidenceParams,
@@ -43,7 +44,7 @@ export function lotSymbolEvidenceOf(
 	return evidence.length > 0 ? evidence : undefined
 }
 
-/** The roots and every overlaid file reachable from them through import, export-from, `vi.mock` specifiers and dynamic `import()`. */
+/** The roots and every pool file reachable from them through a value import, export-from, dynamic `import()` or `require`. */
 function readFilesOf(params: LotSymbolEvidenceParams): TextFile[] {
 	const { files, overlaid, resolveModule } = params
 	const overlaidPaths = overlaid.map((file) => file.path)
@@ -51,7 +52,11 @@ function readFilesOf(params: LotSymbolEvidenceParams): TextFile[] {
 	const read: TextFile[] = [...files]
 	for (const current of read) {
 		if (!SOURCE_FILE_PATTERN.test(current.path)) continue
-		for (const specifier of moduleSpecifiers({ file: current.path, text: current.text })) {
+		for (const specifier of moduleSpecifiers({
+			file: current.path,
+			text: current.text,
+			valuesOnly: true,
+		})) {
 			const path = targetOf({
 				file: current.path,
 				specifier,
@@ -72,13 +77,17 @@ function compareText(left: string, right: string): number {
 	return left < right ? -1 : left > right ? 1 : 0
 }
 
-/** The production paths the lot adds, renames to or modifies, minus the overlaid and declined ones. */
+/** The production source files (SOURCE_FILE_PATTERN) the lot adds, renames to or modifies, minus the overlaid and declined ones. */
 export function targetsOf(params: TargetsOfParams): string[] {
 	const { paths, isProduction, overlay } = params
 	const excluded = new Set([...(overlay.overlaid ?? []), ...(overlay.declined ?? [])])
 	return [...paths]
 		.filter(
-			([path, change]) => change.state !== 'deleted' && isProduction(path) && !excluded.has(path),
+			([path, change]) =>
+				change.state !== 'deleted' &&
+				SOURCE_FILE_PATTERN.test(path) &&
+				isProduction(path) &&
+				!excluded.has(path),
 		)
 		.map(([path]) => path)
 }
