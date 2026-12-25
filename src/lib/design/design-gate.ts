@@ -49,7 +49,8 @@ export function ownLotFolderOf(params: { cwd: string }): string | undefined {
 /**
  * The lot's design standing at `base` and the refusal of `verb` when it does not let the lot go on: held to the shared
  * areas of the views and of `base` read through git, over the scope, `paths` and every path changed since `base` in
- * the worktree `root`. A worktree that is gone is refused: every refusing path reads its base there.
+ * the worktree `root`. A worktree that is gone is refused: every refusing path reads its base there; so is a
+ * read git cannot make (the changed paths, the base's `package.json`), naming it.
  *
  * @intent refuse a verb of a lot whose required design is missing, unapproved or stale
  * @internal
@@ -79,9 +80,11 @@ export function designGateOf(params: {
 	}
 	const touched = params.touched ?? changedPathsOf({ root, base })
 	if ('unread' in touched) return { unread: true, refusal: touched.unread.text }
+	const declaredHigh = gitDeclaredHighOf({ lotFolder, root, base })
+	if ('unread' in declaredHigh) return { unread: true, refusal: declaredHigh.unread.text }
 	const standing = lotDesignStandingOf({
 		lotFolder,
-		declaredHigh: gitDeclaredHighOf({ lotFolder, root, base }),
+		declaredHigh,
 		paths: [...touched, ...(params.paths ?? [])],
 	})
 	if (DESIGN_PASSING_STATES.includes(standing.state)) return { standing }

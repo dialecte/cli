@@ -525,14 +525,14 @@ export function askedClassOf(prepared: PreparedStart): RiskClass | undefined {
 
 /**
  * The shared areas a lot is held to at its start, for its class, default effort and design need alike: the base's
- * areas through git and the main checkout's (`heldDeclaredHighOf`), so no file narrows them.
+ * areas through git and the main checkout's (`heldDeclaredHighOf`), so no file narrows them; throws the unread line
+ * when git cannot read the base's `package.json` (the start stops, nothing written).
  */
 function startDeclaredHighOf(params: { brief: CheckedBrief }): string[] {
 	const { brief } = params
-	return heldDeclaredHighOf({
-		base: readBaseDeclaredHigh({ root: brief.repository, base: brief.base.commit }),
-		checkouts: [brief.repository],
-	})
+	const base = readBaseDeclaredHigh({ root: brief.repository, base: brief.base.commit })
+	if ('unread' in base) throw new Error(base.unread.text)
+	return heldDeclaredHighOf({ base, checkouts: [brief.repository] })
 }
 
 /**

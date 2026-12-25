@@ -21,9 +21,12 @@ import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { viewDeclaredHighOf, viewSourcesOf } from './declared-sources.ts'
 import { BASE_DECLARED_SCHEMA, RECORDED_BASE_NOTE } from './design.constants.ts'
 
+import type { BaseUnread } from '../risk/risk.types.ts'
+
 /**
  * Records the areas `ref`'s `package.json` declares (in the repository at `root`) as the lot's base snapshot, written
- * whole; nothing when `ref` names no commit there.
+ * whole; nothing when `ref` names no commit there, nor when git cannot read its `package.json` (the earlier snapshot
+ * stays, and the paths that may refuse read the base through git).
  *
  * @intent keep the base's shared areas where a view can read them without git
  * @internal
@@ -31,13 +34,15 @@ import { BASE_DECLARED_SCHEMA, RECORDED_BASE_NOTE } from './design.constants.ts'
 export function recordBaseDeclared(params: { lotFolder: string; root: string; ref: string }): void {
 	const commit = readCommitOrNone({ root: params.root, ref: params.ref })
 	if (commit === undefined) return
+	const globs = readBaseDeclaredHigh({ root: params.root, base: commit })
+	if ('unread' in globs) return
 	replaceWhole({
 		path: join(params.lotFolder, STORE_FILES.baseDeclared),
 		text: recordText({
 			schema: BASE_DECLARED_SCHEMA,
 			ref: params.ref,
 			commit,
-			globs: readBaseDeclaredHigh({ root: params.root, base: commit }),
+			globs,
 		}),
 	})
 }
@@ -46,7 +51,7 @@ export function recordBaseDeclared(params: { lotFolder: string; root: string; re
  * The areas a lot is held to where a refusal may follow: its views' areas and those `base` declares, read through git
  * in the worktree `root` - the base the run resolved (`resolveTddBase`, the lot base the risk class, tdd and the hook
  * read); the views add the lot's base snapshot, which the risk class now holds too, so every reader that reads git
- * composes the same set.
+ * composes the same set. `unread` naming the read when git cannot read the base's `package.json`: never none.
  *
  * @intent read the shared areas a lot is held to, through git, for a verb that may refuse
  * @internal
@@ -55,25 +60,24 @@ export function gitDeclaredHighOf(params: {
 	lotFolder: string
 	root: string
 	base: string
-}): string[] {
-	return heldDeclaredHighOf({
-		...viewSourcesOf(params),
-		base: readBaseDeclaredHigh({ root: params.root, base: params.base }),
-	})
+}): string[] | { unread: BaseUnread } {
+	const base = readBaseDeclaredHigh({ root: params.root, base: params.base })
+	if ('unread' in base) return base
+	return heldDeclaredHighOf({ ...viewSourcesOf(params), base })
 }
 
 /**
  * The areas `lot design`, `lot forecast` and the change request hold a lot to: through git at its lot base when its
  * worktree is there, else at its fallback base (`fallbackLotBaseOf`; never HEAD); else at the base recorded at its
- * start, with a note saying so (a pruned worktree is no reason to stop reading the lot).
+ * start, with a note saying so (a pruned worktree is no reason to stop reading the lot). `unread` naming the read when
+ * git cannot read that base's `package.json`.
  *
- * @intent read the shared areas of a lot for a verb that runs outside its worktree
+ * @intent read the shared areas of a lot for a verb that runs outside its worktree, or the read git could not make
  * @internal
  */
-export function lotGitDeclaredHighOf(params: { lotFolder: string }): {
-	globs: string[]
-	note?: string
-} {
+export function lotDeclaredHighReadOf(params: {
+	lotFolder: string
+}): { globs: string[]; note?: string } | { unread: BaseUnread } {
 	const identity = readIdentity(params)
 	if (identity === undefined) return { globs: viewDeclaredHighOf(params) }
 	const { worktree } = identity
@@ -84,17 +88,38 @@ export function lotGitDeclaredHighOf(params: { lotFolder: string }): {
 			'kind' in lotBase && lotBase.kind === 'lot'
 				? lotBase.commit
 				: fallbackLotBaseOf({ root: worktree, recorded: identity.base.commit })?.commit
-		if (base !== undefined) return { globs: gitDeclaredHighOf({ ...params, root: worktree, base }) }
+		if (base !== undefined) {
+			const globs = gitDeclaredHighOf({ ...params, root: worktree, base })
+			return 'unread' in globs ? globs : { globs }
+		}
 	}
+	const globs = gitDeclaredHighOf({
+		...params,
+		root: identity.repository,
+		base: identity.base.commit,
+	})
+	if ('unread' in globs) return globs
 	return {
-		globs: gitDeclaredHighOf({
-			...params,
-			root: identity.repository,
-			base: identity.base.commit,
-		}),
+		globs,
 		note: fillMessage({
 			template: RECORDED_BASE_NOTE,
 			values: { commit: identity.base.commit.slice(0, SHORT_SHA_LENGTH) },
 		}),
 	}
+}
+
+/**
+ * The areas a view holds a lot to (`lotDeclaredHighReadOf`): when git cannot read the base, the views' areas, with the
+ * unread line as the note in place of any other; a display never refuses.
+ *
+ * @intent read the shared areas of a lot for a view, which shows a base git cannot read and goes on
+ * @internal
+ */
+export function lotGitDeclaredHighOf(params: { lotFolder: string }): {
+	globs: string[]
+	note?: string
+} {
+	const read = lotDeclaredHighReadOf(params)
+	if ('unread' in read) return { globs: viewDeclaredHighOf(params), note: read.unread.text }
+	return read
 }

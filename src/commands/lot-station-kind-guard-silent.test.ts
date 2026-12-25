@@ -1,6 +1,6 @@
 /**
  * The cases of `lot station start` where the kind guard stays silent or another check answers first (ST-1): no end yet,
- * an end written before `stateTree`, a pruned tree, a git read that throws, a station with no kind, an ignored file, a
+ * an end written before `stateTree`, a pruned tree, a station with no kind, an ignored file, a
  * repeated `--event`, an open edit station; and the refusal through `--from <file.json>`, `--json` and a round's fixer.
  */
 import { appendFileSync, writeFileSync } from 'node:fs'
@@ -250,17 +250,6 @@ const rows: Row[] = [
 		given: (lot) => {
 			recordWalkedAnchorEnd({ lot })
 			writeFiles({ root: lot.worktree, files: { 'dist/x.js': 'export {}\n' } })
-			return () => station(lot, ['start', 'implementer', '--step', '1'])
-		},
-		station: 'implementer',
-		expected: { answer: 'written' },
-	},
-	{
-		name: 'K24: src/a.ts modified, then git checkout --orphan (HEAD unborn): the guard reads git and throws → implementer start written',
-		given: (lot) => {
-			recordWalkedAnchorEnd({ lot })
-			modifyA(lot)
-			git({ root: lot.worktree, args: ['checkout', '-q', '--orphan', 'other'] })
 			return () => station(lot, ['start', 'implementer', '--step', '1'])
 		},
 		station: 'implementer',

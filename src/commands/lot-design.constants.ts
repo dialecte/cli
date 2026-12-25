@@ -34,6 +34,7 @@ export const LOT_DESIGN_LINES = {
 	goneWithCopy:
 		'lot design: {file} is gone and so is its copy in the lot folder: dialecte lot design {lot} --from <file> records it again; nothing written',
 	notRequired: 'lot design: {lot} needs no design: nothing to waive; nothing written',
+	baseUnread: 'lot design: {unread}; nothing written',
 	recorded: 'lot design: {lot} recorded {file} ({hash})',
 	approved: 'lot design: {lot} approved by {by} ({hash})',
 	waived: 'lot design: {lot} waived by {by}',

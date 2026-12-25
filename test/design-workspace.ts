@@ -20,6 +20,7 @@ import {
 	DESIGN_TIME,
 	LANDING_LOT,
 	READY_VERDICT_LINE,
+	RECORDED_BASE_NOTE,
 	REVIEW_NAME,
 } from './design-workspace.constants.ts'
 import { headOf, storeLotFolder, storeOf } from './handover-store-scenario.ts'
@@ -44,7 +45,7 @@ import type { DesignLot, GatedLot, IsolatedFolders, LandingLot } from './design-
 export function designLot(
 	params: { declared?: boolean; state?: 'working' | 'committed' } = {},
 ): DesignLot {
-	const lot = createStationLot({ state: params.state })
+	const lot = createStationLot({ heldBase: true, state: params.state })
 	// a folder outside the design's, made before the temporary folders are isolated: a review there is no scratch file
 	const reviewFolder = realpathSync(temporaryFolder('design-review-'))
 	writeFiles({
@@ -55,7 +56,18 @@ export function designLot(
 		},
 	})
 	const isolated = isolateTemporaryFolders()
-	return { ...lot, designFile: realpathSync(join(lot.cwd, DESIGN_PATH)), reviewFolder, isolated }
+	return {
+		...lot,
+		base: headOf(lot.workspace.repository),
+		designFile: realpathSync(join(lot.cwd, DESIGN_PATH)),
+		reviewFolder,
+		isolated,
+	}
+}
+
+/** The note of a lot whose worktree is gone: the shared areas read at the base recorded at its start, shown short. */
+export function recordedBaseLineOf(params: { lot: DesignLot }): string {
+	return `${RECORDED_BASE_NOTE}${params.lot.base.slice(0, DESIGN_SHOWN_HASH_LENGTH)}`
 }
 
 /**

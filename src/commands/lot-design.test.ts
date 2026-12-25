@@ -25,6 +25,7 @@ import {
 	designLinesOf,
 	designLot,
 	landingLot,
+	recordedBaseLineOf,
 	saveReadyVerdict,
 	saveVerdict,
 } from '../../test/design-workspace.ts'
@@ -44,10 +45,6 @@ afterEach(function restoreEnvironment() {
 })
 
 const DESIGN_HASH = createHash('sha256').update(DESIGN_TEXT).digest('hex')
-
-/** The note of a lot whose worktree is gone: the cases' lots never make theirs (the records' fixed base). */
-const RECORDED_BASE_LINE =
-	'! the worktree is gone: the shared areas are read at the base recorded at the start, aaaaaaaaaaaa'
 
 /** A plan beside the lot's repository whose entries `E1` (the lot's) and `others` name the spec file `SPEC.md`. */
 function lotWithPlan(params: { lot: DesignLot; others: number }): string {
@@ -229,7 +226,7 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 
 		expect(design({ lot, words: [] })).toEqual({
 			exitCode: 0,
-			output: ['design not required', RECORDED_BASE_LINE].join('\n'),
+			output: ['design not required', recordedBaseLineOf({ lot })].join('\n'),
 		})
 	})
 
@@ -241,7 +238,7 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 			output: [
 				`design missing · shared ${DECLARED_GLOB}`,
 				`next: dialecte lot design ${lot.name} --from <DESIGN.md>, then approve it from the main checkout: dialecte lot design ${lot.name} --approve --by <who>`,
-				RECORDED_BASE_LINE,
+				recordedBaseLineOf({ lot }),
 			].join('\n'),
 		})
 	})

@@ -21,6 +21,7 @@ import { readStationNext } from '../src/lib/store/station-records.ts'
 import { appendStoreList } from '../src/lib/store/store-list.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { createBriefWorkspace, writeStoreLot } from './brief-workspace.ts'
+import { headOf } from './handover-store-scenario.ts'
 import {
 	LINKED_WORKTREES_FOLDER,
 	RUN_TOKEN,
@@ -52,6 +53,11 @@ export function createStationLot(
 		symlinkedWorktree?: boolean
 		/** The identity names the workspace's repository as the lot's worktree (the tests run inside it). */
 		repositoryIsWorktree?: boolean
+		/**
+		 * The identity records the workspace repository's HEAD as its base, a commit the repository holds; the records'
+		 * fixed one when left out.
+		 */
+		heldBase?: boolean
 	} = {},
 ): StationLot {
 	const name = params.name ?? STATION_LOT
@@ -73,6 +79,7 @@ export function createStationLot(
 		feature: params.feature,
 		worktree,
 		repository: workspace.repository,
+		...(params.heldBase && { base: { ref: 'main', commit: headOf(workspace.repository) } }),
 		...(state === 'committed' && { registry: 'committed' as const }),
 		...((state === 'canceled' || state === 'failed') && {
 			later: [transitionOf({ seq: 2, state })],

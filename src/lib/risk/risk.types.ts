@@ -6,6 +6,9 @@ export type Effort = 'low' | 'medium' | 'high'
 /** The risk class of a lot. */
 export type RiskClass = 'light' | 'medium' | 'high'
 
+/** A base whose `package.json` git could not read: the read, and the line saying so (never "declares nothing"). */
+export type BaseUnread = { read: string; text: string }
+
 /** A declared glob a scope entry or a file reaches: the glob that holds it, or one it is broader than. */
 export type DeclaredMatch = { kind: 'declared' | 'broad-scope'; glob: string }
 

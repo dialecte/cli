@@ -29,3 +29,6 @@ export const GIT_FLOOR = [2, 38] as const
 
 /** The line `git --version` prints: its version, major and minor. */
 export const GIT_VERSION_PATTERN = /^git version (?<version>(?<major>\d+)\.(?<minor>\d+)\S*)/
+
+/** How a probe names its read, in the cli's words: the git arguments and the folder it ran in. */
+export const GIT_PROBE_READ = 'git {args} in {root}'

@@ -1,4 +1,6 @@
 /** `lotGitDeclaredHighOf`: the shared areas a lot is held to are never read at HEAD, so a glob the lot dropped still holds it. */
+import { BLOB_GONE_GLOB } from '../../../test/blob-gone-lot.constants.ts'
+import { blobGoneLot } from '../../../test/blob-gone-lot.ts'
 import { createBriefWorkspace, writeStoreLot } from '../../../test/brief-workspace.ts'
 import { addWorktreeFolder } from '../../../test/lot-stores.ts'
 import { commitFiles } from '../../../test/rules-lot-worktree.ts'
@@ -52,3 +54,27 @@ describe('lotGitDeclaredHighOf: no lot base', { timeout: SCRATCH_GIT_CASE_TIMEOU
 		expect(declared.globs).toEqual([SHARED_GLOB])
 	})
 })
+
+describe(
+	'lotGitDeclaredHighOf: a base that cannot be read',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it("G4: the lot's worktree is there and its base lists package.json whose blob is gone -> the views' areas, the unread line of the read as the note, never a crash", () => {
+			const lot = blobGoneLot({ worktree: 'real' })
+
+			expect(lotGitDeclaredHighOf({ lotFolder: lot.lotFolder })).toEqual({
+				globs: [BLOB_GONE_GLOB],
+				note: `the shared areas of the base cannot be read: git show ${lot.base}:./package.json in ${lot.worktree}`,
+			})
+		})
+
+		it("G4b: the lot's worktree is gone and its recorded base lists package.json whose blob is gone -> the views' areas, the unread line alone as the note (the recorded-base note is not printed)", () => {
+			const lot = blobGoneLot({ worktree: 'gone' })
+
+			expect(lotGitDeclaredHighOf({ lotFolder: lot.lotFolder })).toEqual({
+				globs: [BLOB_GONE_GLOB],
+				note: `the shared areas of the base cannot be read: git show ${lot.base}:./package.json in ${lot.repository}`,
+			})
+		})
+	},
+)

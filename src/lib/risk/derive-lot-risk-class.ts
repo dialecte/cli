@@ -33,7 +33,8 @@ import type { LotRiskRecord, RiskDerivation, RiskDerivedLine } from './risk.type
 
 /**
  * The class of the lot of `folder` derived now with its reasons; undefined when there is no work tree to read (the
- * identity's worktree gone, or `cwd` in no work tree): never a guess.
+ * identity's worktree gone, or `cwd` in no work tree): never a guess. Throws the unread line when git cannot read the
+ * base's `package.json`.
  */
 export function deriveLotRiskClass(params: {
 	folder: string
@@ -42,9 +43,11 @@ export function deriveLotRiskClass(params: {
 	const source = derivationSourceOf(params)
 	if (source === undefined) return undefined
 	const { root, base } = source
+	const baseDeclared = readBaseDeclaredHigh({ root, base })
+	if ('unread' in baseDeclared) throw new Error(baseDeclared.unread.text)
 	return deriveRiskClass({
 		declaredHigh: heldDeclaredHighOf({
-			base: readBaseDeclaredHigh({ root, base }),
+			base: baseDeclared,
 			checkouts: checkoutsOf({ folder: params.folder, root }),
 			snapshot: readBaseSnapshot({ lotFolder: params.folder }),
 		}),

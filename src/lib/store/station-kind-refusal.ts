@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { readEvents } from '../events/read-events.ts'
 import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash.ts'
-import { readGit } from '../git.ts'
+import { probeGit, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
@@ -20,7 +20,10 @@ import type { SyncOutputs } from '../tdd/tdd.types.ts'
 import type { StationFileKind } from './station-kind-refusal.types.ts'
 import type { LotIdentity } from './store.types.ts'
 
-/** The refusal lines of a start of `station` while files of its kinds changed since the last end; undefined when none or unknown. */
+/**
+ * The refusal lines of a start of `station` while files of its kinds changed since the last end; undefined when none, or
+ * when the last end's tree is pruned. Throws when a git read of the worktree fails.
+ */
 export function stationKindRefusal(params: {
 	identity: LotIdentity
 	station: string
@@ -31,40 +34,44 @@ export function stationKindRefusal(params: {
 	if (!Object.hasOwn(STATION_START_KINDS, station)) return undefined
 	const { worktree } = identity
 	if (worktree === null) return undefined
-	try {
-		const ends = readEvents({ file: join(lotFolder, STORE_FILES.events) }).events.filter(
-			(event) => event.kind === 'station.end',
-		)
-		const anchor = ends[ends.length - 1]
-		if (anchor === undefined || typeof anchor.stateTree !== 'string') return undefined
-		const tree = anchor.stateTree
-		readGit({ root: worktree, args: ['cat-file', '-e', `${tree}^{tree}`] })
-		const files = driftedFromEnd({ root: worktree, tree })
-		const packageJson = readPackageJson(worktree)
-		const syncOutputs = readSyncOutputs(worktree)
-		const listed = files.flatMap(function listedOf(file) {
-			const kind = kindOf({ root: worktree, file, station, packageJson, syncOutputs })
-			return kind === undefined ? [] : [{ kind, file }]
-		})
-		if (listed.length === 0) return undefined
-		const values = { verb, station, lot: identity.name }
-		return [
+	const ends = readEvents({ file: join(lotFolder, STORE_FILES.events) }).events.filter(
+		(event) => event.kind === 'station.end',
+	)
+	const anchor = ends[ends.length - 1]
+	if (anchor === undefined || typeof anchor.stateTree !== 'string') return undefined
+	const tree = anchor.stateTree
+	// `cat-file -e` exits 1 for an object git does not hold: a pruned end tree leaves nothing to compare
+	const held = probeGit({ root: worktree, args: ['cat-file', '-e', tree], noExit: [1] })
+	if ('no' in held) return undefined
+	if ('failed' in held)
+		throw new Error(
 			fillMessage({
-				template: STATION_KIND_LINES.head,
-				values: { ...values, run: String(anchor.run), at: String(anchor.at) },
+				template: STATION_KIND_LINES.unread,
+				values: { verb, lot: identity.name, read: held.read },
 			}),
-			...listed.map((each) =>
-				fillMessage({
-					template: STATION_KIND_LINES.file,
-					values: { kind: STATION_FILE_KIND_WORDS[each.kind], file: each.file },
-				}),
-			),
-			fillMessage({ template: STATION_KIND_LINES.route, values: { station, tree } }),
-		]
-	} catch {
-		// unknown never refuses: a read that fails leaves the start to go on
-		return undefined
-	}
+		)
+	const files = driftedFromEnd({ root: worktree, tree })
+	const packageJson = readPackageJson(worktree)
+	const syncOutputs = readSyncOutputs(worktree)
+	const listed = files.flatMap(function listedOf(file) {
+		const kind = kindOf({ root: worktree, file, station, packageJson, syncOutputs })
+		return kind === undefined ? [] : [{ kind, file }]
+	})
+	if (listed.length === 0) return undefined
+	const values = { verb, station, lot: identity.name }
+	return [
+		fillMessage({
+			template: STATION_KIND_LINES.head,
+			values: { ...values, run: String(anchor.run), at: String(anchor.at) },
+		}),
+		...listed.map((each) =>
+			fillMessage({
+				template: STATION_KIND_LINES.file,
+				values: { kind: STATION_FILE_KIND_WORDS[each.kind], file: each.file },
+			}),
+		),
+		fillMessage({ template: STATION_KIND_LINES.route, values: { station, tree } }),
+	]
 }
 
 /** The uncommitted files, still on disk, that differ between the tree of the last end and the tree now; sorted. */
