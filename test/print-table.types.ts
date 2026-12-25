@@ -12,7 +12,7 @@ export type PrintRow = {
 	json?: readonly string[]
 	/** Why there is no JSON form although the usage line has `--json`. */
 	noJson?: string
-	/** The row runs in a scratch repository of its own (its invocation may write there). */
+	/** The row runs in a scratch repository of its own (its invocation may write there, or takes the run lock). */
 	isolated?: boolean
 	/** The row's cli gets `DIALECTE_STANDARD` naming a scratch root of its own that holds one decoy standard: the host's standards folder is never read and the forged `--standard` value is quoted as unknown. */
 	emptyStandard?: boolean
@@ -67,4 +67,6 @@ export type PrintTableReport = {
 	notShown: string[]
 	/** Each row whose JSON is no JSON or does not hold the forged value as written, with why. */
 	jsonFaults: Record<string, string>
+	/** Rows whose text or JSON form answered the run lock's busy refusal: run while the shared repository's lock is held, such a row takes that lock and is not isolated. */
+	lockRefused: string[]
 }

@@ -16,6 +16,7 @@ import {
 	FORGED_WORD_ESCAPED_OVERRIDE,
 	JSON_FLAG,
 	PRINT_ROWS,
+	RUN_LOCK_BUSY_MARK,
 	DECOY_STANDARD,
 	DECOY_STANDARD_FILE,
 	DECOY_STANDARD_TEXT,
@@ -105,6 +106,13 @@ export function jsonFaultOf(run: CliProcessRun): string | undefined {
 /** The command's text, standard output then standard error. */
 function textOfRun(run: CliProcessRun): string {
 	return `${run.stdout}${run.stderr}`
+}
+
+/** Whether the text form or the JSON form of a row answered the run lock's busy refusal. */
+function isLockRefused(runs: RowRuns): boolean {
+	return [runs.text, runs.json].some(
+		(run) => run !== undefined && textOfRun(run).includes(RUN_LOCK_BUSY_MARK),
+	)
 }
 
 /** The results of `work` over `items`, at most `PRINT_POOL_SIZE` running at once, in the order of `items`. */
@@ -244,5 +252,6 @@ export async function printReportOf(params: {
 				return fault === undefined ? [] : [[each.key, fault] as const]
 			}),
 		),
+		lockRefused: runs.filter(isLockRefused).map((each) => each.key),
 	}
 }
