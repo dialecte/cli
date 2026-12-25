@@ -759,6 +759,17 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     start again, make the change inside the station); a lot with no end yet, an end without
     stateTree, a tree git no longer holds or a read that fails is not checked; the open edit
     station's refusal comes first
+  station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
+    test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
+    station end, unless a test-writer station is open: the line names the station, the last end (its
+    run and time), each file as frozen (a red froze it) or open (a red left it open), and the route
+    (undo each edit, a file reads as it was with git show <tree>:<file>; a frozen test changes in a
+    test-writer station with lot revised; during an uncommitted merge resolution, commit the merge
+    first); a test-writer's own end that closes its start, a file the ledger never named, an end
+    recorded before this check (no ledger count), a whitespace-only rewrite (the freeze compares
+    tokens), a ledger replaced by another (shorter than the end's count, or whose entry at that
+    count is another) and a repeated --event pass; every end records the ledger's entry count and
+    the fingerprint of its last entry, a retry never compares them
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and

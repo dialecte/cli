@@ -38,6 +38,7 @@ import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
+import { frozenEditRefusal } from '../lib/store/frozen-edit-refusal.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import {
 	readBriefStepCount,
@@ -60,6 +61,7 @@ import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-
 import { readStationOrderInput } from '../lib/store/station-records.ts'
 import { STATION_NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import { appendTransition } from '../lib/store/transitions.ts'
+import { hashText, readLedger } from '../lib/tdd/tdd-files.ts'
 import { lotStationSkip } from './lot-station-skip.ts'
 import {
 	NOT_HOST_GIVEN_FIELDS,
@@ -317,17 +319,32 @@ function callChecksOf(params: {
 	}
 }
 
-/** What an end that writes is checked against: the runner's attestation; the refusal's exit, else the attestation the event carries. */
+/**
+ * What an end that writes is checked against: the runner's attestation, then the frozen test code (FRZ-W: a test-code
+ * file that differs from the freeze held at the last end, unless a test-writer is running); the refusal's exit, else the
+ * attestation the event carries.
+ */
 function endChecksOf(params: {
 	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
 	events: LotEvent[]
 }): { exit: CommandResult } | { runner?: RunnerRecord } {
-	const { decision } = params
+	const { decision, request, input, lotFolder, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.end') return {}
-	return attestedOf({ ...params, event: decision.write })
+	const attested = attestedOf({ ...params, event: decision.write })
+	if ('exit' in attested) return attested
+	const frozen = frozenEditRefusal({
+		input,
+		lotFolder,
+		verb: STATION_VERB,
+		moment: 'end',
+		station: request.station,
+	})
+	return frozen === undefined ? attested : { exit: lotRefusalExit({ lines: frozen, json }) }
 }
 
 /** The attestation a call carries checked (every fault at once), as its event records it; none for a call without one. */
@@ -573,20 +590,37 @@ function startRefusalOf(params: {
 
 /**
  * The state an end carries (D29): the git tree of the lot identity's worktree, the tree the station hands over, and
- * its hash; none at a start, for a lot with no worktree, or when the worktree cannot be read (the end is recorded
- * all the same).
+ * its hash; with them the ledger's entry count and the fingerprint of its last entry (FRZ-W), the prefix a later end
+ * reads the freeze as of. None at a start, for a lot with no worktree, or when the worktree cannot be read (the end is
+ * recorded all the same); no ledger fields when the ledger cannot be read.
  */
 function stateOf(params: { request: StationRequest; identity: LotIdentity }): {
 	stateHash?: string
 	stateTree?: string
+	ledgerEntries?: number
+	ledgerTail?: string
 } {
 	const { worktree } = params.identity
 	if (params.request.phase !== 'end' || worktree === null) return {}
 	try {
 		const stateTree = computeStateTree(worktree)
-		return { stateHash: hashStateTree(stateTree), stateTree }
+		return { stateHash: hashStateTree(stateTree), stateTree, ...ledgerRecordOf({ worktree }) }
 	} catch {
 		return {}
+	}
+}
+
+/** The count of the worktree ledger's entries and the hash of the last one's compact text (none at 0); none when the ledger cannot be read. */
+function ledgerRecordOf(params: { worktree: string }): {
+	ledgerEntries?: number
+	ledgerTail?: string
+} {
+	const ledger = readLedger(params.worktree)
+	if ('failure' in ledger) return {}
+	const count = ledger.entries.length
+	return {
+		ledgerEntries: count,
+		...(count > 0 && { ledgerTail: hashText(JSON.stringify(ledger.entries[count - 1])) }),
 	}
 }
 

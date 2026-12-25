@@ -10,6 +10,7 @@ import {
 	STATION_TREE_COMMITTED_FILES,
 } from './station-tree-lot.constants.ts'
 
+import type { AnchorVerdict } from './frozen-edit-lot.types.ts'
 import type { StationLot } from './lot-station-workspace.types.ts'
 import type { RawEventLine } from './station-tree-lot.types.ts'
 
@@ -24,6 +25,11 @@ export function createStationTreeLot(): StationLot {
 
 /** Runs a start and its end of the anchor station through the verb, as the runner (`judgingStation`); the run they share. */
 export function recordAnchorEnd(params: { lot: StationLot }): string {
+	return recordAnchorEndOf({ lot: params.lot, verdict: 'approve' })
+}
+
+/** The same start and end with the end's verdict given: `approve` hands the step to the implementer, `back` to the test writer. */
+export function recordAnchorEndOf(params: { lot: StationLot; verdict: AnchorVerdict }): string {
 	const { lot } = params
 	const started = judgingStation({
 		lot,
@@ -33,7 +39,7 @@ export function recordAnchorEnd(params: { lot: StationLot }): string {
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
 	const ended = judgingStation({
 		lot,
-		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', 'approve'],
+		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', params.verdict],
 	})
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 	return run

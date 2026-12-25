@@ -68,7 +68,7 @@ export function stationKindRefusal(params: {
 }
 
 /** The uncommitted files, still on disk, that differ between the tree of the last end and the tree now; sorted. */
-function driftedFromEnd(params: { root: string; tree: string }): string[] {
+export function driftedFromEnd(params: { root: string; tree: string }): string[] {
 	const { root, tree } = params
 	const now = computeStateTree(root)
 	const uncommitted = new Set(listWorkingChanges(root))
