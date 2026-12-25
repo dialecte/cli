@@ -59,6 +59,7 @@ const STATION_FIELDS: readonly string[] = [
 	'exit',
 	'verdict',
 	'suites',
+	// `started` only on a legacy end recorded alone (no start to take it from); no new end carries it
 	'started',
 ]
 

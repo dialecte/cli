@@ -182,7 +182,12 @@ describe('tdd red inside a station run (D29, D30)', { timeout: HELPER_SCENARIO_T
 
 		const started = stationCall(['start', 'test-writer', '--step', '1'])
 		const red = await tdd({ cwd: lot.worktree, argv: ['red'] })
-		const ended = stationCall(['end', 'test-writer', '--step', '1'])
+		const ended = stationCall([
+			'end',
+			'test-writer',
+			'--run',
+			String(JSON.parse(started.output).run),
+		])
 		const status = JSON.parse(runLot({ cwd, argv: ['status', lot.name, '--json'] }).output) as {
 			station: Record<string, unknown>
 		}

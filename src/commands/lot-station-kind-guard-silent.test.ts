@@ -149,7 +149,7 @@ function reviewerRoundOne(params: { lot: StationLot }): void {
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
 	const ended = judgingStation({
 		lot,
-		words: ['end', 'reviewer', '--run', run, '--round', '1', '--verdict', 'fix-then-repass'],
+		words: ['end', 'reviewer', '--run', run, '--verdict', 'fix-then-repass'],
 	})
 	if (ended.exitCode !== 0) throw new Error(`the reviewer end failed: ${ended.output}`)
 }

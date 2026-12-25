@@ -5,6 +5,7 @@
  * unanswering walk are accepted. Rows record the walk up to `at`, run their `calls`, then the call under test. Then
  * the walk such starts leave: a strong run's end line in `lot status`, a re-entry re-walked from its red.
  */
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import {
 	createStationLot,
 	eventsOf,
@@ -112,11 +113,11 @@ function refusedEnding(params: { lot: StationLot; station: string }): Record<str
 
 const TEST_WRITER_RAN = [
 	['start', 'test-writer', '--step', '1'],
-	['end', 'test-writer', '--step', '1'],
+	['end', 'test-writer', '--run', RUN_TOKEN],
 ]
 const FIXER_FIXED = [
 	['start', 'fixer', '--round', '1'],
-	['end', 'fixer', '--round', '1', '--verdict', 'fixed'],
+	['end', 'fixer', '--run', RUN_TOKEN, '--verdict', 'fixed'],
 ]
 const STRONG_OPEN = [['start', 'implementer-strong', '--step', '1']]
 const IMPLEMENTER_STEP_1 = ['start', 'implementer', '--step', '1']
@@ -213,7 +214,7 @@ const ACCEPTED_ROWS: Row[] = [
 	{
 		name: 'R2: implementer ended limit (the walk asks it again), start implementer --step 1 -> accepted',
 		at: { station: 'implementer', step: 1 },
-		calls: [IMPLEMENTER_STEP_1, ['end', 'implementer', '--step', '1', '--verdict', 'limit']],
+		calls: [IMPLEMENTER_STEP_1, ['end', 'implementer', '--run', RUN_TOKEN, '--verdict', 'limit']],
 		words: IMPLEMENTER_STEP_1,
 		expected: accepted,
 	},
@@ -263,7 +264,7 @@ const ACCEPTED_ROWS: Row[] = [
 	{
 		name: 'R14: the claim check next (implementer ended), start implementer --step 1 -> accepted',
 		at: { station: 'implementer', step: 1 },
-		calls: [IMPLEMENTER_STEP_1, ['end', 'implementer', '--step', '1']],
+		calls: [IMPLEMENTER_STEP_1, ['end', 'implementer', '--run', RUN_TOKEN]],
 		words: IMPLEMENTER_STEP_1,
 		expected: accepted,
 	},
@@ -272,7 +273,7 @@ const ACCEPTED_ROWS: Row[] = [
 		at: { station: 'reviewer', round: 1 },
 		calls: [
 			['start', 'reviewer', '--round', '1'],
-			['end', 'reviewer', '--round', '1', '--verdict', 'approve'],
+			['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 		],
 		words: IMPLEMENTER_STEP_1,
 		expected: accepted,
@@ -381,7 +382,7 @@ describe('the walk as ordered starts leave it', { timeout: STORE_CASE_TIMEOUT },
 			at: { station: 'reviewer', round: 1, steps: 2 },
 			calls: [
 				['start', 'test-writer', '--step', '2'],
-				['end', 'test-writer', '--step', '2'],
+				['end', 'test-writer', '--run', RUN_TOKEN],
 			],
 		})
 

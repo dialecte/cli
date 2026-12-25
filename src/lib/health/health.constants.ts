@@ -168,7 +168,7 @@ export const STALL_TEXTS = {
 	gone: '{step} stalled: started {at}, pid {pid} is gone',
 	alive: '{step} running {duration}: pid {pid} alive since {at}',
 	interrupted: '{step} interrupted at {at} after {duration}',
-	station: 'station {station} open {duration} since {at}',
+	station: 'station {station} run {run} open {duration} since {at}',
 	worktree: 'worktree {worktree}',
 } as const
 

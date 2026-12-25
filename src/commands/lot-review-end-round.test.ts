@@ -1,6 +1,6 @@
 /**
  * `dialecte lot review` of a reopened lot whose approving reviewer end names no round (RND-1 rows T1, T2): a paired end
- * counts at its start's round (the approve line is ready); an end recorded alone is named with its repair.
+ * counts at its start's round (the approve line is ready); a legacy end recorded alone is named with the route through `lot status`.
  */
 import { LOT_NAME } from '../../test/lot-describe.constants.ts'
 import { VERB_NOW } from '../../test/reopen-lot.constants.ts'
@@ -24,7 +24,7 @@ const ROUND = String(REOPEN_ROUND)
 
 const APPROVE = { verdict: 'approve' }
 
-/** What the review output says of the approve line: ready, the `noReview` line, the `endWithoutRound` line. */
+/** What the review output says of the approve line: ready, the `noReview` line, the `legacyEndNoRound` line. */
 function approveFactsOf(output: string, end: string) {
 	return {
 		ready: output.includes('approve: ready:'),
@@ -35,10 +35,7 @@ function approveFactsOf(output: string, end: string) {
 			}),
 		),
 		endWithoutRound: output.includes(
-			fillMessage({
-				template: REOPEN_APPROVE_LINES.endWithoutRound,
-				values: { lot: LOT_NAME, end, round: ROUND },
-			}),
+			`lot approve: ${LOT_NAME} was reopened and no approving review round covers it: the approving reviewer end ${end} names no round, so round ${ROUND} is not covered: dialecte lot status ${LOT_NAME} names the step`,
 		),
 	}
 }

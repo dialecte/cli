@@ -274,7 +274,7 @@ export function reopenReviewReasonOf(params: {
 			template:
 				roundless === undefined
 					? REOPEN_APPROVE_LINES.noReview
-					: REOPEN_APPROVE_LINES.endWithoutRound,
+					: REOPEN_APPROVE_LINES.legacyEndNoRound,
 			values: { lot, round: String(round), end: roundless?.id ?? '' },
 		})
 	}

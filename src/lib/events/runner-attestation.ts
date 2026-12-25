@@ -3,7 +3,6 @@
  * the call's `--session`, and, at an end, the start it closes. Pure; the cli reads its own start time and passes it.
  */
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { startsOf } from './paired-key.ts'
 import { RUNNER_ATTESTATION_FAULTS, VERDICT_ORIGINS } from './runner-attestation.constants.ts'
 import { STATION_WORD_LIMIT } from './station-event.constants.ts'
 import { isOwnWordVerdict } from './station-words.ts'
@@ -35,7 +34,8 @@ export function runnerRecordOf(params: {
 export function runnerAttestationFaults(params: {
 	runner: unknown
 	request: StationRequest
-	events: LotEvent[]
+	/** The start the end closes; none for a start. */
+	closes?: LotEvent
 	ownStarted: string | undefined
 	event: LotEvent
 }): string[] {
@@ -48,9 +48,9 @@ export function runnerAttestationFaults(params: {
 		...(ownStarted === undefined ? [RUNNER_ATTESTATION_FAULTS.startTimeUnreadable] : []),
 		...(typeof attested.session === 'string' ? sessionFaults({ attested, request }) : []),
 	]
-	if (request.phase === 'end' && ownStarted !== undefined)
+	if (params.closes !== undefined && ownStarted !== undefined)
 		faults.push(
-			...pairingFaults({ attested, ownStarted, events: params.events, event: params.event }),
+			...pairingFaults({ attested, ownStarted, start: params.closes, event: params.event }),
 		)
 	return faults
 }
@@ -119,13 +119,11 @@ function sessionFaults(params: {
 function pairingFaults(params: {
 	attested: Record<string, unknown>
 	ownStarted: string
-	events: LotEvent[]
+	start: LotEvent
 	event: LotEvent
 }): string[] {
-	const { attested, ownStarted, event } = params
+	const { attested, ownStarted, start, event } = params
 	const run = typeof event.run === 'string' ? event.run : event.id
-	const start = startsOf({ events: params.events }).get(run)
-	if (start === undefined) return [RUNNER_ATTESTATION_FAULTS.endAlone]
 	const started = start.runner as Partial<RunnerRecord> | undefined
 	const values = { run, session: String(attested.session), started: String(started?.session) }
 	if (typeof started !== 'object' || started === null)

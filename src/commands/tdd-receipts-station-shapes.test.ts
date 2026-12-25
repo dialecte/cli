@@ -8,7 +8,12 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
-import { recordWalkUpTo, recordWalkUpToSnapshot } from '../../test/lot-station-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
+import {
+	recordWalkUpTo,
+	recordWalkUpToSnapshot,
+	withRunTokenIn,
+} from '../../test/lot-station-workspace.ts'
 import { eventOf } from '../../test/report-events.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readEvents } from '../lib/events/read-events.ts'
@@ -52,7 +57,11 @@ function verbOf(params: { lot: RebuiltLot; clock: { next: number }; words: strin
 	params.clock.next += 60_000
 	return runLot({
 		cwd: params.lot.worktree,
-		argv: [verb, basename(params.lot.lotFolder), ...words],
+		argv: [
+			verb,
+			basename(params.lot.lotFolder),
+			...withRunTokenIn({ lotFolder: params.lot.lotFolder, words }),
+		],
 		now: new Date(params.clock.next),
 	}).exitCode
 }
@@ -93,7 +102,7 @@ const SHAPES: Shape[] = [
 		walk: implementerWalk,
 		verbs: [
 			['station', 'start', 'implementer', '--step', '1'],
-			['station', 'end', 'implementer', '--step', '1', '--exit', '0'],
+			['station', 'end', 'implementer', '--run', RUN_TOKEN, '--exit', '0'],
 		],
 		stationEvents: 2,
 		raw: writesNothing,
@@ -104,7 +113,7 @@ const SHAPES: Shape[] = [
 		walk: (lot) => recordWalkUpTo({ lot: walkLotOf(lot), station: 'test-reviewer', step: 1 }),
 		verbs: [
 			['station', 'start', 'test-reviewer', '--step', '1'],
-			['station', 'end', 'test-reviewer', '--step', '1', '--verdict', 'approve'],
+			['station', 'end', 'test-reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 		],
 		stationEvents: 2,
 		raw: writesNothing,
@@ -116,7 +125,7 @@ const SHAPES: Shape[] = [
 		verbs: [
 			['snapshot', '--round', '1'],
 			['station', 'start', 'reviewer', '--round', '1'],
-			['station', 'end', 'reviewer', '--round', '1', '--verdict', 'approve'],
+			['station', 'end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 		],
 		stationEvents: 2,
 		raw: writesNothing,
@@ -128,9 +137,9 @@ const SHAPES: Shape[] = [
 		verbs: [
 			['snapshot', '--round', '1'],
 			['station', 'start', 'reviewer', '--round', '1'],
-			['station', 'end', 'reviewer', '--round', '1', '--verdict', 'fix-then-repass'],
+			['station', 'end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'fix-then-repass'],
 			['station', 'start', 'fixer', '--round', '1'],
-			['station', 'end', 'fixer', '--round', '1', '--verdict', 'fixed'],
+			['station', 'end', 'fixer', '--run', RUN_TOKEN, '--verdict', 'fixed'],
 		],
 		stationEvents: 4,
 		raw: writesNothing,
@@ -141,7 +150,7 @@ const SHAPES: Shape[] = [
 		walk: implementerWalk,
 		verbs: [
 			['station', 'start', 'implementer', '--step', '1'],
-			['station', 'end', 'implementer', '--step', '1', '--exit', '1'],
+			['station', 'end', 'implementer', '--run', RUN_TOKEN, '--exit', '1'],
 		],
 		stationEvents: 2,
 		raw: writesNothing,
@@ -202,7 +211,7 @@ describe(
 				const ended = verbOf({
 					lot,
 					clock: earlier,
-					words: ['station', 'end', 'test-writer', '--step', '1'],
+					words: ['station', 'end', 'test-writer', '--run', RUN_TOKEN],
 				})
 				const greenBefore = await tddIn({ cwd: lot.worktree, argv: ['green'] })
 				const statusBefore = await tddIn({ cwd: lot.worktree, argv: ['status', '--json'] })

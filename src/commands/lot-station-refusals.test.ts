@@ -6,9 +6,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { STATION } from '../../test/lot-station-workspace.constants.ts'
+import { RUN_TOKEN, STATION } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, recordedAfter, station } from '../../test/lot-station-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import {
+	STATION_FAULTS,
+	STATION_USAGE_FAULTS,
+	STATION_VERDICTS,
+} from '../lib/events/station-event.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { DISPLAY_ESCAPED_RANGES } from '../lib/print/print.constants.ts'
 import { runLot } from './lot.ts'
 
@@ -19,7 +25,7 @@ afterEach(function restoreEnvironment() {
 })
 
 const START = ['start', STATION]
-const END = ['end', STATION]
+const END = ['end', STATION, '--run', RUN_TOKEN]
 const ESCAPE = '\u001b[31m'
 
 type Row = {
@@ -27,6 +33,22 @@ type Row = {
 	words: string[]
 	/** What the error of the refusal must say (checked when given). */
 	error?: RegExp
+}
+
+type EndRow = { name: string; words: string[]; endFault: string }
+
+/** The answer of a refused end value: the one fault line, the end naming its run and every other field right. */
+function endRefusal(params: { template: string; values: Record<string, string> }): string {
+	return `lot station: refused; ${fillMessage(params)}`
+}
+
+/** The part of the tokens each option gives, as the refusal names it. */
+const TOKEN_PARTS: Record<string, string> = {
+	'--tokens-in': 'input',
+	'--tokens-out': 'output',
+	'--tokens-cache-read': 'cacheRead',
+	'--tokens-cache-write': 'cacheWrite',
+	'--tokens-total': 'total',
 }
 
 /** Both ends of every escaped range, once each. */
@@ -54,8 +76,6 @@ const REFUSED: Row[] = [
 		name: `${option} holding an escape sequence → refused`,
 		words: [...START, option, `x${ESCAPE}`],
 	})),
-	{ name: 'a suite name holding an escape → refused', words: [...END, '--suite', `a${ESCAPE}=1`] },
-	{ name: 'a currency holding an escape → refused', words: [...END, '--money', '1', `e${ESCAPE}`] },
 	{
 		name: 'a right-to-left override in the agent → refused',
 		words: [...START, '--agent', `a${RIGHT_TO_LEFT_OVERRIDE}b`],
@@ -74,8 +94,6 @@ const REFUSED: Row[] = [
 		name: 'station outside (the report label of steps outside stations) → refused',
 		words: ['start', 'outside'],
 	},
-	{ name: 'an end of station shared → refused', words: ['end', 'shared'] },
-	{ name: 'an end of station outside → refused', words: ['end', 'outside'] },
 	{ name: 'a vendor of 81 characters → refused', words: [...START, '--vendor', 'v'.repeat(81)] },
 	{ name: 'a model of 81 characters → refused', words: [...START, '--model', 'm'.repeat(81)] },
 	{ name: 'a tier of 81 characters → refused', words: [...START, '--tier', 't'.repeat(81)] },
@@ -87,33 +105,6 @@ const REFUSED: Row[] = [
 			words: [...START, option, value],
 		})),
 	),
-	...[
-		'--tokens-in',
-		'--tokens-out',
-		'--tokens-cache-read',
-		'--tokens-cache-write',
-		'--tokens-total',
-	].flatMap((option): Row[] =>
-		['-1', '1.5', 'x'].map((value): Row => ({
-			name: `${option} ${value} → refused (a non-negative integer)`,
-			words: [...END, option, value],
-		})),
-	),
-	{
-		name: '--money 1 followed by a flag as its currency → refused',
-		words: [...END, '--money', '1', '--json'],
-	},
-	{ name: '--money with a negative amount → refused', words: [...END, '--money', '-1', 'eur'] },
-	{
-		name: '--money with an amount that is no number → refused',
-		words: [...END, '--money', 'x', 'eur'],
-	},
-	{ name: '--duration negative → refused', words: [...END, '--duration', '-1'] },
-	{ name: '--duration that is no number → refused', words: [...END, '--duration', 'x'] },
-	{ name: '--exit 3.5 (no integer) → refused', words: [...END, '--exit', '3.5'] },
-	{ name: '--suite without =<runs> → refused', words: [...END, '--suite', 'unit'] },
-	{ name: '--suite with negative runs → refused', words: [...END, '--suite', 'unit=-1'] },
-	{ name: '--verdict maybe (not in the list) → refused', words: [...END, '--verdict', 'maybe'] },
 	{
 		name: '--executor robot (not host or command) → refused',
 		words: [...START, '--executor', 'robot'],
@@ -137,6 +128,104 @@ const REFUSED: Row[] = [
 	},
 ]
 
+/** Rows of ends that must be refused for their one value: a start first, then the end naming its run, the one fault line answered. */
+const REFUSED_ENDS: EndRow[] = [
+	{
+		name: 'a suite name holding an escape → refused',
+		words: [...END, '--suite', `a${ESCAPE}=1`],
+		endFault: endRefusal({
+			template: STATION_FAULTS.escapedCharacter,
+			values: { what: 'suite', value: `a${ESCAPE}` },
+		}),
+	},
+	{
+		name: 'a currency holding an escape → refused',
+		words: [...END, '--money', '1', `e${ESCAPE}`],
+		endFault: endRefusal({
+			template: STATION_FAULTS.escapedCharacter,
+			values: { what: 'currency', value: `e${ESCAPE}` },
+		}),
+	},
+	...['shared', 'outside'].map((label): EndRow => ({
+		name: `an end of station ${label} → refused`,
+		words: ['end', label, '--run', RUN_TOKEN],
+		endFault: endRefusal({
+			template: STATION_FAULTS.reportOwnerName,
+			values: { station: label, labels: 'shared, outside' },
+		}),
+	})),
+	...[
+		'--tokens-in',
+		'--tokens-out',
+		'--tokens-cache-read',
+		'--tokens-cache-write',
+		'--tokens-total',
+	].flatMap((option): EndRow[] =>
+		['-1', '1.5', 'x'].map((value): EndRow => ({
+			name: `${option} ${value} → refused (a non-negative integer)`,
+			words: [...END, option, value],
+			endFault: endRefusal({
+				template: STATION_FAULTS.tokensPart,
+				values: { part: TOKEN_PARTS[option], value },
+			}),
+		})),
+	),
+	{
+		name: '--money 1 followed by a flag as its currency → refused',
+		words: [...END, '--money', '1', '--json'],
+		endFault: fillMessage({
+			template: STATION_USAGE_FAULTS.moneyValueIsOption,
+			values: { option: '--money', word: '--json' },
+		}),
+	},
+	{
+		name: '--money with a negative amount → refused',
+		words: [...END, '--money', '-1', 'eur'],
+		endFault: endRefusal({ template: STATION_FAULTS.moneyAmount, values: { amount: '-1' } }),
+	},
+	{
+		name: '--money with an amount that is no number → refused',
+		words: [...END, '--money', 'x', 'eur'],
+		endFault: endRefusal({ template: STATION_FAULTS.moneyAmount, values: { amount: 'x' } }),
+	},
+	{
+		name: '--duration negative → refused',
+		words: [...END, '--duration', '-1'],
+		endFault: endRefusal({ template: STATION_FAULTS.duration, values: { value: '-1' } }),
+	},
+	{
+		name: '--duration that is no number → refused',
+		words: [...END, '--duration', 'x'],
+		endFault: endRefusal({ template: STATION_FAULTS.duration, values: { value: 'x' } }),
+	},
+	{
+		name: '--exit 3.5 (no integer) → refused',
+		words: [...END, '--exit', '3.5'],
+		endFault: endRefusal({ template: STATION_FAULTS.exit, values: { value: '3.5' } }),
+	},
+	{
+		name: '--suite without =<runs> → refused',
+		words: [...END, '--suite', 'unit'],
+		endFault: endRefusal({ template: STATION_FAULTS.suiteShape, values: { word: 'unit' } }),
+	},
+	{
+		name: '--suite with negative runs → refused',
+		words: [...END, '--suite', 'unit=-1'],
+		endFault: endRefusal({
+			template: STATION_FAULTS.suiteRuns,
+			values: { name: 'unit', runs: '-1' },
+		}),
+	},
+	{
+		name: '--verdict maybe (not in the list) → refused',
+		words: [...END, '--verdict', 'maybe'],
+		endFault: endRefusal({
+			template: STATION_FAULTS.verdict,
+			values: { verdict: 'maybe', verdicts: STATION_VERDICTS.join(', ') },
+		}),
+	},
+]
+
 describe('lot station: refusals', { timeout: STORE_CASE_TIMEOUT }, () => {
 	for (const row of REFUSED)
 		it(row.name, () => {
@@ -151,6 +240,25 @@ describe('lot station: refusals', { timeout: STORE_CASE_TIMEOUT }, () => {
 					eventCount: recording.events.length,
 				}))(recordedAfter(lot, [() => station(lot, ['--json', ...row.words])])),
 			).toEqual({ exitCode: 2, error: 'string', errorSaysWhat: true, next: null, eventCount: 0 })
+		})
+
+	for (const row of REFUSED_ENDS)
+		it(row.name, () => {
+			const lot = createStationLot()
+
+			expect(
+				((recording) => ({
+					exitCode: recording.answers[1].exitCode,
+					error: recording.answers[1].json?.error,
+					next: recording.answers[1].json?.next,
+					eventCount: recording.events.length - 1,
+				}))(
+					recordedAfter(lot, [
+						() => station(lot, START),
+						() => station(lot, ['--json', ...row.words]),
+					]),
+				),
+			).toEqual({ exitCode: 2, error: row.endFault, next: null, eventCount: 0 })
 		})
 
 	it('a refusal after an event was written → that event untouched, no second one', () => {
@@ -178,8 +286,6 @@ describe('lot station: values at the edge are accepted', { timeout: STORE_CASE_T
 		{ name: '--step 1', words: [...START, '--step', '1'] },
 		{ name: '--step 999', words: [...START, '--step', '999'] },
 		{ name: '--attempt 999', words: [...START, '--attempt', '999'] },
-		{ name: '--tokens-in 0', words: [...END, '--tokens-in', '0'] },
-		{ name: '--duration 0', words: [...END, '--duration', '0'] },
 		{ name: '--executor host', words: [...START, '--executor', 'host'] },
 		{
 			name: '50 skills',
@@ -202,6 +308,34 @@ describe('lot station: values at the edge are accepted', { timeout: STORE_CASE_T
 			).toEqual({ exitCode: 0, eventCount: 1 })
 		})
 })
+
+describe(
+	'lot station: end values at the edge are accepted',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		const ACCEPTED_ENDS: Row[] = [
+			{ name: '--tokens-in 0', words: ['--tokens-in', '0'] },
+			{ name: '--duration 0', words: ['--duration', '0'] },
+		]
+
+		for (const row of ACCEPTED_ENDS)
+			it(`${row.name} → accepted`, () => {
+				const lot = createStationLot()
+
+				expect(
+					((recording) => ({
+						exitCodes: recording.answers.map((answer) => answer.exitCode),
+						eventCount: recording.events.length,
+					}))(
+						recordedAfter(lot, [
+							() => station(lot, START),
+							() => station(lot, [...END, ...row.words, '--json']),
+						]),
+					),
+				).toEqual({ exitCodes: [0, 0], eventCount: 2 })
+			})
+	},
+)
 
 describe('lot station: usage errors', { timeout: STORE_CASE_TIMEOUT }, () => {
 	const USAGE: Row[] = [

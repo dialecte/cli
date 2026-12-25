@@ -37,6 +37,8 @@ import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { TDD_NOW } from '../../test/carry-workspace.constants.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
 import { lotCommand } from '../../test/lot-command.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
+import { withRunTokenIn } from '../../test/lot-station-workspace.ts'
 import { noRepositoryCli } from '../../test/repository-cli-probe.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
@@ -367,7 +369,16 @@ async function editedAfterProofLot(): Promise<RebuiltLot> {
 function testWriter(params: { lot: RebuiltLot; verb: 'start' | 'end'; now: Date }): void {
 	runLot({
 		cwd: params.lot.worktree,
-		argv: ['station', basename(params.lot.lotFolder), params.verb, 'test-writer'],
+		argv: [
+			'station',
+			basename(params.lot.lotFolder),
+			params.verb,
+			'test-writer',
+			...withRunTokenIn({
+				lotFolder: params.lot.lotFolder,
+				words: params.verb === 'end' ? ['--run', RUN_TOKEN] : [],
+			}),
+		],
 		now: params.now,
 	})
 }

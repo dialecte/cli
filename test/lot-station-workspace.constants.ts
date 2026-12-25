@@ -19,3 +19,6 @@ export const VERDICTS: readonly string[] = [
 	'failed',
 	'limit',
 ]
+
+/** The word a table row gives where its end names the run of the last start: `withRunToken` fills it in. */
+export const RUN_TOKEN = '{run}'

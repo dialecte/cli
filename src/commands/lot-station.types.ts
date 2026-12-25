@@ -22,8 +22,6 @@ export type StationOutcome = {
 	recorded: 'new' | 'already'
 	run: string
 	next: string | null
-	/** An end recorded with no start found (`started: null`). */
-	alone: boolean
 	/** A start that reopened the lot (or found it reopened): the landing it supersedes and the reopen round. */
 	reopened?: Pick<ReopenedLanding, 'number' | 'head' | 'round'>
 }
@@ -40,6 +38,8 @@ export type StationCall = {
 /** A call decided: the event to write with its outcome, the outcome of one already there, or a refusal (exit 2). */
 export type StationDecision =
 	| { write: LotEvent; outcome: StationOutcome }
+	/** An end of a run: the start it closes, handed to the attestation check. */
+	| { write: LotEvent; outcome: StationOutcome; closes: LotEvent }
 	| { outcome: StationOutcome }
 	| { refusal: string[] }
 

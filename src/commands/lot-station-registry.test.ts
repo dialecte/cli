@@ -1,8 +1,8 @@
-import { STATION } from '../../test/lot-station-workspace.constants.ts'
 /**
  * `lot station` says what its registries say: each row runs the verb in-process on a scratch store lot and compares
  * the line it prints with the registry template filled (never with a sentence).
  */
+import { RUN_TOKEN, STATION } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import {
@@ -80,7 +80,8 @@ const ROWS: Row[] = [
 			const lot = createStationLot()
 			return {
 				actual: errorOf(
-					station(lot, ['--json', 'end', STATION, '--verdict', UNKNOWN_VERDICT]).output,
+					station(lot, ['--json', 'end', STATION, '--run', RUN_TOKEN, '--verdict', UNKNOWN_VERDICT])
+						.output,
 				).split('; '),
 				expected: [
 					fillMessage({ template: STATION_REFUSALS.faults, values: { verb: VERB } }),

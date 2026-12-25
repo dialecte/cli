@@ -2,7 +2,7 @@
  * `lot station start` and the review rounds: `--round` required for reviewer, fixer (but the
  * independent review's fixer) and adjudicator; a reviewer only on the highest snapshot round and once per completed
  * run; a `failed` or `limit` reviewer starts again; the adjudicator only after the last fixer's disagreement; past the
- * cap without a go-ahead row, refused; `lot station end` is never refused. Every refusal is exit 2 with nothing
+ * cap without a go-ahead row, refused. Every refusal is exit 2 with nothing
  * appended to `events.jsonl`. The verbs run from the lot's worktree (the identity names the scratch repository), at
  * clocks of the test day after the story written by hand.
  */
@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appendLotEvents, stationAt } from '../../test/lot-report-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
 import { createStationLot, eventsOf, recordWalkUpTo } from '../../test/lot-station-workspace.ts'
 import { timeOf } from '../../test/report-events.ts'
 import { DECISION_DAY } from '../../test/station-records-workspace.constants.ts'
@@ -184,7 +185,7 @@ describe('lot station start reviewer --round <n>', { timeout: STORE_CASE_TIMEOUT
 		const first = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:30' })
 		callAt({
 			lot,
-			words: ['end', 'reviewer', '--round', '1', '--verdict', 'fix-then-repass'],
+			words: ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'fix-then-repass'],
 			clock: '10:31',
 		})
 		const again = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:32' })
@@ -205,7 +206,7 @@ describe('lot station start reviewer --round <n>', { timeout: STORE_CASE_TIMEOUT
 			const restart = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:30' })
 			callAt({
 				lot,
-				words: ['end', 'reviewer', '--round', '1', '--verdict', 'approve'],
+				words: ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 				clock: '10:31',
 			})
 			const third = callAt({ lot, words: ['start', 'reviewer', '--round', '1'], clock: '10:32' })
@@ -260,7 +261,11 @@ describe(
 			recordWalkUpTo({ lot, station: 'fixer', round: 1 })
 
 			const first = callAt({ lot, words: ['start', 'fixer', '--round', '1'], clock: '10:30' })
-			callAt({ lot, words: ['end', 'fixer', '--round', '1', '--verdict', 'fixed'], clock: '10:31' })
+			callAt({
+				lot,
+				words: ['end', 'fixer', '--run', RUN_TOKEN, '--verdict', 'fixed'],
+				clock: '10:31',
+			})
 			const again = callAt({ lot, words: ['start', 'fixer', '--round', '1'], clock: '10:32' })
 
 			expect({ first: acceptedOf(first), again: refusalOf(again) }).toEqual({
@@ -290,7 +295,7 @@ describe(
 			const first = callAt({ lot, words: ['start', 'adjudicator', '--round', '1'], clock: '10:30' })
 			callAt({
 				lot,
-				words: ['end', 'adjudicator', '--round', '1', '--verdict', 'answered'],
+				words: ['end', 'adjudicator', '--run', RUN_TOKEN, '--verdict', 'answered'],
 				clock: '10:31',
 			})
 			const again = callAt({ lot, words: ['start', 'adjudicator', '--round', '1'], clock: '10:32' })
@@ -323,53 +328,3 @@ describe(
 		})
 	},
 )
-
-describe('lot station end is never refused', { timeout: STORE_CASE_TIMEOUT }, () => {
-	type EndCase = {
-		title: string
-		start: string[]
-		end: string[]
-		station: string
-		round: number | undefined
-	}
-
-	const ENDS: EndCase[] = [
-		{
-			title: 'reviewer --round 5 (past the cap, no snapshot of it)',
-			start: ['start', 'reviewer', '--round', '5'],
-			end: ['end', 'reviewer', '--round', '5', '--verdict', 'approve'],
-			station: 'reviewer',
-			round: 5,
-		},
-		{
-			title: 'fixer without --round (no independent review asking a fix)',
-			start: ['start', 'fixer'],
-			end: ['end', 'fixer', '--verdict', 'fixed'],
-			station: 'fixer',
-			round: undefined,
-		},
-		{
-			title: 'adjudicator --round 1 with no disagreement recorded',
-			start: ['start', 'adjudicator', '--round', '1'],
-			end: ['end', 'adjudicator', '--round', '1', '--verdict', 'answered'],
-			station: 'adjudicator',
-			round: 1,
-		},
-	]
-
-	for (const { title, start, end, station: name, round } of ENDS)
-		it(`${title}: its start refused (exit 2, nothing appended), its end accepted (one end appended)`, () => {
-			const lot = lotWith({ moves: [{ snapshot: 1 }] })
-
-			const started = callAt({ lot, words: start, clock: '10:30' })
-			const ended = callAt({ lot, words: end, clock: '10:31', hand: true })
-
-			expect({
-				started: { exitCode: started.exitCode, eventsUnchanged: started.eventsUnchanged },
-				ended: acceptedOf(ended),
-			}).toEqual({
-				started: { exitCode: 2, eventsUnchanged: true },
-				ended: { exitCode: 0, appended: [{ kind: 'station.end', station: name, round }] },
-			})
-		})
-})

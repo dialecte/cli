@@ -7,7 +7,13 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
+import {
+	createStationLot,
+	eventsOf,
+	station,
+	writeStart,
+} from '../../test/lot-station-workspace.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { STATION_VERDICTS, STATION_WORDS } from '../lib/events/station-event.constants.ts'
 
@@ -35,12 +41,12 @@ type RefusedRow = { title: string; form: EndForm; namesIn: string[] }
 const REFUSED: RefusedRow[] = [
 	{
 		title: 'E-W1: end reviewer with back, by flags',
-		form: { words: ['reviewer', '--round', '1', '--verdict', 'back'] },
+		form: { words: ['reviewer', '--run', RUN_TOKEN, '--verdict', 'back'] },
 		namesIn: ['approve|fix-then-repass'],
 	},
 	{
 		title: 'E-W1: end reviewer with back, by --from',
-		form: { fromFile: { station: 'reviewer', round: 1, verdict: 'back' } },
+		form: { fromFile: { station: 'reviewer', run: 'no-run', verdict: 'back' } },
 		namesIn: ['approve|fix-then-repass'],
 	},
 	{
@@ -50,37 +56,37 @@ const REFUSED: RefusedRow[] = [
 	},
 	{
 		title: 'E-W1: end test-reviewer with fix-then-repass',
-		form: { words: ['test-reviewer', '--step', '1', '--verdict', 'fix-then-repass'] },
+		form: { words: ['test-reviewer', '--run', RUN_TOKEN, '--verdict', 'fix-then-repass'] },
 		namesIn: ['approve|back'],
 	},
 	{
 		title: 'E-W1: end adjudicator with fixed (a non-judging station, outside its row)',
-		form: { words: ['adjudicator', '--round', '1', '--verdict', 'fixed'] },
+		form: { words: ['adjudicator', '--run', RUN_TOKEN, '--verdict', 'fixed'] },
 		namesIn: ['verdict fixed', 'adjudicator ends with answered'],
 	},
 	{
 		title: 'E-W1: end fixer with approve (a non-judging station, outside its row)',
-		form: { words: ['fixer', '--round', '1', '--verdict', 'approve'] },
+		form: { words: ['fixer', '--run', RUN_TOKEN, '--verdict', 'approve'] },
 		namesIn: ['fixed|disagreed'],
 	},
 	{
 		title: 'E-W2: end test-reviewer with no verdict at exit 0 (a verdict-less judging end)',
-		form: { words: ['test-reviewer', '--step', '1'] },
+		form: { words: ['test-reviewer', '--run', RUN_TOKEN] },
 		namesIn: ['approve|back'],
 	},
 	{
 		title: 'E-W2: end test-reviewer with no verdict and --exit 0',
-		form: { words: ['test-reviewer', '--step', '1', '--exit', '0'] },
+		form: { words: ['test-reviewer', '--run', RUN_TOKEN, '--exit', '0'] },
 		namesIn: ['approve|back'],
 	},
 	{
 		title: 'E-W3: end implementer with back and --exit 1 (a back verdict on a failed run)',
-		form: { words: ['implementer', '--step', '1', '--verdict', 'back', '--exit', '1'] },
+		form: { words: ['implementer', '--run', RUN_TOKEN, '--verdict', 'back', '--exit', '1'] },
 		namesIn: ['a run that failed carries no verdict'],
 	},
 	{
 		title: 'E-W3: end fixer with fixed and --exit 1',
-		form: { words: ['fixer', '--round', '1', '--verdict', 'fixed', '--exit', '1'] },
+		form: { words: ['fixer', '--run', RUN_TOKEN, '--verdict', 'fixed', '--exit', '1'] },
 		namesIn: ['a run that failed carries no verdict'],
 	},
 	{
@@ -91,12 +97,12 @@ const REFUSED: RefusedRow[] = [
 	{
 		title:
 			'E-W3: end reviewer with approve and --exit 1 (a judging end, an own word on a failed run)',
-		form: { words: ['reviewer', '--round', '1', '--verdict', 'approve', '--exit', '1'] },
+		form: { words: ['reviewer', '--run', RUN_TOKEN, '--verdict', 'approve', '--exit', '1'] },
 		namesIn: ['a run that failed carries no verdict'],
 	},
 	{
 		title: 'E-W1+E-W3: end reviewer with back and --exit 1 (two faults at once, both named)',
-		form: { words: ['reviewer', '--round', '1', '--verdict', 'back', '--exit', '1'] },
+		form: { words: ['reviewer', '--run', RUN_TOKEN, '--verdict', 'back', '--exit', '1'] },
 		namesIn: ['not a reviewer word', 'a run that failed carries no verdict'],
 	},
 ]
@@ -126,62 +132,62 @@ type WrittenRow = { title: string; words: string[]; verdict: string | undefined 
 const WRITTEN: WrittenRow[] = [
 	{
 		title: 'E-W4 pin: end reviewer with failed and --exit 1',
-		words: ['reviewer', '--round', '1', '--verdict', 'failed', '--exit', '1'],
+		words: ['reviewer', '--run', RUN_TOKEN, '--verdict', 'failed', '--exit', '1'],
 		verdict: 'failed',
 	},
 	{
 		title: 'E-W4 pin: end test-reviewer with limit and --exit 2',
-		words: ['test-reviewer', '--step', '1', '--verdict', 'limit', '--exit', '2'],
+		words: ['test-reviewer', '--run', RUN_TOKEN, '--verdict', 'limit', '--exit', '2'],
 		verdict: 'limit',
 	},
 	{
 		title: 'E-W4 pin: end implementer with failed and --exit 1',
-		words: ['implementer', '--step', '1', '--verdict', 'failed', '--exit', '1'],
+		words: ['implementer', '--run', RUN_TOKEN, '--verdict', 'failed', '--exit', '1'],
 		verdict: 'failed',
 	},
 	{
 		title: 'E-5 pin: end reviewer with no verdict and --exit 1',
-		words: ['reviewer', '--round', '1', '--exit', '1'],
+		words: ['reviewer', '--run', RUN_TOKEN, '--exit', '1'],
 		verdict: undefined,
 	},
 	{
 		title: 'E-W5 pin: end test-writer with fixed',
-		words: ['test-writer', '--step', '1', '--verdict', 'fixed'],
+		words: ['test-writer', '--run', RUN_TOKEN, '--verdict', 'fixed'],
 		verdict: 'fixed',
 	},
 	{
 		title: 'E-W5 pin: end test-writer with answered',
-		words: ['test-writer', '--step', '1', '--verdict', 'answered'],
+		words: ['test-writer', '--run', RUN_TOKEN, '--verdict', 'answered'],
 		verdict: 'answered',
 	},
 	{
 		title: 'E-W5 pin: end test-writer with approve',
-		words: ['test-writer', '--step', '1', '--verdict', 'approve'],
+		words: ['test-writer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 		verdict: 'approve',
 	},
 	{
 		title: 'E-W5 pin: end implementer with fixed',
-		words: ['implementer', '--step', '1', '--verdict', 'fixed'],
+		words: ['implementer', '--run', RUN_TOKEN, '--verdict', 'fixed'],
 		verdict: 'fixed',
 	},
 	{
 		title: 'E-W5 pin: end implementer with answered',
-		words: ['implementer', '--step', '1', '--verdict', 'answered'],
+		words: ['implementer', '--run', RUN_TOKEN, '--verdict', 'answered'],
 		verdict: 'answered',
 	},
 	{
 		title: 'E-W5 pin: end implementer with approve',
-		words: ['implementer', '--step', '1', '--verdict', 'approve'],
+		words: ['implementer', '--run', RUN_TOKEN, '--verdict', 'approve'],
 		verdict: 'approve',
 	},
 	{
 		title: 'E-W5 pin: end implementer-strong with back',
-		words: ['implementer-strong', '--step', '1', '--verdict', 'back'],
+		words: ['implementer-strong', '--run', RUN_TOKEN, '--verdict', 'back'],
 		verdict: 'back',
 	},
 	{
 		title: 'E-W5 pin: end implementer with no verdict',
-		words: ['implementer', '--step', '1'],
+		words: ['implementer', '--run', RUN_TOKEN],
 		verdict: undefined,
 	},
 ]
@@ -193,6 +199,12 @@ describe(
 		for (const row of WRITTEN)
 			it(`${row.title} -> exit 0, one end written`, () => {
 				const lot = createStationLot()
+				const [name] = row.words
+				writeStart({
+					lot,
+					station: name,
+					key: name.includes('reviewer') && name !== 'test-reviewer' ? { round: 1 } : { step: 1 },
+				})
 				const count = eventsOf(lot).length
 
 				const ended = station(lot, ['end', ...row.words])

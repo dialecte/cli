@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { FIRST_WORD } from '../../test/forbidden-words-workspace.constants.ts'
 import { configureMachine } from '../../test/forbidden-words-workspace.ts'
 import { lotWithStory } from '../../test/late-fixes-workspace.ts'
-import { station } from '../../test/lot-station-workspace.ts'
+import { RUN_TOKEN } from '../../test/lot-station-workspace.constants.ts'
+import { station, writeStart } from '../../test/lot-station-workspace.ts'
 import { NIT_ROW, PRIVATE_TEXT, TREE_FILE } from '../../test/review-record-workspace.constants.ts'
 import {
 	finding,
@@ -135,7 +136,8 @@ describe('review.jsonl - writing it', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 	it('a review station end retried after review.jsonl was lost -> already recorded, the record written again', () => {
 		const lot = reviewedLot()
-		const words = ['end', 'reviewer', '--round', '1', '--verdict', 'approve']
+		const words = ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'approve']
+		writeStart({ lot, station: 'reviewer', key: { round: 1 } })
 		station(lot, words)
 		rmSync(join(lot.lotFolder, STORE_FILES.review))
 
@@ -165,12 +167,13 @@ describe('review.jsonl - the free words of a verdict', { timeout: STORE_CASE_TIM
 
 	it('a station model holding a path -> the row without the model, the vendor kept', () => {
 		const lot = reviewedLot()
+		writeStart({ lot, station: 'reviewer', key: { round: 1 } })
 
 		station(lot, [
 			'end',
 			'reviewer',
-			'--round',
-			'1',
+			'--run',
+			RUN_TOKEN,
 			'--verdict',
 			'approve',
 			'--vendor',
@@ -212,7 +215,8 @@ describe(
 
 		it('a review station end whose verdict is no station verdict -> no verdict row', () => {
 			const lot = reviewedLot()
-			station(lot, ['end', 'reviewer', '--round', '1', '--verdict', 'approve'])
+			writeStart({ lot, station: 'reviewer', key: { round: 1 } })
+			station(lot, ['end', 'reviewer', '--run', RUN_TOKEN, '--verdict', 'approve'])
 			const events = join(lot.lotFolder, STORE_FILES.events)
 			writeFileSync(events, readFileSync(events, 'utf8').replace('"approve"', '"see plans/x.md"'))
 
@@ -294,12 +298,13 @@ describe("review.jsonl - the machine's forbidden words", { timeout: STORE_CASE_T
 		const lot = reviewedLot()
 		configureMachine({ userFileLines: [FIRST_WORD] })
 		markLotPlan(lot)
+		writeStart({ lot, station: 'reviewer', key: { round: 1 } })
 
 		station(lot, [
 			'end',
 			'reviewer',
-			'--round',
-			'1',
+			'--run',
+			RUN_TOKEN,
 			'--verdict',
 			'approve',
 			'--vendor',

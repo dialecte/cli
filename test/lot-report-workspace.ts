@@ -21,7 +21,7 @@ import {
 	SECOND_STATION,
 	SHA,
 } from './lot-report-workspace.constants.ts'
-import { createStationLot, workplaceOf } from './lot-station-workspace.ts'
+import { createStationLot, withRunToken, workplaceOf } from './lot-station-workspace.ts'
 import { stationRun, stepRun, timeOf } from './report-events.ts'
 import { attestedStation, judgingCallOf } from './runner-attestation.ts'
 
@@ -52,7 +52,7 @@ export function stationAt(params: {
 	if (judged !== undefined) return attestedStation({ lot: params.lot, ...judged, now })
 	return runLot({
 		cwd: workplaceOf({ lot: params.lot }),
-		argv: ['station', params.lot.name, ...params.words],
+		argv: ['station', params.lot.name, ...withRunToken({ lot: params.lot, words: params.words })],
 		now,
 	})
 }

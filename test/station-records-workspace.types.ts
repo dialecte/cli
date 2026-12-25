@@ -69,10 +69,10 @@ export type Move =
 	| { gate: 'fast' | 'full' | 'contrib'; passed?: boolean; statuses?: string[] }
 
 /**
- * The end of a station run started by an `open` move, as `lot station end` writes it: with `run`, that open run (an
- * `open` move's run is `run-<station>-<start>` unless it names one); without, the station's one open run of the step
- * or round given (a field left out matches any), an end recorded alone (`started: null`) when none is open, and a
- * throw when several are, as the command refuses them.
+ * The end of a station run started by an `open` move, written raw as test setup: `run` names that open run (an
+ * `open` move's run is `run-<station>-<start>` unless it names one); without `run`, the station's one open run of the
+ * step or round given (a field left out matches any), an end recorded alone (`started: null`) when none is open, and a
+ * throw when several are: the move is test setup, the command itself takes an end with a run only.
  */
 export type EndMove = {
 	end: string

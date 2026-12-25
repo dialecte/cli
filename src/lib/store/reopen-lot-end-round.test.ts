@@ -1,7 +1,7 @@
 /**
  * `reopenReviewReasonOf` and the approving end of a reopened lot (RND-1 D3, D4, rows A1-A7b): an end counts at its
  * start's round when it names none; an approving reviewer end recorded after the reopen with no round at all is named,
- * with its repair command, not the bare `noReview`.
+ * with the route through `lot status` (no end command), not the bare `noReview`.
  */
 import { LOT_NAME } from '../../../test/lot-describe.constants.ts'
 import { GIVEN_TIME } from '../../../test/reopen-lot.constants.ts'
@@ -35,16 +35,20 @@ const NO_REVIEW = fillMessage({
 	values: { lot: LOT_NAME, round: ROUND },
 })
 
-/** The `endWithoutRound` line naming `end`. */
-function endWithoutRoundOf(end: string): string {
-	return fillMessage({
-		template: REOPEN_APPROVE_LINES.endWithoutRound,
-		values: { lot: LOT_NAME, end, round: ROUND },
-	})
+/**
+ * The line of an approving reviewer end that names no round (a legacy end): the reopen round is not covered, the route
+ * is the walk's (`lot status`), never an end command. Written as the line itself: the lot renames its constant
+ * (`endWithoutRound` to `legacyEndNoRound`) and changes its text.
+ */
+function legacyEndNoRoundOf(end: string): string {
+	return `lot approve: ${LOT_NAME} was reopened and no approving review round covers it: the approving reviewer end ${end} names no round, so round ${ROUND} is not covered: dialecte lot status ${LOT_NAME} names the step`
 }
 
-/** The repair the line gives, as an operator types it. */
-const REPAIR = `dialecte lot station ${LOT_NAME} end reviewer --round ${ROUND} --verdict approve`
+/** The route the line gives: the walk names the step, through `lot status`. */
+const STATUS_ROUTE = `dialecte lot status ${LOT_NAME} names the step`
+
+/** What the line never prints: an end command (the end of a run names its run, a legacy end has none to repair). */
+const END_COMMAND = 'lot station'
 
 const APPROVE = { verdict: 'approve' }
 
@@ -65,12 +69,14 @@ function aloneEnd(params: {
 	})
 }
 
-/** `expected` is read lazily: the `endWithoutRound` line needs the constant the lot adds. */
+/** `expected` is read lazily: each row builds its line when it runs. */
 type Row = {
 	name: string
 	events: LotEvent[]
 	expected: () => string | undefined
 	contains?: string[]
+	/** Text the line never holds. */
+	omits?: string[]
 }
 
 const ROWS: Row[] = [
@@ -100,8 +106,9 @@ const ROWS: Row[] = [
 			...aloneEnd({ run: KEYED_RUN, id: 'ev-alone-1', endAt: AFTER_REOPEN_END }),
 			...aloneEnd({ run: OTHER_KEYED_RUN, id: 'ev-alone-2', endAt: LATER_END }),
 		],
-		expected: () => endWithoutRoundOf('ev-alone-2'),
-		contains: [REPAIR, 'ev-alone-2'],
+		expected: () => legacyEndNoRoundOf('ev-alone-2'),
+		contains: [STATUS_ROUTE, 'ev-alone-2'],
+		omits: [END_COMMAND],
 	},
 	{
 		name: 'A4: an approving end that names its round → the approval counts',
@@ -120,7 +127,9 @@ const ROWS: Row[] = [
 	{
 		name: 'A6: a reviewer start with no round and its approving end with no round → endWithoutRound',
 		events: keyedRun({ run: KEYED_RUN, station: 'reviewer', start: {}, end: APPROVE }),
-		expected: () => endWithoutRoundOf(`ev-${KEYED_RUN}-end`),
+		expected: () => legacyEndNoRoundOf(`ev-${KEYED_RUN}-end`),
+		contains: [STATUS_ROUTE],
+		omits: [END_COMMAND],
 	},
 	{
 		name: 'A7: the roundless approving end was written before the reopen → noReview, that end not named',
@@ -130,17 +139,20 @@ const ROWS: Row[] = [
 	{
 		name: 'A7b: the roundless approving end carries the reopen’s own time → endWithoutRound (the bound is “at or after”)',
 		events: aloneEnd({ run: KEYED_RUN, id: 'ev-alone-1', endAt: GIVEN_TIME }),
-		expected: () => endWithoutRoundOf('ev-alone-1'),
+		expected: () => legacyEndNoRoundOf('ev-alone-1'),
+		contains: [STATUS_ROUTE],
+		omits: [END_COMMAND],
 	},
 ]
 
 describe('the approving end of a reopened lot (RND-1)', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it.each(ROWS)('$name', ({ events, expected, contains }) => {
+	it.each(ROWS)('$name', ({ events, expected, contains, omits }) => {
 		const lot = reopenedLotWith({ events })
 
 		const reason = reopenReviewReasonOf({ lotFolder: lot.lotFolder, worktree: lot.worktree })
 
 		expect(reason).toBe(expected())
 		for (const text of contains ?? []) expect(reason).toContain(text)
+		for (const text of omits ?? []) expect(reason).not.toContain(text)
 	})
 })

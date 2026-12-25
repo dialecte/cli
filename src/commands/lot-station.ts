@@ -1,6 +1,6 @@
 /**
  * `dialecte lot station <id> start|end <station> ... | --from <file.json> [--json]` (33L0 sections 3, 4 "Station
- * events", 5, 12): records one station event in the lot's `events.jsonl`. The pairing and retry rules read the file
+ * events", 5, 12): records one station event in the lot's `events.jsonl`. The run an end names and its first end are read from the file
  * before the one append (no lock); concurrent retries are resolved by readers.
  */
 import { join, resolve } from 'node:path'
@@ -8,11 +8,10 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { verbPlaceOf } from '../lib/cli-floor/verb-places.ts'
 import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
-import { pairRuns } from '../lib/events/pair-runs.ts'
-import { startsByRun, startsOf, withStartKey } from '../lib/events/paired-key.ts'
+import { startsOf, withStartKey } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { runnerAttestationFaults, runnerRecordOf } from '../lib/events/runner-attestation.ts'
-import { ORDERED_FIELD, STATION_COST_FIELDS } from '../lib/events/station-event.constants.ts'
+import { ORDERED_FIELD } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { verdictOptionOf } from '../lib/events/station-words.ts'
 import { worktreeCliOf } from '../lib/events/worktree-cli.ts'
@@ -68,7 +67,6 @@ import {
 	SKILL_FILE_NAME,
 	SKIP_FORM,
 	STATION_LINES,
-	STATION_PAIRING_FIELDS,
 	STATION_REFUSALS,
 	STATION_START_REFUSED_STATES,
 	STATION_VERB_WORD,
@@ -123,7 +121,7 @@ function stationEventCall(params: LotStationParams): CommandResult {
 		const event = eventOf({ request, identity, cwd: params.cwd, now: params.now })
 		const decision = decide({ request, identity, state, event, events })
 		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
-		const checked = callChecksOf({ request, input, lotFolder, decision, json, events, ...params })
+		const checked = callChecksOf({ request, input, lotFolder, decision, json, ...params })
 		if ('exit' in checked) return checked.exit
 		const { reopen } = checked
 		let reopenNotes: string[] = []
@@ -278,7 +276,6 @@ function startChecksOf(params: {
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
-	events: LotEvent[]
 }): { exit: CommandResult } | { reopen: ReopenDecision; ordered: boolean; runner?: RunnerRecord } {
 	const { request, input, lotFolder, decision, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.start')
@@ -306,7 +303,6 @@ function callChecksOf(params: {
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
-	events: LotEvent[]
 }): { exit: CommandResult } | { reopen: ReopenDecision; stamp: Record<string, unknown> } {
 	const started = startChecksOf(params)
 	if ('exit' in started) return started
@@ -331,11 +327,10 @@ function endChecksOf(params: {
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
-	events: LotEvent[]
 }): { exit: CommandResult } | { runner?: RunnerRecord } {
 	const { decision, request, input, lotFolder, json } = params
-	if (!('write' in decision) || decision.write.kind !== 'station.end') return {}
-	const attested = attestedOf({ ...params, event: decision.write })
+	if (!('closes' in decision)) return {}
+	const attested = attestedOf({ ...params, event: decision.write, closes: decision.closes })
 	if ('exit' in attested) return attested
 	const frozen = frozenEditRefusal({
 		input,
@@ -352,7 +347,8 @@ function attestedOf(params: {
 	request: StationRequest
 	json: boolean
 	runner?: RunnerAttestation
-	events: LotEvent[]
+	/** The start an end closes (none for a start). */
+	closes?: LotEvent
 	event: LotEvent
 }): { exit: CommandResult } | { runner?: RunnerRecord } {
 	const { runner, json } = params
@@ -528,7 +524,7 @@ function isReviewEnd(request: StationRequest): boolean {
 	return request.phase === 'end' && REVIEW_STATIONS.includes(request.station)
 }
 
-/** True when the call must read the events first: an end (pairing, retries) or an `--event` id. */
+/** True when the call must read the events first: an end (the first end of its run) or an `--event` id. */
 function needsEvents(request: StationRequest): boolean {
 	return request.phase === 'end' || request.hostEvent !== null
 }
@@ -627,7 +623,7 @@ function ledgerRecordOf(params: { worktree: string }): {
 /**
  * The call decided against the events already written: a repeated `--event` answers the first event, whatever the
  * lot's state now (or is refused when its fields or its `--run` differ); a start is refused on a closed lot, else
- * writes a new run; an end pairs with its start, or is a retry, or is recorded alone.
+ * writes a new run; an end goes to the end of the run it names (`endOfRun`).
  */
 function decide(call: StationCall): StationDecision {
 	const { request, identity, state, event, events } = call
@@ -664,15 +660,13 @@ function decide(call: StationCall): StationDecision {
 		const write = { ...event, run: event.id }
 		return { write: orderedOf(write), outcome: outcomeOf({ call, recorded: 'new', run: event.id }) }
 	}
-	if (request.run !== undefined) return endOfRun({ call, run: request.run })
-	return endWithoutRun(call)
+	return endOfRun({ call, run: request.run })
 }
 
 /**
- * An end naming its run: refused when no station start of the lot has that run (the first start `pairRuns` pairs to it),
- * or when its station, step, round or attempt
- * differs from that start's; a second end of the run is `already` when its host-given fields are the first end's,
- * refused otherwise.
+ * An end naming its run: refused when no station start of the lot has that run (the first start `pairRuns` pairs to it)
+ * or when that start is of another station; a second end of the run is `already` when its host-given fields are the
+ * first end's, refused otherwise. The end takes its start's step, round and attempt.
  */
 function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 	const { call, run } = params
@@ -687,12 +681,12 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 				}),
 			],
 		}
-	if (!keyGivenMatches({ start, end: call.event }))
+	if (start.station !== call.event.station)
 		return {
 			refusal: [
 				fillMessage({
-					template: STATION_REFUSALS.runOtherKey,
-					values: { verb: STATION_VERB, run, id: start.id },
+					template: STATION_REFUSALS.runOtherStation,
+					values: { verb: STATION_VERB, run, id: start.id, station: String(start.station) },
 				}),
 			],
 		}
@@ -714,83 +708,11 @@ function endOfRun(params: { call: StationCall; run: string }): StationDecision {
 	return {
 		write: orderedOf({ ...withStartKey({ end: call.event, start }), run }),
 		outcome: outcomeOf({ call, recorded: 'new', run }),
+		closes: start,
 	}
 }
 
-/**
- * An end without `--run`: the one open start of its station whose step, round and attempt are those the end gives
- * (a field the end leaves out matches any); several are refused; with
- * none, a retry of the last end of that key when it carries a cost field and the same host-given fields, else an
- * end recorded alone (`run` its own id, `started: null`).
- */
-function endWithoutRun(call: StationCall): StationDecision {
-	const { event, events } = call
-	const { runs } = pairRuns({ events })
-	const starts = startsByRun({ runs })
-	const open = runs
-		.filter(function isOpenStartOfKey(run) {
-			return (
-				run.start !== undefined &&
-				run.end === undefined &&
-				keyGivenMatches({ start: run.start, end: event })
-			)
-		})
-		.map(function startId(run) {
-			return run.run
-		})
-	if (open.length > 1)
-		return {
-			refusal: [
-				fillMessage({
-					template: STATION_REFUSALS.severalOpen,
-					values: {
-						verb: STATION_VERB,
-						count: String(open.length),
-						station: String(event.station),
-					},
-				}),
-				...open.map(function runLine(run) {
-					return `  ${run}`
-				}),
-			],
-		}
-	if (open.length === 1) {
-		const start = starts.get(open[0])
-		return {
-			write: orderedOf({ ...withStartKey({ end: event, start }), run: open[0] }),
-			outcome: outcomeOf({ call, recorded: 'new', run: open[0] }),
-		}
-	}
-	const last = retryOf({ call, starts })
-	if (last !== undefined)
-		return { outcome: outcomeOf({ call, recorded: 'already', run: runOf(last) }) }
-	return {
-		write: orderedOf({ ...event, run: event.id, started: null }),
-		outcome: { ...outcomeOf({ call, recorded: 'new', run: event.id }), alone: true },
-	}
-}
-
-/**
- * The end an end without a start repeats: the last end of its station that agrees with it once both are completed
- * from that end's own start (an end recorded alone has no start: it agrees strictly), when it carries a cost field and
- * the host-given fields of the two completed ends are equal; undefined otherwise.
- */
-function retryOf(params: {
-	call: StationCall
-	starts: Map<string, LotEvent>
-}): LotEvent | undefined {
-	const { call, starts } = params
-	const last = [...call.events].reverse().find(function agreesWithEnd(each) {
-		return (
-			each.kind === 'station.end' &&
-			sameKey(...completedPair({ first: each, second: call.event, starts }))
-		)
-	})
-	if (last === undefined || !carriesCost(last)) return undefined
-	return sameCompleted({ first: last, second: call.event, starts }) ? last : undefined
-}
-
-/** The two events completed from the start of the first one's run (a start, or an end recorded alone, stays as it is). */
+/** The two events completed from the start of the first one's run (a start, or a legacy end recorded alone, stays as it is). */
 function completedPair(params: {
 	first: LotEvent
 	second: LotEvent
@@ -836,7 +758,7 @@ function outcomeOf(params: {
 					values: { name: call.identity.name, station: call.request.station, run },
 				}) + verdictOptionOf({ station: call.request.station })
 			: null
-	return { recorded, run, next, alone: false }
+	return { recorded, run, next }
 }
 
 /** Exit 0: `{ recorded, run, next }` under `--json`, else the lines saying it. */
@@ -885,7 +807,7 @@ function answerOf(params: {
 					fillMessage({
 						template: request.phase === 'start' ? STATION_LINES.started : STATION_LINES.ended,
 						values,
-					}) + (outcome.alone ? STATION_LINES.alone : ''),
+					}),
 				]
 	lines.push(...reopenLinesOf({ outcome, identity: params.identity, reopen: params.reopen }))
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
@@ -923,31 +845,6 @@ function hostGivenOf(event: LotEvent): Record<string, unknown> {
 			return { name: skill.name, how: skill.how }
 		})
 	return given
-}
-
-/** True when both events name the same station, step, round and attempt. */
-function sameKey(first: LotEvent, second: LotEvent): boolean {
-	return STATION_PAIRING_FIELDS.every(function sameField(field) {
-		return first[field] === second[field]
-	})
-}
-
-/**
- * True when every pairing field the end gives (station always; step, round, attempt when given) is its start's: an
- * end naming its run need not say the key again, but never says another.
- */
-function keyGivenMatches(params: { start: LotEvent; end: LotEvent }): boolean {
-	const { start, end } = params
-	return STATION_PAIRING_FIELDS.every(function sameWhenGiven(field) {
-		return end[field] === undefined || end[field] === start[field]
-	})
-}
-
-/** True when the event carries one cost field at least. */
-function carriesCost(event: LotEvent): boolean {
-	return STATION_COST_FIELDS.some(function holdsField(field) {
-		return event[field] !== undefined
-	})
 }
 
 /** The run of an event: its `run`, else its own id. */

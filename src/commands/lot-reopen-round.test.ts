@@ -248,10 +248,10 @@ function walkNextOf(lotFolder: string): unknown {
 function passedThenReopened(): ReadyLot {
 	const lot = reopenableLot()
 	writeRound({ lot, round: 1, verdict: 'approve' })
-	startIn({ lot, words: reopenWords(), now: VERB_NOW })
+	const started = startIn({ lot, words: reopenWords(), now: VERB_NOW })
 	startIn({
 		lot,
-		words: ['end', 'test-writer', '--step', '1'],
+		words: ['end', 'test-writer', '--run', /--run (\S+)/.exec(started.output)?.[1] ?? 'no-run'],
 		now: new Date(VERB_NOW.getTime() + 60_000),
 	})
 	return lot

@@ -212,7 +212,7 @@ const B3A_SCRIPT: Stage[] = [
 		tail: `implementer --step 3 waits for step 2, not done yet: ${START} test-reviewer --step 2`,
 	}),
 	started('start test-reviewer --step 2'),
-	ended('end test-reviewer --step 2 --verdict approve'),
+	ended('end test-reviewer --run {run} --verdict approve'),
 	reads(GREEN_1),
 	refused({
 		call: 'start implementer --step 3',
@@ -220,7 +220,7 @@ const B3A_SCRIPT: Stage[] = [
 		tail: `implementer --step 3 waits for step 2, not done yet: ${START} implementer --step 2`,
 	}),
 	started('start implementer --step 2'),
-	ended('end implementer --step 2'),
+	ended('end implementer --run {run}'),
 	reads(GREEN_2),
 	played({ check: 'tdd-green', exit: 0 }),
 	reads(
@@ -237,7 +237,7 @@ const B3B_SCRIPT: Stage[] = [
 		tail: `implementer --step 4 waits for step 2, not done yet: ${START} implementer --step 2`,
 	}),
 	started('start implementer --step 2'),
-	ended('end implementer --step 2'),
+	ended('end implementer --run {run}'),
 	refused({
 		call: 'start implementer --step 3',
 		head: HEAD_2,
@@ -254,7 +254,7 @@ const B3B_SCRIPT: Stage[] = [
 const B3B_ROUTE_SCRIPT: Stage[] = [
 	...B3B_SCRIPT,
 	started('start test-writer --step 3'),
-	ended('end test-writer --step 3'),
+	ended('end test-writer --run {run}'),
 	played({ check: 'tdd-red', exit: 0 }),
 	reads(
 		nextOf({
@@ -264,7 +264,7 @@ const B3B_ROUTE_SCRIPT: Stage[] = [
 		}),
 	),
 	started('start implementer --step 1'),
-	ended('end implementer --step 1'),
+	ended('end implementer --run {run}'),
 	reads(GREEN_1),
 	played({ check: 'tdd-green', exit: 1 }),
 	reads(GREEN_1),
@@ -274,7 +274,7 @@ const B3B_ROUTE_SCRIPT: Stage[] = [
 		tail: `implementer --step 4 waits for step 2, not done yet: ${START} implementer --step 2`,
 	}),
 	started('start implementer --step 2'),
-	ended('end implementer --step 2'),
+	ended('end implementer --run {run}'),
 	reads(GREEN_2),
 	refused({
 		call: 'start implementer --step 4',
@@ -282,7 +282,7 @@ const B3B_ROUTE_SCRIPT: Stage[] = [
 		tail: `implementer --step 4 waits for step 3, not done yet: ${START} test-reviewer --step 3`,
 	}),
 	started('start test-reviewer --step 3'),
-	ended('end test-reviewer --step 3 --verdict approve'),
+	ended('end test-reviewer --run {run} --verdict approve'),
 	reads(GREEN_2),
 	refused({
 		call: 'start implementer --step 4',
@@ -290,10 +290,10 @@ const B3B_ROUTE_SCRIPT: Stage[] = [
 		tail: `implementer --step 4 waits for step 3, not done yet: ${START} implementer --step 3`,
 	}),
 	started('start implementer --step 3'),
-	ended('end implementer --step 3'),
+	ended('end implementer --run {run}'),
 	reads(GREEN_3),
 	started('start implementer --step 4'),
-	ended('end implementer --step 4'),
+	ended('end implementer --run {run}'),
 	played({ check: 'tdd-green', exit: 0 }),
 	reads({
 		kind: 'snapshot',
