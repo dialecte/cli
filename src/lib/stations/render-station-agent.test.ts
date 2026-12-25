@@ -37,8 +37,8 @@ function toolsOf(station: string): string[] {
 
 describe('claudeModelAlias', () => {
 	it.each([
-		['Sonnet 5.5', 'sonnet'],
-		['Opus 5.5', 'opus'],
+		['Sonnet 5.6', 'sonnet'],
+		['Opus 5.6', 'opus'],
 		['Haiku 5.5', 'haiku'],
 		['Fable 5.2', 'fable'],
 		['Sol', undefined],

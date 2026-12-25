@@ -22,7 +22,7 @@ export const STATION_AGENT_PREFIX = 'dialecte-'
 /** Where Claude Code reads the agents of a project. */
 export const CLAUDE_AGENTS_FOLDER = '.claude/agents'
 
-/** The model names Claude Code accepts in `model:`; the tier map's name (`Sonnet 5.5`) starts with one of them. */
+/** The model names Claude Code accepts in `model:`; the tier map's name (`Sonnet 5.6`) starts with one of them. */
 export const CLAUDE_MODEL_ALIASES: readonly string[] = ['haiku', 'sonnet', 'opus', 'fable']
 
 const READ_TOOLS = ['Read', 'Glob', 'Grep', 'Skill'] as const

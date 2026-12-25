@@ -20,7 +20,7 @@ import type {
 	StationDefinition,
 } from './station-agents.types.ts'
 
-/** The `model:` value Claude Code accepts for a tier-map model name (`Sonnet 5.5` -> `sonnet`). */
+/** The `model:` value Claude Code accepts for a tier-map model name (`Sonnet 5.6` -> `sonnet`). */
 export function claudeModelAlias(modelName: string): string | undefined {
 	const alias = modelName.split(' ')[0].toLowerCase()
 	return CLAUDE_MODEL_ALIASES.includes(alias) ? alias : undefined

@@ -11,6 +11,9 @@ describe('answerModels', () => {
 		expect(output).toMatch(/^strong {4}Sol \(high\)$/m)
 		expect(output).toMatch(/^frontier {2}Astra$/m)
 		expect(output).toContain('checked 2026-10-28')
+		expect(answerModels({ vendor: 'anthropic', json: false }).output).toContain(
+			'checked 2026-12-25',
+		)
 		expect(output).toMatch(/^fast {6}search and locate/m)
 	})
 
@@ -52,6 +55,39 @@ describe('answerModels', () => {
 		expect(parsed.tiers.frontier).toEqual({ model: 'Fable 5.2' })
 	})
 
+	it.each([
+		['fast', 'Haiku 5.5'],
+		['standard', 'Sonnet 5.6'],
+		['strong', 'Opus 5.6'],
+		['frontier', 'Fable 5.2'],
+	])('vendor anthropic -> %s tier is %s', (tier, model) => {
+		const parsed = JSON.parse(answerModels({ vendor: 'anthropic', json: true }).output)
+
+		expect(parsed.tiers[tier]).toEqual({ model })
+	})
+
+	it.each([
+		['anthropic', '2026-12-25'],
+		['openai', '2026-10-28'],
+		['google', '2026-10-28'],
+		['microsoft', '2026-10-28'],
+	])('vendor %s, text -> checked %s', (vendor, date) => {
+		const { output } = answerModels({ vendor, json: false })
+
+		expect(output).toContain(`vendor ${vendor}  (checked ${date})`)
+	})
+
+	it.each([
+		['anthropic', '2026-12-25'],
+		['openai', '2026-10-28'],
+		['google', '2026-10-28'],
+		['microsoft', '2026-10-28'],
+	])('vendor %s, json -> checkedAt %s', (vendor, date) => {
+		const { checkedAt } = JSON.parse(answerModels({ vendor, json: true }).output)
+
+		expect(checkedAt).toBe(date)
+	})
+
 	it('no vendor known -> exit 2 with the command to set it', () => {
 		const { output, exitCode } = answerModels({ vendor: undefined, json: false })
 
@@ -65,6 +101,9 @@ describe('answerModels', () => {
 
 		expect(parsed.vendor).toBe('google')
 		expect(parsed.checkedAt).toBe('2026-10-28')
+		expect(JSON.parse(answerModels({ vendor: 'anthropic', json: true }).output).checkedAt).toBe(
+			'2026-12-25',
+		)
 		expect(parsed.tiers.strong).toEqual({ model: 'Pro' })
 		expect(parsed.note).toContain('flagship')
 		expect(Object.keys(parsed.definitions)).toEqual(['fast', 'standard', 'strong', 'frontier'])
