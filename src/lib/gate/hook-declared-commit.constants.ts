@@ -2,7 +2,7 @@ import type {
 	CleanupFrom,
 	CleanupMode,
 	MessageSource,
-	RefusedReason,
+	SharedRefusedReason,
 } from './hook-declared-commit.types.ts'
 
 /** The hook's commit-set step (`hook-commit-set.ts`), as its line names it. */
@@ -11,7 +11,7 @@ export const COMMIT_SET_STEP = { name: 'commit-set', run: '' } as const
 /**
  * The texts of the hook's commit-set step: `{state}` a lot's state, `{index}` an entry's place in the list, `{of}`
  * its length, `{message}` an entry's message, `{paths}` paths, `{entry}` the entry a path belongs to, `{path}` the path two entries share,
- * `{earlier}` and `{later}` the two entries holding it, `{lot}` the lot's name.
+ * `{earlier}` and `{later}` the two entries holding it, `{lot}` the lot's name. `unplaced` and `unplacedCommitted` are the texts for one path, `unplacedEach` and `unplacedCommittedEach` for several.
  */
 export const COMMIT_SET_TEXTS = {
 	whole: 'whole commit',
@@ -34,8 +34,12 @@ export const COMMIT_SET_TEXTS = {
 		'{path} is in entries {earlier} and {later} of the commit list: commit everything, or fix the brief',
 	unplaced:
 		'{paths} in no entry of the commit list: move it into an open entry, or append one, or remove it if it is not meant to be committed: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>',
+	unplacedEach:
+		'{paths} in no entry of the commit list: move each into an open entry, or append one, or remove it if it is not meant to be committed: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>',
 	unplacedCommitted:
 		"{paths} in no entry of the commit list, committed on the lot's branch already: place it into the last entry: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>",
+	unplacedCommittedEach:
+		"{paths} in no entry of the commit list, committed on the lot's branch already: place each into the last entry: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>",
 	wayOut: 'stage the whole of each entry up to one and leave the rest, or commit everything',
 	unplacedWayOut: 'place each path in an entry first: the whole commit needs every path placed too',
 } as const
@@ -79,7 +83,7 @@ export const COMMIT_MSG_DEFAULT_WHY: Record<MessageSource, string> = {
 	unknown: 'no editor known (a hand run)',
 }
 
-/** The refusal text of each reason a partial commit is refused. */
+/** The refusal text of each reason a partial commit is refused through the shared render (`unplaced` has its own). */
 export const COMMIT_SET_REFUSAL_TEMPLATES = {
 	split: COMMIT_SET_TEXTS.split,
 	reverted: COMMIT_SET_TEXTS.reverted,
@@ -87,8 +91,7 @@ export const COMMIT_SET_REFUSAL_TEMPLATES = {
 	empty: COMMIT_SET_TEXTS.empty,
 	'no-base': COMMIT_SET_TEXTS.noBase,
 	overlap: COMMIT_SET_TEXTS.overlap,
-	unplaced: COMMIT_SET_TEXTS.unplaced,
-} as const satisfies Record<RefusedReason, string>
+} as const satisfies Record<SharedRefusedReason, string>
 
 /** What a refusal's paths are joined with. */
 export const COMMIT_SET_PATH_SEPARATOR = ', '

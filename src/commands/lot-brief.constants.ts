@@ -9,7 +9,8 @@ export const LOT_BRIEF_LINES = {
 		"lot brief: {field} changed: only the summary, the issue, the reviewer sections, step titles and behaviours, each lot's commit message and paths, and lots appended at the end change after the start, nothing written",
 	moved: 'moved {path}: entry {from} → entry {to}',
 	placed: 'placed {path}: entry {to}',
-	removed: 'removed {path} from entry {from} (unplaced: the next commit touching it is refused)',
+	removed:
+		'removed {path} from entry {from} (unplaced: every commit is refused while it differs from the lot base)',
 	appended: 'appended entry {entry}: {message}',
 	moveSigner:
 		'lot brief: {lot}: a path move is signed by a person or the orchestrator, not {by} (a lot session or a station): nothing written',

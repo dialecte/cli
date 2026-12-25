@@ -32,7 +32,12 @@ import { hasHead, isMergeInProgress } from './hook-tdd.ts'
 import type { BriefLot } from '../store/brief.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
-import type { CommitSetRun, DeclaredPartial, JudgedCommit } from './hook-declared-commit.types.ts'
+import type {
+	CommitSetRun,
+	DeclaredPartial,
+	JudgedCommit,
+	SharedRefusal,
+} from './hook-declared-commit.types.ts'
 import type { HookLot } from './hook-design.types.ts'
 
 /**
@@ -117,11 +122,24 @@ function unplacedRunOf(params: {
 }): CommitSetRun {
 	const { paths, lot } = params
 	const committed = new Set(params.committed)
+	const open = paths.filter((path) => !committed.has(path))
+	const placed = paths.filter((path) => committed.has(path))
 	const parts = [
-		{ template: COMMIT_SET_TEXTS.unplaced, named: paths.filter((path) => !committed.has(path)) },
 		{
-			template: COMMIT_SET_TEXTS.unplacedCommitted,
-			named: paths.filter((path) => committed.has(path)),
+			template: countedTemplateOf({
+				paths: open,
+				one: COMMIT_SET_TEXTS.unplaced,
+				several: COMMIT_SET_TEXTS.unplacedEach,
+			}),
+			named: open,
+		},
+		{
+			template: countedTemplateOf({
+				paths: placed,
+				one: COMMIT_SET_TEXTS.unplacedCommitted,
+				several: COMMIT_SET_TEXTS.unplacedCommittedEach,
+			}),
+			named: placed,
 		},
 	]
 	const reason = parts
@@ -137,6 +155,11 @@ function unplacedRunOf(params: {
 		result: resultOf({ status: 'failed', reason, tail: COMMIT_SET_TEXTS.unplacedWayOut }),
 		declared: undefined,
 	}
+}
+
+/** The text of an unplaced part for its paths: `one` names a single path, `several` says each of them. */
+function countedTemplateOf(params: { paths: string[]; one: string; several: string }): string {
+	return params.paths.length > 1 ? params.several : params.one
 }
 
 /** The tdd step's result for a declared partial commit: skipped, the receipts prove the lot's last commit. */
@@ -192,7 +215,7 @@ function runOf(params: { verdict: JudgedCommit; left: string[] }): CommitSetRun 
 }
 
 /** The text of a refusal: which rule, the entry and the paths it names. */
-function refusalTextOf(verdict: Extract<JudgedCommit, { kind: 'refused' }>): string {
+function refusalTextOf(verdict: SharedRefusal): string {
 	return fillMessage({
 		template: COMMIT_SET_REFUSAL_TEMPLATES[verdict.reason],
 		values: refusalValuesOf(verdict),
@@ -200,9 +223,7 @@ function refusalTextOf(verdict: Extract<JudgedCommit, { kind: 'refused' }>): str
 }
 
 /** The values a refusal's text names: the shared path and both entries (1-based), or the entry and its paths. */
-function refusalValuesOf(
-	verdict: Extract<JudgedCommit, { kind: 'refused' }>,
-): Record<string, string> {
+function refusalValuesOf(verdict: SharedRefusal): Record<string, string> {
 	if (verdict.reason === 'overlap')
 		return {
 			path: verdict.shared,

@@ -19,6 +19,7 @@ import {
 	LOT_SESSION,
 	MOVE_REASON,
 	PERSON,
+	PERSON_FROM_MAIN,
 	R1_MOVED,
 	X_FILE_ENTRY,
 } from '../../test/lot-brief-move.constants.ts'
@@ -95,7 +96,7 @@ const ACCEPTED_APPEND_ROWS: AcceptedMoveRow[] = [
 		title: 'R15: every entry committed, the added review file in an appended entry',
 		...EVERY_ENTRY_LOT,
 		moved: [X_ENTRY, Y_ENTRY, REVIEW_ENTRY],
-		by: PERSON,
+		...PERSON_FROM_MAIN,
 		lines: [`appended entry 3: ${REVIEW_ENTRY.message}`, `placed ${ADDED_PATH}: entry 3`],
 	},
 	{
@@ -103,7 +104,7 @@ const ACCEPTED_APPEND_ROWS: AcceptedMoveRow[] = [
 		...EVERY_ENTRY_LOT,
 		added: REVIEW_FOLDER,
 		moved: [X_ENTRY, Y_ENTRY, { ...REVIEW_ENTRY, paths: [REVIEW_FOLDER] }],
-		by: PERSON,
+		...PERSON_FROM_MAIN,
 		lines: [`appended entry 3: ${REVIEW_ENTRY.message}`, `placed ${REVIEW_FOLDER}: entry 3`],
 	},
 	{
@@ -111,7 +112,7 @@ const ACCEPTED_APPEND_ROWS: AcceptedMoveRow[] = [
 			'R18: in flight, signed by a person, the last entry naming no committed path: the fragment into it, an uncommitted path into an appended entry',
 		...IN_FLIGHT_OPEN_LOT,
 		moved: IN_FLIGHT_PLACED,
-		by: PERSON,
+		...PERSON_FROM_MAIN,
 		lines: IN_FLIGHT_PLACED_LINES,
 	},
 	{
@@ -119,7 +120,7 @@ const ACCEPTED_APPEND_ROWS: AcceptedMoveRow[] = [
 			'R24: in flight, signed by a person: the append also places the fragment into the last existing entry',
 		...IN_FLIGHT_LOT,
 		moved: IN_FLIGHT_PLACED,
-		by: PERSON,
+		...PERSON_FROM_MAIN,
 		lines: IN_FLIGHT_PLACED_LINES,
 	},
 	{
@@ -127,11 +128,11 @@ const ACCEPTED_APPEND_ROWS: AcceptedMoveRow[] = [
 			'R25: equal length, [e1, e2, e3] -> [e1, e3, new], no committed work in e2 or e3, none in no entry: rewritten in place',
 		...ENTRY_ONE_LOT,
 		moved: REWRITTEN_IN_PLACE,
-		by: PERSON,
+		...PERSON_FROM_MAIN,
 		lines: [
 			'placed src/v.ts: entry 3',
 			'moved src/w.ts: entry 3 → entry 2',
-			'removed src/y.ts from entry 2 (unplaced: the next commit touching it is refused)',
+			'removed src/y.ts from entry 2 (unplaced: every commit is refused while it differs from the lot base)',
 			'moved src/z.ts: entry 3 → entry 2',
 		],
 	},
@@ -259,7 +260,7 @@ describe('dialecte lot brief - appended entries', { timeout: STORE_CASE_TIMEOUT 
 		function acceptedRow(row) {
 			const lot = movableLot(row)
 
-			expect(moveOutcomeOf({ lot, lots: row.moved, by: row.by })).toEqual({
+			expect(moveOutcomeOf({ lot, lots: row.moved, by: row.by, place: row.place })).toEqual({
 				exitCode: 0,
 				lines: [...row.lines, expect.stringMatching(rewrittenBy({ by: row.by }))],
 				lots: row.moved,
@@ -282,8 +283,8 @@ describe('dialecte lot brief - appended entries', { timeout: STORE_CASE_TIMEOUT 
 		const appended = [...ENTRY_ONE_COMMITTED, V_ENTRY]
 
 		expect({
-			shorter: moveOutcomeOf({ lot, lots: [X_ENTRY, Y_ENTRY] }),
-			longer: moveOutcomeOf({ lot, lots: appended }),
+			shorter: moveOutcomeOf({ lot, lots: [X_ENTRY, Y_ENTRY], ...PERSON_FROM_MAIN }),
+			longer: moveOutcomeOf({ lot, lots: appended, ...PERSON_FROM_MAIN }),
 		}).toEqual({
 			shorter: {
 				exitCode: 1,
@@ -309,8 +310,8 @@ describe('dialecte lot brief - appended entries', { timeout: STORE_CASE_TIMEOUT 
 			row.damage(lot)
 
 			expect({
-				move: moveOutcomeOf({ lot, lots: R1_MOVED }),
-				message: moveOutcomeOf({ lot, lots: MESSAGE_ONLY }),
+				move: moveOutcomeOf({ lot, lots: R1_MOVED, ...PERSON_FROM_MAIN }),
+				message: moveOutcomeOf({ lot, lots: MESSAGE_ONLY, ...PERSON_FROM_MAIN }),
 			}).toEqual({
 				move: {
 					exitCode: 1,
@@ -333,7 +334,7 @@ describe('dialecte lot brief - appended entries', { timeout: STORE_CASE_TIMEOUT 
 		)
 
 		expect({
-			move: moveOutcomeOf({ lot, lots: R1_MOVED, by: PERSON }).exitCode,
+			move: moveOutcomeOf({ lot, lots: R1_MOVED, ...PERSON_FROM_MAIN }).exitCode,
 			message: moveOutcomeOf({ lot, lots: reworded, by: LOT_SESSION, place: 'own-worktree' }),
 		}).toEqual({
 			move: 0,
@@ -369,7 +370,7 @@ describe('dialecte lot brief - appended entries', { timeout: STORE_CASE_TIMEOUT 
 		const work = pathsBefore({ lots: moved, to: moved.length })
 
 		expect(
-			[moveOutcomeOf({ lot, lots: moved })].map(function verdictsOf(outcome) {
+			[moveOutcomeOf({ lot, lots: moved, ...PERSON_FROM_MAIN })].map(function verdictsOf(outcome) {
 				return {
 					exitCode: outcome.exitCode,
 					review: declaredCommitOf({

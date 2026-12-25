@@ -16,11 +16,12 @@ export type MoveLotFixture = {
 	added: string
 }
 
-/** A move `lot brief` takes: the new entries, the signer, the lines printed before the written line. */
+/** A move `lot brief` takes: the new entries, the signer, where it runs, the lines printed before the written line. */
 export type AcceptedMoveRow = MoveLotFixture & {
 	title: string
 	moved: BriefLot[]
 	by: string
+	place: MovePlace
 	lines: string[]
 }
 

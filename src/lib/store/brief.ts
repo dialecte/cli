@@ -146,9 +146,11 @@ export function checkBriefFields(params: { value: unknown; rules: BriefRules }):
 		...(rules === 'rewrite' ? [] : lotScopeFaults({ scope: scope.entries, lots: lots.lots })),
 		...lotsOverlapFaults(lots.lots),
 	]
-	if (refused.length > 0) return { refused, brief: undefined }
+	const [firstRefusal, ...otherRefusals] = refused
+	if (firstRefusal !== undefined)
+		return { refused: [firstRefusal, ...otherRefusals], brief: undefined }
 	return {
-		refused,
+		refused: [],
 		brief: {
 			schema: BRIEF_SCHEMA,
 			feature: value.feature as string,

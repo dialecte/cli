@@ -13,9 +13,12 @@ export const REVIEW_ENTRY = {
 	message: 'docs: the review',
 }
 
-/** The words of the route D7 fixes for a new path in no entry (`<lot>`, `<file>`, `<why>` filled or not). */
+/**
+ * The words of the route D7 fixes for a new path in no entry, after its verb (`move it` or `move each`, which the
+ * two-path row pins): `<lot>`, `<file>`, `<why>` filled or not.
+ */
 export const ROUTE_PHRASE =
-	'move it into an open entry, or append one, or remove it if it is not meant to be committed'
+	'into an open entry, or append one, or remove it if it is not meant to be committed'
 export const ROUTE_WORDS = ['lot brief', '--from', '--by', '--reason']
 
 /** D7's route for a path the lot's branch has committed already. */

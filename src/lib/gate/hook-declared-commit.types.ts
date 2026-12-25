@@ -14,6 +14,9 @@ export type PathsRefusedReason = 'split' | 'reverted' | 'order' | 'empty' | 'no-
 /** Why a commit is refused: a reason naming an entry and paths, two entries sharing a path, or paths in no entry. */
 export type RefusedReason = PathsRefusedReason | 'overlap' | 'unplaced'
 
+/** The refusal reasons rendered through one shared template each: every reason but `unplaced`, which has its own text per path count. */
+export type SharedRefusedReason = Exclude<RefusedReason, 'unplaced'>
+
 /** An entry of the commit list as the verdict reads it: its place, the touched paths it owns, its state and the paths it leaves. */
 export type ListedEntry = {
 	index: number
@@ -86,3 +89,6 @@ export type CommitCleanup = {
 	from: CleanupFrom
 	configured: string | undefined
 }
+
+/** A refusal rendered through the shared templates. */
+export type SharedRefusal = Extract<JudgedCommit, { kind: 'refused' }>

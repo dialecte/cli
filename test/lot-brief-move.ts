@@ -40,14 +40,13 @@ export function storedLotsOf(lot: ChangeRequestLot): BriefLot[] {
 }
 
 /**
- * `lot brief <lot> --from <the stored brief with lots> --by <by> --reason`, run from `place` (the main checkout when
- * left out); its exit code and output lines, and the stored entries read after it.
+ * `lot brief <lot> --from <the stored brief with lots> --by <by> --reason`, run from `place`; its exit code and output lines, and the stored entries read after it.
  */
 export function moveOutcomeOf(params: {
 	lot: ChangeRequestLot
 	lots: BriefLot[]
-	by?: string
-	place?: MovePlace
+	by: string
+	place: MovePlace
 }): MoveOutcome {
 	const { lot } = params
 	const stored = JSON.parse(readFileSync(join(lot.lotFolder, 'brief.json'), 'utf8')) as Record<
@@ -57,8 +56,8 @@ export function moveOutcomeOf(params: {
 	const from = join(temporaryFolder('dialecte-moved-brief-'), 'brief.json')
 	writeFileSync(from, `${JSON.stringify({ ...stored, lots: params.lots }, null, 2)}\n`)
 	const result = runLot({
-		cwd: placeOf({ lot, place: params.place ?? 'main' }),
-		argv: ['brief', LOT_NAME, '--from', from, '--by', params.by ?? PERSON, '--reason', MOVE_REASON],
+		cwd: placeOf({ lot, place: params.place }),
+		argv: ['brief', LOT_NAME, '--from', from, '--by', params.by, '--reason', MOVE_REASON],
 	})
 	return { exitCode: result.exitCode, lines: result.output.split('\n'), lots: storedLotsOf(lot) }
 }

@@ -42,7 +42,9 @@ export type ParsedBrief = {
 }
 
 /** What the git-free field checks return: the refusals, and the parsed brief only when there is none. */
-export type BriefFieldsResult = { refused: Refusal[]; brief: ParsedBrief | undefined }
+export type BriefFieldsResult =
+	| { refused: [Refusal, ...Refusal[]]; brief: undefined }
+	| { refused: []; brief: ParsedBrief }
 
 /** A brief that passed every check against the repository, the plan and the store. */
 export type CheckedBrief = {

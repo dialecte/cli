@@ -47,6 +47,7 @@ import {
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ParsedBrief } from '../lib/store/brief.types.ts'
+import type { Refusal } from '../lib/store/store.types.ts'
 
 export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
 	// read as every signing verb reads its line: the last value wins, every word after `--` is no option
@@ -137,29 +138,21 @@ function briefFaultLines(params: {
 	const signer = moving ? moveSignerRefusalOf(params) : undefined
 	if (signer !== undefined) return refusedWith(signer)
 	const fields = checkBriefFields({ value: params.next, rules: 'rewrite' })
-	const faults =
-		fields.brief === undefined
-			? fields.refused
-			: briefTextFaults({
-					brief: fields.brief,
-					root: params.root,
-					ids: folderPlanEntryIds({ folder: params.lotFolder }),
-				})
-	const [first] = faults
-	if (first !== undefined)
-		return refusedWith(
-			LOT_BRIEF_LINES.refused.replace('{detail}', () =>
-				first.detail.startsWith(first.field) ? first.detail : `${first.field}: ${first.detail}`,
-			),
-		)
-	const lots = fields.brief?.lots ?? []
-	const judged =
-		!moving || fields.brief === undefined
-			? { moves: [] }
-			: judgedMovesOf({ lotFolder: params.lotFolder, before, after: lots })
+	const { brief } = fields
+	if (brief === undefined) return refusedWith(faultLineOf(fields.refused[0]))
+	const [textFault] = briefTextFaults({
+		brief,
+		root: params.root,
+		ids: folderPlanEntryIds({ folder: params.lotFolder }),
+	})
+	if (textFault !== undefined) return refusedWith(faultLineOf(textFault))
+	const lots = brief.lots
+	const judged = moving
+		? judgedMovesOf({ lotFolder: params.lotFolder, before, after: lots })
+		: { moves: [] }
 	if ('refusal' in judged) return refusedWith(judged.refusal)
 	return {
-		...wiringLinesOfBrief({ ...params, next: fields.brief }),
+		...wiringLinesOfBrief({ ...params, next: brief }),
 		moved: movedLinesOf({
 			moves: judged.moves,
 			lots,
@@ -167,6 +160,13 @@ function briefFaultLines(params: {
 			written: writtenPathsOf([oldLots, params.next.lots]),
 		}),
 	}
+}
+
+/** The one line of a brief fault: its detail, led by its field unless the detail names it already. */
+function faultLineOf(fault: Refusal): string {
+	return LOT_BRIEF_LINES.refused.replace('{detail}', () =>
+		fault.detail.startsWith(fault.field) ? fault.detail : `${fault.field}: ${fault.detail}`,
+	)
 }
 
 /** A refusal of the new brief: its one line, no note, no move. */

@@ -9,6 +9,9 @@ export const PERSON = 'person-a'
 export const ORCHESTRATOR = 'orchestrator'
 export const LOT_SESSION = 'lot-session'
 
+/** The signer and place of the plain move: a person, from the main checkout. */
+export const PERSON_FROM_MAIN = { by: PERSON, place: 'main' } as const
+
 export const MOVE_REASON = 'a review file added after the start'
 
 /** The `lot brief` fixed-field refusal after `{field}`: paths and appended lots change after the start. */
@@ -113,6 +116,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...ENTRY_ONE_LOT,
 		moved: R1_MOVED,
 		by: PERSON,
+		place: 'main',
 		lines: [`placed ${ADDED_PATH}: entry 2`],
 	},
 	{
@@ -120,6 +124,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...ENTRY_ONE_LOT,
 		moved: R1_MOVED,
 		by: ORCHESTRATOR,
+		place: 'main',
 		lines: [`placed ${ADDED_PATH}: entry 2`],
 	},
 	{
@@ -127,6 +132,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...GLOB_LOT,
 		moved: [X_ENTRY, { ...Y_FRAGMENT_ENTRY, paths: ['changes/y.md', 'src/x/a.constants.ts'] }],
 		by: PERSON,
+		place: 'main',
 		lines: ['placed src/x/a.constants.ts: entry 2'],
 	},
 	{
@@ -134,6 +140,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...ENTRY_ONE_LOT,
 		moved: [X_ENTRY, Y_ENTRY, { ...Z_ENTRY, paths: [...Z_ENTRY.paths, 'src/v.ts'] }],
 		by: PERSON,
+		place: 'main',
 		lines: ['placed src/v.ts: entry 3'],
 	},
 	{
@@ -142,6 +149,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...IN_FLIGHT_LOT,
 		moved: [X_FILE_ENTRY, { ...Y_ENTRY, paths: ['src/y.ts', 'changes/x.md'] }],
 		by: PERSON,
+		place: 'main',
 		lines: ['placed changes/x.md: entry 2'],
 	},
 	{
@@ -149,6 +157,7 @@ export const ACCEPTED_MOVE_ROWS: AcceptedMoveRow[] = [
 		...ENTRY_ONE_LOT,
 		moved: PATH_ONLY_MOVED,
 		by: PERSON,
+		place: 'main',
 		lines: ['moved src/z.ts: entry 3 → entry 2'],
 	},
 ]

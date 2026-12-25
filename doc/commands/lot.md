@@ -1962,7 +1962,7 @@ first), and is judged against the paths the lot's worktree committed since its l
 entry that owns it, a committed path in no entry goes only into the last existing entry, an append waits until every
 committed path sits in an entry, and a path not committed never moves into or out of an entry owning committed work.
 Each moved path prints one line, entries counted from 1: `moved <path>: entry <i> → entry <j>`, `placed <path>: entry
-<j>`, `removed <path> from entry <i> (unplaced: the next commit touching it is refused)`, and `appended entry <k>:
+<j>`, `removed <path> from entry <i> (unplaced: every commit is refused while it differs from the lot base)`, and `appended entry <k>:
 <message>` before the lines of the paths it places.
 
 A lot started before this rule, holding a committed path in no entry, places that path into its last entry once

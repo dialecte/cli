@@ -17,6 +17,9 @@ type VerdictRow = {
 	verdict: Partial<DeclaredCommit>
 }
 
+/** A row of the D7 block, which states its base kind. */
+type UnplacedRow = Omit<VerdictRow, 'baseKind'> & { baseKind: 'fork' | 'head' }
+
 const A = 'src/a.ts'
 const B1 = 'src/b1.ts'
 const B2 = 'src/b2.ts'
@@ -248,13 +251,14 @@ const NEW = 'src/new.ts'
 const ZZ = 'src/zz.ts'
 
 /** D7: a held path in no entry is refused `unplaced` first, every such path named, sorted; a folder entry places its new file. */
-const UNPLACED_ROWS: VerdictRow[] = [
+const UNPLACED_ROWS: UnplacedRow[] = [
 	{
 		title: 'H1: a left-out new file in no entry -> refused unplaced, naming it',
 		lots: THREE,
 		work: [A, B1, B2, NEW],
 		done: [A],
 		left: [B1, B2, NEW],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
 	},
 	{
@@ -263,6 +267,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [A, ZZ, B1, B2, NEW],
 		done: [A, ZZ],
 		left: [B1, B2, NEW],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW, ZZ] },
 	},
 	{
@@ -271,6 +276,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [A, B1, B2, 'src/gone.ts'],
 		done: [A, 'src/gone.ts'],
 		left: [B1, B2],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/gone.ts'] },
 	},
 	{
@@ -279,6 +285,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [A, B1, B2, C, NEW],
 		done: [A, B1, B2, C, NEW],
 		left: [],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
 	},
 	{
@@ -291,6 +298,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: ['src/lib/new.ts', B1],
 		done: ['src/lib/new.ts'],
 		left: [B1],
+		baseKind: 'fork',
 		verdict: { kind: 'declared', index: 0, of: 2 },
 	},
 	{
@@ -300,6 +308,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [A, 'src/moved.ts', B1],
 		done: [A, 'src/moved.ts'],
 		left: [B1],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: ['src/moved.ts'] },
 	},
 	{
@@ -309,6 +318,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [B1, B2, C, ZZ],
 		done: [C, ZZ],
 		left: [B1, B2],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: [ZZ] },
 	},
 	{
@@ -331,6 +341,7 @@ const UNPLACED_ROWS: VerdictRow[] = [
 		work: [A, B1, NEW],
 		done: [A],
 		left: [B1, NEW],
+		baseKind: 'fork',
 		verdict: { kind: 'refused', reason: 'unplaced', paths: [NEW] },
 	},
 ]
@@ -345,8 +356,6 @@ describe('declaredCommitOf', () => {
 
 describe('declaredCommitOf - a path in no entry (D7)', () => {
 	it.each(UNPLACED_ROWS)('$title', ({ lots, work, done, left, baseKind, verdict }) => {
-		expect(
-			declaredCommitOf({ lots, work, done, left, baseKind: baseKind ?? 'fork' }),
-		).toMatchObject(verdict)
+		expect(declaredCommitOf({ lots, work, done, left, baseKind })).toMatchObject(verdict)
 	})
 })

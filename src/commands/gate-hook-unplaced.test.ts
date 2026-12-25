@@ -14,6 +14,11 @@ import { runHookIn } from '../../test/gate-hook.ts'
 import { addToScope, scopeGuardLotOf, stageIn } from '../../test/scope-guard-lot.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import {
+	COMMIT_SET_PATH_SEPARATOR,
+	COMMIT_SET_TEXTS,
+} from '../lib/gate/hook-declared-commit.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import {
 	COMMITTED_ROUTE,
 	LATER_PATHS,
 	LOOSE_A,
@@ -62,9 +67,9 @@ function unplacedLotOf(): ScopeGuardLot {
 }
 
 /** A `FAIL` commit-set line holding every word of `words`, in that order when `ordered`. */
-function refusalHolding(params: { words: string[]; ordered?: boolean }): RegExp {
+function refusalHolding(params: { words: string[]; ordered: boolean }): RegExp {
 	const escaped = params.words.map(escapedOf)
-	if (params.ordered === true) return new RegExp(`^FAIL: .*${escaped.join('.*')}`)
+	if (params.ordered) return new RegExp(`^FAIL: .*${escaped.join('.*')}`)
 	return new RegExp(`^${escaped.map((word) => `(?=.*${word})`).join('')}FAIL: `)
 }
 
@@ -110,10 +115,12 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 			},
 			line: refusalHolding({
 				words: [LOOSE_A, ROUTE_PHRASE, ...ROUTE_WORDS],
+				ordered: false,
 			}),
 		},
 		{
-			title: 'two new files in no entry, one staged and one left -> FAIL naming both, sorted',
+			title:
+				'two new files in no entry, one staged and one left -> FAIL naming both, sorted, then the route',
 			change: function stageOneLooseFile(lot) {
 				stageIn({
 					root: lot.worktree,
@@ -124,7 +131,10 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 					files: { ...laterFilesOf(), [LOOSE_A]: FILE },
 				})
 			},
-			line: refusalHolding({ words: [LOOSE_A, LOOSE_Z], ordered: true }),
+			line: refusalHolding({
+				words: [LOOSE_A, LOOSE_Z, ROUTE_PHRASE],
+				ordered: true,
+			}),
 		},
 		{
 			title: 'a whole commit holding a new file in no entry -> FAIL naming it, not a whole commit',
@@ -133,7 +143,7 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 					root: lot.worktree,
 					files: { 'src/a1.ts': FILE, ...laterFilesOf(), [LOOSE_A]: FILE },
 				}),
-			line: refusalHolding({ words: [LOOSE_A, ROUTE_PHRASE] }),
+			line: refusalHolding({ words: [LOOSE_A, ROUTE_PHRASE], ordered: false }),
 		},
 		{
 			title:
@@ -147,7 +157,7 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 				stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
 				writeFiles({ root: lot.worktree, files: laterFilesOf() })
 			},
-			line: refusalHolding({ words: [LOOSE_A, COMMITTED_ROUTE] }),
+			line: refusalHolding({ words: [LOOSE_A, COMMITTED_ROUTE], ordered: false }),
 		},
 	]
 
@@ -158,6 +168,79 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 		await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toMatchObject({
 			exitCode: 1,
 			line: expect.stringMatching(line),
+		})
+	})
+
+	type ExactRow = {
+		title: string
+		change: (lot: ScopeGuardLot) => void
+		template: string
+	}
+
+	const EXACT_ROWS: ExactRow[] = [
+		{
+			title: 'a new file in no entry -> the unplaced line exact (unplaced)',
+			change: ROWS[0].change,
+			template: COMMIT_SET_TEXTS.unplaced,
+		},
+		{
+			title:
+				'a path in no entry the branch committed already -> the committed line exact (unplacedCommitted)',
+			change: ROWS[3].change,
+			template: COMMIT_SET_TEXTS.unplacedCommitted,
+		},
+	]
+
+	it.each(EXACT_ROWS)('$title, with the way out printed under it', async ({ change, template }) => {
+		const lot = unplacedLotOf()
+		change(lot)
+
+		await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toMatchObject({
+			exitCode: 1,
+			line: `FAIL: ${fillMessage({ template, values: { lot: lot.name, paths: LOOSE_A } })}`,
+			output: expect.stringContaining(COMMIT_SET_TEXTS.unplacedWayOut),
+		})
+	})
+
+	type ExactSeveralRow = ExactRow & {
+		/** The paths the line names, sorted. */
+		paths: string[]
+	}
+
+	const EXACT_SEVERAL_ROWS: ExactSeveralRow[] = [
+		{
+			title: 'two new files in no entry -> the line for several paths exact (unplacedEach)',
+			change: ROWS[1].change,
+			template: COMMIT_SET_TEXTS.unplacedEach,
+			paths: [LOOSE_A, LOOSE_Z],
+		},
+		{
+			title:
+				'two paths in no entry the branch committed already -> the committed line for several paths exact (unplacedCommittedEach)',
+			change: function commitTwoLooseFiles(lot) {
+				stageIn({ root: lot.worktree, files: { [LOOSE_A]: FILE, [LOOSE_Z]: FILE } })
+				git({
+					root: lot.worktree,
+					args: ['commit', '-q', '--no-verify', '-m', 'feat: loose'],
+				})
+				stageIn({ root: lot.worktree, files: { 'src/a1.ts': FILE } })
+				writeFiles({ root: lot.worktree, files: laterFilesOf() })
+			},
+			template: COMMIT_SET_TEXTS.unplacedCommittedEach,
+			paths: [LOOSE_A, LOOSE_Z],
+		},
+	]
+
+	it.each(EXACT_SEVERAL_ROWS)('$title', async ({ change, template, paths }) => {
+		const lot = unplacedLotOf()
+		change(lot)
+
+		await expect(runHookIn({ cwd: lot.worktree }).then(viewOf)).resolves.toMatchObject({
+			exitCode: 1,
+			line: `FAIL: ${fillMessage({
+				template,
+				values: { lot: lot.name, paths: paths.join(COMMIT_SET_PATH_SEPARATOR) },
+			})}`,
 		})
 	})
 
@@ -247,7 +330,9 @@ describe(
 			]
 
 			expect({ before: commitSetLineOf(refused), moved, commits }).toEqual({
-				before: expect.stringMatching(refusalHolding({ words: [REVIEW_PATH, ROUTE_PHRASE] })),
+				before: expect.stringMatching(
+					refusalHolding({ words: [REVIEW_PATH, ROUTE_PHRASE], ordered: false }),
+				),
 				moved: 0,
 				commits: [
 					{ line: 'ok: entry 1 of 4: feat: a', title: 0 },
