@@ -23,6 +23,9 @@ export const OUT_DIR_FLAGS: readonly string[] = [OUT_DIR_FLAG, '--outDir', '-d']
 /** The flag of a build that stays and writes its out folder again at each change. */
 export const WATCH_FLAG = '--watch'
 
+/** The flags tsup only prints for: it exits 0 and builds nothing. */
+export const ASKING_FLAGS: readonly string[] = ['--help', '-h', '--version', '-v']
+
 /** The exit code answered for a build a signal killed. */
 export const KILLED_BUILD_EXIT = 1
 
@@ -31,5 +34,8 @@ export const WATCH_REFUSED =
 
 export const SWAP_LOCK_HELD =
 	'dist/ not replaced: process {pid} holds {lock}; run npm run build again once it has ended'
+
+export const BIN_NOT_BUILT =
+	'dist/ not replaced: the build exited 0 without writing {bin}; nothing swapped'
 
 export const TSUP_MISSING = 'tsup is not installed: run npm install, then npm run build'

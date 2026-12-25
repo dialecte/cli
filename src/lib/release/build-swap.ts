@@ -3,6 +3,7 @@
  * then renamed over those of `dist/`.
  */
 import {
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -17,6 +18,8 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { releasePidLock, takePidLock } from '../pid-lock.ts'
 import { isProcessAlive } from '../process-alive.ts'
 import {
+	ASKING_FLAGS,
+	BIN_NOT_BUILT,
 	BUILD_CACHE_FOLDER,
 	BUILD_FOLDER_PREFIX,
 	KILLED_BUILD_EXIT,
@@ -35,7 +38,8 @@ import type { BuildAndSwapParams } from './build-swap.types.ts'
 
 /**
  * Builds the package in a folder of its own, then moves its files into `dist/` once the build succeeds, one swap at a
- * time under a pid lock, so `dist/` is never missing nor a file of it half written. Arguments naming an out folder go
+ * time under a pid lock, so `dist/` is never missing nor a file of it half written. A build that exits 0 without the
+ * bin swaps nothing: it is refused, unless it only printed help or a version. Arguments naming an out folder go
  * to the build as they are, with no swap; `--watch` without one is refused. Answers the build's exit code, a failure
  * when a signal killed it; rejects when refused.
  */
@@ -58,11 +62,23 @@ export async function buildAndSwap(params: BuildAndSwapParams): Promise<number> 
 			args: [...args, OUT_DIR_FLAG, relative(root, built)],
 		})
 		if (exitCode !== 0) return exitCode ?? KILLED_BUILD_EXIT
+		if (!existsSync(join(built, LAST_SWAPPED_FILE))) {
+			if (writesNothing({ flags, built })) return exitCode
+			throw new Error(fillMessage({ template: BIN_NOT_BUILT, values: { bin: LAST_SWAPPED_FILE } }))
+		}
 		swapUnderLock({ root, built, deadlineMs: params.lockDeadlineMs ?? SWAP_LOCK_DEADLINE_MS })
 		return exitCode
 	} finally {
 		rmSync(built, { recursive: true, force: true })
 	}
+}
+
+/** Whether the run only asked tsup to print: an asking flag, and no file in the build folder. */
+function writesNothing(params: { flags: string[]; built: string }): boolean {
+	return (
+		params.flags.some((flag) => ASKING_FLAGS.includes(flag)) &&
+		filesUnder(params.built).length === 0
+	)
 }
 
 /** The flag an argument names, its `=value` left out. */

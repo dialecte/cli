@@ -28,9 +28,10 @@ receipts, then `check` and `rules` on the touched files. It runs no test suite: 
 push. `worktree add` copies the hooks folder into each new worktree.
 
 `npm run build` builds into a folder of its own and, once that succeeds, renames each file into `dist/`, so the built
-cli is never missing. In the main checkout, the `post-merge` hook runs it after a merge, such as a `git pull`; a linked
-worktree, or a checkout without `dist/`, builds nothing. The main checkout runs the cli as `node src/cli.ts`; from a
-linked worktree, run `tdd`, `gate`, `lot` and `handover` as `node <main checkout>/dist/cli.js`.
+cli is never missing. A build that exits 0 without writing `cli.js` replaces nothing. In the main checkout, the
+`post-merge` hook runs it after a merge, such as a `git pull`; a linked worktree, or a checkout without `dist/`, builds
+nothing. The main checkout runs the cli as `node src/cli.ts`; from a linked worktree, run `tdd`, `gate`, `lot` and
+`handover` as `node <main checkout>/dist/cli.js`.
 
 ## The gate
 

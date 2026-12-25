@@ -463,23 +463,36 @@ type ReshapedCase = {
 const RESHAPED_CASES: ReshapedCase[] = [
 	{
 		name: 'a file a, then a file a/b → exit 0 each, dist/ holds exactly the new files',
-		builds: [{ a: 'first' }, { 'a/b': 'second' }],
-		entries: ['a/', 'a/b'],
+		builds: [
+			{ [BIN]: 'bin', a: 'first' },
+			{ [BIN]: 'bin', 'a/b': 'second' },
+		],
+		entries: ['a/', 'a/b', BIN],
 	},
 	{
 		name: 'a file a/b, then a file a → exit 0 each, dist/ holds exactly the new files',
-		builds: [{ 'a/b': 'first' }, { a: 'second' }],
-		entries: ['a'],
+		builds: [
+			{ [BIN]: 'bin', 'a/b': 'first' },
+			{ [BIN]: 'bin', a: 'second' },
+		],
+		entries: ['a', BIN],
 	},
 	{
 		name: 'a file a/b, then nothing there, then a file a → exit 0 each, the emptied folder pruned',
-		builds: [{ 'a/b': 'first', c: 'first' }, { c: 'second' }, { a: 'third' }],
-		entries: ['a'],
+		builds: [
+			{ [BIN]: 'bin', 'a/b': 'first', c: 'first' },
+			{ [BIN]: 'bin', c: 'second' },
+			{ [BIN]: 'bin', a: 'third' },
+		],
+		entries: ['a', BIN],
 	},
 	{
 		name: 'a folder whose last file a build drops → pruned, its parents too',
-		builds: [{ 'd/e/f': 'first', c: 'first' }, { c: 'second' }],
-		entries: ['c'],
+		builds: [
+			{ [BIN]: 'bin', 'd/e/f': 'first', c: 'first' },
+			{ [BIN]: 'bin', c: 'second' },
+		],
+		entries: ['c', BIN],
 	},
 ]
 
@@ -494,11 +507,72 @@ async function reshapedOutcome(testCase: ReshapedCase) {
 	return { answers, entries: entriesOf(join(root, OUT_DIR)) }
 }
 
+type UnbuiltCase = {
+	name: string
+	args: string[]
+	/** what the build writes before it exits 0 */
+	files: Record<string, string>
+	/** the exit code answered, or that it is refused in a line naming the bin */
+	answered: number | 'refused naming the bin'
+}
+
+const ASKING_CASES: UnbuiltCase[] = ['--help', '-h', '--version', '-v'].map(
+	function askingCase(flag): UnbuiltCase {
+		return {
+			name: `arguments ${flag}, a build that writes nothing → exit 0, dist/ as it was, no build folder left`,
+			args: [flag],
+			files: {},
+			answered: 0,
+		}
+	},
+)
+
+const UNBUILT_CASES: UnbuiltCase[] = [
+	...ASKING_CASES,
+	{
+		name: 'a build that writes nothing and exits 0 → refused naming the bin, dist/ as it was',
+		args: [],
+		files: {},
+		answered: 'refused naming the bin',
+	},
+	{
+		name: 'a build that writes files but no bin and exits 0 → refused naming the bin, dist/ as it was',
+		args: [],
+		files: { 'added.js': 'new' },
+		answered: 'refused naming the bin',
+	},
+	{
+		name: 'arguments --help, a build that writes files but no bin → refused naming the bin, dist/ as it was',
+		args: ['--help'],
+		files: { 'added.js': 'new' },
+		answered: 'refused naming the bin',
+	},
+]
+
+/** A build that exits 0 having written the case's files, and what was seen. */
+async function unbuiltOutcome(testCase: UnbuiltCase) {
+	const { root } = oldPackage()
+
+	const answered = await buildAndSwap({
+		root,
+		args: testCase.args,
+		runBuild: function partialBuild(params) {
+			writeBuild({ folder: resolve(params.root, outDirOf(params.args)), files: testCase.files })
+			return Promise.resolve(0)
+		},
+	}).catch(function refusedLine(error: Error) {
+		const oneLine = !error.message.includes('\n') && !error.message.includes('ENOENT')
+		return oneLine && error.message.includes(BIN) ? 'refused naming the bin' : error.message
+	})
+
+	return { answered, dist: filesOf(join(root, OUT_DIR)), foldersLeft: cacheFoldersOf(root) }
+}
+
 /** `Foo.js` built, then the same file as `foo.js`. */
 async function renamedByCaseOutcome() {
 	const root = temporaryFolder('dialecte-build-swap-')
-	await buildOf({ root, files: { 'Foo.js': 'first' } })
-	const answer = await buildOf({ root, files: { 'foo.js': 'second' } })
+	await buildOf({ root, files: { [BIN]: 'bin', 'Foo.js': 'first' } })
+	const answer = await buildOf({ root, files: { [BIN]: 'bin', 'foo.js': 'second' } })
 	const renamed = join(root, OUT_DIR, 'foo.js')
 	return {
 		answer,
@@ -613,6 +687,14 @@ describe('buildAndSwap', () => {
 		await expect(swapOutcome(testCase)).resolves.toEqual(testCase.expected)
 	})
 
+	it.each(UNBUILT_CASES)('$name', async (testCase) => {
+		await expect(unbuiltOutcome(testCase)).resolves.toEqual({
+			answered: testCase.answered,
+			dist: OLD_FILES,
+			foldersLeft: [],
+		})
+	})
+
 	it.each(PASSED_CASES)('$name', async (testCase) => {
 		await expect(passedOutcome(testCase)).resolves.toEqual({
 			exitCode: 0,
@@ -651,7 +733,7 @@ describe('buildAndSwap', () => {
 	it('a file renamed only by letter case between builds → dist/ holds it under its new name', async () => {
 		await expect(renamedByCaseOutcome()).resolves.toEqual({
 			answer: 0,
-			entries: ['foo.js'],
+			entries: [BIN, 'foo.js'],
 			text: 'second',
 		})
 	})
@@ -761,7 +843,7 @@ function fakeTsup(body: string): string {
 	`
 }
 
-/** Writes `built.js` in the out folder the arguments name, `dist` when none does. */
+/** Writes the bin in the out folder the arguments name, `dist` when none does. */
 const WRITES_BUILD = `
 	let out = '${OUT_DIR}'
 	process.argv.slice(2).forEach((argument, index, args) => {
@@ -769,7 +851,7 @@ const WRITES_BUILD = `
 		if (['--out-dir', '--outDir', '-d'].includes(flag)) out = value ?? args[index + 1]
 	})
 	fs.mkdirSync(path.resolve(root, out), { recursive: true })
-	fs.writeFileSync(path.join(path.resolve(root, out), 'built.js'), 'new')
+	fs.writeFileSync(path.join(path.resolve(root, out), '${BIN}'), 'new')
 `
 
 type EntryOutcome = {
@@ -789,7 +871,7 @@ type EntryCase = {
 	expected: EntryOutcome
 }
 
-const ENTRY_DIST = { [BIN]: 'old' }
+const ENTRY_DIST = { [BIN]: 'old', 'old.js': 'old' }
 
 const ENTRY_CASES: EntryCase[] = [
 	{
@@ -818,7 +900,21 @@ const ENTRY_CASES: EntryCase[] = [
 		args: [],
 		tsup: WRITES_BUILD,
 		anyFailure: false,
-		expected: { exit: 0, namesDev: false, tsupRan: true, dist: { 'built.js': 'new' } },
+		expected: { exit: 0, namesDev: false, tsupRan: true, dist: { [BIN]: 'new' } },
+	},
+	{
+		name: 'a tsup that writes nothing for --help → exit 0, dist/ as it was',
+		args: ['--help'],
+		tsup: '',
+		anyFailure: false,
+		expected: { exit: 0, namesDev: false, tsupRan: true, dist: ENTRY_DIST },
+	},
+	{
+		name: 'a tsup that exits 0 without writing the bin → a failure, dist/ as it was',
+		args: [],
+		tsup: '',
+		anyFailure: true,
+		expected: { exit: 'a failure', namesDev: false, tsupRan: true, dist: ENTRY_DIST },
 	},
 ]
 
