@@ -25,8 +25,7 @@ export const TDO_WHOLE_STATE_ROUTE = `if the revert is honest: ${ROLLBACK_UNCOUN
 export const TDO_ACCEPT_VERB = 'lot accept'
 
 /** A second case of the TDO test file, failing on `add` as implemented: the sibling the proven case is kept beside. */
-export const TDO_SIBLING_CASE_LINE =
-	"\tit('adds two and two', () => { expect(add(2, 2)).toBe(5) })\n"
+const TDO_SIBLING_CASE_LINE = "\tit('adds two and two', () => { expect(add(2, 2)).toBe(5) })\n"
 
 export const TDO_KEPT_FLAG = 'test code changed around it'
 

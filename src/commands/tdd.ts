@@ -1200,6 +1200,12 @@ async function runRed(params: {
 	})
 }
 
+/** The run's case of a guard when the run holds it and did not skip it; undefined otherwise. */
+function runCaseOf(params: { guard: GuardCase; cases: readonly RunCase[] }): RunCase | undefined {
+	const testCase = guardRunCaseOf(params)
+	return testCase && testCase.state !== 'skipped' ? testCase : undefined
+}
+
 /**
  * The guards a red checks (`guardCasesOf`) whose dependent test code is as frozen: the refusing ones, and the own-production
  * ones the run holds (one the run does not hold is judged by the red that runs its file: not run here).
@@ -1222,8 +1228,7 @@ function guardsOfRed(params: {
 		return isFrozenAsListed({ context, testCode, listDependencies, file: guard.testCase.file })
 	}
 	function isRunning(guard: GuardCase): boolean {
-		const testCase = guardRunCaseOf({ guard, cases: params.cases })
-		return testCase !== undefined && testCase.state !== 'skipped'
+		return runCaseOf({ guard, cases: params.cases }) !== undefined
 	}
 	const refusing = groups.refusing.filter(isFrozen)
 	return {
@@ -1259,8 +1264,8 @@ async function guardGreens(params: {
 	const refusingLabels = new Set(refusing.map((guard) => caseLabel(guard.testCase)))
 	const inRun = new Map(
 		guards.flatMap((guard) => {
-			const testCase = guardRunCaseOf({ guard, cases: params.cases })
-			return testCase && testCase.state !== 'skipped' ? [[caseLabel(guard.testCase), testCase]] : []
+			const testCase = runCaseOf({ guard, cases: params.cases })
+			return testCase ? [[caseLabel(guard.testCase), testCase]] : []
 		}),
 	)
 	const outside = guards.filter((guard) => !inRun.has(caseLabel(guard.testCase)))

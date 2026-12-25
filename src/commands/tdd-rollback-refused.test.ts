@@ -30,6 +30,7 @@ import { stationMove, timeAtSecond } from '../../test/station-records-workspace.
 import { TDO_GUARD_ROUTE, TDO_WHOLE_STATE_ROUTE } from '../../test/tdo-rollback-routes.constants.ts'
 import { routePatternOf } from '../../test/tdo-rollback-routes.ts'
 import { HELPER_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { ROLLBACK_REFUSALS } from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -134,11 +135,19 @@ function flakyLine(params: { file: string; name: string }): RegExp {
 	return new RegExp(`${casePattern(params)} failed once, passed alone \\(flaky\\?\\)$`, 'm')
 }
 
-/** The route of a whole-state refusal and the route of a guard refusal (design TDO-1 D2): the refusals of these cases are of both kinds. */
-const ROUTE = new RegExp(
-	`${routePatternOf(TDO_WHOLE_STATE_ROUTE).source}|${routePatternOf(TDO_GUARD_ROUTE).source}`,
-	'm',
-)
+/** What a whole-state refusal line starts with, up to its first placeholder. */
+const WHOLE_STATE_LEAD = ROLLBACK_REFUSALS.wholeState.split('{')[0]
+
+/** The route of a whole-state refusal and the route of a guard refusal (design TDO-1 D2). */
+const WHOLE_STATE_ROUTE = routePatternOf(TDO_WHOLE_STATE_ROUTE)
+const GUARD_ROUTE = routePatternOf(TDO_GUARD_ROUTE)
+
+/** The route of the refusal an output holds: a whole-state refusal takes only its route, a guard refusal only its own. */
+function routeOf(output: string): RegExp {
+	return output.split('\n').some((line) => line.startsWith(WHOLE_STATE_LEAD))
+		? WHOLE_STATE_ROUTE
+		: GUARD_ROUTE
+}
 
 const STUB =
 	"export function add(left: number, right: number): number {\n\tthrow new Error('not implemented: add')\n}\n"
@@ -227,7 +236,7 @@ function refusedRun(params: {
 	return {
 		exitCode: params.result.exitCode,
 		refusalLine: params.line.test(params.result.output),
-		route: ROUTE.test(params.result.output),
+		route: routeOf(params.result.output).test(params.result.output),
 		recorded: params.recorded,
 	}
 }

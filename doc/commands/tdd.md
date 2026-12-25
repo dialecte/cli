@@ -98,14 +98,14 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept), taken at another production, now fails, run again alone
-             (passing alone: a (flaky?) line, the run goes on); a case failing at the very
-             production of its green is judged red, flagged red after green; a guard case taken at
-             another production that its own run does not cover runs apart, in one runner call of
-             its own, and production is read again after it: moved, the run is refused (run tdd red
-             again); a guard case taken at this production that its own run does not cover is not
-             run: the red that runs its file judges it; the refusal prints its route: for a whole
-             state, tdd green of the cases already green, then tdd red; for a guard case, edit its
-             call (lot revised) or put its test file back, tdd green, make the change again, tdd
+             (passing alone: a (flaky?) line, the run goes on); a case failing at the production of
+             its last green or kept receipt is judged red, flagged red after green; a guard case
+             taken at another production that its own run does not cover runs apart, in one runner
+             call of its own, and production is read again after it: moved, the run is refused (run
+             tdd red again); a guard case taken at this production that its own run does not cover
+             is not run: the red that runs its file judges it; the refusal prints its route: for a
+             whole state, tdd green of the cases already green, then tdd red; for a guard case, edit
+             its call (lot revised) or put its test file back, tdd green, make the change again, tdd
              red, or a person lot gone
   production - each file by its bytes, a link by its target text (never followed); a folder git
                lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
@@ -335,8 +335,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     on a green`; its route, in the test station: edit the case's call and declare it with `lot revised`, then
     `tdd red`, or put its test file back as its last red froze it, `tdd green` of it, make the change again and
     `tdd red`; a case deleted instead keeps its red until a person retires it with `lot gone`). A guard case
-    failing at the very production its green was taken at is not refused: it is judged red, flagged `red after
-    green` unless a case-form `lot revised` names it. A guard case is a case of a changed test file of the lot
+    failing at the production its last green or kept receipt was taken at is not refused: it is judged red,
+    flagged `red after green` unless a case-form `lot revised` names it. A guard case is a case of a changed test file of the lot
     whose last receipt (refusals left out) is a green or a kept one, at that receipt's test call, its dependent test
     code as frozen. The guards the red's own run holds are read from it; a guard taken at another production that the run does not
     cover runs apart, in one runner call of its own inside the same `tdd red`, before any receipt is written, and one

@@ -5,7 +5,7 @@
  * once and passing alone still goes on with the `(flaky?)` line. Each case runs real vitest runs on its own scratch
  * package.
  */
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
@@ -66,6 +66,20 @@ function linesOf(output: string): string[] {
 /** Whether a line of the run is a rollback refusal. */
 function hasRefusalLine(output: string): boolean {
 	return linesOf(output).some((line) => line.startsWith(ROLLBACK_REFUSAL_PREFIX))
+}
+
+/** The TDO case's test file, its case failing once (while the marker file exists, which it removes) then passing. */
+function failOnceTestOf(marker: string): string {
+	return [
+		"import { add } from './add.ts'",
+		"import { existsSync, unlinkSync } from 'node:fs'",
+		"import { describe, expect, it } from 'vitest'",
+		`const MARKER = ${JSON.stringify(marker)}`,
+		"describe('add', () => {",
+		"\tit('sums each row', () => { const once = existsSync(MARKER); if (once) unlinkSync(MARKER); expect(once ? 0 : add(1, 2)).toBe(3) })",
+		'})',
+		'',
+	].join('\n')
 }
 
 describe(
@@ -151,6 +165,35 @@ describe(
 				flaky: true,
 				receipts: [`red ${TDO_MORE_CASE.name}`],
 				sameProduction: [true],
+			})
+		})
+
+		it("an own-production guard the run does not hold is not run: a targeted red of a new failing test file -> the new case recorded red, no (flaky?) line, the case's fail-once marker not consumed, no receipt for the case", async () => {
+			const root = createVitestPackage({})
+			const marker = join(temporaryFolder('dialecte-tdo-not-run-'), 'fail-once')
+			writeFiles({
+				root,
+				files: { 'src/add.ts': TDO_ADD_STUB, [TDO_CASE.file]: failOnceTestOf(marker) },
+			})
+			await tdd({ cwd: root, argv: ['red'] })
+			writeFileSync(join(root, 'src/add.ts'), TDO_ADD_IMPLEMENTED)
+			await tdd({ cwd: root, argv: ['green'] })
+			writeFileSync(marker, '')
+			writeFiles({ root, files: { [TDO_MORE_CASE.file]: TDO_MORE_TEST } })
+			const before = readLedger(root).entries.length
+
+			const red = await tdd({ cwd: root, argv: ['red', TDO_MORE_CASE.file] })
+
+			expect({
+				exitCode: red.exitCode,
+				flaky: linesOf(red.output).includes(TDO_FLAKY_LINE),
+				markerKept: existsSync(marker),
+				receipts: receiptsSince({ root, before }),
+			}).toEqual({
+				exitCode: 0,
+				flaky: false,
+				markerKept: true,
+				receipts: [`red ${TDO_MORE_CASE.name}`],
 			})
 		})
 	},

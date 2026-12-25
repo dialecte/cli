@@ -18,8 +18,8 @@ export const TDO_ADD_IMPLEMENTED =
 export const TDO_EXTRA_PRODUCTION = 'export const EXTRA = 1\n'
 
 /** The one line of the TDO test file that changes between the proof and the red. */
-export const TDO_EXPECTED_PROVEN = 'const EXPECTED = [[1, 2, 3]]'
-export const TDO_EXPECTED_GROWN = 'const EXPECTED = [[1, 2, 3], [2, 2, 5]]'
+const TDO_EXPECTED_PROVEN = 'const EXPECTED = [[1, 2, 3]]'
+const TDO_EXPECTED_GROWN = 'const EXPECTED = [[1, 2, 3], [2, 2, 5]]'
 
 /**
  * The TDO fixture's test file: data above the describe, the case's call reading it. The sum is the third element of a
