@@ -10,6 +10,7 @@ import { writeRound } from '../../test/reopen-lot-rounds.ts'
 import { VERB_NOW } from '../../test/reopen-lot.constants.ts'
 import { reopenHost, reopenableLot, startIn, writeReadyMark } from '../../test/reopen-lot.ts'
 import { recordsOf, reopenWords } from '../../test/reopen-station.ts'
+import { ATTESTED_SESSION } from '../../test/runner-attestation.constants.ts'
 import {
 	END_EVENT,
 	END_KINDS,
@@ -109,7 +110,7 @@ const ROWS: Row[] = [
 			const run = startRun({ lot, kind })
 			writeLegacyEnd({ lot, kind, run })
 
-			const retried = callIn({ lot, words: endWords({ kind, tail: ['--run', run] }) })
+			const retried = callIn({ lot, words: endWords({ kind, tail: ['--run', run] }), hand: true })
 
 			return {
 				observed: { recorded: retried.recorded, ends: endKeysOf(lot).length },
@@ -164,6 +165,7 @@ const ROWS: Row[] = [
 			const retried = callIn({
 				lot,
 				words: endWords({ kind, tail: ['--run', run, ...fieldWords({ kind })] }),
+				hand: true,
 			})
 
 			return {
@@ -235,9 +237,9 @@ const ROWS: Row[] = [
 			const endTwo = endWords({ kind, tail: ['--step', '2'] })
 
 			const answers = [
-				callIn({ lot, words: endOne }),
-				callIn({ lot, words: endTwo }),
-				callIn({ lot, words: endOne }),
+				callIn({ lot, words: endOne, hand: true }),
+				callIn({ lot, words: endTwo, hand: true }),
+				callIn({ lot, words: endOne, hand: true }),
 			]
 
 			return {
@@ -256,7 +258,11 @@ const ROWS: Row[] = [
 			const run = startRun({ lot, kind })
 			writeLegacyEnd({ lot, kind, run })
 
-			const retried = callIn({ lot, words: endWords({ kind, tail: fieldWords({ kind }) }) })
+			const retried = callIn({
+				lot,
+				words: endWords({ kind, tail: fieldWords({ kind }) }),
+				hand: true,
+			})
 
 			return {
 				observed: { recorded: retried.recorded, ends: endKeysOf(lot).length },
@@ -289,7 +295,13 @@ const ROWS: Row[] = [
 			const run = startRun({ lot, kind })
 			const file = writeFromFile({
 				lot,
-				fields: { phase: 'end', station: kind.station, run, verdict: END_VERDICT },
+				fields: {
+					phase: 'end',
+					station: kind.station,
+					run,
+					verdict: END_VERDICT,
+					session: ATTESTED_SESSION,
+				},
 			})
 
 			const ended = callIn({ lot, words: ['--from', file] })

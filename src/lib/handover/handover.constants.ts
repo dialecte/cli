@@ -597,6 +597,15 @@ export const WORKTREE_LINE_LABEL = 'worktree '
 export const USAGE_ROW =
 	'usage    {tokens} · {agents} · {runs} · {time} · dialecte lot report {lot}'
 
+/**
+ * The card's `reviews` row, under the usage row: `{ends}` the judging ends counted; then `REVIEWS_ALL_BY_RUNNER` when
+ * the runner ran every one, `REVIEWS_BY_HAND` (`{hand}`) and `REVIEWS_REROLLS` (`{rerolls}`) when there are any.
+ */
+export const REVIEWS_ROW = 'reviews  {ends}'
+export const REVIEWS_ALL_BY_RUNNER = ', each run by the runner'
+export const REVIEWS_BY_HAND = ' · {hand} by hand, before the runner rule'
+export const REVIEWS_REROLLS = ' · {rerolls} runs ended failed or limit'
+
 /** The usage row's agent time: every run timed, a lower bound with its unknown runs, or none timed. */
 export const USAGE_AGENT_TIME: AgentTimeTexts = {
 	known: '{time} agent time',

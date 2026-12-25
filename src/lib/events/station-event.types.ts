@@ -1,3 +1,11 @@
+import type { StationVerdict } from '../store/next-station.types.ts'
+
+/** A row of the station word table: the words an end of the station may carry, and whether the station judges. */
+export type StationWordRow = {
+	words: readonly StationVerdict[]
+	judges: boolean
+}
+
 /** A station call's phase: a start, or an end. */
 export type StationPhase = 'start' | 'end'
 

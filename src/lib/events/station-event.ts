@@ -13,6 +13,7 @@ import { REOPEN_REASON_LIMIT } from '../store/reopen-lot.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
 	ORDERED_FIELD,
+	RUNNER_FIELD,
 	DECIMAL_PATTERN,
 	DEFAULT_EXECUTOR,
 	FROM_KEYS,
@@ -260,11 +261,11 @@ function valuesOfFile(params: {
 function unknownKeyFaults(params: { values: StationValues }): string[] {
 	return Object.keys(params.values)
 		.filter((key) => !FROM_KEYS.includes(key))
-		.map((key) =>
-			key === ORDERED_FIELD
-				? STATION_FAULTS.orderedGiven
-				: fillMessage({ template: STATION_FAULTS.unknownKey, values: { key: shown(key) } }),
-		)
+		.map((key) => {
+			if (key === ORDERED_FIELD) return STATION_FAULTS.orderedGiven
+			if (key === RUNNER_FIELD) return STATION_FAULTS.runnerGiven
+			return fillMessage({ template: STATION_FAULTS.unknownKey, values: { key: shown(key) } })
+		})
 }
 
 /** Every fault of the values, by the rules of spec section 4 and D4. */

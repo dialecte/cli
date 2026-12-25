@@ -14,6 +14,7 @@ import {
 	station,
 } from '../../test/lot-station-workspace.ts'
 import { addWorktreeFolder, linkLot } from '../../test/lot-stores.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
 	STATION_TREE_ANCHOR_STATION,
@@ -71,18 +72,20 @@ function createLinkedTreeLot(): StationLot {
 	return lot
 }
 
-/** A test-reviewer start and end from the linked worktree, after the walk's records before it: the anchor end. */
+/** A test-reviewer start and end from the linked worktree, as the runner, after the walk's records before it: the anchor end. */
 function anchorEndInLinked(params: { lot: StationLot }): void {
 	recordWalkUpTo({ lot: params.lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
-	const started = stationInLinked({
+	const started = judgingStation({
 		lot: params.lot,
 		words: ['start', STATION_TREE_ANCHOR_STATION, '--step', '1'],
+		cwd: params.lot.worktree,
 	})
 	const run = /--run (\S+)/.exec(started.output)?.[1]
 	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = stationInLinked({
+	const ended = judgingStation({
 		lot: params.lot,
 		words: ['end', STATION_TREE_ANCHOR_STATION, '--run', run, '--verdict', 'approve'],
+		cwd: params.lot.worktree,
 	})
 	if (ended.exitCode !== 0) throw new Error(`the anchor end failed: ${ended.output}`)
 }

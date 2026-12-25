@@ -8,12 +8,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import {
-	createStationLot,
-	eventsOf,
-	recordWalkUpTo,
-	station,
-} from '../../test/lot-station-workspace.ts'
+import { createStationLot, eventsOf, recordWalkUpTo } from '../../test/lot-station-workspace.ts'
+import { ATTESTED_SESSION } from '../../test/runner-attestation.constants.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import {
 	playMoves,
 	setIdentityEffort,
@@ -54,10 +51,10 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 	it('end reviewer for the first round with no --verdict -> exit 2 naming --verdict, events unchanged', () => {
 		const lot = lotAfterSnapshot()
 		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
-		station(lot, ['start', 'reviewer', '--round', '1'])
+		judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 		const count = eventsOf(lot).length
 
-		const refused = station(lot, ['end', 'reviewer', '--round', '1'])
+		const refused = judgingStation({ lot, words: ['end', 'reviewer', '--round', '1'] })
 
 		expect({
 			exitCode: refused.exitCode,
@@ -74,7 +71,14 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 			source: 'a --from file',
 			words: (lot) => {
 				const file = join(lot.workspace.workspace, 'end.json')
-				writeFileSync(file, JSON.stringify({ phase: 'end', station: 'independent-reviewer' }))
+				writeFileSync(
+					file,
+					JSON.stringify({
+						phase: 'end',
+						station: 'independent-reviewer',
+						session: ATTESTED_SESSION,
+					}),
+				)
 				return ['--from', file]
 			},
 		},
@@ -84,10 +88,10 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 		it(`end independent-reviewer with no --verdict, given by ${row.source} -> exit 2 naming --verdict, nothing written`, () => {
 			const lot = lotAfterSnapshot()
 			recordWalkUpTo({ lot, station: 'independent-reviewer' })
-			station(lot, ['start', 'independent-reviewer'])
+			judgingStation({ lot, words: ['start', 'independent-reviewer'] })
 			const count = eventsOf(lot).length
 
-			const refused = station(lot, row.words(lot))
+			const refused = judgingStation({ lot, words: row.words(lot) })
 
 			expect({
 				exitCode: refused.exitCode,
@@ -99,10 +103,10 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 	it('end reviewer for the first round with --exit 1 and no verdict -> exit 0, one end written', () => {
 		const lot = lotAfterSnapshot()
 		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
-		station(lot, ['start', 'reviewer', '--round', '1'])
+		judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 		const count = eventsOf(lot).length
 
-		const ended = station(lot, ['end', 'reviewer', '--round', '1', '--exit', '1'])
+		const ended = judgingStation({ lot, words: ['end', 'reviewer', '--round', '1', '--exit', '1'] })
 
 		expect({
 			exitCode: ended.exitCode,
@@ -115,10 +119,10 @@ describe('lot station end of a review station', { timeout: STORE_CASE_TIMEOUT },
 	it('end test-reviewer for the first step with no verdict -> exit 2 naming approve|back, nothing written', () => {
 		const lot = lotAfterSnapshot()
 		recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
-		station(lot, ['start', 'test-reviewer', '--step', '1'])
+		judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
 		const count = eventsOf(lot).length
 
-		const refused = station(lot, ['end', 'test-reviewer', '--step', '1'])
+		const refused = judgingStation({ lot, words: ['end', 'test-reviewer', '--step', '1'] })
 
 		expect({
 			exitCode: refused.exitCode,
@@ -162,7 +166,7 @@ describe('the end commands printed for a judging station', { timeout: STORE_CASE
 			const lot = lotAfterSnapshot()
 			recordWalkUpTo({ lot, station: row.station, step: row.step, round: row.round })
 
-			const started = station(lot, row.words)
+			const started = judgingStation({ lot, words: row.words })
 
 			expect(nextLineOf(started.output)).toMatch(
 				new RegExp(`--run ${lastRunOf(lot)} --verdict ${row.placeholder}$`),
@@ -172,7 +176,7 @@ describe('the end commands printed for a judging station', { timeout: STORE_CASE
 	it('a reviewer start open for the first round -> lot status --json next ends with --verdict <approve|fix-then-repass>', () => {
 		const lot = lotAfterSnapshot()
 		recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
-		station(lot, ['start', 'reviewer', '--round', '1'])
+		judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
 
 		const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
 		const next = (JSON.parse(status.output) as { next: string }).next

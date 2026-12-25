@@ -1,5 +1,5 @@
 import { HYGIENE_BASELINE_MOVED_KIND } from '../worktree/worktree.constants.ts'
-import { ORDERED_FIELD } from './station-event.constants.ts'
+import { ORDERED_FIELD, RUNNER_FIELD } from './station-event.constants.ts'
 
 import type { EventFieldsByKind } from './event.types.ts'
 
@@ -62,11 +62,16 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
-/** The fields a station start may carry: the station fields, and the `ordered` mark the cli writes (NXT-1 D2). */
-const STATION_START_FIELDS: readonly string[] = [...STATION_FIELDS, ORDERED_FIELD]
+/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), and the runner's `runner` attestation. */
+const STATION_START_FIELDS: readonly string[] = [...STATION_FIELDS, ORDERED_FIELD, RUNNER_FIELD]
 
-/** The fields a station end may carry: a start's, and the state hash of the worktree it handed over (D29) with the tree id behind it. */
-const STATION_END_FIELDS: readonly string[] = [...STATION_FIELDS, 'stateHash', 'stateTree']
+/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, and the runner's `runner` attestation. */
+const STATION_END_FIELDS: readonly string[] = [
+	...STATION_FIELDS,
+	'stateHash',
+	'stateTree',
+	RUNNER_FIELD,
+]
 
 /** The fields a step event may carry beside the envelope (spec 4, "Step events"). */
 const STEP_FIELDS: readonly string[] = [

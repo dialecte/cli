@@ -259,7 +259,7 @@ describe('the station word table readers', () => {
 		})
 
 	it('the vocabulary of verdicts holds exactly the words of the rows, again words included', () => {
-		const used = new Set(Object.values(STATION_WORDS).flat())
+		const used = new Set(Object.values(STATION_WORDS).flatMap((row) => row.words))
 
 		expect([...used].sort()).toEqual([...STATION_VERDICTS].sort())
 	})

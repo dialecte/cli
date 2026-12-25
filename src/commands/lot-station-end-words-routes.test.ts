@@ -10,6 +10,7 @@ import {
 	recordWalkUpTo,
 	station,
 } from '../../test/lot-station-workspace.ts'
+import { judgingStation } from '../../test/runner-attestation.ts'
 import { END_EVENT, END_KINDS } from '../../test/station-end-key.constants.ts'
 import { appendEvents, endKeyLot, keyedRun, startRun } from '../../test/station-end-key.ts'
 import {
@@ -92,9 +93,12 @@ describe(
 		it('a reviewer run ended with approve, its --run retried with back -> exit 2 by the word rule, not the pairing, one end kept', () => {
 			const lot = endKeyLot()
 			const run = startRun({ lot, kind: REVIEWER_KIND })
-			station(lot, ['end', 'reviewer', '--verdict', 'approve', '--run', run])
+			judgingStation({ lot, words: ['end', 'reviewer', '--verdict', 'approve', '--run', run] })
 
-			const retried = station(lot, ['end', 'reviewer', '--verdict', 'back', '--run', run])
+			const retried = judgingStation({
+				lot,
+				words: ['end', 'reviewer', '--verdict', 'back', '--run', run],
+			})
 
 			expect({
 				exitCode: retried.exitCode,
@@ -133,7 +137,7 @@ describe(
 				writeLotBrief({ lot, stepCount: 1 })
 				playMoves({ lot, moves: [{ snapshot: 1 }] })
 				recordWalkUpTo({ lot, station: row.station, step: row.step })
-				station(lot, row.words)
+				judgingStation({ lot, words: row.words })
 
 				const status = runLot({ cwd: lot.cwd, argv: ['status', lot.name, '--json'] })
 

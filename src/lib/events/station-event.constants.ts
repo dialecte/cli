@@ -1,6 +1,6 @@
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 
-import type { StationVerdict } from '../store/next-station.types.ts'
+import type { StationWordRow } from './station-event.types.ts'
 
 /** A station's name: a lowercase letter, then lowercase letters, digits and dashes. */
 export const STATION_NAME_PATTERN = /^[a-z][a-z0-9-]*$/
@@ -64,26 +64,30 @@ export const STATION_VERDICTS = [
 ] as const
 
 /**
- * The one table of the words a new end of each placed station may carry: its own words, then the again words
- * (`failed`, `limit`: run the station again), which every row holds. A name with no row takes any vocabulary word.
+ * The one table of the stations placed in a walk: each row holds the words a new end of the station may carry (its
+ * own words, then the again words `failed`, `limit`: run the station again, which every row holds) and whether the
+ * station judges (its end decides where the walk goes and has no default: it needs a word). A name with no row takes
+ * any vocabulary word.
  */
-export const STATION_WORDS: Readonly<Record<string, readonly StationVerdict[]>> = {
-	'test-writer': ['approve', 'fixed', 'answered', ...AGAIN_VERDICTS],
-	implementer: ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
-	'implementer-strong': ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
-	'test-reviewer': ['approve', 'back', ...AGAIN_VERDICTS],
-	reviewer: ['approve', 'fix-then-repass', ...AGAIN_VERDICTS],
-	'independent-reviewer': ['approve', 'fix-then-repass', ...AGAIN_VERDICTS],
-	fixer: ['fixed', 'disagreed', ...AGAIN_VERDICTS],
-	adjudicator: ['answered', ...AGAIN_VERDICTS],
+export const STATION_WORDS: Readonly<Record<string, StationWordRow>> = {
+	'test-writer': { words: ['approve', 'fixed', 'answered', ...AGAIN_VERDICTS], judges: false },
+	implementer: {
+		words: ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
+		judges: false,
+	},
+	'implementer-strong': {
+		words: ['approve', 'fixed', 'answered', 'back', ...AGAIN_VERDICTS],
+		judges: false,
+	},
+	'test-reviewer': { words: ['approve', 'back', ...AGAIN_VERDICTS], judges: true },
+	reviewer: { words: ['approve', 'fix-then-repass', ...AGAIN_VERDICTS], judges: true },
+	'independent-reviewer': {
+		words: ['approve', 'fix-then-repass', ...AGAIN_VERDICTS],
+		judges: true,
+	},
+	fixer: { words: ['fixed', 'disagreed', ...AGAIN_VERDICTS], judges: false },
+	adjudicator: { words: ['answered', ...AGAIN_VERDICTS], judges: false },
 }
-
-/** The stations whose end decides where the walk goes and has no default: their end needs a word. */
-export const JUDGING_STATIONS: readonly string[] = [
-	'test-reviewer',
-	'reviewer',
-	'independent-reviewer',
-]
 
 /** Joins the words of a row in a line. */
 export const WORDS_SEPARATOR = '|'
@@ -128,6 +132,9 @@ export const FROM_KEYS: readonly string[] = [
 
 /** The field the cli writes on a start the walk's order accepted (NXT-1 D2): never read from a request. */
 export const ORDERED_FIELD = 'ordered'
+
+/** The field the runner writes in process on its station events: never read from a request, a words end or a `--from` file. */
+export const RUNNER_FIELD = 'runner'
 
 /** The flags of `lot station`, without the dashes. */
 export const STATION_FLAGS: readonly string[] = ['json']
@@ -190,6 +197,7 @@ export const STATION_FAULTS = {
 	fromNotObject: '{verb}: {file} holds no JSON object',
 	unknownKey: 'unknown key {key}',
 	orderedGiven: 'ordered is set by the walk, not by a request',
+	runnerGiven: 'runner is written by the runner, not by a request',
 	phase: 'phase {phase}: start or end',
 	count: '{name} {value}: an integer 1-{max}',
 	executor: 'executor {value}: {executors}',

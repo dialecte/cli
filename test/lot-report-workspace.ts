@@ -23,6 +23,7 @@ import {
 } from './lot-report-workspace.constants.ts'
 import { createStationLot, workplaceOf } from './lot-station-workspace.ts'
 import { stationRun, stepRun, timeOf } from './report-events.ts'
+import { attestedStation, judgingCallOf } from './runner-attestation.ts'
 
 import type { CommandResult } from '../src/lib/command-result.types.ts'
 import type { LotEvent } from '../src/lib/events/event.types.ts'
@@ -37,17 +38,22 @@ export function appendLotEvents(params: { lot: StationLot; events: LotEvent[] })
 
 /**
  * `lot station <lot> <words>` from the lot's workplace at the test day's `clock` (`10:05`): the cli's own clock is the
- * one the run measures.
+ * one the run measures. A start or an end of a judging station is the runner's (`judgingCallOf`) unless `hand` is
+ * true: an end recorded alone, or a retry matched against a stored end with no session.
  */
 export function stationAt(params: {
 	lot: StationLot
 	clock: string
 	words: string[]
+	hand?: boolean
 }): CommandResult {
+	const now = new Date(timeOf(params.clock))
+	const judged = params.hand === true ? undefined : judgingCallOf({ words: params.words })
+	if (judged !== undefined) return attestedStation({ lot: params.lot, ...judged, now })
 	return runLot({
 		cwd: workplaceOf({ lot: params.lot }),
 		argv: ['station', params.lot.name, ...params.words],
-		now: new Date(timeOf(params.clock)),
+		now,
 	})
 }
 

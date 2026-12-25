@@ -17,6 +17,7 @@ import { resolveEditor } from '../editor/resolve-editor.ts'
 import { formatAgentTime } from '../events/format-agent-time.ts'
 import { formatLotTokens } from '../events/format-tokens.ts'
 import { readHandoverUsage } from '../events/handover-usage.ts'
+import { readStationReviews } from '../events/station-reviews.ts'
 import { realPathThroughAncestors } from '../file-system.ts'
 import {
 	buildCardGateLines,
@@ -136,6 +137,10 @@ import {
 	TREE_NOT_RECORDED,
 	USAGE_AGENT_TIME,
 	USAGE_ROW,
+	REVIEWS_ALL_BY_RUNNER,
+	REVIEWS_BY_HAND,
+	REVIEWS_REROLLS,
+	REVIEWS_ROW,
 	WORKTREE_LINE_LABEL,
 } from './handover.constants.ts'
 import { readInstallLine } from './install-guard.ts'
@@ -389,6 +394,7 @@ export function buildHandoverCard(params: {
 	const index = worktreeIndexOf(root)
 	// the lot folder's events only: no probe, no git
 	const usage = readHandoverUsage({ folder: params.folder })
+	const stationReviews = readStationReviews({ folder: params.folder })
 	const review = verdict === 'READY' ? reviewRowOf({ root, id: name ?? params.folder }) : undefined
 	return {
 		repository: mainCheckoutOf(root),
@@ -424,6 +430,7 @@ export function buildHandoverCard(params: {
 		...(name && { name }),
 		folder: params.folder,
 		...(usage && { usage }),
+		...(stationReviews && { stationReviews }),
 		...(quality && { quality }),
 		command: ownCli
 			? `cd ${shellQuote(params.folder)} && bash ${COMMIT_SCRIPT_FILE}`
@@ -1100,8 +1107,32 @@ function usageSection(card: HandoverCard): CardSection[] {
 			formatAgentTime({ agentTime: usage.agentTime, runs: usage.runs, texts: USAGE_AGENT_TIME }),
 		)
 		.replace('{lot}', basename(folder))
+	const hang = USAGE_ROW.indexOf('{tokens}')
 	// a wrapped row continues under its value, after the label
-	return [{ lines: [{ text, hang: USAGE_ROW.indexOf('{tokens}') }] }]
+	const lines = [{ text, hang }]
+	const reviews = reviewsRowOf(card)
+	if (reviews !== undefined) lines.push({ text: reviews, hang })
+	return [{ lines }]
+}
+
+/** The `reviews` row: the judging ends counted and who ran them; undefined when the lot holds none. */
+function reviewsRowOf(card: HandoverCard): string | undefined {
+	const { stationReviews } = card
+	if (stationReviews === undefined) return undefined
+	const { ends, byRunner, byHandBeforeRule, rerolls } = stationReviews
+	return [
+		fillMessage({
+			template: REVIEWS_ROW,
+			values: { ends: counted({ count: ends, noun: 'judging end' }) },
+		}),
+		byRunner === ends ? REVIEWS_ALL_BY_RUNNER : '',
+		byHandBeforeRule > 0
+			? fillMessage({ template: REVIEWS_BY_HAND, values: { hand: String(byHandBeforeRule) } })
+			: '',
+		rerolls > 0
+			? fillMessage({ template: REVIEWS_REROLLS, values: { rerolls: String(rerolls) } })
+			: '',
+	].join('')
 }
 
 /** The closing rule: the hand-over's registered name, else its folder, so a partial copy still names it. */

@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runLotLand } from '../src/commands/lot-land.ts'
+import { lotStation } from '../src/commands/lot-station.ts'
 import { runLot } from '../src/commands/lot.ts'
 import { SHORT_SHA_LENGTH } from '../src/lib/gate-records/gate-records.constants.ts'
 import { LANDING_FILE } from '../src/lib/handover/land-lot.constants.ts'
@@ -32,6 +33,7 @@ import {
 	REOPEN_REASON,
 	STARTED_OWN_FILE,
 } from './reopen-lot.constants.ts'
+import { judgingCallOf } from './runner-attestation.ts'
 import { git } from './scratch-repository.ts'
 import { EARLIER_TIME } from './store-records.constants.ts'
 import { entryOf, identityOf, transitionOf } from './store-records.ts'
@@ -257,8 +259,20 @@ export function rewriteLandingHead(params: { lot: LotFolder; head: string }): vo
 	writeFileSync(file, JSON.stringify({ ...landing, head: params.head }))
 }
 
-/** `lot station <lot> <words>` run from the lot's linked worktree (never through `station()`: it makes `.git` a folder). */
+/**
+ * `lot station <lot> <words>` run from the lot's linked worktree (never through `station()`: it makes `.git` a folder); a
+ * judging station's start or end is the runner's (`judgingCallOf`).
+ */
 export function startIn(params: StartInParams): CommandResult {
+	const judged = judgingCallOf({ words: params.words })
+	if (judged !== undefined)
+		return lotStation({
+			cwd: params.lot.worktree,
+			argv: [params.lot.name ?? LOT_NAME, ...judged.words],
+			now: params.now,
+			host: params.host,
+			runner: judged.runner,
+		})
 	return runLot({
 		cwd: params.lot.worktree,
 		argv: ['station', params.lot.name ?? LOT_NAME, ...params.words],

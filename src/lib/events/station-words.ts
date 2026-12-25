@@ -6,7 +6,6 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { AGAIN_VERDICTS } from '../store/next-station.constants.ts'
 import { STATION_NEXT_COMMANDS } from '../store/store.constants.ts'
 import {
-	JUDGING_STATIONS,
 	STATION_FAULTS,
 	STATION_VERDICTS,
 	STATION_WORDS,
@@ -22,17 +21,27 @@ export function isStationVerdict(word: string): word is StationVerdict {
 
 /** The row of a station, or undefined for a name with no row. */
 function rowOf(params: { station: string }): readonly StationVerdict[] | undefined {
-	return Object.hasOwn(STATION_WORDS, params.station) ? STATION_WORDS[params.station] : undefined
+	return Object.hasOwn(STATION_WORDS, params.station)
+		? STATION_WORDS[params.station].words
+		: undefined
 }
 
-/** Whether a word runs a station again (`failed`, `limit`). */
-function isAgainWord(params: { verdict: string }): boolean {
-	return (AGAIN_VERDICTS as readonly string[]).includes(params.verdict)
+/** Whether a word runs a station again (`failed`, `limit`); false for anything that is no text. */
+export function isAgainWord(params: { verdict: unknown }): boolean {
+	return (
+		typeof params.verdict === 'string' &&
+		(AGAIN_VERDICTS as readonly string[]).includes(params.verdict)
+	)
+}
+
+/** Whether a verdict is a word of the end's own: a text that is not an again word. */
+export function isOwnWordVerdict(params: { verdict: unknown }): boolean {
+	return typeof params.verdict === 'string' && !isAgainWord(params)
 }
 
 /** Whether the station's end decides where the walk goes and has no default: it needs a word. */
 export function isJudging(params: { station: string }): boolean {
-	return JUDGING_STATIONS.includes(params.station)
+	return Object.hasOwn(STATION_WORDS, params.station) && STATION_WORDS[params.station].judges
 }
 
 /**
