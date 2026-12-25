@@ -20,6 +20,7 @@ import { UNNAMED_LOT } from './tdd.constants.ts'
 import type {
 	FileFreeze,
 	FileFreezeParams,
+	FreezeReaderParams,
 	OpenFile,
 	OpenFileLinesParams,
 	OpenFileRead,
@@ -48,6 +49,20 @@ export function fileFreezeOf(params: FileFreezeParams): FileFreeze {
 		open ??= entry.open?.[file]
 	}
 	return open === undefined ? { kind: 'never' } : openFreezeOf({ open, hash })
+}
+
+/**
+ * The reader of each test file's freeze for one run: a single scan of the ledger per file of the run, however many
+ * rows the file holds. A file the run holds no hash for is read at no bytes, as every reader treats it.
+ */
+export function freezeReaderOf(params: FreezeReaderParams): (file: string) => FileFreeze {
+	const { ledger, testCode } = params
+	const freezes = new Map(
+		[...testCode].map(([file, hash]) => [file, fileFreezeOf({ ledger, file, hash })] as const),
+	)
+	return function freezeOf(file) {
+		return freezes.get(file) ?? fileFreezeOf({ ledger, file, hash: '' })
+	}
 }
 
 /** An open record read against the file's hash now: open at these bytes, or edited since. */
@@ -83,11 +98,8 @@ export function openRecordOf(params: OpenRecordParams): OpenFile {
 
 /** The note of a row whose file is open (edited since or not): undefined when the file is not open. */
 export function openNoteOf(params: OpenNoteParams): string | undefined {
-	const { ledger, testCase, testFileHash } = params
-	const open = openFileReadOf({
-		file: testCase.file,
-		freeze: fileFreezeOf({ ledger, file: testCase.file, hash: testFileHash }),
-	})
+	const { freeze, testCase } = params
+	const open = openFileReadOf({ file: testCase.file, freeze })
 	if (open === undefined) return undefined
 	const state = open.editedSince ? OPEN_NOTE_STATES.edited : OPEN_NOTE_STATES.open
 	const rows = refusedRowsOf(open.refused)

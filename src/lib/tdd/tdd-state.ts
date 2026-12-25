@@ -19,7 +19,7 @@ import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
-import { fileFreezeOf, openFileReadOf, openNoteOf } from './file-freeze.ts'
+import { freezeReaderOf, openFileReadOf, openNoteOf } from './file-freeze.ts'
 import { booksFilesOf, unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
@@ -80,6 +80,7 @@ import type {
 	LotMovedEntry,
 	ChangedTestFile,
 	DeclaredCaseEntry,
+	FileFreeze,
 	LotGoneEntry,
 	ReportedModule,
 	SyncOutputs,
@@ -107,10 +108,8 @@ export async function readTddState(params: {
 	const { root, ledger, base, presence } = params
 	const testCode = hashChangedTestCode({ root, base, presence, packageJson: params.packageJson })
 	// one reader of each file's freeze: an open file (edited since or not) is listed open, never unfrozen
-	const freezes = [...testCode].map(([file, hash]) => ({
-		file,
-		freeze: fileFreezeOf({ ledger, file, hash }),
-	}))
+	const freezeOf = freezeReaderOf({ ledger, testCode })
+	const freezes = [...testCode.keys()].map((file) => ({ file, freeze: freezeOf(file) }))
 	const openFiles = freezes.flatMap((read) => openFileReadOf(read) ?? [])
 	const unfrozen = freezes
 		.filter(({ freeze }) => freeze.kind === 'never' || freeze.kind === 'edited')
@@ -275,11 +274,10 @@ export async function readTddState(params: {
 			retired,
 		})
 		const allNotes = caseNotesOf({
-			ledger,
+			freeze: freezeOf(testCase.file),
 			declared,
 			testCase: id,
 			status,
-			testFileHash: testCode.get(testCase.file) ?? '',
 			caseHash: testCase.caseHash,
 			counting,
 			lot: lotFolder === undefined ? undefined : basename(lotFolder),
@@ -374,11 +372,11 @@ function movedUsesOf(
 
 /** The notes of a case's line: those of the lot file's entries that name it, then the open note of its file. */
 function caseNotesOf(params: {
-	ledger: TddLedger
+	/** The freeze of the case's file now, read once for the file. */
+	freeze: FileFreeze
 	declared: Parameters<typeof notesOf>[0]['declared']
 	testCase: TestCaseId
 	status: CaseStatus
-	testFileHash: string
 	caseHash: string
 	counting: readonly TddReceipt[]
 	lot: string | undefined
@@ -392,11 +390,7 @@ function caseNotesOf(params: {
 		counting,
 		lot,
 	})
-	const open = openNoteOf({
-		ledger: params.ledger,
-		testCase: params.testCase,
-		testFileHash: params.testFileHash,
-	})
+	const open = openNoteOf({ freeze: params.freeze, testCase: params.testCase })
 	return [...notes, ...(open === undefined ? [] : [open])]
 }
 

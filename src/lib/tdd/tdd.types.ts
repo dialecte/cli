@@ -379,8 +379,11 @@ export type FileFreeze =
 /** What `fileFreezeOf` reads: the ledger, the test file and its hash now. */
 export type FileFreezeParams = { ledger: TddLedger; file: string; hash: string }
 
-/** What `openNoteOf` reads: the ledger, the case and its file's hash now. */
-export type OpenNoteParams = { ledger: TddLedger; testCase: TestCaseId; testFileHash: string }
+/** What `openNoteOf` reads: the case and the freeze of its file now (`fileFreezeOf`, read once per file). */
+export type OpenNoteParams = { freeze: FileFreeze; testCase: TestCaseId }
+
+/** What `freezeReaderOf` reads: the ledger and the test files of the run with their hashes now. */
+export type FreezeReaderParams = { ledger: TddLedger; testCode: ReadonlyMap<string, string> }
 
 /**
  * What `openRecordOf` reads: the ledger before the run, the file and its hash now, the rows the run refused in it and

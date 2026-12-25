@@ -4,7 +4,7 @@
  * receipts say; a file frozen at its bytes, edited after a freeze or never recorded gives no note.
  */
 import { freezeOf, ledgerOf, receiptOf } from '../../../test/tdd-receipt.ts'
-import { openNoteOf } from './file-freeze.ts'
+import { fileFreezeOf, openNoteOf } from './file-freeze.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -133,9 +133,8 @@ describe('openNoteOf', () => {
 	])('$title', (row) => {
 		expect(
 			openNoteOf({
-				ledger: ledgerOf(row.entries),
+				freeze: fileFreezeOf({ ledger: ledgerOf(row.entries), file: FILE, hash: FILE_NOW }),
 				testCase: { file: FILE, name: 'a > one', project: '' },
-				testFileHash: FILE_NOW,
 			}),
 		).toBe(row.expected)
 	})

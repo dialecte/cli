@@ -174,7 +174,8 @@ describe('tdd on a branch holding an earlier committed lot', { timeout: 240_000 
 		function tddLine(output: string): string | undefined {
 			return output.split('\n').find((line) => line.includes('  tdd  '))
 		}
-		const failure = 'FAIL  tdd  test code changed outside tdd red: src/add.test.ts'
+		const failure =
+			'FAIL  tdd  1 of 2 case(s) of the change without a red receipt then a green one; 1 test file(s) open: src/add.test.ts'
 		expect(tddLine(base.output)).toBe(failure)
 		expect(tddLine(full.output)).toBe(failure)
 	})

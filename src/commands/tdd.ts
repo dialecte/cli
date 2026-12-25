@@ -82,7 +82,7 @@ import {
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
 import {
-	fileFreezeOf,
+	freezeReaderOf,
 	openFileLinesOf,
 	openFileReadOf,
 	openNoteOf,
@@ -279,6 +279,7 @@ import type {
 	TddRunAdmission,
 	TddEntry,
 	TddFreeze,
+	FileFreeze,
 	TddLedger,
 	TddReceipt,
 	TddSubcommand,
@@ -2500,6 +2501,8 @@ async function runGreen(params: {
 	lines.push(...zeroCaseLines(zeroCases))
 	const duplicates = findDuplicateCaseIds(cases)
 	const memberReasons = memberReasonsOf({ duplicates, cases, files })
+	// one scan of the ledger per test file, read by each of its rows and by its open block
+	const freezeOf = freezeReaderOf({ ledger, testCode })
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
 	function isJudgedByGreen(testCase: RunCase): boolean {
 		if (!movedFiles.has(testCase.file)) return isJudgedByRun({ testCase, context })
@@ -2532,7 +2535,7 @@ async function runGreen(params: {
 				greenRefusal({
 					testCase,
 					proof,
-					ledger,
+					freeze: freezeOf(testCase.file),
 					testCode,
 					productionHash,
 					movedFile,
@@ -2628,9 +2631,8 @@ async function runGreen(params: {
 	// each file a red left open: its block once, after its refusal lines
 	lines.push(
 		...openBlocksOfGreen({
-			ledger,
+			freezeOf,
 			files: files.filter((file) => !movedFiles.has(file.file)).map((file) => file.file),
-			testCode,
 			lot: lotNameOf(params.admission.lotFolder),
 		}),
 	)
@@ -2800,15 +2802,12 @@ function movedFileProofOf(params: {
 
 /** The block of each file of a green run a red left open (`openFileLinesOf`), once per file. */
 function openBlocksOfGreen(params: {
-	ledger: TddLedger
+	freezeOf: (file: string) => FileFreeze
 	files: readonly string[]
-	testCode: ReadonlyMap<string, string>
 	lot: string | undefined
 }): string[] {
-	const { ledger, testCode } = params
 	return params.files.flatMap(function openBlockOf(file): string[] {
-		const hash = testCode.get(file) ?? ''
-		const open = openFileReadOf({ file, freeze: fileFreezeOf({ ledger, file, hash }) })
+		const open = openFileReadOf({ file, freeze: params.freezeOf(file) })
 		return open === undefined ? [] : openFileLinesOf({ open, lot: params.lot })
 	})
 }
@@ -2822,7 +2821,8 @@ function openBlocksOfGreen(params: {
 function greenRefusal(params: {
 	testCase: RunCase
 	proof: TddReceipt | undefined
-	ledger: TddContext['ledger']
+	/** The freeze of the case's file at its hash now, read once for the file. */
+	freeze: FileFreeze
 	testCode: Map<string, string>
 	productionHash: string
 	/** The case's file is moved with its bytes: a freeze of its path at other bytes says nothing now. */
@@ -2833,19 +2833,14 @@ function greenRefusal(params: {
 	const { testCase, proof } = params
 	// a file a red left open: every row of it refused with the open note, before any proof is read
 	if (!params.movedFile) {
-		const open = openNoteOf({
-			ledger: params.ledger,
-			testCase: idOf(testCase),
-			testFileHash: params.testCode.get(testCase.file) ?? '',
-		})
+		const open = openNoteOf({ freeze: params.freeze, testCase: idOf(testCase) })
 		if (open !== undefined) return open
 	}
 	if (!proof) return NO_RED_RECEIPT
 	if (!params.movedFile) {
 		// as frozen; a file no red recorded, as its proof saw it
 		const fileUntouched = isFileAsFrozen({
-			ledger: params.ledger,
-			file: testCase.file,
+			freeze: params.freeze,
 			testFileHash: params.testCode.get(testCase.file),
 			proofTestFileHash: proof.testFileHash,
 		})
