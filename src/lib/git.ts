@@ -3,8 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
-import { isFolder, isPresent, onDiskPathOf, realPathOf } from './file-system.ts'
-import { GIT_FOLDER_NAME } from './git-hooks.constants.ts'
+import { onDiskPathOf, realPathOf } from './file-system.ts'
 import {
 	CAT_FILE_HEADER_PATTERN,
 	FETCH_ENVIRONMENT,
@@ -226,16 +225,6 @@ export function mainCheckoutOf(root: string): string {
 	const main = basename(common) === '.git' ? dirname(common) : common
 	// git answers the real path (`/private/var` for `/var` on macOS): keep the caller's spelling of itself
 	return realpathSync(main) === realpathSync(root) ? root : main
-}
-
-/**
- * What `root`'s own `.git` is, read from the file system with no git process: a `folder` is a main checkout's, a `file`
- * a linked worktree's (or a submodule's); `none` when `root` holds no `.git` of its own.
- */
-export function gitEntryKindOf(params: { root: string }): 'folder' | 'file' | 'none' {
-	const entry = join(params.root, GIT_FOLDER_NAME)
-	if (!isPresent(entry)) return 'none'
-	return isFolder(entry) ? 'folder' : 'file'
 }
 
 /**

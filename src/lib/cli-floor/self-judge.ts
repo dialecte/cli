@@ -2,7 +2,8 @@
  * A worktree never judges its own repository: a cli started from a linked worktree of the cli repository refuses to act
  * in any work tree of that same repository, and names the main checkout's build.
  */
-import { gitEntryKindOf, mainCheckoutAt } from '../git.ts'
+import { gitEntryKindOf } from '../git-entry.ts'
+import { mainCheckoutAt } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { SELF_JUDGE_REFUSAL_LINE, SELF_JUDGE_UNREADABLE_LINE } from './cli-floor.constants.ts'
 import { cliCheckoutOf, startedAsOf } from './running-cli.ts'

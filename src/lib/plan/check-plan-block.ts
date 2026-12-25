@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 
 import { isFolder, isPresent } from '../file-system.ts'
-import { gitEntryKindOf } from '../git.ts'
+import { gitEntryKindOf } from '../git-entry.ts'
 import { locateStore } from '../store/store-folder.ts'
 import { COMMON_FOLDER_FILE, COMMON_FOLDER_FOLDERS, GIT_ENTRY } from '../store/store.constants.ts'
 
