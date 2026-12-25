@@ -48,3 +48,7 @@ export const READY_VERDICT_LINE = 'Verdict: READY'
 
 /** The verdict line of a review that does not. */
 export const NOT_READY_VERDICT_LINE = 'Verdict: NOT READY'
+
+/** What the `lot design` standing prints before the short base commit, when the lot's worktree is gone. */
+export const RECORDED_BASE_NOTE =
+	'! the worktree is gone: the shared areas are read at the base recorded at the start, '

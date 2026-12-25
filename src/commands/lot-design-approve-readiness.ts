@@ -5,7 +5,7 @@
 import { dirname, resolve } from 'node:path'
 
 import { resultOf } from '../lib/command-result.ts'
-import { lotGitDeclaredHighOf } from '../lib/design/base-declared.ts'
+import { lotDeclaredHighReadOf } from '../lib/design/base-declared.ts'
 import {
 	designLineFits,
 	hasDesignCopy,
@@ -35,6 +35,7 @@ import type {
 	VerdictFile,
 	VerdictStanding,
 } from '../lib/design/design.types.ts'
+import type { BaseUnread } from '../lib/risk/risk.types.ts'
 import type {
 	DesignApprovalReadiness,
 	DesignFileRoots,
@@ -44,7 +45,8 @@ import type {
 /**
  * Whether the last recorded content can be approved for the current need, resting on the saved reviews that pass exactly
  * that content: the refusal `lot design --approve` returns (nothing recorded, a changed source, reviews that do not
- * pass it, an approved line too long), or what the approval writes. Each review is read once.
+ * pass it, a base whose areas git cannot read, an approved line too long), or what the approval writes. Each review is
+ * read once.
  */
 export function designApprovalReadinessOf(params: {
 	place: DesignLotPlace
@@ -82,8 +84,10 @@ export function designApprovalReadinessOf(params: {
 	})
 	const refusals = approvalRefusalsOf({ reviews, last, lot: place.lot })
 	if (refusals.length > 0) return { refusal: resultOf({ exitCode: 2, lines: refusals }) }
+	const need = gitNeedOf(place)
+	if ('unread' in need) return { refusal: baseUnreadRefusalOf(need) }
 	const by = recordedByOf({ by: params.by })
-	const line = approvedLineOf({ place, last, reviews, by, reason: params.reason, at: params.at })
+	const line = approvedLineOf({ need, last, reviews, by, reason: params.reason, at: params.at })
 	if (!designLineFits({ line }))
 		return {
 			refusal: lineOf({
@@ -120,7 +124,7 @@ function sourceRefusalOf(params: {
 
 /** The approved line of the last recorded content for the current need, with the reviews passing it. */
 function approvedLineOf(params: {
-	place: DesignLotPlace
+	need: DesignNeed
 	last: DesignRecordedLine
 	reviews: DesignReviews
 	by: string
@@ -134,7 +138,7 @@ function approvedLineOf(params: {
 		by: params.by,
 		...(params.reason !== undefined && { reason: params.reason }),
 		hash: params.last.hash,
-		need: gitNeedOf(params.place).reasons,
+		need: params.need.reasons,
 		reviews: params.reviews.standing.ready.map(function reviewOf(file) {
 			return { name: file.name, hash: file.hash }
 		}),
@@ -297,11 +301,24 @@ export function byRefusal(params: {
 			})
 }
 
-/** The lot's need, held to the shared areas a refusing verb reads: its base's through git. */
-export function gitNeedOf(place: DesignLotPlace): DesignNeed {
-	return lotDesignNeedOf({
-		lotFolder: place.lotFolder,
-		declaredHigh: lotGitDeclaredHighOf({ lotFolder: place.lotFolder }).globs,
+/**
+ * The lot's need, held to the shared areas a refusing verb reads: its base's through git; `unread` naming the read when
+ * git cannot read the base's `package.json` (a need is never recorded or waived against fewer areas).
+ */
+export function gitNeedOf(place: DesignLotPlace): DesignNeed | { unread: BaseUnread } {
+	const declared = lotDeclaredHighReadOf({ lotFolder: place.lotFolder })
+	if ('unread' in declared) return declared
+	return lotDesignNeedOf({ lotFolder: place.lotFolder, declaredHigh: declared.globs })
+}
+
+/** The refusal of a write whose need cannot be read: the unread line, exit 2, nothing written. */
+export function baseUnreadRefusalOf(params: { unread: BaseUnread }): CommandResult {
+	return lineOf({
+		exitCode: 2,
+		line: fillMessage({
+			template: LOT_DESIGN_LINES.baseUnread,
+			values: { unread: params.unread.text },
+		}),
 	})
 }
 

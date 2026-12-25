@@ -39,6 +39,7 @@ import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { recordedByOf } from '../lib/store/signer-rules.ts'
 import { APPROVABLE_STATES } from './lot-approve.constants.ts'
 import {
+	baseUnreadRefusalOf,
 	blockingTemplateOf,
 	byRefusal,
 	designApprovalReadinessOf,
@@ -381,7 +382,10 @@ function isBlank(value: string): boolean {
 	return value.trim() === ''
 }
 
-/** A waiver of the current need; refused when the lot needs no design and has none recorded (D6). */
+/**
+ * A waiver of the current need; refused when the lot needs no design and has none recorded (D6), or when git cannot read
+ * the base's `package.json` (never waived as needing none).
+ */
 function waiveDesign(params: {
 	place: DesignLotPlace
 	roots: DesignFileRoots
@@ -391,6 +395,7 @@ function waiveDesign(params: {
 }): CommandResult {
 	const { place } = params
 	const need = gitNeedOf(place)
+	if ('unread' in need) return baseUnreadRefusalOf(need)
 	const recorded = readDesignLines({ lotFolder: place.lotFolder }).some(isRecorded)
 	if (!need.required && !recorded)
 		return lineOf({
@@ -420,7 +425,7 @@ function waiveDesign(params: {
 	})
 }
 
-/** The lot's design standing, held to the shared areas a refusing verb reads: its base's through git. */
+/** The lot's design standing, held to the shared areas the display fold reads: its base's through git, else the views'. */
 function gitStandingOf(place: DesignLotPlace): DesignStanding {
 	return lotDesignStandingOf({
 		lotFolder: place.lotFolder,

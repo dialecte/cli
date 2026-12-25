@@ -10,11 +10,39 @@ import {
 	FETCH_FAILED_LINE,
 	FETCH_TIMEOUT_MS,
 	GIT_FLOOR,
+	GIT_PROBE_READ,
 	GIT_READ_ENVIRONMENT,
 	GIT_VERSION_PATTERN,
 	ORIGIN_REMOTE,
 } from './git.constants.ts'
+import { fillMessage } from './knowledge/standard/fill-message.ts'
 import { LOT_FILE_PATTERN } from './worktree/worktree.constants.ts'
+
+import type { GitProbe } from './git-probe.types.ts'
+import type { SpawnSyncReturns } from 'node:child_process'
+
+/**
+ * Runs git in `root` once, the cli's one read spawn: paths as they are (`core.quotePath=false`), never an optional lock,
+ * a 1e8 buffer; answers what the spawn gave (status, signal, output, a start error), never a throw.
+ */
+function runGit(params: {
+	root: string
+	args: string[]
+	/** Variables set for this command only, over the cli's environment (`GIT_INDEX_FILE`). */
+	environment?: NodeJS.ProcessEnv
+	/** What git reads on its standard input (`--stdin`): no limit on the length of an argument list. */
+	input?: string
+}): SpawnSyncReturns<string> {
+	// paths as they are (`été.ts`), not octal-quoted
+	return spawnSync('git', ['-c', 'core.quotePath=false', ...params.args], {
+		cwd: params.root,
+		encoding: 'utf8',
+		input: params.input,
+		maxBuffer: 1e8,
+		// a status or diff never refreshes the index behind a commit running at the same time
+		env: { ...process.env, ...GIT_READ_ENVIRONMENT, ...params.environment },
+	})
+}
 
 /** Runs git in `root` and answers its standard output; throws with git's message when it fails. */
 export function readGit(params: {
@@ -25,18 +53,49 @@ export function readGit(params: {
 	/** What git reads on its standard input (`--stdin`): no limit on the length of an argument list. */
 	input?: string
 }): string {
-	// paths as they are (`été.ts`), not octal-quoted
-	const result = spawnSync('git', ['-c', 'core.quotePath=false', ...params.args], {
-		cwd: params.root,
-		encoding: 'utf8',
-		input: params.input,
-		maxBuffer: 1e8,
-		// a status or diff never refreshes the index behind a commit running at the same time
-		env: { ...process.env, ...GIT_READ_ENVIRONMENT, ...params.environment },
-	})
+	const result = runGit(params)
 	if (result.status !== 0)
 		throw new Error(`git ${params.args.join(' ')}: ${(result.stderr || result.stdout).trim()}`)
 	return result.stdout
+}
+
+/**
+ * Runs git in `root` and tells git's "no" from a read that failed: `yes` with the output, `no` for a status the caller
+ * listed in `noExit`, else `failed` naming the read; never a throw.
+ */
+export function probeGit(params: {
+	root: string
+	args: string[]
+	noExit?: number[]
+}): GitProbe<string> {
+	const result = runGit(params)
+	const read = fillMessage({
+		template: GIT_PROBE_READ,
+		values: { args: params.args.join(' '), root: params.root },
+	})
+	// git did not start, or died of a signal: no status to read
+	if (result.error !== undefined || result.status === null) return { failed: true, read }
+	if (result.status === 0) return { yes: result.stdout }
+	return (params.noExit ?? []).includes(result.status) ? { no: true } : { failed: true, read }
+}
+
+/**
+ * The text of `path` at the commit `ref` in the repository at `root`: `no` when the commit lists no such path, `failed`
+ * naming the read when the commit or the file cannot be read.
+ */
+export function probeFileAtRef(params: {
+	root: string
+	ref: string
+	path: string
+}): GitProbe<string> {
+	// `show` exits 128 for a missing path and a bad commit alike: the listing tells them apart
+	const listed = probeGit({
+		root: params.root,
+		args: ['ls-tree', '--name-only', params.ref, '--', params.path],
+	})
+	if (!('yes' in listed)) return listed
+	if (listed.yes === '') return { no: true }
+	return probeGit({ root: params.root, args: ['show', `${params.ref}:./${params.path}`] })
 }
 
 /** `readGit`, undefined instead of a throw when git fails (an unknown ref, a missing object). */

@@ -97,6 +97,9 @@ export const RISK_DOCS_FILE_PATTERN = /\.md$/
 /** The manifest whose version-only change is light. */
 export const RISK_PACKAGE_FILE = 'package.json'
 
+/** Why the shared areas of a lot's base are not known: the read of its `package.json` failed (`{read}`, the cli's words). */
+export const RISK_BASE_UNREAD = 'the shared areas of the base cannot be read: {read}'
+
 /** The lockfile, light whatever its size. */
 export const RISK_LOCK_FILE = 'package-lock.json'
 

@@ -363,14 +363,20 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            <text> appends a waiver with the current need, refused on a lot that needs no design and
            has none recorded; both refused from the lot's own worktree or its review throwaway
            (approve from the main checkout), and on a --by or --reason holding a forbidden word or a
-           --by holding what a public record never holds (exit 2); the orchestrator in any casing is
-           recorded as orchestrator; a lot no longer at work is refused (exit 1); without an option
-           it prints design <state>[ by <kind>][ · <reasons>], while not approved the verdict line
-           of the folder's reviews (verdict READY in <names>, verdict missing: ... with its ! hints,
+           --by holding what a public record never holds (exit 2); both refused when git cannot read
+           the package.json of the lot's base (exit 2, nothing written), naming the read: lot
+           design: the shared areas of the base cannot be read: <read>; nothing written (never
+           approved or waived against fewer areas); the orchestrator in any casing is recorded as
+           orchestrator; a lot no longer at work is refused (exit 1); without an option it prints
+           design <state>[ by <kind>][ · <reasons>], while not approved the verdict line of the
+           folder's reviews (verdict READY in <names>, verdict missing: ... with its ! hints,
            verdict <verdict> in <name> for each review that does not pass, or the folder gone), and
-           the next command; --from prints the same verdict line after recording; --json { required,
-           reasons, state, by, uncovered, verdict } (by the kind, never a name; verdict { state:
-           ready|missing|blocked, files } while not approved, else null)
+           the next command; when git cannot read the package.json of the lot's base it prints the
+           standing of the views' areas, then the shared areas of the base cannot be read: <read> in
+           place of the recorded-base ! line (not in --json); --from prints the same verdict line
+           after recording; --json { required, reasons, state, by, uncovered, verdict } (by the
+           kind, never a name; verdict { state: ready|missing|blocked, files } while not approved,
+           else null)
   design - the need, computed by every reader and never stored: required when a scope entry (or a
            path) lies in a dialecte.risk.high area or is broader than one, or the lot carries out a
            plan entry of kind lot; an approval or a waiver holds only for the need it was given
@@ -786,8 +792,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     free; deletions are not counted) changed after the last station end (its stateTree against the
     tree now): the lines name that end, each file with its kind and the route (undo each change,
     start again, make the change inside the station); a lot with no end yet, an end without
-    stateTree, a tree git no longer holds or a read that fails is not checked; the open edit
-    station's refusal comes first
+    stateTree or a tree git no longer holds is not checked; a git read of the worktree that fails
+    stops the start (exit 1, nothing written) with its own line, lot station: the files changed
+    after the last end of <lot> cannot be read: <read> for the end's tree; the open edit station's
+    refusal comes first
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -1667,8 +1675,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     names `shared` and `outside` are the report's own labels and are refused. A `start` of a test-writer, implementer or
     fixer is refused (exit 2, nothing written) while uncommitted files of the kinds it writes (test code, production, a
     fixer both; markdown outside test code is free, deletions are not counted) changed after the last `end` (its
-    `stateTree` against the tree now); a lot with no end yet, an end without `stateTree`, a tree git no longer holds or
-    a read that fails is not checked. `lot station <id> --from
+    `stateTree` against the tree now); a lot with no end yet, an end without `stateTree` or a tree git no longer holds is
+    not checked; a git read of the worktree that fails stops the start (exit 1, nothing written) with its own line. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.

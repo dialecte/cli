@@ -1,3 +1,4 @@
+/** The shapes of the `lot design` cases' scratch lots: design lot, gated lot, landing lot, isolated folders. */
 import type { LandingRepository } from './land-lot.types.ts'
 import type { StationLot } from './lot-station-workspace.types.ts'
 
@@ -9,6 +10,8 @@ export type IsolatedFolders = { temporary: string; scratch: string }
  * a case names (made before the isolation: no scratch file), and the isolated temporary folders.
  */
 export type DesignLot = StationLot & {
+	/** The commit the lot's identity records as its base: one the repository holds. */
+	base: string
 	designFile: string
 	reviewFolder: string
 	isolated: IsolatedFolders

@@ -114,21 +114,37 @@ function stationEventCall(params: LotStationParams): CommandResult {
 	const { identity } = input
 	const { state } = lotState(input)
 	const file = join(lotFolder, STORE_FILES.events)
+	const decided = startDecisionOf({ request, identity, state, lotFolder, file, params, json })
+	if ('exit' in decided) return decided.exit
+	const { decision } = decided
+	// the start checks run in no `try`: a read they cannot make reaches `main().catch` as its own line, nothing written
+	const started = startChecksOf({
+		request,
+		input,
+		lotFolder,
+		decision,
+		json,
+		runner: params.runner,
+	})
+	if ('exit' in started) return started.exit
+	const { reopen } = started
 	try {
-		const events = needsEvents(request) ? readEvents({ file }).events : []
-		const roundLine = startRoundRefusal({ request, lotFolder, events })
-		if (roundLine !== undefined) return lotRefusalExit({ lines: [roundLine], json })
-		const event = eventOf({ request, identity, cwd: params.cwd, now: params.now })
-		const decision = decide({ request, identity, state, event, events })
-		if ('refusal' in decision) return lotRefusalExit({ lines: decision.refusal, json })
-		const checked = callChecksOf({ request, input, lotFolder, decision, json, ...params })
-		if ('exit' in checked) return checked.exit
-		const { reopen } = checked
+		const ended = endChecksOf({
+			request,
+			input,
+			lotFolder,
+			decision,
+			json,
+			runner: params.runner,
+		})
+		if ('exit' in ended) return ended.exit
+		const runner = started.runner ?? ended.runner
+		const stamp = { ...(started.ordered && { [ORDERED_FIELD]: true }), ...(runner && { runner }) }
 		let reopenNotes: string[] = []
 		let outcome = decision.outcome
 		if ('write' in decision) {
 			const written = writeStation({
-				decision: { write: { ...decision.write, ...checked.stamp } },
+				decision: { write: { ...decision.write, ...stamp } },
 				reopen,
 				input,
 				lotFolder,
@@ -151,16 +167,51 @@ function stationEventCall(params: LotStationParams): CommandResult {
 			reopen: { notes: reopenNotes, already: reopen.kind === 'already' },
 		})
 	} catch (error) {
-		return lotFailureExit({
-			lines: [
-				fillMessage({
-					template: STATION_LINES.writeFailed,
-					values: { verb: STATION_VERB, file, message: (error as Error).message },
-				}),
-			],
-			json,
-		})
+		return writeFailedExit({ file, error, json })
 	}
+}
+
+/** What runs before the start checks: the events read, the round refusal, then the decision; or the exit of a refusal. */
+function startDecisionOf(args: {
+	request: StationRequest
+	identity: LotIdentity
+	state: StationCall['state']
+	lotFolder: string
+	file: string
+	params: LotStationParams
+	json: boolean
+}): { decision: Exclude<StationDecision, { refusal: string[] }> } | { exit: CommandResult } {
+	const { request, identity, state, lotFolder, file, params, json } = args
+	try {
+		const events = needsEvents(request) ? readEvents({ file }).events : []
+		const roundLine = startRoundRefusal({ request, lotFolder, events })
+		if (roundLine !== undefined) return { exit: lotRefusalExit({ lines: [roundLine], json }) }
+		const decision = decide({
+			request,
+			identity,
+			state,
+			event: eventOf({ request, identity, cwd: params.cwd, now: params.now }),
+			events,
+		})
+		if ('refusal' in decision) return { exit: lotRefusalExit({ lines: decision.refusal, json }) }
+		return { decision }
+	} catch (error) {
+		return { exit: writeFailedExit({ file, error, json }) }
+	}
+}
+
+/** The exit of a station call whose event could not be written: the error's message in the cli's line. */
+function writeFailedExit(params: { file: string; error: unknown; json: boolean }): CommandResult {
+	const { file, error, json } = params
+	return lotFailureExit({
+		lines: [
+			fillMessage({
+				template: STATION_LINES.writeFailed,
+				values: { verb: STATION_VERB, file, message: (error as Error).message },
+			}),
+		],
+		json,
+	})
 }
 
 /** The answer once the writes are done: a review end's record refreshed (a retried end heals one a crash left behind), the open edit station an end leaves, then the lines. */
@@ -293,26 +344,6 @@ function startChecksOf(params: {
 	return orderLine === undefined
 		? { reopen, ordered: true, runner }
 		: { exit: lotRefusalExit({ lines: [orderLine], json }) }
-}
-
-/** The checks of the call's event: a start's, an end's; the refusal's exit, else the reopen decision and the fields the cli stamps on the event (the `ordered` mark, the attestation). */
-function callChecksOf(params: {
-	request: StationRequest
-	input: LotStateInput
-	lotFolder: string
-	decision: StationDecision
-	json: boolean
-	runner?: RunnerAttestation
-}): { exit: CommandResult } | { reopen: ReopenDecision; stamp: Record<string, unknown> } {
-	const started = startChecksOf(params)
-	if ('exit' in started) return started
-	const ended = endChecksOf(params)
-	if ('exit' in ended) return ended
-	const runner = started.runner ?? ended.runner
-	return {
-		reopen: started.reopen,
-		stamp: { ...(started.ordered && { [ORDERED_FIELD]: true }), ...(runner && { runner }) },
-	}
 }
 
 /**
