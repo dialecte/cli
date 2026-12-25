@@ -35,7 +35,7 @@ export const COMMIT_SET_TEXTS = {
 	unplaced:
 		'{paths} in no entry of the commit list: move it into an open entry, or append one, or remove it if it is not meant to be committed: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>',
 	unplacedEach:
-		'{paths} in no entry of the commit list: move each into an open entry, or append one, or remove it if it is not meant to be committed: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>',
+		'{paths} in no entry of the commit list: move each into an open entry, or append one, or remove each if it is not meant to be committed: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>',
 	unplacedCommitted:
 		"{paths} in no entry of the commit list, committed on the lot's branch already: place it into the last entry: lot brief {lot} --from <file> --by <person or orchestrator> --reason <why>",
 	unplacedCommittedEach:

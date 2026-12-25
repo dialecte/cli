@@ -132,7 +132,7 @@ describe('gate --hook - a scoped path in no commit entry (H7)', { timeout: 240_0
 				})
 			},
 			line: refusalHolding({
-				words: [LOOSE_A, LOOSE_Z, ROUTE_PHRASE],
+				words: [LOOSE_A, LOOSE_Z, ...ROUTE_WORDS],
 				ordered: true,
 			}),
 		},
