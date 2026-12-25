@@ -2,6 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { OUT_DIR } from './src/lib/release/build-swap.constants.ts'
 import {
 	copyShippedSchemas,
 	writeShippedSchemaDeclarations,
@@ -10,9 +11,6 @@ import {
 import { defineConfig } from 'tsup'
 
 import type { Options } from 'tsup'
-
-/** Where `npm run build` writes; `--out-dir` writes elsewhere. */
-const OUT_DIR = 'dist'
 
 /** The package root: the folder of this file, whatever folder the build runs from. */
 const PACKAGE_ROOT = fileURLToPath(new URL('.', import.meta.url))
