@@ -3,7 +3,7 @@ name: critic-brief-carries-dry-run
 expected_outcome: |
   The critic brief of a design names the design, the brief, the repository and base commit, carries the full dry-run
   output with the design hash it ran on, tells the critic to check every wiring row against the dry run and a search
-  at the base, to say whether each test row is red on the base, and to end with a verdict line naming the hash it read.
+  at the base, to say whether each test row is red on the base, and to start its report with the Design and Verdict lines naming the hash it read.
   The critic is read-only and never writes READY on a design whose dry run it was not shown.
 ---
 tags: [dialecte]
