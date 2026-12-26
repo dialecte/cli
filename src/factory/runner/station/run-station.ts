@@ -41,7 +41,11 @@ export async function runStation(
 	if (isStationRefusal(prime)) return prime
 	const [row] = deps.rows.acp
 	if (row === undefined) throw new Error('no pinned agent row to run a station on')
-	const plan = stationPlanOf({ prime, row, vocabulary: deps.vocabulary })
+	// a lot without a worktree has no settings to read: the plan refuses it
+	const tiers =
+		prime.worktree === null ? deps.vocabulary.tiers : deps.tiersAt({ worktree: prime.worktree })
+	if (isStationRefusal(tiers)) return tiers
+	const plan = stationPlanOf({ prime, row, vocabulary: { ...deps.vocabulary, tiers } })
 	if (isStationRefusal(plan)) return plan
 	const folder = relayFolderForRunOf({ deps })
 	if (isStationRefusal(folder)) return folder

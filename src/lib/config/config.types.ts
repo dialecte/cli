@@ -1,4 +1,5 @@
 import type { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
+import type { PersonalModels } from '../models/model-tiers.types.ts'
 import type { DialecteField } from '../package-json.types.ts'
 
 /**
@@ -149,6 +150,7 @@ export type PersonalSettings = {
 	forbiddenWords?: string[]
 	consumerNames?: string[]
 	corpora?: Record<string, { xsd: string; instances?: string }>
+	models?: PersonalModels
 }
 
 /** The policy keys' values as their checks and `policy.schema.json` describe them: the keys of the registry's policy layer. */

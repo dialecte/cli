@@ -13,6 +13,35 @@
 			"additionalProperties": false
 		},
 		"words": { "type": "array", "items": { "type": "string" } },
+		"tierRow": {
+			"type": "object",
+			"required": ["model"],
+			"properties": {
+				"model": { "type": "string", "minLength": 1 },
+				"effort": { "type": "string" }
+			},
+			"additionalProperties": false
+		},
+		"vendorTiers": {
+			"type": "object",
+			"properties": {
+				"fast": { "$ref": "#/$defs/tierRow" },
+				"standard": { "$ref": "#/$defs/tierRow" },
+				"strong": { "$ref": "#/$defs/tierRow" },
+				"frontier": { "$ref": "#/$defs/tierRow" }
+			},
+			"additionalProperties": false
+		},
+		"models": {
+			"type": "object",
+			"properties": {
+				"anthropic": { "$ref": "#/$defs/vendorTiers" },
+				"openai": { "$ref": "#/$defs/vendorTiers" },
+				"google": { "$ref": "#/$defs/vendorTiers" },
+				"microsoft": { "$ref": "#/$defs/vendorTiers" }
+			},
+			"additionalProperties": false
+		},
 		"repoOverride": {
 			"type": "object",
 			"properties": {
@@ -21,7 +50,8 @@
 				"load": { "$ref": "#/$defs/load" },
 				"personProcesses": { "$ref": "#/$defs/words" },
 				"forbiddenWords": { "$ref": "#/$defs/words" },
-				"consumerNames": { "$ref": "#/$defs/words" }
+				"consumerNames": { "$ref": "#/$defs/words" },
+				"models": { "$ref": "#/$defs/models" }
 			},
 			"additionalProperties": false
 		}
@@ -46,6 +76,7 @@
 				"additionalProperties": false
 			}
 		},
+		"models": { "$ref": "#/$defs/models" },
 		"repos": {
 			"type": "object",
 			"additionalProperties": { "$ref": "#/$defs/repoOverride" }

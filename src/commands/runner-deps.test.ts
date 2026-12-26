@@ -5,7 +5,9 @@
  */
 import { join } from 'node:path'
 
+import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { VERDICTS_BY_STATION } from '../factory/runner/station/station-run.constants.ts'
+import { createSettingsWorkspace } from '../lib/config/__tests__/settings-workspace.ts'
 import { STATION_WORDS } from '../lib/events/station-event.constants.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
@@ -88,5 +90,54 @@ describe('defaultRunnerDeps: the cli values the factory may not import', () => {
 		expect(vocabulary.definitionPage).toBe(
 			join(findPackageFolder(), 'skills/dialecte-lot/references/stations.md'),
 		)
+	})
+})
+
+/** A `models` key naming the standard tier of anthropic. */
+function standardModelOf(model: string): string {
+	return `schema: 1\nmodels:\n  anthropic:\n    standard:\n      model: ${model}\n`
+}
+
+/** What `tiersAt` answers for `worktree`, asked by deps built in `cwd`; what it threw, so a throw fails the assertion. */
+function tiersAnswerOf(params: {
+	env: Record<string, string>
+	cwd: string
+	worktree: string
+}): unknown {
+	const deps = defaultRunnerDeps({ env: params.env, cwd: params.cwd, out: () => undefined })
+	try {
+		return deps.tiersAt({ worktree: params.worktree })
+	} catch (error) {
+		return error
+	}
+}
+
+describe('defaultRunnerDeps tiersAt', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each<{ name: string; policy?: string; answer: unknown }>([
+		{
+			name: 'another repository with another mapping -> the settings of the worktree',
+			answer: expect.objectContaining({
+				vendors: expect.objectContaining({
+					anthropic: expect.objectContaining({
+						tiers: { ...MODEL_TIERS.vendors.anthropic.tiers, standard: { model: 'Haiku' } },
+					}),
+				}),
+			}),
+		},
+		{
+			name: 'a bound in the policy of the worktree -> settings-refused naming the key',
+			policy:
+				'{ "schema": 1, "bounds": { "models.anthropic.standard.model": { "oneOf": ["Sonnet"] } } }\n',
+			answer: {
+				refusal: 'settings-refused',
+				line: expect.stringContaining('models.anthropic.standard.model: '),
+			},
+		},
+	])('$name', ({ policy, answer }) => {
+		const lot = createSettingsWorkspace({ local: standardModelOf('Haiku'), policy })
+		const other = createSettingsWorkspace({ local: standardModelOf('Opus') })
+		const env = lot.environment as Record<string, string>
+
+		expect(tiersAnswerOf({ env, cwd: other.root, worktree: lot.root })).toEqual(answer)
 	})
 })

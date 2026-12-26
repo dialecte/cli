@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { PRINT_AGENTS } from '../factory/runner/fallback/print-agents.constants.ts'
 import { PINNED_AGENTS } from '../factory/runner/pinned-agents.constants.ts'
+import { stationRefusalOf } from '../factory/runner/station/station-refusal.ts'
 import { RUN_BOUNDS } from '../factory/runner/station/station-run.constants.ts'
+import { ConfigRefusal } from '../lib/config/config-refusal.ts'
+import { configRootOf } from '../lib/config/config-root-of.ts'
 import { findExecutable } from '../lib/editor/find-executable.ts'
 import { DECIMAL_PATTERN, STATION_WORD_LIMIT } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
@@ -13,6 +16,7 @@ import { MONEY_DECIMAL_LIMIT } from '../lib/events/token-totals.constants.ts'
 import { stationTokenTotal } from '../lib/events/token-totals.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
+import { personalTiersOf } from '../lib/models/personal-tiers.ts'
 import { escapeControlCharacters } from '../lib/print/print.ts'
 import { isInterrupted, onSignalExit } from '../lib/progress/interrupt-forwarding.ts'
 import { runChild } from '../lib/progress/run-child.ts'
@@ -76,6 +80,21 @@ export function defaultRunnerDeps(params: {
 			escape: (text) => escapeControlCharacters({ text }),
 			definitionOf: definitionsOf({ page: definitionPage }),
 			definitionPage,
+		},
+		tiersAt: ({ worktree }) => {
+			// no folder, no settings: the run is refused further on, as for a lot without a worktree
+			if (!existsSync(worktree)) return MODEL_TIERS
+			try {
+				return personalTiersOf({
+					root: configRootOf({ cwd: worktree }),
+					environment: env,
+					home: homedir(),
+					platform: process.platform,
+				})
+			} catch (error) {
+				if (!(error instanceof ConfigRefusal)) throw error
+				return stationRefusalOf({ refusal: 'settings-refused', values: { line: error.message } })
+			}
 		},
 		stationFaults: ({ cwd: from, words }) => {
 			const read = readStationRequest({ argv: [...words], cwd: from })
