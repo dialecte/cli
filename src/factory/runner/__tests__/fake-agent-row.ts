@@ -105,3 +105,39 @@ export function fakeAgentOf(params: {
 
 	return { row, folder, log, received, pid, dispose }
 }
+
+/** The whole script of a Claude adapter the fake plays: every capability, the models `haiku`, `sonnet` and `opus`. */
+const CLAUDE_SCRIPT: FakeAcpScript = {
+	initialize: {
+		protocolVersion: FAKE_PROTOCOL_VERSION,
+		agentInfo: { name: 'claude-agent-acp', version: FAKE_ADAPTER_VERSION },
+		agentCapabilities: {
+			loadSession: true,
+			mcpCapabilities: { http: true, sse: false },
+			sessionCapabilities: { resume: {}, close: {}, list: {} },
+		},
+		authMethods: [],
+	},
+	loggedEnvKeys: ['DIALECTE_RUNNER_AGENT'],
+	session: {
+		sessionId: 'session-claude',
+		models: [{ value: 'haiku' }, { value: 'sonnet' }, { value: 'opus' }],
+		model: 'opus',
+		modes: ['default', 'acceptEdits', 'plan'],
+		mode: 'default',
+	},
+	turns: [],
+	answerClose: true,
+}
+
+/** A fake whose row is the Claude profile's: `script` changes what the whole Claude script above plays. */
+export function fakeClaudeRowOf(params: { script: Partial<FakeAcpScript> }): FakeAgent {
+	return fakeAgentOf({
+		script: { ...CLAUDE_SCRIPT, ...params.script },
+		rowOverrides: {
+			id: 'claude-agent-acp',
+			profile: 'claude-code',
+			expects: ['load', 'resume', 'close', 'list'],
+		},
+	})
+}

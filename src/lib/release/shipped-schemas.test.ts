@@ -34,6 +34,7 @@ const SCHEMA_NAMES = [
 	'prime.schema.json',
 	'risk-line.schema.json',
 	'rules.schema.json',
+	'runner.schema.json',
 	'scope-change.schema.json',
 	'station-skip.schema.json',
 ]

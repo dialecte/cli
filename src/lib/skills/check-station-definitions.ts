@@ -34,7 +34,7 @@ function holdsDefinitionLine(section: StationSection): boolean {
 }
 
 /** The `###` sections; a heading of level 1 to 3 ends the one before it; fenced blocks are code, not headings. */
-function readSections(markdown: string): StationSection[] {
+export function readSections(markdown: string): StationSection[] {
 	const sections: StationSection[] = []
 	let current: StationSection | undefined
 	let fenced = false

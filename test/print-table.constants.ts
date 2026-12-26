@@ -406,6 +406,42 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 	record: { argv: ['review', FORGED_WORD], quotes: true },
 	review: { argv: ['delta', FORGED_WORD], quotes: true },
 	recap: { argv: [FORGED_WORD], quotes: true },
+	'runner run': {
+		argv: ['run', FORGED_WORD],
+		quotes: true,
+		json: ['run', FORGED_WORD, '--json'],
+	},
+	'runner list': {
+		argv: ['list', FORGED_WORD],
+		quotes: false,
+		reason: USAGE_ONLY,
+		noJson: PLAIN_TEXT,
+	},
+	'runner attach': {
+		argv: ['attach', FORGED_WORD],
+		quotes: true,
+		json: ['attach', FORGED_WORD, '--json'],
+	},
+	'runner send': {
+		argv: ['send', FORGED_WORD, FORGED_WORD],
+		quotes: true,
+		json: ['send', FORGED_WORD, FORGED_WORD, '--json'],
+	},
+	'runner cancel': {
+		argv: ['cancel', FORGED_WORD],
+		quotes: true,
+		json: ['cancel', FORGED_WORD, '--json'],
+	},
+	'runner answer': {
+		argv: ['answer', FORGED_WORD, FORGED_WORD, 'allow'],
+		quotes: true,
+		json: ['answer', FORGED_WORD, FORGED_WORD, 'allow', '--json'],
+	},
+	'runner stop': {
+		argv: ['stop', FORGED_WORD],
+		quotes: true,
+		json: ['stop', FORGED_WORD, '--json'],
+	},
 }
 
 /**

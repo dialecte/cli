@@ -8,7 +8,10 @@ export const DECLARED_FAMILIES: Array<[CommandFamily, string[]]> = [
 	['Plan', ['plan']],
 	['Check', ['gate', 'tdd', 'rules', 'contrib', 'changelog', 'ci', 'mutants']],
 	['Hand over', ['handover']],
-	['Workspace', ['orchestrate', 'worktree', 'doctor', 'models', 'skills', 'corpus', 'config']],
+	[
+		'Workspace',
+		['orchestrate', 'runner', 'worktree', 'doctor', 'models', 'skills', 'corpus', 'config'],
+	],
 	['Maintain', ['bench', 'coverage', 'narrowing', 'audit', 'text']],
 ]
 

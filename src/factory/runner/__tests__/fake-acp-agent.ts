@@ -3,9 +3,9 @@
  * the script (`FakeAcpScript`), `FAKE_ACP_LOG` the file it logs its start and every received message to, one JSON line each.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
-import { createInterface } from 'node:readline'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
+import { lineReaderOf } from '../line-reader.ts'
 import { CLAUDE_META_KEY } from '../profiles/claude-code-profile.constants.ts'
 
 import type {
@@ -30,6 +30,8 @@ const effortOf: Record<string, string> = Object.fromEntries(
 )
 let mode = SCRIPT.session.mode
 let turnIndex = 0
+/** Whether the turn in flight ignores `session/cancel`. */
+let ignoringCancel = false
 let cancelled = false
 let wakeCancel: (() => void) | undefined
 let nextOutgoing = 1000
@@ -139,6 +141,7 @@ function hasSandbox(message: Message): boolean {
 
 function onSessionMethod(message: Message): void {
 	const { id, method } = message as { id: unknown; method: string }
+	if (method === 'session/new' && SCRIPT.session.exitOnNew) process.exit(1)
 	if (method === 'session/new' && SCRIPT.session.authRequiredOnNew !== undefined)
 		return fail({ id, code: AUTH_REQUIRED, message: SCRIPT.session.authRequiredOnNew })
 	if (
@@ -212,7 +215,7 @@ async function runStep(step: FakeTurnStep): Promise<void> {
 			method: 'session/request_permission',
 			params: {
 				sessionId: SCRIPT.session.sessionId,
-				toolCall: { toolCallId: 'call-a' },
+				toolCall: { toolCallId: 'call-a', ...step.toolCall },
 				options: step.options,
 			},
 		})
@@ -228,6 +231,7 @@ async function runStep(step: FakeTurnStep): Promise<void> {
 		await new Promise<void>(function waitOut(resolve) {
 			setTimeout(resolve, step.milliseconds)
 		})
+	if (step.kind === 'wait-for-file') await fileSeenOf(step.path)
 	if (step.kind === 'wait-for-cancel' && !cancelled)
 		await new Promise<void>(function waitFor(resolve) {
 			wakeCancel = resolve
@@ -239,6 +243,7 @@ async function onPrompt(message: Message): Promise<void> {
 	const turnNumber = turnIndex
 	const turn = SCRIPT.turns[turnIndex++]
 	cancelled = false
+	ignoringCancel = turn?.ignoreCancel === true
 	if (turn === undefined) return fail({ id, code: METHOD_NOT_FOUND, message: 'no scripted turn' })
 	for (const step of turn.steps) {
 		if (cancelled) break
@@ -289,12 +294,11 @@ function onMessage(message: Message): void {
 		return onSessionMethod(message)
 	if (method === 'session/set_config_option') return onSetOption(message)
 	if (method === 'session/prompt') void onPrompt(message)
-	else if (method === 'session/cancel') {
+	else if (method === 'session/cancel' && !ignoringCancel) {
 		cancelled = true
 		wakeCancel?.()
 	} else if (method === 'session/close' && SCRIPT.answerClose) {
-		if (SCRIPT.closeAfterMs === undefined) answer({ id, result: {} })
-		else setTimeout(() => answer({ id, result: {} }), SCRIPT.closeAfterMs)
+		answerCloseOf(() => answer({ id, result: {} }))
 	} else if (id !== undefined) fail({ id, code: METHOD_NOT_FOUND, message: `no method ${method}` })
 }
 
@@ -307,10 +311,31 @@ log({
 		}),
 	),
 })
-const lines = createInterface({ input: process.stdin })
-lines.on('line', function onLine(line) {
-	onMessage(JSON.parse(line) as Message)
-})
-lines.on('close', function onClose() {
-	process.exit(0)
+/** Resolves once the file exists. */
+function fileSeenOf(path: string): Promise<void> {
+	return new Promise<void>(function watch(resolve) {
+		const poll = setInterval(function look() {
+			if (!existsSync(path)) return
+			clearInterval(poll)
+			resolve()
+		}, 20)
+	})
+}
+
+/** Answers `session/close` at once, after `closeAfterMs`, or once the `closeGate` file exists. */
+function answerCloseOf(send: () => void): void {
+	const { closeGate, closeAfterMs } = SCRIPT
+	if (closeGate !== undefined) void fileSeenOf(closeGate).then(send)
+	else if (closeAfterMs === undefined) send()
+	else setTimeout(send, closeAfterMs)
+}
+
+lineReaderOf({
+	input: process.stdin,
+	onLine(line) {
+		onMessage(JSON.parse(line) as Message)
+	},
+	onEnd() {
+		process.exit(0)
+	},
 })

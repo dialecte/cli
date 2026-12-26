@@ -28,6 +28,7 @@ import { run as plan } from './commands/plan.ts'
 import { renamedCommand } from './commands/renamed.ts'
 import { run as rules } from './commands/rules.ts'
 import { run as runScript } from './commands/run.ts'
+import { run as runner } from './commands/runner.ts'
 import { run as schema } from './commands/schema.ts'
 import { run as skills } from './commands/skills.ts'
 import { run as standard } from './commands/standard.ts'
@@ -66,6 +67,7 @@ export const COMMANDS = {
 	lot,
 	inbox,
 	orchestrate,
+	runner,
 	health,
 	plan,
 	mutants,

@@ -1,0 +1,36 @@
+/** The help definition of `dialecte runner`: its name, written once, and its help entry. */
+import { defineCommand } from '../define-command.ts'
+
+/** `dialecte runner`: its help entry. */
+export const RUNNER_DEFINITION = defineCommand({
+	name: 'runner',
+	entry: {
+		family: 'Workspace',
+		summary: 'Run the station a lot names next as one session of the pinned agent',
+		usage: [
+			'dialecte runner run <lot> [--json]',
+			'dialecte runner list [--json]',
+			'dialecte runner attach <session> [--json]',
+			'dialecte runner send <session> <text> [--json]',
+			'dialecte runner cancel <session> [--json]',
+			'dialecte runner answer <session> <request> allow|reject [--json]',
+			'dialecte runner stop <session> [--json]',
+		],
+		notes: [
+			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row; a refusal before the start records nothing",
+			'list - the sessions that run now, each with its lot and station',
+			'attach - the history of a live session then its events as they come, until its end; an interrupt detaches and sends nothing',
+			'a reader that falls 1 MiB of live events behind is dropped: attach again to replay',
+			'a reader whose connection takes nothing for 5 s is dropped the same way',
+			'send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer a held permission, end the station as stopped',
+			'answer - only the requests the agent sends are held for a person, not a command its adapter runs without asking; 15 minutes with no event, a held request included, ends the station as stalled',
+			'--json - one object per call, attach one frame per line, each described by runner.schema.json (schema 1)',
+		],
+		exitCodes: [
+			'0  run: the station ended with exit 0; the other verbs: done',
+			'1  run: the station ended with a failure outcome (its end recorded with verdict failed or limit), or an end the lot refused; answer: no such pending permission',
+			'2  usage; refused before anything was recorded; a session that is not live',
+		],
+		example: 'dialecte runner run 0712',
+	},
+})
