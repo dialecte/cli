@@ -374,7 +374,9 @@ function unreadable(): Given {
 	chmodSync(looseObjectOf({ root: lot.worktree, revision: `${tree}:src` }), 0)
 	const prefix = `^tdd red: whether the test-writer station of ${lot.name} wrote only what it may is not known: `
 	const head = expect.stringMatching(new RegExp(`${prefix}[\\s\\S]*Permission denied`))
-	return { lot, expected: { kind: 'unread', lines: [head, UNREAD_ROUTE] } }
+	// linux git also calls the blocked object corrupt, which adds the object route
+	const lines = expect.arrayContaining([head, UNREAD_ROUTE])
+	return { lot, expected: { kind: 'unread', lines } }
 }
 function folderGone(): Given {
 	const lot = createStationLot()

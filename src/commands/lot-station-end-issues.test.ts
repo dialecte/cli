@@ -634,7 +634,7 @@ describe(
 				exitCode: 2,
 				output: expect.stringMatching(
 					new RegExp(
-						`${head}[\\s\\S]*Permission denied[\\s\\S]*\\nroute: repair what that line names, then run this call again$`,
+						`${head}[\\s\\S]*Permission denied[\\s\\S]*\\nroute: repair what that line names, then run this call again(\\nan object git calls empty or corrupt [^\\n]*)?$`,
 					),
 				),
 				written: 0,

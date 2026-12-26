@@ -170,7 +170,7 @@ describe('gate --hook over a running station', { timeout: LOT_TDD_SCENARIO_TIMEO
 			step: expect.stringMatching(/^FAIL {2}tdd {2}/),
 			head: expect.stringMatching(
 				new RegExp(
-					`^gate --hook: whether the test-writer station of ${lot.name} wrote only what it may is not known: [\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}$`,
+					`^gate --hook: whether the test-writer station of ${lot.name} wrote only what it may is not known: [\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}(\\nan object git calls empty or corrupt [^\\n]*)?$`,
 				),
 			),
 		})

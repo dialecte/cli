@@ -337,7 +337,9 @@ describe('tdd red over a running test-writer', { timeout: LOT_TDD_SCENARIO_TIMEO
 		}).toEqual({
 			exitCode: 1,
 			output: expect.stringMatching(
-				new RegExp(`${head}[\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}$`),
+				new RegExp(
+					`${head}[\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}(\\nan object git calls empty or corrupt [^\\n]*)?$`,
+				),
 			),
 			left: NOTHING_LEFT,
 		})
