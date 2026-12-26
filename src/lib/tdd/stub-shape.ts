@@ -30,9 +30,17 @@ export function stubOnlyChange(params: { file: string; before: string; after: st
 		remainderOf({ source: old, removed: removedOld }),
 		remainderOf({ source: next, removed: removedNew }),
 	]
+	// a whole file added or deleted: the comments left of it are no code
+	if (before === '' || after === '') return remainders.every(({ text }) => holdsNoCode(text))
 	const seams = new Set(remainders.flatMap((remainder) => remainder.seams))
 	const [left, right] = remainders.map(({ text }) => collapsedAt({ text, seams }))
 	return left === right
+}
+
+/** True when the text is whitespace and comments alone. */
+function holdsNoCode(text: string): boolean {
+	const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text)
+	return scanner.scan() === ts.SyntaxKind.EndOfFileToken
 }
 
 function parse(params: { file: string; text: string }): ts.SourceFile {

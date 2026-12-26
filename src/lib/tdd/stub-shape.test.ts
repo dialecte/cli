@@ -34,6 +34,7 @@ function errorClass(given: string): string {
 	return `export class E extends Error {\n\tconstructor(a: string) {\n\t\tsuper(${given})\n\t}\n}\n`
 }
 const COMPUTED = '`file ${a.trim()} not found`'
+const HEADER = '/** Module. */\n'
 
 /** An exported function stub of that name. */
 function namedStub(name: string): string {
@@ -381,6 +382,30 @@ const rows: Row[] = [
 			members: `\tconstructor(a: string) {\n\t\tsuper(a)\n\t}\n\n${GO.replace('go()', 'go(a: string)')}`,
 		}),
 		stubOnly: true,
+	},
+	{
+		name: 'S53 new file, header and blank line',
+		before: '',
+		after: `${HEADER}\n${STUB}`,
+		stubOnly: true,
+	},
+	{
+		name: 'S54 new file, trailing comment',
+		before: '',
+		after: `${STUB}// the end\n`,
+		stubOnly: true,
+	},
+	{
+		name: 'S55 deleted file with a header',
+		before: `${HEADER}\n${STUB}`,
+		after: '',
+		stubOnly: true,
+	},
+	{
+		name: 'S56 new file, header and real code',
+		before: '',
+		after: `${HEADER}\n${REAL}`,
+		stubOnly: false,
 	},
 ]
 
