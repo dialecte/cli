@@ -108,9 +108,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           them, and a whole green whose steps pass then exits 0 with no case to judge
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2); a refused line for each red case the change gives no verdict
-           (not-run, left-file, left-change, project-not-run); a moved entry whose source red
-           retired through the own red of its target prints superseded <from> retired through <to>
-           (the gate prints the same line)
+           (not-run, left-file, left-change, project-not-run); a moved source red retires only when
+           the target holds its own red at its current call, or a revised receipt there and a red,
+           since proven green, that tdd red recorded as answering that source's latest red
+           (movedFrom, written while the moved entry stands: record the move before tdd red), or
+           when the run judges it and it holds the source's call or is declared lot revised with no
+           other proof at that call; an entry that retired through such a red or revision prints
+           superseded <from> retired through <to> (the gate prints the same line)
   uncounted - a red, or a green run proving a case for the first time, taken while production is
               back at an earlier content (a file put back) is written flagged rollback and never
               counted: its line carries not counted (production rolled back), the summary says, the
@@ -508,15 +512,42 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     not a test file of a known runner (no vitest config includes it, no node:test import)`. A ledger that cannot be read is refused with its
     path. A case with a red receipt that the change gives no verdict (its file no longer holds it, its file left the change: `left-change`, or its project is
     no longer run; no retirement) prints the `refused  <case>  <detail>` line `tdd green` prints, after the
-    `cannot list` lines. A `lot moved` entry whose source red retired through its target (the target earned its own
-    red at its current call, nothing was carried) prints `superseded  <from>  retired through <to>`, in the gate's
-    details too; the red is not owed again. `tdd green` with no test file new or changed still refuses (`no test file
-    new or changed since the base`) and, when a red's file left the change, adds that red's `refused  <case>  <detail>`
+    `cannot list` lines. A `lot moved` entry whose source red retired through its target (the target holds its own
+    red, or a counted revision and a red recorded as answering the source's; nothing was carried) prints
+    `superseded  <from>  retired through <to>`, in the gate's details too; the red is not owed again.
+    A source red leaves the open set through a `lot moved` entry only by the rule below. `tdd red` records on a red's
+    receipt the earlier reds it answers (`movedFrom`: the earlier case and the time of its red): a red it carried names
+    the red carried, then what that one names; a red of the target's own names the latest red of each earlier case the
+    `moved` entries give, only when the target then holds that red's call (and the earlier case is no other case of the
+    same loop or table call in that file) or is declared `lot revised` (counted). It is written while the `moved` entry
+    stands, so record the move before `tdd red`; a red recorded again is another red.
+    For each source of the entry and each of its targets, the first of these that applies decides:
+    1. the target holds a counting red at its current call, or a counted `revised` receipt there together with a
+       counting red of its own, at any call, proven green at that call, whose `movedFrom` holds the source's
+       latest red: the red retires,
+       whether or not the run runs the target (the target is then asked by name);
+    2. the run does not judge the target (skipped, not targeted, not collected): still owed;
+    3. the target's file moved with its bytes: it retires when the target holds the call of the source's latest red,
+       else it is owed;
+    4. the target holds an accepted, unchanged or revised receipt at its current call: still owed (it passes on that
+       proof, nothing asks the old red);
+    5. no proof at its current call: it retires when the target holds the call of the source's red or is declared
+       `lot revised` (counted), else it is owed; `status`, `green` and the gate refuse such a target until `tdd red`
+       judges it.
+
+    A source no target takes stays owed, and an entry that retires none reads `in-use`, so it prints no `superseded`
+    line. For a file entry a case takes only the red of the same name. `tdd status` and the gate name no target: they
+    count a target as judged when it is collected and not skipped as written. A moved base case with no receipt reads
+    `unchanged`, except while a source red is still asked of it (the same call, or declared revised): it then reads
+    `missing receipt`. `tdd green` with no test file new or
+    changed still refuses (`no test file new or changed since the base`) and, when a red's file left the change, adds that red's `refused  <case>  <detail>`
     lines. `--json` answers the state: `cases`, `duplicates`, `unfrozen`, `openFiles: [{ file, refused: [{ row, reason }], editedSince? }]`, `findings`, `unlisted`,
     `unaccounted: [{ testCase, reason }]` (always, `[]` when none), `movedUses: [{ entry, use }]` (each
-    `lot moved` entry with its use: `carries`, `superseded`, `in-use` or `unused`), and, only
+    `lot moved` entry with its use: `carries` (its red goes to the target), `carries-accept` (its accept goes
+    to the target), `superseded`, `in-use` or `unused`), and, only
     when there are some, `zeroCases: [{ file, reason }]` (the refused files) and `notVitest: [<file>]` (the
     files out of the selection).
+
   - An accept that does not count says why and names its route under the case's line, in `status`, `red`,
     `green` and the gate's tdd step: `accepted, receipt not written: run dialecte tdd red <file>` when the
     store backs the entry and no run wrote the `accepted` receipt (the gate's `test code changed outside tdd

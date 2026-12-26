@@ -70,7 +70,9 @@ import {
 	caseLabel,
 	isCaseForm,
 	ledgerCasesOf,
+	namesCase,
 	resolveCaseId,
+	sameCaseId,
 	splitCaseId,
 	storedCaseIdOf,
 } from '../lib/tdd/case-id.ts'
@@ -78,9 +80,16 @@ import { countingReceipts, receiptsOf } from '../lib/tdd/counting-receipts.ts'
 import {
 	appendRevisionLine,
 	foldedLinesOf,
+	readMovedEntries,
 	readRevisions,
 	verifiedEntriesOf,
 } from '../lib/tdd/lot-declaration.ts'
+import {
+	chainKnownOf,
+	chainReadingOf,
+	movedSourcesOf,
+	sameChainCase,
+} from '../lib/tdd/moved-chain.ts'
 import { readRetiredReds } from '../lib/tdd/retired-reds.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
 import { isTestFile, readLedger } from '../lib/tdd/tdd-files.ts'
@@ -139,6 +148,7 @@ import {
 	LOT_CASE_LIST_VERBS,
 	LOT_MOVED_GLOB_FROM,
 	LOT_MOVED_LISTING_FAILURE,
+	LOT_MOVED_LOOP,
 	LOT_MOVED_MIXED,
 	LOT_NOT_RUN_BY_RUN_LOT,
 	LOT_REMOVE_CLOSEST_LIMIT,
@@ -491,21 +501,54 @@ async function writeCaseMoveHeld(params: {
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return movedListingFailureOf(ledger.failure)
 	const reds = ledgerCasesOf({ ledger, kind: 'red' })
-	const fromResolved = resolveCaseId({ written: from, known: reds, projects: 'every' })
-	if (!('cases' in fromResolved))
-		return resultOf({
-			exitCode: 2,
-			lines: [caseIdRefusalOf({ written: from, resolution: fromResolved, known: reds })],
-		})
+	const entries = readMovedEntries(root)
+	if ('failure' in entries) return movedListingFailureOf(entries.failure)
 	// the to-case's file as it is before the listing: the move is written only while it is still the one
 	const toFile = splitCaseId(to).file
 	const fileBefore = caseFileHashOf({ root, file: toFile })
+	// the change listing first: an accepted case is a source only once it has left the change (a move, never a copy)
 	const listing = await readCaseHashes({ root })
 	if ('failure' in listing) return movedListingFailureOf(listing.failure)
 	const moved = caseFileMovedRefusalOf({ root, file: toFile, before: fileBefore })
 	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
+	const inChange = [...listing.hashes.values()].map((hashed) => hashed.testCase)
+	const known = chainKnownOf({ ledger, cases: inChange })
+	const sources = movableFromsOf({
+		reds,
+		accepted: read.declaration.accept,
+		entries,
+		inChange,
+		known,
+	})
+	const fromResolved = resolveCaseId({ written: from, known: sources, projects: 'every' })
+	if (!('cases' in fromResolved))
+		return resultOf({
+			exitCode: 2,
+			lines: [caseIdRefusalOf({ written: from, resolution: fromResolved, known: sources })],
+		})
 	const toResolved = namedInChange({ root, written: to, listing, projects: 'every' })
 	if ('refusal' in toResolved) return resultOf({ exitCode: 2, lines: [toResolved.refusal] })
+	const loop = movedLoopOf({
+		entries,
+		froms: fromResolved.cases,
+		tos: toResolved.cases,
+		known,
+	})
+	if (loop)
+		return resultOf({
+			exitCode: 2,
+			lines: [
+				fillMessage({
+					template: LOT_MOVED_LOOP,
+					values: {
+						from: JSON.stringify(from),
+						to: JSON.stringify(to),
+						hopFrom: JSON.stringify(loop.from),
+						hopTo: JSON.stringify(loop.to),
+					},
+				}),
+			],
+		})
 	return writeDeclared({
 		read,
 		verb: 'moved',
@@ -515,6 +558,66 @@ async function writeCaseMoveHeld(params: {
 			reason,
 		],
 	})
+}
+
+/**
+ * The cases a `lot moved` may take as its `from`: those holding a red, those with a declared `accept` entry (an
+ * accepted case has no red) and has left the change, and those that are the `to` of a declared case entry (a chain's
+ * middle), each once.
+ */
+function movableFromsOf(params: {
+	reds: readonly TestCaseId[]
+	accepted: unknown
+	entries: readonly LotMovedEntry[]
+	/** The cases of the change now: an accepted case still among them is a copy, no source. */
+	inChange: readonly TestCaseId[]
+	/** The one `known` list of the call chain (`chainKnownOf`). */
+	known: readonly TestCaseId[]
+}): TestCaseId[] {
+	const writtenAccepts = (Array.isArray(params.accepted) ? params.accepted : []).flatMap(
+		function acceptedCaseOf(entry: unknown): string[] {
+			const written = (entry as { case?: unknown } | null)?.case
+			if (typeof written !== 'string' || !isCaseForm(written)) return []
+			const kept = params.inChange.some((testCase) => namesCase({ written, testCase }))
+			return kept ? [] : [written]
+		},
+	)
+	const writtenTos = params.entries.map((entry) => entry.to).filter(isCaseForm)
+	const movable = [...params.reds]
+	for (const written of [...writtenAccepts, ...writtenTos]) {
+		const testCase = chainReadingOf({ written, known: params.known })
+		if (!movable.some((source) => sameTestCase({ left: source, right: testCase })))
+			movable.push(testCase)
+	}
+	return movable
+}
+
+/** Whether two cases print the same label (file, name, project). */
+function sameTestCase(params: { left: TestCaseId; right: TestCaseId }): boolean {
+	return sameCaseId({ left: caseLabel(params.left), right: caseLabel(params.right) })
+}
+
+/**
+ * The declared hop a move `froms` to `tos` would close a loop with: a `to` that is already among the sources of the
+ * `from` through the entries, other than by a direct reverse of a declared hop (a rename back). The hop is the entry
+ * leaving that `to`.
+ */
+function movedLoopOf(params: {
+	entries: readonly LotMovedEntry[]
+	froms: readonly TestCaseId[]
+	tos: readonly TestCaseId[]
+	known: readonly TestCaseId[]
+}): LotMovedEntry | undefined {
+	for (const from of params.froms) {
+		const sources = movedSourcesOf({ entries: params.entries, target: from, known: params.known })
+		const looping = sources.find(function closesLoop(source) {
+			const reachesTo = params.tos.some((to) => sameChainCase({ left: source.from, right: to }))
+			const entryTo = chainReadingOf({ written: source.entry.to, known: params.known })
+			return reachesTo && !sameChainCase({ left: entryTo, right: from })
+		})
+		if (looping) return looping.entry
+	}
+	return undefined
 }
 
 /** The result of a case-form move whose ledger or cases could not be read. */

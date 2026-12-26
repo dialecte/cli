@@ -1,9 +1,28 @@
+import {
+	BODY_C,
+	CARRIED_ENTRY,
+	CARRY_REASON,
+	CASE_C,
+	LABEL_A,
+	LABEL_C,
+	MOVE_A_TO_B,
+	MOVE_A_TO_C,
+	MOVE_B_TO_C,
+} from '../../../test/accept-chain.constants.ts'
 import { movedEntryUseOf } from './moved-entry-use.ts'
+import { caseHashOfBody } from './select-cases.ts'
+import { UNVERIFIED_WHY } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { MovedEntryUse, MovedUseCase } from './moved-entry-use.types.ts'
-import type { LotMovedEntry, ReceiptFlag, TddLedger } from './tdd.types.ts'
+import type {
+	DeclaredCaseEntry,
+	LotCaseEntry,
+	LotMovedEntry,
+	ReceiptFlag,
+	TddLedger,
+} from './tdd.types.ts'
 
 const FROM_FILE = 'a.test.ts'
 const TO_FILE = 'b.test.ts'
@@ -150,4 +169,141 @@ describe('the use of a moved entry', () => {
 	it.each(USE_ROWS)('$shape → $use', (row) => {
 		expect(useOf({ reds: row.reds, cases: row.cases })).toBe(row.use)
 	})
+})
+
+/** The carried entry of A's accept whose evidence is of another version of C's call. */
+const UNVERIFIED_CARRIED_ENTRY: DeclaredCaseEntry = {
+	case: LABEL_C,
+	reason: CARRY_REASON,
+	carriedFrom: LABEL_A,
+	unverified: UNVERIFIED_WHY.caseChanged,
+	unverifiedKind: 'other-version',
+}
+
+type CarriedRow = {
+	entry: LotMovedEntry
+	entries: LotMovedEntry[]
+	acceptance: DeclaredCaseEntry
+	use: MovedEntryUse
+}
+
+const CARRIED_ROWS: Record<string, CarriedRow> = {
+	"A's accept verifies for C, the entry A→C → carries-accept": {
+		entry: MOVE_A_TO_C,
+		entries: [MOVE_A_TO_C],
+		acceptance: CARRIED_ENTRY,
+		use: 'carries-accept',
+	},
+	"A's accept verifies for C through A→B→C, the entry B→C → carries-accept": {
+		entry: MOVE_B_TO_C,
+		entries: [MOVE_A_TO_B, MOVE_B_TO_C],
+		acceptance: CARRIED_ENTRY,
+		use: 'carries-accept',
+	},
+	"A's accept verifies for C through A→B→C, the entry A→B (B gone) → carries-accept": {
+		entry: MOVE_A_TO_B,
+		entries: [MOVE_A_TO_B, MOVE_B_TO_C],
+		acceptance: CARRIED_ENTRY,
+		use: 'carries-accept',
+	},
+	'C holds its own verified accept, no carriedFrom, the entry A→C → unused': {
+		entry: MOVE_A_TO_C,
+		entries: [MOVE_A_TO_C],
+		acceptance: { case: LABEL_C, reason: CARRY_REASON, evidence: 'person person-a' },
+		use: 'unused',
+	},
+	"A's accept does not verify for C (other-version), the entry A→C → unused": {
+		entry: MOVE_A_TO_C,
+		entries: [MOVE_A_TO_C],
+		acceptance: UNVERIFIED_CARRIED_ENTRY,
+		use: 'unused',
+	},
+}
+
+describe('the use of a moved entry whose source holds an accept and no red', () => {
+	for (const [name, row] of Object.entries(CARRIED_ROWS))
+		it(name, () => {
+			const use = movedEntryUseOf({
+				entry: row.entry,
+				entries: row.entries,
+				ledger: { version: 3, entries: [] },
+				cases: [
+					{
+						...CASE_C,
+						body: BODY_C,
+						caseHash: caseHashOfBody({ name: CASE_C.name, body: BODY_C }),
+					},
+				],
+				files: [{ file: CASE_C.file }],
+				acceptances: [row.acceptance],
+				revisions: [],
+				retired: [],
+			})
+
+			expect(use).toBe(row.use)
+		})
+})
+
+const REVISION_REASON = 'the review asked for the call to be extended'
+const TARGET_LABEL = `${TO_FILE}::${TARGET.name}`
+
+/** A receipt of `kind` of a case at `caseHash`: the source's red, the target's own red or its revised receipt. */
+function receiptOf(params: {
+	of: typeof SOURCE
+	kind: 'red' | 'revised'
+	caseHash: string
+}): TddLedger['entries'][number] {
+	return {
+		kind: params.kind,
+		...params.of,
+		testFileHash: 'f',
+		caseHash: params.caseHash,
+		productionHash: 'p',
+		at: '2026-12-20T00:00:00.000Z',
+	}
+}
+
+type RevisedRow = {
+	/** The hash the target has now. */
+	targetHash: string
+	/** The entries the lot file declares revised. */
+	revisions: LotCaseEntry[]
+	use: MovedEntryUse
+}
+
+const DECLARED: LotCaseEntry[] = [{ case: TARGET_LABEL, reason: REVISION_REASON }]
+
+const REVISED_ROWS: Record<string, RevisedRow> = {
+	'the target holds a counted revised receipt at its hash now, its entry declared revised → superseded':
+		{ targetHash: 'c2', revisions: DECLARED, use: 'superseded' },
+	'the target holds a revised receipt at its hash now, no entry declared revised → in-use': {
+		targetHash: 'c2',
+		revisions: [],
+		use: 'in-use',
+	},
+	'the target holds a counted revised receipt at c2 but is at c3 now, its entry declared revised → in-use':
+		{ targetHash: 'c3', revisions: DECLARED, use: 'in-use' },
+}
+
+describe('the use of a moved entry whose target is edited under a revised entry', () => {
+	for (const [name, row] of Object.entries(REVISED_ROWS))
+		it(name, () => {
+			const use = movedEntryUseOf({
+				entry: ENTRY,
+				ledger: {
+					version: 3,
+					entries: [
+						receiptOf({ of: SOURCE, kind: 'red', caseHash: 'c1' }),
+						receiptOf({ of: TARGET, kind: 'revised', caseHash: 'c2' }),
+					],
+				},
+				cases: [{ ...TARGET, caseHash: row.targetHash }],
+				files: [{ file: TARGET.file }],
+				acceptances: [],
+				revisions: row.revisions,
+				retired: [],
+			})
+
+			expect(use).toBe(row.use)
+		})
 })

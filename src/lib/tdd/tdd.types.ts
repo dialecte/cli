@@ -303,6 +303,9 @@ export type ReceiptKind =
 	| 'revised'
 	| 'refused'
 
+/** One red of a case: its label and the `at` of its receipt, compared for equality only. */
+export type AnsweredRed = { case: string; at: string }
+
 /** The proof of what a case did at a given state of its test and of the production files. */
 export type TddReceipt = TestCaseId & {
 	kind: ReceiptKind
@@ -327,6 +330,8 @@ export type TddReceipt = TestCaseId & {
 	overlaidAdditive?: string[]
 	/** A carried red: the lot it was carried from and the time of the source's red. */
 	carriedFrom?: { lot: string; at: string }
+	/** A red of the target of a `moved` entry: the reds of the earlier cases it answers for; absent when none. */
+	movedFrom?: AnsweredRed[]
 	/** ISO date. */
 	at: string
 }
@@ -536,6 +541,8 @@ export type DeclaredCaseEntry = LotCaseEntry & {
 	unverified?: string
 	/** Why `unverified` is set, as a value a consumer compares (never the sentence). */
 	unverifiedKind?: UnverifiedKind
+	/** The label of the moved case whose accept this entry carries; the entry's `case` is then the target's label. */
+	carriedFrom?: string
 }
 
 /** Why an accept entry is unverified: the structured twin of its `unverified` text. */
@@ -546,6 +553,8 @@ export type UnverifiedKind =
 	| 'other-version'
 	| 'file-changed'
 	| 'no-evidence'
+	/** The case holds a counted `revised` entry and the store no longer backs the accept: it reads retired. */
+	| 'retired'
 
 /** A red of a case taken in a throwaway holding snapshot round `round`'s tree (design LEH-SKW A1 row 2, nit N7). */
 export type RoundRed = {
@@ -850,6 +859,8 @@ export type RedJudgement = {
 	productionHash?: string
 	/** A red carried from the lot this one was rebuilt from: that lot and the time of its red (the receipt's `carriedFrom`). */
 	carriedFrom?: { lot: string; at: string }
+	/** A red carried by a `moved` entry: the reds it is carried from (the receipt's `movedFrom`). */
+	movedFrom?: AnsweredRed[]
 	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
 	ranGreen?: true
 	/** A red case awaiting its green whose test code changed around it: this entry covers it, its base run decides. */

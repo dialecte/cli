@@ -227,7 +227,10 @@ case with no red receipt (`--by <who> --lot <lot>`, from the main checkout). A c
 it can be proven, and an edited test goes back to the test writer (`lot revised`, then `tdd red`). An accepted
 case passes `tdd red`, does not block its file, and the gate and the card list it with its reason. A case moved by a
 split or a rename of its test file or describe keeps its red receipt without a person: declare it with `lot moved
-<from> <to> <reason>` (in the lot's worktree), then `tdd red`. A case that left the change keeps its red receipt;
+<from> <to> <reason>` (in the lot's worktree), then `tdd red`. Moves chain (a `from` may be the `to` of another
+entry; a loop is refused) and carry an accept along to the last case; an accept of a revised case the store no
+longer backs reads `retired: revised`. Chains and carried accepts are for case entries: a file
+entry is one hop and carries reds only. A case that left the change keeps its red receipt;
 a person retires it with `lot gone <case> <reason> --by <who> --lot
 <lot>`, from the main checkout.
 
