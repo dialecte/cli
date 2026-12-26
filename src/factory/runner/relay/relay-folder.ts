@@ -20,9 +20,12 @@ function codeOf(error: unknown): string | undefined {
 	return isRecord(error) && typeof error.code === 'string' ? error.code : undefined
 }
 
-/** The message of a thrown value. */
-function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error)
+/**
+ * What a refusal tells of a caught value: the error's code, else its name; never its message, which can quote what
+ * was read.
+ */
+export function errorCodeOrNameOf(error: unknown): string {
+	return codeOf(error) ?? (error instanceof Error ? error.name : 'unknown error')
 }
 
 /**
@@ -38,7 +41,7 @@ export function relayFolderOf(params: {
 		mkdirSync(dirname(path), { recursive: true })
 		mkdirSync(path, { mode: RELAY_FOLDER_MODE })
 	} catch (error) {
-		if (codeOf(error) !== 'EEXIST') return unsafeOf({ path, why: messageOf(error) })
+		if (codeOf(error) !== 'EEXIST') return unsafeOf({ path, why: errorCodeOrNameOf(error) })
 	}
 	const found = lstatSync(path)
 	if (found.isSymbolicLink()) return unsafeOf({ path, why: 'a link' })
@@ -69,7 +72,7 @@ export function relayEntryClearedOf(params: {
 		return undefined
 	} catch (error) {
 		if (codeOf(error) === 'ENOENT') return undefined
-		return unsafeOf({ path: folder, why: messageOf(error) })
+		return unsafeOf({ path: folder, why: errorCodeOrNameOf(error) })
 	}
 }
 
