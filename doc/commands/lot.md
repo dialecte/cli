@@ -1362,7 +1362,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   is running until a later station start comes (an end of another run, a snapshot or a check never
   closes it: the station's own `tdd red` and `tdd green` run inside it), `no end` after; an end takes its
   start's step, round and attempt (a legacy end that names none); an end of another name, or one with no start
-  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 (a narrowed `tdd green` never proves a claim) in
+  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 (a narrowed `tdd green` never proves a claim: when one came after the run that claims, and after the last
+  whole green, the `why` ends `; the last tdd green named its tests`) in
   the lot's own worktree (never `throwaway`, no later failed run of the kind, no newer failed gate
   record), or by one inside the station's run whose `stateHash` is the one its end recorded (the tree it
   handed over); when the events say the worktree's cli writes no step events, its tdd ledger and green gate

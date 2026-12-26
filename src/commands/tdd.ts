@@ -61,6 +61,9 @@ import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
+import { isWholeGreenAsked } from '../lib/store/whole-green-asked.ts'
+import { lastRedReceiptOf } from '../lib/tdd/accept-evidence.ts'
+import { ACCEPT_PERSON_ROUTE } from '../lib/tdd/accept-standing.constants.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import { ranGreenVerdictFieldsOf } from '../lib/tdd/base-verdict-fields.ts'
@@ -149,8 +152,14 @@ import { guardCasesOf, guardRunCaseOf, wholeStateReturnOf } from '../lib/tdd/rol
 import {
 	ACCEPTED_ONLY_HELPER_ROUTE,
 	GREEN_HELPER_ROUTE_POINTER,
+	NAMED_GREEN_NOTE,
+	WRITTEN_AFTER_CODE_PERSON_NOTE,
 } from '../lib/tdd/route-notes.constants.ts'
-import { acceptedOnlyHelpersOf } from '../lib/tdd/route-notes.ts'
+import {
+	acceptedOnlyHelpersOf,
+	helpersOutsideRunOf,
+	unfrozenHelpersNoteOf,
+} from '../lib/tdd/route-notes.ts'
 import { runTestCases, testFileOf } from '../lib/tdd/run-test-cases.ts'
 import {
 	caseHashOfBody,
@@ -242,6 +251,7 @@ import {
 	COVERED_BASE_RUN_REFUSED,
 	DID_NOT_RUN_ON_BASE,
 } from '../lib/tdd/tdd.constants.ts'
+import { WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
 import { testDependenciesReaderOf } from '../lib/tdd/test-dependencies.ts'
 import { findOnlyMarkers, isTableTitledAt, moduleMockCalls } from '../lib/tdd/test-source.ts'
 import { TESTS_RECORD_STEP } from '../lib/tdd/tests-record.constants.ts'
@@ -1116,7 +1126,7 @@ async function runRed(params: {
 			)
 				frozen[dependency] = testCode.get(dependency) ?? ''
 	}
-	const { revised: revisedHelpers, outsideRun } = helpersToRevise({
+	const revisedHelpers = helpersToRevise({
 		context,
 		revisions,
 		testCode,
@@ -1132,14 +1142,6 @@ async function runRed(params: {
 		frozen[file] = testCode.get(file) ?? ''
 		lines.push(statusLine({ label: 'revised', id: file, detail: entry.reason }))
 	}
-	for (const { file, outside } of outsideRun)
-		lines.push(
-			statusLine({
-				label: 'unfrozen',
-				id: file,
-				detail: HELPER_DEPENDENT_OUTSIDE_RUN.replace('{files}', outside.join(', ')),
-			}),
-		)
 	const { verdicts: helperVerdicts, notes: helperNotes } = await judgeOrphanHelpers({
 		context,
 		testCode,
@@ -1157,14 +1159,31 @@ async function runRed(params: {
 			}),
 		)
 	}
+	// after every freeze decision of the run
+	const unfrozen = [...testCode.keys()].filter(
+		(file) =>
+			frozen[file] === undefined &&
+			frozenHashOf({ ledger: context.ledger, file }) !== testCode.get(file),
+	)
+	const outsideRun = helpersOutsideRunOf({
+		root,
+		unfrozen,
+		files: changed.map((file) => file.file),
+		inRun: (file) => files.some((runFile) => runFile.file === file),
+		dependenciesOf: (file) => dependenciesOf(file).dependencies,
+	})
+	for (const { file, outside } of outsideRun)
+		lines.push(
+			statusLine({
+				label: 'unfrozen',
+				id: file,
+				detail: HELPER_DEPENDENT_OUTSIDE_RUN.replace('{files}', outside.join(', ')),
+			}),
+		)
 	lines.push(
 		...unfrozenHelperLinesOf({
 			root,
-			unfrozen: [...testCode.keys()].filter(
-				(file) =>
-					frozen[file] === undefined &&
-					frozenHashOf({ ledger: context.ledger, file }) !== testCode.get(file),
-			),
+			unfrozen,
 			changed,
 			judgedRuns: judgedRuns.map((judgedRun) =>
 				'judged' in judgedRun
@@ -1231,7 +1250,26 @@ async function runRed(params: {
 		notCounted,
 		unjudgedMembers,
 		duplicates,
+		note: namedRedNoteOf({
+			root,
+			revisions,
+			helpers: outsideRun.map(({ file }) => file),
+			inLot: params.admission.lotFolder !== undefined,
+		}),
 	})
+}
+
+/** The note of a named red on the helpers it leaves out, split by whether a counting `revised` entry names each. */
+function namedRedNoteOf(params: {
+	root: string
+	revisions: readonly LotCaseEntry[]
+	helpers: readonly string[]
+	inLot: boolean
+}): string | undefined {
+	const { root, revisions, helpers, inLot } = params
+	const named = helpers.filter((file) => revisionOfHelper({ root, revisions, file }))
+	const unnamed = helpers.filter((file) => !named.includes(file))
+	return unfrozenHelpersNoteOf({ named, unnamed, inLot })
 }
 
 /** The run's case of a guard when the run holds it and did not skip it; undefined otherwise. */
@@ -1447,9 +1485,7 @@ function wholeRedRefusal(params: {
  * The changed helpers a `revised` entry of the lot file lets this red run freeze: changed since their last
  * freeze, not frozen by a red or a revised case of the run, and either with no changed test file depending
  * on them (whatever files the run names) or with every changed dependent in the run and frozen by it (none
- * refused, none with a red: a red freezes its helpers itself). The entry never excuses a red. With the
- * helpers it leaves unfrozen only because changed dependents of theirs are outside a targeted run, and
- * those files.
+ * refused, none with a red: a red freezes its helpers itself). The entry never excuses a red.
  */
 function helpersToRevise(params: {
 	context: TddContext
@@ -1461,10 +1497,9 @@ function helpersToRevise(params: {
 	dependents: (helper: string) => string[]
 	/** The test file is one of the run's. */
 	inRun: (file: string) => boolean
-}): { revised: RevisedHelper[]; outsideRun: Array<{ file: string; outside: string[] }> } {
+}): RevisedHelper[] {
 	const { frozen } = params
 	const revised: RevisedHelper[] = []
-	const outsideRun: Array<{ file: string; outside: string[] }> = []
 	for (const [file, hash] of params.testCode) {
 		const entry = revisionOfHelper({
 			root: params.context.root,
@@ -1474,14 +1509,11 @@ function helpersToRevise(params: {
 		if (!entry || file in frozen) continue
 		if (frozenHashOf({ ledger: params.context.ledger, file }) === hash) continue
 		const dependents = params.dependents(file)
-		const inRun = dependents.filter((dependent) => params.inRun(dependent))
-		const outside = dependents.filter((dependent) => !params.inRun(dependent))
 		// no changed dependent: nothing else can ever freeze the helper, the entry does
-		if (!inRun.every((dependent) => dependent in frozen)) continue
-		if (outside.length) outsideRun.push({ file, outside })
-		else revised.push({ file, entry })
+		if (dependents.every((dependent) => params.inRun(dependent) && dependent in frozen))
+			revised.push({ file, entry })
 	}
-	return { revised, outsideRun }
+	return revised
 }
 
 /**
@@ -1741,10 +1773,37 @@ async function judgeRanGreenOnBase(params: {
 					reason,
 					detail: reason,
 					...(verdict?.kind === 'refused' && verdict.evidence && { evidence: verdict.evidence }),
+					// on the line only: the recorded reason is compared whole by its readers
+					...(reason === WRITTEN_AFTER_CODE &&
+						lot !== undefined && { notes: personNotesOf({ context, judgement, lot }) }),
 				},
 			]
 		}),
 	)
+}
+
+/**
+ * The notes of a case written after the code, with the accept a person signs. Not for a case holding a standing red,
+ * whose accept is refused, nor when a note of the line already names that route.
+ */
+function personNotesOf(params: {
+	context: TddContext
+	judgement: RedJudgement
+	lot: string
+}): string[] {
+	const { context, judgement, lot } = params
+	const notes = judgement.notes ?? []
+	const testCase = idOf(judgement.testCase)
+	const red = lastRedReceiptOf({ ledger: context.ledger, testCase, retired: context.retired })
+	const personRoute = fillMessage({
+		template: ACCEPT_PERSON_ROUTE,
+		values: { case: shellWord(caseLabel(testCase)), lot },
+	})
+	if (red !== undefined || notes.some((note) => note.includes(personRoute))) return notes
+	return [
+		...notes,
+		fillMessage({ template: WRITTEN_AFTER_CODE_PERSON_NOTE, values: { personRoute } }),
+	]
 }
 
 /** One run of the cases on the base's production with the lot's test code (`runCasesOnBase`), shown as the step `name`. */
@@ -2819,6 +2878,8 @@ async function runGreen(params: {
 	const warning = await recordTddPart({ context, at, judged: params.startHash })
 	// the projects the run selected, said before its lines
 	const notes = selectionNotes({ selection: context.vitestSelection?.peek(), refused: [] })
+	// read at the run's end: a station can end while the cases run
+	const note = namedGreenNoteOf({ context: params.context, lotFolder: params.admission.lotFolder })
 	return finish({
 		context,
 		lines: [...notes, ...lines],
@@ -2828,7 +2889,18 @@ async function runGreen(params: {
 		unjudgedMembers,
 		duplicates,
 		warning,
+		note,
 	})
+}
+
+/** The line of a green that named its tests while its lot's walk asks a whole one; none otherwise. */
+function namedGreenNoteOf(params: {
+	context: TddContext
+	lotFolder: string | undefined
+}): string | undefined {
+	const { context, lotFolder } = params
+	if (lotFolder === undefined || !namesTestTarget(context)) return undefined
+	return isWholeGreenAsked({ lotFolder }) ? NAMED_GREEN_NOTE : undefined
 }
 
 /**
@@ -3309,9 +3381,12 @@ function finish(params: {
 	duplicates: readonly DuplicateCaseId[]
 	/** The `!` line of a record the run could not write (its receipts stand). */
 	warning?: string
+	/** What is left to do after a passing run: the last line, the key `note` with `--json`; dropped on exit 1. */
+	note?: string
 }): CommandResult {
 	const { warning } = params
 	const exitCode = params.refused + params.unjudgedMembers + params.notCounted > 0 ? 1 : 0
+	const note = exitCode === 0 ? params.note : undefined
 	if (params.context.json)
 		return {
 			exitCode,
@@ -3322,13 +3397,19 @@ function finish(params: {
 					notCounted: params.notCounted,
 					duplicates: params.duplicates,
 					...(warning !== undefined && { warning }),
+					...(note !== undefined && { note }),
 				},
 				2,
 			),
 		}
 	return resultOf({
 		exitCode,
-		lines: [...params.lines, params.summary, ...(warning === undefined ? [] : [warning])],
+		lines: [
+			...params.lines,
+			params.summary,
+			...(warning === undefined ? [] : [warning]),
+			...(note === undefined ? [] : [note]),
+		],
 	})
 }
 

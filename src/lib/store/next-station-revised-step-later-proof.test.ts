@@ -41,6 +41,11 @@ const STEP_TWO_GREEN_ASKED = {
 	why: 'implementer step 2 ended, claim unchecked',
 } as const
 
+const STEP_TWO_GREEN_ASKED_NAMED = {
+	...STEP_TWO_GREEN_ASKED,
+	why: 'implementer step 2 ended, claim unchecked; the last tdd green named its tests',
+} as const
+
 const NARROWED_PASS: TimelineEntry = {
 	kind: 'check',
 	check: 'tdd-green',
@@ -156,7 +161,7 @@ const OPEN_ROWS: Row[] = [
 	{
 		name: "A-21: step 1 revised, step 2 implemented, only a narrowed passing green after: the green is asked for step 2, not step 1's implementer",
 		records: { timeline: [...revisedThenLaterImplemented(), NARROWED_PASS] },
-		expected: STEP_TWO_GREEN_ASKED,
+		expected: STEP_TWO_GREEN_ASKED_NAMED,
 	},
 	{
 		name: "A-21: claim path, step 2 implemented after a failed green, no green after: the green is asked for step 2, not step 1's implementer",
@@ -173,7 +178,7 @@ const OPEN_ROWS: Row[] = [
 	{
 		name: "A-21: claim path, step 2 implemented after a failed green, only a narrowed passing green after: the green is asked for step 2, not step 1's implementer",
 		records: { timeline: [...claimThenLaterImplemented(), NARROWED_PASS] },
-		expected: STEP_TWO_GREEN_ASKED,
+		expected: STEP_TWO_GREEN_ASKED_NAMED,
 	},
 ]
 

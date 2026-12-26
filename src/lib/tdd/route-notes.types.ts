@@ -19,3 +19,27 @@ export type AcceptedOnlyHelperLinesParams = {
 	cases: readonly CaseStatusLine[]
 	unfrozen: readonly string[]
 }
+
+/** What `helpersOutsideRunOf` reads: the helpers left unfrozen, the changed test files and which of them the run holds. */
+export type HelpersOutsideRunParams = {
+	root: string
+	/** The test code that differs from its last freeze after the run, in the caller's order. */
+	unfrozen: readonly string[]
+	/** Every changed test file. */
+	files: readonly string[]
+	/** The test file is one of the run's. */
+	inRun: (file: string) => boolean
+	/** The test code a test file depends on. */
+	dependenciesOf: (file: string) => readonly string[]
+}
+
+/** An unfrozen helper and the changed test files depending on it that the run does not hold. */
+export type HelperOutsideRun = { file: string; outside: string[] }
+
+/** What `unfrozenHelpersNoteOf` says: the helpers a counting `revised` entry names and those none names. */
+export type UnfrozenHelpersNoteParams = {
+	named: readonly string[]
+	unnamed: readonly string[]
+	/** Whether the run is in a lot's own worktree. */
+	inLot: boolean
+}
