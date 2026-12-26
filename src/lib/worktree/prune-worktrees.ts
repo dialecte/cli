@@ -22,6 +22,8 @@ import {
 	whyKeepClone,
 } from '../cleanup/clone-decision.ts'
 import { removableIgnored } from '../cleanup/removable-ignored.ts'
+import { hiddenFlagKeepOf } from '../cleanup/throwaway-proof.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { isLink, isPresent, realPathOf, realPathThroughAncestors } from '../file-system.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
 import { isAncestorCommit, readCommitOrNone, readGit, tryReadGit } from '../git.ts'
@@ -70,6 +72,7 @@ import {
 	POOL_MISS_KEY_LENGTH,
 	GONE_WORKTREE_HELD,
 	PRUNE_AT_MOVE_TEXTS,
+	PRUNE_HIDDEN_UNREAD_REASON,
 	PRUNE_LINK_REASON,
 	PRUNE_RUN_PREFIX,
 	MINUTE_MS,
@@ -1225,6 +1228,9 @@ function whyKeepWorktree(params: {
 	if (keptByWork && !keptByWork.forced) return keptByWork.reason
 	if (params.pending || existsSync(handoverLockPath(params.worktree)))
 		return 'a hand-over is pending in it'
+	// before the status read: status compares no path a flag hides, so it says nothing about its edits
+	const hidden = hiddenEditKeeping(params.worktree)
+	if (hidden) return hidden
 	if (
 		readGit({
 			root: params.worktree,
@@ -1247,6 +1253,18 @@ function whyKeepWorktree(params: {
 		whyKeepByProcess({ worktree: params.worktree, processes: params.processes() }) ??
 		keptByWork?.reason
 	)
+}
+
+/** The keep of a worktree with a path hidden from git status, or of one where that cannot be read (never a throw). */
+function hiddenEditKeeping(worktree: string): string | undefined {
+	try {
+		return hiddenFlagKeepOf({ worktree })
+	} catch (error) {
+		return fillMessage({
+			template: PRUNE_HIDDEN_UNREAD_REASON,
+			values: { reason: errorTextOf(error) },
+		}).replaceAll('\n', ' ')
+	}
 }
 
 /**
