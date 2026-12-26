@@ -361,9 +361,10 @@ function fenceAfter(params: FenceStep): OpenFence | undefined {
 	return closes ? undefined : fence
 }
 
-/** A trimmed line from its first word on, its inline markup gone wherever it stood. */
+/** A trimmed line from its first word on: emphasis gone, other markup a space, so nothing joins a hash. */
 function unmarkedLineOf(line: string): string {
-	return line.replace(REVIEW_INLINE_MARKUP, '').replace(REVIEW_LEADING_NOISE, '')
+	const spaced = line.replace(REVIEW_INLINE_MARKUP, ' ').replace(REVIEW_EMPHASIS, '')
+	return spaced.replace(REVIEW_LEADING_NOISE, '')
 }
 
 /** An open fence's verdict, else that of its lines; a READY or none with a key line further down is not read. */

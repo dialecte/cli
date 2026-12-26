@@ -16,8 +16,8 @@ export const REVIEW_OPENING_KEYS: readonly string[] = [
 	REVIEW_SUPERSEDES_KEY,
 ]
 
-/** Markup inside a line below the opening ones: tags, entities, link targets, task boxes, emphasis, code, strike. */
-export const REVIEW_INLINE_MARKUP = /<\/?[a-z][^>]*>|&#?\w+;|\]\([^)]*\)|\[[ x]?\]|[*_`~]/gi
+/** Markup a space stands in for below the opening lines; a tag or link target holds no `<` or `(`, so it costs once. */
+export const REVIEW_INLINE_MARKUP = /<\/?[a-z][^<>]*>|&#?\w+;|\]\([^()]*\)|\[[ x]?\]|~+/gi
 
 /** What may stand before its first word: every non-letter, and a lettered or roman list mark. */
 export const REVIEW_LEADING_NOISE = /^(?:[^a-z]|(?:[a-z]|[ivx]+)[.)](?=\s))+/i

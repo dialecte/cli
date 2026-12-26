@@ -190,6 +190,11 @@ const readCases: ReadCase[] = [
 		lines: [DESIGN, READY, '', 'The **last** Verdict: NOT READY is gone.'],
 		expected: { designs: [PREFIX], verdict: READ_READY },
 	},
+	...['<br>rev 2', '&nbsp;rev 3', '~old', '</b>x', '[ ]a', '](x)b'].map((glued) => ({
+		name: `O-12: a title, Design: <hash>${glued}, NOT READY -> the hash named`,
+		lines: ['# Review', `${DESIGN}${glued}`, NOT_READY],
+		expected: { designs: [PREFIX], verdict: READ_NOT_READY },
+	})),
 ]
 
 const misplacedCases: MisplacedCase[] = [
@@ -226,5 +231,26 @@ describe('verdictOfText - the opening lines', () => {
 describe('misplacedLineOf', () => {
 	it.each(misplacedCases)('$name', ({ lines, expected }) => {
 		expect(misplacedLineOf({ text: textOf({ lines }) })).toEqual(expected)
+	})
+})
+
+/** The quickest of several readings of a review whose last line opens `length` links and tags it never closes. */
+function quickestReading(params: { length: number }): number {
+	const text = textOf({
+		lines: [DESIGN, READY, '', `${'<a'.repeat(params.length)}${']('.repeat(params.length)}`],
+	})
+	const times = Array.from({ length: 9 }, () => {
+		const start = performance.now()
+		verdictOfText({ text })
+		return performance.now() - start
+	})
+	return Math.min(...times)
+}
+
+describe('verdictOfText - a long line of unclosed markup', () => {
+	it('O-13: a line four times as long costs far less than sixteen times as much', () => {
+		const short = quickestReading({ length: 2000 })
+
+		expect(quickestReading({ length: 8000 })).toBeLessThan(10 * short)
 	})
 })
