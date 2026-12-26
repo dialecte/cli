@@ -298,7 +298,7 @@
 		{
 			"name": "runner",
 			"verbs": ["run", "list", "attach", "send", "cancel", "answer", "stop"],
-			"flags": ["--json"]
+			"flags": ["--json", "--fallback"]
 		},
 		{
 			"name": "worktree",
@@ -467,6 +467,11 @@
 		},
 		{
 			"name": "reviewer",
+			"tier": "strong",
+			"access": "review"
+		},
+		{
+			"name": "independent-reviewer",
 			"tier": "strong",
 			"access": "review"
 		},

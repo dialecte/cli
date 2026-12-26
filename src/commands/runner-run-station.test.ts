@@ -1,8 +1,5 @@
 /**
- * `runStation` on a real lot and the scripted Claude fake: the one start and its paired end with every observed fact
- * and the attestation, the verdict of the last line of the turn, what is refused before anything is recorded, a start
- * the lot refuses, and the marker of the agent's environment. The recorded lines are written out here, never read
- * from the constants under test.
+ * `runStation` on a real lot: records, verdicts, refusals; the expected lines are written out here.
  */
 import { STATION_LOT } from '../../test/lot-station-workspace.constants.ts'
 import { agentAliveOf, eventually, END_TURN } from '../factory/runner/__tests__/chat-kit.ts'
@@ -261,6 +258,7 @@ describe('runStation: a start the run cannot make -> the refusal with its filled
 			refused: {
 				refusal: 'agent-refused',
 				line: 'the agent is not the pinned adapter version: expected 9.9.9, got 1.2.3',
+				printRoute: true,
 			},
 			methods: ['initialize'],
 		},
@@ -287,6 +285,7 @@ describe('runStation: a start the run cannot make -> the refusal with its filled
 			refused: {
 				refusal: 'agent-not-installed',
 				line: 'claude-agent-acp-not-installed is not on PATH: install the pinned adapter claude-agent-acp 0.118.1 yourself; the cli never installs it',
+				printRoute: true,
 			},
 			methods: [],
 		},

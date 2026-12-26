@@ -14,6 +14,8 @@ import { runVerb } from './runner-run.ts'
 import { frameVerb } from './runner-send.ts'
 import {
 	RUNNER_DECISIONS,
+	RUNNER_FALLBACK_FLAG,
+	RUNNER_FALLBACK_PRINT,
 	RUNNER_FLAG_PREFIX,
 	RUNNER_JSON_FLAG,
 	RUNNER_USAGE_FAULTS,
@@ -21,7 +23,7 @@ import {
 } from './runner.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { RunnerCall, RunRunnerParams } from './runner.types.ts'
+import type { RunnerCall, RunnerFallback, RunRunnerParams } from './runner.types.ts'
 
 /** The verb: reads the words, runs `runRunner`, prints its result. */
 export async function run(argv: string[]): Promise<void> {
@@ -69,6 +71,22 @@ function isVerb(word: string): word is keyof typeof RUNNER_VERB_WORDS {
 	return verbsOf().includes(word)
 }
 
+/** `--fallback print` taken out of the words of `run`, the one verb that takes it. */
+function fallbackOf(params: { verb: string; words: string[] }): {
+	words: string[]
+	fallback: RunnerFallback
+} {
+	const { verb, words } = params
+	const at = words.indexOf(RUNNER_FALLBACK_FLAG)
+	if (verb !== 'run' || at < 0 || words[at + 1] !== RUNNER_FALLBACK_PRINT) {
+		return { words, fallback: 'none' }
+	}
+	return {
+		words: words.filter((_, index) => index !== at && index !== at + 1),
+		fallback: RUNNER_FALLBACK_PRINT,
+	}
+}
+
 /**
  * `dialecte runner <verb> ...` as a result. `run` is refused from a linked worktree of the lot's repository as `lot`
  * is; every verb is refused inside a runner agent.
@@ -84,7 +102,8 @@ export async function runRunner(params: RunRunnerParams): Promise<CommandResult>
 		return faultOf({ template: RUNNER_USAGE_FAULTS.unknownVerb, values: { word: verb, verbs } })
 	}
 	const json = rest.includes(RUNNER_JSON_FLAG)
-	const words = rest.filter((word) => word !== RUNNER_JSON_FLAG)
+	const given = rest.filter((word) => word !== RUNNER_JSON_FLAG)
+	const { words, fallback } = fallbackOf({ verb, words: given })
 	const unknownFlag = words.some((word) => word.startsWith(RUNNER_FLAG_PREFIX))
 	if (unknownFlag || !isWellFormed({ verb, words })) {
 		return faultOf({
@@ -114,5 +133,5 @@ export async function runRunner(params: RunRunnerParams): Promise<CommandResult>
 			cwd,
 			out: (line) => printLines({ stream: 'stdout', lines: [line] }),
 		})
-	return await dispatched({ verb, call: { words, json, cwd, deps } })
+	return await dispatched({ verb, call: { words, json, fallback, cwd, deps } })
 }

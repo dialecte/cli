@@ -6,6 +6,7 @@ import { RUNNER_LINES } from './runner.constants.ts'
 import type { RunnerRefusal } from '../factory/json-schema/generated/runner.schema.generated.ts'
 import type { StationRunRefusal } from '../factory/runner/station/station-run.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { RunnerFallback } from './runner.types.ts'
 
 /** A station as a line names it: `<lot> <station>[ step k| round r]`. */
 export function subjectOf(params: {
@@ -40,8 +41,27 @@ export function printSafeJsonOf(params: { value: unknown; indent?: number }): st
 		.map((line) => Array.from(line, jsonCharacterOf).join(''))
 }
 
-/** A refusal as a result: its line after `runner: refused: `, or its `--json` object; exit 2. */
-export function refusedOf(params: { refusal: StationRunRefusal; json: boolean }): CommandResult {
+/** The line said after a refusal about the print form: the route to it, or why it was not taken. */
+function printFormLinesOf(params: {
+	refusal: StationRunRefusal
+	fallback: RunnerFallback
+}): string[] {
+	const { refusal, fallback } = params
+	if (refusal.printRoute) return [RUNNER_LINES.printRoute]
+	const signIn = fallback === 'print' && refusal.refusal === 'agent-sign-in-needed'
+	return signIn ? [RUNNER_LINES.printSignIn] : []
+}
+
+/**
+ * A refusal as a result: its line after `runner: refused: ` and what it says of the print form, or its `--json`
+ * object; exit 2.
+ */
+export function refusedOf(params: {
+	refusal: StationRunRefusal
+	json: boolean
+	/** What `--fallback` asked; none when left out. */
+	fallback?: RunnerFallback
+}): CommandResult {
 	const { refusal, line } = params.refusal
 	if (params.json) {
 		const object: RunnerRefusal = { schema: 1, kind: 'refusal', refusal, line }
@@ -49,6 +69,9 @@ export function refusedOf(params: { refusal: StationRunRefusal; json: boolean })
 	}
 	return {
 		exitCode: 2,
-		output: textOf([fillMessage({ template: RUNNER_LINES.refused, values: { line } })]),
+		output: textOf([
+			fillMessage({ template: RUNNER_LINES.refused, values: { line } }),
+			...printFormLinesOf({ refusal: params.refusal, fallback: params.fallback ?? 'none' }),
+		]),
 	}
 }

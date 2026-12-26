@@ -19,6 +19,8 @@ export type RunRunnerParams = {
 export type RunnerCall = {
 	words: readonly string[]
 	json: boolean
+	/** What `--fallback` asked, read by `run` alone. */
+	fallback: RunnerFallback
 	cwd: string
 	deps: RunnerDeps
 }

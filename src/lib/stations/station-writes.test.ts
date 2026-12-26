@@ -11,6 +11,7 @@ const EXPECTED_WRITES: [string, readonly StationFileKind[]][] = [
 	['implementer', ['production']],
 	['implementer-strong', ['production']],
 	['reviewer', []],
+	['independent-reviewer', []],
 	['fixer', ['test', 'production']],
 	['eval-runner', []],
 	['grader', []],

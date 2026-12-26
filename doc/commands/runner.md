@@ -8,6 +8,7 @@ Run the station a lot names next as one session of the pinned agent
 runner - Run the station a lot names next as one session of the pinned agent
 
   dialecte runner run <lot> [--json]
+  dialecte runner run <lot> --fallback print [--json]
   dialecte runner list [--json]
   dialecte runner attach <session> [--json]
   dialecte runner send <session> <text> [--json]
@@ -17,7 +18,13 @@ runner - Run the station a lot names next as one session of the pinned agent
 
   run - runs the station the lot's walk names next as one fresh session of the pinned agent: the
         station's start and its one paired end are written through the station verb, each attested
-        with the run's session and agent row; a refusal before the start records nothing
+        with the run's session and agent row (a --fallback print run's are not); a refusal before
+        the start records nothing
+  run --fallback print - when the agent is missing or refuses at start, runs a non-judging station
+    in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no
+    relay, start and end recorded without the attestation
+  a --fallback print run's tokens show as a lower bound in lot report: its start names the command
+    executor and its end carries no runner record
   list - the sessions that run now, each with its lot and station
   attach - the history of a live session then its events as they come, until its end; an interrupt
            detaches and sends nothing
@@ -40,5 +47,5 @@ e.g. dialecte runner run 0712
 
 Verbs: `run`, `list`, `attach`, `send`, `cancel`, `answer`, `stop`
 
-Flags: `--json`
+Flags: `--json`, `--fallback`
 <!-- /dialecte-reference -->

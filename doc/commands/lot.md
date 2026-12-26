@@ -1826,11 +1826,11 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     for a usage error or a refusal.
   - The `runner` field of a station event is the attestation of a run the runner made: the session, the agent and
     the start time of the running process, and on an end that carries a word, where the word came from. `lot station`
-    accepts, checks and records it when a runner passes it in process. On every end the runner also records how many
-    prompts, answers and cancels readers of the relay sent, and whether the tokens are exact or a lower bound. No word,
-    flag or `--from` file can carry it (a `--from` file holding `runner` is refused with
-    `runner is written by the runner, not by a request`, not as an unknown key). A test that drives a judging station
-    uses the `attestedStation` fixture instead.
+    accepts, checks and records it when a runner passes it in process. On every end of a run on the agent the runner
+    also records how many prompts, answers and cancels readers of the relay sent, and whether the tokens are exact or a
+    lower bound; a `--fallback print` run carries no `runner` field. No word, flag or `--from` file can carry it (a
+    `--from` file holding `runner` is refused with `runner is written by the runner, not by a request`, not as an
+    unknown key). A test that drives a judging station uses the `attestedStation` fixture instead.
   - Step events: the cli writes `step.start` and `step.end` events (`by: cli`) into the lot's `events.jsonl` for
     `gate --fast`, `--full`, `--release` and `--hook`, `contrib`, `tdd red`, `tdd green`, `mutants run`,
     `handover run` (real and rehearsal), `lot delta --worktree` and `worktree add`: the step, whether it is heavy,
@@ -1859,10 +1859,11 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     when none, and always for the steps the orchestration runs; a step a person runs by hand during a
     station lands on that station); the heavy steps, the folders (worktree add, throwaways, trash), the review
     rounds from the findings ledger, the events counted (damaged, duplicates, unknown kinds) and the next
-    command. A run whose runner saw a turn without usage shows its tokens as a lower bound; a relay line names the
-    runs a reader of the relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`,
-    never 0. A step family reads unknown, with the reason, when the worktree's cli writes no step events, when a
-    record of a step has no run in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
+    command. A run whose runner saw a turn without usage, or a run of the command executor whose end holds no `runner`
+    record (a `--fallback print` run), shows its tokens as a lower bound; a relay line names the runs a reader of the
+    relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
+    reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has no run
+    in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
     [--simulated] [--json]` gives one line per lot of the feature, in every store of the store list and the
     current folder, then the totals by station and by tier; simulated lots are counted apart and listed by
     `--simulated`; a lot whose folder is gone is listed from its `cards.log` line. Exit 1 when the feature names

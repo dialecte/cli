@@ -20,7 +20,8 @@ export const RUNNER_LINES = {
 	exact: 'exact',
 	partial: 'partial',
 	unsetModel: 'unset',
-	unknownModel: 'unknown',
+	/** What the ended line says of a token count or a model the run did not report. */
+	unknown: 'unknown',
 	refused: 'runner: refused: {line}',
 	listLive: '{session} {agent} pid {pid} {subject} run {run}',
 	listUnreachable: '{session} {agent} pid {pid} (relay not reachable: {why})',
@@ -57,6 +58,10 @@ export const RUNNER_LINES = {
 	/** Said when the agent asks for its own sign-in and the print form was asked: it shares that sign-in. */
 	printSignIn: "runner: the print form shares the agent's sign-in: no fallback",
 } as const
+
+/** The flag of `run` alone and the one value it takes. */
+export const RUNNER_FALLBACK_FLAG = '--fallback'
+export const RUNNER_FALLBACK_PRINT = 'print'
 
 /** The flag every verb takes, and the prefix of any flag. */
 export const RUNNER_JSON_FLAG = '--json'

@@ -211,14 +211,21 @@ function fieldOf(params: { run: EventRun; name: string }): unknown {
 	return params.run.start?.[params.name] ?? params.run.end?.[params.name]
 }
 
-/** The tokens a station run's end reported, marked a lower bound when its `runner` says so; or `null`. */
+/** The tokens a station run's end reported, marked a lower bound when nothing can vouch for them; or `null`. */
 function tokensOf(params: { run: EventRun }): ReportedTokens | null {
 	const tokens = params.run.end?.tokens
 	if (tokens === null || typeof tokens !== 'object') return null
 	return {
 		...(tokens as ReportedTokens),
-		...(runnerOfEnd(params)?.tokenExactness === 'atLeast' && { atLeast: true }),
+		...(isLowerBound(params) && { atLeast: true }),
 	}
+}
+
+/** A `runner` saying so, or a command run whose end holds no `runner` record (a print fallback). */
+function isLowerBound(params: { run: EventRun }): boolean {
+	const runner = runnerOfEnd(params)
+	if (runner == null) return params.run.start?.executor === 'command'
+	return runner.tokenExactness === 'atLeast'
 }
 
 /** The `runner` record of a run's end, as stored: nothing of it is trusted. */

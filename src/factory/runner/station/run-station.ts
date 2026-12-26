@@ -1,9 +1,10 @@
+import { printFallbackOf } from '../fallback/run-print.ts'
 import { relayAddressOf } from '../relay/relay-address.ts'
 import { relayEntryClearedOf } from '../relay/relay-folder.ts'
 import { startRelay } from '../relay/relay-server.ts'
 import { startAgent } from '../start-agent.ts'
 import { heldLineOf } from './held-line.ts'
-import { endingOf } from './run-ending.ts'
+import { endingOf, interruptedRefusalOf } from './run-ending.ts'
 import { runOutcomeOf, runnerAttestationOf } from './run-outcome.ts'
 import { relayFolderForRunOf, relaySocketHoldOf } from './run-relay.ts'
 import { runResultOf, settledOf } from './run-result.ts'
@@ -31,7 +32,7 @@ import type {
  * Runs the station the lot's walk names next as one session of the pinned agent (design SO5-A section 3): the plan,
  * the agent, its session, the start recorded through the station verb, the prompt under the stall watch, the one
  * paired end. A refusal before the start leaves nothing recorded; the lock is released and the agent stopped on
- * every path.
+ * every path. An agent that is not installed or refuses at start goes to the print fallback.
  */
 export async function runStation(
 	params: StationRunRequest,
@@ -50,10 +51,11 @@ export async function runStation(
 	const folder = relayFolderForRunOf({ deps })
 	if (isStationRefusal(folder)) return folder
 	if (deps.findExecutable({ word: row.command }) === undefined) {
-		return stationRefusalOf({
+		const refusal = stationRefusalOf({
 			refusal: 'agent-not-installed',
 			values: { command: row.command, id: row.id, version: row.adapterVersion },
 		})
+		return await printFallbackOf({ refusal, plan, request: params })
 	}
 	const connection = await startAgent({
 		agent: { ...row, env: { ...row.env, [DIALECTE_RUNNER_AGENT_ENV]: '1' } },
@@ -63,7 +65,9 @@ export async function runStation(
 	})
 	if ('refusal' in connection) {
 		if (deps.interrupted()) return interruptedRefusalOf()
-		return runRefusalOf({ refusal: connection, otherwise: 'agent-refused' })
+		const refusal = runRefusalOf({ refusal: connection, otherwise: 'agent-refused' })
+		if (refusal.refusal !== 'agent-refused') return refusal
+		return await printFallbackOf({ refusal, plan, request: params })
 	}
 	return runOnConnection({
 		connection,
@@ -73,11 +77,6 @@ export async function runStation(
 		folder,
 		onStarted: params.onStarted,
 	})
-}
-
-/** The refusal of a run an interrupt stopped before its start was recorded. */
-function interruptedRefusalOf(): StationRunRefusal {
-	return stationRefusalOf({ refusal: 'interrupted-before-start', values: {} })
 }
 
 /** The run on a started agent: the interrupt hook held while it lasts, the agent stopped when it is over. */
