@@ -29,10 +29,12 @@ export function goneLockBeside(run: StationCase): void {
 /** Leaves a socket file at `path` that nothing listens at: a child listens there, then is killed outright. */
 export async function deadListenerAt(path: string): Promise<void> {
 	rmSync(path)
-	const script = `require('node:net').createServer().listen(${JSON.stringify(path)}, () => console.log('up'))`
-	const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'ignore'] })
+	const script = `require('node:net').createServer().listen(${JSON.stringify(path)}, () => process.send('up'))`
+	const child = spawn(process.execPath, ['-e', script], {
+		stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+	})
 	try {
-		await once(child.stdout, 'data', { signal: AbortSignal.timeout(CHILD_WAIT_MILLISECONDS) })
+		await once(child, 'message', { signal: AbortSignal.timeout(CHILD_WAIT_MILLISECONDS) })
 		const exited = once(child, 'exit', { signal: AbortSignal.timeout(CHILD_WAIT_MILLISECONDS) })
 		child.kill('SIGKILL')
 		await exited

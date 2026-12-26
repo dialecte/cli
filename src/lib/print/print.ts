@@ -119,3 +119,16 @@ function writtenOrSignal(params: { descriptor: number; bytes: Buffer }): number 
 export function printLines(params: { stream: PrintStream; lines: readonly string[] }): void {
 	printOut({ stream: params.stream, text: textOf(params.lines) })
 }
+
+/** A reader of the printed lines that went away: the line is lost, the run is not. */
+function ignoreGoneReader(): void {}
+
+/**
+ * Keeps an error of standard output or standard error from ending the process while a run lasts (a closed pipe): a
+ * process that dies there leaves its start with no end. Attached once, and kept: a late error may follow the last line.
+ */
+export function outliveGoneReaders(): void {
+	for (const stream of [process.stdout, process.stderr]) {
+		if (!stream.listeners('error').includes(ignoreGoneReader)) stream.on('error', ignoreGoneReader)
+	}
+}

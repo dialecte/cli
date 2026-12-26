@@ -4,7 +4,7 @@ import { isStationRefusal } from '../factory/runner/station/station-refusal.ts'
 import { DURATION_DECIMALS } from '../factory/runner/station/station-words.constants.ts'
 import { endVerdictOf } from '../factory/runner/station/station-words.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { jsonOf, printLines, textOf } from '../lib/print/print.ts'
+import { jsonOf, outliveGoneReaders, printLines, textOf } from '../lib/print/print.ts'
 import { printSafeJsonOf, refusedOf, subjectOf } from './runner-render.ts'
 import { RUNNER_LINES } from './runner.constants.ts'
 
@@ -37,19 +37,6 @@ function sayStarted(params: { started: StationStarted; say: RunnerDeps['out'] })
 	params.say(
 		fillMessage({ template: RUNNER_LINES.watch, values: { session: observation.sessionId } }),
 	)
-}
-
-/** A reader of the printed lines that went away: the line is lost, the run is not. */
-function ignoreGoneReader(): void {}
-
-/**
- * Keeps an error of standard output or standard error from ending the process while a run lasts (a closed pipe): a
- * process that dies there leaves its start with no end. Attached once, and kept: a late error may follow the last line.
- */
-function outliveGoneReaders(): void {
-	for (const stream of [process.stdout, process.stderr]) {
-		if (!stream.listeners('error').includes(ignoreGoneReader)) stream.on('error', ignoreGoneReader)
-	}
 }
 
 /** The observation of a run on the agent; the print form's is not said yet. */
