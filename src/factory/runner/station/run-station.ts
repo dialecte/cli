@@ -158,6 +158,7 @@ async function runOnSession(params: {
 			})
 		}
 		const { run } = started
+		for (const line of started.lines) deps.out(line)
 		ending.begin({ run, session })
 		if (ending.fired()) {
 			return stoppedReportOf({ plan, run, session, ending })
