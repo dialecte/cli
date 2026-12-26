@@ -2,14 +2,18 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 
 import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
+import { isFolder } from '../lib/file-system.ts'
+import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { orchestratorPaths } from '../lib/orchestrator/orchestrator-paths.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
+import { orchestrateGather } from './orchestrate-gather.ts'
 import { orchestratePersonLines } from './orchestrate-person-lines.ts'
 import { orchestrateStatus } from './orchestrate-status.ts'
 import {
+	ORCHESTRATE_GATHER_VERB,
 	ORCHESTRATE_PERSON_LINES_VERB,
 	ORCHESTRATE_USAGE_REASONS,
 	ORCHESTRATE_VERB_ARGUMENTS,
@@ -54,6 +58,25 @@ export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 		if (queue === undefined)
 			return usageExit({ reason: ORCHESTRATE_USAGE_REASONS.queueRequired, verb, json })
 		return orchestratePersonLines({ cwd: params.cwd, queue, json: read.flags.has('json') })
+	}
+
+	if (verb === ORCHESTRATE_GATHER_VERB) {
+		const root = resolve(params.cwd, read.values.get('repository') ?? params.cwd)
+		if (!isFolder(root))
+			return usageExit({
+				reason: fillMessage({
+					template: ORCHESTRATE_USAGE_REASONS.notADirectory,
+					values: { path: root },
+				}),
+				verb,
+				usage: false,
+				json: read.flags.has('json'),
+			})
+		return orchestrateGather({
+			root,
+			json: read.flags.has('json'),
+			host: params.host ?? createHost(),
+		})
 	}
 
 	const workspace = resolve(params.cwd, read.values.get('workspace') ?? params.cwd)

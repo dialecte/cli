@@ -319,6 +319,11 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['person-lines', '--queue', FORGED_WORD, '--json'],
 	},
+	'orchestrate gather': {
+		argv: ['gather', '--repository', FORGED_WORD],
+		quotes: true,
+		json: ['gather', '--repository', FORGED_WORD, '--json'],
+	},
 	'mutants run': { argv: ['run', '--mode', FORGED_WORD], quotes: true },
 	'mutants status': {
 		argv: ['status', '--bogus', FORGED_WORD],

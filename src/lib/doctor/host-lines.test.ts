@@ -2,21 +2,23 @@
  * The host lines: every read of the vendor probed once through the adapter's own code. All seams are injected (the
  * adapter, the runner of the probe-only reads, the version reads), so no test reaches a real `gh`.
  */
-import { isDeepStrictEqual } from 'node:util'
-
+import {
+	changeRequest73,
+	fakeDescribe,
+	fakeHost,
+	fakeRun,
+	linesOf,
+} from '../../../test/host-lines-fakes.ts'
 import { takeRefusingGhCalls } from '../../../test/suite-guard/refusing-gh.ts'
 import { GITHUB_CALLS } from '../host/github/github-calls.constants.ts'
 import { GITHUB_PROBES } from '../host/github/github-probes.ts'
-import { GITHUB_VENDOR } from '../host/github/github-vendor.ts'
 import { HOST_READ_METHODS } from '../host/host.constants.ts'
-import { hostLines } from './host-lines.ts'
 
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import type {
 	HostAdapter,
 	HostCallTable,
-	HostDescribe,
 	HostToolRun,
 	HostLine,
 	HostProbe,
@@ -32,133 +34,12 @@ const READS = [
 	'queuedState',
 	'reviewComments',
 	'stackHelp',
+	'listOpenPullRequests',
 ] as const
 
 /** The vendor's subject read: the newest merged change request, which the other reads take. */
 const MERGED_LIST = READS[0]
-
-const CHANGE_REQUEST = {
-	number: 73,
-	url: 'https://github.com/example/repo/pull/73',
-	title: 'a title',
-	body: 'a body',
-	state: 'merged',
-	draft: false,
-	queued: false,
-	head: 'abc',
-} as const
-
-const REFERENCE = { owner: 'cli', repo: 'cli', number: '15071' }
-
-const COMMENTS =
-	'{"id":1,"path":"a.go","line":4,"body":"x","replyTo":null}\n{"id":2,"path":"a.go","line":4,"body":"y","replyTo":1}'
-
-type Answer = { output: string } | { refusal: string }
-
-/** The adapter methods that change the host (or the screen): a probe calling one is a bug. */
-type WriteMethod = Exclude<
-	keyof HostAdapter,
-	(typeof HOST_READ_METHODS)[number] | 'readReviewComments'
->
-
-/** A write method that fails the row the moment a probe calls it. */
-function forbidden(name: WriteMethod): () => never {
-	return function throwWrite(): never {
-		throw new Error(`a probe called the write ${name}`)
-	}
-}
-
-/** Every write method of the adapter, each throwing (the type forces a new write method to be listed here). */
-const WRITES: Pick<HostAdapter, WriteMethod> = {
-	openChangeRequest: forbidden('openChangeRequest'),
-	editChangeRequest: forbidden('editChangeRequest'),
-	closeChangeRequest: forbidden('closeChangeRequest'),
-	queueChangeRequest: forbidden('queueChangeRequest'),
-	draftChangeRequest: forbidden('draftChangeRequest'),
-	openFiles: forbidden('openFiles'),
-	linkStack: forbidden('linkStack'),
-	queueStack: forbidden('queueStack'),
-	retargetChangeRequest: forbidden('retargetChangeRequest'),
-}
-
-/**
- * An adapter answering as a healthy host does, for pull request 73 only, and throwing on any write method;
- * `overrides` replace what a row changes.
- */
-function fakeHost(overrides: Partial<HostAdapter> = {}): HostAdapter {
-	function refuse(): { refusal: string } {
-		return { refusal: 'not probed' }
-	}
-	return {
-		...WRITES,
-		readChangeRequest: ({ ref }) => (ref === '73' ? CHANGE_REQUEST : undefined),
-		readQueued: ({ number }) =>
-			number === 73 ? { queued: false } : { refusal: `gh api graphql: no pull request ${number}` },
-		readQueueKind: ({ number }) =>
-			number === 73
-				? { kind: 'queue', noun: 'merge queue' }
-				: { refusal: `gh api graphql: no pull request ${number}` },
-		readChecks: ({ number }) =>
-			number === 73
-				? {
-						head: 'abc',
-						state: 'green',
-						failing: [],
-						pending: [],
-						checks: [{ name: 'ci-ok', outcome: 'passed' }],
-					}
-				: { refusal: `gh pr view: no pull request ${number}` },
-		readReviewComments: refuse,
-		probeStacks: () => ({ stacks: true }),
-		...overrides,
-	}
-}
-
-/**
- * The runner of the probe-only reads, answering by call as a healthy gh does; the review comments only for the
- * reference pull request (any other values are refused). `answers` replace a call's output.
- */
-function fakeRun(answers: Partial<Record<string, Answer>> = {}): HostToolRun {
-	return function run(params) {
-		const answer = answers[params.call]
-		if (answer !== undefined) return answer
-		if (params.call === 'listMergedPullRequests') return { output: '[{"number":73}]' }
-		if (params.call === 'reviewComments')
-			return isDeepStrictEqual(params.values, REFERENCE)
-				? { output: COMMENTS }
-				: { refusal: `gh api: asked for ${JSON.stringify(params.values)}` }
-		return { refusal: `gh ${params.call}: unexpected` }
-	}
-}
-
-/** The versions the tool and its extension report; a part given as `absent` is not installed. */
-function fakeDescribe(versions: { cli?: string; stack?: string } = {}): HostDescribe {
-	return {
-		helpOf: () => ({ refusal: 'not probed' }),
-		typeOf: () => ({ refusal: 'not probed' }),
-		versionOf: function versionOf({ selector }) {
-			const version = selector === 'cli' ? (versions.cli ?? '2.104.0') : (versions.stack ?? '0.3.0')
-			if (version === 'absent') return { refusal: 'gh stack: unknown command', absent: 'gh-stack' }
-			return { raw: `${version}\n`, version }
-		},
-	}
-}
-
-function linesOf(params: {
-	host?: HostAdapter
-	run?: HostToolRun
-	describe?: HostDescribe
-	git?: string
-}): HostLine[] {
-	return hostLines({
-		root: process.cwd(),
-		vendor: GITHUB_VENDOR,
-		host: params.host ?? fakeHost(),
-		run: params.run ?? fakeRun(),
-		describe: params.describe ?? fakeDescribe(),
-		readGitVersion: () => params.git ?? 'git version 2.54.0 (Apple Git-157)',
-	})
-}
+const CHANGE_REQUEST = changeRequest73()
 
 function lineOf(params: { lines: HostLine[]; subject: string }): HostLine | undefined {
 	return params.lines.find((line) => line.subject === params.subject)
@@ -169,8 +50,8 @@ function readStatuses(lines: HostLine[]): [string, string | undefined][] {
 	return READS.map((read) => [read, lineOf({ lines, subject: read })?.status])
 }
 
+// no row reaches the suite's refusing gh: every read goes through an injected seam
 afterEach(() => {
-	// no row reaches the suite's refusing gh: every read goes through an injected seam
 	expect(takeRefusingGhCalls()).toEqual([])
 })
 
@@ -262,6 +143,55 @@ describe('hostLines, the reads', () => {
 	})
 })
 
+describe('hostLines, the open change requests', () => {
+	const LISTED = {
+		number: 73,
+		url: 'https://github.com/example/repo/pull/73',
+		title: 'a title',
+		draft: false,
+		head: 'abc',
+		branch: 'feat/x',
+		base: 'main',
+	}
+	const OVER = 'gh pr list: more than 100 open pull requests'
+	it.each([
+		{
+			label: 'two open',
+			answer: [LISTED, { ...LISTED, number: 74 }],
+			status: 'ok',
+			detail: '2 open read',
+		},
+		{ label: 'none open', answer: [], status: 'ok', detail: '0 open read' },
+		{ label: 'more than the limit', answer: { refusal: OVER }, status: 'warning', detail: OVER },
+		{
+			label: 'gh failing',
+			answer: { refusal: 'gh pr list: HTTP 502' },
+			status: 'error',
+			detail: 'gh pr list: HTTP 502',
+		},
+		{
+			label: 'an answer that does not read',
+			answer: { refusal: 'gh pr list: not the JSON it writes: {}' },
+			status: 'error',
+			detail: 'gh pr list: not the JSON it writes: {}',
+		},
+		{
+			label: 'gh failing with a text saying "more than"',
+			answer: { refusal: 'gh pr list: more than one remote' },
+			status: 'error',
+			detail: 'gh pr list: more than one remote',
+		},
+	])('$label → the list read’s line is $status', ({ answer, status, detail }) => {
+		const host = fakeHost({ listOpenChangeRequests: () => answer })
+
+		expect(lineOf({ lines: linesOf({ host }), subject: 'listOpenPullRequests' })).toEqual({
+			status,
+			subject: 'listOpenPullRequests',
+			detail,
+		})
+	})
+})
+
 describe('hostLines, what cannot be probed here', () => {
 	it('no merged pull request → one line per read: the subject and the reads that need a pull request warn, the others stay ok, no error', () => {
 		const lines = linesOf({ run: fakeRun({ [MERGED_LIST]: { output: '[]' } }) })
@@ -273,6 +203,7 @@ describe('hostLines, what cannot be probed here', () => {
 			['queuedState', 'warning'],
 			['reviewComments', 'ok'],
 			['stackHelp', 'ok'],
+			['listOpenPullRequests', 'ok'],
 		])
 		expect(lines.filter((line) => line.status === 'error')).toEqual([])
 	})
@@ -361,6 +292,7 @@ describe('the probes read only', () => {
 				readChangeRequest: () => ({ refusal: 'x' }),
 				readChecks: () => ({ refusal: 'x' }),
 				readQueued: () => ({ refusal: 'x' }),
+				listOpenChangeRequests: () => ({ refusal: 'x' }),
 				probeStacks: () => ({ stacks: false, why: 'x' }),
 			}),
 		},
@@ -391,7 +323,14 @@ describe('the probes read only', () => {
 			'a probe called the write queueChangeRequest',
 		)
 		expect([...HOST_READ_METHODS].sort()).toEqual(
-			['probeStacks', 'readChecks', 'readChangeRequest', 'readQueueKind', 'readQueued'].sort(),
+			[
+				'listOpenChangeRequests',
+				'probeStacks',
+				'readChecks',
+				'readChangeRequest',
+				'readQueueKind',
+				'readQueued',
+			].sort(),
 		)
 	})
 

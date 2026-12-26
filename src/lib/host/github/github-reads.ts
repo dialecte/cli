@@ -1,7 +1,10 @@
-/** What `gh` writes for a pull request's checks, its line comments and its queue, read into the host's types. */
+/** What `gh` writes for the open pull requests, a pull request's checks, line comments and queue, read into the host's types. */
+import { fillMessage } from '../../knowledge/standard/fill-message.ts'
+import { HOST_OPEN_LIMIT } from '../host.constants.ts'
 import {
 	CHECK_RUN_ID_PATTERN,
 	COMPLETED_STATUS,
+	GITHUB_PROBE_TEXTS,
 	GITHUB_QUEUE_NOUNS,
 	PASSING_CONCLUSIONS,
 	PASSING_STATUS_STATE,
@@ -13,10 +16,82 @@ import type {
 	CheckRead,
 	HostRefusal,
 	ChangeRequestChecks,
+	ListedChangeRequest,
 	QueueKind,
 	QueueSupport,
 	ReviewComment,
 } from '../host.types.ts'
+
+/** The refusal of a repository with more open pull requests than a list read takes. */
+export function tooManyOpenRefusal(): string {
+	return fillMessage({
+		template: GITHUB_PROBE_TEXTS.tooManyOpen,
+		values: { limit: String(HOST_OPEN_LIMIT) },
+	})
+}
+
+/**
+ * The open pull requests of `gh pr list --json`, by number; the whole read refused for a text that is not that list,
+ * for more than the limit, and for an entry with a field missing or mistyped (never a partial list).
+ *
+ * @intent list a repository's open pull requests
+ * @internal
+ */
+export function openListOf(params: { text: string }): ListedChangeRequest[] | HostRefusal {
+	const notTheList = {
+		refusal: fillMessage({
+			template: GITHUB_PROBE_TEXTS.notTheJson,
+			values: { text: params.text.slice(0, 80) },
+		}),
+	}
+	const entries = arrayOf(params.text)
+	if (entries === undefined) return notTheList
+	if (entries.length > HOST_OPEN_LIMIT) return { refusal: tooManyOpenRefusal() }
+	const listed = entries.map(listedOf).filter((each) => each !== undefined)
+	if (listed.length !== entries.length) return notTheList
+	return listed.sort((first, second) => first.number - second.number)
+}
+
+/** One entry of the open list; undefined when a field is missing or of the wrong type. */
+function listedOf(entry: unknown): ListedChangeRequest | undefined {
+	const { number, url, title, isDraft, headRefOid, headRefName, baseRefName } = Object(
+		entry,
+	) as Record<string, unknown>
+	if (
+		typeof number !== 'number' ||
+		typeof title !== 'string' ||
+		typeof isDraft !== 'boolean' ||
+		!isFilledText(url) ||
+		!isFilledText(headRefOid) ||
+		!isFilledText(headRefName) ||
+		!isFilledText(baseRefName)
+	)
+		return undefined
+	return {
+		number,
+		url,
+		title,
+		draft: isDraft,
+		head: headRefOid,
+		branch: headRefName,
+		base: baseRefName,
+	}
+}
+
+/** Whether a value is a non-empty string. */
+function isFilledText(value: unknown): value is string {
+	return typeof value === 'string' && value !== ''
+}
+
+/** The text read as a JSON array; undefined otherwise. */
+function arrayOf(text: string): unknown[] | undefined {
+	try {
+		const parsed: unknown = JSON.parse(text)
+		return Array.isArray(parsed) ? parsed : undefined
+	} catch {
+		return undefined
+	}
+}
 
 /**
  * The checks of `gh pr view --json headRefOid,statusCheckRollup`: failing when one failed, else pending when one runs,

@@ -316,6 +316,10 @@ export function recordingHost(
 				}
 			)
 		},
+		listOpenChangeRequests: function listOpenChangeRequests() {
+			calls.push('list open')
+			return []
+		},
 		readReviewComments: function readReviewComments(call) {
 			calls.push(`comments ${call.number}`)
 			return params.comments ?? []

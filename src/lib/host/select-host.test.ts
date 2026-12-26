@@ -5,13 +5,7 @@ import { delimiter, join } from 'node:path'
 import { createConfigWorkspace } from '../../../test/config-workspace.ts'
 import { createScratchRepository, git, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { takeRefusingGhCalls } from '../../../test/suite-guard/refusing-gh.ts'
-import {
-	createHost,
-	hostNounsOf,
-	hostnameOfSshConfig,
-	memoisedLookup,
-	vendorOf,
-} from './select-host.ts'
+import { createHost, hostNounsOf, hostnameOfSshConfig, vendorOf } from './select-host.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -227,22 +221,32 @@ describe('createHost', () => {
 	})
 
 	it('the adapter → its methods name the change request, never a vendor noun', () => {
-		expect(Object.keys(createHost(recordedSeams({}))).sort()).toEqual([
-			'closeChangeRequest',
-			'draftChangeRequest',
-			'editChangeRequest',
-			'linkStack',
-			'openChangeRequest',
-			'openFiles',
-			'probeStacks',
-			'queueChangeRequest',
-			'queueStack',
-			'readChangeRequest',
-			'readChecks',
-			'readQueueKind',
-			'readQueued',
-			'readReviewComments',
-			'retargetChangeRequest',
+		const host = createHost(recordedSeams({}))
+		const root = repositoryWith('https://git.company.com/team/repo.git')
+
+		expect([
+			Object.keys(host).sort(),
+			answerOrThrown(() => host.listOpenChangeRequests({ root })),
+		]).toEqual([
+			[
+				'closeChangeRequest',
+				'draftChangeRequest',
+				'editChangeRequest',
+				'linkStack',
+				'listOpenChangeRequests',
+				'openChangeRequest',
+				'openFiles',
+				'probeStacks',
+				'queueChangeRequest',
+				'queueStack',
+				'readChangeRequest',
+				'readChecks',
+				'readQueueKind',
+				'readQueued',
+				'readReviewComments',
+				'retargetChangeRequest',
+			],
+			{ refusal: expect.stringContaining('git.company.com') },
 		])
 	})
 
@@ -368,36 +372,6 @@ describe('hostNounsOf', () => {
 		expect([hostNounsOf({ root: repositoryWith(origin), ...seams }), seams.ssh]).toEqual([
 			nouns,
 			[],
-		])
-	})
-})
-
-describe('memoisedLookup', () => {
-	it('two aliases, the first asked twice → each looked up once, the same answers', () => {
-		const asked: string[] = []
-		const lookup = memoisedLookup({
-			lookup: ({ alias }) => (
-				asked.push(alias),
-				alias === 'github' ? 'github.com' : 'other.example'
-			),
-		})
-
-		expect([
-			lookup({ alias: 'github' }),
-			lookup({ alias: 'github' }),
-			lookup({ alias: 'work' }),
-			asked,
-		]).toEqual(['github.com', 'github.com', 'other.example', ['github', 'work']])
-	})
-
-	it('an alias whose lookup answers nothing, asked twice → looked up once', () => {
-		const asked: string[] = []
-		const lookup = memoisedLookup({ lookup: ({ alias }) => (asked.push(alias), undefined) })
-
-		expect([lookup({ alias: 'gone' }), lookup({ alias: 'gone' }), asked]).toEqual([
-			undefined,
-			undefined,
-			['gone'],
 		])
 	})
 })

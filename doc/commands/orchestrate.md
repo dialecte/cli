@@ -9,6 +9,7 @@ orchestrate - The read-only orchestrator state of a workspace
 
   dialecte orchestrate status [--workspace <path>] [--json]
   dialecte orchestrate person-lines --queue <file> [--json]
+  dialecte orchestrate gather [--repository <path>] [--json]
 
   status - reads state.json and log.jsonl below the state home for the selected workspace and prints
            the render of state.json; a missing, stale or unreadable STATE.md and skipped log lines
@@ -30,18 +31,27 @@ orchestrate - The read-only orchestrator state of a workspace
   person-lines --json - the versioned document { schema, queue, outcome, open, closed, drivers,
     damaged }, each entry with its readiness (null for a question); described by
     orchestrate-person-lines.schema.json (schema 1)
+  gather - reads the open change requests of one repository through its host, oldest first, one line
+           each: number, title, head, draft, queued and its checks (the failing ones named, else the
+           pending ones); nothing is written
+  --repository - the folder of the repository to read (relative to the current folder); the current
+                 folder by default
+  gather --json - the versioned document { schema, repository, changeRequests }, each with its
+    checks and queue state; a moment's view, not a snapshot; described by
+    orchestrate-gather.schema.json (schema 1)
 
 exit codes:
   1  status: orchestrator state is missing or damaged (state.json, or a damaged or unreadable log)
   0  person-lines: the queue file was read with no damage (a line the verb would refuse is a listing, not a failure)
   1  person-lines: the queue file is missing or unreadable, its shape line is missing or unknown, or a line is damaged (everything readable is still listed)
-  2  no verb or an unknown one, unknown arguments or options, --queue missing, the selected workspace is not a directory, or the state home is inside it or cannot be read
+  1  gather: the host refused a read (nothing partial is printed)
+  2  no verb or an unknown one, unknown arguments or options, --queue missing, the selected workspace is not a directory, --repository is not a directory, or the state home is inside it or cannot be read
 e.g. dialecte orchestrate status --workspace . --json
 ```
 
-Verbs: `status`, `person-lines`
+Verbs: `status`, `person-lines`, `gather`
 
-Flags: `--workspace`, `--json`, `--queue`
+Flags: `--workspace`, `--json`, `--queue`, `--repository`
 <!-- /dialecte-reference -->
 
 `dialecte orchestrate status` reads the orchestrator state for the current working directory. Use
@@ -104,3 +114,19 @@ that is not a valid event is a damaged record. The same event written twice is k
 
 Usage errors, a workspace that is not a directory and a state home inside the workspace or that cannot be
 read exit 2.
+
+## A repository's open change requests
+
+`dialecte orchestrate gather` reads the open change requests of one repository, the current folder or
+`--repository <path>`, through the repository's host. It needs no state home and writes nothing. Each one is a
+line, oldest first:
+
+```text
+#<n> <title> · e76baf2 · draft · checks green
+#<n> <title> · 1a2b3c4 · checks failing: Check (node 24), Test shard 2
+#<n> <title> · 9f8e7d6 · queued · checks pending: Test shard 1
+```
+
+`--json` prints one document described by `orchestrate-gather.schema.json`. A refused host read prints its
+refusal and exits 1, with nothing partial; so does a repository with more than 100 open change requests. A
+`--repository` that is not a directory exits 2.
