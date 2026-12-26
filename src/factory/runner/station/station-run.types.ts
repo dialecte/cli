@@ -114,7 +114,7 @@ export type RunnerDeps = {
 		runner?: RunnerAttestation
 	}): StationCallAnswer
 	vocabulary: RunnerVocabulary
-	/** The tier map of the person's settings at the lot's `worktree`, or the refusal of those settings. */
+	/** The tier map of the person's settings at the lot's `worktree` (the release's when no folder is there), or the refusal of those settings. */
 	tiersAt(params: { worktree: string }): ModelTierMap | StationRunRefusal
 	/** The faults the station verb finds in the words after `lot station`, by its own field rules; none when fine. */
 	stationFaults(params: { cwd: string; words: readonly string[] }): readonly string[]

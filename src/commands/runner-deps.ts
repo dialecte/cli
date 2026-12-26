@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -82,6 +82,8 @@ export function defaultRunnerDeps(params: {
 			definitionPage,
 		},
 		tiersAt: ({ worktree }) => {
+			// no folder, no settings: the run is refused further on, as for a lot without a worktree
+			if (!existsSync(worktree)) return MODEL_TIERS
 			try {
 				return personalTiersOf({
 					root: configRootOf({ cwd: worktree }),

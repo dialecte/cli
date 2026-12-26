@@ -2,12 +2,13 @@
  * `runner run` and the personal key `models`: the settings are read at each run, at the lot's worktree (a repository
  * of its own here, with its `.dialecterc.local` and policy file), and a refused one starts nothing.
  */
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SUITE_GIT_CONFIG_FILE } from '../../test/git-environment.constants.ts'
 import {
 	caseEventsOf,
+	commitStationLot,
 	createStationLot,
 	recordWalkUpTo,
 	workplaceOf,
@@ -239,6 +240,29 @@ describe('runStation: a lot without a worktree', { timeout: STORE_CASE_TIMEOUT }
 			refusal: 'no-worktree',
 			line: 'the lot lot-a has no worktree to run a station in',
 		})
+	})
+})
+
+describe('runner run: a lot whose worktree folder is gone', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each<{ name: string; close(lot: StationLot): void; refusal: string }>([
+		{ name: 'a committed lot', close: commitStationLot, refusal: 'no-station-to-run' },
+		{ name: 'an open lot', close: () => undefined, refusal: 'agent-refused' },
+	])('$name -> exit 2 with the $refusal object, no agent', async ({ close, refusal }) => {
+		const { lot, fake, configHome, run } = tiersCaseOf()
+		close(lot)
+		rmSync(lot.worktree, { recursive: true })
+		// a package above the missing folder and a refused personal file: reading any settings would show
+		writeFileSync(join(lot.worktree, '..', 'package.json'), '{}')
+		writePersonal({ configHome, text: 'schema: 1\nmodels: 3\n' })
+
+		// a throw is the answer too, so that it fails the assertion
+		const answer = await run({ argv: ['run', lot.name, '--json'], cwd: lot.cwd }).catch(
+			(error: unknown) => ({ exitCode: 1, output: String(error) }),
+		)
+
+		expect(answer).toMatchObject({ exitCode: 2 })
+		expect(JSON.parse(answer.output)).toMatchObject({ kind: 'refusal', refusal })
+		expect(agentStartsOf(fake)).toBe(0)
 	})
 })
 
