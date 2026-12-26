@@ -11,6 +11,7 @@ import type { JsonSchema, SchemaValueFault } from '../json-schema/json-schema.ty
 import type {
 	ComposeRecordParams,
 	ComposeRecordResult,
+	ContentFaultsParams,
 	FactoryRecord,
 	MarkedChecksParams,
 	RecordFault,
@@ -41,17 +42,24 @@ export function composeRecord(params: ComposeRecordParams): ComposeRecordResult 
 		...onBehalfOfFaultsOf(author),
 		...(newest === undefined
 			? []
-			: [
-					...checkFaultsOf({ record, schema: newest.schema, checks }),
-					...referenceFaultsOf({ record, schema: newest.schema, repositories }),
-					...declaredWordFaultsOf({ record, schema: newest.schema, repositories }),
-				]),
+			: contentFaultsOf({ record, schema: newest.schema, checks, repositories })),
 	]
 	if (faults.length > 0) return { ok: false, faults: distinctFaultsOf(faults) }
 	return { ok: true, record: record as FactoryRecord }
 }
 
-function visibilityOfKind(schema: JsonSchema): unknown {
+/** What a record's marked values may say: its public texts and paths, and the repositories it refers to. */
+export function contentFaultsOf(params: ContentFaultsParams): RecordFault[] {
+	const { record, schema, checks, repositories } = params
+	return [
+		...checkFaultsOf({ record, schema, checks }),
+		...referenceFaultsOf({ record, schema, repositories }),
+		...declaredWordFaultsOf({ record, schema, repositories }),
+	]
+}
+
+/** The visibility a kind schema declares; unchecked, the registry rule holds it to one const. */
+export function visibilityOfKind(schema: JsonSchema): unknown {
 	const properties = isRecord(schema.properties) ? schema.properties : {}
 	return isRecord(properties.visibility) ? properties.visibility.const : undefined
 }
@@ -68,7 +76,7 @@ function draftKeyFaultsOf(draft: object): RecordFault[] {
 }
 
 /** The faults against the envelope and, for a known kind, its schema; an unknown kind is said instead. */
-function shapeFaultsOf(params: SchemaFaultsOfRecordParams): RecordFault[] {
+export function shapeFaultsOf(params: SchemaFaultsOfRecordParams): RecordFault[] {
 	const { record, newest } = params
 	const envelope: JsonSchema = envelopeSchema
 	const envelopeFaults = schemaFaultsOf({

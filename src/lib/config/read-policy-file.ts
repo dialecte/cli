@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 
+import { stableJson } from '../../factory/stable-json.ts'
 import { errorReasonOf } from '../error-reason.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { stableJson } from '../stable-json.ts'
 import {
 	CONFIG_SCHEMA_KEY,
 	POLICY_DUPLICATE_KEY_PROBLEM,

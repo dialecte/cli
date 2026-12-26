@@ -86,6 +86,13 @@ export type NewestKind = { version: number; schema: JsonSchema; label: string }
 
 export type SchemaFaultsOfRecordParams = { record: unknown; newest: NewestKind | undefined }
 
+export type ContentFaultsParams = {
+	record: { visibility?: unknown }
+	schema: JsonSchema
+	checks: RecordChecks
+	repositories: Repositories
+}
+
 export type MarkedChecksParams = {
 	record: { visibility?: unknown }
 	schema: JsonSchema

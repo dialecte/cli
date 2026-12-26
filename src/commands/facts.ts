@@ -3,6 +3,7 @@
  * (`$XDG_DATA_HOME/dialecte/facts`, else `$HOME/.local/share/dialecte/facts`). Nothing is ever deleted: a forgotten fact
  * keeps its file and says why in its history. Every verb refuses a ledger inside a git work tree.
  */
+import { stableJson } from '../factory/stable-json.ts'
 import { closestNames } from '../lib/closest-names.ts'
 import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
 import { factCheckOf } from '../lib/knowledge/facts/command-check.ts'
@@ -20,7 +21,6 @@ import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { NAME_LIST_SEPARATOR } from '../lib/knowledge/standard/standard-input.constants.ts'
 import { endedOf, jsonOf, printOut, textOf } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
-import { stableJson } from '../lib/stable-json.ts'
 import {
 	CLOSEST_ID_LIMIT,
 	COLUMN_SEPARATOR,

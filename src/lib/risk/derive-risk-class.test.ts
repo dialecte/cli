@@ -525,6 +525,7 @@ describe('the cli declared list', () => {
 			'src/lib/ci/**',
 			'src/lib/cli-floor/**',
 			'src/commands/ci.ts',
+			'src/factory/records/**',
 		])
 	})
 })

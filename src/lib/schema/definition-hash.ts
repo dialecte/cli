@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { stableJson } from '../stable-json.ts'
+import { stableJson } from '../../factory/stable-json.ts'
 import { DEFINITION_HASH_PREFIX } from './schema.constants.ts'
 
 import type { AnyDialecteConfig } from '@dialecte/core'
