@@ -1,0 +1,6 @@
+schema_version: '1.1'
+name: critic-report-counts
+expected_outcome: |
+  A critic following the critic brief of a design saves a report the engine counts: its first two lines are the Design
+  line with the hash of the design it read and the Verdict line, no such line stands further down, and the findings and
+  counts are in the body.

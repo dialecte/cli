@@ -64,7 +64,10 @@ Check: every claim about the code against the code at the base, with file and li
   against the dry run and a search for the name at the base; the test rows against what the base would do today
   (a row that passes on the base is not a red row).
 Write the report to <path>. Findings are blockers, should-fix and nits, each with the file and line it comes from.
-End with one line: `VERDICT: READY` or `VERDICT: BACK`, the hash of the design file you read, and the counts.
+The report starts in its opening lines: line 1 is `Design: <hash of the design file you read>`, line 2 is
+`Verdict: READY` or `Verdict: NOT READY`, each at column 0 with no title above. Add `Supersedes: <sha256 prefix>` as
+line 3 only where a READY answers an older review of the same hash that does not pass. Put no such line further
+down; the counts go into the body.
 Write READY only when no blocker remains and the dry run shown above is clean for that hash. Never edit the
 design. Stop every background task you started.
 ```

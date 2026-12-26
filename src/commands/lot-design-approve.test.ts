@@ -69,7 +69,7 @@ function hashOfFile(file: string): string {
 /** The refusal of an approval no saved review names. */
 function missingLine(params: { lot: DesignLot; hash: string }): string {
 	const short = params.hash.slice(0, 12)
-	return `lot design: no saved verdict names design ${short} of ${params.lot.name} in ${dirname(params.lot.designFile)}: save the review there with the lines "Design: ${short}" and "Verdict: READY", or name it with --verdict <file>, or waive: dialecte lot design ${params.lot.name} --waive --by <who> --reason <text>; nothing written`
+	return `lot design: no saved verdict names design ${short} of ${params.lot.name} in ${dirname(params.lot.designFile)}: save the review there with "Design: ${short}" and "Verdict: READY" as its first lines, or name it with --verdict <file>, or waive: dialecte lot design ${params.lot.name} --waive --by <who> --reason <text>; nothing written`
 }
 
 /** The text of the lot folder's copy of the review whose bytes hash to `hash`; undefined when there is none. */

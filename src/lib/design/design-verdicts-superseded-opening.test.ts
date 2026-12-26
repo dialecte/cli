@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 
+import { notRead } from './design-verdicts-superseded.fixtures.ts'
 import { verdictOfText, verdictStandingOf } from './design-verdicts.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -122,14 +123,14 @@ function titled([name, first]: readonly [string, string]): StandingCase {
 		name,
 		files: [N1, N2, R_OF_N1, later],
 		state: 'blocked',
-		blocking: [N2],
-		ready: ['critic-5.md', 'critic-6.md'],
+		blocking: [N2, later],
+		ready: ['critic-5.md'],
 	}
 }
 
 /** N1, N2 and a READY whose opening lines name N1, then `after`, which names N2 outside them. */
 function outsideTheRun([name, after]: readonly [string, readonly string[]]): StandingCase {
-	return besideN1AndN2({ name, lines: [NAMES_N1, ...after] })
+	return notRead(besideN1AndN2({ name, lines: [NAMES_N1, ...after] }))
 }
 
 const TITLES: [string, string][] = [
