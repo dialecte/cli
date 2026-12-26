@@ -1,5 +1,4 @@
 import type { HostAdapter } from '../lib/host/host.types.ts'
-import type { LotStateName } from '../lib/store/store.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
 import type { LotPruneLotOutput } from './lot-prune.types.ts'
 
@@ -18,14 +17,6 @@ export type LotCloseFeatureParams = {
 	scratchRoots?: readonly string[]
 	/** Reads a pid's start time (a rehearsal marker's owner); default `processStartTime`. */
 	readStartTime?: (pid: number) => string | undefined
-}
-
-/** A lot of the feature as the close reads it first: its name, folder, state and whether simulated. */
-export type FeatureLot = {
-	name: string
-	lotFolder: string
-	state: LotStateName | 'damaged'
-	simulated: boolean
 }
 
 /**

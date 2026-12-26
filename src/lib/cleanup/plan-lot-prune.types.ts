@@ -1,8 +1,11 @@
 /** What `lot prune` decides, before anything moves: per repository, per lot, per item. */
 export type LotPrunePlan = { repositories: RepositoryPlan[] }
 
-/** One repository's lots, each with its items. */
-export type RepositoryPlan = { main: string; lots: LotPlan[] }
+/** One repository's lots, each with its items; a repository that is gone lists its lots with none. */
+export type RepositoryPlan = PresentRepositoryPlan | { missing: string; lots: LotPlan[] }
+
+/** The plan of a repository that is there: its main checkout, and its lots with their items. */
+export type PresentRepositoryPlan = { main: string; lots: LotPlan[] }
 
 /**
  * One lot: its state, the line its landing reads, whether it is simulated (listed, never decided), and its items. A

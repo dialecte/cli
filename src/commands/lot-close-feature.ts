@@ -2,10 +2,11 @@
  * `dialecte lot close --feature <name> [--json]` (design 3.8): a pipeline's last step. Refused while a lot of the
  * feature, in any store of the list, is neither committed nor canceled; else `lot prune`'s plan without branches,
  * acted at once by `lot-close`: every lot worktree and recorded throwaway of the feature closed on its own proof, then
- * the feature's dead rehearsal clones moved to their trash. A lot kept on purpose keeps every item. Exit 0 when
- * every item of the feature went, 1 when one was kept or the feature has no lot, 2 for a usage error or an open lot.
+ * the feature's dead rehearsal clones moved to their trash. A lot kept on purpose keeps every item; a lot whose
+ * repository is gone is listed and nothing of it is touched. Exit 0 when every item of the feature went, 1 when one was
+ * kept, a repository is gone or the feature has no lot, 2 for a usage error or an open lot.
  */
-import { basename, dirname } from 'node:path'
+import { dirname } from 'node:path'
 
 import { actLotPrune } from '../lib/cleanup/act-lot-prune.ts'
 import { ownerLookupsOf } from '../lib/cleanup/clone-decision.ts'
@@ -16,15 +17,13 @@ import { moveClone, readFeatureClones } from '../lib/cleanup/rehearsal-clones.ts
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag, positionalArguments } from '../lib/config.ts'
 import { realPathOf } from '../lib/file-system.ts'
-import { readStoreEntries } from '../lib/handover/handover-store-read.ts'
 import { machineScratchRoots } from '../lib/handover/rehearse-handover.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf } from '../lib/print/print.ts'
-import { lotsOfFeature } from '../lib/store/feature-lots.ts'
+import { lotsOfFeature, readLotSummary } from '../lib/store/feature-lots.ts'
 import { readLotItems } from '../lib/store/lot-items.ts'
-import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
-import { isClosedState, lotState } from '../lib/store/lot-state.ts'
+import { isClosedState } from '../lib/store/lot-state.ts'
 import { findWorkspace } from '../lib/workspace.ts'
 import { syncBaseBranch } from '../lib/worktree/base-sync.ts'
 import { listProcessFolders, readProcesses } from '../lib/worktree/process-folders.ts'
@@ -35,12 +34,9 @@ import { itemWordOf, lotsOutputOf, repositoryOf } from './lot-prune.ts'
 import type { LotPrunePlan } from '../lib/cleanup/plan-lot-prune.types.ts'
 import type { CloneReads, FeatureClone, MovedClone } from '../lib/cleanup/rehearsal-clones.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { LotSummary } from '../lib/store/store.types.ts'
 import type { BackgroundSpawner, FolderLink } from '../lib/worktree/worktree.types.ts'
-import type {
-	FeatureLot,
-	LotCloseFeatureOutput,
-	LotCloseFeatureParams,
-} from './lot-close-feature.types.ts'
+import type { LotCloseFeatureOutput, LotCloseFeatureParams } from './lot-close-feature.types.ts'
 import type { LotPruneLotOutput } from './lot-prune.types.ts'
 
 /**
@@ -58,7 +54,7 @@ export function runLotCloseFeature(params: LotCloseFeatureParams): CommandResult
 		return resultOf({ exitCode: 2, lines: [LOT_CLOSE_FEATURE_USAGE] })
 	const json = hasFlag(argv, 'json')
 	const lots = lotsOfFeature({ feature, cwd })
-		.map((lotFolder) => readFeatureLot(lotFolder))
+		.map((lotFolder) => readLotSummary(lotFolder))
 		.filter((lot) => !lot.simulated)
 	if (lots.length === 0)
 		return printed({
@@ -87,7 +83,7 @@ export function runLotCloseFeature(params: LotCloseFeatureParams): CommandResult
 
 /** The feature's lots, every one terminal: the plan without branches acted on, then the clones. */
 function closeFeatureLots(
-	params: LotCloseFeatureParams & { lots: readonly FeatureLot[]; json: boolean },
+	params: LotCloseFeatureParams & { lots: readonly LotSummary[]; json: boolean },
 ): CommandResult {
 	const { lots, cwd } = params
 	const now = params.now ?? new Date()
@@ -117,12 +113,21 @@ function closeFeatureLots(
 		scratchRoots,
 		readLotItems,
 	})
+	const mains = plan.repositories.flatMap((repository) =>
+		'missing' in repository ? [] : [repository.main],
+	)
+	// a gone repository's lot owns no clone here: its clones are kept and listed, never moved
+	const gone = new Set(
+		facts.repositories.flatMap((repository) =>
+			'missing' in repository ? repository.lots.map((lot) => lot.lotFolder) : [],
+		),
+	)
 	const { clones, moved } = closeClones({
-		lots,
-		mains: plan.repositories.map((repository) => repository.main),
+		lots: lots.filter((lot) => !gone.has(realPathOf(lot.lotFolder))),
+		mains,
 		listProcesses: params.listProcesses,
 		// the workspace the command runs in; a repository's parent outside every workspace
-		workspace: findWorkspace(cwd) ?? dirname(plan.repositories[0]?.main ?? cwd),
+		workspace: findWorkspace(cwd) ?? dirname(mains[0] ?? cwd),
 		scratchRoots,
 		readStartTime: params.readStartTime,
 		now,
@@ -130,22 +135,27 @@ function closeFeatureLots(
 	})
 	const output: LotCloseFeatureOutput = {
 		open: [],
-		lots: plan.repositories.flatMap((repository) =>
-			withClones({
-				main: repository.main,
-				lots: lotsOutputOf({ plan: { repositories: [repository] }, outcomes, acting: true }),
-				clones,
-				moved,
-			}),
-		),
+		lots: plan.repositories.flatMap((repository) => {
+			const listed = lotsOutputOf({
+				plan: { repositories: [repository] },
+				outcomes,
+				acting: true,
+			})
+			return 'missing' in repository
+				? listed
+				: withClones({ main: repository.main, lots: listed, clones, moved })
+		}),
 		clones: clones.flatMap((clone) =>
 			clone.owner === undefined && 'kept' in clone.decision
 				? [{ clone: clone.clone, kept: clone.decision.kept }]
 				: [],
 		),
 	}
+	// a gone repository's lot has no item to be kept: the exit says it was not closed
+	const notClosed =
+		anyKept(output) || plan.repositories.some((repository) => 'missing' in repository)
 	return printed({
-		exitCode: anyKept(output) ? 1 : 0,
+		exitCode: notClosed ? 1 : 0,
 		json: params.json,
 		output,
 		lines: [...synced, ...linesOf(output)],
@@ -158,7 +168,7 @@ function closeFeatureLots(
  * feature's lots) and the links: a lot damaged by the time the clones are read keeps its clones at the plan.
  */
 function closeClones(params: {
-	lots: readonly FeatureLot[]
+	lots: readonly LotSummary[]
 	/** The main checkouts of the plan's repositories, read while the lots still read. */
 	mains: readonly string[]
 	workspace: string
@@ -239,26 +249,6 @@ function anyKept(output: LotCloseFeatureOutput): boolean {
 	return output.lots.some((lot) =>
 		lot.items.some((item) => 'kept' in (item.outcome ?? item.decision)),
 	)
-}
-
-/** A lot of the feature read from its records: its name, folder, state and whether simulated. */
-function readFeatureLot(lotFolder: string): FeatureLot {
-	const registry = registryOfLotFolder(lotFolder)
-	const checked = readCheckedLotState({ lotFolder, registry, entries: readStoreEntries(registry) })
-	const name = basename(lotFolder)
-	if (checked === undefined || 'damage' in checked)
-		return {
-			name,
-			lotFolder,
-			state: 'damaged',
-			simulated: checked?.identity?.simulated === true,
-		}
-	return {
-		name,
-		lotFolder,
-		state: lotState(checked.input).state,
-		simulated: checked.input.identity.simulated,
-	}
 }
 
 /** The plan with no branch item: `lot close --feature` leaves branches to `lot prune` and does not list them. */

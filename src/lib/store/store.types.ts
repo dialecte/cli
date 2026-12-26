@@ -143,6 +143,17 @@ export type CheckedLotState =
 /** An answer file read: the question its file name holds (`q<k>`) and its record. */
 export type AnswerFile = { question: string; record: AnswerRecord }
 
+/**
+ * A lot read from its records alone, no git: its name, folder, state (`damaged` when its records do not read) and
+ * whether it is simulated.
+ */
+export type LotSummary = {
+	name: string
+	lotFolder: string
+	state: LotStateName | 'damaged'
+	simulated: boolean
+}
+
 /** What `lotState` derives. */
 export type LotStateReport = {
 	state: LotStateName

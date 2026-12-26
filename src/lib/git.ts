@@ -1,6 +1,6 @@
 /** Read-only git questions the contributor commands ask about the repository they run in. */
 import { spawnSync } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { onDiskPathOf, realPathOf } from './file-system.ts'
@@ -44,7 +44,23 @@ function runGit(params: {
 	})
 }
 
-/** Runs git in `root` and answers its standard output; throws with git's message when it fails. */
+/**
+ * Why a spawn of git in `root` answered no status: the folder that is not there, what the spawn gave, or the signal;
+ * undefined when git answered a status (its own output then says why).
+ */
+function noStatusReasonOf(params: {
+	root: string
+	result: SpawnSyncReturns<string | Buffer>
+}): string | undefined {
+	const { status, error, signal } = params.result
+	if (status !== null) return undefined
+	// a missing folder is reported as `spawnSync git ENOENT`, naming git and not the folder
+	if (error !== undefined)
+		return existsSync(params.root) ? error.message : `no folder ${params.root}`
+	return `ended by ${signal}`
+}
+
+/** Runs git in `root` and answers its standard output; throws with why when it fails or did not run. */
 export function readGit(params: {
 	root: string
 	args: string[]
@@ -54,8 +70,11 @@ export function readGit(params: {
 	input?: string
 }): string {
 	const result = runGit(params)
-	if (result.status !== 0)
-		throw new Error(`git ${params.args.join(' ')}: ${(result.stderr || result.stdout).trim()}`)
+	if (result.status !== 0) {
+		const reason =
+			noStatusReasonOf({ root: params.root, result }) ?? (result.stderr || result.stdout).trim()
+		throw new Error(`git ${params.args.join(' ')}: ${reason}`)
+	}
 	return result.stdout
 }
 
@@ -138,8 +157,11 @@ export function readGitBytes(params: {
 		maxBuffer: 1e8,
 		env: { ...process.env, ...GIT_READ_ENVIRONMENT },
 	})
-	if (result.status !== 0)
-		throw new Error(`git ${params.args.join(' ')}: ${result.stderr.toString().trim()}`)
+	if (result.status !== 0) {
+		const reason =
+			noStatusReasonOf({ root: params.root, result }) ?? result.stderr.toString().trim()
+		throw new Error(`git ${params.args.join(' ')}: ${reason}`)
+	}
 	return result.stdout
 }
 

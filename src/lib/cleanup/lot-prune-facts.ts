@@ -24,6 +24,7 @@ import { lostWork, workSinceLanding } from '../landing/lost-work.ts'
 import { settleLotLanding } from '../landing/lot-landing.ts'
 import { readPackageJson } from '../package-json.ts'
 import { roundNames } from '../review-rounds/round-names.ts'
+import { readLotSummary } from '../store/feature-lots.ts'
 import { readIdentity } from '../store/identity.ts'
 import { lotItemOf, readLotItems } from '../store/lot-items.ts'
 import { keptByDecision } from '../store/lot-keep.ts'
@@ -75,7 +76,8 @@ import type {
 } from './lot-prune-facts.types.ts'
 
 /**
- * The facts of the lots in `lotFolders`, grouped by repository, every repository read once.
+ * The facts of the lots in `lotFolders`, grouped by repository, every repository read once; a repository that is gone
+ * is answered as missing, its lots read from their records.
  *
  * @intent read once everything lot prune decides from
  * @internal
@@ -97,7 +99,9 @@ export function readLotPruneFacts(params: {
 	}
 	return {
 		repositories: [...byRepository].map(([main, lotFolders]) =>
-			readRepositoryFacts({ ...params, main, lotFolders }),
+			existsSync(main)
+				? readRepositoryFacts({ ...params, main, lotFolders })
+				: { missing: main, lots: lotFolders.map(readLotSummary) },
 		),
 	}
 }

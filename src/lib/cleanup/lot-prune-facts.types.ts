@@ -5,12 +5,18 @@ import type { LostCommit } from '../landing/lost-work.types.ts'
 import type { SettledLot } from '../landing/lot-landing.types.ts'
 import type { RunEntry } from '../mutation/mutation.types.ts'
 import type { LotItems } from '../store/lot-items.types.ts'
-import type { LotIdentity, LotStateName } from '../store/store.types.ts'
+import type { LotIdentity, LotStateName, LotSummary } from '../store/store.types.ts'
 import type { FolderLink, ListedWorktree, ProcessFolder } from '../worktree/worktree.types.ts'
 import type { ThrowawayProof } from './throwaway-proof.types.ts'
 
 /** What `lot prune` reads before it decides anything: per repository, read once. */
-export type LotPruneFacts = { repositories: RepositoryFacts[] }
+export type LotPruneFacts = { repositories: (RepositoryFacts | MissingRepository)[] }
+
+/**
+ * A repository that is no longer where its lots' identities name it (moved, renamed): the path they name, and each lot
+ * as its records alone say it. Nothing of it is read with git.
+ */
+export type MissingRepository = { missing: string; lots: LotSummary[] }
 
 /**
  * One repository's facts: its main checkout, base branch, the branch its main checkout is on, whether the processes
