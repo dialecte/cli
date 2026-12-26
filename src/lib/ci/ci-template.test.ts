@@ -210,6 +210,50 @@ describe('the rendered publish.yml', () => {
 	})
 })
 
+describe('the rendered _publish.yml', () => {
+	it.each([
+		{ name: 'the cli package', facts: CLI },
+		{ name: 'a core-shaped package', facts: CORE },
+	])(
+		'P1 $name → npm ci runs on every publish, before npm publish; the build keeps its cache-miss condition',
+		({ facts }) => {
+			const workflow = parse(
+				renderCiFiles({ facts, template: readCiTemplate() }).get(
+					'.github/workflows/_publish.yml',
+				) ?? '',
+			) as { jobs: { publish: { steps: { run?: string; if?: string }[] } } }
+			const { steps } = workflow.jobs.publish
+			const install = steps.findIndex((step) => step.run === 'npm ci')
+			const publish = steps.findIndex((step) => step.run?.startsWith('npm publish'))
+
+			expect({
+				installBeforePublish: install !== -1 && install < publish,
+				installCondition: steps[install]?.if,
+				buildCondition: steps.find((step) => step.run === 'npm run build')?.if,
+				publishRun: steps[publish]?.run,
+			}).toEqual({
+				installBeforePublish: true,
+				installCondition: undefined,
+				buildCondition: "steps.restore-cache.outputs.cache-hit != 'true'",
+				publishRun: 'npm publish --access public --tag "$DIST_TAG"',
+			})
+		},
+	)
+
+	it("P2 the cli's own _publish.yml → matches the rendered template", () => {
+		const own = readFileSync(
+			join(import.meta.dirname, '..', '..', '..', '.github', 'workflows', '_publish.yml'),
+			'utf8',
+		)
+
+		expect(own).toBe(
+			renderCiFiles({ facts: CLI, template: readCiTemplate() }).get(
+				'.github/workflows/_publish.yml',
+			),
+		)
+	})
+})
+
 describe('testContractOf', () => {
 	it.each([
 		{
