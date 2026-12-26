@@ -1,0 +1,1 @@
+Internal: one envelope for the factory’s records, composed whole or refused, and read by a display reader or a judging reader; not wired to any command yet, no command prints or behaves differently. Its schema ships as `record-envelope.schema.json` in `dist/schemas`.

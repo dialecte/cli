@@ -33,6 +33,7 @@ const SCHEMA_NAMES = [
 	'pinned-agent.schema.json',
 	'policy.schema.json',
 	'prime.schema.json',
+	'record-envelope.schema.json',
 	'risk-line.schema.json',
 	'rules.schema.json',
 	'runner.schema.json',

@@ -1,0 +1,84 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "record-envelope.schema.json",
+	"title": "The envelope every factory record holds",
+	"type": "object",
+	"required": [
+		"envelope",
+		"id",
+		"kind",
+		"kindVersion",
+		"subject",
+		"author",
+		"writtenAt",
+		"parents",
+		"supersedes",
+		"visibility",
+		"body"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"envelope": { "const": 1 },
+		"id": { "$ref": "#/$defs/id" },
+		"kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+		"kindVersion": { "type": "integer", "minimum": 1 },
+		"subject": {
+			"type": "object",
+			"required": ["kind", "id"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+				"id": { "type": "string", "pattern": "^[^/\\s]+$" }
+			}
+		},
+		"author": {
+			"type": "object",
+			"required": ["actor", "via"],
+			"additionalProperties": false,
+			"properties": {
+				"actor": { "type": "string", "pattern": "^role:[a-z][a-z0-9-]*$" },
+				"onBehalfOf": { "type": "string", "pattern": "^role:[a-z][a-z0-9-]*$" },
+				"via": {
+					"type": ["object", "null"],
+					"required": ["runner"],
+					"additionalProperties": false,
+					"properties": {
+						"runner": { "enum": ["host", "acp", "print"] },
+						"servedTier": { "enum": ["fast", "standard", "strong", "frontier", "unknown"] },
+						"sessionTag": { "type": "string", "pattern": "^[0-9a-f]{16}$" }
+					}
+				}
+			}
+		},
+		"writtenAt": {
+			"type": "string",
+			"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+		},
+		"parents": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+		"supersedes": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+		"visibility": { "enum": ["local", "shared"] },
+		"body": { "type": "object" }
+	},
+	"$defs": {
+		"id": { "type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$" },
+		"text": { "type": "string", "minLength": 1 },
+		"path": {
+			"type": "string",
+			"pattern": "^(?! )(?!.*/ )(?!.*\\p{Default_Ignorable_Code_Point})(?:(?=[^/]*[\\p{L}\\p{N}])[\\p{L}\\p{M}\\p{N} ._@+$#%&!,=()\\[\\]{}'-]*[\\p{L}\\p{M}\\p{N}_+)\\]}-]/)*(?=[^/]*[\\p{L}\\p{N}])[\\p{L}\\p{M}\\p{N} ._@+$#%&!,=()\\[\\]{}'-]*[\\p{L}\\p{M}\\p{N}_+)\\]}-](?::[0-9]+)?$"
+		},
+		"reference": {
+			"type": "object",
+			"required": ["record"],
+			"additionalProperties": false,
+			"dependentRequired": {
+				"repository": ["repositoryVisibility"],
+				"repositoryVisibility": ["repository"]
+			},
+			"properties": {
+				"record": { "$ref": "#/$defs/id" },
+				"repository": { "$ref": "#/$defs/id" },
+				"repositoryVisibility": { "enum": ["public", "private"] }
+			}
+		}
+	}
+}
