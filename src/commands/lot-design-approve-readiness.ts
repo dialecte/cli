@@ -13,7 +13,7 @@ import {
 	sourceHashOf,
 } from '../lib/design/design-records.ts'
 import { lotDesignNeedOf } from '../lib/design/design-standing.ts'
-import { designReviewsOf } from '../lib/design/design-verdicts.ts'
+import { designReviewsOf, misplacedLineOf } from '../lib/design/design-verdicts.ts'
 import { DESIGN_LINE_SCHEMA, DESIGN_SHOWN_HASH_LENGTH } from '../lib/design/design.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { forbiddenWordRefusal } from '../lib/review-rounds/option-checks.ts'
@@ -202,17 +202,7 @@ function approvalRefusalsOf(params: {
 		return [
 			...named,
 			...standing.blocking.map(function blockingLine(file) {
-				return fillMessage({
-					template: blockingTemplateOf({
-						file,
-						templates: {
-							disagree: LOT_DESIGN_LINES.reviewDisagree,
-							'open-fence': LOT_DESIGN_LINES.reviewOpenFence,
-							other: LOT_DESIGN_LINES.reviewBlocking,
-						},
-					}),
-					values: { name: file.name, verdict: file.read.verdict?.written ?? '', hash, lot },
-				})
+				return blockingLineOf({ file, hash, lot })
 			}),
 		]
 	if (reviews.folder === 'gone')
@@ -225,6 +215,35 @@ function approvalRefusalsOf(params: {
 		fillMessage({ template: LOT_DESIGN_LINES.reviewMissing, values: { hash, lot, folder } }),
 		...hintLines({ standing, hash }),
 	]
+}
+
+/** The refusal of one review that does not pass: the line it was not read for, else what it says. */
+function blockingLineOf(params: { file: VerdictFile; hash: string; lot: string }): string {
+	const { file, hash, lot } = params
+	const misplaced = misplacedLineOf({ text: file.text })
+	if (misplaced !== undefined)
+		return fillMessage({
+			template: LOT_DESIGN_LINES.reviewMisplaced,
+			values: {
+				name: file.name,
+				key: misplaced.key,
+				line: String(misplaced.line),
+				review: file.hash.slice(0, DESIGN_SHOWN_HASH_LENGTH),
+				hash,
+				lot,
+			},
+		})
+	return fillMessage({
+		template: blockingTemplateOf({
+			file,
+			templates: {
+				disagree: LOT_DESIGN_LINES.reviewDisagree,
+				'open-fence': LOT_DESIGN_LINES.reviewOpenFence,
+				other: LOT_DESIGN_LINES.reviewBlocking,
+			},
+		}),
+		values: { name: file.name, verdict: file.read.verdict?.written ?? '', hash, lot },
+	})
 }
 
 /** The hints after a missing verdict: each READY review of an earlier revision, each review naming it without a verdict. */

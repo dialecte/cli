@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 
+import { notRead } from './design-verdicts-superseded.fixtures.ts'
 import { verdictOfText, verdictStandingOf } from './design-verdicts.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -118,13 +119,9 @@ function accepted(params: { name: string; lines: readonly string[] }): StandingC
 	}
 }
 
-/** A READY review whose `lines` only show the line that supersedes N1, beside N1. */
+/** A READY review whose `lines` only show the line that supersedes N1, beside N1: it is not read. */
 function sampled(params: { name: string; lines: readonly string[] }): StandingCase {
-	return {
-		...accepted(params),
-		state: 'blocked',
-		blocking: [N1],
-	}
+	return notRead(accepted(params))
 }
 
 const supersededCases: StandingCase[] = [
@@ -245,18 +242,17 @@ const supersededCases: StandingCase[] = [
 		blocking: [N2],
 		ready: ['critic-5.md'],
 	},
-	{
-		name: 'S-9: a quoted-only READY naming the other -> blocked by it',
-		files: [
-			N1,
-			N2,
-			R_OF_N1,
-			review({ name: 'critic-6.md', verdict: [...supersedes(N2), `> ${READY}`].join('\n') }),
-		],
-		state: 'blocked',
-		blocking: [N2],
-		ready: ['critic-5.md'],
-	},
+	(function quotedReadyIsNotRead(): StandingCase {
+		const verdict = [...supersedes(N2), `> ${READY}`].join('\n')
+		const quoted = review({ name: 'critic-6.md', verdict })
+		return {
+			name: 'S-9: a quoted-only READY naming the other -> blocked by it',
+			files: [N1, N2, R_OF_N1, quoted],
+			state: 'blocked',
+			blocking: [N2, quoted],
+			ready: ['critic-5.md'],
+		}
+	})(),
 	{
 		name: 'S-10: two reviews of the same bytes, their hash named -> blocked by both',
 		files: [
@@ -337,14 +333,18 @@ const supersededCases: StandingCase[] = [
 		name: 'M-2: 65 characters -> not read',
 		lines: [...supersedes(N1), `Supersedes: ${N2.hash}0`],
 	}),
-	besideN1AndN2({
-		name: 'M-2: a quoted line -> not read',
-		lines: [...supersedes(N1), '', `> Supersedes: ${shortOf(N2)}`],
-	}),
-	besideN1AndN2({
-		name: 'M-2: a fenced line -> not read',
-		lines: [...supersedes(N1), '', FENCE, `Supersedes: ${shortOf(N2)}`, FENCE],
-	}),
+	notRead(
+		besideN1AndN2({
+			name: 'M-2: a quoted line -> not read',
+			lines: [...supersedes(N1), '', `> Supersedes: ${shortOf(N2)}`],
+		}),
+	),
+	notRead(
+		besideN1AndN2({
+			name: 'M-2: a fenced line -> not read',
+			lines: [...supersedes(N1), '', FENCE, `Supersedes: ${shortOf(N2)}`, FENCE],
+		}),
+	),
 	besideN1AndN2({
 		name: 'M-2: a file name -> not read',
 		lines: [...supersedes(N1), `Supersedes: ${N2.name}`],

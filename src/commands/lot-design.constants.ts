@@ -40,13 +40,15 @@ export const LOT_DESIGN_LINES = {
 	waived: 'lot design: {lot} waived by {by}',
 	failed: 'lot design: {reason}',
 	reviewMissing:
-		'lot design: no saved verdict names design {hash} of {lot} in {folder}: save the review there with the lines "Design: {hash}" and "Verdict: READY", or name it with --verdict <file>, or waive: dialecte lot design {lot} --waive --by <who> --reason <text>; nothing written',
+		'lot design: no saved verdict names design {hash} of {lot} in {folder}: save the review there with "Design: {hash}" and "Verdict: READY" as its first lines, or name it with --verdict <file>, or waive: dialecte lot design {lot} --waive --by <who> --reason <text>; nothing written',
 	reviewBlocking:
 		'lot design: {name} says {verdict} for design {hash} of {lot}: record a new revision, or waive; nothing written',
 	reviewDisagree:
 		'lot design: {name} holds Verdict: lines that disagree for design {hash} of {lot}: a changed verdict goes in a new review file; nothing written',
 	reviewOpenFence:
 		'lot design: {name} leaves a code fence open, so its verdict is not read, for design {hash} of {lot}: close the fence; nothing written',
+	reviewMisplaced:
+		'lot design: {name} holds a {key}: line at line {line}, outside its opening lines, so its verdict is not read for design {hash} of {lot}: if the design passes, a reviewer saves a new review whose first lines are "Design: {hash}", "Verdict: READY" and "Supersedes: {review}", or waive; nothing written',
 	reviewFolderGone:
 		'lot design: {folder} is gone: name the review with --verdict <file>, or waive; nothing written',
 	reviewNamesOther: 'lot design: {file} names no design {hash} of {lot}; nothing written',

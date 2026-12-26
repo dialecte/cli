@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { isolateTemporaryFolders } from '../../../test/design-workspace.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { notReadVerdict } from './design-verdicts-superseded.fixtures.ts'
 import { readVerdictFolder, verdictOfText, verdictStandingOf } from './design-verdicts.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -110,17 +111,17 @@ const verdictCases: ReadCase[] = [
 	{
 		name: 'two Verdict lines that agree -> that verdict',
 		text: `Design: ${PREFIX}\nVerdict: READY\n\nStill.\n\nVerdict: READY (no change)\n`,
-		expected: { designs: [PREFIX], verdict: { word: 'ready', written: 'READY (no change)' } },
+		expected: { designs: [PREFIX], verdict: notReadVerdict({ line: 6 }) },
 	},
 	{
 		name: 'a fenced Verdict line after a real READY -> ready, the fence never read',
 		text: `Design: ${PREFIX}\nVerdict: READY\n\n${FENCE}\nVerdict: NOT READY\n${FENCE}\n`,
-		expected: { designs: [PREFIX], verdict: { word: 'ready', written: 'READY' } },
+		expected: { designs: [PREFIX], verdict: DISAGREE },
 	},
 	{
 		name: 'a fence indented under a list item -> a fence too, its lines never read',
 		text: `Design: ${PREFIX}\nVerdict: READY\n\n- sample:\n  ~~~\n  Verdict: NOT READY\n  ~~~\n`,
-		expected: { designs: [PREFIX], verdict: { word: 'ready', written: 'READY' } },
+		expected: { designs: [PREFIX], verdict: DISAGREE },
 	},
 	{
 		name: 'a quoted NOT READY after a real READY -> unrecognized, they disagree',
@@ -130,10 +131,7 @@ const verdictCases: ReadCase[] = [
 	{
 		name: 'a fence left open at the end -> unrecognized',
 		text: `Design: ${PREFIX}\nVerdict: READY\n\n${FENCE}\nVerdict: NOT READY\n`,
-		expected: {
-			designs: [PREFIX],
-			verdict: OPEN_FENCE,
-		},
+		expected: { designs: [PREFIX], verdict: OPEN_FENCE },
 	},
 	{
 		name: 'no Verdict line -> no verdict',
@@ -166,7 +164,7 @@ const verdictCases: ReadCase[] = [
 	{
 		name: 'a backtick fence indented under a list item -> a fence too, its lines never read',
 		text: `Design: ${PREFIX}\nVerdict: READY\n\n- sample:\n  ${FENCE}\n  Verdict: NOT READY\n  ${FENCE}\n`,
-		expected: { designs: [PREFIX], verdict: { word: 'ready', written: 'READY' } },
+		expected: { designs: [PREFIX], verdict: DISAGREE },
 	},
 	{
 		name: 'NOT READY, then an indented READY sample -> unrecognized, they disagree',
@@ -181,7 +179,7 @@ const verdictCases: ReadCase[] = [
 	{
 		name: 'NOT READY, then a four-backtick fence around a three-backtick one holding READY -> not ready',
 		text: `Design: ${PREFIX}\nVerdict: NOT READY\n\n\`\`\`\`md\n${FENCE}\nVerdict: READY\n${FENCE}\n\`\`\`\`\n`,
-		expected: { designs: [PREFIX], verdict: { word: 'not-ready', written: 'NOT READY' } },
+		expected: { designs: [PREFIX], verdict: DISAGREE },
 	},
 	{
 		name: 'NOT READY, then a READY inside an HTML comment -> unrecognized, they disagree',
@@ -216,7 +214,7 @@ const verdictCases: ReadCase[] = [
 	{
 		name: 'a lone quoted READY -> no verdict: a quote never passes a file alone',
 		text: `Design: ${PREFIX}\n> Verdict: READY\n`,
-		expected: { designs: [PREFIX] },
+		expected: { designs: [PREFIX], verdict: notReadVerdict({ line: 2 }) },
 	},
 	{
 		name: 'a fence left open and no Verdict line -> unrecognized, an open fence',
