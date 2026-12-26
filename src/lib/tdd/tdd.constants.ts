@@ -331,6 +331,32 @@ export const SNAPSHOT_MISMATCH_PATTERN = /^Snapshot `.*` mismatched/
 /** The functions that declare a test case. */
 export const CASE_FUNCTIONS: readonly string[] = ['it', 'test']
 
+/** The modifiers of a case function, as its chain spells them: the call they end in declares a test case. */
+export const CASE_MODIFIERS: readonly string[] = [
+	'skip',
+	'todo',
+	'only',
+	'concurrent',
+	'sequential',
+	'fails',
+]
+
+/** A name writable as an identifier. */
+export const IDENTIFIER_NAME_PATTERN = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u
+
+/** The functions that register code a runner runs around test cases. */
+export const HOOK_FUNCTIONS: readonly string[] = [
+	'beforeAll',
+	'beforeEach',
+	'afterEach',
+	'afterAll',
+	'aroundAll',
+	'aroundEach',
+]
+
+/** The members of a case function that set fixtures for the suite they stand in (`test.override(...)`). */
+export const FIXTURE_SETTERS: readonly string[] = ['override', 'scoped']
+
 /** The functions that group test cases under a title. */
 export const SUITE_FUNCTIONS: readonly string[] = ['describe', 'suite']
 
@@ -1036,8 +1062,9 @@ export const BASE_LACKS_LOT_SYMBOL_LINE =
 export const LOT_SYMBOL_ALL_NAMES = 'its exports'
 
 /**
- * Appended after `; ` to the refusal of a covered case the base cannot judge (a load failure on a module the lot adds, a
- * missing input, a name the lot adds that the case reads) whose entry is a file or glob entry: `{lot}` the lot id, `{case}` the case id as tdd prints it.
+ * Appended after `; ` to the refusal of a case the base cannot judge (a load failure on a module the lot adds, a
+ * missing input, a name the lot adds that the case reads): a covered case whose entry is a file or glob entry, or a case
+ * that ran green with no entry, in a lot. `{lot}` the lot id, `{case}` the case id as tdd prints it.
  */
 export const BASE_CANNOT_JUDGE_ROUTE =
 	'the base cannot run it: in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red records it revised'
@@ -1596,15 +1623,14 @@ export const OVERLAID_NOTE = 'with {files} laid over the base'
 export const OVERLAID_ADDITIVE_NOTE = 'of which {files} modified by additions only'
 
 /**
- * The route a refusal names when a case needs a new name of a constants or types file the lot modifies beyond additions
- * (so the base run cannot lay it over); `{files}` the declined files, comma separated.
+ * The refusal of a case failing by a red kind that itself reads a name the lot adds to a constants or types file it
+ * modifies beyond additions: it may be a false red; `{reads}` each read (`DECLINED_READ`), joined with `; `.
  */
-export const OVERLAY_DECLINED_ROUTE =
-	'{files}: modified beyond additions, so the base keeps its own bytes: put the new export in a file the lot adds, or change the existing export in its own step'
-
-/** The refusal of a red read against a constants or types file the lot modifies beyond additions: it may be a false red; `{route}` the route. */
 export const OVERLAY_DECLINED_RED =
-	'the case reads a name the base file lacks, so its red on the base may be an undefined read, not a proof: {route}'
+	'its red on the base may be an undefined read, not a proof: the case reads {reads}, which the base lacks; assert what the production does, with that value written in the test code in place of the name, then run tdd red again'
+
+/** One read of `OVERLAY_DECLINED_RED`: `{name}` the name (or `LOT_SYMBOL_ALL_NAMES`), `{file}` the declined file. */
+export const DECLINED_READ = '{name} of {file}'
 
 /** What a run says when the ledger's record lock was not taken in time; `{refusal}` the lock's line naming the holder. */
 export const LEDGER_LOCK_REFUSAL = "{refusal}; the run's receipts are not written"

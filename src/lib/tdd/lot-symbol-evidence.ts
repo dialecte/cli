@@ -1,4 +1,4 @@
-import { lackingReadNamesOf, targetOf } from './additive-change.ts'
+import { lackingReadKeysOf, lackingReadNamesOf, targetOf } from './additive-change.ts'
 import { SOURCE_FILE_PATTERN } from './tdd.constants.ts'
 import { moduleSpecifiers } from './test-source.ts'
 
@@ -10,8 +10,8 @@ import type {
 } from './lot-symbol-evidence.types.ts'
 
 /**
- * The symbols the lot adds that a test file and its dependencies read, per reading file and target; undefined when
- * there are none. The roots are `files`; a file of the `overlaid` pool is read only when a value import, an
+ * The names and keys the lot adds that a test file and its dependencies read, per reading file and target; undefined
+ * when there are none. The roots are `files`; a file of the `overlaid` pool is read only when a value import, an
  * `export ... from`, a dynamic `import()` or a `require` of a file already read reaches it (never `import type`,
  * `export type ... from` or `vi.mock`). Only source files are parsed.
  */
@@ -21,23 +21,28 @@ export function lotSymbolEvidenceOf(
 	const { targets, resolveModule, baseTextOf, lotTextOf } = params
 	const evidence = readFilesOf(params)
 		.filter((read) => SOURCE_FILE_PATTERN.test(read.path))
-		.flatMap((read) =>
-			[
-				...lackingReadNamesOf({
-					file: read.path,
-					text: read.text,
-					targets,
-					baseTextOf,
-					lotTextOf,
-					resolveModule,
-				}),
-			].map(([target, names]) => ({
+		.flatMap((read) => {
+			const lacking = {
 				file: read.path,
-				target,
-				names,
-				entirelyNew: baseTextOf(target) === undefined,
-			})),
-		)
+				text: read.text,
+				targets,
+				baseTextOf,
+				lotTextOf,
+				resolveModule,
+			}
+			const names = lackingReadNamesOf(lacking)
+			const keys = lackingReadKeysOf(lacking)
+			return [...new Set([...names.keys(), ...keys.keys()])].map((target) => {
+				const targetKeys = keys.get(target)
+				return {
+					file: read.path,
+					target,
+					names: names.get(target) ?? [],
+					...(targetKeys && { keys: targetKeys }),
+					entirelyNew: baseTextOf(target) === undefined,
+				}
+			})
+		})
 		.sort(
 			(left, right) => compareText(left.file, right.file) || compareText(left.target, right.target),
 		)
@@ -77,10 +82,10 @@ function compareText(left: string, right: string): number {
 	return left < right ? -1 : left > right ? 1 : 0
 }
 
-/** The production source files (SOURCE_FILE_PATTERN) the lot adds, renames to or modifies, minus the overlaid and declined ones. */
+/** The production source files (SOURCE_FILE_PATTERN) the lot adds, renames to or modifies, minus the overlaid ones. */
 export function targetsOf(params: TargetsOfParams): string[] {
 	const { paths, isProduction, overlay } = params
-	const excluded = new Set([...(overlay.overlaid ?? []), ...(overlay.declined ?? [])])
+	const excluded = new Set(overlay.overlaid)
 	return [...paths]
 		.filter(
 			([path, change]) =>

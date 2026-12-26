@@ -133,6 +133,14 @@ function callTextAt(params: {
 	source: ts.SourceFile
 	location: SourceLocation
 }): string | undefined {
+	return testCallNodeAt(params)?.getText(params.source)
+}
+
+/** The call `testCallTextAt` reads at a location, of a file already parsed (`parseTestSource`). */
+export function testCallNodeAt(params: {
+	source: ts.SourceFile
+	location: SourceLocation
+}): ts.CallExpression | undefined {
 	const { source } = params
 	const start = positionOf({ source, location: params.location })
 	if (start === undefined) return undefined
@@ -149,11 +157,11 @@ function callTextAt(params: {
 		ts.forEachChild(node, visit)
 	}
 	visit(source)
-	return (starting ?? calleeHolding ?? holding)?.getText(source)
+	return starting ?? calleeHolding ?? holding
 }
 
 /** The file's syntax tree, parsed as its extension says (`scriptKindOf`). */
-function parseTestSource(params: { text: string; kind: ts.ScriptKind }): ts.SourceFile {
+export function parseTestSource(params: { text: string; kind: ts.ScriptKind }): ts.SourceFile {
 	return ts.createSourceFile('test.tsx', params.text, ts.ScriptTarget.Latest, true, params.kind)
 }
 
@@ -535,23 +543,30 @@ function callsOf(params: {
 }
 
 /** A `describe(title, () => { ... })` statement: its call and the statements of its body. */
-function suiteBodyOf(
+export function suiteBodyOf(
 	statement: ts.Statement,
 ): { call: ts.CallExpression; statements: readonly ts.Statement[] } | undefined {
 	if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression))
 		return undefined
 	const call = statement.expression
 	if (!isSuiteCallee(call.expression)) return undefined
-	const callback = call.arguments.find(
-		(argument): argument is ts.ArrowFunction | ts.FunctionExpression =>
-			ts.isArrowFunction(argument) || ts.isFunctionExpression(argument),
-	)
-	if (!callback || !ts.isBlock(callback.body)) return undefined
-	return { call, statements: callback.body.statements }
+	const statements = callbackStatementsOf(call)
+	return statements && { call, statements }
+}
+
+/** The statements of the last function a call takes (a title may be one too), when its body is a block. */
+export function callbackStatementsOf(call: ts.CallExpression): readonly ts.Statement[] | undefined {
+	const callback = [...call.arguments]
+		.reverse()
+		.find(
+			(argument): argument is ts.ArrowFunction | ts.FunctionExpression =>
+				ts.isArrowFunction(argument) || ts.isFunctionExpression(argument),
+		)
+	return callback && ts.isBlock(callback.body) ? callback.body.statements : undefined
 }
 
 /** The test call nodes of the file, in source order: the call that takes the title, never its callee. */
-function testCallNodesOf(source: ts.SourceFile): ts.CallExpression[] {
+export function testCallNodesOf(source: ts.SourceFile): ts.CallExpression[] {
 	const nodes: ts.CallExpression[] = []
 	function visit(node: ts.Node): void {
 		const takesTitleLater =

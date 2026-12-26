@@ -39,22 +39,8 @@ export type ImportBinding = {
 export type ExportEntry = {
 	name: string
 	typeOnly: boolean
-}
-
-/** The inputs of the read of which declined files a test file reads a lacking name from. */
-export type TargetsLackingReadNamesParams = {
-	/** The test file's path, relative to the root. */
-	file: string
-	/** The test file's text in the lot. */
-	text: string
-	/** The declined files, in the overlay's order. */
-	targets: readonly string[]
-	/** A declined file's text on the base (the base copy). */
-	baseTextOf: (target: string) => string
-	/** The same file's text in the lot. */
-	lotTextOf: (target: string) => string
-	/** Resolves a specifier to a local file first (aliases included). Default: relative specifiers only. */
-	resolveModule?: ModuleResolver
+	/** The file's own name behind the export; none for a re-export or an export assignment. */
+	local?: string
 }
 
 /** The inputs of the read of the names a text reads that a target's base text does not export. */
@@ -72,3 +58,6 @@ export type LackingReadNamesParams = {
 	/** Resolves a specifier to a local file first; a relative one falls back to the mapped candidate paths. Default: relative specifiers only. */
 	resolveModule?: ModuleResolver
 }
+
+/** An import binding that reads one of the target files. */
+export type TargetBinding = { binding: ImportBinding; target: string }

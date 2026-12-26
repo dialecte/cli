@@ -220,13 +220,13 @@ describe('targetsOf', () => {
 			overlay: { overlaid: ['src/b.constants.ts'] },
 			expected: ['src/a.ts'],
 		},
-		'a declined path is dropped': {
+		'a declined path is a target': {
 			paths: [
 				['src/a.ts', MODIFIED],
 				['src/b.constants.ts', MODIFIED],
 			],
 			overlay: { declined: ['src/b.constants.ts'] },
-			expected: ['src/a.ts'],
+			expected: ['src/a.ts', 'src/b.constants.ts'],
 		},
 		'a non-production path is dropped': {
 			paths: [

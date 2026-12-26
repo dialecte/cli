@@ -30,6 +30,37 @@ export function mutationsAt(node: ts.Node): Mutation[] {
 	return mutation ? [mutation] : []
 }
 
+/**
+ * The root names `node` writes: every target of an assignment or of a `for … of` / `for … in` head, a name assigned
+ * whole included and destructuring patterns followed; else the roots `mutationsAt` reads.
+ */
+export function writtenRootsAt(node: ts.Node): string[] {
+	if (ts.isBinaryExpression(node) && isAssignmentOperator(node.operatorToken.kind))
+		return assignedRootsOf(node.left)
+	if (
+		(ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+		!ts.isVariableDeclarationList(node.initializer)
+	)
+		return assignedRootsOf(node.initializer)
+	return mutationsAt(node).map((mutation) => mutation.path.root)
+}
+
+/** The root names an assignment target writes, destructuring patterns followed. */
+function assignedRootsOf(target: ts.Expression): string[] {
+	const inner = unwrapped(target)
+	if (ts.isArrayLiteralExpression(inner)) return inner.elements.flatMap(assignedRootsOf)
+	if (ts.isObjectLiteralExpression(inner))
+		return inner.properties.flatMap((property) => {
+			if (ts.isShorthandPropertyAssignment(property)) return [property.name.text]
+			if (ts.isPropertyAssignment(property)) return assignedRootsOf(property.initializer)
+			return ts.isSpreadAssignment(property) ? assignedRootsOf(property.expression) : []
+		})
+	if (ts.isSpreadElement(inner)) return assignedRootsOf(inner.expression)
+	if (ts.isBinaryExpression(inner)) return assignedRootsOf(inner.left)
+	const path = pathOf(inner)
+	return path ? [path.root] : []
+}
+
 /** The property writes of a destructuring target, nested patterns, defaults and rest elements followed. */
 function destructuredMutationsOf(target: ts.Expression): Mutation[] {
 	const inner = unwrapped(target)

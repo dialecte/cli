@@ -1,15 +1,16 @@
 /**
  * `tdd red` on a revised case reading a name a declined constants file lacks on the base, through a namespace import:
- * the refusal names the route, as a named import does, and no red is kept.
+ * the refusal names the read and the route, as a named import does, and no red is kept.
  */
 import { tddIn } from '../../test/carry-tdd-workspace.ts'
+import { declinedRedReasonOf } from '../../test/declined-red.ts'
 import {
 	ADD_CASE,
 	BASE_RED_SCENARIO_TIMEOUT,
 } from '../../test/tdd-runners-base-red-workspace.constants.ts'
 import { createBaseRedPackage } from '../../test/tdd-runners-base-red-workspace.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
-import { OVERLAY_DECLINED_ROUTE, RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
+import { RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -49,7 +50,7 @@ function receiptsOf(worktree: string, label: string): TddReceipt[] {
 
 describe('tdd red: a revised case reading a declined file through a namespace import', () => {
 	it(
-		'a revised case reading L.LIMITS of a file modified beyond additions → refused naming the route, not a red',
+		'a revised case reading L.LIMITS of a file modified beyond additions → refused naming the read, not a red',
 		{ timeout: BASE_RED_SCENARIO_TIMEOUT },
 		async () => {
 			const worktree = await createBaseRedPackage({
@@ -71,9 +72,7 @@ describe('tdd red: a revised case reading a declined file through a namespace im
 			}).toEqual({
 				kinds: ['refused'],
 				redOnBase: false,
-				reason: expect.stringContaining(
-					OVERLAY_DECLINED_ROUTE.replace('{files}', () => LIMITS_FILE),
-				),
+				reason: expect.stringContaining(declinedRedReasonOf(`LIMITS of ${LIMITS_FILE}`)),
 				overlaid: undefined,
 			})
 		},

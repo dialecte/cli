@@ -7,8 +7,10 @@
 import { basename } from 'node:path'
 
 import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
+import { declinedRedReasonOf } from '../../test/declined-red.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
+import { cannotJudgeThenRoutePattern } from '../../test/tdd-ran-green-route.ts'
 import {
 	ADD_CASE,
 	BASE_RED_SCENARIO_TIMEOUT,
@@ -26,7 +28,6 @@ import { runTestCases } from '../lib/tdd/run-test-cases.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import {
 	OVERLAID_ADDITIVE_NOTE,
-	OVERLAY_DECLINED_ROUTE,
 	PASSES_ON_LOT_BASE,
 	PROVES_NOTHING,
 	RED_ON_BASE_FLAG,
@@ -614,11 +615,6 @@ function limitsTestText(params: { assertion: string; imports?: string[] }): stri
 /** The assertion reading the new export `LIMITS.negative`. */
 const NEGATIVE_ASSERTION = 'expect(add(-1, 2)).toBe(LIMITS.negative)'
 
-/** The route a refusal names for `file`, as the constant fills it. */
-function routeOf(file: string): string {
-	return OVERLAY_DECLINED_ROUTE.replace('{files}', () => file)
-}
-
 type AdditiveRow = {
 	row: string
 	base: Record<string, string>
@@ -630,8 +626,6 @@ type AdditiveRow = {
 	overlaidAdditive: string[] | undefined
 	/** The `overlaid` fields the receipt holds: absent when empty, never an empty list. */
 	keys: string[]
-	/** Whether the reason names the route for the constants file. */
-	routed: boolean
 	/** Whether the reason starts with WRITTEN_AFTER_CODE (the base's own evidence). */
 	writtenAfterCode: boolean
 	/** The matcher of the case's line in the red's output. */
@@ -652,7 +646,6 @@ const ADDITIVE_ROWS: AdditiveRow[] = [
 		overlaid: [CONSTANTS_FILE],
 		overlaidAdditive: [CONSTANTS_FILE],
 		keys: ['overlaid', 'overlaidAdditive'],
-		routed: false,
 		writtenAfterCode: false,
 		line: expect.any(String),
 	},
@@ -668,38 +661,35 @@ const ADDITIVE_ROWS: AdditiveRow[] = [
 		overlaid: [CONSTANTS_FILE],
 		overlaidAdditive: [CONSTANTS_FILE],
 		keys: ['overlaid', 'overlaidAdditive'],
-		routed: false,
 		writtenAfterCode: true,
 		line: expect.any(String),
 	},
 	{
-		row: 'a modified constants file that also changes an existing export, the case reading its new export → the refusal names OVERLAY_DECLINED_ROUTE, nothing overlaid',
+		row: 'a modified constants file that also changes an existing export, the case reading its new export → cannot judge it, refused with the exact-entry route, nothing overlaid',
 		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
 		worktree: {
 			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
 			[FILE]: limitsTestText({ assertion: NEGATIVE_ASSERTION }),
 		},
-		reason: expect.stringContaining(routeOf(CONSTANTS_FILE)),
+		reason: expect.stringMatching(cannotJudgeThenRoutePattern(NEGATIVE)),
 		overlaid: undefined,
 		overlaidAdditive: undefined,
 		keys: [],
-		routed: true,
 		writtenAfterCode: false,
 		line: expect.any(String),
 	},
 	{
-		row: 'a declined constants file the case never imports, refused as the base lacks a module → that reason, without the route',
+		row: 'a declined constants file the case never imports, refused as the base lacks a module → that reason, then the exact-entry route',
 		base: { 'src/dataflow/sub.ts': SUB, [CONSTANTS_FILE]: BASE_CONSTANTS },
 		worktree: {
 			[PRODUCTION]: DONE,
 			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
 			[FILE]: NEGATIVE_TEST,
 		},
-		reason: expect.stringContaining(BASE_CANNOT_JUDGE),
+		reason: expect.stringMatching(cannotJudgeThenRoutePattern(NEGATIVE)),
 		overlaid: undefined,
 		overlaidAdditive: undefined,
 		keys: [],
-		routed: false,
 		writtenAfterCode: false,
 		line: expect.any(String),
 	},
@@ -718,7 +708,6 @@ const ADDITIVE_ROWS: AdditiveRow[] = [
 		overlaid: [EXTRA_FILE, CONSTANTS_FILE],
 		overlaidAdditive: [CONSTANTS_FILE],
 		keys: ['overlaid', 'overlaidAdditive'],
-		routed: false,
 		writtenAfterCode: false,
 		line: expect.stringContaining(ADDITIVE_NOTE),
 	},
@@ -733,27 +722,25 @@ const ADDITIVE_ROWS: AdditiveRow[] = [
 		overlaid: [CONSTANTS_FILE],
 		overlaidAdditive: [CONSTANTS_FILE],
 		keys: ['overlaid', 'overlaidAdditive'],
-		routed: false,
 		writtenAfterCode: false,
 		line: expect.stringContaining(ADDITIVE_NOTE),
 	},
 	{
-		row: 'a ran-green case asserting only on the new export of a declined file (base logic done) → refused with the route, never WRITTEN_AFTER_CODE',
+		row: 'a ran-green case asserting only on the new export of a declined file (base logic done) → refused naming the read, never WRITTEN_AFTER_CODE',
 		base: { [PRODUCTION]: DONE, [CONSTANTS_FILE]: BASE_CONSTANTS },
 		worktree: {
 			[CONSTANTS_FILE]: CHANGED_CONSTANTS,
 			[FILE]: limitsTestText({ assertion: 'expect(LIMITS).toEqual({ negative: 1, sum: 3 })' }),
 		},
-		reason: expect.stringContaining(routeOf(CONSTANTS_FILE)),
+		reason: expect.stringContaining(declinedRedReasonOf(`LIMITS of ${CONSTANTS_FILE}`)),
 		overlaid: undefined,
 		overlaidAdditive: undefined,
 		keys: [],
-		routed: true,
 		writtenAfterCode: false,
 		line: expect.any(String),
 	},
 	{
-		row: 'a case importing only a base name from a declined constants file, refused as the base lacks a module → that reason, without the route',
+		row: 'a case importing only a base name from a declined constants file, refused as the base lacks a module → that reason, then the exact-entry route',
 		base: { 'src/dataflow/sub.ts': SUB, [CONSTANTS_FILE]: BASE_CONSTANTS },
 		worktree: {
 			[PRODUCTION]: DONE,
@@ -768,11 +755,10 @@ const ADDITIVE_ROWS: AdditiveRow[] = [
 				'',
 			].join('\n'),
 		},
-		reason: expect.stringContaining(BASE_CANNOT_JUDGE),
+		reason: expect.stringMatching(cannotJudgeThenRoutePattern(NEGATIVE)),
 		overlaid: undefined,
 		overlaidAdditive: undefined,
 		keys: [],
-		routed: false,
 		writtenAfterCode: false,
 		line: expect.any(String),
 	},
@@ -791,7 +777,6 @@ describe(
 				overlaid,
 				overlaidAdditive,
 				keys,
-				routed,
 				writtenAfterCode,
 				line,
 			}) => {
@@ -815,7 +800,6 @@ describe(
 					keys: Object.keys(refused ?? {})
 						.filter((key) => key.startsWith('overlaid'))
 						.sort(),
-					routed: refused?.reason?.includes(routeOf(CONSTANTS_FILE)) ?? false,
 					writtenAfterCode: refused?.reason?.startsWith(WRITTEN_AFTER_CODE) ?? false,
 					line: lineOf(red.output),
 				}).toEqual({
@@ -825,7 +809,6 @@ describe(
 					overlaid,
 					overlaidAdditive,
 					keys: [...keys].sort(),
-					routed,
 					writtenAfterCode,
 					line,
 				})
@@ -890,7 +873,7 @@ const REVISED_ROWS: RevisedRow[] = [
 		keys: ['overlaid', 'overlaidAdditive'],
 	},
 	{
-		row: 'a revised case asserting only on the new export of a declined file (undefined on the base) → refused with the route, never a red',
+		row: 'a revised case asserting only on the new export of a declined file (undefined on the base) → refused naming the read, never a red nor revised',
 		committed: {
 			'src/add.ts': REVISED_IMPLEMENTED,
 			[LIMITS_CONSTANTS_FILE]: BASE_CONSTANTS,
@@ -903,7 +886,7 @@ const REVISED_ROWS: RevisedRow[] = [
 			}),
 		},
 		kind: 'refused',
-		reason: expect.stringContaining(routeOf(LIMITS_CONSTANTS_FILE)),
+		reason: expect.stringContaining(declinedRedReasonOf(`LIMITS of ${LIMITS_CONSTANTS_FILE}`)),
 		overlaid: undefined,
 		overlaidAdditive: undefined,
 		keys: [],

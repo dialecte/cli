@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 
 import { firstSyntaxErrorOf } from '../first-syntax-error.ts'
+import { unwrapped } from '../rules/syntax-nodes.ts'
 import {
 	declaredNamesOf,
 	exportsOf,
@@ -10,13 +11,16 @@ import {
 import {
 	BINDING_KEY_SEPARATOR,
 	DEFAULT_SOURCE_SUFFIX,
+	EVERY_OBJECT_MEMBERS,
 	EXPORT_STAR_NAME,
 	FOLDER_INDEX_FILE,
+	KEY_PATH_SEPARATOR,
 	NAMESPACE_IMPORT_NAME,
 	RELATIVE_SPECIFIER_PREFIX,
 	SIDE_EFFECT_IMPORT_NAME,
 	SOURCE_SUFFIX_MAPPINGS,
 } from './additive-change.constants.ts'
+import { exportShapesOf, staticNameOf } from './export-shape.ts'
 
 import ts from 'typescript'
 
@@ -26,8 +30,9 @@ import type {
 	AdditiveDeclineReason,
 	ImportBinding,
 	LackingReadNamesParams,
-	TargetsLackingReadNamesParams,
+	TargetBinding,
 } from './additive-change.types.ts'
+import type { ExportShape } from './export-shape.types.ts'
 import type { ModuleResolver } from './tdd.types.ts'
 
 /** Whether the lot's text of a modified file only adds declarations to the base's text, read through the syntax tree. */
@@ -204,14 +209,6 @@ function candidatePathsOf(params: { file: string; specifier: string }): string[]
 }
 
 /**
- * The declined files whose read names, in the test file, hold one the base file does not export and the lot's text
- * exports as a value (a lot `export *` or a text that does not parse counts), in `targets` order.
- */
-export function targetsLackingReadNames(params: TargetsLackingReadNamesParams): string[] {
-	return [...lackingReadNamesOf(params).keys()]
-}
-
-/**
  * The names each target lacks that the text reads, by target in `targets` order, each list sorted and unique. A target
  * the base does not hold lacks every name read; a base `export *` or a base that does not parse lacks none. A held
  * target lacks only the names the lot's text supplies: exported as a value, or through a lot `export *`.
@@ -233,6 +230,133 @@ export function lackingReadNamesOf(params: LackingReadNamesParams): Map<string, 
 		if (lackedNames.length > 0) lacking.set(target, lackedNames)
 	}
 	return lacking
+}
+
+/**
+ * The dotted keys each target lacks that the text reads, by target in `targets` order, each list sorted and unique:
+ * the first member of a read path the base's exported object does not hold, when that object is closed and the lot's
+ * writes it. A target the base does not hold lacks names, never keys; a text that does not parse lacks none.
+ */
+export function lackingReadKeysOf(params: LackingReadNamesParams): Map<string, string[]> {
+	const { file, text, targets, baseTextOf, lotTextOf, resolveModule } = params
+	const paths = readPathsOf({ file, text, targets, resolveModule })
+	const lacking = new Map<string, string[]>()
+	for (const target of targets) {
+		const read = paths.get(target)
+		const baseText = baseTextOf(target)
+		if (read === undefined || baseText === undefined) continue
+		const base = parseText({ file: target, text: baseText })
+		const lot = parseText({ file: target, text: lotTextOf(target) })
+		if (firstSyntaxErrorOf({ source: base }) || firstSyntaxErrorOf({ source: lot })) continue
+		const baseShapes = exportShapesOf(base)
+		const lotShapes = exportShapesOf(lot)
+		const keys = read.flatMap((path) => lackedKeyOf({ path, baseShapes, lotShapes }) ?? [])
+		if (keys.length > 0) lacking.set(target, [...new Set(keys)].sort())
+	}
+	return lacking
+}
+
+/** The dotted key at which a read path (an exported name, then members) leaves what the base holds, if the lot writes it. */
+function lackedKeyOf(params: {
+	path: readonly string[]
+	baseShapes: Map<string, ExportShape>
+	lotShapes: Map<string, ExportShape>
+}): string | undefined {
+	const { path, baseShapes, lotShapes } = params
+	const [name, ...keys] = path
+	let base = baseShapes.get(name)
+	let lot = lotShapes.get(name)
+	for (const [index, key] of keys.entries()) {
+		if (!base || !lot || base.open) return undefined
+		if (!base.members.has(key)) {
+			const lacked = lot.members.has(key) && !EVERY_OBJECT_MEMBERS.includes(key)
+			return lacked ? path.slice(0, index + 2).join(KEY_PATH_SEPARATOR) : undefined
+		}
+		base = base.members.get(key)
+		lot = lot.members.get(key)
+	}
+	return undefined
+}
+
+/** The paths a text reads at run time from each target file: the imported name, then every static member after it. */
+function readPathsOf(params: {
+	file: string
+	text: string
+	targets: readonly string[]
+	resolveModule?: ModuleResolver
+}): Map<string, string[][]> {
+	const { file, text, targets, resolveModule } = params
+	const source = parseText({ file, text })
+	const paths = new Map<string, string[][]>()
+	for (const { binding, target } of targetBindingsOf({ file, source, targets, resolveModule })) {
+		const head = binding.imported === NAMESPACE_IMPORT_NAME ? [] : [binding.imported]
+		const read = referencesOf({ source, local: binding.local }).flatMap((reference) =>
+			memberPathsOf(reference).map((members) => [...head, ...members]),
+		)
+		paths.set(target, [...(paths.get(target) ?? []), ...read])
+	}
+	return paths
+}
+
+/**
+ * The member paths read from a reference: the static members after it, up to a member that is written, and one level
+ * of destructuring of what they give (an element with a default or a rest names no key).
+ */
+function memberPathsOf(reference: ts.Identifier): string[][] {
+	const keys: string[] = []
+	let current: ts.Node = outermostOf(reference)
+	for (;;) {
+		const key = memberKeyOf(current)
+		if (key === undefined) break
+		current = outermostOf(current.parent)
+		if (isWrittenMember(current)) return [keys]
+		keys.push(key)
+	}
+	const { parent } = current
+	if (
+		!ts.isVariableDeclaration(parent) ||
+		parent.initializer !== current ||
+		!ts.isObjectBindingPattern(parent.name)
+	)
+		return [keys]
+	const destructured = parent.name.elements.flatMap((element) => {
+		const key = element.initializer ? undefined : elementKeyOf(element)
+		return key === undefined ? [] : [[...keys, key]]
+	})
+	return [keys, ...destructured]
+}
+
+/** The node inside which `node` stands once every value wrapper around it is passed. */
+function outermostOf(node: ts.Node): ts.Node {
+	const { parent } = node
+	return ts.isExpression(parent) && unwrapped(parent) !== parent ? outermostOf(parent) : node
+}
+
+/** The static key of the member access made on `node`; undefined when there is none or it is dynamic. */
+function memberKeyOf(node: ts.Node): string | undefined {
+	const { parent } = node
+	if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return parent.name.text
+	if (ts.isElementAccessExpression(parent) && parent.expression === node)
+		return ts.isStringLiteralLike(parent.argumentExpression)
+			? parent.argumentExpression.text
+			: undefined
+	return undefined
+}
+
+/** Whether the member access is assigned or deleted, not read. */
+function isWrittenMember(access: ts.Node): boolean {
+	const { parent } = access
+	if (ts.isDeleteExpression(parent)) return true
+	return (
+		ts.isBinaryExpression(parent) &&
+		parent.left === access &&
+		parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+	)
+}
+
+/** The static key one element of an object binding pattern reads; undefined for a rest element or a computed key. */
+function elementKeyOf(element: ts.BindingElement): string | undefined {
+	return element.dotDotDotToken ? undefined : staticNameOf(element.propertyName ?? element.name)
 }
 
 /** Whether the lot supplies the name: any name through an `export *` or an unparsed text, else an exported non-type-only one. */
@@ -304,14 +428,26 @@ function readNamesOf(params: {
 	const { file, text, targets, resolveModule, baseHolds } = params
 	const source = parseText({ file, text })
 	const names = new Map<string, string[]>()
-	for (const binding of importBindingsOf(source)) {
-		if (binding.typeOnly) continue
-		const target = targetOf({ file, specifier: binding.module, targets, resolveModule })
-		if (target === undefined) continue
+	for (const { binding, target } of targetBindingsOf({ file, source, targets, resolveModule })) {
 		const read = bindingReadsOf({ source, binding, held: baseHolds(target) })
 		names.set(target, [...(names.get(target) ?? []), ...read])
 	}
 	return names
+}
+
+/** The bindings of the file's imports that are read at run time from a target file, each with that target. */
+function targetBindingsOf(params: {
+	file: string
+	source: ts.SourceFile
+	targets: readonly string[]
+	resolveModule?: ModuleResolver
+}): TargetBinding[] {
+	const { file, source, targets, resolveModule } = params
+	return importBindingsOf(source).flatMap((binding) => {
+		if (binding.typeOnly) return []
+		const target = targetOf({ file, specifier: binding.module, targets, resolveModule })
+		return target === undefined ? [] : [{ binding, target }]
+	})
 }
 
 /** The names one import binding reads; a side-effect import reads `*` only of a target the base does not hold. */
@@ -343,13 +479,23 @@ export function targetOf(params: {
 	return targets.find((path) => candidates.includes(path))
 }
 
-/**
- * The names read through the namespace binding `local`, one descent that enters neither an import declaration nor an
- * erased type node (a class `extends` and an instantiation expression are run-time reads, an `implements` and an
- * interface `extends` are not).
- */
+/** The names read through the namespace binding `local`. */
 function namespaceReadsOf(params: { source: ts.SourceFile; local: string }): string[] {
-	const names: string[] = []
+	return referencesOf(params).flatMap(readNamesAt)
+}
+
+/** The run-time references to the binding `local`. */
+function referencesOf(params: { source: ts.SourceFile; local: string }): ts.Identifier[] {
+	return referencedIdentifiersOf(params.source).filter((node) => node.text === params.local)
+}
+
+/**
+ * The identifiers a node reads at run time, one descent that enters neither an import declaration nor an erased type
+ * node (a class `extends` and an instantiation expression are run-time reads, an `implements` and an interface
+ * `extends` are not); a property name, a declared name and a label are no reference.
+ */
+export function referencedIdentifiersOf(root: ts.Node): ts.Identifier[] {
+	const references: ts.Identifier[] = []
 	function visit(node: ts.Node): void {
 		if (ts.isImportDeclaration(node)) return
 		if (ts.isExpressionWithTypeArguments(node)) {
@@ -357,14 +503,14 @@ function namespaceReadsOf(params: { source: ts.SourceFile; local: string }): str
 			return
 		}
 		if (ts.isTypeNode(node)) return
-		if (ts.isIdentifier(node) && node.text === params.local) {
-			if (!isNameOrDeclaration(node)) names.push(...readNamesAt(node))
+		if (ts.isIdentifier(node)) {
+			if (!isNameOrDeclaration(node)) references.push(node)
 			return
 		}
 		ts.forEachChild(node, visit)
 	}
-	visit(params.source)
-	return names
+	visit(root)
+	return references
 }
 
 /** Whether an expression with type arguments is read at run time: not an `implements` nor an interface `extends`. */
@@ -376,14 +522,9 @@ function isRuntimeExpression(node: ts.ExpressionWithTypeArguments): boolean {
 
 /** The names the reference `node` to a namespace binding reads: a member, an element, destructured names, else `*`. */
 function readNamesAt(node: ts.Identifier): string[] {
+	const key = memberKeyOf(node)
+	if (key !== undefined) return [key]
 	const { parent } = node
-	if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return [parent.name.text]
-	if (ts.isElementAccessExpression(parent) && parent.expression === node) {
-		const key = parent.argumentExpression
-		return ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)
-			? [key.text]
-			: [NAMESPACE_IMPORT_NAME]
-	}
 	if (ts.isVariableDeclaration(parent) && parent.initializer === node)
 		return destructuredNamesOf(parent.name)
 	return [NAMESPACE_IMPORT_NAME]
@@ -392,13 +533,7 @@ function readNamesAt(node: ts.Identifier): string[] {
 /** The top-level property names an object binding pattern reads; `*` for any other name, a rest element or a computed key. */
 function destructuredNamesOf(name: ts.BindingName): string[] {
 	if (!ts.isObjectBindingPattern(name)) return [NAMESPACE_IMPORT_NAME]
-	const keys = name.elements.map((element) => {
-		if (element.dotDotDotToken) return undefined
-		const key = element.propertyName ?? element.name
-		return ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)
-			? key.text
-			: undefined
-	})
+	const keys = name.elements.map(elementKeyOf)
 	return keys.every((key) => key !== undefined) ? (keys as string[]) : [NAMESPACE_IMPORT_NAME]
 }
 

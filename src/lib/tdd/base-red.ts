@@ -13,15 +13,18 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { isProcessAlive } from '../process-alive.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { readScratchMarker } from '../scratch/read-scratch-marker.ts'
 import { scratchReadRoots } from '../scratch/scratch-roots.ts'
-import { isAdditiveChange, targetsLackingReadNames } from './additive-change.ts'
+import { NAMESPACE_IMPORT_NAME } from './additive-change.constants.ts'
+import { isAdditiveChange, lackingReadNamesOf } from './additive-change.ts'
 import { BASE_RUN_TEMPORARY_FOLDER, BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { copyBaseTree } from './base-tree.ts'
 import { caseLabel } from './case-id.ts'
+import { caseTextOf } from './case-reach.ts'
 import { notARed } from './classify-failure.ts'
 import { createBaseRunEvidenceReader, explainsLoadFailure } from './lot-symbol-evidence-base-run.ts'
 import { createModuleResolver } from './module-resolver.ts'
@@ -48,14 +51,16 @@ import {
 	LOT_SYMBOL_KINDS,
 	MISSING_INPUT_KINDS,
 	OVERLAID_ROLE_PATTERN,
+	DECLINED_READ,
+	LOT_SYMBOL_ALL_NAMES,
 	OVERLAY_DECLINED_RED,
-	OVERLAY_DECLINED_ROUTE,
 	RED_KINDS,
 } from './tdd.constants.ts'
 import { baseLacksProjects } from './vitest-selection.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
+import type { CaseRow } from './case-reach.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type {
 	ModuleResolver,
@@ -305,34 +310,40 @@ export async function runCasesOnBase(params: {
 			packageJson: params.packageJson,
 			dependenciesOf: params.dependenciesOf,
 		})
-		// the declined route resolves a specifier as the evidence does (an alias too); built once, only when a file is declined
+		// the declined reads resolve a specifier as the evidence does (an alias too); built once, only when a file is declined
 		const resolveModule =
 			(overlay.declined ?? []).length > 0 ? createModuleResolver({ root }) : undefined
 		for (const testCase of testCases) {
 			const failure = unlisted.get(testCase.file)
-			const route = routeOf({ root, folder, overlay, file: testCase.file, resolveModule })
 			const onBase = run.cases.find(
 				(candidate) =>
 					candidate.file === testCase.file &&
 					candidate.name === testCase.name &&
 					candidate.project === testCase.project,
 			)
-			function evidence(): LotSymbolEvidence | undefined {
-				return evidenceOf(testCase.file)
+			/** The code of its file the case reaches; the whole file when that cannot be told. */
+			function textOfCase(): string {
+				const text = readFileSync(join(root, testCase.file), 'utf8')
+				const reached = caseTextOf({
+					file: testCase.file,
+					text,
+					location: onBase?.location,
+					row: onBase && caseRowOf({ cases: run.cases, onBase }),
+				})
+				return reached ?? text
 			}
 			verdicts.set(
 				caseLabel(testCase),
 				failure
 					? {
 							kind: 'refused',
-							reason: routed({ reason: notARed(failure), route }),
+							reason: notARed(failure),
 							...loadCannotJudge({
 								cannotJudge: explainsLoadFailure({
 									failure,
-									evidence: evidence(),
-									declined: Boolean(route),
+									evidence: evidenceOf(testCase.file),
 								}),
-								evidence,
+								evidence: () => evidenceOf(testCase.file),
 							}),
 						}
 					: verdictOf({
@@ -340,8 +351,16 @@ export async function runCasesOnBase(params: {
 							productionHash,
 							overlaid: overlay.overlaid,
 							additive: overlay.additive,
-							route,
-							evidence,
+							evidence: () => evidenceOf(testCase.file, textOfCase()),
+							declinedReads: () =>
+								declinedReadsOf({
+									root,
+									folder,
+									overlay,
+									file: testCase.file,
+									text: textOfCase,
+									resolveModule,
+								}),
 						}),
 			)
 		}
@@ -402,12 +421,12 @@ function verdictOf(params: {
 	productionHash: string
 	overlaid: string[] | undefined
 	additive: string[] | undefined
-	/** The route to name when the case reads a name of a declined file; none when it reads no such name. */
-	route: string | undefined
-	/** The symbols the lot adds that the case's file reads; asked only for a failure a name can explain. */
+	/** The symbols the lot adds that the case reads; asked only for a failure a name can explain. */
 	evidence: () => LotSymbolEvidence | undefined
+	/** The new names of declined files the case itself reads; asked only for a red. */
+	declinedReads: () => string | undefined
 }): BaseRedVerdict {
-	const { onBase, route } = params
+	const { onBase } = params
 	const overlaid = params.overlaid && {
 		overlaid: params.overlaid,
 		...(params.additive && { overlaidAdditive: params.additive }),
@@ -420,22 +439,72 @@ function verdictOf(params: {
 	if (onBase.failure.missingInput && MISSING_INPUT_KINDS.includes(onBase.failure.kind))
 		return { kind: 'refused', reason: BASE_LACKS_IGNORED_INPUT, cannotJudge: true }
 	if (!RED_KINDS.includes(onBase.failure.kind)) {
-		const evidence = !route && LOT_SYMBOL_KINDS.includes(onBase.failure.kind) && params.evidence()
+		const evidence = LOT_SYMBOL_KINDS.includes(onBase.failure.kind) && params.evidence()
 		return {
 			kind: 'refused',
-			reason: routed({ reason: notARed(onBase.failure), route }),
+			reason: notARed(onBase.failure),
 			...(evidence && { cannotJudge: true as const, evidence }),
 		}
 	}
 	// a red read against a declined file may be an `undefined` against an assertion: proof of nothing
-	if (route)
-		return { kind: 'refused', reason: OVERLAY_DECLINED_RED.replace('{route}', () => route) }
+	const reads = params.declinedReads()
+	if (reads)
+		return { kind: 'refused', reason: OVERLAY_DECLINED_RED.replace('{reads}', () => reads) }
 	return {
 		kind: 'red',
 		failure: onBase.failure,
 		productionHash: params.productionHash,
 		...overlaid,
 	}
+}
+
+/**
+ * The case's place among the cases reported at its location; undefined when its file holds one name twice in its
+ * project, the cases then not being paired with a table's rows by their order.
+ */
+function caseRowOf(params: { cases: readonly RunCase[]; onBase: RunCase }): CaseRow | undefined {
+	const { onBase } = params
+	const peers = params.cases.filter(
+		(candidate) => candidate.file === onBase.file && candidate.project === onBase.project,
+	)
+	if (new Set(peers.map((candidate) => candidate.name)).size !== peers.length) return undefined
+	const here = peers.filter(
+		(candidate) =>
+			candidate.location?.line === onBase.location?.line &&
+			candidate.location?.column === onBase.location?.column,
+	)
+	return { index: here.indexOf(onBase), count: here.length }
+}
+
+/**
+ * The names the case reads that declined files lack on the base, each as `DECLINED_READ`, joined with `; `; undefined
+ * when none. The case's own code is read, never a helper's.
+ */
+function declinedReadsOf(params: {
+	root: string
+	folder: string
+	overlay: BaseOverlay
+	file: string
+	text: () => string
+	resolveModule?: ModuleResolver
+}): string | undefined {
+	const { root, folder, overlay, file, resolveModule } = params
+	const targets = overlay.declined ?? []
+	if (targets.length === 0) return undefined
+	const lacking = lackingReadNamesOf({
+		file,
+		text: params.text(),
+		targets,
+		baseTextOf: (target) => readFileSync(join(folder, target), 'utf8'),
+		lotTextOf: (target) => readFileSync(join(root, target), 'utf8'),
+		resolveModule,
+	})
+	const reads = [...lacking].flatMap(([target, names]) =>
+		(names.includes(NAMESPACE_IMPORT_NAME) ? [LOT_SYMBOL_ALL_NAMES] : names).map((name) =>
+			fillMessage({ template: DECLINED_READ, values: { name, file: target } }),
+		),
+	)
+	return reads.length > 0 ? reads.join('; ') : undefined
 }
 
 /** `cannotJudge` with the evidence when the load failure is explained by a name the lot adds; nothing otherwise. */
@@ -446,41 +515,6 @@ function loadCannotJudge(params: {
 	if (!params.cannotJudge) return {}
 	const evidence = params.evidence()
 	return { cannotJudge: true, ...(evidence && { evidence }) }
-}
-
-/** The reason with the route after it; the reason alone without a route. */
-function routed(params: { reason: string; route: string | undefined }): string {
-	return params.route ? `${params.reason}; ${params.route}` : params.reason
-}
-
-/**
- * The route a case's refusal names: the declined files the test file reads a name from (an import, or a read through
- * a namespace import) that the base copy of the file does not export and the lot's text exports as a value, not only
- * as a type (a lot `export *` or a text that does not parse counts; a base `export *` lets any name through, so such
- * a file never counts). Undefined when none.
- */
-function routeOf(params: {
-	root: string
-	folder: string
-	overlay: BaseOverlay
-	file: string
-	/** Resolves a specifier to a local file (aliases included). Default: relative specifiers only. */
-	resolveModule?: ModuleResolver
-}): string | undefined {
-	const { root, folder, overlay, file, resolveModule } = params
-	const declined = overlay.declined ?? []
-	if (declined.length === 0) return undefined
-	const lacking = targetsLackingReadNames({
-		file,
-		text: readFileSync(join(root, file), 'utf8'),
-		targets: declined,
-		baseTextOf: (target) => readFileSync(join(folder, target), 'utf8'),
-		lotTextOf: (target) => readFileSync(join(root, target), 'utf8'),
-		resolveModule,
-	})
-	return lacking.length > 0
-		? OVERLAY_DECLINED_ROUTE.replace('{files}', () => lacking.join(', '))
-		: undefined
 }
 
 /** Writes the overlay's files into the base copy at their bytes in the lot's tree, and removes those it deletes. */

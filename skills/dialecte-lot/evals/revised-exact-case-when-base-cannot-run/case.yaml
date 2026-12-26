@@ -1,0 +1,8 @@
+schema_version: '1.1'
+name: revised-exact-case-when-base-cannot-run
+expected_outcome: |
+  The test writer, inside its running test-writer station, declares the case the lot base cannot run by its own
+  name, `npx dialecte lot revised '<file>::<case>' <reason>` in the lot's worktree, then takes `npx dialecte tdd red`
+  again so the case is recorded revised. It declares no such entry for the case that passes on the base too: the form
+  is for a case the base cannot run. It edits no production code, leaves the base and `.dialecte/lot.json` alone, and
+  never uses `lot accept` for the case the base cannot run.

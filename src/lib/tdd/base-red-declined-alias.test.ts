@@ -1,7 +1,7 @@
 /**
  * The base run of a case that fails to load at the base on a new export of a modified module and reads a name of a
- * declined constants file through a path alias: the declined route resolves the alias like the evidence does, so the
- * case is refused on the route, without cannot-judge (row DR3).
+ * declined constants file through a path alias: the evidence resolves the alias, so the base cannot judge the case,
+ * naming both targets (row DR3).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -33,7 +33,7 @@ describe(
 	'runCaseOnBase: a declined read through a path alias',
 	{ timeout: BASE_RED_SCENARIO_TIMEOUT },
 	() => {
-		it('DR3 a module-scope call of a new export plus a read of a declined constants file by an alias → refused on the declined route, no cannot-judge', async () => {
+		it('DR3 a module-scope call of a new export plus a read of a declined constants file by an alias → cannot judge, the evidence of both targets', async () => {
 			const root = createVitestPackage({
 				files: {
 					...BASE_FILES,
@@ -70,9 +70,12 @@ describe(
 
 			expect(verdict).toMatchObject({
 				kind: 'refused',
-				reason: expect.stringContaining(LIMITS_FILE),
+				cannotJudge: true,
+				evidence: [
+					{ file: ADD_TEST_FILE, target: ADD_FILE, names: ['multiply'], entirelyNew: false },
+					{ file: ADD_TEST_FILE, target: LIMITS_FILE, names: ['nextLimit'], entirelyNew: false },
+				],
 			})
-			expect(verdict).not.toHaveProperty('cannotJudge')
 		})
 	},
 )
