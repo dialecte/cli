@@ -13,7 +13,7 @@ import {
 } from '../factory/runner/__tests__/fake-agent-row.ts'
 import { runStation } from '../factory/runner/station/run-station.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
-import { runAddressOf } from './__tests__/relay-case.ts'
+import { ackOf, runAddressOf } from './__tests__/relay-case.ts'
 import { runnerDepsOf, runnerLotOf } from './__tests__/runner-station-kit.ts'
 import {
 	allowOf,
@@ -24,6 +24,7 @@ import {
 	PATIENT_BOUNDS,
 } from './__tests__/runner-verb-run.ts'
 import { pickOf, withStationCase } from './__tests__/station-case.ts'
+import { turnGateOf } from './__tests__/turn-gate.ts'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -144,6 +145,58 @@ describe('runStation: a throw after the start -> one failed end, the relay close
 			expect(next).toMatchObject({ run: expect.any(String) })
 		},
 		20_000,
+	)
+})
+
+describe('runStation: a throw after an outside prompt -> the failed end states what the relay heard', () => {
+	it.skipIf(process.platform === 'win32')(
+		'W-3: a prompt queued during the station turn, the run throwing before its end -> one failed end, exit 16, 1 prompt, atLeast',
+		async () => {
+			const gate = turnGateOf()
+			let isArmed = false
+			await withStationCase({
+				station: 'test-writer',
+				step: 1,
+				bounds: PATIENT_BOUNDS,
+				script: {
+					turns: [
+						{ steps: [gate.step], end: END_TURN },
+						{ steps: [], end: END_TURN },
+					],
+				},
+				deps: () => ({
+					interrupted: () => {
+						if (!isArmed) return false
+						isArmed = false
+						throw new Error('the interrupt cannot be read')
+					},
+				}),
+				check: gate.releasedAfter(async (run) => {
+					const reader = await liveReaderOf(run)
+					reader.send({ type: 'prompt', id: 'p1', text: 'also run the lint' })
+					const ack = await ackOf({ reader, id: 'p1' })
+					expect(ack).toEqual({ type: 'ack', id: 'p1', result: 'queued' })
+					isArmed = true
+					gate.release()
+					await run.running.catch(() => undefined)
+
+					const ends = run.recorded().filter((event) => event.kind === 'station.end')
+					expect(
+						ends.map((event) => pickOf({ event, keys: ['verdict', 'exit', 'runner'] })),
+					).toEqual([
+						{
+							verdict: 'failed',
+							exit: 16,
+							runner: expect.objectContaining({
+								outside: { prompts: 1, answers: 0, cancels: 0 },
+								tokenExactness: 'atLeast',
+							}),
+						},
+					])
+				}),
+			})
+		},
+		30_000,
 	)
 })
 

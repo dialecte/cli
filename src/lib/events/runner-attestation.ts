@@ -1,9 +1,15 @@
 /**
  * The checks of a station call the runner attests (RVE-1a): the attestation's shape, whose turn gave the verdict,
- * the call's `--session`, and, at an end, the start it closes. Pure; the cli reads its own start time and passes it.
+ * what the runner saw of the run, the call's `--session`, and, at an end, the start it closes. Pure; the cli reads
+ * its own start time and passes it.
  */
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { RUNNER_ATTESTATION_FAULTS, VERDICT_ORIGINS } from './runner-attestation.constants.ts'
+import {
+	OUTSIDE_COUNT_NAMES,
+	RUNNER_ATTESTATION_FAULTS,
+	TOKEN_EXACTNESS_WORDS,
+	VERDICT_ORIGINS,
+} from './runner-attestation.constants.ts'
 import { STATION_WORD_LIMIT } from './station-event.constants.ts'
 import { isOwnWordVerdict } from './station-words.ts'
 
@@ -17,19 +23,22 @@ export function runnerRecordOf(params: {
 	runner: RunnerAttestation
 	ownStarted: string
 }): RunnerRecord {
-	const { session, agent, verdictFrom } = params.runner
+	const { session, agent, verdictFrom, outside, tokenExactness } = params.runner
 	return {
 		session,
 		agent,
 		processStarted: params.ownStarted,
 		...(verdictFrom !== undefined && { verdictFrom }),
+		...(outside !== undefined && { outside }),
+		...(tokenExactness !== undefined && { tokenExactness }),
 	}
 }
 
 /**
  * Every fault of an attested call, all at once: the shape, the verdict origin (required at an own-word end, refused
- * at a start, an again-word end and an `--exit`-only end), this process's start time, the call's `--session`, and at
- * an end the start it closes (the same session, process id and process start time). `event` is the event to write.
+ * at a start, an again-word end and an `--exit`-only end), what the runner saw (at an end only), this process's start
+ * time, the call's `--session`, and at an end the start it closes (the same session, process id and process start
+ * time). `event` is the event to write.
  */
 export function runnerAttestationFaults(params: {
 	runner: unknown
@@ -45,6 +54,7 @@ export function runnerAttestationFaults(params: {
 	const faults = [
 		...identifierFaults({ attested }),
 		...originFaults({ attested, request }),
+		...observedFaults({ attested, request }),
 		...(ownStarted === undefined ? [RUNNER_ATTESTATION_FAULTS.startTimeUnreadable] : []),
 		...(typeof attested.session === 'string' ? sessionFaults({ attested, request }) : []),
 	]
@@ -94,7 +104,65 @@ function originFaults(params: {
 	return origin === undefined ? [] : [RUNNER_ATTESTATION_FAULTS.originRefused]
 }
 
-/** The faults of the call's `--session`: required, and the attestation's. */
+/** The faults of `outside`, then `tokenExactness`: one line at most each, a malformed value before a start's. */
+function observedFaults(params: {
+	attested: Record<string, unknown>
+	request: StationRequest
+}): string[] {
+	const { outside, tokenExactness } = params.attested
+	const atStart = params.request.phase === 'start'
+	function faultsOf(field: { name: string; value: unknown; shapeFault: string | null }): string[] {
+		if (field.value === undefined) return []
+		if (field.shapeFault !== null) return [field.shapeFault]
+		return atStart
+			? [
+					fillMessage({
+						template: RUNNER_ATTESTATION_FAULTS.observedAtStart,
+						values: { field: field.name },
+					}),
+				]
+			: []
+	}
+	const isWord =
+		typeof tokenExactness === 'string' && TOKEN_EXACTNESS_WORDS.includes(tokenExactness)
+	return [
+		...faultsOf({
+			name: 'outside',
+			value: outside,
+			shapeFault:
+				outsideCountsOf({ value: outside }) === null
+					? RUNNER_ATTESTATION_FAULTS.outsideShape
+					: null,
+		}),
+		...faultsOf({
+			name: 'tokenExactness',
+			value: tokenExactness,
+			shapeFault: isWord
+				? null
+				: fillMessage({
+						template: RUNNER_ATTESTATION_FAULTS.tokenExactness,
+						values: { value: String(tokenExactness), words: TOKEN_EXACTNESS_WORDS.join('|') },
+					}),
+		}),
+	]
+}
+
+/** The value as `outside`: exactly its three counts, each a whole number of 0 or more; else `null`. */
+export function outsideCountsOf(params: {
+	value: unknown
+}): NonNullable<RunnerAttestation['outside']> | null {
+	const { value } = params
+	if (typeof value !== 'object' || value === null) return null
+	const counts = value as Record<string, unknown>
+	const whole =
+		Object.keys(counts).length === OUTSIDE_COUNT_NAMES.length &&
+		OUTSIDE_COUNT_NAMES.every(
+			(name) => Number.isInteger(counts[name]) && (counts[name] as number) >= 0,
+		)
+	return whole ? (value as NonNullable<RunnerAttestation['outside']>) : null
+}
+
+/** The faults of the call's `--session`: required at a start; when given, the attestation's. */
 function sessionFaults(params: {
 	attested: Record<string, unknown>
 	request: StationRequest
@@ -102,9 +170,9 @@ function sessionFaults(params: {
 	const given = params.request.fields.session
 	const session = String(params.attested.session)
 	if (typeof given !== 'string')
-		return [
-			fillMessage({ template: RUNNER_ATTESTATION_FAULTS.sessionRequired, values: { session } }),
-		]
+		return params.request.phase === 'start'
+			? [fillMessage({ template: RUNNER_ATTESTATION_FAULTS.sessionRequired, values: { session } })]
+			: []
 	return given === session
 		? []
 		: [

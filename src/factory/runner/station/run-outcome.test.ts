@@ -137,6 +137,14 @@ describe('runOutcomeOf: the last ended prompt decides, whatever its origin (M-8)
 	})
 })
 
+/** The attestation of an end on the fixture result: nobody acted, every turn reported its usage. */
+const SEEN = {
+	session: 's-1',
+	agent: 'claude-agent-acp',
+	outside: { prompts: 0, answers: 0, cancels: 0 },
+	tokenExactness: 'exact' as const,
+}
+
 describe('runnerAttestationOf: a verdict origin only on an own-word end (M-11)', () => {
 	it.each<{
 		name: string
@@ -151,27 +159,37 @@ describe('runnerAttestationOf: a verdict origin only on an own-word end (M-11)',
 		{
 			name: 'exit 0, approve read from the station -> verdictFrom station',
 			result: { exit: 0, verdict: 'approve', verdictFrom: 'station' },
-			attestation: { session: 's-1', agent: 'claude-agent-acp', verdictFrom: 'station' },
+			attestation: { ...SEEN, verdictFrom: 'station' },
 		},
 		{
 			name: 'exit 0, fixed read from outside -> verdictFrom outside',
 			result: { exit: 0, verdict: 'fixed', verdictFrom: 'outside' },
-			attestation: { session: 's-1', agent: 'claude-agent-acp', verdictFrom: 'outside' },
+			attestation: { ...SEEN, verdictFrom: 'outside' },
 		},
 		{
 			name: 'exit 0, no verdict -> no verdictFrom, whatever the result carries',
 			result: { exit: 0, verdictFrom: 'station' },
-			attestation: { session: 's-1', agent: 'claude-agent-acp' },
+			attestation: SEEN,
 		},
 		{
 			name: 'exit 3, failed -> no verdictFrom, whatever the result carries',
 			result: { exit: 3, verdict: 'failed', verdictFrom: 'station' },
-			attestation: { session: 's-1', agent: 'claude-agent-acp' },
+			attestation: SEEN,
 		},
 		{
 			name: 'exit 12, failed -> no verdictFrom, whatever the result carries',
 			result: { exit: 12, verdict: 'failed', verdictFrom: 'outside' },
-			attestation: { session: 's-1', agent: 'claude-agent-acp' },
+			attestation: SEEN,
+		},
+		{
+			name: 'W-1: exit 0, a partial result -> nobody acted, atLeast',
+			result: { exit: 0, partial: true },
+			attestation: { ...SEEN, tokenExactness: 'atLeast' },
+		},
+		{
+			name: 'W-1: exit 0, a result with 2 prompts, 3 answers, 1 cancel -> the counts, exact',
+			result: { exit: 0, outside: { prompts: 2, answers: 3, cancels: 1 } },
+			attestation: { ...SEEN, outside: { prompts: 2, answers: 3, cancels: 1 } },
 		},
 	])('$name', ({ result, attestation }) => {
 		expect(

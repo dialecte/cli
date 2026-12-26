@@ -1,9 +1,5 @@
 import { RUN_EXIT_CODES } from './station-run.constants.ts'
-import {
-	DURATION_DECIMALS,
-	PARTIAL_SUFFIX,
-	RUNNER_AGENT_PREFIX,
-} from './station-words.constants.ts'
+import { DURATION_DECIMALS, RUNNER_AGENT_PREFIX } from './station-words.constants.ts'
 
 import type { RunObservation } from '../runner.types.ts'
 import type {
@@ -37,7 +33,10 @@ export function stationStartWordsOf(params: {
 	]
 }
 
-/** The words of `lot station <lot> end <station>` for a run: its run id, exit, verdict and what was observed. */
+/**
+ * The words of `lot station <lot> end <station>` for a run: its run id, exit, verdict and result. Who ran it is on the
+ * start; what the runner saw is in the end's `runner` record.
+ */
 export function stationEndWordsOf(params: {
 	plan: StationPlan
 	run: string
@@ -55,12 +54,7 @@ export function stationEndWordsOf(params: {
 		'--exit',
 		String(result.exit),
 		...(verdict === undefined ? [] : ['--verdict', verdict]),
-		'--session',
-		observation.sessionId,
 		...(model === undefined ? [] : ['--model', model]),
-		...(observation.setEffort === undefined ? [] : ['--effort', observation.setEffort]),
-		'--tier',
-		observation.askedTier,
 		'--tokens-in',
 		String(observation.tokens.input),
 		'--tokens-out',
@@ -78,20 +72,11 @@ export function stationEndWordsOf(params: {
 				]),
 		'--duration',
 		(observation.durationMs / 1000).toFixed(DURATION_DECIMALS),
-		'--agent',
-		`${agentTextOf({ observation })}${result.partial ? PARTIAL_SUFFIX : ''}${outsideTextOf({ result })}`,
 	]
 }
 
 function agentTextOf(params: { observation: RunObservation }): string {
 	return `${RUNNER_AGENT_PREFIX} ${params.observation.agentPin}`
-}
-
-/** `; outside <p> prompts <a> answers <c> cancels` when a person sent anything. */
-function outsideTextOf(params: { result: StationRunResult }): string {
-	const { prompts, answers, cancels } = params.result.outside
-	if (prompts + answers + cancels === 0) return ''
-	return `; outside ${prompts} prompts ${answers} answers ${cancels} cancels`
 }
 
 /** The served models: one as it is, several joined by `+` while the word fits, none left out. */

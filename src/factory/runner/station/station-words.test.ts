@@ -116,14 +116,12 @@ const TOKEN_WORDS = [
 	'400',
 ]
 
-/** The words of an end: `exit`, an optional verdict, the model, the tail rows change (money, agent text). */
+/** The words of an end: `exit`, an optional verdict, the model, the tail rows change (money, duration). */
 function endWordsOf(params: {
 	exit: number
 	verdict?: string
 	model?: string
-	effort?: string
 	money?: string[]
-	agent?: string
 	duration?: string
 }): string[] {
 	return [
@@ -132,18 +130,11 @@ function endWordsOf(params: {
 		'--exit',
 		String(params.exit),
 		...(params.verdict === undefined ? [] : ['--verdict', params.verdict]),
-		'--session',
-		'session-claude',
 		...(params.model === undefined ? [] : ['--model', params.model]),
-		...(params.effort === undefined ? [] : ['--effort', params.effort]),
-		'--tier',
-		'standard',
 		...TOKEN_WORDS,
 		...(params.money ?? ['--money', '0.000000', 'USD']),
 		'--duration',
 		params.duration ?? '12.345',
-		'--agent',
-		params.agent ?? AGENT,
 	]
 }
 
@@ -288,9 +279,9 @@ describe('stationEndWordsOf: what was observed -> the optional words and their r
 			words: endWordsOf({ exit: 0 }),
 		},
 		{
-			name: 'a set effort -> --effort after the model',
+			name: 'a set effort -> no --effort, the start said it',
 			observation: runObservationOf({ setEffort: 'high' }),
-			words: endWordsOf({ exit: 0, model: 'sonnet', effort: 'high' }),
+			words: endWordsOf({ exit: 0, model: 'sonnet' }),
 		},
 		{
 			name: 'a cost with more than six decimals -> six decimals, never an exponent',
@@ -308,19 +299,15 @@ describe('stationEndWordsOf: what was observed -> the optional words and their r
 			words: endWordsOf({ exit: 0, model: 'sonnet', duration: '12.000' }),
 		},
 		{
-			name: 'a partial observation -> `; partial` in the agent text',
+			name: 'a partial observation -> the same words',
 			observation: runObservationOf({ partial: true }),
-			words: endWordsOf({ exit: 0, model: 'sonnet', agent: `${AGENT}; partial` }),
+			words: endWordsOf({ exit: 0, model: 'sonnet' }),
 		},
 		{
-			name: 'outside prompts, answers and cancels -> counted in the agent text',
+			name: 'outside prompts, answers and cancels -> the same words',
 			observation: runObservationOf(),
 			outside: true,
-			words: endWordsOf({
-				exit: 0,
-				model: 'sonnet',
-				agent: `${AGENT}; outside 2 prompts 3 answers 1 cancels`,
-			}),
+			words: endWordsOf({ exit: 0, model: 'sonnet' }),
 		},
 	])('$name', ({ observation, outside, words }) => {
 		expect(

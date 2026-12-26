@@ -23,6 +23,7 @@ export function endingOf(params: {
 }): RunEnding {
 	const { plan, agent, deps } = params
 	let started: { run: string; session: RunnerSession } | undefined
+	let outside: (() => StationRunResult['outside']) | undefined
 	let hookRan = false
 	let written = false
 	let refused: readonly string[] | undefined
@@ -60,6 +61,7 @@ export function endingOf(params: {
 		const result = runResultOf({
 			reading: { outcome: { kind: 'stopped', by: 'interrupt' } },
 			observation: started.session.observation(),
+			...(outside !== undefined && { outside: outside() }),
 		})
 		end({ result })
 		return result
@@ -75,6 +77,9 @@ export function endingOf(params: {
 	return {
 		begin(each) {
 			started = each
+		},
+		heard(each) {
+			outside = each.outside
 		},
 		fire() {
 			hookRan = true

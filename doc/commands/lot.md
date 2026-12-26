@@ -740,14 +740,14 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             fix-then-repass, fixed, disagreed, answered, failed, limit; a line over 4,096 bytes is
             refused; --from takes the same fields plus phase (start|end) as one JSON object, unknown
             keys refused, every fault at once; the runner field of an event (the session, agent and
-            process start of the run, and on an end the source of its verdict) is written by the
-            runner, in process, once dialecte runner run passes it (the runner of this release does
-            not yet), never from words or a --from file (refused, naming it), and a test driving a
-            judging station uses attestedStation; a start or an end waits up to 10 s for another one
-            on the lot (station.lock in the lot's folder, held while it reads, decides and appends),
-            then is refused (exit 1, nothing written): the stations of <lot> are locked by process
-            <pid> (started <time>): wait for it or stop it, then run this again (a holder with no
-            recorded start time: the same refusal names the lock file to remove); --json { recorded:
+            process start of the run, and on an end the source of its verdict, what readers of the
+            relay sent and how exact the tokens are) is written by the runner, in process, never
+            from words or a --from file (refused, naming it), and a test driving a judging station
+            uses attestedStation; a start or an end waits up to 10 s for another one on the lot
+            (station.lock in the lot's folder, held while it reads, decides and appends), then is
+            refused (exit 1, nothing written): the stations of <lot> are locked by process <pid>
+            (started <time>): wait for it or stop it, then run this again (a holder with no recorded
+            start time: the same refusal names the lock file to remove); --json { recorded:
             new|already, run, next }
   --by - one line, not empty, checked before the lot is read (answer and stop)
   station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
@@ -1740,10 +1740,11 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     for a usage error or a refusal.
   - The `runner` field of a station event is the attestation of a run the runner made: the session, the agent and
     the start time of the running process, and on an end that carries a word, where the word came from. `lot station`
-    accepts, checks and records it when a runner passes it in process. This release's runner does not pass it yet:
-    every judging end with a word of its own reads `by hand, before the runner rule` on the card until
-    `dialecte runner run` lands. No word, flag or `--from` file can carry it (a `--from` file holding `runner` is
-    refused with `runner is written by the runner, not by a request`, not as an unknown key). A test that drives a judging station uses the `attestedStation` fixture instead.
+    accepts, checks and records it when a runner passes it in process. On every end the runner also records how many
+    prompts, answers and cancels readers of the relay sent, and whether the tokens are exact or a lower bound. No word,
+    flag or `--from` file can carry it (a `--from` file holding `runner` is refused with
+    `runner is written by the runner, not by a request`, not as an unknown key). A test that drives a judging station
+    uses the `attestedStation` fixture instead.
   - Step events: the cli writes `step.start` and `step.end` events (`by: cli`) into the lot's `events.jsonl` for
     `gate --fast`, `--full`, `--release` and `--hook`, `contrib`, `tdd red`, `tdd green`, `mutants run`,
     `handover run` (real and rehearsal), `lot delta --worktree` and `worktree add`: the step, whether it is heavy,
@@ -1772,9 +1773,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     when none, and always for the steps the orchestration runs; a step a person runs by hand during a
     station lands on that station); the heavy steps, the folders (worktree add, throwaways, trash), the review
     rounds from the findings ledger, the events counted (damaged, duplicates, unknown kinds) and the next
-    command. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
-    reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has
-    no run in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
+    command. A run whose runner saw a turn without usage shows its tokens as a lower bound; a relay line names the
+    runs a reader of the relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`,
+    never 0. A step family reads unknown, with the reason, when the worktree's cli writes no step events, when a
+    record of a step has no run in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
     [--simulated] [--json]` gives one line per lot of the feature, in every store of the store list and the
     current folder, then the totals by station and by tier; simulated lots are counted apart and listed by
     `--simulated`; a lot whose folder is gone is listed from its `cards.log` line. Exit 1 when the feature names
@@ -1784,8 +1786,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     with no station event shows no row.
   - The card also gains a `reviews` row under the `usage` row when the lot's `events.jsonl` holds an end of a
     judging station: `reviews  <n> judging ends`, then `, each run by the runner` when every one carries `runner`,
-    `· <k> by hand, before the runner rule` for the ends with a word of their own and no `runner` (every such
-    end, until the runner passes it: this release's runner does not yet), and
+    `· <k> by hand, before the runner rule` for the ends with a word of their own and no `runner`, and
     `· <r> runs ended failed or limit` for the runs that ended to be run again. `handover show --json` carries
     the counts as `stationReviews`; a lot with no judging end shows no row.
   - `cards.log`, in `<git common folder>/dialecte-handover/`, one per repository: one JSON line per record,

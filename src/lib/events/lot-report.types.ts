@@ -1,3 +1,4 @@
+import type { RunnerAttestation } from '../../factory/runner/runner-attestation.types.ts'
 import type { QuestionTime, RunAttributedStep, TimeBreakdown } from './attribute-steps.types.ts'
 import type { LotEvent } from './event.types.ts'
 import type { LotTokenTotals, MoneySum, StationTokenTotal } from './token-totals.types.ts'
@@ -92,6 +93,8 @@ export type StationRunRow = {
 	skills: SkillCount[]
 	/** `ended`; `running` (no end, the lot is open); `no end` (no end, the lot is terminal). */
 	status: 'ended' | 'running' | 'no end'
+	/** The counts the run's end states of the relay's readers; `null` when it states none that can be read. */
+	outside: NonNullable<RunnerAttestation['outside']> | null
 }
 
 /** The station runs of a lot summed: one row per run, the tokens and money they reported, the agents that ran them. */

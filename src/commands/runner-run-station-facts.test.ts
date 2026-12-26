@@ -196,3 +196,29 @@ describe('runStation: a reported fact the lot would refuse -> the end written wi
 		60_000,
 	)
 })
+
+describe('runStation: a token count the lot would refuse -> the runner record still states what the turns gave', () => {
+	it.skipIf(process.platform === 'win32')(
+		'W-4: fractional input tokens -> the end without tokens.input, its runner outside all 0 and exact',
+		async () => {
+			await withStationCase({
+				station: 'reviewer',
+				round: 1,
+				script: { turns: [factTurnOf({ inputTokens: 1.5 })] },
+				check: async (run) => {
+					await run.running
+
+					const { end } = startAndEndOf(run.recorded())
+					expect({ tokens: countsOf(end?.tokens), runner: end?.runner }).toEqual({
+						tokens: TOKENS_BUT_INPUT,
+						runner: expect.objectContaining({
+							outside: { prompts: 0, answers: 0, cancels: 0 },
+							tokenExactness: 'exact',
+						}),
+					})
+				},
+			})
+		},
+		60_000,
+	)
+})

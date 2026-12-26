@@ -25,6 +25,10 @@ const AGENT_TEXT = `runner ${AGENT_ROW}@${FAKE_ADAPTER_VERSION}`
 /** The attestation every call of a run holds: the run's session, the row id, and this process's start time. */
 const ATTESTED = { session: SESSION, agent: AGENT_ROW, processStarted: expect.any(String) }
 
+/** The attestation of an end nobody acted on, its turns reporting no usage. */
+const NOBODY = { prompts: 0, answers: 0, cancels: 0 }
+const SEEN = { ...ATTESTED, outside: NOBODY, tokenExactness: 'atLeast' }
+
 /** A turn that says `text` and ends `end_turn`. */
 function sayingTurn(text: string): FakeTurn {
 	return { steps: [{ kind: 'chunk', text }], end: END_TURN }
@@ -142,15 +146,12 @@ describe('runStation: a station the walk names, run on the pinned agent -> one s
 					kind: 'station.end',
 					station: 'test-writer',
 					step: 1,
-					tier: 'standard',
 					model: 'claude-sonnet-5-5',
-					session: SESSION,
 					tokens: { input: 10, output: 20, cacheRead: 30, cacheWrite: 40, total: null },
 					money: { amount: 0.25, currency: 'USD' },
 					duration: expect.any(Number),
 					exit: 0,
-					agent: AGENT_TEXT,
-					runner: ATTESTED,
+					runner: { ...SEEN, tokenExactness: 'exact' },
 				})
 				expect(end?.run).toBe(start?.id)
 				expect(run.locks()).toEqual([])
@@ -180,7 +181,7 @@ describe('runStation: the last line of the turn -> the end verdict, exit and ver
 				round: 1,
 				verdict: 'fix-then-repass',
 				exit: 0,
-				runner: { ...ATTESTED, verdictFrom: 'station' },
+				runner: { ...SEEN, verdictFrom: 'station' },
 			},
 		},
 		{
@@ -194,7 +195,7 @@ describe('runStation: the last line of the turn -> the end verdict, exit and ver
 				round: 1,
 				verdict: 'failed',
 				exit: 3,
-				runner: ATTESTED,
+				runner: SEEN,
 			},
 		},
 		{
@@ -208,7 +209,7 @@ describe('runStation: the last line of the turn -> the end verdict, exit and ver
 				step: 1,
 				verdict: 'back',
 				exit: 0,
-				runner: { ...ATTESTED, verdictFrom: 'station' },
+				runner: { ...SEEN, verdictFrom: 'station' },
 			},
 		},
 		{
@@ -221,7 +222,7 @@ describe('runStation: the last line of the turn -> the end verdict, exit and ver
 				station: 'implementer',
 				step: 1,
 				exit: 0,
-				runner: ATTESTED,
+				runner: SEEN,
 			},
 		},
 	])('$name', async ({ station, step, round, text, end }) => {

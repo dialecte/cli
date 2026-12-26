@@ -215,7 +215,10 @@ async function runRecorded(params: {
 			},
 			...(deps.onOutside !== undefined && { onOutside: deps.onOutside }),
 		})
-		if (!isStationRefusal(relay)) onStarted({ plan, run, observation: session.observation() })
+		if (!isStationRefusal(relay)) {
+			ending.heard({ outside: relay.outside })
+			onStarted({ plan, run, observation: session.observation() })
+		}
 		const result = await resultOf({ connection, plan, deps, session, relay, stopped })
 		stopFollowUp.clear()
 		await session.close()

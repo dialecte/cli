@@ -109,17 +109,6 @@ const REFUSED_ROWS: RefusedRow[] = [
 		names: '--session',
 	},
 	{
-		name: 'A5: an attested end with no --session -> exit 2 naming --session, nothing written',
-		setup: (lot) => attestedStart({ lot, session: SESSION }),
-		call: (lot) =>
-			endCall({
-				lot,
-				words: { session: null, verdict: 'approve' },
-				runner: OWN_WORD_RUNNER,
-			}),
-		names: '--session',
-	},
-	{
 		name: 'A5: an attested end whose --session differs from the attestation -> exit 2 naming --session, nothing written',
 		setup: (lot) => attestedStart({ lot, session: SESSION }),
 		call: (lot) =>

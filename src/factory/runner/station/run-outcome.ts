@@ -27,7 +27,10 @@ export function runOutcomeOf(params: {
 	return { outcome, verdict, verdictFrom: last.from === 'runner' ? 'station' : 'outside' }
 }
 
-/** What the runner alone hands `lotStation`: the session and the agent row id, and the verdict origin on an own-word end. */
+/**
+ * What the runner alone hands `lotStation`: the session and the agent row id, and at an end (with a `result`) what
+ * readers of the relay sent, how exact the tokens are, and the verdict origin on an own word.
+ */
 export function runnerAttestationOf(params: {
 	session: string
 	agent: string
@@ -39,5 +42,9 @@ export function runnerAttestationOf(params: {
 		session,
 		agent,
 		...(ownWord && result.verdictFrom !== undefined && { verdictFrom: result.verdictFrom }),
+		...(result !== undefined && {
+			outside: result.outside,
+			tokenExactness: result.partial ? 'atLeast' : 'exact',
+		}),
 	}
 }
