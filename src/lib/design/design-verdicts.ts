@@ -359,12 +359,13 @@ function fenceAfter(params: FenceStep): OpenFence | undefined {
 	return closes ? undefined : fence
 }
 
-/** A trimmed line with its quote, heading and list markers stripped, repeatedly. */
+/** A trimmed line with its quote, heading, list and emphasis marks stripped until none leads it. */
 function unmarkedLineOf(line: string): string {
 	const { quote, heading, list } = REVIEW_LINE_MARKERS
 	let rest = line
 	for (;;) {
-		const marker = quote.exec(rest) ?? heading.exec(rest) ?? list.exec(rest)
+		const block = quote.exec(rest) ?? heading.exec(rest) ?? list.exec(rest)
+		const marker = block ?? REVIEW_LEADING_EMPHASIS.exec(rest)
 		if (marker === null) return rest
 		rest = rest.slice(marker[0].length)
 	}

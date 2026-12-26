@@ -158,6 +158,18 @@ const readCases: ReadCase[] = [
 		eol: '\r\n',
 		expected: { designs: [PREFIX], verdict: READ_READY },
 	},
+	...['**3. Verdict: NOT READY**', '> **- Verdict: NOT READY**', '- **> Verdict: NOT READY**'].map(
+		(line) => ({
+			name: `O-11: ${line} under a READY -> disagree`,
+			lines: [DESIGN, READY, '', line],
+			expected: { designs: [PREFIX], verdict: DISAGREE },
+		}),
+	),
+	{
+		name: 'O-11: emphasis on a word of a sentence that mentions the verdict -> ready',
+		lines: [DESIGN, READY, '', 'The **last** Verdict: NOT READY is gone.'],
+		expected: { designs: [PREFIX], verdict: READ_READY },
+	},
 ]
 
 const misplacedCases: MisplacedCase[] = [
