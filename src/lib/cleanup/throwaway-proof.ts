@@ -7,10 +7,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { firstLineOf, runBoundedGit } from '../coordination/bounded-git.ts'
-import { FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
 import { realPathOf } from '../file-system.ts'
-import { gitFolderOf, readCommitOrNone, readGit, tryReadGit } from '../git.ts'
+import { gitFolderOf, probeGit, readCommitOrNone, readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DELETION_ROUTES, THROWAWAY_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
@@ -94,19 +92,19 @@ export function goneBranchKeepOf(params: {
 
 /** The missing branch `worktree`'s HEAD names, or why git cannot tell; undefined when HEAD is detached or on a branch. */
 function probeHeadBranch(worktree: string): { gone: string } | { unread: string } | undefined {
-	const limits = { root: worktree, limitMs: FORECAST_STEP_LIMIT_MS }
-	const head = runBoundedGit({ ...limits, args: ['symbolic-ref', '--quiet', 'HEAD'] })
-	// exit 1 is git's answer for a detached HEAD, any other one a failure
-	if (head.status === 1) return undefined
-	if (head.status !== 0) return { unread: firstLineOf(head) }
-	const ref = head.stdout.trim()
+	// exit 1 is git's "no": a detached HEAD here, a missing branch below
+	const head = probeGit({ root: worktree, args: ['symbolic-ref', '--quiet', 'HEAD'], noExit: [1] })
+	if ('failed' in head) return { unread: head.read }
+	if ('no' in head) return undefined
+	const ref = head.yes.trim()
 	if (!ref.startsWith(BRANCH_REF_PREFIX)) return undefined
-	// `for-each-ref` also lists the refs under `<ref>/`: only the ref itself counts
-	const listed = runBoundedGit({ ...limits, args: ['for-each-ref', '--format=%(refname)', ref] })
-	if (listed.status !== 0) return { unread: firstLineOf(listed) }
-	return listed.stdout.split('\n').includes(ref)
-		? undefined
-		: { gone: ref.slice(BRANCH_REF_PREFIX.length) }
+	const branch = probeGit({
+		root: worktree,
+		args: ['rev-parse', '--verify', '--quiet', ref],
+		noExit: [1],
+	})
+	if ('failed' in branch) return { unread: branch.read }
+	return 'yes' in branch ? undefined : { gone: ref.slice(BRANCH_REF_PREFIX.length) }
 }
 
 /** The keep of a worktree whose branch is gone: the create-only restore, at its recorded tip else its HEAD reflog's. */

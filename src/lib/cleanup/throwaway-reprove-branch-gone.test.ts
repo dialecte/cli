@@ -11,6 +11,7 @@ import {
 	recordBranchDeletion,
 	squashLandedLotOf,
 } from '../../../test/branch-deletion.ts'
+import { failGitReadsOf } from '../../../test/failing-git.ts'
 import {
 	closeArgumentsOf,
 	closeOutcomesOf,
@@ -27,8 +28,7 @@ import { git } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runLotClose } from '../../commands/lot-close.ts'
 import { runLotPrune } from '../../commands/lot-prune.ts'
-import { runBoundedGit } from '../coordination/bounded-git.ts'
-import { FORECAST_STEP_LIMIT_MS } from '../coordination/forecast.constants.ts'
+import { GIT_PROBE_READ } from '../git.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { ACT_TEXTS } from './act-lot-prune.constants.ts'
 import { BRANCH_GONE_TEXTS } from './throwaway-proof.constants.ts'
@@ -240,6 +240,7 @@ describe('the proof of a throwaway whose branch is gone', { timeout: STORE_CASE_
 				round: 1,
 				holders: [`refs/heads/${lot.branch}`, 'refs/heads/main'],
 				landedTips: [],
+				by: 'lot-prune',
 			}),
 		).toEqual({
 			goes: false,
@@ -255,12 +256,10 @@ describe('the proof of a throwaway whose branch is gone', { timeout: STORE_CASE_
 /** A folder that holds no git folder: a worktree whose link names it cannot be read. */
 const NOWHERE = '/nowhere/worktrees/x'
 
-/** The keep of a worktree whose branch probe git refuses, with the reason this git gives (its words vary by version). */
+/** The keep of a worktree whose branch probe git refuses: the read named in the cli's words, never git's. */
 function unreadBranchText(worktree: string): string {
-	const probe = ['symbolic-ref', '--quiet', 'HEAD']
-	const refused = runBoundedGit({ root: worktree, args: probe, limitMs: FORECAST_STEP_LIMIT_MS })
-	const [reason] = refused.stderr.trim().split('\n')
-	expect({ status: refused.status, said: reason !== '' }).toEqual({ status: 128, said: true })
+	const values = { args: 'symbolic-ref --quiet HEAD', root: worktree }
+	const reason = fillMessage({ template: GIT_PROBE_READ, values })
 	return fillMessage({ template: BRANCH_GONE_TEXTS.unread, values: { worktree, reason } })
 }
 
@@ -275,11 +274,12 @@ function proofAt(params: { lot: LandingLot; path: string; branch: string }) {
 		round: 1,
 		holders: [`refs/heads/${lot.branch}`, 'refs/heads/main'],
 		landedTips: [],
+		by: 'lot-prune',
 	})
 }
 
 describe('a worktree whose branch cannot be read', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('`whyKeep`, the branch probe refused → the worktree kept with the text of git', () => {
+	it('`whyKeep`, the branch probe refused → the worktree kept, the failed read named', () => {
 		const lot = landingLotOf()
 		writeLandedFact({ lot, tip: lot.tip })
 		writeFileSync(join(lot.worktree, '.git'), `gitdir: ${NOWHERE}\n`)
@@ -294,12 +294,26 @@ describe('a worktree whose branch cannot be read', { timeout: STORE_CASE_TIMEOUT
 		}).toEqual({ kept: [unreadBranchText(lot.worktree)], stays: true })
 	})
 
-	it('`proveThrowaway`, the branch probe refused → kept with the text of git, never as a detached HEAD', () => {
+	it('`proveThrowaway`, the branch probe refused → kept, the read named, never as a detached HEAD', () => {
 		const lot = landingLotOf()
 		const { path, branch } = recordedRoundOf({ lot, round: 1, changed: ROUND_CHANGE })
 		writeFileSync(join(path, '.git'), `gitdir: ${NOWHERE}\n`)
 
 		expect(proofAt({ lot, path, branch })).toEqual({ goes: false, kept: unreadBranchText(path) })
+	})
+
+	it('`proveThrowaway`, the read of the branch ref refused → kept, the read named', () => {
+		const lot = landingLotOf()
+		const { path, branch } = recordedRoundOf({ lot, round: 1, changed: ROUND_CHANGE })
+		const args = `rev-parse --verify --quiet refs/heads/${branch}`
+		failGitReadsOf({ pattern: args })
+		const reason = fillMessage({ template: GIT_PROBE_READ, values: { args, root: path } })
+		const kept = fillMessage({
+			template: BRANCH_GONE_TEXTS.unread,
+			values: { worktree: path, reason },
+		})
+
+		expect(proofAt({ lot, path, branch })).toEqual({ goes: false, kept })
 	})
 
 	it('`proveThrowaway`, a moved throwaway whose branch is gone → the reflog named by its git folder', () => {

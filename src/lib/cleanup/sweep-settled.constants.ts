@@ -15,6 +15,7 @@ export const SWEEP_KIND_LABELS: Readonly<Record<SweepKind, string>> = {
 	hostUnread: 'host unread',
 	staleRegistration: 'stale registration',
 	unreadable: 'unreadable',
+	repositoryGone: 'repository gone',
 }
 
 /** The summary line of a sweep; `{...}` filled, `{n}` the lots counted in `{c}` or `{m}`. */
@@ -32,7 +33,7 @@ export const SWEEP_OUTSIDE_LINE =
 /** Why a lot whose records the store cannot read is left; `{lotFolder}` its folder. */
 export const SWEEP_LEFT_REASON = 'unreadable: {lotFolder}'
 
-/** The line of a lot left for its records, after the summary line; `{...}` filled. */
+/** The line of a lot left, after the summary line; `{...}` filled. */
 export const SWEEP_LEFT_LINE = '{lot}: {reason}'
 
 /** The line of a sweep whose reclaim of the kept worktrees failed, what it closed standing; `{message}` the failure. */

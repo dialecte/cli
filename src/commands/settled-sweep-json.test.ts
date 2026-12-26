@@ -3,7 +3,7 @@
  * `--json`: a start in its own keys, a close on standard error beside its bare array. Neither verb's exit code nor its
  * own result ever changes.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ENOUGH } from '../../test/disk-floor.constants.ts'
@@ -17,8 +17,12 @@ import {
 import { landingHostOf } from '../../test/landing-repository.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
+	besideDamaged,
+	closedArrayOf,
 	landedLotOf,
 	lotsOf,
+	oneLeft,
+	rewriteIdentity,
 	startBeside,
 	startSeamsOf,
 	targetOf,
@@ -26,6 +30,7 @@ import {
 } from '../../test/settled-lots.ts'
 import { linesWritten, spyStreams } from '../../test/stream-spies.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { PRUNE_PLAN_TEXTS } from '../lib/cleanup/plan-lot-prune.constants.ts'
 import {
 	SWEEP_FAILED,
 	SWEEP_KIND_LABELS,
@@ -65,11 +70,13 @@ type Said = { exitCode: number; output: string; about: string[] }
 
 /** The lines of `lines` a sweep wrote, a lot it left named by its reason. */
 function aboutSweep(lines: readonly string[]): string[] {
-	const [left] = SWEEP_LEFT_REASON.split('{lotFolder}')
+	const lefts = [SWEEP_LEFT_REASON, PRUNE_PLAN_TEXTS.repositoryGone].map(
+		(template) => `: ${template.split('{')[0]}`,
+	)
 	return lines.filter(
 		(line) =>
 			[FAILED_PREFIX, SWEPT_PREFIX, OUTSIDE_PREFIX].some((prefix) => line.startsWith(prefix)) ||
-			line.includes(`: ${left}`),
+			lefts.some((left) => line.includes(left)),
 	)
 }
 
@@ -110,38 +117,6 @@ function objectOf(said: Said): Record<string, unknown> {
 function candidatesOf(said: Said): string[] | undefined {
 	if (!said.output.startsWith('{')) return undefined
 	return (objectOf(said).swept as SweptRun | undefined)?.candidates
-}
-
-/** What `lot close --json` prints of the lot it names, and closes. */
-function closedArrayOf(named: LandingLot): unknown[] {
-	const landed = `landed on main at ${named.tip.slice(0, 12)}: its tip is on main`
-	return [{ handover: named.name, closed: true, landed }]
-}
-
-/** The summary line of two lots, one closed and one left for `reason`, none counted outside the engine. */
-function oneLeft(reason: string): string {
-	const reasons = fillMessage({ template: SWEEP_REASON_COUNT, values: { count: '1', reason } })
-	return fillMessage({ template: SWEEP_LINE, values: { n: '2', c: '1', m: '1', reasons, o: '0' } })
-}
-
-/** The lot's identity with `fields` over its own: the store publishes it read-only. */
-function rewriteIdentity(params: { lot: LandingLot; fields: Record<string, string> }): void {
-	const file = join(params.lot.lotFolder, STORE_FILES.identity)
-	const identity = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-	chmodSync(file, 0o644)
-	writeFileSync(file, JSON.stringify({ ...identity, ...params.fields }))
-}
-
-/** A landed lot, and a second lot of its store whose identity holds no time of the store. */
-function besideDamaged(): { lot: LandingLot; left: { lot: string; reason: string } } {
-	const lot = landedLotOf()
-	const damaged = targetOf({ lot, later: [] })
-	rewriteIdentity({ lot: damaged, fields: { created: 'never' } })
-	const reason = fillMessage({
-		template: SWEEP_LEFT_REASON,
-		values: { lotFolder: damaged.lotFolder },
-	})
-	return { lot, left: { lot: damaged.name, reason } }
 }
 
 /** A second landed lot in the store of `lot`, its worktree dirty with one new file. */
@@ -186,47 +161,79 @@ describe('a lot whose records cannot be read', { timeout: STORE_CASE_TIMEOUT }, 
 
 describe('a landed lot of a removed repository', { timeout: STORE_CASE_TIMEOUT }, () => {
 	/** A landed lot, and a second one whose identity names a repository that is gone. */
-	function besideGone(): LandingLot {
+	function besideGone(): { lot: LandingLot; left: { lot: string; reason: string } } {
 		const lot = landedLotOf()
 		const gone = targetOf({ lot, later: [] })
 		writeLandedFact({ lot: gone, tip: gone.tip })
 		rewriteIdentity({ lot: gone, fields: { repository: GONE_REPOSITORY } })
-		return lot
+		const values = { main: GONE_REPOSITORY }
+		const reason = fillMessage({ template: PRUNE_PLAN_TEXTS.repositoryGone, values })
+		return { lot, left: { lot: gone.name, reason } }
 	}
 
-	/** The sweep's lines by how each starts: exactly one failure, no stack trace. */
-	const ONE_FAILURE = { lines: 1, failures: 1, traces: 0 }
-
-	function failuresOf(said: Said) {
-		return {
-			lines: said.about.length,
-			failures: said.about.filter((line) => line.startsWith(FAILED_PREFIX)).length,
-			traces: said.output.split('\n').filter((line) => /^\s+at /.test(line)).length,
-		}
-	}
-
-	it('lot start beside it → started, exactly one sweep: line', () => {
-		const lot = besideGone()
-
-		const said = starting({ lot, json: false, free: ENOUGH, extra: [] })
-
-		expect({ exitCode: said.exitCode, lots: lotsOf(lot).length, ...failuresOf(said) }).toEqual({
-			exitCode: 0,
-			lots: 3,
-			...ONE_FAILURE,
+	function goneLine(closed: number): string {
+		const reasons = fillMessage({
+			template: SWEEP_REASON_COUNT,
+			values: { count: '1', reason: 'repository gone' },
 		})
-	})
+		const values = { n: String(closed + 1), c: String(closed), m: '1', reasons, o: '0' }
+		return fillMessage({ template: SWEEP_LINE, values })
+	}
 
-	it('lot close beside it → the named lot closed, exactly one sweep: line', () => {
-		const lot = besideGone()
+	it.each([
+		{
+			verb: 'lot start',
+			run: (lot: LandingLot) => starting({ lot, json: false, free: ENOUGH, extra: [] }),
+			answerOf: () => [] as unknown,
+			expectedOf: () => [] as unknown[],
+			closed: 1,
+			lots: 3,
+		},
+		{
+			verb: 'lot close',
+			run: (lot: LandingLot) => closing({ named: lot, json: true }),
+			answerOf: (said: Said) => JSON.parse(said.output) as unknown,
+			expectedOf: closedArrayOf,
+			closed: 0,
+			lots: 2,
+		},
+	])(
+		"$verb beside it → the removed repository's lot named and counted, the sweep goes on",
+		({ run, answerOf, expectedOf, closed, lots }) => {
+			const { lot, left } = besideGone()
 
-		const said = closing({ named: lot, json: true })
+			const said = run(lot)
 
-		expect({
-			exitCode: said.exitCode,
-			outcomes: JSON.parse(said.output) as unknown,
-			...failuresOf(said),
-		}).toStrictEqual({ exitCode: 0, outcomes: closedArrayOf(lot), ...ONE_FAILURE })
+			expect({
+				exitCode: said.exitCode,
+				answer: answerOf(said),
+				about: said.about,
+				stands: existsSync(lot.worktree),
+				lots: lotsOf(lot).length,
+			}).toStrictEqual({
+				exitCode: 0,
+				answer: expectedOf(lot),
+				about: [goneLine(closed), fillMessage({ template: SWEEP_LEFT_LINE, values: left })],
+				stands: false,
+				lots,
+			})
+		},
+	)
+
+	it('lot start --json beside it → in leftLots, counted repositoryGone', () => {
+		const { lot, left } = besideGone()
+
+		const { swept } = objectOf(starting({ lot, json: true, free: ENOUGH, extra: [] }))
+
+		expect(swept).toStrictEqual({
+			candidates: [lot.name],
+			closed: [{ lot: lot.name, item: 'worktree', path: lot.worktree }],
+			kept: [],
+			hostUnread: [],
+			leftLots: [left],
+			reclaimed: [],
+			counts: { kinds: { repositoryGone: 1 }, texts: {} },
+		})
 	})
 })
 

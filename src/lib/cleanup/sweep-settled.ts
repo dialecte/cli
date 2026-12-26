@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { realPathOf, realPathThroughAncestors } from '../file-system.ts'
 import { readLanding } from '../handover/land-record.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -20,6 +21,7 @@ import { executeReclaim, planReclaim } from '../worktree/prune-worktrees.ts'
 import { RECLAIM_OLDER_THAN_DAYS } from '../worktree/worktree.constants.ts'
 import { actLotPrune, outcomeKeyOf } from './act-lot-prune.ts'
 import { readLotPruneFacts, recordedThrowawayPathsOf } from './lot-prune-facts.ts'
+import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 import { planLotPrune } from './plan-lot-prune.ts'
 import {
 	SWEEP_FAILED,
@@ -43,7 +45,12 @@ import type { HostAdapter } from '../host/host.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { ListedWorktree } from '../worktree/worktree.types.ts'
 import type { LotPruneOutcomes } from './act-lot-prune.types.ts'
-import type { LotFacts, LotPruneFacts } from './lot-prune-facts.types.ts'
+import type {
+	LotFacts,
+	LotPruneFacts,
+	MissingRepository,
+	RepositoryFacts,
+} from './lot-prune-facts.types.ts'
 import type { LotPrunePlan } from './plan-lot-prune.types.ts'
 import type {
 	KeptItem,
@@ -81,7 +88,7 @@ export function sweepOf(params: SweepParams): SweepResult {
  * @internal
  */
 export function sweepFailureOf(params: { template: string; error: unknown }): string {
-	const message = (params.error as Error).message.replaceAll('\n', ' ')
+	const message = errorTextOf(params.error).replaceAll('\n', ' ')
 	return fillMessage({ template: params.template, values: { message } })
 }
 
@@ -124,6 +131,7 @@ function sweepLocked(params: SweepParams): SweepRun {
 		host: boxed.host,
 		now: params.now,
 		runFrom: params.runFrom,
+		by: 'lot-sweep',
 		listProcesses: params.listProcesses,
 		scratchRoots: params.scratchRoots,
 	})
@@ -226,7 +234,8 @@ function runOfSweep(params: {
 	/** The refs the host was not read for. */
 	unread: readonly string[]
 }): SweepRun {
-	const read = params.facts.repositories.flatMap((repository) => repository.lots)
+	const gone = goneLotsOf(params.facts)
+	const read = presentRepositoriesOf(params.facts).flatMap((repository) => repository.lots)
 	const unlanded = new Set(read.filter((lot) => !('landed' in lot.settled)).map((lot) => lot.lot))
 	const hostUnread = params.lots
 		.filter((lot) => unlanded.has(lot.lot))
@@ -243,13 +252,17 @@ function runOfSweep(params: {
 		hostUnread: hostUnread.length,
 		staleRegistration: decided.reduce((sum, lot) => sum + lot.stale.length, 0),
 		unreadable: params.leftLots.length,
+		repositoryGone: gone.length,
 	}
+	const leftLots = [...params.leftLots, ...gone].sort((left, right) =>
+		left.lot.localeCompare(right.lot),
+	)
 	return {
 		candidates: decided.map((lot) => lot.lot),
 		closed,
 		kept,
 		hostUnread,
-		leftLots: params.leftLots,
+		leftLots,
 		reclaimed: reclaim.reclaimed,
 		counts: {
 			kinds: Object.fromEntries(Object.entries(kinds).filter(([, count]) => count > 0)),
@@ -258,6 +271,26 @@ function runOfSweep(params: {
 		staleLots: decided.filter((lot) => lot.stale.length > 0).map((lot) => lot.lot),
 		reclaimFailed: reclaim.failed,
 	}
+}
+
+/** The repositories that are still where their lots' identities name them. */
+function presentRepositoriesOf(facts: LotPruneFacts): RepositoryFacts[] {
+	return facts.repositories.filter(
+		(repository): repository is RepositoryFacts => !('missing' in repository),
+	)
+}
+
+/** The lots of a repository that is gone, left as `lot prune` names them: nothing of them is decided. */
+function goneLotsOf(facts: LotPruneFacts): LeftLot[] {
+	return facts.repositories
+		.filter((repository): repository is MissingRepository => 'missing' in repository)
+		.flatMap(({ missing, lots }) => {
+			const reason = fillMessage({
+				template: PRUNE_PLAN_TEXTS.repositoryGone,
+				values: { main: missing },
+			})
+			return lots.map((lot) => ({ lot: lot.name, reason }))
+		})
 }
 
 /** The lot landed, and long enough ago: read from the fact as settled now, one written by this run being new. */
@@ -343,7 +376,7 @@ function reclaimKept(params: {
  * purpose or open, the processes known.
  */
 function isKeptForOwnFiles(params: { facts: LotPruneFacts; path: string }): boolean {
-	return params.facts.repositories.every(({ processes, lots }) =>
+	return presentRepositoriesOf(params.facts).every(({ processes, lots }) =>
 		lots
 			.filter((lot) => lot.worktree?.path === params.path)
 			.every(
@@ -368,7 +401,7 @@ function decidedFactsOf(params: {
 }): LotPruneFacts {
 	const decided = new Map(params.decided.map((lot) => [lot.lot, lot]))
 	return {
-		repositories: params.facts.repositories.map((repository) => ({
+		repositories: presentRepositoriesOf(params.facts).map((repository) => ({
 			...repository,
 			lots: repository.lots.flatMap(function decidedLot(facts): LotFacts[] {
 				const lot = decided.get(facts.lot)
@@ -488,7 +521,7 @@ export function sweptCountOf(run: SweepRun): number {
 
 /**
  * What the sweep and the count of outside worktrees have to say, in lines: the sweep's summary when it counted a lot,
- * with each worktree whose node_modules it went to move and each lot left for its records, or why it did not run; the outside line when there is one; then what failed
+ * with each worktree whose node_modules it went to move and each lot left, or why it did not run; the outside line when there is one; then what failed
  * beside them. None when neither has anything to say.
  *
  * @intent say a verb's sweep the same way on standard output and standard error

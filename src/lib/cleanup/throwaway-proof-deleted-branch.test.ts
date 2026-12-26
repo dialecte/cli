@@ -25,12 +25,15 @@ function factsOf(lot: LandingLot): LotFacts {
 		host: undefined,
 		now: LANDING_NOW,
 		runFrom: lot.workspace.repository,
+		by: 'lot-prune',
 		listProcesses: function none() {
 			return []
 		},
 		scratchRoots: [],
 	})
-	return facts.repositories[0].lots[0]
+	const [repository] = facts.repositories
+	if ('missing' in repository) throw new Error(`no repository at ${repository.missing}`)
+	return repository.lots[0]
 }
 
 function proofDecisionOf(facts: LotFacts): ThrowawayFacts['decision'][] {

@@ -15,11 +15,15 @@ import { join } from 'node:path'
 import { startLot } from '../src/commands/lot-start.ts'
 import {
 	SWEEP_FAILED,
+	SWEEP_LEFT_REASON,
+	SWEEP_LINE,
+	SWEEP_REASON_COUNT,
 	SWEEP_LOCK_FILE,
 	SWEEP_SKIPPED,
 } from '../src/lib/cleanup/sweep-settled.constants.ts'
 import { fillMessage } from '../src/lib/knowledge/standard/fill-message.ts'
 import { processStartTime } from '../src/lib/process-start-time.ts'
+import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { briefWith } from './brief-workspace.ts'
 import { AGED, DIRTY_NOTE, DIRTY_NOTE_TEXT } from './landing-lot.constants.ts'
 import { addLandingLot, landingLotOf, writeLandedFact } from './landing-lot.ts'
@@ -175,4 +179,36 @@ export function unreadableSweepLockOf(lot: LandingLot): string {
 	chmodSync(path, 0o000)
 	const message = `EACCES: permission denied, open '${path}'`
 	return fillMessage({ template: SWEEP_FAILED, values: { message } })
+}
+
+/** What `lot close --json` prints of the lot it names, and closes. */
+export function closedArrayOf(named: LandingLot): unknown[] {
+	const landed = `landed on main at ${named.tip.slice(0, 12)}: its tip is on main`
+	return [{ handover: named.name, closed: true, landed }]
+}
+
+/** The summary line of two lots, one closed and one left for `reason`, none counted outside the engine. */
+export function oneLeft(reason: string): string {
+	const reasons = fillMessage({ template: SWEEP_REASON_COUNT, values: { count: '1', reason } })
+	return fillMessage({ template: SWEEP_LINE, values: { n: '2', c: '1', m: '1', reasons, o: '0' } })
+}
+
+/** The lot's identity with `fields` over its own: the store publishes it read-only. */
+export function rewriteIdentity(params: { lot: LandingLot; fields: Record<string, string> }): void {
+	const file = join(params.lot.lotFolder, STORE_FILES.identity)
+	const identity = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+	chmodSync(file, 0o644)
+	writeFileSync(file, JSON.stringify({ ...identity, ...params.fields }))
+}
+
+/** A landed lot, and a second lot of its store whose identity holds no time of the store. */
+export function besideDamaged(): { lot: LandingLot; left: { lot: string; reason: string } } {
+	const lot = landedLotOf()
+	const damaged = targetOf({ lot, later: [] })
+	rewriteIdentity({ lot: damaged, fields: { created: 'never' } })
+	const reason = fillMessage({
+		template: SWEEP_LEFT_REASON,
+		values: { lotFolder: damaged.lotFolder },
+	})
+	return { lot, left: { lot: damaged.name, reason } }
 }

@@ -5,9 +5,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { failGitReadsOf } from '../../test/failing-git.ts'
+import { AGED } from '../../test/landing-lot.constants.ts'
 import { cardsLogOf } from '../../test/landing-lot.ts'
 import { landingLotOf } from '../../test/landing-lot.ts'
-import { mergeOnOrigin } from '../../test/landing-repository.ts'
+import { landingHostOf, mergeOnOrigin } from '../../test/landing-repository.ts'
 import { snapshotOf } from '../../test/lot-start-workspace.ts'
 import { otherLivePid } from '../../test/other-live-pid.ts'
 import {
@@ -22,12 +24,15 @@ import {
 	unreadableSweepLockOf,
 	workspaceOf,
 } from '../../test/settled-lots.ts'
+import { landedRoundLotOf, runOf, sweep } from '../../test/sweep-settled.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import {
+	SWEEP_FAILED,
 	SWEEP_LINE,
 	SWEEP_LINE_NONE_KEPT,
 	SWEEP_REASON_COUNT,
 } from '../lib/cleanup/sweep-settled.constants.ts'
+import { sweepFailureOf } from '../lib/cleanup/sweep-settled.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import {
 	START_DISK_REFUSAL,
@@ -296,4 +301,51 @@ describe('a start that only looks', { timeout: STORE_CASE_TIMEOUT }, () => {
 			})
 		},
 	)
+})
+
+describe('a sweep that cannot read what a lot holds', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('`sweepOf`, the HEAD reflog read refused → each item kept, its route the verb that reads again', () => {
+		const { lot, throwaway } = landedRoundLotOf()
+		failGitReadsOf({ pattern: 'rev-parse --git-path logs/HEAD' })
+		function lineOf(params: { root: string; again: string }): string {
+			const { root, again } = params
+			return `could not read the reflog of HEAD: git rev-parse --git-path logs/HEAD in ${root}; once git reads it again: ${again}`
+		}
+
+		const run = runOf(
+			sweep({
+				lot,
+				now: AGED,
+				host: landingHostOf({}).host,
+				processes: [],
+				deadline: Number.MAX_SAFE_INTEGER,
+			}),
+		)
+
+		expect({
+			closed: run.closed,
+			kept: run.kept.map((one) => [one.item, one.reason]).sort(),
+			stands: [existsSync(lot.worktree), existsSync(throwaway)],
+		}).toEqual({
+			closed: [],
+			kept: [
+				['throwaway', lineOf({ root: throwaway, again: `dialecte lot prune ${lot.name}` })],
+				['worktree', lineOf({ root: lot.worktree, again: `dialecte lot close ${lot.name}` })],
+			],
+			stands: [true, true],
+		})
+	})
+
+	it('`sweepFailureOf` a parser error → its kind and place, never the text it read', () => {
+		let error: unknown
+		try {
+			JSON.parse('{"token":"s3cret" oops')
+		} catch (thrown) {
+			error = thrown
+		}
+
+		expect(sweepFailureOf({ template: SWEEP_FAILED, error })).toBe(
+			'sweep: JSON syntax error at position 18 (line 1 column 19)',
+		)
+	})
 })

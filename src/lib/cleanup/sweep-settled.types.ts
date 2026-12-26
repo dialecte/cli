@@ -40,11 +40,19 @@ export type SweptItem = { lot: string; item: 'worktree' | 'throwaway'; path: str
 /** An item the sweep kept, with why. */
 export type KeptItem = SweptItem & { reason: string }
 
-/** A lot the sweep left because the store cannot read its records, with why: its folder named. */
+/**
+ * A lot the sweep left, with why: the store cannot read its records (its folder named), or its repository is gone (the
+ * path its identity names).
+ */
 export type LeftLot = { lot: string; reason: string }
 
 /** A reason of the sweep's own for leaving a lot: not one a close or prune producer gave. */
-export type SweepKind = 'notSettled' | 'hostUnread' | 'staleRegistration' | 'unreadable'
+export type SweepKind =
+	| 'notSettled'
+	| 'hostUnread'
+	| 'staleRegistration'
+	| 'unreadable'
+	| 'repositoryGone'
 
 /**
  * Everything not closed, counted: lots left for a reason of the sweep's own, and items kept under the full text their
@@ -66,7 +74,7 @@ export type SweptRun = {
 	kept: KeptItem[]
 	/** The lots whose landing needed a host read refused, by the host or for the deadline; by name. */
 	hostUnread: string[]
-	/** The lots whose records the store cannot read; by name, sorted. */
+	/** The lots left for their records or their repository; by name, sorted. */
 	leftLots: LeftLot[]
 	/** The kept worktrees whose node_modules were to move; `moved: false` when the move was refused, failed, or held back. */
 	reclaimed: ReclaimedItem[]

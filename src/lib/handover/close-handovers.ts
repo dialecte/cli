@@ -29,10 +29,10 @@ import { isAtOrInsideReal, realPathOf, realPathThroughAncestors } from '../file-
 import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { isAncestorCommit, mainCheckoutOf, readCommitOrNone, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { deletedBranchTipOf } from '../landing/deleted-branch-tip.ts'
 import { DELETION_ROUTES, WORKTREE_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
 import { landedChangesOf } from '../landing/landed-changes.ts'
-import { deletedBranchTipOf } from '../landing/deleted-branch-tip.ts'
 import { readLiveLanded } from '../landing/landed-record.ts'
 import {
 	droppedHeldText,
