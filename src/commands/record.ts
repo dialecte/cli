@@ -72,6 +72,7 @@ import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { takeRunLock } from '../lib/store/run-lock.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { snapshotTreeRefusal } from '../lib/store/station-kind-refusal.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
 
 import type { RecordVerb } from '../lib/command-map/command-map.types.ts'
@@ -370,6 +371,8 @@ function recordSnapshotHeld(params: {
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('snapshot')}: ${refusal}` })
 	const runningLine = runningEditRefusal({ folder, verb: verbPrefix('snapshot') })
 	if (runningLine) return answerOf({ exitCode: 2, line: runningLine })
+	const treeAnswer = treeBooksAnswerOf({ folder, root, round })
+	if (treeAnswer) return treeAnswer
 	const now = params.now ?? new Date()
 	// derived before the cap check, appended only once every refusal is passed: a raised class raises the cap of this
 	// call (D7), a refused call writes nothing (D30)
@@ -413,6 +416,27 @@ function recordSnapshotHeld(params: {
 			...(warning === undefined ? [] : [warning]),
 		],
 	})
+}
+
+/**
+ * The answer of a snapshot the tree books refuse (exit 2), or of one whose drift read failed (exit 1, the thrown line,
+ * naming the verb once); undefined when the snapshot goes on.
+ */
+function treeBooksAnswerOf(params: {
+	folder: string
+	root: string
+	round: number
+}): CommandResult | undefined {
+	try {
+		const lines = snapshotTreeRefusal({ ...params, verb: verbPrefix('snapshot') })
+		return lines === undefined ? undefined : resultOf({ exitCode: 2, lines })
+	} catch (error) {
+		const prefix = `${verbPrefix('snapshot')}: `
+		const { message } = error as Error
+		// the unread line of the drift read names the verb already, every other thrown message is bare
+		const line = message.startsWith(prefix) ? message : `${prefix}${message}`
+		return answerOf({ exitCode: 1, line })
+	}
 }
 
 /**

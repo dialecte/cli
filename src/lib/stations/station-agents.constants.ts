@@ -51,6 +51,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'test-writer',
 		tier: 'standard',
 		access: 'edit',
+		writes: ['test'],
 		description:
 			'Dialecte lot, test writer of one brief step: writes the tests (and stubs) from the brief and the existing code, proved red with `dialecte tdd red`. Give it the brief step.',
 	},
@@ -58,6 +59,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'test-reviewer',
 		tier: 'strong',
 		access: 'review',
+		writes: [],
 		description:
 			'Dialecte lot, test reviewer of one brief step: reads only the tests against the brief (does each pin a behaviour, would a plausible wrong implementation fail it). Read-only.',
 	},
@@ -65,6 +67,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'implementer',
 		tier: 'standard',
 		access: 'edit',
+		writes: ['production'],
 		description:
 			'Dialecte lot, implementer on a mechanical or fully specified lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief.',
 	},
@@ -72,6 +75,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'implementer-strong',
 		tier: 'strong',
 		access: 'edit',
+		writes: ['production'],
 		description:
 			'Dialecte lot, implementer on a design-heavy lot: changes production code only, until a whole `dialecte tdd green` passes. Give it the brief.',
 	},
@@ -79,6 +83,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'reviewer',
 		tier: 'strong',
 		access: 'review',
+		writes: [],
 		description:
 			'Dialecte lot, independent reviewer: pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions.',
 	},
@@ -86,6 +91,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'fixer',
 		tier: 'standard',
 		access: 'edit',
+		writes: ['test', 'production'],
 		description:
 			'Dialecte lot, fixer on wording and naming findings: fixed, disagreed or escalated per finding. Give it the findings.',
 	},
@@ -93,6 +99,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'eval-runner',
 		tier: 'standard',
 		access: 'edit',
+		writes: [],
 		description:
 			'Runs one skill-eval case of a Dialecte skill, with or without the skill, and leaves the outputs the graders read.',
 	},
@@ -100,6 +107,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'grader',
 		tier: 'strong',
 		access: 'read',
+		writes: [],
 		description:
 			'Grades the output of a skill-eval run against one grader file, pass or fail with the evidence. Read-only.',
 	},
@@ -107,6 +115,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'standard-reader',
 		tier: 'standard',
 		access: 'read',
+		writes: [],
 		description:
 			'Independent reader of the IEC standard markdown for one question, with line references. Read-only.',
 	},
@@ -114,6 +123,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		name: 'searcher',
 		tier: 'fast',
 		access: 'read',
+		writes: [],
 		description:
 			'Finds where something lives in a Dialecte repository (files, symbols, API paths) and answers with paths and line numbers. Read-only.',
 	},

@@ -35,8 +35,13 @@ export function rebaseOnto(params: RebaseOntoParams): RebaseOntoAnswer {
 	return { kind: 'conflict', files }
 }
 
-/** Whether git holds a rebase in progress in `worktree`: one of its rebase state folders exists. */
-function isRebasing(params: { worktree: string }): boolean {
+/**
+ * Whether git holds a rebase in progress in `worktree`: one of its rebase state folders exists.
+ *
+ * @intent tell whether a worktree is stopped in a rebase
+ * @internal
+ */
+export function isRebasing(params: { worktree: string }): boolean {
 	return REBASE_STATE_PATHS.some((state) => {
 		const path = readGit({ root: params.worktree, args: ['rev-parse', '--git-path', state] }).trim()
 		return existsSync(isAbsolute(path) ? path : join(params.worktree, path))
