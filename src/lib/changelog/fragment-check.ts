@@ -97,7 +97,8 @@ function listChangeOf(params: { root: string; base: string }): string[] {
 /**
  * The fragment-asking entries of the package at `root`: `FRAGMENT_ASKING_FILES` and its package.json's
  * `dialecte.changelog.asking`; the problem, naming the field, when `dialecte.changelog` is there and is no object, its
- * `asking` no list, or the list holds entries that are no path as git names a changed file (`isGitPath`, each named).
+ * `asking` no list, or the list holds entries that are no path as git names a changed file (`isGitPath`); each is
+ * named by its position, never its value.
  */
 function askingEntriesOf(params: { root: string }): { entries: string[] } | { problem: string } {
 	const changelog: unknown = readPackageJson(params.root).dialecte?.changelog
@@ -110,12 +111,12 @@ function askingEntriesOf(params: { root: string }): { entries: string[] } | { pr
 	if (listed === undefined) return { entries: [...FRAGMENT_ASKING_FILES] }
 	if (!Array.isArray(listed))
 		return { problem: FRAGMENT_CHECK_LINES.badAskingList.replace('{field}', FRAGMENT_ASKING_FIELD) }
-	const bad = listed.filter((entry) => !isGitPath(entry))
+	const bad = listed.flatMap((entry, index) => (isGitPath(entry) ? [] : [`entry #${index}`]))
 	if (bad.length > 0)
 		return {
 			problem: FRAGMENT_CHECK_LINES.badAskingEntries
 				.replace('{field}', FRAGMENT_ASKING_FIELD)
-				.replace('{entries}', () => bad.map((entry) => JSON.stringify(entry)).join(', ')),
+				.replace('{entries}', bad.join(', ')),
 		}
 	return { entries: [...FRAGMENT_ASKING_FILES, ...listed.filter(isGitPath)] }
 }

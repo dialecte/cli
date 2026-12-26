@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { appendLine, overLimitMessage } from '../events/write-event.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { forbiddenWordRefusal } from '../review-rounds/option-checks.ts'
@@ -161,7 +162,7 @@ export function overlapGoAheadRefusal(params: {
 		} catch (error) {
 			return fillMessage({
 				template: PUBLIC_TEXT_UNCHECKED_REFUSAL,
-				values: { verb, option, reason: (error as Error).message },
+				values: { verb, option, reason: errorTextOf(error) },
 			})
 		}
 		if (label !== undefined)

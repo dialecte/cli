@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { YAML_READ_OPTIONS } from '../yaml.constants.ts'
 import {
 	CI_WORKFLOW_PATH,
 	FLOW_REFUSAL,
@@ -91,7 +92,7 @@ function triggersOf(on: unknown): string[] {
 /** YAML text parsed, or undefined when it is not YAML. */
 function parsedYaml(text: string): unknown {
 	try {
-		return parse(text)
+		return parse(text, YAML_READ_OPTIONS)
 	} catch {
 		return undefined
 	}

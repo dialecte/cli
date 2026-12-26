@@ -2,7 +2,7 @@ import { chmodSync } from 'node:fs'
 import { createServer } from 'node:net'
 
 import { stationRefusalOf } from '../station/station-refusal.ts'
-import { relaySocketRemovedOf } from './relay-folder.ts'
+import { errorCodeOrNameOf, relaySocketRemovedOf } from './relay-folder.ts'
 import { relayHistoryOf } from './relay-history.ts'
 import { relayReadersOf } from './relay-readers.ts'
 import { relayTalkOf } from './relay-talk.ts'
@@ -96,7 +96,7 @@ function listeningOf(params: {
 			refusal: 'relay-folder-unsafe',
 			values: {
 				path: address.path,
-				why: error instanceof Error ? error.message : String(error),
+				why: errorCodeOrNameOf(error),
 			},
 		})
 	}

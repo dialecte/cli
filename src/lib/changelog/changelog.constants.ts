@@ -39,7 +39,7 @@ export const FRAGMENT_CHECK_LINES = {
 	badChangelog: '{field} in package.json is not an object: write { "asking": [<paths>] }',
 	badAskingList: '{field} in package.json is not a list of paths',
 	badAskingEntries:
-		'{field} in package.json holds {entries}: git names a changed file by a path relative to the package with / separators - no leading ./ or /, no ../, ./ or // inside, no backslash, no spaces around, no glob',
+		'{field} in package.json, {entries}: git names a changed file by a path relative to the package with / separators - no leading ./ or /, no ../, ./ or // inside, no backslash, no spaces around, no glob',
 	release: 'a release (CHANGELOG.md edited): its version section answers the change',
 	problem: '{file}: {problem}',
 	unreadable: 'the change since {base} cannot be read: {reason}',

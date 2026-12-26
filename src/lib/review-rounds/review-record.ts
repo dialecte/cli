@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { viewDeclaredHighOf } from '../design/declared-sources.ts'
 import { lotDesignStandingOf } from '../design/design-standing.ts'
 import { DESIGN_STATES } from '../design/design.constants.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { pairRuns } from '../events/pair-runs.ts'
 import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
@@ -124,7 +125,7 @@ export function refreshReviewRecord(params: { folder: string }): string | undefi
 		writeReviewRecord(params)
 		return undefined
 	} catch (error) {
-		return `! ${STORE_FILES.review} not written: ${(error as Error).message}`
+		return `! ${STORE_FILES.review} not written: ${errorTextOf(error)}`
 	}
 }
 

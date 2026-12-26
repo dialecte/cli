@@ -216,18 +216,18 @@ describe('readReferencePatterns', () => {
 		})
 
 		expect(() => readReferencePatterns(root)).toThrow(
-			/clause citation.*never.*plan tag, acceptance criterion, ticket number/,
+			'dialecte.allowReferences, entry #0 can never be allowed (only a tag can); allowable: plan tag, acceptance criterion, ticket number',
 		)
 	})
 
-	it('contributor with allowReferences: ["clause citation"] → throws, naming it and what may be allowed', () => {
+	it('contributor with allowReferences: ["clause citation"] → throws, naming its position and what may be allowed', () => {
 		const root = packageDeclaring({
 			dialecte: { profile: 'contributor', allowReferences: ['clause citation'] },
 			name: 'app',
 		})
 
 		expect(() => readReferencePatterns(root)).toThrow(
-			/clause citation.*never.*plan tag, acceptance criterion, ticket number/,
+			'dialecte.allowReferences, entry #0 can never be allowed (only a tag can); allowable: plan tag, acceptance criterion, ticket number',
 		)
 	})
 
