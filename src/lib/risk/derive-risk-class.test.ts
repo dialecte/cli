@@ -520,6 +520,11 @@ describe('the cli declared list', () => {
 			'src/lib/gate/hook-design.ts',
 			'src/lib/gate/hook-scope.ts',
 			'src/lib/tdd/**',
+			'templates/ci/**',
+			'.github/workflows/**',
+			'src/lib/ci/**',
+			'src/lib/cli-floor/**',
+			'src/commands/ci.ts',
 		])
 	})
 })
