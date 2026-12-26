@@ -3,7 +3,7 @@
  * unsettled is one `!` line under the tdd step, whatever that step answers, a declared partial commit's skip included;
  * a read that fails fails the step, naming the read and the route.
  */
-import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
@@ -314,7 +314,7 @@ describe(
 			tail: (lot: GivenLot) => string[]
 		}
 
-		// guard: came green with the shared frozen check built earlier in this change; both rows fail without it
+		// guard: came green with the shared frozen check built earlier in this change; every row fails without it
 		it.each<RefusedRow>([
 			{
 				name: 'the ledger is no JSON',
@@ -337,6 +337,23 @@ describe(
 					`gate --hook: the commit of ${lot.name} is refused: the tdd ledger is not the one ${END_NAME} read, and test code changed after that end, with no test-writer station open:`,
 					`  changed: ${TEST_FILE}`,
 					`route: put that ledger back, or undo each edit (a file reads as it was with \`git show ${lot.tree}:<file>\`; one it does not hold is new: take it out), commit again; to keep an edit, undo it, end this station, then make it again in a test-writer station`,
+				],
+			},
+			{
+				// on a branch no lot names, the scope step reads no record of the lot: the frozen check is the first to
+				name: "the lot's answers cannot be listed, committed on a branch no lot names",
+				given: async () => {
+					const lot = await endedLot({ ledger: 'recorded' })
+					git({ root: lot.root, args: ['switch', '-q', '-c', 'side'] })
+					const answers = join(lot.lotFolder, 'answers')
+					rmSync(answers, { recursive: true, force: true })
+					writeFileSync(answers, '')
+					return lot
+				},
+				step: FROZEN_UNREAD_LINE,
+				tail: (lot) => [
+					`gate --hook: the commit of ${lot.name} is refused: whether frozen test code changed is not known: ENOTDIR: not a directory, scandir '${join(realpathSync(lot.lotFolder), 'answers')}'`,
+					'route: repair what that line names, then commit again',
 				],
 			},
 		])('$name -> the tdd step fails, naming it and the route', async (row) => {

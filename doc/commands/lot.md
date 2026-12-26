@@ -843,8 +843,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     line in events.jsonl) the end goes on with one line, ! lot station: not checked: ..., naming why
     (at most 5 files, then the count of the rest), and its event records that reason (unchecked); a
     read the end needs that fails, of the worktree's tree or ledger it hands over or of the check,
-    refuses it (exit 2, nothing written), naming the read and the route; every end records the
-    ledger's entry count and the fingerprint of its last entry, a retry never compares them
+    refuses it (exit 2, nothing written), naming the read and the route, except an events.jsonl that
+    cannot be read at all, which fails the call before any check (exit 1, nothing written, the event
+    could not be written); every end records the ledger's entry count and the fingerprint of its
+    last entry, a retry never compares them
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and

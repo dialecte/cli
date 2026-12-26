@@ -1,6 +1,7 @@
 /** A landed lot that reopens: the reopen transition, the ready mark a land appends, the reopen rounds (RW-1). */
 import { basename, join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { pairRuns } from '../events/pair-runs.ts'
 import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
@@ -146,7 +147,7 @@ function mergedTipOf(params: { lotFolder: string }): { tip?: string } | { unknow
 		if (state.kind === 'unknown') return { unknown: state.reason }
 		return state.kind === 'merged' ? { tip: state.tip } : {}
 	} catch (error) {
-		return { unknown: error instanceof Error ? error.message : String(error) }
+		return { unknown: errorTextOf(error) }
 	}
 }
 

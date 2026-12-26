@@ -20,6 +20,7 @@ import {
 	looseObjectOf,
 	recordWalkUpTo,
 	stationOfGoneWorktree,
+	writeStart,
 } from '../../test/lot-station-workspace.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
 import {
@@ -310,6 +311,38 @@ describe(
 				written: eventsOf(lot).length - before,
 				unchecked: uncheckedOfLast(lot),
 			}).toEqual(namedEnd('the worktree is gone'))
+		})
+
+		it('the last end recorded no ledger count, a frozen test edited, the end with --json -> `unchecked` holds the reason', () => {
+			const { lot, run } = implementerLot()
+			stripEndFields({ lot, fields: ['ledgerEntries', 'ledgerTail'] })
+			const reason = `${lastEndOf(lot).name} recorded no ledger count; test code changed after it: ${FROZEN}`
+			rewrite(lot)
+
+			const answered = endRun({ lot, name: 'implementer', run, words: ['--json'] })
+
+			expect({
+				exitCode: answered.exitCode,
+				unchecked: (JSON.parse(answered.output) as { unchecked?: unknown }).unchecked,
+				recorded: uncheckedOfLast(lot),
+			}).toEqual({ exitCode: 0, unchecked: reason, recorded: reason })
+		})
+
+		it('the worktree folder gone with a test-writer station open, its end -> written, no `!` line and no field', () => {
+			const lot = createLinkedTreeLot()
+			anchorEndInLinked({ lot })
+			const run = writeStart({ lot, station: 'test-writer', key: { step: 1 } })
+			rmSync(lot.worktree, { recursive: true, force: true })
+			const before = eventsOf(lot).length
+
+			const answered = stationOfGoneWorktree({ lot, words: ['end', 'test-writer', '--run', run] })
+
+			expect({
+				exitCode: answered.exitCode,
+				marked: answered.output.split('\n').filter((line) => line.startsWith('!')),
+				written: eventsOf(lot).length - before,
+				unchecked: uncheckedOfLast(lot),
+			}).toEqual(SILENT_END)
 		})
 
 		it('three implementer ends around a swapped ledger: the one that met the swap and the one that met the real ledger again are recorded', () => {

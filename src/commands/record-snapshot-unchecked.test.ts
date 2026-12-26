@@ -14,6 +14,7 @@ import {
 import { join } from 'node:path'
 
 import { looseObjectOf } from '../../test/lot-station-workspace.ts'
+import { writeFiles } from '../../test/scratch-repository.ts'
 import { stampLastEndTree } from '../../test/station-end-tree.ts'
 import {
 	createBriefTreeLot,
@@ -114,6 +115,23 @@ describe(
 				exitCode: 0,
 				second: `${NOT_CHECKED}${reason}`,
 				written: ['round-1', 'round-1.base', 'round-1.deleted', 'round-1.state'],
+			})
+		})
+
+		it('src/a.ts modified and the skills sync manifest no JSON around a token, a snapshot -> exit 1, the fault named, the text never quoted, nothing written', () => {
+			const lot = anchoredLot()
+			changeA(lot, 3)
+			writeFiles({
+				root: lot.worktree,
+				files: { '.claude/skills/.dialecte-skills.json': '{ "installed": token-s3cr3t }\n' },
+			})
+			const before = namesOf(lot)
+
+			const answered = snapshotLot({ lot, round: 1 })
+
+			expect({ answered, names: namesOf(lot) }).toEqual({
+				answered: { exitCode: 1, output: 'lot snapshot: JSON syntax error' },
+				names: before,
 			})
 		})
 

@@ -6,12 +6,18 @@ import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { stripEndFields } from '../../test/frozen-edit-lot.ts'
+import { recordingHost } from '../../test/land-lot.ts'
+import { LOT_NAME } from '../../test/lot-describe.constants.ts'
 import {
 	eventsOf,
 	looseObjectOf,
 	recordWalkUpTo,
 	station,
 } from '../../test/lot-station-workspace.ts'
+import { reopenableLot, startIn } from '../../test/reopen-lot.ts'
+import { recordsOf, reopenWords } from '../../test/reopen-station.ts'
+import { eventOf } from '../../test/report-events.ts'
+import { writeFiles } from '../../test/scratch-repository.ts'
 import { stampLastEndTree } from '../../test/station-end-tree.ts'
 import { STATION_TREE_ANCHOR_STATION } from '../../test/station-tree-lot.constants.ts'
 import {
@@ -256,6 +262,74 @@ describe(
 				exitCode: 0,
 				marked: [],
 				recorded: { kind: 'station.start', unchecked: undefined },
+			})
+		})
+
+		it.each([
+			['no JSON around a token', '{ "installed": token-s3cr3t }\n', 'JSON syntax error'],
+			[
+				'a comma missing before a token',
+				'{"installed": [] "token": "s3cr3t"}\n',
+				'JSON syntax error at position 17 (line 1 column 18)',
+			],
+		])(
+			'src/a.ts changed after the end, the skills sync manifest %s, implementer start -> refused, the fault and its place named, the text never quoted',
+			(_name, text, problem) => {
+				const lot = anchoredLot()
+				changeA(lot, 3)
+				writeFiles({ root: lot.worktree, files: { '.claude/skills/.dialecte-skills.json': text } })
+				const before = eventsOf(lot).length
+
+				const answered = answerTo(lot, IMPLEMENTER_START)
+
+				expect({ answered, written: eventsOf(lot).length - before }).toEqual({
+					answered: {
+						exitCode: 2,
+						output: [
+							`lot station: the implementer station of ${lot.name} cannot start: a read its checks need failed: ${problem}`,
+							'route: repair what that line names, then run this start again',
+						].join('\n'),
+					},
+					written: 0,
+				})
+			},
+		)
+
+		it('a --reopen start on a lot whose last end holds a tree git does not have -> reopened, the `!` line last, the reason recorded', () => {
+			const lot = reopenableLot()
+			const at = '2026-11-27T09:30:00.000Z'
+			const end = eventOf({
+				id: 'ev-reopen-end',
+				at,
+				kind: 'station.end',
+				lot: LOT_NAME,
+				run: 'ev-reopen-run',
+				station: 'implementer',
+				step: 1,
+				stateTree: 'f'.repeat(40),
+			})
+			appendFileSync(join(lot.lotFolder, 'events.jsonl'), `${JSON.stringify(end)}\n`)
+			const reason = `git no longer holds the tree of the end of run ev-reopen-run (${at})`
+
+			const answered = startIn({ lot, words: reopenWords(), host: recordingHost().host })
+
+			const written = recordsOf(lot).events.at(-1) as unknown as {
+				run?: unknown
+				unchecked?: unknown
+			}
+			expect({
+				exitCode: answered.exitCode,
+				output: answered.output,
+				unchecked: written.unchecked,
+			}).toEqual({
+				exitCode: 0,
+				output: [
+					`lot station: ${LOT_NAME} test-writer started, run ${written.run}`,
+					`lot station: ${LOT_NAME} reopened: change request #7, landed at ${lot.head.slice(0, 12)}, is superseded; the lot reads working until lot land lands it again (reopen review round 1)`,
+					`next: dialecte lot station ${LOT_NAME} end test-writer --run ${written.run}`,
+					`${NOT_CHECKED}${reason}`,
+				].join('\n'),
+				unchecked: reason,
 			})
 		})
 

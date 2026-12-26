@@ -1,3 +1,4 @@
+import { errorTextOf } from '../error-reason.ts'
 import { BROKEN_OBJECT_PATTERN, STATION_CHECK_LINES } from './station-check.constants.ts'
 
 /** The lines of a refusal over a failed read: its head, the route, and the way out when git names a broken object. */
@@ -15,8 +16,8 @@ export function unreadRefusalLines(params: {
 }
 
 /**
- * The one `catch` of the station checks: a check that throws answers `unread`, with the error's own message, and never
- * passes in silence.
+ * The one `catch` of the station checks: a check that throws answers `unread`, with the error's message as a person
+ * reads it (`errorTextOf`), and never passes in silence.
  */
 export function stationCheckOf<Answer>(params: {
 	make: () => Answer
@@ -26,7 +27,7 @@ export function stationCheckOf<Answer>(params: {
 	try {
 		return params.make()
 	} catch (error) {
-		const problem = error instanceof Error ? error.message : String(error)
+		const problem = errorTextOf(error)
 		return { kind: 'unread', lines: params.unreadLinesOf(problem) }
 	}
 }

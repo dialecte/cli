@@ -13,6 +13,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
@@ -442,7 +443,7 @@ function treeBooksAnswerOf(params: {
 			return { exit: resultOf({ exitCode: 2, lines: check.lines }) }
 		return check.kind === 'unchecked' ? { unchecked: check.reason } : {}
 	} catch (error) {
-		const line = `${verbPrefix('snapshot')}: ${(error as Error).message}`
+		const line = `${verbPrefix('snapshot')}: ${errorTextOf(error)}`
 		return { exit: answerOf({ exitCode: 1, line }) }
 	}
 }
