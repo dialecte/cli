@@ -23,7 +23,7 @@ export type RunningCli = {
 }
 
 /** A command the cli floor guards: its refusal and hints name it. */
-export type FloorCommand = 'lot' | 'tdd' | 'handover'
+export type FloorCommand = 'lot' | 'tdd' | 'handover' | 'runner'
 
 /** A command the self-judge guard guards: the floor's, and `gate`. */
 export type GuardedCommand = FloorCommand | 'gate'

@@ -29,6 +29,7 @@ import { ORCHESTRATE_DEFINITION } from './definitions/orchestrate.constants.ts'
 import { PLAN_DEFINITION } from './definitions/plan.constants.ts'
 import { RULES_DEFINITION } from './definitions/rules.constants.ts'
 import { RUN_DEFINITION } from './definitions/run.constants.ts'
+import { RUNNER_DEFINITION } from './definitions/runner.constants.ts'
 import { SCHEMA_DEFINITION } from './definitions/schema.constants.ts'
 import { SKILLS_DEFINITION } from './definitions/skills.constants.ts'
 import { STANDARD_DEFINITION } from './definitions/standard.constants.ts'
@@ -146,6 +147,7 @@ export const COMMAND_DEFINITIONS = [
 	MUTANTS_DEFINITION,
 	HANDOVER_DEFINITION,
 	ORCHESTRATE_DEFINITION,
+	RUNNER_DEFINITION,
 	WORKTREE_DEFINITION,
 	DOCTOR_DEFINITION,
 	MODELS_DEFINITION,

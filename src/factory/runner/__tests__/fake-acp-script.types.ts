@@ -22,6 +22,8 @@ export type FakeSessionScript = {
 	replayOnLoad?: readonly Record<string, unknown>[]
 	/** `session/new` answers auth-required (`-32000`) with this message. */
 	authRequiredOnNew?: string
+	/** The agent exits with code 1 when it gets `session/new`, without answering. */
+	exitOnNew?: boolean
 	/** `session/new` fails with this message when its `_meta` holds a sandbox. */
 	failNewWhenSandbox?: string
 	/** The id the effort option carries (default `effort`); its ACP category stays `thought_level`. */
@@ -44,7 +46,17 @@ export type FakeTurnStep =
 	/** `sessionId` replaces the session's own id on the update (a notification about another session). */
 	| { kind: 'mode-update'; modeId: string; sessionId?: string }
 	| { kind: 'config-mode-update'; value: string; sessionId?: string }
-	| { kind: 'permission'; options: readonly { optionId: string; name: string; kind: string }[] }
+	| {
+			kind: 'permission'
+			options: readonly { optionId: string; name: string; kind: string }[]
+			/** What the request says of the tool call; the fake's own id when left out. */
+			toolCall?: {
+				kind?: string
+				title: string
+				locations?: readonly { path: string }[]
+				rawInput?: unknown
+			}
+	  }
 	| { kind: 'fs-read'; path: string }
 	| { kind: 'raw-line'; line: string }
 	| {
@@ -60,6 +72,8 @@ export type FakeTurnStep =
 	| { kind: 'wait-for-cancel' }
 	/** Holds the turn for a while: another message can arrive meanwhile. */
 	| { kind: 'pause'; milliseconds: number }
+	/** Holds the turn until the file exists: the case releases it. */
+	| { kind: 'wait-for-file'; path: string }
 
 /** How a turn ends. */
 export type FakeTurnEnd =
@@ -79,7 +93,12 @@ export type FakeTurnEnd =
 	| { kind: 'exit'; code: number }
 	| { kind: 'cancelled' }
 
-export type FakeTurn = { steps: readonly FakeTurnStep[]; end: FakeTurnEnd }
+export type FakeTurn = {
+	steps: readonly FakeTurnStep[]
+	end: FakeTurnEnd
+	/** The turn goes on through a `session/cancel`, as if the agent never read it. */
+	ignoreCancel?: boolean
+}
 
 export type FakeAcpScript = {
 	initialize: {
@@ -98,6 +117,8 @@ export type FakeAcpScript = {
 	turns: readonly FakeTurn[]
 	/** `session/close` is answered (otherwise `-32601`). */
 	answerClose: boolean
+	/** `session/close` is answered once this file exists: the case holds the close and releases it. */
+	closeGate?: string
 	/** `session/close` is answered after this long (default: at once). */
 	closeAfterMs?: number
 }

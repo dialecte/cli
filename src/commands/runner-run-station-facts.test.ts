@@ -1,0 +1,198 @@
+/**
+ * A reported fact the lot's station words refuse: the end is still written with the verdict, without that fact, and one
+ * line says it was left out. The station verb is the real one, so its own field rules judge the end.
+ */
+import { createSystemClock } from '../lib/progress/system-clock.ts'
+import { startAndEndOf, withStationCase } from './__tests__/station-case.ts'
+
+import { describe, expect, it } from 'vitest'
+
+import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
+import type { Clock } from '../factory/runner/runner.types.ts'
+
+const VERDICT_CHUNK = { kind: 'chunk' as const, text: 'verdict: approve' }
+
+/** A turn that says its verdict and reports a cost, four token counts and a served model, each good unless given. */
+function factTurnOf(
+	facts: {
+		cost?: { amount: number; currency: string }
+		inputTokens?: number
+		model?: string
+	} = {},
+): FakeTurn {
+	const { cost = { amount: 0.25, currency: 'USD' }, inputTokens = 1, model = 'model-a' } = facts
+	const usage = {
+		inputTokens,
+		outputTokens: 2,
+		cachedReadTokens: 3,
+		cachedWriteTokens: 4,
+		totalTokens: 10,
+	}
+	return {
+		steps: [{ kind: 'usage', used: 10, size: 100, cost }, VERDICT_CHUNK],
+		end: {
+			kind: 'result',
+			stopReason: 'end_turn',
+			usage,
+			modelUsage: [{ model, token_count: 1 }],
+		},
+	}
+}
+
+/** A clock whose time goes back a second at every read, as a wall clock set back during a run. */
+function steppedBackClock(): Clock {
+	const system = createSystemClock()
+	let now = system.now()
+	return {
+		now: () => (now -= 1_000),
+		sleep: (milliseconds) => system.sleep(milliseconds),
+		setTimeout: (params) => system.setTimeout(params),
+		clearTimeout: (timer) => system.clearTimeout(timer),
+	}
+}
+
+/** The facts of a recorded end: its money, its token counts, its served model and whether it has a duration. */
+type KeptFacts = {
+	money?: { amount: number; currency: string }
+	tokens?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
+	model?: string
+	isTimed: boolean
+}
+
+const MONEY = { amount: 0.25, currency: 'USD' }
+const TOKENS = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }
+const TOKENS_BUT_INPUT = { output: 2, cacheRead: 3, cacheWrite: 4 }
+const MODEL = 'model-a'
+
+const BUT_MONEY: KeptFacts = { tokens: TOKENS, model: MODEL, isTimed: true }
+const BUT_INPUT: KeptFacts = { money: MONEY, tokens: TOKENS_BUT_INPUT, model: MODEL, isTimed: true }
+const BUT_MODEL: KeptFacts = { money: MONEY, tokens: TOKENS, isTimed: true }
+const BUT_DURATION: KeptFacts = { money: MONEY, tokens: TOKENS, model: MODEL, isTimed: false }
+
+/** The word by which a line names each fact. */
+const FACT_WORDS = {
+	money: /cost|money|currency/u,
+	tokens: /token/u,
+	model: /model/u,
+	duration: /duration/u,
+}
+
+type FactRow = {
+	name: string
+	turn: FakeTurn
+	clock?: () => Clock
+	/** The fact the lot refuses: the only one the line may name. */
+	refused: keyof typeof FACT_WORDS
+	kept: KeptFacts
+}
+
+/** The counts the end holds, one with no value left out. */
+function countsOf(tokens: unknown): KeptFacts['tokens'] {
+	if (typeof tokens !== 'object' || tokens === null) return undefined
+	return Object.fromEntries(Object.entries(tokens).filter(([, count]) => count !== null))
+}
+
+/** The part of the end the case reads: the verdict, the exit and the facts kept on it. */
+function endReadOf(params: { end: object | undefined }) {
+	const end = (params.end ?? {}) as Record<string, unknown>
+	return {
+		verdict: end.verdict,
+		exit: end.exit,
+		kept: {
+			...(end.money !== undefined && { money: end.money }),
+			...(end.tokens !== undefined && { tokens: countsOf(end.tokens) }),
+			...(end.model !== undefined && { model: end.model }),
+			isTimed: typeof end.duration === 'number',
+		},
+	}
+}
+
+/** The facts `lines` name. */
+function namedOf(lines: readonly string[]): string[] {
+	const text = lines.join('\n')
+	return Object.entries(FACT_WORDS).flatMap(([fact, word]) => (word.test(text) ? [fact] : []))
+}
+
+describe('runStation: a reported fact the lot would refuse -> the end written without it, the fact named', () => {
+	it.skipIf(process.platform === 'win32').each<FactRow>([
+		{
+			name: 'a negative cost -> the end without money, the cost named',
+			turn: factTurnOf({ cost: { amount: -0.01, currency: 'USD' } }),
+			refused: 'money',
+			kept: BUT_MONEY,
+		},
+		{
+			name: 'a cost of 1e21 -> the end without money, the cost named',
+			turn: factTurnOf({ cost: { amount: 1e21, currency: 'USD' } }),
+			refused: 'money',
+			kept: BUT_MONEY,
+		},
+		{
+			name: 'an empty currency -> the end without money, the cost named',
+			turn: factTurnOf({ cost: { amount: 0.01, currency: '' } }),
+			refused: 'money',
+			kept: BUT_MONEY,
+		},
+		{
+			name: 'a currency of two words -> the end without money, the cost named',
+			turn: factTurnOf({ cost: { amount: 0.01, currency: 'US Dollar' } }),
+			refused: 'money',
+			kept: BUT_MONEY,
+		},
+		{
+			name: 'fractional input tokens -> the end without that count, the tokens named',
+			turn: factTurnOf({ inputTokens: 1.5 }),
+			refused: 'tokens',
+			kept: BUT_INPUT,
+		},
+		{
+			name: 'negative input tokens -> the end without that count, the tokens named',
+			turn: factTurnOf({ inputTokens: -1 }),
+			refused: 'tokens',
+			kept: BUT_INPUT,
+		},
+		{
+			name: 'a control character in the served model -> the end without the model, the model named',
+			turn: factTurnOf({ model: 'model\u0007bell' }),
+			refused: 'model',
+			kept: BUT_MODEL,
+		},
+		{
+			name: 'a clock set back during the run -> the end without a duration, the duration named',
+			turn: factTurnOf(),
+			clock: steppedBackClock,
+			refused: 'duration',
+			kept: BUT_DURATION,
+		},
+	])(
+		'$name',
+		async ({ turn, clock, refused, kept }) => {
+			await withStationCase({
+				station: 'reviewer',
+				round: 1,
+				script: { turns: [turn] },
+				deps: () => (clock === undefined ? {} : { clock: clock() }),
+				check: async (run) => {
+					const report = await run.running
+
+					const { end } = startAndEndOf(run.recorded())
+					const told = run.lines.filter((line) => line.includes('left out'))
+					expect({
+						...endReadOf({ end }),
+						isRefused: 'endRefused' in report,
+						told: told.length,
+						named: namedOf(told),
+					}).toEqual({
+						verdict: 'approve',
+						exit: 0,
+						kept,
+						isRefused: false,
+						told: 1,
+						named: [refused],
+					})
+				},
+			})
+		},
+		60_000,
+	)
+})

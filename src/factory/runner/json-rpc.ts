@@ -1,11 +1,10 @@
-import { createInterface } from 'node:readline'
-
 import { isRecord } from '../is-record.ts'
 import {
 	JSON_RPC_CONNECTION_CLOSED,
 	JSON_RPC_INTERNAL_ERROR,
 	JSON_RPC_VERSION,
 } from './json-rpc.constants.ts'
+import { lineReaderOf } from './line-reader.ts'
 
 import type {
 	JsonRpcAnswer,
@@ -38,16 +37,18 @@ export function openJsonRpc(params: OpenJsonRpcParams): JsonRpcConnection {
 		return resolve
 	}
 
-	const lines = createInterface({ input })
-	lines.on('line', function onLine(line) {
-		routeLine({ line, handlers, takePending, send })
-	})
 	function closeAll(): void {
 		closed = true
 		for (const resolve of pending.values()) resolve(closedAnswer())
 		pending.clear()
 	}
-	lines.on('close', closeAll)
+	lineReaderOf({
+		input,
+		onLine(line) {
+			routeLine({ line, handlers, takePending, send })
+		},
+		onEnd: closeAll,
+	})
 
 	return {
 		request(request) {

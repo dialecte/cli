@@ -1,0 +1,119 @@
+import { RUN_EXIT_CODES } from './station-run.constants.ts'
+import {
+	DURATION_DECIMALS,
+	PARTIAL_SUFFIX,
+	RUNNER_AGENT_PREFIX,
+} from './station-words.constants.ts'
+
+import type { RunObservation } from '../runner.types.ts'
+import type {
+	RunnerVocabulary,
+	StationPlan,
+	StationRunOutcome,
+	StationRunResult,
+} from './station-run.types.ts'
+
+/** The words of `lot station <lot> start <station>` for a run: its key, executor, tier, settings, session and agent. */
+export function stationStartWordsOf(params: {
+	plan: StationPlan
+	observation: RunObservation
+}): readonly string[] {
+	const { plan, observation } = params
+	return [
+		...(plan.step !== null ? ['--step', String(plan.step)] : []),
+		...(plan.step === null && plan.round !== null ? ['--round', String(plan.round)] : []),
+		...(plan.attempt === null ? [] : ['--attempt', String(plan.attempt)]),
+		'--executor',
+		'command',
+		'--tier',
+		observation.askedTier,
+		...(observation.setModel === undefined ? [] : ['--model', observation.setModel]),
+		...(observation.setEffort === undefined ? [] : ['--effort', observation.setEffort]),
+		...(plan.vendor === undefined ? [] : ['--vendor', plan.vendor]),
+		'--session',
+		observation.sessionId,
+		'--agent',
+		agentTextOf({ observation }),
+	]
+}
+
+/** The words of `lot station <lot> end <station>` for a run: its run id, exit, verdict and what was observed. */
+export function stationEndWordsOf(params: {
+	plan: StationPlan
+	run: string
+	result: StationRunResult
+	vocabulary: RunnerVocabulary
+}): readonly string[] {
+	const { run, result, vocabulary } = params
+	const { observation } = result
+	if ('via' in observation) throw new Error('the end words of a print run are not written yet')
+	const verdict = endVerdictOf({ result })
+	const model = modelOf({ observation, vocabulary })
+	return [
+		'--run',
+		run,
+		'--exit',
+		String(result.exit),
+		...(verdict === undefined ? [] : ['--verdict', verdict]),
+		'--session',
+		observation.sessionId,
+		...(model === undefined ? [] : ['--model', model]),
+		...(observation.setEffort === undefined ? [] : ['--effort', observation.setEffort]),
+		'--tier',
+		observation.askedTier,
+		'--tokens-in',
+		String(observation.tokens.input),
+		'--tokens-out',
+		String(observation.tokens.output),
+		'--tokens-cache-read',
+		String(observation.tokens.cacheRead),
+		'--tokens-cache-write',
+		String(observation.tokens.cacheWrite),
+		...(observation.cost === undefined
+			? []
+			: [
+					'--money',
+					observation.cost.amount.toFixed(vocabulary.moneyDecimals),
+					observation.cost.currency,
+				]),
+		'--duration',
+		(observation.durationMs / 1000).toFixed(DURATION_DECIMALS),
+		'--agent',
+		`${agentTextOf({ observation })}${result.partial ? PARTIAL_SUFFIX : ''}${outsideTextOf({ result })}`,
+	]
+}
+
+function agentTextOf(params: { observation: RunObservation }): string {
+	return `${RUNNER_AGENT_PREFIX} ${params.observation.agentPin}`
+}
+
+/** `; outside <p> prompts <a> answers <c> cancels` when a person sent anything. */
+function outsideTextOf(params: { result: StationRunResult }): string {
+	const { prompts, answers, cancels } = params.result.outside
+	if (prompts + answers + cancels === 0) return ''
+	return `; outside ${prompts} prompts ${answers} answers ${cancels} cancels`
+}
+
+/** The served models: one as it is, several joined by `+` while the word fits, none left out. */
+function modelOf(params: {
+	observation: RunObservation
+	vocabulary: RunnerVocabulary
+}): string | undefined {
+	const joined = params.observation.servedModels.join('+')
+	return joined === '' || joined.length > params.vocabulary.wordLimit ? undefined : joined
+}
+
+/** The engine word of a run that did not end well, else the own word the station said. */
+export function endVerdictOf(params: { result: StationRunResult }): string | undefined {
+	const row = RUN_EXIT_CODES[exitRowOf({ outcome: params.result.outcome })]
+	return 'verdict' in row ? row.verdict : params.result.verdict
+}
+
+/** The `RUN_EXIT_CODES` row of an outcome. */
+export function exitRowOf(params: { outcome: StationRunOutcome }): keyof typeof RUN_EXIT_CODES {
+	const { outcome } = params
+	if (outcome.kind === 'budget') return 'limit'
+	if (outcome.kind !== 'ended') return outcome.kind
+	if (outcome.stopReason === 'refusal') return 'refusal'
+	return outcome.stopReason === 'end_turn' ? 'ended' : 'limit'
+}

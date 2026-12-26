@@ -1,0 +1,568 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "runner.schema.json",
+	"$comment": "Output of `dialecte runner <verb> --json`, schema version 1: one object per call, one frame per line for attach.",
+	"title": "The output of runner --json",
+	"oneOf": [
+		{ "$ref": "#/$defs/run" },
+		{ "$ref": "#/$defs/list" },
+		{ "$ref": "#/$defs/frame" },
+		{ "$ref": "#/$defs/ack" },
+		{ "$ref": "#/$defs/refusal" },
+		{ "$ref": "lot-exit.schema.json#/$defs/error" }
+	],
+	"$defs": {
+		"exitFact": {
+			"description": "How an agent process ended: its exit code or signal, and the tail of its error output.",
+			"type": "object",
+			"required": ["code", "signal", "stderrTail"],
+			"additionalProperties": false,
+			"properties": {
+				"code": { "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+				"signal": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+				"stderrTail": { "type": "string" }
+			}
+		},
+		"cost": {
+			"description": "Money the agent reported: an amount and its currency.",
+			"type": "object",
+			"required": ["amount", "currency"],
+			"additionalProperties": false,
+			"properties": {
+				"amount": { "type": "number", "minimum": 0 },
+				"currency": { "type": "string", "minLength": 1 }
+			}
+		},
+		"promptOutcome": {
+			"description": "How one prompt ended, as the session observed it.",
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["kind", "stopReason"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "ended" },
+						"stopReason": {
+							"enum": ["end_turn", "max_tokens", "max_turn_requests", "refusal"]
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "cancelled" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "stoppedBy", "limit"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "budget" },
+						"stoppedBy": { "const": "runner" },
+						"limit": { "enum": ["maxContextTokens", "maxTotalTokens"] }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "rate-limited" },
+						"resetsAt": { "type": "string" },
+						"pool": { "type": "string" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "sign-in-needed" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "code", "message"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "agent-error" },
+						"code": { "type": "integer" },
+						"message": { "type": "string" },
+						"errorKind": { "type": "string" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "mode"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "mode-escaped" }, "mode": { "type": "string" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "exit"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "exited" }, "exit": { "$ref": "#/$defs/exitFact" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "detail"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "protocol-error" }, "detail": { "type": "string" } }
+				}
+			]
+		},
+		"stationOutcome": {
+			"description": "How a station run ended: a prompt outcome, or one of the run's own.",
+			"oneOf": [
+				{ "$ref": "#/$defs/promptOutcome" },
+				{
+					"type": "object",
+					"required": ["kind", "silentMs"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "stalled" },
+						"silentMs": { "type": "integer", "minimum": 0 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "by"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "stopped" },
+						"by": { "enum": ["outside", "interrupt"] }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "no-verdict" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "outside-verdict" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "detail"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "relay-failed" }, "detail": { "type": "string" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "detail"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "print-failed" }, "detail": { "type": "string" } }
+				}
+			]
+		},
+		"acpObservation": {
+			"description": "What a session on the agent observed: the tokens, the served models, the context peak, the outcomes.",
+			"type": "object",
+			"required": [
+				"via",
+				"askedTier",
+				"agentPin",
+				"protocolVersion",
+				"sessionId",
+				"how",
+				"servedModels",
+				"tokens",
+				"prompts",
+				"outcomes",
+				"durationMs",
+				"partial"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"via": { "const": "acp" },
+				"askedTier": { "enum": ["fast", "standard", "strong", "frontier"] },
+				"agentPin": { "type": "string", "minLength": 1 },
+				"protocolVersion": { "type": "integer", "minimum": 1 },
+				"sessionId": { "type": "string", "minLength": 1 },
+				"how": { "enum": ["new", "resume", "load"] },
+				"setModel": { "type": "string" },
+				"setEffort": { "type": "string" },
+				"mode": { "type": "string" },
+				"servedModels": { "type": "array", "items": { "type": "string" } },
+				"tokens": {
+					"type": "object",
+					"required": ["input", "output", "cacheRead", "cacheWrite", "total"],
+					"additionalProperties": false,
+					"properties": {
+						"input": { "type": "integer", "minimum": 0 },
+						"output": { "type": "integer", "minimum": 0 },
+						"cacheRead": { "type": "integer", "minimum": 0 },
+						"cacheWrite": { "type": "integer", "minimum": 0 },
+						"total": { "type": "integer", "minimum": 0 }
+					}
+				},
+				"peakContext": {
+					"type": "object",
+					"required": ["used", "size"],
+					"additionalProperties": false,
+					"properties": {
+						"used": { "type": "integer", "minimum": 0 },
+						"size": { "type": "integer", "minimum": 0 }
+					}
+				},
+				"cost": { "$ref": "#/$defs/cost" },
+				"prompts": { "type": "integer", "minimum": 0 },
+				"outcomes": { "type": "array", "items": { "$ref": "#/$defs/promptOutcome" } },
+				"exit": { "$ref": "#/$defs/exitFact" },
+				"durationMs": { "type": "integer", "minimum": 0 },
+				"partial": { "type": "boolean" }
+			}
+		},
+		"printObservation": {
+			"description": "What a print run observed: the vendor's own sums, so the token parts are partial and never exact.",
+			"type": "object",
+			"required": ["via", "servedModels", "tokens", "isError", "exit", "durationMs"],
+			"additionalProperties": false,
+			"properties": {
+				"via": { "const": "print" },
+				"sessionId": { "type": "string" },
+				"servedModels": { "type": "array", "items": { "type": "string" } },
+				"tokens": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"input": { "type": "integer", "minimum": 0 },
+						"output": { "type": "integer", "minimum": 0 },
+						"cacheRead": { "type": "integer", "minimum": 0 },
+						"cacheWrite": { "type": "integer", "minimum": 0 },
+						"total": { "type": "integer", "minimum": 0 }
+					}
+				},
+				"cost": { "$ref": "#/$defs/cost" },
+				"resultText": { "type": "string" },
+				"isError": { "type": "boolean" },
+				"subtype": { "type": "string" },
+				"exit": { "$ref": "#/$defs/exitFact" },
+				"durationMs": { "type": "integer", "minimum": 0 }
+			}
+		},
+		"permissionRequest": {
+			"description": "A tool call the agent asks leave for, with the options it offers.",
+			"type": "object",
+			"required": ["sessionId", "toolCall", "options"],
+			"additionalProperties": false,
+			"properties": {
+				"sessionId": { "type": "string" },
+				"toolCall": { "type": "object" },
+				"options": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["optionId", "name", "kind"],
+						"additionalProperties": false,
+						"properties": {
+							"optionId": { "type": "string" },
+							"name": { "type": "string" },
+							"kind": { "type": "string" }
+						}
+					}
+				}
+			}
+		},
+		"event": {
+			"description": "One runner event of a session, in the form it has in the relay history.",
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["kind", "update"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "update" },
+						"update": {
+							"type": "object",
+							"required": ["sessionUpdate"],
+							"properties": { "sessionUpdate": { "type": "string" } }
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "method"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "notice" },
+						"method": { "type": "string" },
+						"params": {
+							"oneOf": [
+								{ "type": "object" },
+								{ "type": "array" },
+								{ "type": "string" },
+								{ "type": "number" },
+								{ "type": "boolean" },
+								{ "type": "null" }
+							]
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "requestId", "request"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "permission-asked" },
+						"requestId": { "type": "string" },
+						"request": { "$ref": "#/$defs/permissionRequest" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "requestId", "decision", "by"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "permission-answered" },
+						"requestId": { "type": "string" },
+						"decision": { "enum": ["allow", "reject", "cancelled"] },
+						"by": { "enum": ["rule", "outside", "runner"] }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "promptId", "from"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "prompt-started" },
+						"promptId": { "type": "string" },
+						"from": { "enum": ["runner", "outside"] }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "promptId", "outcome"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "prompt-ended" },
+						"promptId": { "type": "string" },
+						"outcome": { "$ref": "#/$defs/promptOutcome" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "method"],
+					"additionalProperties": false,
+					"properties": {
+						"kind": { "const": "unsupported-request" },
+						"method": { "type": "string" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["kind", "reason"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "reader-dropped" }, "reason": { "type": "string" } }
+				},
+				{
+					"type": "object",
+					"required": ["kind", "exit"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "exit" }, "exit": { "$ref": "#/$defs/exitFact" } }
+				}
+			]
+		},
+		"run": {
+			"description": "`runner run`: the station that ran, its end and what the run observed.",
+			"type": "object",
+			"required": [
+				"schema",
+				"kind",
+				"lot",
+				"station",
+				"step",
+				"round",
+				"run",
+				"via",
+				"sessionId",
+				"agentPin",
+				"outcome",
+				"exit",
+				"partial",
+				"observation",
+				"outside"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "const": 1 },
+				"kind": { "const": "run" },
+				"lot": { "type": "string", "minLength": 1 },
+				"station": { "type": "string", "minLength": 1 },
+				"step": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+				"round": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+				"run": { "type": "string", "minLength": 1 },
+				"via": { "enum": ["acp", "print"] },
+				"sessionId": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+				"agentPin": { "type": "string", "minLength": 1 },
+				"outcome": { "$ref": "#/$defs/stationOutcome" },
+				"exit": { "type": "integer", "minimum": 0 },
+				"verdict": { "type": "string", "minLength": 1 },
+				"verdictFrom": { "enum": ["station", "outside"] },
+				"partial": { "type": "boolean" },
+				"observation": {
+					"oneOf": [{ "$ref": "#/$defs/acpObservation" }, { "$ref": "#/$defs/printObservation" }]
+				},
+				"outside": {
+					"type": "object",
+					"required": ["prompts", "answers", "cancels"],
+					"additionalProperties": false,
+					"properties": {
+						"prompts": { "type": "integer", "minimum": 0 },
+						"answers": { "type": "integer", "minimum": 0 },
+						"cancels": { "type": "integer", "minimum": 0 }
+					}
+				}
+			}
+		},
+		"liveSession": {
+			"description": "A live session whose relay answered: its lot and station.",
+			"type": "object",
+			"required": ["sessionId", "agentId", "pid", "lot", "station", "step", "round", "run"],
+			"additionalProperties": false,
+			"properties": {
+				"sessionId": { "type": "string", "minLength": 1 },
+				"agentId": { "type": "string", "minLength": 1 },
+				"pid": { "type": "integer", "minimum": 1 },
+				"lot": { "type": "string", "minLength": 1 },
+				"station": { "type": "string", "minLength": 1 },
+				"step": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+				"round": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+				"run": { "type": "string", "minLength": 1 }
+			}
+		},
+		"unreachableSession": {
+			"description": "A live session whose relay did not answer.",
+			"type": "object",
+			"required": ["sessionId", "agentId", "pid", "unreachable"],
+			"additionalProperties": false,
+			"properties": {
+				"sessionId": { "type": "string", "minLength": 1 },
+				"agentId": { "type": "string", "minLength": 1 },
+				"pid": { "type": "integer", "minimum": 1 },
+				"unreachable": { "type": "string" }
+			}
+		},
+		"list": {
+			"description": "`runner list`: the live sessions.",
+			"type": "object",
+			"required": ["schema", "kind", "sessions"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "const": 1 },
+				"kind": { "const": "list" },
+				"sessions": {
+					"type": "array",
+					"items": {
+						"oneOf": [{ "$ref": "#/$defs/liveSession" }, { "$ref": "#/$defs/unreachableSession" }]
+					}
+				}
+			}
+		},
+		"frame": {
+			"description": "`runner attach`: one relay frame, a line each.",
+			"oneOf": [
+				{
+					"type": "object",
+					"required": [
+						"schema",
+						"kind",
+						"type",
+						"sessionId",
+						"agentPin",
+						"lot",
+						"station",
+						"step",
+						"round",
+						"run",
+						"historyCut"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "const": 1 },
+						"kind": { "const": "frame" },
+						"type": { "const": "hello" },
+						"sessionId": { "type": "string", "minLength": 1 },
+						"agentPin": { "type": "string", "minLength": 1 },
+						"lot": { "type": "string", "minLength": 1 },
+						"station": { "type": "string", "minLength": 1 },
+						"step": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+						"round": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+						"run": { "type": "string", "minLength": 1 },
+						"historyCut": { "type": "integer", "minimum": 0 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["schema", "kind", "type", "seq", "event"],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "const": 1 },
+						"kind": { "const": "frame" },
+						"type": { "const": "event" },
+						"seq": { "type": "integer", "minimum": 1 },
+						"event": { "$ref": "#/$defs/event" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["schema", "kind", "type", "id", "result"],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "const": 1 },
+						"kind": { "const": "frame" },
+						"type": { "const": "ack" },
+						"id": { "type": "string" },
+						"result": {
+							"enum": ["queued", "cancel-sent", "answered", "not-pending", "stopping", "refused"]
+						},
+						"line": { "type": "string" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["schema", "kind", "type", "outcome", "exit"],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "const": 1 },
+						"kind": { "const": "frame" },
+						"type": { "const": "ended" },
+						"outcome": { "$ref": "#/$defs/stationOutcome" },
+						"exit": { "type": "integer", "minimum": 0 }
+					}
+				}
+			]
+		},
+		"ack": {
+			"description": "`runner send`, `cancel`, `answer` and `stop`: the relay's acknowledgement.",
+			"type": "object",
+			"required": ["schema", "kind", "session", "id", "result"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "const": 1 },
+				"kind": { "const": "ack" },
+				"session": { "type": "string", "minLength": 1 },
+				"id": { "type": "string" },
+				"result": {
+					"enum": ["queued", "cancel-sent", "answered", "not-pending", "stopping", "refused"]
+				},
+				"line": { "type": "string" }
+			}
+		},
+		"refusal": {
+			"description": "A refusal of the runner: its id and the line it prints.",
+			"type": "object",
+			"required": ["schema", "kind", "refusal", "line"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": { "const": 1 },
+				"kind": { "const": "refusal" },
+				"refusal": { "type": "string", "minLength": 1 },
+				"line": { "type": "string" }
+			}
+		}
+	}
+}

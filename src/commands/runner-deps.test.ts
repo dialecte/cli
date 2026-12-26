@@ -1,0 +1,92 @@
+/**
+ * `defaultRunnerDeps`: the factory imports none of the cli's tables, so the deps carry them. The vocabulary holds the
+ * cli's own verdict words, judging stations, tiers, limits and state home (a pinned value is written out here; a
+ * table the cli owns is compared with it), and the section of each station from the cli's own shipped stations page.
+ */
+import { join } from 'node:path'
+
+import { VERDICTS_BY_STATION } from '../factory/runner/station/station-run.constants.ts'
+import { STATION_WORDS } from '../lib/events/station-event.constants.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
+import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
+import { defaultRunnerDeps } from './runner-deps.ts'
+
+import { describe, expect, it } from 'vitest'
+
+import type { RunnableStation } from '../factory/runner/station/station-run.types.ts'
+
+const ENV = { XDG_STATE_HOME: '/state-home-a' }
+
+/** Every station the walk or the runner names, and whether its end judges. */
+const JUDGING: Record<string, boolean> = {
+	'test-writer': false,
+	'test-reviewer': true,
+	implementer: false,
+	'implementer-strong': false,
+	reviewer: true,
+	'independent-reviewer': true,
+	fixer: false,
+	adjudicator: false,
+}
+
+function depsOf() {
+	return defaultRunnerDeps({ env: ENV, cwd: '/work', out: () => undefined })
+}
+
+describe('defaultRunnerDeps: the cli values the factory may not import', () => {
+	it('the vocabulary and the state home -> the cli judging stations, verdict words, limits, tiers, alias, escape and state home', () => {
+		const { vocabulary, stateHome } = depsOf()
+
+		const judged = Object.fromEntries(
+			Object.keys(JUDGING).map((station) => [station, vocabulary.judges(station)]),
+		)
+		expect(judged).toEqual(JUDGING)
+		// the table the cli owns holds the same judging rows
+		expect(
+			Object.entries(STATION_WORDS)
+				.filter(([, row]) => row.judges)
+				.map(([station]) => station)
+				.sort(),
+		).toEqual(
+			Object.keys(JUDGING)
+				.filter((station) => JUDGING[station])
+				.sort(),
+		)
+		// every verdict word a station's run reads is a word the station's end may carry
+		const unknownWords = (Object.keys(VERDICTS_BY_STATION) as RunnableStation[]).flatMap(
+			(station) =>
+				VERDICTS_BY_STATION[station].words.filter(
+					(word) =>
+						!(STATION_WORDS[station]?.words as readonly string[] | undefined)?.includes(word),
+				),
+		)
+		expect(unknownWords).toEqual([])
+		expect(vocabulary.wordLimit).toBe(80)
+		expect(vocabulary.moneyDecimals).toBe(6)
+		expect(vocabulary.decimalPattern.test('0.250000')).toBe(true)
+		expect(vocabulary.decimalPattern.test('1e-7')).toBe(false)
+		expect(vocabulary.tiers).toEqual(MODEL_TIERS)
+		expect(vocabulary.tiers.vendors.anthropic.tiers.standard.model).toBe('Sonnet 5.6')
+		expect(vocabulary.hosts).toEqual(VENDOR_HOSTS)
+		expect(vocabulary.modelAlias('Sonnet 5.6')).toBe('sonnet')
+		expect(vocabulary.modelAlias('Sol')).toBeUndefined()
+		expect(
+			vocabulary.tokenTotal({ input: 10, output: 20, cacheRead: 30, cacheWrite: 40, total: 100 }),
+		).toBe(100)
+		expect(vocabulary.escape('a\rb')).toBe('a\\u{d}b')
+		expect(stateHome.environment).toEqual(ENV)
+	})
+
+	it("the cli's own shipped stations page -> the section of a station with its tier and access lines, no other section, undefined for a name with none", () => {
+		const { vocabulary } = depsOf()
+
+		const reviewer = vocabulary.definitionOf('reviewer')
+		expect(reviewer).toContain('- Tier: strong')
+		expect(reviewer).toContain('- Access: review')
+		expect(reviewer).not.toContain('### fixer')
+		expect(vocabulary.definitionOf('adjudicator')).toBeUndefined()
+		expect(vocabulary.definitionPage).toBe(
+			join(findPackageFolder(), 'skills/dialecte-lot/references/stations.md'),
+		)
+	})
+})
