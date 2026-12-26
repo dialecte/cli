@@ -32,7 +32,8 @@ const NEW_TEST = { [TEST_FILE]: 'def test_one():\n    assert True\n' }
 /** A repository holding the broken manifest, with one new test file. */
 function repositoryWithBrokenManifest(): string {
 	const root = createScratchRepository(BROKEN_MANIFEST)
-	writeFiles({ root, files: { 'new.test.mjs': '' } })
+	// a node:test file: its runner needs no installation, and the scratch repository holds none
+	writeFiles({ root, files: { 'new.test.mjs': "import 'node:test'\n" } })
 	return root
 }
 
