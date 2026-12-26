@@ -1,4 +1,4 @@
-/** Runs the real cli (`node src/cli.ts`) as a process with a time bound, so rows can run side by side. */
+/** Runs the real cli (`node src/cli.ts`, or a built bin) as a process with a time bound, so rows can run side by side. */
 import { execFile } from 'node:child_process'
 
 import { MAX_OUTPUT_BYTES } from './forged-cli-run.constants.ts'
@@ -6,17 +6,21 @@ import { CLI_SOURCE } from './handover-store-scenario.constants.ts'
 
 import type { CliProcessRun } from './forged-cli-run.types.ts'
 
-/** The cli with `argv` in `cwd` (the environment of the test plus `env`), killed after `timeout` ms; never rejects: a kill is `timedOut`. */
+/**
+ * The cli at `cli` (default: the sources) with `argv` in `cwd` (the environment of the test plus `env`), killed after
+ * `timeout` ms; never rejects: a kill is `timedOut`.
+ */
 export function runCliProcess(params: {
 	argv: readonly string[]
 	cwd: string
 	timeout: number
 	env?: Readonly<Record<string, string>>
+	cli?: string
 }): Promise<CliProcessRun> {
 	return new Promise(function started(resolve) {
 		execFile(
 			process.execPath,
-			[CLI_SOURCE, ...params.argv],
+			[params.cli ?? CLI_SOURCE, ...params.argv],
 			{
 				cwd: params.cwd,
 				encoding: 'utf8',
