@@ -1,6 +1,6 @@
 /**
- * `lot station start` where the kind guard cannot read git (FC-4a D6): the start stops with the read's own line on
- * standard error, exit 1, nothing written, and never the false "could not be written".
+ * `lot station start` where the kind guard cannot read git (FC-4a D6): the start is refused with exit 2, the lines on
+ * standard error naming the read and the route, nothing written, and never the false "could not be written".
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,6 +29,23 @@ afterEach(function restoreEnvironment() {
 /** A well-formed tree id that no repository holds. */
 const UNHELD_TREE = '0123456789abcdef0123456789abcdef01234567'
 
+const ROUTE = 'route: repair what that line names, then run this start again'
+
+/** The head of the refusal of the implementer's start, up to the problem it names. */
+function unreadHeadOf(lot: StationLot): string {
+	return `lot station: the implementer station of ${lot.name} cannot start: a read its checks need failed: `
+}
+
+/** HEAD made a branch with no commit, after the anchor end and a changed production file. */
+function givenHeadUnborn(): StationLot {
+	const lot = createStationTreeLot()
+	recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
+	recordAnchorEnd({ lot })
+	writeFileSync(join(lot.worktree, 'src/a.ts'), 'export const a = 2\n')
+	git({ root: lot.worktree, args: ['checkout', '-q', '--orphan', 'other'] })
+	return lot
+}
+
 type Row = {
 	name: string
 	/** Makes the lot and its Given. */
@@ -50,30 +67,31 @@ const rows: Row[] = [
 			workplaceOf({ lot })
 			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 			stampLastEndTree({ lot, tree: UNHELD_TREE })
+			// a HEAD that is no ref: git refuses the folder
+			writeFileSync(join(lot.worktree, '.git', 'HEAD'), 'no ref\n')
 			return lot
 		},
 		expected: (lot) => ({
-			exit: 1,
+			exit: 2,
 			stdout: '',
-			stderr: `lot station: the files changed after the last end of ${lot.name} cannot be read: git cat-file -e ${UNHELD_TREE} in ${lot.worktree}\n`,
+			stderr: expect.stringMatching(
+				new RegExp(
+					`^${unreadHeadOf(lot)}git cat-file --batch-check in ${lot.worktree}[\\s\\S]*not a git repository[\\s\\S]*\\n${ROUTE}\\n$`,
+				),
+			),
 			events: 0,
 		}),
 	},
 	{
 		name: 'G9d: HEAD unborn after the end',
-		given: () => {
-			const lot = createStationTreeLot()
-			recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
-			recordAnchorEnd({ lot })
-			writeFileSync(join(lot.worktree, 'src/a.ts'), 'export const a = 2\n')
-			git({ root: lot.worktree, args: ['checkout', '-q', '--orphan', 'other'] })
-			return lot
-		},
-		expected: () => ({
-			exit: 1,
+		given: givenHeadUnborn,
+		expected: (lot) => ({
+			exit: 2,
 			stdout: '',
 			stderr: expect.stringMatching(
-				/^git --no-optional-locks diff --name-only -z --no-renames HEAD: (?![\s\S]*could not be written)/,
+				new RegExp(
+					`^${unreadHeadOf(lot)}git --no-optional-locks diff --name-only -z --no-renames HEAD: (?![\\s\\S]*could not be written)[\\s\\S]*\\n${ROUTE}\\n$`,
+				),
 			),
 			events: 0,
 		}),
@@ -98,6 +116,37 @@ describe(
 				stderr: run.stderr,
 				events: eventsOf(lot).length - before,
 			}).toEqual(row.expected(lot))
+		})
+
+		it('HEAD unborn after the end, --json -> exit 2, the error holding the read and the route, next null, no event', async () => {
+			const lot = givenHeadUnborn()
+			const before = eventsOf(lot).length
+
+			const run = await runCliProcess({
+				argv: ['lot', 'station', lot.name, 'start', 'implementer', '--step', '1', '--json'],
+				cwd: workplaceOf({ lot }),
+				timeout: STORE_CASE_TIMEOUT,
+			})
+
+			expect({
+				exit: run.exitCode,
+				stdout: run.stdout,
+				document: run.stderr.startsWith('{') ? JSON.parse(run.stderr) : run.stderr,
+				events: eventsOf(lot).length - before,
+			}).toEqual({
+				exit: 2,
+				stdout: '',
+				document: {
+					schema: 1,
+					error: expect.stringMatching(
+						new RegExp(
+							`^${unreadHeadOf(lot)}git --no-optional-locks diff --name-only -z --no-renames HEAD: [\\s\\S]*; ${ROUTE}$`,
+						),
+					),
+					next: null,
+				},
+				events: 0,
+			})
 		})
 	},
 )

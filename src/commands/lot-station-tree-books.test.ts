@@ -1,8 +1,8 @@
 /**
  * `lot station start` of any station while uncommitted test code or production changed after the last station end,
  * outside any station (G1-TE): refused with exit 2 and no event, the lines naming the end, each file with its kind,
- * the route and the station that writes each kind; a merge or a rebase in progress is refused with its own line, and a
- * git read of the end tree that fails stops the start with the read's line. The starts that are written are in
+ * the route and the station that writes each kind; a merge or a rebase in progress is refused with its own line. An end
+ * tree git no longer holds lets the start go on, saying it was not checked. The other starts that are written are in
  * `lot-station-tree-books-silent.test.ts`.
  */
 import { mkdirSync, statSync } from 'node:fs'
@@ -273,34 +273,37 @@ describe(
 	},
 )
 
-describe(
-	'lot station start: the git read of the end tree fails (G1-TE)',
-	{ timeout: STORE_CASE_TIMEOUT },
-	() => {
-		it('T20: the end tree unreadable, test-reviewer start → exit 1, nothing written, the unread line', async () => {
-			const lot = createStationTreeLot()
-			recordTestWriterEnd({ lot })
-			// not an object name: `git cat-file -e` fails, where a well-formed id git does not hold is a pruned tree
-			stampLastEndTree({ lot, tree: 'not-a-tree' })
-			const before = eventsOf(lot).length
+describe('lot station start: the end tree is lost', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('T20: the end tree no object id, test-reviewer start → exit 0, the start written, the lost tree printed and recorded', async () => {
+		const lot = createStationTreeLot()
+		recordTestWriterEnd({ lot })
+		// not an object name: git holds no such tree
+		stampLastEndTree({ lot, tree: 'not-a-tree' })
+		const before = eventsOf(lot).length
+		const end = eventsOf(lot)
+			.filter((event) => event.kind === 'station.end')
+			.at(-1)
+		const reason = `git no longer holds the tree of the end of run ${end?.run} (${end?.at})`
 
-			const run = await runCliProcess({
-				argv: ['lot', 'station', lot.name, 'start', 'test-reviewer', '--step', '1'],
-				cwd: workplaceOf({ lot }),
-				timeout: STORE_CASE_TIMEOUT,
-			})
-
-			expect({
-				exit: run.exitCode,
-				stdout: run.stdout,
-				stderr: run.stderr,
-				written: eventsOf(lot).length - before,
-			}).toEqual({
-				exit: 1,
-				stdout: '',
-				stderr: `lot station: the files changed after the last end of ${lot.name} cannot be read: git cat-file -e not-a-tree in ${lot.worktree}\n`,
-				written: 0,
-			})
+		const run = await runCliProcess({
+			argv: ['lot', 'station', lot.name, 'start', 'test-reviewer', '--step', '1'],
+			cwd: workplaceOf({ lot }),
+			timeout: STORE_CASE_TIMEOUT,
 		})
-	},
-)
+
+		const started = eventsOf(lot).at(-1) as unknown as { unchecked?: string }
+		expect({
+			exit: run.exitCode,
+			last: run.stdout.trimEnd().split('\n').at(-1),
+			stderr: run.stderr,
+			written: eventsOf(lot).length - before,
+			unchecked: started.unchecked,
+		}).toEqual({
+			exit: 0,
+			last: `! lot station: not checked: whether test code or production changed after the last end, outside any station: ${reason}`,
+			stderr: '',
+			written: 1,
+			unchecked: reason,
+		})
+	})
+})

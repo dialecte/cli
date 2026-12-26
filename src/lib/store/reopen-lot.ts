@@ -1,6 +1,7 @@
 /** A landed lot that reopens: the reopen transition, the ready mark a land appends, the reopen rounds (RW-1). */
 import { basename, join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { pairRuns } from '../events/pair-runs.ts'
 import { pairedKeyOf, startOf, startsByRun } from '../events/paired-key.ts'
 import { readEvents } from '../events/read-events.ts'
@@ -108,11 +109,16 @@ export function reopenOf(params: {
 			template: REOPEN_LINES.mergeUnread,
 			values: { lot, problem: manifest.unread.text },
 		})
-	const tip = mergedTipOf({ lotFolder })
-	if (tip !== undefined)
+	const merge = mergedTipOf({ lotFolder })
+	if ('unknown' in merge)
+		return refusedWith({
+			template: REOPEN_LINES.mergeUnknown,
+			values: { lot, reason: merge.unknown },
+		})
+	if (merge.tip !== undefined)
 		return refusedWith({
 			template: REOPEN_LINES.merged,
-			values: { lot, tip: tip.slice(0, SHORT_SHA_LENGTH) },
+			values: { lot, tip: merge.tip.slice(0, SHORT_SHA_LENGTH) },
 		})
 	return {
 		kind: 'reopen',
@@ -129,14 +135,19 @@ function refusedWith(params: { template: string; values: Record<string, string> 
 	return { kind: 'refused', lines: [fillMessage(params)] }
 }
 
-/** The tip the lot merged at as git reads it; undefined when not merged, when git cannot tell, or on a throw (the reopen goes on). */
-function mergedTipOf(params: { lotFolder: string }): string | undefined {
+/**
+ * The tip the lot merged at as git reads it, no tip when it is not merged; `unknown`, with why, when the landing cannot
+ * be read (a throw included).
+ */
+function mergedTipOf(params: { lotFolder: string }): { tip?: string } | { unknown: string } {
 	try {
 		const landing = readLotLanding(params)
-		if ('refusal' in landing || landing.state.kind !== 'merged') return undefined
-		return landing.state.tip
-	} catch {
-		return undefined
+		if ('refusal' in landing) return { unknown: landing.refusal }
+		const { state } = landing
+		if (state.kind === 'unknown') return { unknown: state.reason }
+		return state.kind === 'merged' ? { tip: state.tip } : {}
+	} catch (error) {
+		return { unknown: errorTextOf(error) }
 	}
 }
 

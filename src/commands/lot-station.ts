@@ -3,6 +3,7 @@
  * events", 5, 12): records one station event in the lot's `events.jsonl`. A call reads the lot, decides and appends
  * inside one hold of the lot's station lock, so two racing calls never decide from the same records.
  */
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -11,7 +12,7 @@ import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { startsOf, withStartKey } from '../lib/events/paired-key.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { runnerAttestationFaults, runnerRecordOf } from '../lib/events/runner-attestation.ts'
-import { ORDERED_FIELD } from '../lib/events/station-event.constants.ts'
+import { ORDERED_FIELD, UNCHECKED_FIELD } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { verdictOptionOf } from '../lib/events/station-words.ts'
 import { worktreeCliOf } from '../lib/events/worktree-cli.ts'
@@ -37,6 +38,7 @@ import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
+import { FROZEN_EDIT_LINES } from '../lib/store/frozen-edit-refusal.constants.ts'
 import { frozenEditRefusal } from '../lib/store/frozen-edit-refusal.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import {
@@ -55,6 +57,8 @@ import {
 	RUNNING_EDIT_REFUSAL,
 } from '../lib/store/running-edit-refusal.constants.ts'
 import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.ts'
+import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
+import { stationCheckOf, unreadRefusalLines } from '../lib/store/station-check.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
 import { underStationLock } from '../lib/store/station-lock.ts'
 import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-order.ts'
@@ -85,13 +89,16 @@ import type {
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
+import type { StationCheck } from '../lib/store/station-check.types.ts'
 import type { LotIdentity, LotStateInput, TransitionDraft } from '../lib/store/store.types.ts'
 import type {
+	EndChecks,
 	LotStationParams,
 	OpenEditNote,
 	StationCall,
 	StationDecision,
 	StationOutcome,
+	StationState,
 } from './lot-station.types.ts'
 
 /** `dialecte lot station <id> start|end <station> ...` / `--from <file.json>`: records one station event. */
@@ -126,8 +133,8 @@ function stationEventCall(params: LotStationParams): CommandResult {
 
 /**
  * What runs inside the station lock: the lot read, the call decided and checked, its writes, then what an end leaves
- * open; the exit of a refusal or a failure, else what the answer says. The start checks run in no `try`: a read they
- * cannot make reaches `main().catch` as its own line, nothing written.
+ * open; the exit of a refusal or a failure, else what the answer says. A read the checks cannot make refuses the call,
+ * nothing written.
  */
 function recordStationEvent(args: {
 	request: StationRequest
@@ -142,6 +149,7 @@ function recordStationEvent(args: {
 			identity: LotIdentity
 			open: OpenEditNote | undefined
 			reopen: { notes: string[]; already: boolean }
+			unchecked: string | undefined
 	  } {
 	const { request, lotFolder, file, params, json } = args
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
@@ -171,13 +179,12 @@ function recordStationEvent(args: {
 			runner: params.runner,
 		})
 		if ('exit' in ended) return ended
-		const runner = started.runner ?? ended.runner
-		const stamp = { ...(started.ordered && { [ORDERED_FIELD]: true }), ...(runner && { runner }) }
+		const unchecked = started.unchecked ?? ended.unchecked
 		let reopenNotes: string[] = []
 		let outcome = decision.outcome
 		if ('write' in decision) {
 			const written = writeStation({
-				decision: { write: { ...decision.write, ...stamp } },
+				decision: { write: { ...decision.write, ...stampOf({ started, ended, unchecked }) } },
 				reopen,
 				input,
 				lotFolder,
@@ -199,9 +206,26 @@ function recordStationEvent(args: {
 			identity,
 			open,
 			reopen: { notes: reopenNotes, already: reopen.kind === 'already' },
+			unchecked,
 		}
 	} catch (error) {
 		return { exit: writeFailedExit({ file, error, json }) }
+	}
+}
+
+/** The fields the checks of a call add to the event it writes. */
+function stampOf(params: {
+	started: { ordered: boolean; runner?: RunnerRecord }
+	ended: EndChecks
+	unchecked: string | undefined
+}): Partial<LotEvent> {
+	const { started, ended, unchecked } = params
+	const runner = started.runner ?? ended.runner
+	return {
+		...(started.ordered && { [ORDERED_FIELD]: true }),
+		...(runner && { runner }),
+		...ended.state,
+		...(unchecked !== undefined && { [UNCHECKED_FIELD]: unchecked }),
 	}
 }
 
@@ -257,6 +281,7 @@ function answerAfterWrite(params: {
 	json: boolean
 	open: OpenEditNote | undefined
 	reopen: { notes: string[]; already: boolean }
+	unchecked: string | undefined
 }): CommandResult {
 	const { request, lotFolder } = params
 	const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
@@ -268,6 +293,7 @@ function answerAfterWrite(params: {
 		warning,
 		open: params.open,
 		reopen: params.reopen,
+		unchecked: params.unchecked,
 	})
 }
 
@@ -347,7 +373,8 @@ function writeStation(params: {
  * What a start is checked against before anything is written: the runner's attestation first (a reopen start too),
  * then the reopen decision, then the running edit station and the changed-files refusal, then the walk's order (NXT-1 D1) for
  * a start that reopens nothing; the refusal's exit, else the reopen decision, whether the order check accepted the
- * start (its event then carries the `ordered` mark) and the attestation the event carries.
+ * start (its event then carries the `ordered` mark), the attestation the event carries and, when the changed files
+ * could not be checked, why. A read that fails anywhere in it refuses the start, naming the read and the route.
  */
 function startChecksOf(params: {
 	request: StationRequest
@@ -356,29 +383,51 @@ function startChecksOf(params: {
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
-}): { exit: CommandResult } | { reopen: ReopenDecision; ordered: boolean; runner?: RunnerRecord } {
+}):
+	| { exit: CommandResult }
+	| { reopen: ReopenDecision; ordered: boolean; runner?: RunnerRecord; unchecked?: string } {
 	const { request, input, lotFolder, decision, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.start')
 		return { reopen: { kind: 'none' }, ordered: false }
-	const attested = attestedOf({ ...params, event: decision.write })
-	if ('exit' in attested) return attested
-	const { runner } = attested
-	const steps = readBriefStepCount({ lotFolder })
-	const reopen = reopenOf({ request, input, lotFolder, steps, at: decision.write.at })
-	if (reopen.kind === 'refused') return { exit: lotRefusalExit({ lines: reopen.lines, json }) }
-	const startLines = startRefusalOf({ lotFolder, input, station: request.station })
-	if (startLines !== undefined) return { exit: lotRefusalExit({ lines: startLines, json }) }
-	if (reopen.kind !== 'none') return { reopen, ordered: false, runner }
-	const orderLine = orderRefusalOf({ request, input, lotFolder, steps })
-	return orderLine === undefined
-		? { reopen, ordered: true, runner }
-		: { exit: lotRefusalExit({ lines: [orderLine], json }) }
+	const event = decision.write
+	const checked = stationCheckOf({
+		make: function checkStart() {
+			const attested = attestedOf({ ...params, event })
+			if ('exit' in attested) return attested
+			const { runner } = attested
+			const steps = readBriefStepCount({ lotFolder })
+			const reopen = reopenOf({ request, input, lotFolder, steps, at: event.at })
+			if (reopen.kind === 'refused') return { exit: lotRefusalExit({ lines: reopen.lines, json }) }
+			const check = startRefusalOf({ lotFolder, input, station: request.station })
+			if (check.kind === 'edited' || check.kind === 'unread')
+				return { exit: lotRefusalExit({ lines: check.lines, json }) }
+			const unchecked = check.kind === 'unchecked' ? check.reason : undefined
+			if (reopen.kind !== 'none') return { reopen, ordered: false, runner, unchecked }
+			const orderLine = orderRefusalOf({ request, input, lotFolder, steps })
+			return orderLine === undefined
+				? { reopen, ordered: true, runner, unchecked }
+				: { exit: lotRefusalExit({ lines: [orderLine], json }) }
+		},
+		unreadLinesOf: (problem) =>
+			unreadStartLines({ problem, station: request.station, lot: input.identity.name }),
+	})
+	return 'kind' in checked ? { exit: lotRefusalExit({ lines: checked.lines, json }) } : checked
+}
+
+/** The refusal of a start whose checks could not read what they need: the read and the route. */
+function unreadStartLines(params: { problem: string; station: string; lot: string }): string[] {
+	const { problem } = params
+	const head = fillMessage({
+		template: STATION_CHECK_LINES.unreadStart,
+		values: { verb: STATION_VERB, station: params.station, lot: params.lot, problem },
+	})
+	return unreadRefusalLines({ head, route: STATION_CHECK_LINES.routeStart, problem })
 }
 
 /**
- * What an end that writes is checked against: the runner's attestation, then the frozen test code (FRZ-W: a test-code
- * file that differs from the freeze held at the last end, unless a test-writer is running); the refusal's exit, else the
- * attestation the event carries.
+ * What an end that writes is checked against: the runner's attestation, then the state it hands over, which must read,
+ * then the frozen test code (FRZ-W: what changed since the last end, unless a test-writer is running); the refusal's
+ * exit, else the attestation and the state the event carries and, when the frozen check could not be made, why.
  */
 function endChecksOf(params: {
 	request: StationRequest
@@ -387,11 +436,17 @@ function endChecksOf(params: {
 	decision: StationDecision
 	json: boolean
 	runner?: RunnerAttestation
-}): { exit: CommandResult } | { runner?: RunnerRecord } {
+}): { exit: CommandResult } | EndChecks {
 	const { decision, request, input, lotFolder, json } = params
 	if (!('closes' in decision)) return {}
 	const attested = attestedOf({ ...params, event: decision.write, closes: decision.closes })
 	if ('exit' in attested) return attested
+	const read = stationCheckOf({
+		make: () => ({ state: stateOf({ worktree: input.identity.worktree }) }),
+		unreadLinesOf: (problem) =>
+			unreadStateLines({ problem, station: request.station, lot: input.identity.name }),
+	})
+	if ('kind' in read) return { exit: lotRefusalExit({ lines: read.lines, json }) }
 	const frozen = frozenEditRefusal({
 		input,
 		lotFolder,
@@ -399,7 +454,20 @@ function endChecksOf(params: {
 		moment: 'end',
 		station: request.station,
 	})
-	return frozen === undefined ? attested : { exit: lotRefusalExit({ lines: frozen.lines, json }) }
+	if (frozen.kind === 'edited' || frozen.kind === 'unread')
+		return { exit: lotRefusalExit({ lines: frozen.lines, json }) }
+	const unchecked = frozen.kind === 'unchecked' ? frozen.reason : undefined
+	return { ...attested, state: read.state, unchecked }
+}
+
+/** The refusal of an end that cannot read what it hands over: the read and the route. */
+function unreadStateLines(params: { problem: string; station: string; lot: string }): string[] {
+	const { problem } = params
+	const head = fillMessage({
+		template: STATION_CHECK_LINES.unreadState,
+		values: { verb: STATION_VERB, station: params.station, lot: params.lot, problem },
+	})
+	return unreadRefusalLines({ head, route: FROZEN_EDIT_LINES.unreadRouteEnd, problem })
 }
 
 /** The attestation a call carries checked (every fault at once), as its event records it; none for a call without one. */
@@ -623,16 +691,15 @@ function eventOf(params: {
 						},
 		}),
 		...fields,
-		...stateOf({ request, identity }),
 	}
 }
 
-/** The refusal of a station start the lot's records and worktree decide: the open edit station first, then files changed since the last end outside any station; undefined when none. */
+/** The check of a station start the lot's records and worktree decide: the open edit station first, then files changed since the last end outside any station. */
 function startRefusalOf(params: {
 	lotFolder: string
 	input: LotStateInput
 	station: string
-}): string[] | undefined {
+}): StationCheck {
 	const { lotFolder, input, station } = params
 	const running = openEditLine({
 		lotFolder,
@@ -640,39 +707,30 @@ function startRefusalOf(params: {
 		template: RUNNING_EDIT_REFUSAL,
 		verb: STATION_VERB,
 	})
-	if (running !== undefined) return [running]
+	if (running !== undefined) return { kind: 'edited', lines: [running] }
 	return stationKindRefusal({ identity: input.identity, station, lotFolder, verb: STATION_VERB })
 }
 
 /**
  * The state an end carries (D29): the git tree of the lot identity's worktree, the tree the station hands over, and
  * its hash; with them the ledger's entry count and the fingerprint of its last entry (FRZ-W), the prefix a later end
- * reads the freeze as of. None at a start, for a lot with no worktree, or when the worktree cannot be read (the end is
- * recorded all the same); no ledger fields when the ledger cannot be read.
+ * reads the freeze as of. None for a lot with no worktree, or whose worktree folder is gone. Throws when the tree or the
+ * ledger cannot be read: an end never writes a point the next check cannot use.
  */
-function stateOf(params: { request: StationRequest; identity: LotIdentity }): {
-	stateHash?: string
-	stateTree?: string
-	ledgerEntries?: number
-	ledgerTail?: string
-} {
-	const { worktree } = params.identity
-	if (params.request.phase !== 'end' || worktree === null) return {}
-	try {
-		const stateTree = computeStateTree(worktree)
-		return { stateHash: hashStateTree(stateTree), stateTree, ...ledgerRecordOf({ worktree }) }
-	} catch {
-		return {}
-	}
+function stateOf(params: { worktree: string | null }): StationState {
+	const { worktree } = params
+	if (worktree === null || !existsSync(worktree)) return {}
+	const stateTree = computeStateTree(worktree)
+	return { stateHash: hashStateTree(stateTree), stateTree, ...ledgerRecordOf({ worktree }) }
 }
 
-/** The count of the worktree ledger's entries and the hash of the last one's compact text (none at 0); none when the ledger cannot be read. */
+/** The count of the worktree ledger's entries and the hash of the last one's compact text (none at 0); throws when the ledger cannot be read. */
 function ledgerRecordOf(params: { worktree: string }): {
 	ledgerEntries?: number
 	ledgerTail?: string
 } {
 	const ledger = readLedger(params.worktree)
-	if ('failure' in ledger) return {}
+	if ('failure' in ledger) throw new Error(ledger.failure)
 	const count = ledger.entries.length
 	return {
 		ledgerEntries: count,
@@ -833,8 +891,10 @@ function answerOf(params: {
 	open: OpenEditNote | undefined
 	/** The reopen's lines: those of its queue step, and whether the lot was reopened already. */
 	reopen: { notes: string[]; already: boolean }
+	/** Why what changed since the last end was not checked at this start or end. */
+	unchecked: string | undefined
 }): CommandResult {
-	const { outcome, request, warning, open } = params
+	const { outcome, request, warning, open, unchecked } = params
 	if (params.json) {
 		const { recorded, run, next } = outcome
 		return {
@@ -845,6 +905,7 @@ function answerOf(params: {
 					run,
 					next,
 					...(outcome.reopened !== undefined && { reopened: outcome.reopened }),
+					...(unchecked !== undefined && { unchecked }),
 					...(warning !== undefined && { warning }),
 					...(open?.open !== undefined && { open: open.open }),
 					...(open?.unread === true && { openWarning: open.line }),
@@ -871,6 +932,16 @@ function answerOf(params: {
 				]
 	lines.push(...reopenLinesOf({ outcome, identity: params.identity, reopen: params.reopen }))
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
+	if (unchecked !== undefined)
+		lines.push(
+			fillMessage({
+				template:
+					request.phase === 'start'
+						? STATION_CHECK_LINES.uncheckedTree
+						: STATION_CHECK_LINES.uncheckedEnd,
+				values: { verb: STATION_VERB, reason: unchecked },
+			}),
+		)
 	if (open !== undefined) lines.push(open.line)
 	if (warning !== undefined) lines.push(warning)
 	return { exitCode: 0, output: textOf(lines) }

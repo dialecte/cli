@@ -1,3 +1,4 @@
+import type { LastEnd } from './last-end.types.ts'
 import type { LotStateInput } from './store.types.ts'
 
 /** The moment the check runs at: a station end (the ending station named) or the commit hook. */
@@ -10,8 +11,22 @@ export type FrozenEditParams = {
 	verb: string
 } & FrozenEditMoment
 
-/** A test-code file the refusal lists: the state its freeze had at the last end, and its path. */
-export type FrozenEditFile = { state: 'frozen' | 'open'; file: string }
+/** What the lines of a failed read are made of: known before the lot's records are read. */
+export type FrozenUnreadParams = {
+	verb: string
+	lot: string
+	/** The words of the read that failed. */
+	problem: string
+} & FrozenEditMoment
 
-/** The refusal: its lines, and why: frozen test code edited, or a package.json that cannot be read (the edits not known). */
-export type FrozenEditRefusal = { kind: 'edited' | 'unread'; lines: string[] }
+/** A test-code file the refusal lists: the state its freeze had at the last end, or `changed` under another ledger. */
+export type FrozenEditFile = { state: 'frozen' | 'open' | 'changed'; file: string }
+
+/** How the ledger now stands to the one the last end read: the same, another, or an end that recorded no count. */
+export type LedgerStanding = 'same' | 'other' | 'uncounted'
+
+/** The last station end of the lot, as `readLastEnd` answers it. */
+export type EndAnchor = Extract<LastEnd, { kind: 'end' }>
+
+/** What the comparison with the last end works on: the call, its worktree and that end. */
+export type FrozenComparison = FrozenEditParams & { worktree: string; last: EndAnchor }

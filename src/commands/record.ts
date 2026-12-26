@@ -13,6 +13,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
@@ -72,6 +73,7 @@ import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { takeRunLock } from '../lib/store/run-lock.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
 import { snapshotTreeRefusal } from '../lib/store/station-kind-refusal.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
 
@@ -372,7 +374,7 @@ function recordSnapshotHeld(params: {
 	const runningLine = runningEditRefusal({ folder, verb: verbPrefix('snapshot') })
 	if (runningLine) return answerOf({ exitCode: 2, line: runningLine })
 	const treeAnswer = treeBooksAnswerOf({ folder, root, round })
-	if (treeAnswer) return treeAnswer
+	if ('exit' in treeAnswer) return treeAnswer.exit
 	const now = params.now ?? new Date()
 	// derived before the cap check, appended only once every refusal is passed: a raised class raises the cap of this
 	// call (D7), a refused call writes nothing (D30)
@@ -412,6 +414,14 @@ function recordSnapshotHeld(params: {
 					folder,
 				},
 			}),
+			...(treeAnswer.unchecked === undefined
+				? []
+				: [
+						fillMessage({
+							template: STATION_CHECK_LINES.uncheckedTree,
+							values: { verb: verbPrefix('snapshot'), reason: treeAnswer.unchecked },
+						}),
+					]),
 			...(raised === undefined ? [] : [raised]),
 			...(warning === undefined ? [] : [warning]),
 		],
@@ -419,23 +429,22 @@ function recordSnapshotHeld(params: {
 }
 
 /**
- * The answer of a snapshot the tree books refuse (exit 2), or of one whose drift read failed (exit 1, the thrown line,
- * naming the verb once); undefined when the snapshot goes on.
+ * The answer of a snapshot the tree books refuse (exit 2), or of one whose drift read failed (exit 1, the thrown line
+ * behind the verb); else the snapshot goes on, with why the files changed since the last end were not checked, if so.
  */
 function treeBooksAnswerOf(params: {
 	folder: string
 	root: string
 	round: number
-}): CommandResult | undefined {
+}): { exit: CommandResult } | { unchecked?: string } {
 	try {
-		const lines = snapshotTreeRefusal({ ...params, verb: verbPrefix('snapshot') })
-		return lines === undefined ? undefined : resultOf({ exitCode: 2, lines })
+		const check = snapshotTreeRefusal({ ...params, verb: verbPrefix('snapshot') })
+		if (check.kind === 'edited' || check.kind === 'unread')
+			return { exit: resultOf({ exitCode: 2, lines: check.lines }) }
+		return check.kind === 'unchecked' ? { unchecked: check.reason } : {}
 	} catch (error) {
-		const prefix = `${verbPrefix('snapshot')}: `
-		const { message } = error as Error
-		// the unread line of the drift read names the verb already, every other thrown message is bare
-		const line = message.startsWith(prefix) ? message : `${prefix}${message}`
-		return answerOf({ exitCode: 1, line })
+		const line = `${verbPrefix('snapshot')}: ${errorTextOf(error)}`
+		return { exit: answerOf({ exitCode: 1, line }) }
 	}
 }
 

@@ -1,8 +1,9 @@
+import { basename } from 'node:path'
+
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { snapshotRounds } from '../review-rounds/round-names.ts'
 import { STATIONS } from '../stations/station-agents.constants.ts'
 import { lotFolderOf } from './lot-folder.ts'
-import { readLotStateInput, registryOfLotFolder } from './lot-records.ts'
 import { ROUND_STATIONS, STEP_STATIONS } from './next-station.constants.ts'
 import { readDrift } from './read-drift.ts'
 import {
@@ -14,30 +15,35 @@ import {
 	WRITERS_SEPARATOR,
 } from './station-kind-refusal.constants.ts'
 
+import type { StationCheck } from './station-check.types.ts'
 import type { FilesDrift, ListedFile, StationFileKind } from './station-kind-refusal.types.ts'
 import type { LotIdentity } from './store.types.ts'
 
 /**
- * The refusal lines of a start of `station` while files of the kinds it writes changed since the last end, or while other
- * files did (the tree books); undefined when none, or when the last end's tree is pruned. Throws when a git read of the
- * worktree fails.
+ * The check of a start of `station`: `edited` while files of the kinds it writes changed since the last end, or while
+ * other files did (the tree books); `unchecked` when that could not be told. Throws when a read it needs fails.
  */
 export function stationKindRefusal(params: {
 	identity: LotIdentity
 	station: string
 	lotFolder: string
 	verb: string
-}): string[] | undefined {
+}): StationCheck {
 	const { identity, station, lotFolder, verb } = params
 	const { worktree } = identity
-	if (worktree === null) return undefined
-	const drift = readDrift({ worktree, lotFolder, verb, lot: identity.name })
-	if (drift === undefined) return undefined
+	if (worktree === null) return { kind: 'clear' }
+	const drift = readDrift({ worktree, lotFolder })
+	if (drift === undefined) return { kind: 'clear' }
+	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
 	const values = { verb, station, lot: identity.name }
-	if (drift.midMerge) return [fillMessage({ template: TREE_BOOK_LINES.startMidMerge, values })]
+	if (drift.midMerge)
+		return {
+			kind: 'edited',
+			lines: [fillMessage({ template: TREE_BOOK_LINES.startMidMerge, values })],
+		}
 	const own = writesOf(station)
 	const ownsAll = own.length > 0 && drift.listed.every((each) => own.includes(each.kind))
-	return ownsAll
+	const lines = ownsAll
 		? ownKindLines({ drift, station, values })
 		: treeBookLines({
 				drift,
@@ -46,35 +52,40 @@ export function stationKindRefusal(params: {
 				head: TREE_BOOK_LINES.startHead,
 				again: TREE_BOOK_LINES.startAgain,
 			})
+	return { kind: 'edited', lines }
 }
 
 /**
- * The tree-book refusal of `lot snapshot --round <round>` of a store lot; undefined when nothing is listed, or when
- * `folder` is no store lot. Throws when a git read of the worktree fails.
+ * The tree-book check of `lot snapshot --round <round>` of a store lot, a damaged one too; `clear` when nothing is
+ * listed, or when `folder` is no store lot. Throws when a read it needs fails.
  */
 export function snapshotTreeRefusal(params: {
 	folder: string
 	root: string
 	round: number
 	verb: string
-}): string[] | undefined {
+}): StationCheck {
 	const { folder, root, round, verb } = params
 	const lotFolder = lotFolderOf({ folder })
-	if (lotFolder === undefined) return undefined
-	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
-	if (input === undefined) return undefined
-	const lot = input.identity.name
-	const drift = readDrift({ worktree: root, lotFolder, verb, lot })
-	if (drift === undefined) return undefined
-	const values = { verb, round: String(round), lot }
-	if (drift.midMerge) return [fillMessage({ template: TREE_BOOK_LINES.snapshotMidMerge, values })]
-	return treeBookLines({
+	if (lotFolder === undefined) return { kind: 'clear' }
+	const drift = readDrift({ worktree: root, lotFolder })
+	if (drift === undefined) return { kind: 'clear' }
+	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
+	// the identity of a store lot names it as its folder does
+	const values = { verb, round: String(round), lot: basename(lotFolder) }
+	if (drift.midMerge)
+		return {
+			kind: 'edited',
+			lines: [fillMessage({ template: TREE_BOOK_LINES.snapshotMidMerge, values })],
+		}
+	const lines = treeBookLines({
 		drift,
 		lotFolder,
 		values,
 		head: TREE_BOOK_LINES.snapshotHead,
 		again: TREE_BOOK_LINES.snapshotAgain,
 	})
+	return { kind: 'edited', lines }
 }
 
 /** The own-kind lines: the station writes every listed kind, so it makes the change inside itself. */

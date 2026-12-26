@@ -5,7 +5,8 @@
  * the lot base, as `gate --full` measures it) lacks its red then green, or when a closed case (green, unchanged,
  * accepted, revised) is not proven passing at the production committed (`isProvenNow`): its last run at its test file
  * now refused it, none ran it there, or it ran at another production. A commit of production alone can make an earlier
- * commit's proof stale.
+ * commit's proof stale. When the frozen test code could not be fully checked against the lot's last station end, one
+ * `!` line saying why goes under whatever the step then answers.
  */
 import { basename, join } from 'node:path'
 
@@ -13,9 +14,12 @@ import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { JUDGE_ARGUMENTS } from '../hook-script.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackagePrefix } from '../package-path.ts'
-import { frozenEditRefusal } from '../store/frozen-edit-refusal.ts'
+import { frozenEditRefusal, unreadFrozenLinesOf } from '../store/frozen-edit-refusal.ts'
 import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
+import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
+import { stationCheckOf } from '../store/station-check.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
 import { ledgerCasesOf } from '../tdd/case-id.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
@@ -58,7 +62,7 @@ import { tddStepResultOf } from './tdd-step.ts'
 
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
-import type { FrozenEditRefusal } from '../store/frozen-edit-refusal.types.ts'
+import type { StationCheck } from '../store/station-check.types.ts'
 import type {
 	DeclaredCaseEntry,
 	JudgedCase,
@@ -67,7 +71,7 @@ import type {
 	TestCaseId,
 } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
-import type { StaleCase } from './hook-tdd.types.ts'
+import type { FrozenEditStep, ReceiptsStepParams, StaleCase } from './hook-tdd.types.ts'
 
 /**
  * The hook's tdd step for the commit of `tree` (the index git hands the hook) in the package at `cwd`.
@@ -83,7 +87,7 @@ export async function runHookTddStep(params: {
 	/** The sync outputs the run read once (never production for any reader of the step). */
 	syncOutputs: SyncOutputs
 }): Promise<StepResult> {
-	const { cwd, packageJson, syncOutputs } = params
+	const { cwd, syncOutputs } = params
 	if (!hasHead(cwd)) return skipped(HOOK_TDD_FIRST_COMMIT_REASON)
 	if (isMergeInProgress(cwd)) return skipped(HOOK_TDD_MERGE_REASON)
 	const { differing, working } = listDifferingTddPaths({ ...params, syncOutputs })
@@ -95,7 +99,14 @@ export async function runHookTddStep(params: {
 			tail: HOOK_TDD_NOT_THE_COMMIT_HINT,
 		})
 	const frozen = frozenEditStepOf({ cwd })
-	if (frozen !== undefined) return frozen
+	if ('step' in frozen) return frozen.step
+	const result = await judgeReceipts({ ...params, working })
+	return withUncheckedLine({ result, unchecked: frozen.unchecked })
+}
+
+/** The step as the lot's receipts answer it, once the working files are the commit. */
+async function judgeReceipts(params: ReceiptsStepParams): Promise<StepResult> {
+	const { cwd, packageJson, syncOutputs, working } = params
 	// the whole lot: a commit of production alone can make an earlier commit's proof stale
 	const { base } = params
 	if ('failure' in base) return failed({ reason: base.failure })
@@ -136,39 +147,51 @@ export async function runHookTddStep(params: {
 }
 
 /**
- * The tdd step failed on a test-code file that differs from the freeze held at the lot's last station end (FRZ-W), for a
- * commit of the lot's own worktree that is neither a first commit nor a merge (the caller skipped those); undefined
- * when nothing differs, outside a lot, or when anything but the worktree's package.json cannot be read.
+ * The frozen test code since the lot's last station end (FRZ-W: the stretch no station end checked), for a commit of
+ * the lot's own worktree that is neither a first commit nor a merge (the caller skipped those): the tdd step failed when
+ * a test-code file was edited or a read the check needs failed; else why it could not be fully checked, when it could
+ * not.
  */
-export function frozenEditStepOf(params: { cwd: string }): StepResult | undefined {
-	const refusal = frozenEditOf(params)
-	if (refusal === undefined) return undefined
-	return failed({
-		reason: refusal.kind === 'unread' ? HOOK_TDD_FROZEN_UNREAD_REASON : HOOK_TDD_FROZEN_EDIT_REASON,
-		tail: refusal.lines.join('\n'),
+export function frozenEditStepOf(params: { cwd: string }): FrozenEditStep {
+	const check = frozenEditCheckOf(params)
+	if (check.kind === 'clear') return {}
+	if (check.kind === 'unchecked') return { unchecked: check.reason }
+	const reason =
+		check.kind === 'unread' ? HOOK_TDD_FROZEN_UNREAD_REASON : HOOK_TDD_FROZEN_EDIT_REASON
+	return { step: failed({ reason, tail: check.lines.join('\n') }) }
+}
+
+/** `result` with the `!` line of a check not made as the first line under it; `result` itself when there is none. */
+export function withUncheckedLine(params: {
+	result: StepResult
+	unchecked: string | undefined
+}): StepResult {
+	const { result, unchecked } = params
+	if (unchecked === undefined) return result
+	const line = fillMessage({
+		template: STATION_CHECK_LINES.uncheckedCommit,
+		values: { verb: JUDGE_ARGUMENTS, reason: unchecked },
 	})
+	return { ...result, details: [line, ...(result.details ?? [])] }
 }
 
 /**
- * The refusal of a test-code file that differs from the freeze held at the lot's last station end (FRZ-W: the stretch
- * after the last end, where no station end checked it), or of a worktree whose package.json cannot be read; undefined outside a lot (the main
- * checkout, a rehearsal clone), and when nothing differs or anything else cannot be read.
+ * The check of the commit in the lot's own worktree; clear outside a lot (the main checkout, a rehearsal clone) and for
+ * a damaged lot, which the scope step refuses. A read of the lot's records that fails is `unread`, as every other.
  */
-function frozenEditOf(params: { cwd: string }): FrozenEditRefusal | undefined {
+function frozenEditCheckOf(params: { cwd: string }): StationCheck {
 	const lotFolder = ownLotFolderOf({ cwd: params.cwd })
-	if (lotFolder === undefined) return undefined
-	try {
-		const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
-		if (input === undefined) return undefined
-		return frozenEditRefusal({
-			input,
-			lotFolder,
-			verb: JUDGE_ARGUMENTS,
-			moment: 'commit',
-		})
-	} catch {
-		return undefined
-	}
+	if (lotFolder === undefined) return { kind: 'clear' }
+	const asked = { verb: JUDGE_ARGUMENTS, moment: 'commit' } as const
+	return stationCheckOf<StationCheck>({
+		make: () => {
+			const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+			if (input === undefined) return { kind: 'clear' }
+			return frozenEditRefusal({ ...asked, input, lotFolder })
+		},
+		unreadLinesOf: (problem) =>
+			unreadFrozenLinesOf({ ...asked, lot: basename(lotFolder), problem }),
+	})
 }
 
 /** The step skipped for `reason`. */

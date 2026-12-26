@@ -62,6 +62,7 @@ export function defaultRunnerDeps(params: {
 					argv: [...words, '--json'],
 					...(runner !== undefined && { runner }),
 				}),
+				words,
 			}),
 		vocabulary: {
 			tiers: MODEL_TIERS,

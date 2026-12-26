@@ -1,9 +1,13 @@
 /**
- * The anchor read of the station kind guard (FC-4a D6): a last end whose tree git does not hold (`cat-file -e` exits 1)
- * is git's no and lets the start go on; a worktree git cannot read (exit 128) throws the cli's own line.
+ * The anchor read of the station kind guard (FC-4a D6): a last end whose tree git does not hold lets the start go on
+ * and answers that it was not checked; a worktree git cannot read throws the read it made, in git's words.
  */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import {
 	createStationLot,
+	eventsOf,
 	recordWalkUpTo,
 	workplaceOf,
 } from '../../../test/lot-station-workspace.ts'
@@ -24,7 +28,7 @@ afterEach(function restoreEnvironment() {
 /** A well-formed tree id that no repository holds. */
 const UNHELD_TREE = '0123456789abcdef0123456789abcdef01234567'
 
-type Outcome = { refusal: string[] | undefined } | { thrown: string }
+type Outcome = { refusal: unknown } | { thrown: string }
 
 type Row = {
 	name: string
@@ -42,7 +46,17 @@ const rows: Row[] = [
 			stampLastEndTree({ lot, tree: UNHELD_TREE })
 			return lot
 		},
-		expected: () => ({ refusal: undefined }),
+		expected: (lot) => {
+			const end = eventsOf(lot)
+				.filter((event) => event.kind === 'station.end')
+				.at(-1)
+			return {
+				refusal: {
+					kind: 'unchecked',
+					reason: `git no longer holds the tree of the end of run ${end?.run} (${end?.at})`,
+				},
+			}
+		},
 	},
 	{
 		name: 'G9b: the worktree cannot be read',
@@ -51,10 +65,14 @@ const rows: Row[] = [
 			workplaceOf({ lot })
 			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 			stampLastEndTree({ lot, tree: UNHELD_TREE })
+			// a HEAD that is no ref: git refuses the folder
+			writeFileSync(join(lot.worktree, '.git', 'HEAD'), 'no ref\n')
 			return lot
 		},
 		expected: (lot) => ({
-			thrown: `lot station: the files changed after the last end of ${lot.name} cannot be read: git cat-file -e ${UNHELD_TREE} in ${lot.worktree}`,
+			thrown: expect.stringMatching(
+				new RegExp(`git cat-file --batch-check in ${lot.worktree}[\\s\\S]*not a git repository`),
+			),
 		}),
 	},
 ]

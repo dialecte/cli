@@ -1,7 +1,7 @@
 /**
  * `lot station start` while the package.json of the lot's worktree cannot be read, a file changed after the last end: the
- * kind guard cannot tell what the file is, so the start stops with the manifest reader's sentence on standard error,
- * exit 1, no event.
+ * kind guard cannot tell what the file is, so the start is refused with exit 2, the manifest reader's sentence and the
+ * route on standard error, no event.
  */
 import { runCliProcess } from '../../test/forged-cli-run.ts'
 import { eventsOf, recordWalkUpTo, workplaceOf } from '../../test/lot-station-workspace.ts'
@@ -28,7 +28,7 @@ describe(
 				'"dialecte.risk.high" must be a list of globs',
 			],
 		])(
-			'a production file changed since the last end, the package.json holding %s -> exit 1, the sentence naming the file, no event',
+			'a production file changed since the last end, the package.json holding %s -> exit 2, the sentence naming the file and the route, no event',
 			async (_name, text, words) => {
 				const lot = createStationTreeLot()
 				recordWalkUpTo({ lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
@@ -51,9 +51,9 @@ describe(
 					stderr: run.stderr,
 					events: eventsOf(lot).length - before,
 				}).toEqual({
-					exit: 1,
+					exit: 2,
 					stdout: '',
-					stderr: `${lot.worktree}/package.json cannot be read: ${words}; fix it, then run the command again\n`,
+					stderr: `lot station: the implementer station of ${lot.name} cannot start: a read its checks need failed: ${lot.worktree}/package.json cannot be read: ${words}; fix it, then run the command again\nroute: repair what that line names, then run this start again\n`,
 					events: 0,
 				})
 			},

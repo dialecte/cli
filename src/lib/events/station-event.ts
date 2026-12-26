@@ -14,6 +14,7 @@ import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
 	ORDERED_FIELD,
 	RUNNER_FIELD,
+	UNCHECKED_FIELD,
 	DECIMAL_PATTERN,
 	DEFAULT_EXECUTOR,
 	FROM_KEYS,
@@ -263,6 +264,7 @@ function unknownKeyFaults(params: { values: StationValues }): string[] {
 		.map((key) => {
 			if (key === ORDERED_FIELD) return STATION_FAULTS.orderedGiven
 			if (key === RUNNER_FIELD) return STATION_FAULTS.runnerGiven
+			if (key === UNCHECKED_FIELD) return STATION_FAULTS.uncheckedGiven
 			return fillMessage({ template: STATION_FAULTS.unknownKey, values: { key: shown(key) } })
 		})
 }

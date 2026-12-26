@@ -53,7 +53,9 @@ export function endingOf(params: {
 			words: kept.words,
 			runner: runnerAttestationOf({ session: session.sessionId, agent, result }),
 		})
+		// a refusal is held for the report; a recorded end says what it left unchecked now
 		if (answer.exitCode !== 0) refused = answer.lines
+		else for (const line of answer.lines) deps.out(line)
 	}
 
 	function endStopped(): StationRunResult | undefined {

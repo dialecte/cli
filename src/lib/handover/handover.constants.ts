@@ -606,6 +606,12 @@ export const REVIEWS_ALL_BY_RUNNER = ', each run by the runner'
 export const REVIEWS_BY_HAND = ' · {hand} by hand, before the runner rule'
 export const REVIEWS_REROLLS = ' · {rerolls} runs ended failed or limit'
 
+/**
+ * The card's `not checked` row, under the usage and reviews rows: one per station event whose check against the last
+ * station end could not be made.
+ */
+export const UNCHECKED_ROW = 'not checked  {station} {phase}, run {run}: {reason}'
+
 /** The usage row's agent time: every run timed, a lower bound with its unknown runs, or none timed. */
 export const USAGE_AGENT_TIME: AgentTimeTexts = {
 	known: '{time} agent time',

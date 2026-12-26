@@ -1,9 +1,9 @@
 /**
  * `lot station end` of a station that is no test-writer while a test-code file differs from the freeze the ledger held at
  * the last end (FRZ-W): refused with exit 2, no event, the station left open, the lines naming each file with the state
- * the freeze had then and the route. A test-writer's end, a never-frozen file, a missing anchor field, a shorter or a
- * replaced ledger, no end yet and a repeated `--event` end the station; every end that is written carries the ledger's
- * entry count.
+ * the freeze had then and the route. A frozen file changed under a shorter or a replaced ledger is refused too, naming
+ * the file. A test-writer's end, a never-frozen file, a missing anchor field, no end yet and a repeated `--event` end
+ * the station; every end that is written carries the ledger's entry count.
  */
 import { FROZEN_EDIT_REWRITE } from '../../test/frozen-edit-lot.constants.ts'
 import {
@@ -179,8 +179,12 @@ const rows: Row[] = [
 			rewrite({ lot, file: FROZEN_A })
 		},
 	},
+]
+
+/** The frozen test rewritten under a ledger that is not the one the anchor end read. */
+const otherLedgerRows: Row[] = [
 	{
-		name: 'E10: E1 edit, the ledger replaced by a shorter one that still freezes the file at its old hash, implementer end -> written',
+		name: 'E10: E1 edit, the ledger replaced by a shorter one that still freezes the file at its old hash, implementer end -> refused as another ledger, the file named',
 		anchor: 'approve',
 		station: 'implementer',
 		edit: (lot) => {
@@ -190,7 +194,7 @@ const rows: Row[] = [
 		},
 	},
 	{
-		name: 'E10b: E1 edit, the ledger replaced by a fresh one grown past the anchor count (another tail), implementer end -> written',
+		name: 'E10b: E1 edit, the ledger replaced by a fresh one grown past the anchor count (another tail), implementer end -> refused as another ledger, the file named',
 		anchor: 'approve',
 		station: 'implementer',
 		edit: (lot) => {
@@ -206,6 +210,16 @@ const rows: Row[] = [
 		},
 	},
 ]
+
+/** The lines of the refusal over another ledger: the head naming the anchor end, the changed file, the route. */
+function otherLedgerRefusalOf(params: { lot: StationLot; station: string }): string {
+	const [anchor] = rawEndLines({ lot: params.lot }).slice(-1)
+	return [
+		`lot station: the ${params.station} station of ${params.lot.name} cannot end: the tdd ledger is not the one the end of run ${String(anchor?.run)} (${String(anchor?.at)}) read, and test code changed after that end, with no test-writer station open:`,
+		`  changed: ${FROZEN_A}`,
+		`route: put that ledger back, or undo each edit (a file reads as it was with \`git show ${String(anchor?.stateTree)}:<file>\`; one it does not hold is new: take it out), end this station again; to keep an edit, undo it, end this station, then make it again in a test-writer station`,
+	].join('\n')
+}
 
 const refusedRows = rows.filter((row) => row.refused !== undefined)
 const writtenRows = rows.filter((row) => row.refused === undefined)
@@ -235,6 +249,16 @@ describe(
 			expect({ exitCode: answered.exitCode, output: answered.output, written }).toEqual({
 				exitCode: 2,
 				output: refusalOf({ lot, station: row.station, files: row.refused ?? [] }),
+				written: 0,
+			})
+		})
+
+		it.each(otherLedgerRows)('$name', (row) => {
+			const { lot, answered, written } = endAfter(row)
+
+			expect({ exitCode: answered.exitCode, output: answered.output, written }).toEqual({
+				exitCode: 2,
+				output: otherLedgerRefusalOf({ lot, station: row.station }),
 				written: 0,
 			})
 		})

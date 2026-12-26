@@ -88,16 +88,37 @@ export function probeGit(params: {
 	noExit?: number[]
 	/** What git reads on its standard input (`--stdin`). */
 	input?: string
+	/**
+	 * git's messages untranslated, and an exit 0 with an error line (no `warning:`) is a failed read too; `failed`
+	 * then ends with git's words.
+	 */
+	clean?: boolean
 }): GitProbe<string> {
-	const result = runGit(params)
+	const result = runGit({
+		...params,
+		// untranslated messages: the `warning:` prefix is then told from an error
+		environment: params.clean ? { LC_ALL: 'C' } : undefined,
+	})
 	const read = fillMessage({
 		template: GIT_PROBE_READ,
 		values: { args: params.args.join(' '), root: params.root },
 	})
+	const failed = {
+		failed: true as const,
+		read: params.clean
+			? `${read}: ${noStatusReasonOf({ root: params.root, result }) ?? result.stderr.trim()}`
+			: read,
+	}
 	// git did not start, or died of a signal: no status to read
-	if (result.error !== undefined || result.status === null) return { failed: true, read }
-	if (result.status === 0) return { yes: result.stdout }
-	return (params.noExit ?? []).includes(result.status) ? { no: true } : { failed: true, read }
+	if (result.error !== undefined || result.status === null) return failed
+	if (result.status === 0)
+		return params.clean && holdsErrorLine(result.stderr) ? failed : { yes: result.stdout }
+	return (params.noExit ?? []).includes(result.status) ? { no: true } : failed
+}
+
+/** True when git wrote a line on its standard error that is no warning. */
+function holdsErrorLine(stderr: string): boolean {
+	return stderr.split('\n').some((line) => line !== '' && !line.startsWith('warning:'))
 }
 
 /**

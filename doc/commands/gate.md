@@ -189,7 +189,14 @@ gate - The package's Definition of Done with the real counts
            edit after the last end, before the next station end could check it), unless a
            test-writer station is open: the lines name the last end, each file as frozen or open and
            the route; a declared partial commit (entry k of n) runs this check too, before its tdd
-           skip; outside a lot, and in a merge commit, the step is as before
+           skip; a ledger that is not the one that end read refuses every test-code file changed
+           since it; a read the check needs that fails (git, the tdd ledger, package.json, the lot's
+           records) fails the step, naming the read and the route; when what can be read cannot
+           settle it (another ledger and no changed test file, another ledger with a test-writer
+           station open, no ledger count recorded, the tree and the ledger both lost, a damaged line
+           in events.jsonl) the step answers on its own, with one line under it, ! gate --hook: not
+           checked: ..., naming why, a declared partial commit's skip included; outside a lot, and
+           in a merge commit, the step is as before
   --release - alone: "dialecte.gate.release" (default: the --full steps), every scoped step against
               the empty tree (--base feeds only the tdd step); records dialecte-gate-release.json;
               each of its steps answers a hook step of the same step hash (a scoped one at any base:
@@ -329,8 +336,11 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   the `unproven` line, and adds no `run dialecte tdd green again` line.
   A stale green fails naming the cases and `dialecte tdd green` (it measures from the lot base, as the hook does), files left out of the commit fail
   naming them, a first commit and a merge commit skip the tdd step with their reason, and a failed tdd step runs no
-  declared step. The cli declares `check` and its scoped `rules`. Without a declared list: every step of `--full` (for
-  the default list: check, skills, build, tests, rules), a scoped one against the hook base, with no tdd step.
+  declared step. When the frozen test code cannot be fully checked against the lot's last station end, one
+  `! gate --hook: not checked: ...` line naming why goes under the tdd step, whatever it answers; a read that check
+  needs that fails fails the step. The cli declares `check` and its scoped `rules`. Without a declared list: every step
+  of `--full` (for the default list: check, skills, build, tests, rules), a scoped one against the hook base, with no
+  tdd step.
   Each step is answered by any green record that ran it as it is now - a `gate --fast`, `--full`, `--release` or an
   earlier hook's - of the committed tree, what npm installed (the version-blind install key: the installed
   packages, not the package's own name and version) and the `file:` dependencies; the tree is the one of the index

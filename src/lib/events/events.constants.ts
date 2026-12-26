@@ -1,5 +1,5 @@
 import { HYGIENE_BASELINE_MOVED_KIND } from '../worktree/worktree.constants.ts'
-import { ORDERED_FIELD, RUNNER_FIELD } from './station-event.constants.ts'
+import { ORDERED_FIELD, RUNNER_FIELD, UNCHECKED_FIELD } from './station-event.constants.ts'
 
 import type { EventFieldsByKind } from './event.types.ts'
 
@@ -63,10 +63,15 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
-/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), and the runner's `runner` attestation. */
-const STATION_START_FIELDS: readonly string[] = [...STATION_FIELDS, ORDERED_FIELD, RUNNER_FIELD]
+/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), the runner's `runner` attestation, and why its check could not be made (`unchecked`). */
+const STATION_START_FIELDS: readonly string[] = [
+	...STATION_FIELDS,
+	ORDERED_FIELD,
+	RUNNER_FIELD,
+	UNCHECKED_FIELD,
+]
 
-/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, the ledger's entry count and tail fingerprint at the end (FRZ-W), and the runner's `runner` attestation. */
+/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, the ledger's entry count and tail fingerprint at the end (FRZ-W), the runner's `runner` attestation, and why its check could not be made (`unchecked`). */
 const STATION_END_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	'stateHash',
@@ -74,6 +79,7 @@ const STATION_END_FIELDS: readonly string[] = [
 	'ledgerEntries',
 	'ledgerTail',
 	RUNNER_FIELD,
+	UNCHECKED_FIELD,
 ]
 
 /** The fields a step event may carry beside the envelope (spec 4, "Step events"). */
@@ -148,6 +154,15 @@ export const RUN_START_KINDS: readonly string[] = ['station.start', 'step.start'
 
 /** The prefix of the host's station kinds (`station.start`, `station.end`). */
 export const STATION_KIND_PREFIX = 'station.'
+
+/** Which half of a station run each station kind records. */
+export const STATION_PHASE_BY_KIND: ReadonlyMap<string, 'start' | 'end'> = new Map([
+	['station.start', 'start'],
+	['station.end', 'end'],
+])
+
+/** The fields a `not checked` row reads from a station event, in the order the reader takes them. */
+export const UNCHECKED_EVENT_FIELDS = ['station', 'run', UNCHECKED_FIELD] as const
 
 /** The prefix of the cli's step kinds (`step.start`, `step.end`, `step.foreign`, `step.wait`). */
 export const STEP_KIND_PREFIX = 'step.'

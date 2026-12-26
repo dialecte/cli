@@ -18,6 +18,7 @@ import { formatAgentTime } from '../events/format-agent-time.ts'
 import { formatLotTokens } from '../events/format-tokens.ts'
 import { readHandoverUsage } from '../events/handover-usage.ts'
 import { readStationReviews } from '../events/station-reviews.ts'
+import { readUncheckedStations } from '../events/unchecked-stations.ts'
 import { realPathThroughAncestors } from '../file-system.ts'
 import {
 	buildCardGateLines,
@@ -136,6 +137,7 @@ import {
 	TO_READ_MARK,
 	TREE_NOT_RECORDED,
 	USAGE_AGENT_TIME,
+	UNCHECKED_ROW,
 	USAGE_ROW,
 	REVIEWS_ALL_BY_RUNNER,
 	REVIEWS_BY_HAND,
@@ -395,6 +397,7 @@ export function buildHandoverCard(params: {
 	// the lot folder's events only: no probe, no git
 	const usage = readHandoverUsage({ folder: params.folder })
 	const stationReviews = readStationReviews({ folder: params.folder })
+	const uncheckedStations = readUncheckedStations({ folder: params.folder })
 	const review = verdict === 'READY' ? reviewRowOf({ root, id: name ?? params.folder }) : undefined
 	return {
 		repository: mainCheckoutOf(root),
@@ -431,6 +434,7 @@ export function buildHandoverCard(params: {
 		folder: params.folder,
 		...(usage && { usage }),
 		...(stationReviews && { stationReviews }),
+		...(uncheckedStations.length && { uncheckedStations }),
 		...(quality && { quality }),
 		command: ownCli
 			? `cd ${shellQuote(params.folder)} && bash ${COMMIT_SCRIPT_FILE}`
@@ -1112,7 +1116,15 @@ function usageSection(card: HandoverCard): CardSection[] {
 	const lines = [{ text, hang }]
 	const reviews = reviewsRowOf(card)
 	if (reviews !== undefined) lines.push({ text: reviews, hang })
-	return [{ lines }]
+	return [{ lines: [...lines, ...uncheckedLines(card)] }]
+}
+
+/** The `not checked` rows: one per station event not checked, its reason whole, wrapped under the value. */
+function uncheckedLines(card: HandoverCard): CardLine[] {
+	const hang = UNCHECKED_ROW.indexOf('{station}')
+	return (card.uncheckedStations ?? []).map(function uncheckedLine(unchecked): CardLine {
+		return { text: fillMessage({ template: UNCHECKED_ROW, values: unchecked }), hang }
+	})
 }
 
 /** The `reviews` row: the judging ends counted and who ran them; undefined when the lot holds none. */
