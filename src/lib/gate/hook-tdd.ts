@@ -41,6 +41,7 @@ import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	HOOK_TDD_FIRST_COMMIT_REASON,
 	HOOK_TDD_FROZEN_EDIT_REASON,
+	HOOK_TDD_FROZEN_UNREAD_REASON,
 	HOOK_TDD_GREEN_AGAIN_LINE,
 	HOOK_TDD_MERGE_REASON,
 	HOOK_TDD_NOT_THE_COMMIT_HINT,
@@ -57,6 +58,7 @@ import { tddStepResultOf } from './tdd-step.ts'
 
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
+import type { FrozenEditRefusal } from '../store/frozen-edit-refusal.types.ts'
 import type {
 	DeclaredCaseEntry,
 	JudgedCase,
@@ -136,21 +138,23 @@ export async function runHookTddStep(params: {
 /**
  * The tdd step failed on a test-code file that differs from the freeze held at the lot's last station end (FRZ-W), for a
  * commit of the lot's own worktree that is neither a first commit nor a merge (the caller skipped those); undefined
- * when nothing differs, outside a lot, or when anything cannot be read.
+ * when nothing differs, outside a lot, or when anything but the worktree's package.json cannot be read.
  */
 export function frozenEditStepOf(params: { cwd: string }): StepResult | undefined {
-	const lines = frozenEditLinesOf(params)
-	return lines === undefined
-		? undefined
-		: failed({ reason: HOOK_TDD_FROZEN_EDIT_REASON, tail: lines.join('\n') })
+	const refusal = frozenEditOf(params)
+	if (refusal === undefined) return undefined
+	return failed({
+		reason: refusal.kind === 'unread' ? HOOK_TDD_FROZEN_UNREAD_REASON : HOOK_TDD_FROZEN_EDIT_REASON,
+		tail: refusal.lines.join('\n'),
+	})
 }
 
 /**
- * The lines refusing a test-code file that differs from the freeze held at the lot's last station end (FRZ-W: the stretch
- * after the last end, where no station end checked it); undefined outside a lot (the main checkout, a rehearsal clone),
- * and when nothing differs or anything cannot be read.
+ * The refusal of a test-code file that differs from the freeze held at the lot's last station end (FRZ-W: the stretch
+ * after the last end, where no station end checked it), or of a worktree whose package.json cannot be read; undefined outside a lot (the main
+ * checkout, a rehearsal clone), and when nothing differs or anything else cannot be read.
  */
-function frozenEditLinesOf(params: { cwd: string }): string[] | undefined {
+function frozenEditOf(params: { cwd: string }): FrozenEditRefusal | undefined {
 	const lotFolder = ownLotFolderOf({ cwd: params.cwd })
 	if (lotFolder === undefined) return undefined
 	try {

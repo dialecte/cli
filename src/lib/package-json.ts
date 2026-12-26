@@ -1,16 +1,126 @@
-import { readStepSource } from './gate/step-source.ts'
-import { DECLARING_FIELDS } from './package-json.constants.ts'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import type { DeclaredSpec, PackageJson, VersionRead } from './package-json.types.ts'
+import { readStepSource } from './gate/step-source.ts'
+import { fillMessage } from './knowledge/standard/fill-message.ts'
+import {
+	DECLARING_FIELDS,
+	MANIFEST_FIELD_SHAPES,
+	MANIFEST_PROBLEMS,
+	MANIFEST_TEXTS,
+	NO_MANIFEST,
+	PACKAGE_MANIFEST_FILE,
+} from './package-json.constants.ts'
+
+import type {
+	DeclaredSpec,
+	ManifestFieldShape,
+	ManifestProblem,
+	ManifestRead,
+	ManifestText,
+	ManifestUnread,
+	PackageJson,
+	VersionRead,
+} from './package-json.types.ts'
 
 /**
- * The package.json at `root`; without one, what the gate's step source puts together (`readStepSource`: the root
- * dialecte.json and the steps the repository's files tell), so every gate reader sees the same steps; an empty
- * object when there is nothing to run.
+ * The package.json at `root`, or why it cannot be read; without one, the empty manifest with `origin: 'none'`. A file
+ * the system refuses to read throws: that is no shape of the file.
+ *
+ * @intent read a repository's package.json, a failed read never taken for an empty one
+ * @internal
+ */
+export function readManifest(params: { root: string }): ManifestRead {
+	const path = join(params.root, PACKAGE_MANIFEST_FILE)
+	if (!existsSync(path)) return { manifest: NO_MANIFEST, origin: 'none' }
+	const read = manifestOfText({ text: readFileSync(path, 'utf8'), path })
+	return 'unread' in read ? read : { ...read, origin: 'package.json' }
+}
+
+/**
+ * The manifest a package.json text holds, or why it cannot be read; `path` is how the sentence names the file
+ * (`<revision>:package.json` for a commit's or a tree's).
+ *
+ * @intent read the package.json a commit or a tree holds, by the rule of the working file
+ * @internal
+ */
+export function manifestOfText(params: { text: string; path: string }): ManifestText {
+	const { path } = params
+	let value: unknown
+	try {
+		value = JSON.parse(params.text)
+	} catch {
+		return { unread: unreadOf({ path, problem: { kind: 'unparsable' } }) }
+	}
+	if (!isObject(value)) return { unread: unreadOf({ path, problem: { kind: 'not-an-object' } }) }
+	const wrong = MANIFEST_FIELD_SHAPES.find((field) => !holdsShape({ manifest: value, field }))
+	if (wrong === undefined) return { manifest: value as PackageJson }
+	const problem = { kind: 'wrong-field', field: wrong.path.join('.'), shape: wrong.shape } as const
+	return { unread: unreadOf({ path, problem }) }
+}
+
+/**
+ * The refusal of an unread package.json as a plain printer says it: its sentence, then the route. A template with a
+ * route of its own takes `unread.text`.
+ *
+ * @intent say why a package.json cannot be read, and what to do
+ * @internal
+ */
+export function manifestRefusalOf(params: { unread: ManifestUnread }): string {
+	return `${params.unread.text}${MANIFEST_TEXTS.route}`
+}
+
+/** An unread manifest at `path`, with the cli's sentence for it. */
+function unreadOf(params: { path: string; problem: ManifestProblem }): ManifestUnread {
+	const { path, problem } = params
+	const text = fillMessage({
+		template: MANIFEST_TEXTS.unread,
+		values: { path, problem: problemWordsOf(problem) },
+	})
+	return { path, problem, text }
+}
+
+/** A problem in words. */
+function problemWordsOf(problem: ManifestProblem): string {
+	if (problem.kind === 'unparsable') return MANIFEST_PROBLEMS.unparsable
+	if (problem.kind === 'not-an-object') return MANIFEST_PROBLEMS.notAnObject
+	return fillMessage({
+		template: MANIFEST_PROBLEMS.wrongField,
+		values: { field: problem.field, shape: problem.shape },
+	})
+}
+
+/** Whether a checked field is absent or of its shape. */
+function holdsShape(params: {
+	manifest: Record<string, unknown>
+	field: ManifestFieldShape
+}): boolean {
+	const value = params.field.path.reduce<unknown>(
+		(parent, key) => (isObject(parent) ? parent[key] : undefined),
+		params.manifest,
+	)
+	if (value === undefined) return true
+	if (params.field.check === 'text') return typeof value === 'string'
+	if (params.field.check === 'object') return isObject(value)
+	return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+/** A plain object (no list, no null). */
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * The package.json at `root`; without one, what the gate's step source puts together (`readStepSource`), an empty
+ * object when there is nothing to run. Throws the manifest refusal for one that cannot be read. PKG-Rb deletes it: a
+ * caller then reads `readManifest` and answers the refusal through its own channel.
  */
 export function readPackageJson(root: string): PackageJson {
+	const read = readManifest({ root })
+	if ('unread' in read) throw new Error(manifestRefusalOf(read))
+	if (read.origin === 'package.json') return read.manifest
 	const source = readStepSource(root)
-	return 'refusal' in source ? {} : source.packageJson
+	return 'refusal' in source ? NO_MANIFEST : source.packageJson
 }
 
 /**

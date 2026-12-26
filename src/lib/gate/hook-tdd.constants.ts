@@ -9,6 +9,10 @@ export const HOOK_TDD_MERGE_REASON =
 export const HOOK_TDD_FROZEN_EDIT_REASON =
 	'test code a red froze or left open changed after the last station end, outside a test-writer station'
 
+/** Why the tdd step fails when a file the check reads (the package.json at the top of the lot's worktree) cannot be read: the lines under it name it and why. */
+export const HOOK_TDD_FROZEN_UNREAD_REASON =
+	'whether test code a red froze or left open changed is not known'
+
 /** Why the tdd step fails when the working files are not the commit: `{paths}` the paths tdd reads that differ. */
 export const HOOK_TDD_NOT_THE_COMMIT_REASON = 'the working files are not the commit: {paths}'
 

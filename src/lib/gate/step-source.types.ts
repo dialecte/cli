@@ -1,4 +1,5 @@
-import type { PackageJson } from '../package-json.types.ts'
+import type { ManifestUnread, PackageJson } from '../package-json.types.ts'
+import type { Refusal } from '../refusal.types.ts'
 import type { GateStep } from './gate-config.types.ts'
 
 /** Where the gate's steps come from in a repository: its package.json, its root dialecte.json, or its files. */
@@ -12,6 +13,9 @@ export type StepSource = {
 	origin: StepSourceOrigin
 	packageJson: PackageJson
 }
+
+/** Why the gate has no steps to run: `unread` when the repository's package.json cannot be read. */
+export type StepSourceRefusal = Refusal & { unread?: ManifestUnread }
 
 /** A root `dialecte.json`, read only when the repository has no package.json: what its package.json `dialecte` would say. */
 export type DialecteJson = {

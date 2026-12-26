@@ -86,6 +86,7 @@ function repositoryWith(changes: Record<string, string>): string {
 /** A repository on `main` with the manifest and the `changes` and no commit at all: nothing to derive against. */
 function repositoryWithoutCommit(changes: Record<string, string>): string {
 	const root = temporaryFolder('dialecte-risk-unborn-')
+	// dialecte-allow raw-git-repository: nothing is committed here, so no identity is needed
 	git({ root, args: ['init', '-q', '-b', 'main'] })
 	writeFiles({ root, files: { 'package.json': PACKAGE_JSON, ...changes } })
 	return root
@@ -293,14 +294,14 @@ describe('lot risk - no commit to derive against', { timeout: STORE_CASE_TIMEOUT
 		expect(listing(folder)).toEqual([])
 	})
 
-	it('--effort low --by -> exit 0, the effort line recorded', () => {
+	it('--effort low --by --reason -> exit 0, the effort line recorded', () => {
 		const root = repositoryWithoutCommit(SMALL_CHANGE)
 		const folder = folderHolding()
 
 		expect(
 			runLotRisk({
 				cwd: root,
-				argv: [folder, '--effort', 'low', '--by', 'person-a'],
+				argv: [folder, '--effort', 'low', '--by', 'person-a', '--reason', 'nothing committed yet'],
 				now: NOW,
 			}),
 		).toEqual({
@@ -314,6 +315,7 @@ describe('lot risk - no commit to derive against', { timeout: STORE_CASE_TIMEOUT
 				at: '2026-11-13T09:00:00.000Z',
 				effort: 'low',
 				by: 'person-a',
+				reason: 'nothing committed yet',
 			},
 		])
 	})

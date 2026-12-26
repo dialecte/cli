@@ -26,7 +26,8 @@ export const REOPEN_LAND_LINES = {
  * The lines of `lot station` and `lot delta` for a reopen. Placeholders: `{lot}` the lot's name, `{station}`, `{stations}`
  * (the reopening stations joined by " or "), `{number}` the change request's number, `{head}` and `{tip}` a commit's
  * first 12 characters, `{round}` the reopen round, `{step}` the asked step, `{steps}` the brief's step count, `{state}`
- * the state read, `{reason}` the host's reason, `{folder}` the lot's folder, `{message}` the write's error text.
+ * the state read, `{reason}` the host's reason, `{folder}` the lot's folder, `{message}` the write's error text, `{problem}` the manifest
+ * reader's sentence.
  */
 export const REOPEN_LINES = {
 	reopened:
@@ -41,6 +42,8 @@ export const REOPEN_LINES = {
 		'lot station: the host refused to take change request #{number} out of the queue: {reason}: nothing written; run the start again',
 	merged:
 		'lot station: {lot} is merged (tip {tip}): there is nothing to reopen; dialecte lot close {lot} records it',
+	mergeUnread:
+		'lot station: {problem}, so whether {lot} is merged is not known: nothing was written; fix package.json, then run the start again',
 	missing:
 		'lot station: {lot} is ready: a start of {station} reopens it with --reopen "<why>" and --step <n>; nothing was written',
 	noStep: 'lot station: --reopen needs --step <n>: the step the reopen places the lot in',

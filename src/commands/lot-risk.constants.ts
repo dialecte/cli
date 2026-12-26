@@ -1,6 +1,8 @@
 /** The texts and options of `dialecte lot risk` (33L1 section 3, D12, D18, D29). */
 import { DAMAGED_TEXTS } from '../lib/store/store.constants.ts'
 
+import type { RiskClass } from '../lib/risk/risk.types.ts'
+
 /** The one usage line of `lot risk`, for every usage fault. */
 export const LOT_RISK_USAGE =
 	'lot risk: expected <id|folder> [--json] or <id|folder> --effort low|medium|high [--class high|medium|light] --by <who> [--reason <text>]'
@@ -41,6 +43,16 @@ export const LOT_RISK_ALREADY = 'lot risk: effort {effort} already recorded - {f
 /** An effort below the class without a reason. */
 export const LOT_RISK_BELOW_REFUSAL =
 	'lot risk: effort {effort} is below risk class {class}: add --reason <text>'
+
+/** The class an effort is compared to while none can be derived now: the highest, so nothing passes unseen. */
+export const LOT_RISK_CLASS_NOT_DERIVED: RiskClass = 'high'
+
+/** An effort below that class without a reason: the two ways out, then `{problem}`, why no class is derived. */
+export const LOT_RISK_NOT_DERIVED_REFUSAL =
+	'lot risk: effort {effort} is below risk class {class} (assumed, no class derived): repair what this line names, or add --reason <text>: {problem}'
+
+/** Why no class is derived for a folder with no identity when the verb runs outside any work tree. */
+export const LOT_RISK_NO_TREE = '{cwd} is in no git work tree'
 
 /** A damaged store lot, refused by the read and the write alike: the shared damaged text after the verb. */
 export const LOT_RISK_DAMAGED_REFUSAL = `lot risk: ${DAMAGED_TEXTS.state}`

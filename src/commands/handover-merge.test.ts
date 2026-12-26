@@ -1435,6 +1435,7 @@ describe('the install backup', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		const base = head(root)
 
 		const run = spawn(process.execPath, [CLI_SOURCE, 'handover', 'run', out], {
+			cwd: root,
 			env: process.env,
 			stdio: 'ignore',
 		})
@@ -1476,13 +1477,13 @@ describe('the install backup', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 	it('a leftover backup, the working files holding something else → refused naming the backup, nothing touched', async () => {
 		const scenario = manifestScenario()
 		leftBehind(scenario)
-		writeFileSync(join(scenario.root, 'package.json'), 'something else\n')
+		writeFileSync(join(scenario.root, 'package.json'), '{ "a": 1 }\n')
 
 		const result = await runFolder({ out: scenario.out })
 
 		expect(result.exitCode).toBe(1)
 		expect(result.text).toContain(INSTALL_BACKUP_FOLDER)
-		expect(readFileSync(join(scenario.root, 'package.json'), 'utf8')).toBe('something else\n')
+		expect(readFileSync(join(scenario.root, 'package.json'), 'utf8')).toBe('{ "a": 1 }\n')
 		expect(existsSync(join(scenario.backup, 'package.json'))).toBe(true)
 		expect(head(scenario.root)).toBe(scenario.base)
 	})

@@ -399,7 +399,7 @@ function endChecksOf(params: {
 		moment: 'end',
 		station: request.station,
 	})
-	return frozen === undefined ? attested : { exit: lotRefusalExit({ lines: frozen, json }) }
+	return frozen === undefined ? attested : { exit: lotRefusalExit({ lines: frozen.lines, json }) }
 }
 
 /** The attestation a call carries checked (every fault at once), as its event records it; none for a call without one. */

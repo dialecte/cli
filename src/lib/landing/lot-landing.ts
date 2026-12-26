@@ -320,7 +320,7 @@ export function isPushed(params: {
 }
 
 /** The repository whose store holds `lotFolder`: the main checkout above its common folder, else that folder. */
-function repositoryOfLotFolder(lotFolder: string): string {
+export function repositoryOfLotFolder(lotFolder: string): string {
 	const common = commonFolderOfLotFolder(lotFolder)
 	if (basename(common) === '.git') return dirname(common)
 	// a bare or unusual layout: git answers where the work tree is, else the common folder itself serves

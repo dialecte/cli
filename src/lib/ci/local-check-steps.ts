@@ -10,15 +10,21 @@ import { join } from 'node:path'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
 import {
 	DEFAULT_GATE_STEPS,
+	GATE_NOT_AN_OBJECT,
+	GATE_SKIP_LABEL,
 	GATE_TIER_INVALID,
+	INVALID_SKIP,
 	NPM_RUN_PATTERN,
 	SELF_STEP_PATTERN,
+	SKIP_PROBLEMS,
 } from '../gate/gate-config.constants.ts'
 import { GateConfigError, missingNpmScriptOf, validateGateConfig } from '../gate/gate-config.ts'
+import { readStepSource } from '../gate/step-source.ts'
 import { readFilesAtRevision } from '../git.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { CI_CHECK_JOB, CI_WORKFLOW_PATH } from '../landing/flow.constants.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
-import { readPackageJson } from '../package-json.ts'
+import { manifestOfText, manifestRefusalOf } from '../package-json.ts'
 import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
 import { lotOfWorktree } from '../store/resolve-lot.ts'
 import { CLI_INVOCATIONS } from './ci-template.constants.ts'
@@ -37,7 +43,7 @@ import {
 
 import { parse } from 'yaml'
 
-import type { PackageJson } from '../package-json.types.ts'
+import type { ManifestText, PackageJson } from '../package-json.types.ts'
 import type { CiCheckJob, CiCheckStep, GateSource } from './local-check-steps.types.ts'
 
 /**
@@ -78,6 +84,8 @@ export function readCiCheckJob(params: { root: string; tree?: string }): CiCheck
  * with the base branch tip's `dialecte.gate`, its skip kept only for steps the lot cannot run), else `hookFallback`;
  * outside a lot, neither field. A base branch tip's gate this cli refuses is refused, naming the base branch tip,
  * unless `ignoreRefusedTier` is set (a caller that never runs the hook tier): the lot's own source then.
+ * A package.json that cannot be read, at the tree or in the working files, throws a `GateConfigError`: another one is
+ * never read in its place.
  *
  * @intent read once what every resolution of the gate lists reads
  * @internal
@@ -91,8 +99,10 @@ export function readGateSource(params: {
 	ignoreRefusedTier?: boolean
 }): GateSource {
 	const { root, tree } = params
-	const atTree = tree === undefined ? undefined : readPackageJsonAt({ root, revision: tree })
-	const packageJson = atTree ?? params.packageJson ?? readPackageJson(root)
+	const atTree = tree === undefined ? undefined : manifestAt({ root, revision: tree })
+	if (atTree !== undefined && 'unread' in atTree)
+		throw new GateConfigError(manifestRefusalOf(atTree))
+	const packageJson = atTree?.manifest ?? params.packageJson ?? stepSourceManifestOf({ root })
 	const source: GateSource = {
 		packageJson,
 		checkJob: readCiCheckJob({ root, ...(tree !== undefined && { tree }) }),
@@ -109,8 +119,9 @@ export function readGateSource(params: {
 /**
  * The hook tier of a lot at `root`: the lot's package.json with `dialecte.gate` replaced by the base branch tip's
  * (its `skip` kept only for the steps the lot still cannot run); the reason the lot's own tier stays when there is
- * no base branch, or no package.json at its tip. A tip gate this cli refuses comes back as the refusal naming the
- * base branch tip, never a fallback.
+ * no base branch, or no package.json at its tip. A tip package.json that cannot be read and a tip gate this cli refuses
+ * come back as the refusal naming the base branch tip, never a fallback: a shape the composed gate would hide (a gate or
+ * a `skip` that is no object) is checked as found, the rest once composed over the lot.
  */
 function readHookTier(params: {
 	root: string
@@ -122,9 +133,14 @@ function readHookTier(params: {
 	const { root, packageJson } = params
 	const base = findBaseBranchRef({ root, packageJson })
 	if ('refusal' in base) return { hookFallback: 'no-base-branch' }
-	const tip = readPackageJsonAt({ root, revision: base.ref })
+	const tip = manifestAt({ root, revision: base.ref })
 	if (tip === undefined) return { hookFallback: 'no-package-json' }
-	const { skip, ...tipGate } = tip.dialecte?.gate ?? {}
+	if ('unread' in tip)
+		return { refusal: tierRefusalOf({ ref: base.ref, problem: tip.unread.text }) }
+	const tipProblem = hiddenShapeProblemOf(tip.manifest.dialecte?.gate)
+	if (tipProblem !== undefined)
+		return { refusal: tierRefusalOf({ ref: base.ref, problem: tipProblem }) }
+	const { skip, ...tipGate } = tip.manifest.dialecte?.gate ?? {}
 	const kept = Object.entries(skip ?? {}).filter(function stillUnwired([name]) {
 		return [...DEFAULT_GATE_STEPS.fast, ...DEFAULT_GATE_STEPS.full].some(
 			(step) => step.name === name && missingNpmScriptOf({ step, packageJson }) !== undefined,
@@ -137,20 +153,38 @@ function readHookTier(params: {
 			gate: { ...tipGate, ...(kept.length > 0 && { skip: Object.fromEntries(kept) }) },
 		},
 	}
+	const problem = gateProblemOf(hookPackageJson)
+	return problem === undefined
+		? { hookPackageJson }
+		: { refusal: tierRefusalOf({ ref: base.ref, problem }) }
+}
+
+/** The refusal of the hook tier read at the base branch tip `ref`. */
+function tierRefusalOf(params: { ref: string; problem: string }): GateConfigError {
+	return new GateConfigError(fillMessage({ template: GATE_TIER_INVALID, values: params }))
+}
+
+/** What is wrong with a tip gate that the composed one would hide: it, or its `skip`, is no object; undefined when nothing is. */
+function hiddenShapeProblemOf(gate: unknown): string | undefined {
+	if (gate === undefined) return undefined
+	const tipGate = recordOf(gate)
+	if (tipGate === undefined) return GATE_NOT_AN_OBJECT
+	if (tipGate.skip === undefined || recordOf(tipGate.skip) !== undefined) return undefined
+	return fillMessage({
+		template: INVALID_SKIP,
+		values: { key: GATE_SKIP_LABEL, problem: SKIP_PROBLEMS.notAnObject },
+	})
+}
+
+/** What this cli refuses in the manifest's gate config (`validateGateConfig`); undefined when it can run it. */
+function gateProblemOf(packageJson: PackageJson): string | undefined {
 	try {
-		validateGateConfig(hookPackageJson)
+		validateGateConfig(packageJson)
+		return undefined
 	} catch (error) {
-		if (!(error instanceof GateConfigError)) throw error
-		return {
-			refusal: new GateConfigError(
-				GATE_TIER_INVALID.replace('{ref}', () => base.ref).replace(
-					'{problem}',
-					() => error.message,
-				),
-			),
-		}
+		if (error instanceof GateConfigError) return error.message
+		throw error
 	}
-	return { hookPackageJson }
 }
 
 /**
@@ -381,16 +415,20 @@ function readText(params: { root: string; tree?: string; path: string }): string
 	return existsSync(file) ? readFileSync(file, 'utf8') : undefined
 }
 
-/** The package.json of the package at `root` as `revision` (a tree or a commit) holds it; undefined when it holds none, or no JSON object. */
-function readPackageJsonAt(params: { root: string; revision: string }): PackageJson | undefined {
-	const text = readText({ root: params.root, tree: params.revision, path: PACKAGE_MANIFEST_FILE })
-	if (text === undefined) return undefined
-	try {
-		return recordOf(JSON.parse(text)) as PackageJson | undefined
-	} catch {
-		// a package.json that is no JSON: the reader keeps the caller's
-		return undefined
-	}
+/** The package.json of the package at `root` as `revision` (a tree or a commit) holds it, or why it cannot be read; undefined when it holds none. */
+function manifestAt(params: { root: string; revision: string }): ManifestText | undefined {
+	const { root, revision } = params
+	const text = readText({ root, tree: revision, path: PACKAGE_MANIFEST_FILE })
+	return text === undefined
+		? undefined
+		: manifestOfText({ text, path: `${revision}:${PACKAGE_MANIFEST_FILE}` })
+}
+
+/** The manifest the gate lists of the working files at `root` come from (`readStepSource`); its refusal throws a `GateConfigError`. */
+function stepSourceManifestOf(params: { root: string }): PackageJson {
+	const source = readStepSource(params.root)
+	if ('refusal' in source) throw new GateConfigError(source.refusal)
+	return source.packageJson
 }
 
 /** A value as a plain object, or undefined. */
