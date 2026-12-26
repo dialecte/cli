@@ -735,7 +735,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             process start of the run, and on an end the source of its verdict) is written by the
             runner, in process, once dialecte runner run passes it (the runner of this release does
             not yet), never from words or a --from file (refused, naming it), and a test driving a
-            judging station uses attestedStation; --json { recorded: new|already, run, next }
+            judging station uses attestedStation; a start or an end waits up to 10 s for another one
+            on the lot (station.lock in the lot's folder, held while it reads, decides and appends),
+            then is refused (exit 1, nothing written): the stations of <lot> are locked by process
+            <pid> (started <time>): wait for it or stop it, then run this again (a holder with no
+            recorded start time: the same refusal names the lock file to remove); --json { recorded:
+            new|already, run, next }
   --by - one line, not empty, checked before the lot is read (answer and stop)
   station start reviewer|fixer|adjudicator - --round <n> is required and checked (exit 2, nothing
     written): the current round (a reviewer the highest snapshot round, a fixer or adjudicator the
@@ -1107,7 +1112,7 @@ exit codes:
   2  start: an effort below the risk class without --by and --reason; --keep with a brief keep
   2  keep, unkeep: usage; unknown or ambiguous id; a forbidden word, a path, a link, a reference or a plan entry id; keep.jsonl unreadable; unkeep from the lot's own worktree or one of its review throwaways (-round-<n>, -verify)
   2  report --kept: an id, --feature or --simulated beside it
-  1  station: the event could not be written; a reopen the host refused at the queue step or that could not be recorded
+  1  station: the event could not be written, or another station start or end held the station lock of the lot for 10 s; a reopen the host refused at the queue step or that could not be recorded
   2  station: usage; refused (a field (an end without --run, or naming step, round or attempt), the lot state, --event with other fields, over 4,096 bytes, a review end without a verdict; a --reopen refused; a start the walk does not ask; a skip refused); --run naming no start
   1  report: --feature names no lot
   2  report: usage; unknown or ambiguous id

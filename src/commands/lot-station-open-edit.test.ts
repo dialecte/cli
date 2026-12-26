@@ -3,6 +3,7 @@
  * nothing written, the line naming the open run and the end that closes it; a station that is no edit station blocks
  * nothing; a repeated `--event` is answered, not refused; the committed-lot refusal comes first.
  */
+import { LOT_NAME } from '../../test/lot-describe.constants.ts'
 import { stationAt } from '../../test/lot-report-workspace.ts'
 import {
 	caseEventsOf,
@@ -11,8 +12,10 @@ import {
 	eventsOf,
 	recordWalkUpTo,
 	station,
-	writeStart,
 } from '../../test/lot-station-workspace.ts'
+import { REOPEN_REASON, VERB_NOW } from '../../test/reopen-lot.constants.ts'
+import { reopenHost, reopenableLot, startIn, writeReopen } from '../../test/reopen-lot.ts'
+import { recordsOf, reopenWords, writeQuestion } from '../../test/reopen-station.ts'
 import { judgingStation } from '../../test/runner-attestation.ts'
 import {
 	playMoves,
@@ -24,6 +27,7 @@ import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
+import type { CommandResult } from '../lib/command-result.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -212,11 +216,6 @@ describe(
 	'lot station end while an implementer start stays open',
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
-		/** The end command that closes the implementer run `run` of the lot. */
-		function endCommand(params: { lot: StationLot; run: string }): string {
-			return `dialecte lot station ${params.lot.name} end implementer --run ${params.run}`
-		}
-
 		/** A lot whose implementer start is open (after the walk's records before it), with that start's run and `at`. */
 		function lotWithOpenImplementer(): { lot: StationLot; open: { run: string; at: string } } {
 			const lot = createStationLot()
@@ -224,64 +223,6 @@ describe(
 			station(lot, ['start', 'implementer', '--step', '1'])
 			return { lot, open: startOf({ lot, name: 'implementer' }) }
 		}
-
-		/**
-		 * A lot holding a fixer start and, after it, an implementer start, both open: the records two `lot station start`
-		 * calls leave when they race (the verb reads the file before its one append, under no lock), written raw because
-		 * the verb refuses the second start. The fixer's run and the implementer's start come back.
-		 */
-		function lotWithRacedStarts(): {
-			lot: StationLot
-			fixerRun: string
-			open: { run: string; at: string }
-		} {
-			const lot = createStationLot()
-			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
-			const fixerRun = writeStart({ lot, station: 'fixer', key: { round: 1 } })
-			writeStart({ lot, station: 'implementer', key: { step: 1 } })
-			return { lot, fixerRun, open: startOf({ lot, name: 'implementer' }) }
-		}
-
-		it('an implementer start open beside a fixer start (two starts that raced), end of the fixer run -> exit 0, one station.end written, the output holds the implementer end command', () => {
-			const { lot, fixerRun, open } = lotWithRacedStarts()
-			const count = eventsOf(lot).length
-
-			const ended = station(lot, ['end', 'fixer', '--run', fixerRun, '--verdict', 'fixed'])
-			const written = eventsOf(lot).slice(count)
-
-			expect({
-				exitCode: ended.exitCode,
-				written: written.map((event) => event.kind),
-				holdsRoute: ended.output.includes(endCommand({ lot, run: open.run })),
-			}).toEqual({ exitCode: 0, written: ['station.end'], holdsRoute: true })
-		})
-
-		it('an implementer start open beside a fixer start (two starts that raced), end of the fixer run with --json -> open names the implementer run, its start time and its end command', () => {
-			const { lot, fixerRun, open } = lotWithRacedStarts()
-
-			const ended = station(lot, [
-				'end',
-				'fixer',
-				'--run',
-				fixerRun,
-				'--verdict',
-				'fixed',
-				'--json',
-			])
-
-			expect({
-				exitCode: ended.exitCode,
-				open: (JSON.parse(ended.output) as Record<string, unknown>).open,
-			}).toEqual({
-				exitCode: 0,
-				open: {
-					station: 'implementer',
-					run: open.run,
-					at: open.at,
-					end: endCommand({ lot, run: open.run }),
-				},
-			})
-		})
 
 		it.each([
 			{ title: 'without --json', flags: [] as string[] },
@@ -305,6 +246,136 @@ describe(
 					written: ['station.end'],
 					namesEndRoute: false,
 					namesOpenKey: false,
+				})
+			},
+		)
+	},
+)
+
+/** A lot on which the walk's order is not enforced: its calls, and the words of its test-writer start. */
+type OpenStationScene = {
+	name: string
+	lotFolder: string
+	call: (words: string[]) => CommandResult
+	testWriter: string[]
+}
+
+const TEST_WRITER_WORDS = ['start', 'test-writer', '--step', '1']
+
+function sceneOf(lot: StationLot): OpenStationScene {
+	return {
+		name: lot.name,
+		lotFolder: lot.lotFolder,
+		call: (words) => station(lot, words),
+		testWriter: TEST_WRITER_WORDS,
+	}
+}
+
+/** `other` started, then a question asked: a question comes before the running station in the walk. */
+function questionOpen(): OpenStationScene {
+	const lot = createStationLot()
+	station(lot, ['start', 'other'])
+	writeQuestion({ lot })
+	return sceneOf(lot)
+}
+
+/** `other` started on a simulated lot, which has no walk. */
+function simulated(): OpenStationScene {
+	const lot = createStationLot({ simulated: true })
+	station(lot, ['start', 'other'])
+	return sceneOf(lot)
+}
+
+/** `other` started on a lot reopened already, whose test-writer starts with `--reopen`. */
+function reopenedAlready(): OpenStationScene {
+	const lot = reopenableLot()
+	writeReopen({ lot })
+	function call(words: string[]): CommandResult {
+		return startIn({ lot, words, now: VERB_NOW, host: reopenHost({ head: lot.head }).host })
+	}
+	call(['start', 'other'])
+	return {
+		name: LOT_NAME,
+		lotFolder: lot.lotFolder,
+		call,
+		testWriter: reopenWords({ reason: REOPEN_REASON }),
+	}
+}
+
+/** The scene's test-writer started: what an end of the other run reads, and the command that ends the test-writer. */
+function withTestWriterStarted(scene: OpenStationScene) {
+	const started = scene.call(scene.testWriter)
+	const events = recordsOf(scene).events
+	const starts = events.filter((event) => event.kind === 'station.start') as unknown as {
+		station: string
+		run: string
+		at: string
+	}[]
+	const other = starts.find((event) => event.station === 'other')
+	const writer = starts.find((event) => event.station === 'test-writer')
+	return {
+		started: started.exitCode,
+		otherRun: other?.run ?? 'no-run',
+		writer,
+		count: events.length,
+		end: `dialecte lot station ${scene.name} end test-writer --run ${writer?.run}`,
+	}
+}
+
+/** The kinds of the events the lot holds past the first `count`. */
+function kindsAfter(params: { scene: OpenStationScene; count: number }): string[] {
+	return recordsOf(params.scene)
+		.events.slice(params.count)
+		.map((event) => event.kind)
+}
+
+const OPEN_STATION_TEXT_ROWS = [
+	{ title: 'with a question open', given: questionOpen },
+	{ title: 'on a simulated lot', given: simulated },
+	{ title: 'on a lot reopened already', given: reopenedAlready },
+]
+
+const OPEN_STATION_JSON_ROWS = [{ title: 'with a question open, --json', given: questionOpen }]
+
+describe(
+	'lot station end of a station that left a test-writer start open',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it.each(OPEN_STATION_TEXT_ROWS)(
+			'other then test-writer started $title, end of the other run -> exit 0, one station.end, the answer holds the test-writer end command',
+			({ given }) => {
+				const scene = given()
+				const { started, otherRun, count, end } = withTestWriterStarted(scene)
+
+				const ended = scene.call(['end', 'other', '--run', otherRun])
+
+				expect({
+					started,
+					exitCode: ended.exitCode,
+					written: kindsAfter({ scene, count }),
+					open: ended.output.includes(end),
+				}).toEqual({ started: 0, exitCode: 0, written: ['station.end'], open: true })
+			},
+		)
+
+		it.each(OPEN_STATION_JSON_ROWS)(
+			'other then test-writer started $title, end of the other run -> exit 0, one station.end, the answer holds the test-writer end command',
+			({ given }) => {
+				const scene = given()
+				const { started, otherRun, writer, count, end } = withTestWriterStarted(scene)
+
+				const ended = scene.call(['end', 'other', '--run', otherRun, '--json'])
+
+				expect({
+					started,
+					exitCode: ended.exitCode,
+					written: kindsAfter({ scene, count }),
+					open: (JSON.parse(ended.output) as Record<string, unknown>).open,
+				}).toEqual({
+					started: 0,
+					exitCode: 0,
+					written: ['station.end'],
+					open: { station: 'test-writer', run: writer?.run, at: writer?.at, end },
 				})
 			},
 		)
