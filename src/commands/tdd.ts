@@ -63,6 +63,7 @@ import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
+import { ranGreenVerdictFieldsOf } from '../lib/tdd/base-verdict-fields.ts'
 import {
 	CARRIED_FLAG,
 	CARRIED_FROM,
@@ -184,7 +185,6 @@ import {
 } from '../lib/tdd/tdd-state.ts'
 import {
 	ACCEPTANCE_NOT_NEEDED,
-	BASE_CANNOT_JUDGE,
 	CHANGED_AND_PASSES,
 	DUPLICATE_LABEL,
 	FROZEN_AFTER_RED,
@@ -220,7 +220,6 @@ import {
 	MOVED_PASSES_ON_BASE,
 	OVERLAID_ADDITIVE_NOTE,
 	OVERLAID_NOTE,
-	PASSES_ON_LOT_BASE,
 	PROOF_KINDS,
 	PYTHON_FILE_PATTERN,
 	PROVES_NOTHING,
@@ -236,7 +235,6 @@ import {
 	UNREAD_SETUP_LINE,
 	UNRESOLVED_IMPORT_HINT,
 	TDD_SUBCOMMANDS,
-	WRITTEN_AFTER_CODE,
 	TDD_STATUS_TAKES_NO_WORD,
 	TDD_UNMATCHED_CLOSEST_LIMIT,
 	TDD_UNMATCHED_NAME,
@@ -1729,26 +1727,19 @@ async function judgeRanGreenOnBase(params: {
 	return new Map(
 		ranGreen.map(function judgedOnBase(judgement) {
 			const verdict = verdicts.get(caseLabel(judgement.testCase))
-			const unproven =
-				verdict?.kind === 'passes'
-					? PASSES_ON_LOT_BASE
-					: verdict?.kind === 'red'
-						? WRITTEN_AFTER_CODE
-						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
+			const fields = ranGreenVerdictFieldsOf({ verdict })
 			// the route records a revision, which only a lot takes
 			const reason =
 				verdict?.kind === 'refused' && verdict.cannotJudge && lot !== undefined
-					? cannotJudgeReasonOf({ reason: unproven, testCase: judgement.testCase, lot })
-					: unproven
+					? cannotJudgeReasonOf({ reason: fields.reason, testCase: judgement.testCase, lot })
+					: fields.reason
 			return [
 				judgement,
 				{
 					...withoutRanGreen(judgement),
+					...fields,
 					reason,
 					detail: reason,
-					// a run killed at its bound judged nothing: never base evidence for lot accept
-					...(!(verdict?.kind === 'refused' && verdict.timedOut) && { onLotBase: true as const }),
-					...overlayFieldsOf(verdict),
 					...(verdict?.kind === 'refused' && verdict.evidence && { evidence: verdict.evidence }),
 				},
 			]

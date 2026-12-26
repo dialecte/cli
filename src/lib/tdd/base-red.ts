@@ -69,6 +69,7 @@ import type {
 	RunCase,
 	RunnerObserver,
 	SyncOutputs,
+	TestCaseId,
 	VitestSelectionReader,
 } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
@@ -205,7 +206,7 @@ export async function runCasesOnBase(params: {
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
 	packageJson: PackageJson
-	testCases: readonly RunCase[]
+	testCases: readonly TestCaseId[]
 	/** Told of the runner's start and end (a progress step). Default: nobody. */
 	observer?: RunnerObserver
 	/** The head's selection of vitest projects: the base run selects the same ones. Default: every project. */
