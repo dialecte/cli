@@ -46,6 +46,7 @@ import {
 } from './cli-floor.constants.ts'
 import { cliCheckoutOf, manifestOf, runningCliOf, startedAsOf, textOf } from './running-cli.ts'
 import { selfJudgeRefusalOf } from './self-judge.ts'
+import { staleBuildRefusalOf } from './stale-build.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
@@ -156,10 +157,10 @@ function foldersFloorRefusalOf(params: {
 /**
  * The refusal result of a guarded command, for `command`: a running cli older than the floor of the invocation's
  * folders is refused first; else a cli started from a linked worktree of the cli repository acting in that same
- * repository (over the same folders). Exit 2, the lines (or `{ error, next: null }` when the words ask for JSON) on
+ * repository (over the same folders), and last a stale build (`staleBuildRefusalOf`). Exit 2, the lines (or `{ error, next: null }` when the words ask for JSON) on
  * standard error through the one writer; undefined when allowed.
  *
- * @intent refuse every verb of a guarded command the same way when the cli is too old or would judge its own repository
+ * @intent refuse every verb of a guarded command the same way when the cli is too old, stale, or would judge its own repository
  * @internal
  */
 export function floorRefusalResultOf(params: {
@@ -174,7 +175,8 @@ export function floorRefusalResultOf(params: {
 	const folders = floorFoldersOf({ cwd: params.cwd, argv: params.argv, command })
 	const lines =
 		foldersFloorRefusalOf({ folders, running, command }) ??
-		selfJudgeRefusalOf({ folders, command, running })
+		selfJudgeRefusalOf({ folders, command, running }) ??
+		staleBuildRefusalOf({ command, running })
 	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
 }
 

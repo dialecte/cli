@@ -141,6 +141,7 @@ import {
 	WITHOUT_PYTEST_INTERPRETER_TEXT,
 } from '../../test/tdd-runners-python-workspace.constants.ts'
 import { createPythonPackage, installInterpreter } from '../../test/tdd-runners-python-workspace.ts'
+import { runningJudge } from '../lib/judge/running-judge.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
@@ -231,6 +232,7 @@ describe(
 					productionHash: expect.stringMatching(/^[0-9a-f]{64}$/),
 					message: 'not implemented: add',
 					at: NOW.toISOString(),
+					judge: runningJudge(),
 				},
 				{
 					kind: 'freeze',
@@ -239,6 +241,7 @@ describe(
 						[ADD_TEST_FILE]: expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{64}$/)]),
 					},
 					at: NOW.toISOString(),
+					judge: runningJudge(),
 				},
 			])
 
@@ -257,6 +260,7 @@ describe(
 				caseHash: redReceipt.caseHash,
 				productionHash: expect.stringMatching(/^[0-9a-f]{64}$/),
 				at: NOW.toISOString(),
+				judge: runningJudge(),
 			})
 			expect(receiptsOf(root).at(-1)?.productionHash).not.toBe(redReceipt.productionHash)
 			expect(receiptLines(root)).toEqual(['red add > one', 'green add > one'])

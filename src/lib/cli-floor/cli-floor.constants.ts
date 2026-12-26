@@ -56,5 +56,15 @@ export const SELF_JUDGE_REFUSAL_LINE =
 export const SELF_JUDGE_UNREADABLE_LINE =
 	'{command}: this cli runs from the linked worktree {worktree} (started as {started}), whose main checkout git cannot read, and a worktree never judges its own repository: run the main checkout’s build; nothing done'
 
+/**
+ * The refusal of a build whose checkout’s sources are no longer those it was built from: a rebuild may only be
+ * running, so the command again comes first, then the build, then the sources while the build fails.
+ */
+export const STALE_BUILD_REFUSAL_LINE =
+	'{command}: this cli was built from {built}, and the build sources of its checkout {checkout}, at {head}, are not those of that commit; a rebuild may be running after a merge, so run the command again; if it is still refused, npm run build in {checkout} (npm install first when package-lock.json moved), and while that build fails run the checkout’s own sources, node {checkout}/src/cli.ts {command} …, with {judgeVariable}={checkout}/src/cli.ts before a git commit; nothing done'
+
+/** What a build stamped with no commit is said to be built from. */
+export const UNKNOWN_BUILD_COMMIT = 'an unknown commit'
+
 /** The start of an option word: never a lot, a brief or a folder. */
 export const OPTION_PREFIX = '-'

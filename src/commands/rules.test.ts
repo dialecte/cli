@@ -140,6 +140,7 @@ describe('runRules: the record in the git folder', { timeout: SCRATCH_GIT_CASE_T
 			files: ['src/kept.ts', 'src/new.ts'],
 			errors: 2,
 			warnings: 0,
+			judge: expect.any(Object),
 		})
 		expect(named.exitCode).toBe(0)
 		expect(readRecord(root)).toEqual(recorded)

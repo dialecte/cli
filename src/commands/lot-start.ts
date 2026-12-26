@@ -22,6 +22,7 @@ import { realPathThroughAncestors } from '../lib/file-system.ts'
 import { branchExists } from '../lib/git.ts'
 import { registryOfCommonFolder } from '../lib/handover/handover-store-read.ts'
 import { createHost } from '../lib/host/select-host.ts'
+import { runningJudge } from '../lib/judge/running-judge.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { lazyHostOf, settleMetLots, withSettledLines } from '../lib/landing/met-lots.ts'
 import { installOwnCommitHook } from '../lib/landing/own-commit-hook.ts'
@@ -1265,7 +1266,7 @@ function scenarioFileOf(simulation: Simulation): ScenarioFile {
 	return { schema: SCENARIO_SCHEMA, name: simulation.name, steps: simulation.steps }
 }
 
-/** `identity.json` (D3): real paths, the base as given and its commit, both hashes, the cli version. */
+/** `identity.json` (D3): real paths, the base as given and its commit, both hashes, the cli version and judge. */
 function identityOf(params: {
 	brief: CheckedBrief
 	name: string
@@ -1293,6 +1294,7 @@ function identityOf(params: {
 		// a real lot holds no such key: it was refused for what a simulated one records here
 		...(simulation ? { wouldRefuse: brief.wouldRefuse } : {}),
 		cli: readCliVersion(),
+		judge: runningJudge(),
 		briefHash: brief.briefHash,
 		planHash: brief.plan.hash,
 		created: params.now.toISOString(),

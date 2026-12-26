@@ -22,6 +22,14 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                standard error; --json { schema, error, next: null }); an installed cli, the main
                checkout's sources or build, and a cli acting in another repository run; a linked
                worktree whose main checkout git cannot read runs nothing
+  stale-build - a stale build judges nothing, read after the self-judge guard: a built cli in a git
+                checkout of the cli whose stamped commit does not hold the checkout's build sources
+                as HEAD does, or that git does not hold, runs nothing, whatever repository it acts
+                on (exit 2, naming the built commit and HEAD; --json { schema, error, next: null });
+                a rebuild may be running after a merge, so run the command again; if still refused,
+                npm run build in the checkout, and while that build fails run the checkout's own
+                sources, node <checkout>/src/cli.ts tdd …; an installed cli and a run from the
+                sources are never stale
   run-lock - red and green hold the lot's run lock (run.lock in the lot's folder; a worktree of no
              lot: its git folder) from the start of the run to its end, taken after the self-judge
              refusal and before anything is read; a second red or green, gate mode, lot snapshot or

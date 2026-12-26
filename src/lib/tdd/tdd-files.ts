@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path'
 import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { gitFolderOf, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { gitBlobIds, readCommittedBytes } from '../handover/committed-bytes.ts'
+import { runningJudge } from '../judge/running-judge.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
@@ -293,6 +294,9 @@ export function appendEntries(params: {
 }): { refused: string } | undefined {
 	if (params.entries.length === 0) return undefined
 	const path = ledgerPath(params.root)
+	// read before the lock is taken: a first read asks git
+	const judge = runningJudge()
+	const entries = params.entries.map((entry) => ({ ...entry, judge }))
 	const outcome = updateRecord({
 		path,
 		lockFolder: lockFolderOf({ worktree: params.root, record: path }),
@@ -300,7 +304,7 @@ export function appendEntries(params: {
 			const known = text === undefined ? emptyLedger() : ledgerOfText(text)
 			if ('unreadable' in known)
 				return { refuse: unreadableLedgerLine({ path, unreadable: known.unreadable }) }
-			return { text: ledgerTextOf({ known, ...params }) }
+			return { text: ledgerTextOf({ known, entries, production: params.production }) }
 		},
 	})
 	if (!('refused' in outcome)) return undefined

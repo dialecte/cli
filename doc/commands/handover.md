@@ -27,6 +27,14 @@ handover - The guarded commit-by-lots hand-over a human runs, from a lots file
                on standard error; --json { schema, error, next: null }); an installed cli, the main
                checkout's sources or build, and a cli acting in another repository run; a linked
                worktree whose main checkout git cannot read runs nothing
+  stale-build - a stale build judges nothing, read after the self-judge guard: a built cli in a git
+                checkout of the cli whose stamped commit does not hold the checkout's build sources
+                as HEAD does, or that git does not hold, runs nothing, whatever repository it acts
+                on (exit 2, naming the built commit and HEAD; --json { schema, error, next: null });
+                a rebuild may be running after a merge, so run the command again; if still refused,
+                npm run build in the checkout, and while that build fails run the checkout's own
+                sources, node <checkout>/src/cli.ts handover …; an installed cli and a run from the
+                sources are never stale
   write - the hand-over folder (lots.json, snapshot, one-line commit.sh) and its card, registered in
           <git common dir>/dialecte-handover/<name>.json under the real path of the folder; handover
           <lots.json> is the same; --out <id> writes into the lot folder, refused (exit 2, nothing
@@ -73,6 +81,7 @@ handover - The guarded commit-by-lots hand-over a human runs, from a lots file
 exit codes:
   2  every verb: an option its usage lines do not name, or a value option given last without its value: the usage printed (--json: { error, usage, next: null } where the verb takes --json); nothing read or written
   2  every verb: the cli runs from a linked worktree of the cli repository and the invocation reaches a work tree of that same repository (a worktree never judges its own repository); nothing done
+  2  every verb: the cli is a stale build, its checkout's build sources no longer those it was built from (run the command again, then npm run build or the checkout's sources); nothing done
   2  run: the target branch moved past the hand-over (merge it first) or has no ref, a process left running in the worktree or a process list not known, a gate config the cli cannot run, a canceled lot, a hand-over that is not a lot of the store (without --not-a-lot), a simulated or damaged lot, --not-a-lot without --by and --reason (or --by/--reason without it), a forbidden word in --by or --reason; nothing committed
   2  write: a --target branch with neither a local nor an origin ref, no base branch found without --target, an --out the lot folder refuses; nothing written
 e.g. dialecte handover write ../handover/lots.json

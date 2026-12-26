@@ -2,6 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { sourceFactsOf } from './src/lib/judge/source-facts.ts'
 import { OUT_DIR } from './src/lib/release/build-swap.constants.ts'
 import {
 	copyShippedSchemas,
@@ -70,6 +71,8 @@ const CONFIGS: Options[] = [
  * what another one had already written (the tdd reporter, under load). So none cleans; tsup calls this function
  * once, before any build, and it empties the folder they write into (`--out-dir`, else `dist`), then copies the
  * schemas the package ships into it with their declaration modules (`<out>/schemas/`; no build cleans, so they stay).
+ * Each config stamps into its build what the sources are, read once before any build starts: the stamp is inside the
+ * code it names (a watch build goes on writing after the facts were read, so it is stamped dirty).
  */
 export default defineConfig(function configs(options) {
 	const outDir = options.outDir ?? OUT_DIR
@@ -78,7 +81,9 @@ export default defineConfig(function configs(options) {
 	writeShippedSchemaDeclarations({ root: PACKAGE_ROOT, outDir })
 	copyPytestPlugin({ outDir })
 	copyShippedCorpus({ outDir })
-	return CONFIGS
+	const facts = sourceFactsOf({ root: PACKAGE_ROOT })
+	const stamp = JSON.stringify(options.watch ? { ...facts, dirty: true } : facts)
+	return CONFIGS.map((config) => ({ ...config, define: { DIALECTE_BUILD: stamp } }))
 })
 
 /**

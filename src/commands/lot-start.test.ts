@@ -119,6 +119,7 @@ const LAYOUT_ROWS: LayoutRow[] = [
 			simulated: false,
 			scenario: null,
 			cli: readCliVersion(),
+			judge: expect.any(Object),
 			briefHash: sha256Of(context.briefText),
 			planHash: sha256Of(PLAN_TEXT),
 			created: START_NOW.toISOString(),

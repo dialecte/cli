@@ -17,6 +17,7 @@ import {
 	resolveGateStore,
 	withGateSequence,
 } from '../src/lib/gate-records/gate-sequence.ts'
+import { runningJudge } from '../src/lib/judge/running-judge.ts'
 import { replaceWhole } from '../src/lib/store/publish.ts'
 import { DEFAULT_AT, TIME_LABEL } from './gate-record-fixtures.constants.ts'
 
@@ -28,6 +29,7 @@ import type {
 	HeldGateSequence,
 	Synchronous,
 } from '../src/lib/gate-records/gate-sequence.types.ts'
+import type { Judge } from '../src/lib/judge/judge.types.ts'
 
 /**
  * The number a record no hold reads takes from its time: `n` for a `T<n>` label, else the time in milliseconds.
@@ -63,14 +65,20 @@ export function originOf(at: string, head: string): RecordOrigin {
 	return { at, head, seq: seqFromAt(at) }
 }
 
-/** The origin of a record read from a run: its time, HEAD and number. */
+/** The origin of a record read from a run: its time, HEAD, number and the judge it names, if any. */
 export function originOfRun(record: GateRecord): RecordOrigin {
-	return { at: record.at, head: record.head, seq: record.seq }
+	return {
+		at: record.at,
+		head: record.head,
+		seq: record.seq,
+		...('judge' in record && { judge: record.judge }),
+	}
 }
 
-/** Any record origin: a time, a full or short sha, a number. */
-export function anyRecordOrigin(): RecordOrigin {
+/** Any record origin: a time, a full or short sha, a number, and the running judge. */
+export function anyRecordOrigin(): RecordOrigin & { judge: Judge } {
 	return {
+		judge: runningJudge(),
 		at: expect.any(String),
 		head: expect.stringMatching(/^[0-9a-f]+$/),
 		seq: expect.any(Number),

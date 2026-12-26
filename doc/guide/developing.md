@@ -33,6 +33,16 @@ cli is never missing. A build that exits 0 without writing `cli.js` replaces not
 nothing. The main checkout runs the cli as `node src/cli.ts`; from a linked worktree, run `tdd`, `gate`, `lot` and
 `handover` as `node <main checkout>/dist/cli.js`.
 
+The build stamps into `dist/` the commit it was made from, and whether `src/` or `tsup.config.ts` held more than that
+commit; a `--watch` build always counts as holding more. A built cli whose checkout's `src/` or `tsup.config.ts` are
+no longer those of that commit is stale, and `tdd`, `gate`, `lot` and `handover` run nothing. A rebuild may only be
+running after a merge, so run the command again first. If it is still refused, run `npm run build` in the checkout
+(`npm install` first when `package-lock.json` moved). While that build fails, run the checkout's own sources,
+`node <checkout>/src/cli.ts <command>`, and set `DIALECTE_JUDGE=<checkout>/src/cli.ts` before a `git commit`.
+
+A commit or an amend that touches `src/` or `tsup.config.ts` also leaves `dist/` stale, and no hook rebuilds it: run
+`npm run build`. A running `npm run dev` keeps the commit it started on, so restart it.
+
 ## The gate
 
 The cli gates itself with its own `dialecte.gate` in package.json. `--fast` runs `check`, a scoped `tests` step

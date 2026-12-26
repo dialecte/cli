@@ -20,6 +20,16 @@ gate - The package's Definition of Done with the real counts
                null }); an installed cli, the main checkout's sources or build, and a cli acting in
                another repository run; a linked worktree whose main checkout git cannot read runs
                nothing
+  stale-build - a stale build judges nothing, read after the self-judge guard in every mode (--hook
+                and --commit-msg included): a built cli in a git checkout of the cli whose stamped
+                commit does not hold the checkout's build sources as HEAD does, or that git does not
+                hold, runs no step, whatever repository it acts on (exit 2, naming the built commit
+                and HEAD; --json { schema, error, next: null }); a rebuild may be running after a
+                merge, so run the command again; if still refused, npm run build in the checkout,
+                and while that build fails run the checkout's own sources, node
+                <checkout>/src/cli.ts gate …, the commit hook with
+                DIALECTE_JUDGE=<checkout>/src/cli.ts set before git commit; an installed cli and a
+                run from the sources are never stale
   run-lock - the modes --fast, --full and --release hold the lot's run lock (run.lock in the lot's
              folder; a checkout of no lot: its git folder) from the start of the run to its end,
              taken after the self-judge refusal and before anything is read; a second run on the
@@ -211,6 +221,7 @@ gate - The package's Definition of Done with the real counts
 exit codes:
   2  an option the usage lines do not name, or --base / --declare given last without its value: the usage printed (--json: { error, usage, next: null }); no step run
   2  the cli runs from a linked worktree of the cli repository and the current folder is in a work tree of that same repository (a worktree never judges its own repository); no step run
+  2  the cli is a stale build, its checkout's build sources no longer those it was built from (run the command again, then npm run build or the checkout's sources, named by DIALECTE_JUDGE in a commit hook); no step run
 e.g. dialecte gate --full
 ```
 
