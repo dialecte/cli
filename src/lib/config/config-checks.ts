@@ -1,5 +1,6 @@
 /** The checks of the config keys: each returns what is wrong with a value, undefined when it holds. */
 import { HOST_VENDOR_NAMES } from '../host/host.constants.ts'
+import { TIER_NAMES, VENDOR_IDS } from '../models/model-tiers.constants.ts'
 import { CONFIG_SCHEMA_KEY, OWNER_SIDES } from './config.constants.ts'
 
 import type { ConfigFinding } from './config.types.ts'
@@ -96,6 +97,37 @@ function corpusProblem(value: unknown): string | undefined {
 	if (typeof value.xsd !== 'string') return 'needs xsd, the path of its XSD'
 	if (value.instances !== undefined && typeof value.instances !== 'string')
 		return 'instances must be a text (a folder)'
+	return undefined
+}
+
+/** One tier's row: `{ model: text, effort?: text }`, the model not empty. */
+function tierRowProblem(row: unknown): string | undefined {
+	if (!isMapping(row)) return 'must be a mapping of model and effort'
+	const unknown = unknownFieldProblem({ value: row, allowed: ['model', 'effort'] })
+	if (unknown !== undefined) return unknown
+	if (row.model === undefined) return 'needs model, the name of a model'
+	if (typeof row.model !== 'string') return 'model must be a text'
+	if (row.model === '') return 'model must not be empty'
+	if (row.effort !== undefined && typeof row.effort !== 'string') return 'effort must be a text'
+	return undefined
+}
+
+/** A vendor to tier to row table; a problem names known vendors and tiers only, never a value. */
+export function modelsProblem(value: unknown): string | undefined {
+	if (!isMapping(value)) return 'must be a mapping of vendors'
+	const vendorIds: readonly string[] = VENDOR_IDS
+	const tierNames: readonly string[] = TIER_NAMES
+	for (const [vendor, tiers] of Object.entries(value)) {
+		if (!vendorIds.includes(vendor))
+			return `has a vendor outside the known ones (${VENDOR_IDS.join(', ')})`
+		if (!isMapping(tiers)) return `vendor '${vendor}' must be a mapping of tiers`
+		for (const [tier, row] of Object.entries(tiers)) {
+			if (!tierNames.includes(tier))
+				return `vendor '${vendor}' has a tier outside the known ones (${TIER_NAMES.join(', ')})`
+			const problem = tierRowProblem(row)
+			if (problem !== undefined) return `tier '${vendor}.${tier}' ${problem}`
+		}
+	}
 	return undefined
 }
 

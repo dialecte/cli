@@ -4,6 +4,37 @@
 	"$comment": "The repository's personal settings file .dialecterc.local, schema version 1: the personal keys that may be set per repository",
 	"type": "object",
 	"required": ["schema"],
+	"$defs": {
+		"tierRow": {
+			"type": "object",
+			"required": ["model"],
+			"properties": {
+				"model": { "type": "string", "minLength": 1 },
+				"effort": { "type": "string" }
+			},
+			"additionalProperties": false
+		},
+		"vendorTiers": {
+			"type": "object",
+			"properties": {
+				"fast": { "$ref": "#/$defs/tierRow" },
+				"standard": { "$ref": "#/$defs/tierRow" },
+				"strong": { "$ref": "#/$defs/tierRow" },
+				"frontier": { "$ref": "#/$defs/tierRow" }
+			},
+			"additionalProperties": false
+		},
+		"models": {
+			"type": "object",
+			"properties": {
+				"anthropic": { "$ref": "#/$defs/vendorTiers" },
+				"openai": { "$ref": "#/$defs/vendorTiers" },
+				"google": { "$ref": "#/$defs/vendorTiers" },
+				"microsoft": { "$ref": "#/$defs/vendorTiers" }
+			},
+			"additionalProperties": false
+		}
+	},
 	"properties": {
 		"schema": { "const": 1 },
 		"editor": { "type": "string" },
@@ -13,7 +44,8 @@
 			"properties": { "budget": { "type": "integer", "minimum": 1 } },
 			"additionalProperties": false
 		},
-		"personProcesses": { "type": "array", "items": { "type": "string" } }
+		"personProcesses": { "type": "array", "items": { "type": "string" } },
+		"models": { "$ref": "#/$defs/models" }
 	},
 	"additionalProperties": false
 }

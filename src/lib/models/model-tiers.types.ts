@@ -22,6 +22,9 @@ export type ModelTierMap = {
 	vendors: Record<VendorId, VendorModels>
 }
 
+/** The personal key `models`: the tiers a person names, each replacing the release's row. */
+export type PersonalModels = Partial<Record<VendorId, Partial<Record<ModelTierName, TierModel>>>>
+
 /** An agent a project can be set up for. */
 export type VendorHost = {
 	agent: string

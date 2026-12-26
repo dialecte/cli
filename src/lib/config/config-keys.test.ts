@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import { schemaFaultsOf } from '../../factory/json-schema/schema-faults.ts'
+import { TIER_NAMES, VENDOR_IDS } from '../models/model-tiers.constants.ts'
 import { shippedSchemaFilesOf } from '../release/shipped-schemas.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
 
@@ -35,6 +37,7 @@ const PERSONAL_KEYS = [
 	'forbiddenWords',
 	'consumerNames',
 	'corpora',
+	'models',
 ]
 
 const NARROWED_SOURCES: Record<string, string[]> = {
@@ -121,6 +124,119 @@ const CHECKS = CHECK_ROWS.map((row) => ({
 	name: `${row.key} ${JSON.stringify(row.wrong)}`,
 }))
 
+/** A text planted in every refused table: no problem may print it. */
+const PLANTED = 'zzplanted'
+
+/** The accepted row of one vendor and tier; one of them names an effort. */
+function acceptedRowOf(params: { vendor: string; tier: string }): {
+	model: string
+	effort?: string
+} {
+	const model = `${params.vendor} ${params.tier}`
+	const namesEffort = params.vendor === 'openai' && params.tier === 'strong'
+	return namesEffort ? { model, effort: 'high' } : { model }
+}
+
+/** Every vendor with every tier. */
+const TABLE = Object.fromEntries(
+	VENDOR_IDS.map((vendor) => [
+		vendor,
+		Object.fromEntries(TIER_NAMES.map((tier) => [tier, acceptedRowOf({ vendor, tier })])),
+	]),
+)
+
+/** `{ anthropic: { strong: row } }`. */
+function strongOf(row: unknown): unknown {
+	return { anthropic: { strong: row } }
+}
+
+/** One refused shape of `models` each, with the exact problem it is described by. */
+const MODELS_ROWS: { name: string; wrong: unknown; problem: string }[] = [
+	{ name: 'not a mapping', wrong: PLANTED, problem: 'must be a mapping of vendors' },
+	{
+		name: 'an unknown vendor',
+		wrong: { [PLANTED]: {} },
+		problem: 'has a vendor outside the known ones (anthropic, openai, google, microsoft)',
+	},
+	{
+		name: 'a vendor that is a text',
+		wrong: { anthropic: PLANTED },
+		problem: "vendor 'anthropic' must be a mapping of tiers",
+	},
+	{
+		name: 'a vendor that is null',
+		wrong: { anthropic: null },
+		problem: "vendor 'anthropic' must be a mapping of tiers",
+	},
+	{
+		name: 'an unknown tier',
+		wrong: { anthropic: { [PLANTED]: { model: PLANTED } } },
+		problem:
+			"vendor 'anthropic' has a tier outside the known ones (fast, standard, strong, frontier)",
+	},
+	{
+		name: 'a tier that is a text',
+		wrong: strongOf(PLANTED),
+		problem: "tier 'anthropic.strong' must be a mapping of model and effort",
+	},
+	{
+		name: 'no model',
+		wrong: strongOf({ effort: PLANTED }),
+		problem: "tier 'anthropic.strong' needs model, the name of a model",
+	},
+	{
+		name: 'an empty model',
+		wrong: strongOf({ model: '', effort: PLANTED }),
+		problem: "tier 'anthropic.strong' model must not be empty",
+	},
+	{
+		name: 'a non-text model',
+		wrong: strongOf({ model: 3, effort: PLANTED }),
+		problem: "tier 'anthropic.strong' model must be a text",
+	},
+	{
+		name: 'a non-text effort',
+		wrong: strongOf({ model: PLANTED, effort: 3 }),
+		problem: "tier 'anthropic.strong' effort must be a text",
+	},
+	{
+		name: 'an unknown field',
+		wrong: strongOf({ model: PLANTED, [PLANTED]: PLANTED }),
+		problem: "tier 'anthropic.strong' has a field outside the allowed ones (model, effort)",
+	},
+]
+
+/** The registry's `models` entry. */
+function modelsSpecOf(): (typeof CONFIG_KEYS)[number] | undefined {
+	return CONFIG_KEYS.find((candidate) => candidate.key === ('models' as string))
+}
+
+/** Whether each place that reads `models` accepts `value`: the registry check, then the three schema places. */
+function acceptedBy(value: unknown): Record<string, boolean> {
+	const spec = modelsSpecOf()
+	const yml = readSchema('./config-yml.schema.json')
+	const local = readSchema('./dialecterc-local.schema.json')
+	function holds(params: { schema: Schema; document: unknown }): boolean {
+		const { schema, document } = params
+		const schemas = { 'under-test.schema.json': schema }
+		return schemaFaultsOf({ value: document, schema, schemas }).length === 0
+	}
+	return {
+		registry: spec !== undefined && spec.problemOf(value) === undefined,
+		configYml: holds({ schema: yml, document: { schema: 1, models: value } }),
+		reposEntry: holds({
+			schema: yml,
+			document: { schema: 1, repos: { 'host/owner/repo': { models: value } } },
+		}),
+		localFile: holds({ schema: local, document: { schema: 1, models: value } }),
+	}
+}
+
+/** The same verdict from every place that reads `models`. */
+function verdictsOf(verdict: boolean): Record<string, boolean> {
+	return { registry: verdict, configYml: verdict, reposEntry: verdict, localFile: verdict }
+}
+
 function readSchema(name: string): Schema {
 	return JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')) as Schema
 }
@@ -147,7 +263,34 @@ describe('CONFIG_KEYS', () => {
 	)
 })
 
+describe('CONFIG_KEYS models', () => {
+	it('the description names the family limit', () => {
+		const description = modelsSpecOf()?.description ?? ''
+
+		expect(description).toMatch(/family/)
+		expect(description).toMatch(/version/)
+	})
+
+	it.each(MODELS_ROWS)(
+		'$name: a table holds, this shape is refused naming the field, never a value',
+		({ wrong, problem }) => {
+			const spec = modelsSpecOf()
+			const described = spec?.problemOf(wrong)
+
+			expect([spec?.problemOf(TABLE), described]).toEqual([undefined, problem])
+			expect(described).not.toContain(PLANTED)
+		},
+	)
+})
+
 describe('the schemas', () => {
+	it.each(MODELS_ROWS)(
+		'models, $name: both settings schemas pass and fail as the registry check does',
+		({ wrong }) => {
+			expect([acceptedBy(TABLE), acceptedBy(wrong)]).toEqual([verdictsOf(true), verdictsOf(false)])
+		},
+	)
+
 	it('every shipped schema has its bare file name as $id', () => {
 		const root = join(import.meta.dirname, '..', '..', '..')
 		const files = shippedSchemaFilesOf({ root })

@@ -158,13 +158,13 @@ describe('stationPlanOf: a tier the profile cannot resolve -> tier-unresolved (M
 			name: 'the generic profile has no tier resolution -> refused, naming the profile and the tier',
 			row: GENERIC_ROW,
 			vocabulary: vocabularyFixtureOf(),
-			line: 'the profile acp-generic cannot resolve the tier standard to a model it offers',
+			line: 'the profile acp-generic cannot resolve the tier standard to a model it offers (the personal key models may name it)',
 		},
 		{
 			name: 'a tier-map name with no alias -> refused, naming the profile and the tier',
 			row: CLAUDE_ROW,
 			vocabulary: unaliasedVocabularyOf(),
-			line: 'the profile claude-code cannot resolve the tier standard to a model it offers',
+			line: 'the profile claude-code cannot resolve the tier standard to a model it offers (the personal key models may name it)',
 		},
 	])('$name', ({ row, vocabulary, line }) => {
 		expect(stationPlanOf({ prime: primeFixtureOf(), row, vocabulary })).toEqual({

@@ -3,6 +3,7 @@ import {
 	hostVendorProblem,
 	loadProblem,
 	mappingProblem,
+	modelsProblem,
 	ownerTableProblem,
 	referencesProblem,
 	stringListProblem,
@@ -164,6 +165,13 @@ const CONFIG_KEY_ENTRIES = [
 		sources: ['personal'],
 		description: 'Licensed corpora by name: { xsd: path, instances?: folder }, never committed.',
 		problemOf: corporaProblem,
+	},
+	{
+		key: 'models',
+		layer: 'personal',
+		description:
+			'The model of each tier for `runner run`: vendor, tier, { model, effort? }. The agent is given the model family only (the first word), so a version changes nothing and a policy `oneOf` of versions bounds the text, not the version served. Only the `anthropic` rows are read today; the others are accepted and not read.',
+		problemOf: modelsProblem,
 	},
 	{
 		key: 'hotFileOwners',

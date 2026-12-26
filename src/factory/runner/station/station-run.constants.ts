@@ -24,7 +24,9 @@ export const STATION_RUN_REFUSALS = {
 	'station-without-definition':
 		"the running cli's stations page {path} has no section {station}: reinstall the cli",
 	'no-worktree': 'the lot {lot} has no worktree to run a station in',
-	'tier-unresolved': 'the profile {profile} cannot resolve the tier {tier} to a model it offers',
+	'tier-unresolved':
+		'the profile {profile} cannot resolve the tier {tier} to a model it offers (the personal key models may name it)',
+	'settings-refused': '{line}',
 	'prime-unreadable': 'lot prime gave no reading of {lot}: {lines}',
 	'agent-not-installed':
 		'{command} is not on PATH: install the pinned adapter {id} {version} yourself; the cli never installs it',

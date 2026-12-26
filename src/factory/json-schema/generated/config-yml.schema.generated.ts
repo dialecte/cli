@@ -14,6 +14,7 @@ export type ConfigYml = {
 			instances?: string
 		}
 	}
+	models?: ConfigYmlModels
 	repos?: { readonly [key: string]: ConfigYmlRepoOverride }
 }
 
@@ -25,6 +26,13 @@ export type ConfigYmlLoad = {
 	budget?: number
 }
 
+export type ConfigYmlModels = {
+	anthropic?: ConfigYmlVendorTiers
+	openai?: ConfigYmlVendorTiers
+	google?: ConfigYmlVendorTiers
+	microsoft?: ConfigYmlVendorTiers
+}
+
 export type ConfigYmlRepoOverride = {
 	editor?: ConfigYmlEditor
 	host?: ConfigYmlHost
@@ -32,6 +40,19 @@ export type ConfigYmlRepoOverride = {
 	personProcesses?: ConfigYmlWords
 	forbiddenWords?: ConfigYmlWords
 	consumerNames?: ConfigYmlWords
+	models?: ConfigYmlModels
+}
+
+export type ConfigYmlTierRow = {
+	model: string
+	effort?: string
+}
+
+export type ConfigYmlVendorTiers = {
+	fast?: ConfigYmlTierRow
+	standard?: ConfigYmlTierRow
+	strong?: ConfigYmlTierRow
+	frontier?: ConfigYmlTierRow
 }
 
 export type ConfigYmlWords = readonly string[]
