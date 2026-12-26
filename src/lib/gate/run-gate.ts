@@ -34,8 +34,9 @@ import {
 	RULES_STEP_PATTERN,
 	TYPE_BENCH_STEP_PATTERN,
 } from '../gate-records/gate-records.constants.ts'
+import { computeStateTree } from '../gate-records/state-hash.ts'
 import { GIT_READ_ENVIRONMENT } from '../git.constants.ts'
-import { readGit, readGitBytes } from '../git.ts'
+import { readGit, readGitBytes, readHeadOrNone } from '../git.ts'
 import { ownCliCommand } from '../own-cli-command.ts'
 import { versionOfText } from '../package-json.ts'
 import { runChild } from '../progress/run-child.ts'
@@ -964,7 +965,8 @@ function restoreFiles(params: {
  * Runs the generators of `steps` (each distinct `generator`, in list order) as steps of their own, each followed by
  * what it changed: the paths `git status --porcelain -z --untracked-files=all` lists before or after it whose content
  * differs (a new file included, a file dirty before and left as it was not named). The first that fails stops the
- * others and is answered as `failed`, with its output tail. Undefined when no step has a generator. The index is
+ * others and is answered as `failed`, with its output tail. When they changed a file, a failed one included, the state
+ * trees before and after them are answered as `generated`. Undefined when no step has a generator. The index is
  * never written: git reads it without its optional locks.
  *
  * @intent regenerate what a check reads before the check, and say what was rewritten
@@ -980,19 +982,35 @@ export async function runStepGenerators(params: {
 		...new Set(params.steps.flatMap((step) => (step.generator ? [step.generator] : []))),
 	]
 	if (generators.length === 0) return undefined
+	// a repository with no commit yet has no state tree to record
+	const before = readHeadOrNone(root) === undefined ? undefined : computeStateTree(root)
 	const runs: GeneratorChange[] = []
 	for (const run of generators) {
 		const name = NPM_RUN_PATTERN.exec(run)?.[1] ?? run
-		const before = readChangedFileHashes(root)
+		const hashesBefore = readChangedFileHashes(root)
 		const [result] = await runGateSteps({
 			root,
 			steps: [{ name, run }],
 			packageJson: params.packageJson,
 		})
-		if (result.status === 'failed') return { runs, failed: result }
-		runs.push({ name, changed: changedPathsSince({ before, now: readChangedFileHashes(root) }) })
+		if (result.status === 'failed')
+			return withGeneratedTrees({ root, before, generators: { runs, failed: result } })
+		const changed = changedPathsSince({ before: hashesBefore, now: readChangedFileHashes(root) })
+		runs.push({ name, changed })
 	}
-	return { runs }
+	return withGeneratedTrees({ root, before, generators: { runs } })
+}
+
+/** `generators` with the state trees before and after them, when the two differ. */
+function withGeneratedTrees(params: {
+	root: string
+	before: string | undefined
+	generators: GeneratorRuns
+}): GeneratorRuns {
+	const { root, before, generators } = params
+	if (before === undefined) return generators
+	const after = computeStateTree(root)
+	return after === before ? generators : { ...generators, generated: { before, after } }
 }
 
 /** The paths of `before` and `now` whose content hash differs, sorted: one side alone is a change too. */

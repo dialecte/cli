@@ -53,8 +53,18 @@ export type BasedGateSteps = { steps: GateStep[]; lines: string[] }
 /** What one generator of a run changed: the paths whose content it changed (new files included), sorted. */
 export type GeneratorChange = { name: string; changed: string[] }
 
-/** The generators a run ran, in order, and the result of the one that failed (the later ones not run). */
-export type GeneratorRuns = { runs: GeneratorChange[]; failed?: StepResult }
+/** The state trees of the worktree before the first generator of a run and after the last. */
+export type GeneratedTrees = { before: string; after: string }
+
+/**
+ * The generators a run ran, in order, the result of the one that failed (the later ones not run), and the trees around
+ * them when they changed a file.
+ */
+export type GeneratorRuns = {
+	runs: GeneratorChange[]
+	failed?: StepResult
+	generated?: GeneratedTrees
+}
 
 /** The lists of `dialecte.gate`, by name. */
 export type GateListName = 'fast' | 'full' | 'release'

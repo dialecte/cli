@@ -1,4 +1,5 @@
 import type { CheckKey } from '../gate-records/gate-records.types.ts'
+import type { GeneratedTrees } from '../gate/gate-config.types.ts'
 import type { StepCounts, StepResult, StepSelection, StepStatus } from '../gate/gate.types.ts'
 import type { WorktreeCli } from './event.types.ts'
 
@@ -99,6 +100,12 @@ export type StepHandle = {
 	 * it (its marker removed) and answers how long it ran, in milliseconds.
 	 */
 	startPart: (params: { name: string; heavy: boolean }) => () => number
+	/**
+	 * The trees around a gate or commit-hook run's generators, given as soon as they finish (undefined when they
+	 * changed no file): the run's end carries them, the end of a run stopped by a signal included. A crash writes no
+	 * end, and a signal while a generator still runs comes before they are given.
+	 */
+	keepGenerated: (trees: GeneratedTrees | undefined) => void
 	end: (params: EndStepParams) => void
 }
 

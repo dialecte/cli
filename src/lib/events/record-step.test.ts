@@ -3,7 +3,7 @@
  * an empty list is left out), and a line over 40 parts or 4,096 bytes is cut so that no failing part is hidden by a
  * passing one, with `cut`, `partsTotal` and `partsFailedTotal` saying what was left out.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { addWorktreeFolder, linkLot } from '../../../test/lot-stores.ts'
@@ -17,6 +17,7 @@ import {
 	warningCollector,
 } from '../../../test/step-events-lot.ts'
 import { CUT_STRING_LIMIT, EVENT_LINE_LIMIT } from './events.constants.ts'
+import { readEvents } from './read-events.ts'
 import { startStep } from './record-step.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -609,3 +610,44 @@ function eventsOfKind(params: {
 	handle.end({ exit: 0, reuse: 'none', stateHash: null })
 	return stepEventsOf(params.lot).filter((event) => event.kind === params.kind)
 }
+
+/** The trees a generator run of a gate recorded. */
+const GENERATED = { before: 'a'.repeat(40), after: 'b'.repeat(40) }
+
+describe('a step end that ran generators', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
+	it.each<{ label: string; write: (lot: StepLot) => void }>([
+		{
+			label: 'recorded by the step recorder',
+			write: (lot) => {
+				const handle = startStep({
+					cwd: lot.worktree,
+					step: 'gate-fast',
+					heavy: false,
+					warn: () => undefined,
+				})
+				handle.keepGenerated(GENERATED)
+				handle.end({ exit: 0, stateHash: null })
+			},
+		},
+		{
+			label: 'already in the file',
+			write: (lot) => {
+				appendFileSync(
+					lot.eventsFile,
+					`${JSON.stringify({ at: '2026-11-12T10:00:00.000Z', kind: 'step.end', generated: GENERATED })}\n`,
+				)
+			},
+		},
+	])('$label → the reader keeps generated, no field unknown', ({ write }) => {
+		const lot = createStepLot()
+		mkdirSync(dirname(lot.eventsFile), { recursive: true })
+		write(lot)
+
+		const { events, unknownFields } = readEvents({ file: lot.eventsFile })
+
+		expect({
+			generated: events.find((event) => event.kind === 'step.end')?.generated,
+			unknownFields,
+		}).toEqual({ generated: GENERATED, unknownFields: 0 })
+	})
+})

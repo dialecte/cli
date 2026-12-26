@@ -91,7 +91,12 @@ gate - The package's Definition of Done with the real counts
     --fast and --full run the generators after the hygiene and the tdd step, before reading what the
     run is keyed on, and say generated: <files> (each file whose content they changed, a new one
     included) or generated: nothing changed; a failing generator fails the gate with its output, no
-    step run; the run is checked and recorded on the regenerated files
+    step run; the run is checked and recorded on the regenerated files; when the generators of a
+    --fast, --full or --hook run change a file, the end event of the run holds the state trees
+    before and after them (generated), the end of a run stopped by a signal after its generators
+    finished included (a crash, or a signal while a generator still runs, records none), and lot
+    station start and lot snapshot then accept what they wrote (a run of a review throwaway does not
+    count)
   in a lot's own worktree whose lot base is not HEAD, --fast measures the lot from its lot base,
     clean tree or not: the tdd step counts the lot's cases and a changed-only vitest step runs the
     tests the lot's diff affects, and its part is the head's gate; in a review throwaway the tests
