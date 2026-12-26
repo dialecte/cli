@@ -366,46 +366,48 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            start the file on line 1 with the Design:, Verdict: and Supersedes: lines, no title above
            and no blank line between them (at column 0, a list marker or bold allowed: these are the
            opening lines); every Verdict: line of the file and every Design: line with a hash
-           counts, in a code fence, a quote or a comment too: lines that disagree read unrecognized
-           and a fence left open reads unrecognized; a READY review, or one with no verdict, holding
-           outside its opening lines a Verdict: line, or a Design: or Supersedes: line with a hash,
-           is not read and blocks, samples included (write a sample without its colon: Verdict
-           READY); the approval needs a READY review naming the hash and none naming it with another
-           verdict, a superseded one apart (a READY of an earlier recorded hash never carries over:
-           a review of the new bytes is needed); a READY review naming the hash supersedes an older
-           review of it that does not pass by a line Supersedes: <12 to 64 hex characters>, counted
-           only in the opening lines, a prefix of the sha256 of that file (shasum -a 256 <older
-           review>) that fits exactly one of the files naming the hash: one line per file, and two
-           files of the same bytes are never superseded (remove one copy); the line is only for a
-           READY that answers such a review, a review that does not pass supersedes nothing, and
-           each review is saved under a new name, never written over one; a review refused for its
-           form, lines that disagree included (a fenced sample too), is superseded like any other
-           that does not pass, by a Supersedes: line in a new READY file, no old file edited, moved
-           or renamed; every refusal at once (exit 2, nothing written): no review naming it (the
-           folder, the hash, the two lines to save as its first lines, --verdict and --waive named,
-           then ! a READY review of an earlier revision and ! a review naming it without a Verdict:
-           line), each review that does not pass it (its own line for a review not read, naming the
-           line and the three lines of a new review, for lines that disagree and for an open fence),
-           the folder gone with nothing named, more reviews than one line holds; the approved line
-           records reviews: [{ name, hash }] and each review passing it is copied whole as
-           design-reviews/<sha256>.md from the bytes checked, before the line; a review edited after
-           the approval changes nothing; --waive --by <who> --reason <text> appends a waiver with
-           the current need, refused on a lot that needs no design and has none recorded; both
-           refused from the lot's own worktree or its review throwaway (approve from the main
-           checkout), and on a --by or --reason holding a forbidden word or a --by holding what a
-           public record never holds (exit 2); both refused when git cannot read the package.json of
-           the lot's base (exit 2, nothing written), naming the read: lot design: the shared areas
-           of the base cannot be read: <read>; nothing written (never approved or waived against
-           fewer areas); the orchestrator in any casing is recorded as orchestrator; a lot no longer
-           at work is refused (exit 1); without an option it prints design <state>[ by <kind>][ ·
-           <reasons>], while not approved the verdict line of the folder's reviews (verdict READY in
-           <names>, verdict missing: ... with its ! hints, verdict <verdict> in <name> for each
-           review that does not pass, or the folder gone), and the next command; when git cannot
-           read the package.json of the lot's base it prints the standing of the views' areas, then
-           the shared areas of the base cannot be read: <read> in place of the recorded-base ! line
-           (not in --json); --from prints the same verdict line after recording; --json { required,
-           reasons, state, by, uncovered, verdict } (by the kind, never a name; verdict { state:
-           ready|missing|blocked, files } while not approved, else null)
+           counts, meaning a line that starts with the key (its indentation and its quote, heading,
+           list and emphasis marks apart), in a code fence or inside a multi-line comment too: lines
+           that disagree read unrecognized and a fence left open reads unrecognized; a READY review,
+           or one with no verdict, holding outside its opening lines a Verdict: line, or a Design:
+           or Supersedes: line with a hash, is not read and blocks, samples included (write a sample
+           without its colon: Verdict READY); the approval needs a READY review naming the hash and
+           none naming it with another verdict, a superseded one apart (a READY of an earlier
+           recorded hash never carries over: a review of the new bytes is needed); a READY review
+           naming the hash supersedes an older review of it that does not pass by a line Supersedes:
+           <12 to 64 hex characters>, counted only in the opening lines, a prefix of the sha256 of
+           that file (shasum -a 256 <older review>) that fits exactly one of the files naming the
+           hash: one line per file, and two files of the same bytes are never superseded (remove one
+           copy); the line is only for a READY that answers such a review, a review that does not
+           pass supersedes nothing, and each review is saved under a new name, never written over
+           one; a review refused for its form, lines that disagree included (a fenced sample too),
+           is superseded like any other that does not pass, by a Supersedes: line in a new READY
+           file, no old file edited, moved or renamed; every refusal at once (exit 2, nothing
+           written): no review naming it (the folder, the hash, the two lines to save as its first
+           lines, --verdict and --waive named, then ! a READY review of an earlier revision and ! a
+           review naming it without a Verdict: line), each review that does not pass it (its own
+           line for a review not read, naming the line and the three lines of a new review, for
+           lines that disagree and for an open fence), the folder gone with nothing named, more
+           reviews than one line holds; the approved line records reviews: [{ name, hash }] and each
+           review passing it is copied whole as design-reviews/<sha256>.md from the bytes checked,
+           before the line; a review edited after the approval changes nothing; --waive --by <who>
+           --reason <text> appends a waiver with the current need, refused on a lot that needs no
+           design and has none recorded; both refused from the lot's own worktree or its review
+           throwaway (approve from the main checkout), and on a --by or --reason holding a forbidden
+           word or a --by holding what a public record never holds (exit 2); both refused when git
+           cannot read the package.json of the lot's base (exit 2, nothing written), naming the
+           read: lot design: the shared areas of the base cannot be read: <read>; nothing written
+           (never approved or waived against fewer areas); the orchestrator in any casing is
+           recorded as orchestrator; a lot no longer at work is refused (exit 1); without an option
+           it prints design <state>[ by <kind>][ · <reasons>], while not approved the verdict line
+           of the folder's reviews (verdict READY in <names>, verdict missing: ... with its ! hints,
+           verdict <verdict> in <name> for each review that does not pass, or the folder gone), and
+           the next command; when git cannot read the package.json of the lot's base it prints the
+           standing of the views' areas, then the shared areas of the base cannot be read: <read> in
+           place of the recorded-base ! line (not in --json); --from prints the same verdict line
+           after recording; --json { required, reasons, state, by, uncovered, verdict } (by the
+           kind, never a name; verdict { state: ready|missing|blocked, files } while not approved,
+           else null)
   design - the need, computed by every reader and never stored: required when a scope entry (or a
            path) lies in a dialecte.risk.high area or is broader than one, or the lot carries out a
            plan entry of kind lot; an approval or a waiver holds only for the need it was given
@@ -2035,8 +2037,9 @@ Verdict: READY
 
 Start the file on line 1 with the lines, with no title above and no blank line between them. These are the opening
 lines: they start at column 0, and a list marker or bold is allowed. A `Verdict:` line, or a `Design:` or
-`Supersedes:` line with a hash, anywhere else blocks the review, **samples included**: in a code fence, a quote, a
-comment or indented. Write a sample without its colon (`Verdict READY`).
+`Supersedes:` line with a hash, anywhere else blocks the review, **samples included**. Such a line is one that starts
+with the key, its indentation and its quote, heading, list and emphasis marks apart: indented, quoted, fenced or
+inside a multi-line comment, it still counts. Write a sample without its colon (`Verdict READY`).
 
 A `Verdict:` line reads READY when it is `READY` alone or `READY` followed by notes, a stop or a dash. It reads
 NOT READY when it starts with `NOT READY`, and anything else is unrecognized. All of a review's `Verdict:` lines must

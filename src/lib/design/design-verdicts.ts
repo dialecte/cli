@@ -1,4 +1,4 @@
-/** The saved reviews of a lot's design (FIX-design-needs-critic): what each says and where they stand. */
+/** A design's saved reviews (FIX-design-needs-critic): what each says; nothing records who wrote one. */
 import { readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -242,7 +242,7 @@ export function designReviewsOf(params: {
 	}
 }
 
-/** The sha256 of each review a `ready` one's opening `Supersedes:` line fits, when it fits one `naming` file only. */
+/** The sha256 a `ready` `Supersedes:` line fits, one file only: proof the bytes existed before the line. */
 function supersededHashesOf(params: {
 	ready: readonly VerdictFile[]
 	naming: readonly VerdictFile[]
@@ -278,7 +278,7 @@ function reviewLinesOf(text: string): ReviewLines {
 	return { opening, below, openFence: fence !== undefined }
 }
 
-/** The line read as one of the opening lines; undefined when it ends their run, as a fence does: its backticks read as emphasis. */
+/** The line as an opening one; undefined when it ends their run, as a fence does (backticks). */
 function openingLineOf(raw: string): ReviewKeyValue | undefined {
 	if (raw !== raw.trimStart()) return undefined
 	const line = raw.replace(REVIEW_LINE_MARKERS.list, '')
