@@ -33,3 +33,6 @@ export const MISSING_BASE_BRANCH = 'trunk'
 /** The uncommitted note that makes a settled lot's worktree dirty. */
 export const DIRTY_NOTE = 'notes.md'
 export const DIRTY_NOTE_TEXT = 'not committed\n'
+
+/** What a file hidden from git status is edited to. */
+export const HIDDEN_EDIT_TEXT = 'edited, never committed\n'

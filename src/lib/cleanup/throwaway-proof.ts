@@ -138,7 +138,7 @@ function headMoved(params: ThrowawayProofParameters): string | undefined {
 	})
 }
 
-/** A gitlink, or a path git status hides (assume-unchanged, skip-worktree): what status cannot compare keeps it. */
+/** A gitlink, or a path git status hides: what status cannot compare keeps it. */
 function hiddenFromStatus(throwaway: string): string | undefined {
 	const staged = nulEntries(readGit({ root: throwaway, args: ['ls-files', '-s', '-z'] }))
 	const gitlink = staged.find((entry) => entry.startsWith(`${GITLINK_MODE} `))
@@ -147,15 +147,42 @@ function hiddenFromStatus(throwaway: string): string | undefined {
 			template: THROWAWAY_KEEP_REASONS.gitlink,
 			values: { path: gitlink.slice(gitlink.indexOf('\t') + 1) },
 		})
-	const hidden = nulEntries(readGit({ root: throwaway, args: ['ls-files', '-v', '-z'] }))
+	return hiddenFlagKeepOf({ worktree: throwaway })
+}
+
+/**
+ * Why a worktree holding a path on disk that a flag (assume-unchanged, skip-worktree) hides from git status stays: its
+ * removal would delete an edit nothing shows. A flagged path absent from disk (a sparse checkout) holds none.
+ *
+ * Throws when git cannot list the index or a flagged path cannot be read: the caller keeps the worktree then.
+ *
+ * @intent never remove a worktree over an edit git status cannot show
+ * @internal
+ */
+export function hiddenFlagKeepOf(params: { worktree: string }): string | undefined {
+	const { worktree } = params
+	const hidden = nulEntries(readGit({ root: worktree, args: ['ls-files', '-v', '-z'] }))
 		.filter((entry) => HIDDEN_FLAG_PATTERN.test(entry))
 		.map((entry) => entry.slice(2))
+		.filter((path) => isOnDisk(join(worktree, path)))
 		.sort()
 	if (hidden.length === 0) return undefined
 	return fillMessage({
 		template: THROWAWAY_KEEP_REASONS.hidden,
 		values: { count: String(hidden.length), path: hidden[0] },
 	})
+}
+
+/** Whether something stands at `path`, a dangling link too; a read that fails for another reason throws. */
+function isOnDisk(path: string): boolean {
+	try {
+		lstatSync(path)
+		return true
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException
+		if (code === 'ENOENT' || code === 'ENOTDIR') return false
+		throw error
+	}
 }
 
 /**

@@ -1,12 +1,18 @@
 /**
  * A settled lot's worktree that stays gives back its `node_modules`: trashed, never parked, its recent git activity
  * aside; every other keep rule stands, and nothing else of the worktree moves. `worktree prune --reclaim`, which names
- * no settled worktree, decides as before.
+ * no settled worktree, decides as before. A tracked path a flag hides from `git status` keeps its worktree whole while
+ * the path is on disk.
  */
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { AGED, DIRTY_NOTE_TEXT } from '../../test/landing-lot.constants.ts'
+import {
+	AGED,
+	DIRTY_NOTE_TEXT,
+	HIDDEN_EDIT_TEXT,
+	LANDING_LOT_FILE,
+} from '../../test/landing-lot.constants.ts'
 import {
 	addLandingLot,
 	closeArgumentsOf,
@@ -23,11 +29,13 @@ import {
 } from '../../test/reclaim-workspace.ts'
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import {
+	changeHidden,
 	dirtyWithNodeModules,
 	landedLotOf,
 	settledDirty,
 	standingOf,
 	targetOf,
+	trackedIn,
 	workspaceOf,
 } from '../../test/settled-lots.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -126,6 +134,89 @@ describe('lot close reclaims a settled lot’s node_modules', { timeout: STORE_C
 			worked: { note: DIRTY_NOTE_TEXT, nodeModules: true },
 			trashed: [idle.name],
 		})
+	})
+})
+
+/** The keep of a worktree whose one hidden path is `path`. */
+function hiddenKeepOf(path: string): string {
+	return `1 path(s) hidden from git status, first: ${path}`
+}
+
+/** A tracked file of an installed package: ignored, yet committed. */
+const TRACKED_PACKAGE_FILE = 'node_modules/tracked.js'
+
+const FLAGS = ['--skip-worktree', '--assume-unchanged']
+
+describe('a path hidden from git status', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each([
+		{ flag: '--skip-worktree', change: 'edited' as const },
+		{ flag: '--assume-unchanged', change: 'edited' as const },
+		{ flag: '--assume-unchanged', change: 'a dangling link' as const },
+	])('`lot close` and its sweep, $flag then $change → both worktrees kept', ({ flag, change }) => {
+		const named = landedLotOf()
+		const other = settledDirty(targetOf({ lot: named, later: [] }))
+		const otherFile = `src/${other.name}.ts`
+		changeHidden({ worktree: named.worktree, path: LANDING_LOT_FILE, flag, change })
+		changeHidden({ worktree: other.worktree, path: otherFile, flag, change })
+
+		const result = closing({ named, processes: [] })
+
+		expect({
+			named: closeOutcomesOf(result).map((outcome) => outcome.kept),
+			stands: [named, other].map((lot) => existsSync(lot.worktree)),
+			nodeModules: standingOf(other).nodeModules,
+		}).toEqual({
+			named: [hiddenKeepOf(LANDING_LOT_FILE)],
+			stands: [true, true],
+			nodeModules: true,
+		})
+	})
+
+	it.each(FLAGS)('the reclaim, %s on an edited node_modules file → node_modules kept', (flag) => {
+		const named = landedLotOf()
+		const committed = trackedIn({
+			lot: targetOf({ lot: named, later: [] }),
+			path: TRACKED_PACKAGE_FILE,
+		})
+		const hidden = settledDirty(committed)
+		const path = TRACKED_PACKAGE_FILE
+		changeHidden({ worktree: hidden.worktree, path, flag, change: 'edited' })
+
+		closing({ named, processes: [] })
+
+		const file = join(hidden.worktree, path)
+		expect({
+			edit: existsSync(file) ? readFileSync(file, 'utf8') : undefined,
+			trashed: trashedMarkersOf(workspaceOf(named)),
+		}).toEqual({ edit: HIDDEN_EDIT_TEXT, trashed: [] })
+	})
+
+	it('`lot close`, a flagged file absent from disk (a sparse checkout) → the worktree goes', () => {
+		const named = landedLotOf()
+		const flag = '--skip-worktree'
+		changeHidden({ worktree: named.worktree, path: LANDING_LOT_FILE, flag, change: 'absent' })
+
+		const result = closing({ named, processes: [] })
+
+		expect({
+			closed: closeOutcomesOf(result).map((outcome) => outcome.closed),
+			stands: existsSync(named.worktree),
+		}).toEqual({ closed: [true], stands: false })
+	})
+
+	it('`lot close`, a flagged path that cannot be read → kept, the read named', () => {
+		const named = landedLotOf()
+		const flag = '--skip-worktree'
+		changeHidden({ worktree: named.worktree, path: LANDING_LOT_FILE, flag, change: 'edited' })
+		const folder = join(named.worktree, 'src')
+		chmodSync(folder, 0o000)
+
+		const result = closing({ named, processes: [] })
+		if (existsSync(folder)) chmodSync(folder, 0o755)
+
+		expect(closeOutcomesOf(result).map((outcome) => outcome.kept)).toEqual([
+			`EACCES: permission denied, lstat '${join(named.worktree, LANDING_LOT_FILE)}'`,
+		])
 	})
 })
 

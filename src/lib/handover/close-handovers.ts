@@ -5,7 +5,8 @@
  * committed nor abandoned, the main checkout, a worktree that is no
  * registered worktree (or one already in the trash or the pool), one on another branch than the hand-over's, one
  * whose branch is gone, a locked one, a mutation run from it, a process working in it, processes that cannot be listed, another
- * hand-over of the same worktree still open, a link from outside reaching into it, a dirty worktree, a landed lot's
+ * hand-over of the same worktree still open, a link from outside reaching into it, a path on disk a flag hides
+ * from git status, a dirty worktree, a landed lot's
  * commits made since its landing (`workSinceLanding`), commits its removal would lose (`readLostWork`: only its HEAD and
  * HEAD reflog reach them, no surviving branch, branch reflog, tag, landed tip or remote-tracking ref holds them nor
  * their change), ignored files its removal would delete that nothing else holds; nothing done for a hand-over kept. Before each move, the lot's final record kept in `cards.log` (the hand-over's own `card` line,
@@ -22,7 +23,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { readLinkScanSet } from '../cleanup/read-link-scan-set.ts'
 import { registeredArchivesOf, removableIgnored } from '../cleanup/removable-ignored.ts'
-import { goneBranchKeepOf } from '../cleanup/throwaway-proof.ts'
+import { goneBranchKeepOf, hiddenFlagKeepOf } from '../cleanup/throwaway-proof.ts'
 import { CARDS_LOG_FILE } from '../events/cards-log.constants.ts'
 import { readCardsLog } from '../events/cards-log.ts'
 import { isAtOrInsideReal, realPathOf, realPathThroughAncestors } from '../file-system.ts'
@@ -472,7 +473,7 @@ function keptByGoneBranch(params: {
 
 /**
  * Why the hand-over's worktree stays, or the worktree itself when it may close. The cheap rules first, then the
- * links reaching it, then git: its status, the commits only its HEAD reflog reaches, the ignored files its removal
+ * links reaching it, then git: the paths a flag hides from its status, its status, the commits only its HEAD reflog reaches, the ignored files its removal
  * would delete. The first reason that keeps it wins.
  */
 export function whyKeep(params: {
@@ -546,6 +547,9 @@ export function whyKeep(params: {
 	if (working) return keptFor(`a process works in ${worktree.path}: pid ${working.pid}`)
 	const link = linkFromOutside({ worktree: worktree.path, links: params.links })
 	if (link) return keptFor(`the link ${link} points to it`)
+	// before git status: what a flag hides from it reads clean
+	const hidden = hiddenFlagKeepOf({ worktree: worktree.path })
+	if (hidden !== undefined) return keptFor(hidden)
 	const status = readGit({ root: worktree.path, args: [...WORKTREE_STATUS_ARGUMENTS] })
 		.split('\n')
 		.filter(Boolean)

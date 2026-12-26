@@ -6,11 +6,14 @@ import {
 	appendFileSync,
 	chmodSync,
 	existsSync,
+	mkdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { startLot } from '../src/commands/lot-start.ts'
 import {
@@ -25,9 +28,9 @@ import { fillMessage } from '../src/lib/knowledge/standard/fill-message.ts'
 import { processStartTime } from '../src/lib/process-start-time.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { briefWith } from './brief-workspace.ts'
-import { AGED, DIRTY_NOTE, DIRTY_NOTE_TEXT } from './landing-lot.constants.ts'
+import { AGED, DIRTY_NOTE, DIRTY_NOTE_TEXT, HIDDEN_EDIT_TEXT } from './landing-lot.constants.ts'
 import { addLandingLot, landingLotOf, writeLandedFact } from './landing-lot.ts'
-import { landingHostOf, mergeOnOrigin } from './landing-repository.ts'
+import { headOf, landingHostOf, mergeOnOrigin } from './landing-repository.ts'
 import { entriesOf } from './lot-start-workspace.ts'
 import { otherLivePid } from './other-live-pid.ts'
 import { git } from './scratch-repository.ts'
@@ -59,6 +62,33 @@ export function settledDirty(lot: LandingLot): LandingLot {
 	writeLandedFact({ lot, tip: lot.tip })
 	dirtyWithNodeModules(lot)
 	return lot
+}
+
+/** `path`, tracked in the worktree, marked with the `update-index` argument `flag`, then changed. */
+export function changeHidden(params: {
+	worktree: string
+	path: string
+	flag: string
+	/** What stands where the file was. */
+	change: 'edited' | 'absent' | 'a dangling link'
+}): void {
+	const { worktree, path, flag, change } = params
+	git({ root: worktree, args: ['update-index', flag, path] })
+	const file = join(worktree, path)
+	rmSync(file)
+	if (change === 'edited') writeFileSync(file, HIDDEN_EDIT_TEXT)
+	if (change === 'a dangling link') symlinkSync('nowhere', file)
+}
+
+/** `lot` with one more commit tracking `path` in its worktree, an ignored folder's file too. */
+export function trackedIn(params: { lot: LandingLot; path: string }): LandingLot {
+	const { lot, path } = params
+	const file = join(lot.worktree, path)
+	mkdirSync(dirname(file), { recursive: true })
+	writeFileSync(file, 'tracked\n')
+	git({ root: lot.worktree, args: ['add', '-f', path] })
+	git({ root: lot.worktree, args: ['commit', '-qm', `feat: ${path}`] })
+	return { ...lot, tip: headOf(lot.worktree) }
 }
 
 /** What stands of a dirty settled lot's worktree. */

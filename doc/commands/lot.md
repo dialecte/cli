@@ -1089,29 +1089,32 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           holds nothing), the holding lot first (reason lot <name> <state>, or its kept text), then
           with why when it is the main checkout, on another branch than the hand-over's, locked,
           another hand-over of the same worktree is neither committed nor abandoned, a link from
-          outside it points into it, dirty, a landed lot holds commits made since its landing (<n>
-          commit(s) made since its landing: <commits>), its removal would lose a commit (<n>
-          commit(s) its removal would lose: <commits>: a commit only its HEAD or HEAD reflog
-          reaches, that no surviving branch, branch reflog, tag, landed tip or remote-tracking ref
-          holds, nor the same change at the same place (a commit of theirs with the same diff, its
-          hunk line numbers included) - a commit made on a detached HEAD; a commit of a landed lot
-          whose change the landed tip holds is none), or the git read it rests on fails or reads
-          damaged data (named, with its route): dialecte lot close <name> once git reads it again,
-          else the command that deletes it anyway, it holds ignored files its removal would delete
-          that nothing else holds (rebuilt folders, dialecte.rebuiltIgnored folders, the
-          .dialecte/lot link, an empty or archived .dialecte/lot.json and copies byte-equal to the
-          main checkout's go), a process or a mutation run works there, lot close itself runs from
-          inside it, or the processes are not known, or the final record cannot be kept or the lot's
-          commit is not known; the branch never touched; a hand-over already closed, or a lot whose
-          worktree a recorded removal moved, answers <the id given> already closed (<the other id of
-          the same lot>), exit 0 (--json: handover the id given, also the other id), nothing moved
-          (a lot whose worktree is gone with no such removal: nothing to close), its lot's landed
-          fact still recorded when the host proves the merge (its landed line beside already
-          closed); exit 1 when one is kept, 2 when a name or index is neither a hand-over nor a lot
-          (the others are still closed); then the other settled lots of the repository are swept as
-          at lot start and the worktrees made outside the engine counted, one line each when there
-          is something to say, not on a usage error; --json stays the array of the named outcomes
-          (the lines of the sweep and of the outside count go to standard error)
+          outside it points into it, it holds a path on disk that a flag (skip-worktree,
+          assume-unchanged) hides from git status (<n> path(s) hidden from git status, first:
+          <path>; a flagged path absent from disk, as in a sparse checkout, keeps nothing), dirty, a
+          landed lot holds commits made since its landing (<n> commit(s) made since its landing:
+          <commits>), its removal would lose a commit (<n> commit(s) its removal would lose:
+          <commits>: a commit only its HEAD or HEAD reflog reaches, that no surviving branch, branch
+          reflog, tag, landed tip or remote-tracking ref holds, nor the same change at the same
+          place (a commit of theirs with the same diff, its hunk line numbers included) - a commit
+          made on a detached HEAD; a commit of a landed lot whose change the landed tip holds is
+          none), or the git read it rests on fails or reads damaged data (named, with its route):
+          dialecte lot close <name> once git reads it again, else the command that deletes it
+          anyway, it holds ignored files its removal would delete that nothing else holds (rebuilt
+          folders, dialecte.rebuiltIgnored folders, the .dialecte/lot link, an empty or archived
+          .dialecte/lot.json and copies byte-equal to the main checkout's go), a process or a
+          mutation run works there, lot close itself runs from inside it, or the processes are not
+          known, or the final record cannot be kept or the lot's commit is not known; the branch
+          never touched; a hand-over already closed, or a lot whose worktree a recorded removal
+          moved, answers <the id given> already closed (<the other id of the same lot>), exit 0
+          (--json: handover the id given, also the other id), nothing moved (a lot whose worktree is
+          gone with no such removal: nothing to close), its lot's landed fact still recorded when
+          the host proves the merge (its landed line beside already closed); exit 1 when one is
+          kept, 2 when a name or index is neither a hand-over nor a lot (the others are still
+          closed); then the other settled lots of the repository are swept as at lot start and the
+          worktrees made outside the engine counted, one line each when there is something to say,
+          not on a usage error; --json stays the array of the named outcomes (the lines of the sweep
+          and of the outside count go to standard error)
   close - --feature <name> closes a feature at a pipeline's last step: its lots in every store of
           the list (simulated ones left out); none answers no lot of the feature, exit 1; a lot of
           it neither committed nor canceled refuses the whole close, listing each with its state,
