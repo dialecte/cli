@@ -143,7 +143,7 @@ describe('lot close: a damaged or unread HEAD reflog', { timeout: STORE_CASE_TIM
 		DAMAGED.breakReflog({ lot, detached })
 		const kept = `ignored files git worktree remove would delete: ${file}`
 
-		expect(decisionsOf({ lots: [lot], by: 'lot-close' })).toEqual([{ kept }])
+		expect(decisionsOf({ lots: [lot], by: 'lot-close' })).toEqual([{ kept, ownFilesOnly: false }])
 	})
 
 	it.each([DAMAGED, FAILED])(
@@ -203,8 +203,8 @@ describe('decideCloseTargets: the verb that ran', { timeout: STORE_CASE_TIMEOUT 
 		const lineOfSecond = FAILED.breakReflog({ lot: second, detached: '' })
 
 		expect(decisionsOf({ lots: [lot, second], by: 'lot-prune' })).toEqual([
-			{ kept: lineOfFirst(`dialecte lot prune ${lot.name}`) },
-			{ kept: lineOfSecond(`dialecte lot prune ${second.name}`) },
+			{ kept: lineOfFirst(`dialecte lot prune ${lot.name}`), ownFilesOnly: false },
+			{ kept: lineOfSecond(`dialecte lot prune ${second.name}`), ownFilesOnly: false },
 		])
 	})
 
@@ -215,7 +215,7 @@ describe('decideCloseTargets: the verb that ran', { timeout: STORE_CASE_TIMEOUT 
 			const lineOf = breakReflog({ lot, detached })
 
 			expect(decisionsOf({ lots: [lot], by: 'lot-prune' })).toEqual([
-				{ kept: lineOf(`dialecte lot prune ${lot.name}`) },
+				{ kept: lineOf(`dialecte lot prune ${lot.name}`), ownFilesOnly: false },
 			])
 		},
 	)
@@ -228,8 +228,8 @@ describe('decideCloseTargets: the verb that ran', { timeout: STORE_CASE_TIMEOUT 
 			decisionsOf({ lots: [lot], by: 'lot-close' }),
 			decisionsOf({ lots: [lot], by: 'lot-prune' }),
 		]).toEqual([
-			[{ kept: lineOf(`dialecte lot close ${lot.name}`) }],
-			[{ kept: lineOf(`dialecte lot prune ${lot.name}`) }],
+			[{ kept: lineOf(`dialecte lot close ${lot.name}`), ownFilesOnly: false }],
+			[{ kept: lineOf(`dialecte lot prune ${lot.name}`), ownFilesOnly: false }],
 		])
 	})
 })

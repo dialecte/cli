@@ -482,6 +482,11 @@ export type ReclaimContext = {
 	links: readonly FolderLink[]
 	/** The repository's mutation runs that still run or died before reporting. */
 	runs: readonly RunEntry[]
+	/**
+	 * The worktrees of settled lots, by real path: for each, recent git activity does not keep it, and its node_modules
+	 * is trashed, never parked. Absent: every rule applies to every worktree.
+	 */
+	settled?: ReadonlySet<string>
 }
 
 /** What one reclaim execution knows of a repository: its context as the moves left it, its pool cap once a park read it. */

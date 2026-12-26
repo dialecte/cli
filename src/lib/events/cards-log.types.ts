@@ -17,7 +17,7 @@ export type FrozenRecords = {
 }
 
 /** Who wrote a card line. */
-export type CardBy = 'handover-run' | 'lot-close' | 'lot-prune'
+export type CardBy = 'handover-run' | 'lot-close' | 'lot-prune' | 'lot-sweep'
 
 /** What a caller gives to write a `card` line: the writer adds the schema and the kind. */
 export type CardInput = {
@@ -86,5 +86,5 @@ export type CardsLogRead = {
 /** The lines of one lot. */
 export type LotCardsLog = { cards: CardLine[]; removals: Removal[] }
 
-/** Who wrote a `removing` line: `lot close`, or `lot prune`. */
-export type RemovalBy = 'lot-close' | 'lot-prune'
+/** Who wrote a `removing` line: `lot close`, `lot prune`, or the sweep of `lot start` and `lot close`. */
+export type RemovalBy = 'lot-close' | 'lot-prune' | 'lot-sweep'

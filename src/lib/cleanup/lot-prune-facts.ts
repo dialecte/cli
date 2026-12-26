@@ -20,6 +20,8 @@ import { handoverLockPath } from '../handover/handover-lock.ts'
 import { readStoreEntries } from '../handover/handover-store-read.ts'
 import { findHandoverStore, handoverStoreOf } from '../handover/handover-store.ts'
 import { hostNounsOf } from '../host/select-host.ts'
+import { isContainedIn } from '../landing/contained.ts'
+import { deletedBranchTipOf } from '../landing/deleted-branch-tip.ts'
 import { DELETION_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
 import { landedChangesOf } from '../landing/landed-changes.ts'
@@ -51,6 +53,7 @@ import {
 } from './lot-prune-facts.constants.ts'
 import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 import { readLinkScanSet } from './read-link-scan-set.ts'
+import { throwawayHoldersOf } from './throwaway-holders.ts'
 import { proveThrowaway } from './throwaway-proof.ts'
 
 import type { Removal, RemovalBy } from '../events/cards-log.types.ts'
@@ -411,7 +414,7 @@ function decideWorktrees(params: {
 		const path = target.kind === 'lot' ? target.worktree?.path : undefined
 		if (path === undefined || 'alreadyClosed' in decision) return undefined
 		return 'kept' in decision
-			? { path: realPathOf(path), kept: decision.kept }
+			? { path: realPathOf(path), kept: decision.kept, ownFilesOnly: decision.ownFilesOnly }
 			: { path: realPathOf(path), closes: true }
 	})
 }
@@ -507,11 +510,16 @@ function waitingBranchesOf(params: { reads: PruneReads; lot: ReadLot }): Candida
 		})
 }
 
-/** The lot's recorded throwaways: each `throwaway-add` step that ended with exit 0, by its worktree's path, once. */
-function recordedThrowawaysOf(params: { reads: PruneReads; lot: ReadLot }): RecordedThrowaway[] {
-	const { reads, lot } = params
-	const { events } = readEvents({ file: join(lot.lotFolder, STORE_FILES.events) })
-	const paths = [
+// dialecte-allow duplicate-read: the one reader of the recorded paths; `recordedThrowawaysOf` adds how each is registered
+/**
+ * The worktree paths of the lot's recorded throwaways: each `throwaway-add` step that ended with exit 0, once.
+ *
+ * @intent name a lot's recorded throwaways without reading its repository
+ * @internal
+ */
+export function recordedThrowawayPathsOf(params: { lotFolder: string }): string[] {
+	const { events } = readEvents({ file: join(params.lotFolder, STORE_FILES.events) })
+	return [
 		...new Set(
 			events.flatMap((event) =>
 				event.kind === 'step.end' &&
@@ -524,6 +532,12 @@ function recordedThrowawaysOf(params: { reads: PruneReads; lot: ReadLot }): Reco
 			),
 		),
 	]
+}
+
+/** The lot's recorded throwaways, each as it is registered now. */
+function recordedThrowawaysOf(params: { reads: PruneReads; lot: ReadLot }): RecordedThrowaway[] {
+	const { reads, lot } = params
+	const paths = recordedThrowawayPathsOf({ lotFolder: lot.lotFolder })
 	return paths.map(function throwawayOf(path) {
 		// a folder deleted by hand stays registered (prunable): its branch is still the lot's, the folder no item
 		const registered = reads.worktrees.find(
@@ -697,6 +711,7 @@ function lotFactsOf(params: {
 	const worktreeGone =
 		worktree === undefined && typeof identityWorktree === 'string' && !existsSync(identityWorktree)
 	const terminal = isClosedState(lot.state)
+	const deletedBranchTip = deletedBranchTipOfLot({ reads, lot })
 	const throwaways =
 		lot.identity === undefined || lot.simulated
 			? []
@@ -744,6 +759,7 @@ function lotFactsOf(params: {
 		throwaways,
 		branches,
 		...(lot.landedTipGone !== undefined && { landedTipGone: lot.landedTipGone }),
+		...(deletedBranchTip !== undefined && { deletedBranchTip }),
 		...(lot.kept !== undefined && { kept: lot.kept }),
 	}
 }
@@ -944,7 +960,21 @@ export function leftInTrashOf(main: string): ReadonlyMap<string, LeftInTrash> {
 	)
 }
 
-/** A throwaway's proof against its lot's held commits (its branch tip, its landed tip, the base); a throw keeps it. */
+/** The tip the lot's deleted branch had; undefined with no identity or no recorded deletion. */
+function deletedBranchTipOfLot(params: { reads: PruneReads; lot: ReadLot }): string | undefined {
+	const { reads, lot } = params
+	if (lot.identity === undefined) return undefined
+	return deletedBranchTipOf({
+		removals: reads.removals,
+		lot: lot.lot,
+		branch: lot.identity.branch,
+	})
+}
+
+/**
+ * A throwaway's proof against its lot's held commits (its branch tip, its landed tip, its deleted branch's tip, the
+ * base); a throw keeps it.
+ */
 function proofOf(params: {
 	reads: PruneReads
 	lot: ReadLot
@@ -961,11 +991,17 @@ function proofOf(params: {
 			branch: params.branch,
 			lotFolder: lot.lotFolder,
 			round: params.round,
-			holders: [
-				...(lot.identity === undefined ? [] : [`refs/heads/${lot.identity.branch}`]),
-				...(lot.landedTip === undefined ? [] : [lot.landedTip]),
-				...(reads.baseRef === undefined ? [] : [reads.baseRef]),
-			],
+			holders: throwawayHoldersOf({
+				root: reads.main,
+				branch: lot.identity?.branch,
+				landedTip: lot.landedTip,
+				// a hand-made throwaway is matched by name alone: a deleted tip holds only a recorded one
+				deletedBranchTip:
+					params.handMadeOf === undefined ? deletedBranchTipOfLot({ reads, lot }) : undefined,
+				landedBase: 'landed' in lot.settled ? lot.settled.landed.base : undefined,
+				baseRef: reads.baseRef,
+				contained: isContainedIn,
+			}),
 			landedTips: lot.landedTip === undefined ? [] : [lot.landedTip],
 			by: reads.by,
 			...(params.handMadeOf !== undefined && { handMadeOf: params.handMadeOf }),

@@ -91,3 +91,14 @@ export const LINK_REFUSED_NOTE =
 export const PROBE_NAME = '.link-probe'
 export const PROBE_SOURCE = `${PROBE_NAME}${TEMPORARY_INFIX}{pid}-1`
 export const PROBE_TARGET = `${PROBE_NAME}${TEMPORARY_INFIX}{pid}-2`
+
+/** The refusal of a start on a disk under the floor, the settled lots swept; `{...}` filled. */
+export const START_DISK_REFUSAL =
+	'lot start: only {free} GB free on {path} (floor {floor} GB), after sweeping {n} settled lots; free space (dialecte worktree prune lists every worktree with its proof) and start again'
+
+/** The same refusal as a dry run words it: it sweeps nothing; `{...}` filled. */
+export const START_DISK_REFUSAL_DRY_RUN =
+	'lot start: only {free} GB free on {path} (floor {floor} GB), before the sweep; the real start sweeps first; free space (dialecte worktree prune lists every worktree with its proof) and start again'
+
+/** The line of a start whose disk cannot be read: it goes on; `{path}` the folder. */
+export const START_DISK_UNKNOWN = 'free disk unknown ({path})'

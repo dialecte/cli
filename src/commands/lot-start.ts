@@ -9,6 +9,14 @@
 import { linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
+import { readOutsideWorktrees } from '../lib/cleanup/outside-worktrees.ts'
+import { SWEEP_TIME_BOX_MS } from '../lib/cleanup/sweep-settled.constants.ts'
+import {
+	sweepOf,
+	sweptCountOf,
+	withJsonKeys,
+	withSweepOutput,
+} from '../lib/cleanup/sweep-settled.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { recordForecastRun } from '../lib/coordination/forecast-record.ts'
 import { forecastLot } from '../lib/coordination/forecast.ts'
@@ -22,6 +30,8 @@ import { startStep } from '../lib/events/record-step.ts'
 import { realPathThroughAncestors } from '../lib/file-system.ts'
 import { branchExists } from '../lib/git.ts'
 import { registryOfCommonFolder } from '../lib/handover/handover-store-read.ts'
+import { machineScratchRoots } from '../lib/handover/rehearse-handover.ts'
+import { diskFloorRefusalOf, readStartDiskFree } from '../lib/heavy/disk-floor.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { runningJudge } from '../lib/judge/running-judge.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
@@ -97,6 +107,8 @@ import {
 import { appendTransition } from '../lib/store/transitions.ts'
 import { WORKTREES_FOLDER } from '../lib/workspace.constants.ts'
 import { addWorktree } from '../lib/worktree/add-worktree.ts'
+import { listProcessFolders } from '../lib/worktree/process-folders.ts'
+import { spawnDetached } from '../lib/worktree/trash.ts'
 import {
 	claimWorktreeIndex,
 	nextWorktreeIndex,
@@ -113,6 +125,9 @@ import {
 	PROBE_SOURCE,
 	PROBE_TARGET,
 	START_BELOW_REFUSAL,
+	START_DISK_REFUSAL,
+	START_DISK_REFUSAL_DRY_RUN,
+	START_DISK_UNKNOWN,
 	START_EFFORT_LINE,
 	START_FLAGS,
 	START_KEEP_TEXTS,
@@ -126,10 +141,12 @@ import {
 	START_VERB,
 } from './lot-start.constants.ts'
 
+import type { OutsideRead, SweepResult } from '../lib/cleanup/sweep-settled.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { DesignNeed } from '../lib/design/design.types.ts'
 import type { StepHandle, WorktreeAddParts } from '../lib/events/record-step.types.ts'
 import type { MetLotsSettled } from '../lib/landing/met-lots.types.ts'
+import type { PrintedText } from '../lib/print/print.types.ts'
 import type { RiskClass, RiskDerivation } from '../lib/risk/risk.types.ts'
 import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type {
@@ -323,6 +340,7 @@ function prepareStartChecks(params: {
 	return {
 		prepared: {
 			brief,
+			runFrom: params.cwd,
 			briefPath,
 			worktreesFolder: join(dirname(brief.repository), WORKTREES_FOLDER),
 			simulation,
@@ -598,36 +616,135 @@ function finishStartChecked(params: {
 		...startOverlapLinesOf({ brief, goAhead: prepared.goAhead, now: prepared.now }),
 		...clearedOverlapLinesOf({ brief }),
 	]
-	if (prepared.dryRun)
+	if (prepared.dryRun) return dryRunOfStart({ prepared, riskLines })
+	return sweptStartOf({
+		prepared,
+		risk: { effort, derivation, goAhead: prepared.goAhead, lines: riskLines },
+	})
+}
+
+/** A dry run: what the start would do, or the refusal of a disk under the floor; nothing swept or written. */
+function dryRunOfStart(params: { prepared: PreparedStart; riskLines: string[] }): CommandResult {
+	const { prepared } = params
+	function printDryRun(): CommandResult {
 		return dryRunOutput({
-			brief,
+			brief: prepared.brief,
 			briefPath: prepared.briefPath,
 			worktreesFolder: prepared.worktreesFolder,
 			simulation: prepared.simulation,
 			riskLines: [
-				...riskLines,
+				...params.riskLines,
 				...keepLinesOf({ keep: prepared.keep, template: START_KEEP_TEXTS.dryRun }),
 				...carryLinesOf({ carry: prepared.carry, template: CARRY_DRY_RUN_LINE }),
 			],
 			carry: prepared.carry,
-			json,
+			json: prepared.json,
 		})
-	try {
-		return startChecked({
-			brief,
-			worktreesFolder: prepared.worktreesFolder,
-			risk: { effort, derivation, goAhead: prepared.goAhead, lines: riskLines },
-			json,
-			now: prepared.now,
-			seams: prepared.seams,
-			simulation: prepared.simulation,
-			stack: prepared.stack,
-			keep: prepared.keep,
-			carry: prepared.carry,
-		})
-	} catch (error) {
-		return thrownOutput({ error, json })
 	}
+	// a simulated start never reads the disk, nor counts the outside worktrees
+	if (prepared.simulation !== undefined) return printDryRun()
+	return withSweepOutput({
+		result: withDiskFloor({ prepared, refusal: START_DISK_REFUSAL_DRY_RUN, proceed: printDryRun }),
+		sweep: undefined,
+		outside: outsideBeforeStart(prepared),
+		json: prepared.json,
+	})
+}
+
+/** The start itself: the settled lots swept first, since that may free the space the disk floor asks for. */
+function sweptStartOf(params: { prepared: PreparedStart; risk: StartRisk }): CommandResult {
+	const { prepared, risk } = params
+	const { json } = prepared
+	function start(): CommandResult {
+		try {
+			return startChecked({
+				brief: prepared.brief,
+				worktreesFolder: prepared.worktreesFolder,
+				risk,
+				json,
+				now: prepared.now,
+				seams: prepared.seams,
+				simulation: prepared.simulation,
+				stack: prepared.stack,
+				keep: prepared.keep,
+				carry: prepared.carry,
+			})
+		} catch (error) {
+			return thrownOutput({ error, json })
+		}
+	}
+	// a simulated start neither sweeps nor reads the disk
+	if (prepared.simulation !== undefined) return start()
+	const sweep = sweepBeforeStart(prepared)
+	// counted after the sweep and before the new lot's worktree exists
+	const outside = outsideBeforeStart(prepared)
+	const swept = sweep === undefined || 'skipped' in sweep ? 0 : sweptCountOf(sweep)
+	const result = withDiskFloor({
+		prepared,
+		refusal: fillMessage({ template: START_DISK_REFUSAL, values: { n: String(swept) } }),
+		proceed: start,
+	})
+	return withSweepOutput({ result, sweep, outside, json })
+}
+
+/** The worktrees of the brief's repository made outside the engine. */
+function outsideBeforeStart(prepared: PreparedStart): OutsideRead {
+	const { brief, seams } = prepared
+	return readOutsideWorktrees({
+		repository: brief.repository,
+		scratchRoots: scratchRootsOf(seams),
+	})
+}
+
+/** The folders a start takes as scratch: the seam's, else this machine's. */
+function scratchRootsOf(seams: StartSeams): readonly string[] {
+	return seams.scratchRoots ?? Object.values(machineScratchRoots())
+}
+
+/** The sweep of the settled lots of the brief's repository, before the new lot exists. */
+function sweepBeforeStart(prepared: PreparedStart): SweepResult | undefined {
+	const { brief, seams } = prepared
+	const store = locateStore({ from: brief.repository })?.store
+	// no git folder, no store: the start itself refuses that repository
+	if (store === undefined) return undefined
+	return sweepOf({
+		store,
+		repository: brief.repository,
+		named: [],
+		deadline: Date.now() + SWEEP_TIME_BOX_MS,
+		now: prepared.now,
+		host: seams.host ?? createHost(),
+		runFrom: prepared.runFrom,
+		spawner: seams.spawner ?? spawnDetached,
+		listProcesses: seams.listProcesses ?? listProcessFolders,
+		scratchRoots: scratchRootsOf(seams),
+	})
+}
+
+/**
+ * `proceed`, unless the disk of the worktrees is under the floor: then `refusal`, filled with the reading. A disk that
+ * cannot be read is named in one line (the key `diskUnread` under `--json`) and refuses nothing.
+ */
+function withDiskFloor(params: {
+	prepared: PreparedStart
+	/** The refusal's text, `{free}`, `{path}` and `{floor}` still to fill. */
+	refusal: string
+	proceed: () => CommandResult
+}): CommandResult {
+	const { prepared, proceed } = params
+	const { json, seams } = prepared
+	// the folder that holds `.worktrees`
+	const path = dirname(prepared.worktreesFolder)
+	const read = seams.diskFree ?? readStartDiskFree
+	const free = read({ path })
+	if (free === undefined) {
+		const line = fillMessage({ template: START_DISK_UNKNOWN, values: { path } })
+		const result = proceed()
+		if (json) return withJsonKeys({ result, keys: { diskUnread: line } })
+		return { ...result, output: `${textOf([line])}\n${result.output}` as PrintedText }
+	}
+	const refusal = diskFloorRefusalOf({ free, path, text: params.refusal })
+	return refusal === undefined ? proceed() : lotRefusalExit({ lines: [refusal], json })
 }
 
 /** The line naming a start's keep (`keep: <why>` in a dry run, `kept: <why>` once started); none without a keep. */

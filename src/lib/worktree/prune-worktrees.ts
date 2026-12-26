@@ -264,6 +264,8 @@ export function planReclaim(params: {
 	listProcesses?: () => ProcessFolder[] | string
 	/** Where rehearsal clones are made: their links are read with the workspace's. Default: none. */
 	scratchRoots?: readonly string[]
+	/** `ReclaimContext.settled`: given, only these worktrees are planned. */
+	settled?: ReadonlySet<string>
 }): ReclaimPlan {
 	const cutoff = new Date(params.now.getTime() - params.olderThanDays * RECLAIM_DAY_MS)
 	const processes = readProcesses(params.listProcesses ?? listProcessFolders)
@@ -271,17 +273,22 @@ export function planReclaim(params: {
 		workspace: params.workspace,
 		scratchRoots: params.scratchRoots ?? [],
 	}).flatMap((folder) => findLinks(folder))
+	const { settled } = params
 	const items = listMainCheckouts(params.workspace).flatMap(function planOf(repository) {
-		const context = readReclaimContext({
-			repository,
-			workspace: params.workspace,
-			cutoff,
-			processes,
-			links,
-		})
+		const context = {
+			...readReclaimContext({
+				repository,
+				workspace: params.workspace,
+				cutoff,
+				processes,
+				links,
+			}),
+			settled,
+		}
 		const worktrees = context.listed
 			.slice(1)
 			.filter((listed) => !isParked({ path: listed.path, main: repository }))
+			.filter((listed) => settled === undefined || isSettled({ worktree: listed.path, settled }))
 			.map((listed) => decideReclaim({ listed, context }))
 		return [mainCheckoutItem(repository), ...worktrees]
 	})
@@ -317,6 +324,8 @@ export function executeReclaim(params: {
 	listProcesses?: () => ProcessFolder[] | string
 	/** Where rehearsal clones are made: their links are read with the workspace's. Default: none. */
 	scratchRoots?: readonly string[]
+	/** `ReclaimContext.settled`, the one the plan was made with. */
+	settled?: ReadonlySet<string>
 }): ReclaimOutcome[] {
 	const { workspace } = params
 	const spawner = params.spawner ?? spawnDetached
@@ -331,7 +340,10 @@ export function executeReclaim(params: {
 			),
 		}
 		const run = runs.get(repository) ?? {
-			context: readReclaimContext({ repository, workspace, cutoff: params.plan.cutoff, ...shared }),
+			context: {
+				...readReclaimContext({ repository, workspace, cutoff: params.plan.cutoff, ...shared }),
+				settled: params.settled,
+			},
 			cap: undefined,
 		}
 		runs.set(repository, run)
@@ -1458,9 +1470,18 @@ function mainCheckoutItem(repository: string): ReclaimItem {
 	}
 }
 
+/** The worktree is one of the settled lots' (`ReclaimContext.settled`). */
+function isSettled(params: {
+	worktree: string
+	settled: ReadonlySet<string> | undefined
+}): boolean {
+	return params.settled?.has(realPathOf(params.worktree)) === true
+}
+
 /**
  * The fate of one linked worktree: kept by the first keep rule that holds; else its node_modules parked or trashed.
- * A review throwaway is reclaimed like any idle worktree: its code is never touched.
+ * A review throwaway is reclaimed like any idle worktree: its code is never touched. A settled lot's worktree is
+ * never parked: a park frees no space.
  */
 function decideReclaim(params: { listed: ListedWorktree; context: ReclaimContext }): ReclaimItem {
 	const { context } = params
@@ -1468,7 +1489,9 @@ function decideReclaim(params: { listed: ListedWorktree; context: ReclaimContext
 	const base = { repository: context.repository, worktree }
 	const kept = whyKeepReclaimed({ listed: params.listed, worktree, context })
 	if (kept !== undefined) return keepItemOf({ ...base, ...kept })
-	return decideNodeModules({ ...base, mainLockKey: context.mainLockKey })
+	const decided = decideNodeModules({ ...base, mainLockKey: context.mainLockKey })
+	const trashed = decided.action === 'park' && isSettled({ worktree, settled: context.settled })
+	return trashed ? { ...decided, action: 'trash' } : decided
 }
 
 function keepItemOf(params: { repository: string; worktree: string } & ReclaimKeep): ReclaimItem {
@@ -1478,7 +1501,7 @@ function keepItemOf(params: { repository: string; worktree: string } & ReclaimKe
 /**
  * The first keep rule of the invariant that holds for the worktree, or undefined: not on disk, an open lot names it,
  * locked, a process or a mutation run works in it (or the processes are not known: flagged), a link reaches it, a
- * hand-over runs in it or an open one names it, git activity after the cutoff.
+ * hand-over runs in it or an open one names it, git activity after the cutoff (not for a settled lot's worktree).
  */
 function whyKeepReclaimed(params: {
 	listed: ListedWorktree
@@ -1504,9 +1527,10 @@ function whyKeepReclaimed(params: {
 		return { reason: RECLAIM_KEEP_REASONS.link.replace('{link}', reachedBy) }
 	if (existsSync(handoverLockPath(worktree)))
 		return { reason: RECLAIM_KEEP_REASONS.handoverRunning }
+	const cutoff = isSettled({ worktree, settled: context.settled }) ? undefined : context.cutoff
 	const reason =
 		whyKeepByHandover({ worktree, handovers: context.handovers }) ??
-		whyKeepByActivity({ worktree, cutoff: context.cutoff, workspace: context.workspace })
+		whyKeepByActivity({ worktree, cutoff, workspace: context.workspace })
 	return reason === undefined ? undefined : { reason }
 }
 
@@ -1537,15 +1561,17 @@ function whyKeepByHandover(params: {
 
 /**
  * The latest write after the cutoff of the worktree's index, HEAD or reflog, in its own git folder (read without git:
- * a status would refresh the index); undefined when none is that recent.
+ * a status would refresh the index); undefined when none is that recent, or with no cutoff to be after.
  */
 function whyKeepByActivity(params: {
 	worktree: string
-	cutoff: Date
+	cutoff: Date | undefined
 	workspace: string
 }): string | undefined {
+	const { cutoff } = params
 	const gitFolder = gitFolderAbove(params.worktree)
 	if (gitFolder === undefined || !isDirectory(gitFolder)) return RECLAIM_KEEP_REASONS.noGitFolder
+	if (cutoff === undefined) return undefined
 	const latest = RECLAIM_ACTIVITY_FILES.map((file) => join(gitFolder, file))
 		.flatMap(function writtenAt(path) {
 			try {
@@ -1554,7 +1580,7 @@ function whyKeepByActivity(params: {
 				return []
 			}
 		})
-		.filter((written) => written.at > params.cutoff)
+		.filter((written) => written.at > cutoff)
 		.sort((left, right) => right.at.getTime() - left.at.getTime())[0]
 	if (latest === undefined) return undefined
 	return RECLAIM_KEEP_REASONS.activity

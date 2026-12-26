@@ -18,11 +18,32 @@ export type Kept = {
 }
 
 /**
+ * Why a target's worktree stays. `ownFilesOnly` when the files `git status` lists in it are the one reason: every rule
+ * after that one would let it go. Any other reason says false.
+ */
+export type KeepDecision = { kept: string; ownFilesOnly: boolean }
+
+/** What the rules after a worktree's own files read: its commits, its declarations, its ignored files. */
+export type WorktreeContents = {
+	target: Exclude<CloseTarget, { kind: 'unknown' }>
+	worktree: ListedWorktree
+	/** The branch the worktree is on: the target's. */
+	branch: string
+	/** The folder holding the landed fact and the identity the target closes by. */
+	landedFolder: string
+	main: string
+	/** Every entry of the registry: its archives cover ignored files. */
+	registered: readonly StoreEntry[]
+	/** The verb that runs: an unread commit read is routed back to it. */
+	by: RemovalBy
+}
+
+/**
  * One target's decision before anything moves: kept with why, closed already (nothing to move), or let go with the
  * check of its `node_modules` made where it is.
  */
 export type Decision =
-	| { kept: string }
+	| KeepDecision
 	| { alreadyClosed: true }
 	| (Kept & { check: NodeModulesCheck | undefined; checkedLockText: string | undefined })
 

@@ -8,10 +8,11 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'nod
 import { basename, join } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
-import { readCommitOrNone, readGit, tryReadGit } from '../git.ts'
+import { gitFolderOf, probeGit, readCommitOrNone, readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DELETION_ROUTES, THROWAWAY_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
 import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { BRANCH_REF_PREFIX } from '../landing/lost-work.constants.ts'
 import { lostWorkText, readLostWork } from '../landing/lost-work.ts'
 import { readDeletedPaths } from '../review-rounds/review-delta.ts'
 import { roundNames } from '../review-rounds/round-names.ts'
@@ -21,6 +22,7 @@ import { STATUS_WITH_ORIGINAL_PATH } from './removable-ignored.constants.ts'
 import { removableIgnored } from './removable-ignored.ts'
 import {
 	BLOB_MODE,
+	BRANCH_GONE_TEXTS,
 	EXECUTABLE_MODE,
 	GITLINK_MODE,
 	HIDDEN_FLAG_PATTERN,
@@ -42,9 +44,10 @@ import type {
 } from './throwaway-proof.types.ts'
 
 /**
- * Whether the throwaway may go, or the first reason that keeps it: its HEAD off its branch, a path git status cannot
- * see (a gitlink, an assume-unchanged or skip-worktree flag, an untracked folder it does not descend), a changed path
- * kept nowhere else, an ignored entry nothing rebuilds or copies, a commit only it holds.
+ * Whether the throwaway may go, or the first reason that keeps it: its HEAD's branch gone or not readable, its HEAD off
+ * its branch, a path git status cannot see (a gitlink, an assume-unchanged or skip-worktree flag, an untracked folder it
+ * does not descend), a changed path kept nowhere else, an ignored entry nothing rebuilds or copies, a commit only it
+ * holds.
  *
  * Throws when git cannot read the throwaway (its folder gone, a broken repository): the caller keeps it then.
  *
@@ -53,12 +56,72 @@ import type {
  */
 export function proveThrowaway(params: ThrowawayProofParameters): ThrowawayProof {
 	const kept =
+		// no cards log here: the restore names the reflog
+		goneBranchKeepOf({ worktree: params.throwaway, recordedTipOf: () => undefined }) ??
 		headMoved(params) ??
 		hiddenFromStatus(params.throwaway) ??
 		changedNotKept(params) ??
 		ignoredKept(params) ??
 		lostCommits(params)
 	return kept === undefined ? { goes: true } : { goes: false, kept }
+}
+
+/**
+ * Why a worktree whose HEAD names a missing branch stays, or one whose branch cannot be read; undefined when HEAD is
+ * detached or its branch exists (a tag of its name is none). Read before anything that throws on a missing branch.
+ *
+ * @intent keep a worktree whose branch is gone, naming the way to restore it
+ * @internal
+ */
+export function goneBranchKeepOf(params: {
+	worktree: string
+	/** The tip a removal recorded for the branch; undefined when none did. */
+	recordedTipOf: (branch: string) => string | undefined
+}): string | undefined {
+	const { worktree } = params
+	const probe = probeHeadBranch(worktree)
+	if (probe === undefined) return undefined
+	if ('unread' in probe)
+		return fillMessage({
+			template: BRANCH_GONE_TEXTS.unread,
+			values: { worktree, reason: probe.unread },
+		})
+	const branch = probe.gone
+	return goneBranchText({ worktree, branch, recordedTip: params.recordedTipOf(branch) })
+}
+
+/** The missing branch `worktree`'s HEAD names, or why git cannot tell; undefined when HEAD is detached or on a branch. */
+function probeHeadBranch(worktree: string): { gone: string } | { unread: string } | undefined {
+	// exit 1 is git's "no": a detached HEAD here, a missing branch below
+	const head = probeGit({ root: worktree, args: ['symbolic-ref', '--quiet', 'HEAD'], noExit: [1] })
+	if ('failed' in head) return { unread: head.read }
+	if ('no' in head) return undefined
+	const ref = head.yes.trim()
+	if (!ref.startsWith(BRANCH_REF_PREFIX)) return undefined
+	const branch = probeGit({
+		root: worktree,
+		args: ['rev-parse', '--verify', '--quiet', ref],
+		noExit: [1],
+	})
+	if ('failed' in branch) return { unread: branch.read }
+	return 'yes' in branch ? undefined : { gone: ref.slice(BRANCH_REF_PREFIX.length) }
+}
+
+/** The keep of a worktree whose branch is gone: the create-only restore, at its recorded tip else its HEAD reflog's. */
+function goneBranchText(params: {
+	worktree: string
+	branch: string
+	recordedTip: string | undefined
+}): string {
+	const { worktree, branch, recordedTip } = params
+	const tip =
+		recordedTip ??
+		fillMessage({
+			template: BRANCH_GONE_TEXTS.reflogTip,
+			// git's own folder of the worktree: a moved worktree keeps the name it was made with
+			values: { name: basename(gitFolderOf(worktree)) },
+		})
+	return fillMessage({ template: BRANCH_GONE_TEXTS.kept, values: { branch, worktree, tip } })
 }
 
 /** The throwaway's HEAD is no longer on its branch: where it is now. */
@@ -75,7 +138,7 @@ function headMoved(params: ThrowawayProofParameters): string | undefined {
 	})
 }
 
-/** A gitlink, or a path git status hides (assume-unchanged, skip-worktree): what status cannot compare keeps it. */
+/** A gitlink, or a path git status hides: what status cannot compare keeps it. */
 function hiddenFromStatus(throwaway: string): string | undefined {
 	const staged = nulEntries(readGit({ root: throwaway, args: ['ls-files', '-s', '-z'] }))
 	const gitlink = staged.find((entry) => entry.startsWith(`${GITLINK_MODE} `))
@@ -84,15 +147,42 @@ function hiddenFromStatus(throwaway: string): string | undefined {
 			template: THROWAWAY_KEEP_REASONS.gitlink,
 			values: { path: gitlink.slice(gitlink.indexOf('\t') + 1) },
 		})
-	const hidden = nulEntries(readGit({ root: throwaway, args: ['ls-files', '-v', '-z'] }))
+	return hiddenFlagKeepOf({ worktree: throwaway })
+}
+
+/**
+ * Why a worktree holding a path on disk that a flag (assume-unchanged, skip-worktree) hides from git status stays: its
+ * removal would delete an edit nothing shows. A flagged path absent from disk (a sparse checkout) holds none.
+ *
+ * Throws when git cannot list the index or a flagged path cannot be read: the caller keeps the worktree then.
+ *
+ * @intent never remove a worktree over an edit git status cannot show
+ * @internal
+ */
+export function hiddenFlagKeepOf(params: { worktree: string }): string | undefined {
+	const { worktree } = params
+	const hidden = nulEntries(readGit({ root: worktree, args: ['ls-files', '-v', '-z'] }))
 		.filter((entry) => HIDDEN_FLAG_PATTERN.test(entry))
 		.map((entry) => entry.slice(2))
+		.filter((path) => isOnDisk(join(worktree, path)))
 		.sort()
 	if (hidden.length === 0) return undefined
 	return fillMessage({
 		template: THROWAWAY_KEEP_REASONS.hidden,
 		values: { count: String(hidden.length), path: hidden[0] },
 	})
+}
+
+/** Whether something stands at `path`, a dangling link too; a read that fails for another reason throws. */
+function isOnDisk(path: string): boolean {
+	try {
+		lstatSync(path)
+		return true
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException
+		if (code === 'ENOENT' || code === 'ENOTDIR') return false
+		throw error
+	}
 }
 
 /**

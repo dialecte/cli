@@ -1,5 +1,6 @@
 import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { CardLine, Removal } from '../events/cards-log.types.ts'
+import type { KeepDecision } from '../handover/close-handovers.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { HostAdapter, HostNouns } from '../host/host.types.ts'
 import type { LostCommit } from '../landing/lost-work.types.ts'
@@ -76,12 +77,14 @@ export type LotFacts = {
 	branches: BranchFacts[]
 	/** Its landed tip, when git's garbage collection pruned that commit: named, never handed to git. */
 	landedTipGone?: string
+	/** The tip its deleted branch had, when `cards.log` records the deletion. */
+	deletedBranchTip?: string
 	/** Why the lot is kept on purpose (`keptByDecision`): every item of it kept with this text (KEEP 3.5.2). */
 	kept?: string
 }
 
 /** A lot's worktree and what `lot close`'s own rules decide for it (`decideCloseTargets`): it may close, or why not. */
-export type WorktreeFacts = { path: string; closes: true } | { path: string; kept: string }
+export type WorktreeFacts = { path: string; closes: true } | ({ path: string } & KeepDecision)
 
 /**
  * A review throwaway a lot recorded (`throwaway-add`), or a hand-made one matched to it: its worktree, its branch, and

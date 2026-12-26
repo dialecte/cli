@@ -266,7 +266,7 @@ describe('planLotPrune: a branch something else holds', () => {
 
 	it('a branch checked out in a worktree that is not going in this run → kept, the worktree named', () => {
 		const facts = factsOf({
-			lots: [lotOf({ worktree: { path: WORKTREE, kept: 'dirty: 1 path(s)' } })],
+			lots: [lotOf({ worktree: { path: WORKTREE, kept: 'dirty: 1 path(s)', ownFilesOnly: true } })],
 		})
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
