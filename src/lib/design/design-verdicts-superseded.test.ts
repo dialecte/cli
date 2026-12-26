@@ -40,7 +40,6 @@ function review(params: {
 	const text = [
 		`Design: ${params.design ?? PREFIX}`,
 		params.verdict,
-		'',
 		...(params.lines ?? []),
 		'',
 		`The review saved as ${params.name}.`,
@@ -252,7 +251,7 @@ const supersededCases: StandingCase[] = [
 			N1,
 			N2,
 			R_OF_N1,
-			review({ name: 'critic-6.md', verdict: `> ${READY}`, lines: supersedes(N2) }),
+			review({ name: 'critic-6.md', verdict: [...supersedes(N2), `> ${READY}`].join('\n') }),
 		],
 		state: 'blocked',
 		blocking: [N2],

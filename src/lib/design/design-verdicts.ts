@@ -9,7 +9,7 @@ import { basename, join } from 'node:path'
 import { realPathOf } from '../file-system.ts'
 import { designFileContentOf, isDesignFileRefusal } from './design-file.ts'
 import { designHashOf } from './design-records.ts'
-import { REVIEW_SUPERSEDES_KEY } from './design-verdicts.constants.ts'
+import { REVIEW_OPENING_KEYS, REVIEW_SUPERSEDES_KEY } from './design-verdicts.constants.ts'
 import {
 	REVIEW_DESIGN_KEY,
 	REVIEW_EMPHASIS,
@@ -32,7 +32,6 @@ import {
 	VERDICT_UNCLOSED_FENCE,
 } from './design.constants.ts'
 
-import type { ReviewLine, ReviewLines } from './design-verdicts.types.ts'
 import type {
 	DesignFileContent,
 	DesignFileRefusal,
@@ -55,35 +54,10 @@ import type {
  * @internal
  */
 export function verdictOfText(params: { text: string }): VerdictRead {
-	const read = reviewLinesOf(params.text)
 	const designs: string[] = []
 	const verdicts: ReadVerdictLine[] = []
-	for (const line of read.lines) {
-		if (line.key === REVIEW_DESIGN_KEY) {
-			const named = hashPrefixOf(line.value)
-			if (named !== undefined) designs.push(named)
-		}
-		if (line.key === REVIEW_VERDICT_KEY)
-			verdicts.push({ ...verdictOfValue(line.value), quoted: line.quoted })
-	}
-	const verdict = read.openFence
-		? {
-				word: 'unrecognized' as const,
-				written: VERDICT_UNCLOSED_FENCE,
-				cause: 'open-fence' as const,
-			}
-		: verdictOfLines(verdicts)
-	return verdict === undefined ? { designs } : { designs, verdict }
-}
-
-/**
- * A review's `key: value` lines outside its code fences, their quote, heading and list markers stripped, and whether a
- * fence is left open at its end.
- */
-function reviewLinesOf(text: string): ReviewLines {
-	const lines: ReviewLine[] = []
 	let fence: OpenFence | undefined
-	for (const raw of text.split('\n')) {
+	for (const raw of params.text.split('\n')) {
 		const fenceLine = fenceLineOf(raw)
 		if (fence !== undefined) {
 			if (closesFence({ fence, line: fenceLine })) fence = undefined
@@ -96,10 +70,23 @@ function reviewLinesOf(text: string): ReviewLines {
 		}
 		const bare = unmarkedLineOf(raw.trim())
 		const pair = keyValueOf(bare.line)
-		if (pair !== undefined)
-			lines.push({ ...pair, quoted: bare.quoted, atMargin: raw === raw.trimStart() })
+		if (pair === undefined) continue
+		if (pair.key === REVIEW_DESIGN_KEY) {
+			const named = hashPrefixOf(pair.value)
+			if (named !== undefined) designs.push(named)
+		}
+		if (pair.key === REVIEW_VERDICT_KEY)
+			verdicts.push({ ...verdictOfValue(pair.value), quoted: bare.quoted })
 	}
-	return { lines, openFence: fence !== undefined }
+	const verdict =
+		fence === undefined
+			? verdictOfLines(verdicts)
+			: {
+					word: 'unrecognized' as const,
+					written: VERDICT_UNCLOSED_FENCE,
+					cause: 'open-fence' as const,
+				}
+	return verdict === undefined ? { designs } : { designs, verdict }
 }
 
 /**
@@ -270,19 +257,16 @@ export function designReviewsOf(params: {
 }
 
 /**
- * The sha256 of each review that a `ready` one supersedes: a `Supersedes:` line of it, starting at the margin and not
- * quoted, holds a prefix that fits exactly one of the files `naming` the hash. The hash proves only that those bytes
- * existed before the line was written.
+ * The sha256 of each review that a `ready` one supersedes: a `Supersedes:` line of its opening lines holds a prefix
+ * that fits exactly one of the files `naming` the hash. The hash proves only that those bytes existed before the line
+ * was written.
  */
 function supersededHashesOf(params: {
 	ready: readonly VerdictFile[]
 	naming: readonly VerdictFile[]
 }): ReadonlySet<string> {
 	const prefixes = params.ready.flatMap(function prefixesOf(file) {
-		return reviewLinesOf(file.text).lines.flatMap(function prefixOf(line) {
-			if (line.key !== REVIEW_SUPERSEDES_KEY || line.quoted || !line.atMargin) return []
-			return hashPrefixOf(line.value) ?? []
-		})
+		return openingSupersedesOf(file.text)
 	})
 	return new Set(
 		prefixes.flatMap(function onlyFit(prefix) {
@@ -292,6 +276,27 @@ function supersededHashesOf(params: {
 			return fits.length === 1 ? fits.map(hashOf) : []
 		}),
 	)
+}
+
+/**
+ * The hash prefixes the `Supersedes:` lines of a review's opening lines name: the unbroken run, from line 1, of key
+ * lines that start at column 0, a list marker apart, and no code fence. Position alone decides: no fence, quote or
+ * comment can open inside the run without ending it.
+ */
+function openingSupersedesOf(text: string): string[] {
+	const prefixes: string[] = []
+	for (const raw of text.split('\n')) {
+		if (raw !== raw.trimStart()) break
+		const line = raw.replace(REVIEW_LINE_MARKERS.list, '')
+		// a fence's backticks would read as the emphasis around a key
+		if (REVIEW_FENCE_OPENING.test(line.trimEnd())) break
+		const pair = keyValueOf(line)
+		if (pair === undefined || !REVIEW_OPENING_KEYS.includes(pair.key)) break
+		if (pair.key !== REVIEW_SUPERSEDES_KEY) continue
+		const named = hashPrefixOf(pair.value)
+		if (named !== undefined) prefixes.push(named)
+	}
+	return prefixes
 }
 
 /** Whether a review names `hash`: one of its `Design:` lines holds a prefix of it. */
