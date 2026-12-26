@@ -63,10 +63,8 @@ export const REVIEW_FENCE_CLOSING = /^(`{3,}|~{3,})\s*$/
 /** The most spaces a fence line may be indented by; more makes it no fence. */
 export const REVIEW_FENCE_MAX_INDENT = 3
 
-/** The markers stripped before a key, repeatedly until none leads: a blockquote, a heading, a list item. */
+/** The list marker an opening line may carry. */
 export const REVIEW_LINE_MARKERS = {
-	quote: /^>\s*/,
-	heading: /^#{1,6}\s+/,
 	list: /^(?:[-*+]|\d+[.)])\s+/,
 } as const
 
