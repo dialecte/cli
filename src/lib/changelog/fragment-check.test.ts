@@ -118,23 +118,23 @@ describe('checkChangeFragment', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		{
 			label: 'a list holding a number',
 			config: { changelog: { asking: ['README.md', 3] } },
-			reason: `dialecte.changelog.asking in package.json holds 3: ${ENTRY_RULE}`,
+			reason: `dialecte.changelog.asking in package.json, entry #1: ${ENTRY_RULE}`,
 		},
 		{
 			label: 'a list holding ./, absolute, backslash and empty entries',
 			config: { changelog: { asking: ['./src/api/', '/abs/x', 'src\\api', ''] } },
-			reason: `dialecte.changelog.asking in package.json holds "./src/api/", "/abs/x", "src\\\\api", "": ${ENTRY_RULE}`,
+			reason: `dialecte.changelog.asking in package.json, entry #0, entry #1, entry #2, entry #3: ${ENTRY_RULE}`,
 		},
 		{
 			label: 'a list holding ../, ./ and // inside, a padded entry and a glob',
 			config: { changelog: { asking: ['src/', '../x', 'src/./x', 'src//x', ' src/', 'src/*.ts'] } },
-			reason: `dialecte.changelog.asking in package.json holds "../x", "src/./x", "src//x", " src/", "src/*.ts": ${ENTRY_RULE}`,
+			reason: `dialecte.changelog.asking in package.json, entry #1, entry #2, entry #3, entry #4, entry #5: ${ENTRY_RULE}`,
 		},
 		{
 			label: 'a bad list in a package without changes/',
 			config: { changelog: { asking: ['../x'] } },
 			fragments: false,
-			reason: `dialecte.changelog.asking in package.json holds "../x": ${ENTRY_RULE}`,
+			reason: `dialecte.changelog.asking in package.json, entry #0: ${ENTRY_RULE}`,
 		},
 	])('$label → failed, naming the field and what it holds', ({ config, fragments, reason }) => {
 		const change = changeOf({ ...config, fragments, files: { 'src/a.ts': 'export const a = 2\n' } })

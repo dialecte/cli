@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 
 import { compareApiIndexes } from '../api/api-index-diff.ts'
 import { readBaseSnapshot } from '../design/declared-sources.ts'
+import { firstLineOf } from '../error-reason.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
@@ -113,10 +114,9 @@ export function tryDeriveLotRiskClass(params: { folder: string; cwd: string }): 
 
 /** The warning line of a derivation that could not run: its error's first line as the reason. */
 function notDerivedLineOf(params: { error: unknown }): string {
-	const message = params.error instanceof Error ? params.error.message : String(params.error)
 	return fillMessage({
 		template: RISK_NOT_DERIVED_LINE,
-		values: { reason: message.split('\n')[0] ?? '' },
+		values: { reason: firstLineOf(params.error) },
 	})
 }
 

@@ -1,3 +1,4 @@
+import { firstLineOf } from '../error-reason.ts'
 import { computeStateHash } from '../gate-records/state-hash.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { TREE_MOVED_LINES } from './tree-moved.constants.ts'
@@ -7,11 +8,15 @@ export function treeMovedLineOf(params: { verb: string; start: string; now: stri
 	return fillMessage({ template: TREE_MOVED_LINES.moved, values: params })
 }
 
-/** The unreadable-tree line of `verb`, whose read of the tree failed with `error`: its first line is the reason. */
+/**
+ * The unreadable-tree line of `verb`, whose read of the tree failed with `error`: its first line is the reason. A
+ * pattern that does not compile (`SyntaxError`) fails again, so its line says to repair the setting.
+ */
 function unreadableLineOf(params: { verb: string; error: unknown }): string {
+	const unparsable = params.error instanceof SyntaxError
 	return fillMessage({
-		template: TREE_MOVED_LINES.unreadable,
-		values: { verb: params.verb, reason: (params.error as Error).message.split('\n')[0] },
+		template: unparsable ? TREE_MOVED_LINES.unparsable : TREE_MOVED_LINES.unreadable,
+		values: { verb: params.verb, reason: firstLineOf(params.error) },
 	})
 }
 

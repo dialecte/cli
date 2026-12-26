@@ -80,10 +80,12 @@ export function listedPatternsOf(params: {
 	const allowable = GENERIC_REFERENCE_PATTERNS.filter((pattern) => pattern.allowable).map(
 		(pattern) => pattern.label,
 	)
-	const refused = allowed.filter((label) => !allowable.includes(label))
+	const refused = allowed.flatMap((label, index) =>
+		allowable.includes(label) ? [] : [`entry #${index}`],
+	)
 	if (refused.length)
 		throw new Error(
-			`dialecte.allowReferences: ${refused.join(', ')} can never be allowed (only a tag can); allowable: ${allowable.join(', ')}`,
+			`dialecte.allowReferences, ${refused.join(', ')} can never be allowed (only a tag can); allowable: ${allowable.join(', ')}`,
 		)
 	const excluded = contributor ? allowed : allowable
 	return [

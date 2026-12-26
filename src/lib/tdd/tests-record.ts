@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { realPathOf } from '../file-system.ts'
 import {
 	gateRecordPathsOf,
@@ -182,7 +183,7 @@ export async function refreshTddPart(params: {
 		})
 		return 'refused' in hold ? notWrittenLine(hold.refused) : undefined
 	} catch (error) {
-		return notWrittenLine((error as Error).message)
+		return notWrittenLine(errorTextOf(error))
 	}
 }
 

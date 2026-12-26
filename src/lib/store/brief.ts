@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { linkIn } from '../change-request/public-body.ts'
 import { FORECAST_HOLD_TEXTS } from '../coordination/forecast.constants.ts'
 import { forecastLot } from '../coordination/forecast.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { WORKTREE_ADD_STEP } from '../events/lot-report.constants.ts'
 import { readEvents } from '../events/read-events.ts'
 import { branchExists, mainCheckoutAt, readGit } from '../git.ts'
@@ -514,7 +515,7 @@ export function briefTextFaults(params: {
 				rule: 'public-text',
 				detail: fillMessage({
 					template: PUBLIC_TEXT_UNCHECKED_DETAIL,
-					values: { field: texts[0]?.field ?? 'summary', reason: (error as Error).message },
+					values: { field: texts[0]?.field ?? 'summary', reason: errorTextOf(error) },
 				}),
 			}),
 		]

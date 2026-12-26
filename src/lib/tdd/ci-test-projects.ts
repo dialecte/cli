@@ -8,8 +8,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { OWN_TEST_PATH } from '../ci/ci-template.constants.ts'
+import { firstLineOf } from '../error-reason.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { firstLine } from './classify-failure.ts'
+import { YAML_READ_OPTIONS } from '../yaml.constants.ts'
 import { shellCommands } from './shell-words.ts'
 import {
 	ACTION_REF_SEPARATOR,
@@ -61,11 +62,11 @@ export function readCiTestProjects(params: {
 	if (!existsSync(path)) return allOf({ template: CI_PROJECTS_REASONS.noWorkflow })
 	let workflow: unknown
 	try {
-		workflow = parse(readFileSync(path, 'utf8'))
+		workflow = parse(readFileSync(path, 'utf8'), YAML_READ_OPTIONS)
 	} catch (error) {
 		return allOf({
 			template: CI_PROJECTS_REASONS.yaml,
-			values: { message: firstLine(error instanceof Error ? error.message : String(error)) },
+			values: { message: firstLineOf(error) },
 		})
 	}
 	const document = recordOf(workflow)

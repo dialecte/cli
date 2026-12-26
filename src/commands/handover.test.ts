@@ -86,12 +86,13 @@ const CLI_SOURCE = join(import.meta.dirname, '..', 'cli.ts')
  * The cli run as a process whose output is a pipe, not a terminal; `$COLUMNS` set only when `columns` is
  * given (the caller's own is left out).
  */
-function runCli(params: { argv: string[]; columns?: number }): {
+function runCli(params: { argv: string[]; cwd: string; columns?: number }): {
 	exitCode: number | null
 	output: string
 } {
 	const { COLUMNS: _callerColumns, ...environment } = process.env
 	const result = spawnSync(process.execPath, [CLI_SOURCE, ...params.argv], {
+		cwd: params.cwd,
 		encoding: 'utf8',
 		env: {
 			...environment,
@@ -900,7 +901,7 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		expect(subjectsOf({ root, count: 1 })).toEqual([`feat(read): read answers one (${'#'}3102)`])
 	})
 
-	it('a package allowing a citation of a standard → the write refused, naming it, nothing written', () => {
+	it('a package allowing a citation of a standard → the write refused, naming its position, nothing written', () => {
 		const { lotsPath, out } = prepare({
 			committed: {
 				'package.json': JSON.stringify({
@@ -910,7 +911,9 @@ describe('handover (write)', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 			},
 		})
 
-		expect(() => writeHandover({ lotsPath })).toThrow(/clause citation/)
+		expect(() => writeHandover({ lotsPath })).toThrow(
+			'dialecte.allowReferences, entry #0 can never be allowed',
+		)
 		expect(existsSync(join(out, 'commit.sh'))).toBe(false)
 	})
 
@@ -2244,6 +2247,7 @@ describe('handover run --rehearse, interrupted', { timeout: SCRATCH_REPOSITORY_T
 		const scratchRoot = temporaryFolder('dialecte-scratch-root-')
 
 		const run = spawn(process.execPath, [CLI_SOURCE, 'handover', 'run', out, '--rehearse'], {
+			cwd: root,
 			env: { ...process.env, TMPDIR: scratchRoot, DIALECTE_SCRATCH: scratchRoot },
 			stdio: ['ignore', 'pipe', 'ignore'],
 		})
@@ -2291,6 +2295,7 @@ describe(
 			const scratchRoot = temporaryFolder('dialecte-scratch-root-')
 
 			const run = spawn(process.execPath, [CLI_SOURCE, 'handover', 'run', out, '--rehearse'], {
+				cwd: root,
 				env: { ...process.env, TMPDIR: scratchRoot, DIALECTE_SCRATCH: scratchRoot },
 				stdio: ['ignore', 'pipe', 'ignore'],
 			})
@@ -2803,12 +2808,12 @@ describe('handover: the card width', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, ()
 		return output.split('\n').filter((line) => /^[┌│└]/.test(line))
 	}
 
-	it('an injected width of 40 → no card line is wider; the cli off a terminal without $COLUMNS → 80 columns, the long notes wrapped, no word lost', () => {
+	it('an injected width of 40 → no card line is wider; the cli run from the scratch repository, off a terminal without $COLUMNS → 80 columns, the long notes wrapped, no word lost', () => {
 		const wrapped = prepare({ overrides: { gates: LONG_GATES } })
 		const plain = prepare({ overrides: { gates: LONG_GATES } })
 
 		const narrow = writeHandover({ lotsPath: wrapped.lotsPath, columns: 40 })
-		const offTerminal = runCli({ argv: ['handover', plain.lotsPath] })
+		const offTerminal = runCli({ argv: ['handover', plain.lotsPath], cwd: plain.root })
 
 		expect(cardLines(narrow.output).filter((line) => line.length > 40)).toEqual([])
 		expect(offTerminal.exitCode).toBe(0)
@@ -4066,15 +4071,15 @@ describe('handover: the card layout', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 		)
 	})
 
-	it('the cli off a terminal with $COLUMNS of 50 → the card wraps at 50, no escape byte', () => {
-		const { lotsPath } = prepare({
+	it('the cli run from the scratch repository, off a terminal with $COLUMNS of 50 → the card wraps at 50, no escape byte', () => {
+		const { root, lotsPath } = prepare({
 			overrides: {
 				gates:
 					'npm run type-check && npm run lint:check && npm run format:check && npm run test:run',
 			},
 		})
 
-		const result = runCli({ argv: ['handover', lotsPath], columns: 50 })
+		const result = runCli({ argv: ['handover', lotsPath], cwd: root, columns: 50 })
 
 		expect(result.exitCode).toBe(0)
 		const box = boxLines(result.output)
@@ -4083,11 +4088,11 @@ describe('handover: the card layout', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, (
 		expect(result.output).not.toContain(ESCAPE)
 	})
 
-	it('handover run by the cli off a terminal with $COLUMNS of 50 → the card after the run wraps at 50, no escape byte', () => {
-		const { lotsPath, out } = prepare()
+	it('handover run by the cli from the scratch repository, off a terminal with $COLUMNS of 50 → the card after the run wraps at 50, no escape byte', () => {
+		const { root, lotsPath, out } = prepare()
 		expect(writeHandover({ lotsPath }).exitCode).toBe(0)
 
-		const result = runCli({ argv: ['handover', 'run', out], columns: 50 })
+		const result = runCli({ argv: ['handover', 'run', out], cwd: root, columns: 50 })
 
 		expect(result.exitCode).toBe(0)
 		const box = boxLines(result.output)
@@ -4788,12 +4793,13 @@ describe('handover --legend', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 		})
 	})
 
-	it('handover --legend by the cli with $COLUMNS of 40 → no line wider, every word kept; without $COLUMNS → wrapped at 80', () => {
+	it('handover --legend by the cli from a folder outside any repository with $COLUMNS of 40 → no line wider, every word kept; without $COLUMNS → wrapped at 80', () => {
 		const words = legendLines().join(' ').split(/\s+/).filter(Boolean)
 		expect(legendLines().some((line) => line.length > 80)).toBe(true)
 
-		const narrow = runCli({ argv: ['handover', '--legend'], columns: 40 })
-		const standard = runCli({ argv: ['handover', '--legend'] })
+		const outside = temporaryFolder('dialecte-legend-')
+		const narrow = runCli({ argv: ['handover', '--legend'], cwd: outside, columns: 40 })
+		const standard = runCli({ argv: ['handover', '--legend'], cwd: outside })
 
 		expect({
 			exitCodes: [narrow.exitCode, standard.exitCode],
