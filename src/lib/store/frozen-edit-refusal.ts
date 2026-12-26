@@ -44,7 +44,12 @@ export function frozenEditRefusal(params: FrozenEditParams): StationCheck {
 	return stationCheckOf<StationCheck>({
 		make: () => checkOf({ ...params, worktree }),
 		unreadLinesOf: (problem) =>
-			unreadFrozenLinesOf({ ...params, lot: params.input.identity.name, problem }),
+			unreadFrozenLinesOf({
+				...params,
+				lot: params.input.identity.name,
+				root: worktree,
+				problem,
+			}),
 	})
 }
 
@@ -246,5 +251,6 @@ export function unreadFrozenLinesOf(params: FrozenUnreadParams): string[] {
 		},
 	})
 	const route = atEnd ? FROZEN_EDIT_LINES.unreadRouteEnd : FROZEN_EDIT_LINES.unreadRouteCommit
-	return unreadRefusalLines({ head, route, problem })
+	const { lotFolder, root } = params
+	return unreadRefusalLines({ head, route, problem, lotFolder, root })
 }

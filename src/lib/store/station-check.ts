@@ -1,18 +1,13 @@
 import { errorTextOf } from '../error-reason.ts'
-import { BROKEN_OBJECT_PATTERN, STATION_CHECK_LINES } from './station-check.constants.ts'
+import { objectRouteLineOf } from './object-route.ts'
 
-/** The lines of a refusal over a failed read: its head, the route, and the way out when git names a broken object. */
-export function unreadRefusalLines(params: {
-	head: string
-	route: string
-	problem: string
-}): string[] {
-	const { head, route, problem } = params
-	return [
-		head,
-		route,
-		...(BROKEN_OBJECT_PATTERN.test(problem) ? [STATION_CHECK_LINES.routeObject] : []),
-	]
+import type { UnreadRefusalParams } from './object-route.types.ts'
+
+/** The lines of a refusal over a failed read: its head, the route, and the way out when git's words name one. */
+export function unreadRefusalLines(params: UnreadRefusalParams): string[] {
+	const { head, route } = params
+	const objectRoute = objectRouteLineOf(params)
+	return [head, route, ...(objectRoute === undefined ? [] : [objectRoute])]
 }
 
 /**

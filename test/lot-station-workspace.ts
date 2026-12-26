@@ -219,6 +219,24 @@ export function looseObjectOf(params: { root: string; revision: string }): strin
 	return join(commonGitDirOf(root), 'objects', id.slice(0, 2), id.slice(2))
 }
 
+/** The object `revision` names, its file overwritten with what git calls a damaged object; its full id. */
+export function damageObject(params: { root: string; revision: string }): string {
+	const { root, revision } = params
+	const id = git({ root, args: ['rev-parse', revision] }).trim()
+	const file = looseObjectOf({ root, revision: id })
+	chmodSync(file, 0o644)
+	writeFileSync(file, 'garbage garbage')
+	return id
+}
+
+/** The line a refusal gives for the damaged object `id` that nothing holds. */
+export function moveLineOf(params: { root: string; id: string }): string {
+	const { root, id } = params
+	const file = looseObjectOf({ root, revision: id })
+	const folder = `${commonGitDirOf(root)}/dialecte-damaged-objects`
+	return `git calls object ${id} damaged and no branch, worktree, stash or index holds it: create ${folder}/, move ${file} to ${folder}/${id}, then run the call again`
+}
+
 /** The events the lot's file holds, read by the library. */
 export function eventsOf(lot: StationLot): LotEvent[] {
 	return readEvents({ file: lot.eventsFile }).events

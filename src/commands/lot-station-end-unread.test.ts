@@ -1,9 +1,9 @@
 /**
  * `lot station end` when a read it needs fails, of the state it hands over or of the comparison with the last end: the
  * end is refused naming the read and the route, nothing written, so the comparison point does not move and the edit is
- * still refused once the read is repaired.
+ * still refused once the read is repaired. A start over a damaged object is refused the same way.
  */
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { FROZEN_EDIT_REWRITE } from '../../test/frozen-edit-lot.constants.ts'
@@ -14,7 +14,14 @@ import {
 	startStep,
 	stripEndFields,
 } from '../../test/frozen-edit-lot.ts'
-import { eventsOf, looseObjectOf, writeStart } from '../../test/lot-station-workspace.ts'
+import {
+	damageObject,
+	eventsOf,
+	looseObjectOf,
+	moveLineOf,
+	station,
+	writeStart,
+} from '../../test/lot-station-workspace.ts'
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import {
 	createStationTreeLot,
@@ -35,8 +42,9 @@ afterEach(function restoreEnvironment() {
 
 const FROZEN = 'src/a.test.ts'
 const END_ROUTE = 'route: repair what that line names, then end this station again'
-const OBJECT_ROUTE =
-	'an object git calls empty or corrupt cannot be repaired: remove its file, then run the call again'
+const PERMISSION_LINE =
+	'git may not read what it names: restore the permissions, then run the call again'
+const START_ROUTE = 'route: repair what that line names, then run this start again'
 
 type Running = { lot: StationLot; run: string; name: string }
 
@@ -226,42 +234,42 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 		}).toEqual({ exitCode: 2, head: true, route: END_ROUTE, written: 0 })
 	})
 
-	it('a corrupt subtree object of the last tree -> refused with the way out; its file removed -> judged by the ledger, refused as edited', () => {
+	it('a damaged subtree object of the last tree nothing holds -> refused with the move line; its file moved aside -> judged by the ledger, refused as edited', () => {
 		const running = editedLot()
 		const { lot } = running
+		const root = lot.worktree
 		const tree = String(rawEndLines({ lot }).at(-1)?.stateTree)
-		const object = looseObjectOf({
-			root: lot.worktree,
-			revision: `${tree}:src`,
-		})
-		chmodSync(object, 0o644)
-		writeFileSync(object, 'no object\n')
+		const id = damageObject({ root, revision: `${tree}:src` })
+		const move = moveLineOf({ root, id })
 
-		const corrupt = endUnder(running, () => () => {})
-		rmSync(object)
-		const removed = endUnder(running, () => () => {})
+		const damaged = endUnder(running, () => () => {})
+		renameSync(
+			looseObjectOf({ root, revision: id }),
+			join(temporaryFolder('dialecte-moved-object-'), id),
+		)
+		const moved = endUnder(running, () => () => {})
 
-		const lines = corrupt.output.split('\n')
+		const lines = damaged.output.split('\n')
 		expect({
-			corrupt: {
-				exitCode: corrupt.exitCode,
+			damaged: {
+				exitCode: damaged.exitCode,
 				problem: lines.slice(0, -2).join('\n'),
 				routes: lines.slice(-2),
-				written: corrupt.written,
+				written: damaged.written,
 			},
-			removed,
+			moved,
 		}).toEqual({
-			corrupt: {
+			damaged: {
 				exitCode: 2,
 				problem: expect.stringMatching(
 					new RegExp(
 						`^lot station: the implementer station of ${lot.name} cannot end: whether frozen test code changed is not known: [\\s\\S]*git rev-list[\\s\\S]*corrupt`,
 					),
 				),
-				routes: [END_ROUTE, OBJECT_ROUTE],
+				routes: [END_ROUTE, move],
 				written: 0,
 			},
-			removed: {
+			moved: {
 				exitCode: 2,
 				output: frozenRefusal({
 					lot,
@@ -273,13 +281,12 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 		})
 	})
 
-	it('a root tree object of the last end holding garbage -> refused with git words and the way out, no event', () => {
+	it('a damaged root tree object of the last end nothing holds -> refused with git words and the move line, no event', () => {
 		const running = editedLot()
 		const { lot } = running
+		const root = lot.worktree
 		const tree = String(rawEndLines({ lot }).at(-1)?.stateTree)
-		const object = looseObjectOf({ root: lot.worktree, revision: tree })
-		chmodSync(object, 0o644)
-		writeFileSync(object, 'garbage garbage')
+		damageObject({ root, revision: tree })
 
 		const ended = endUnder(running, () => () => {})
 
@@ -287,15 +294,15 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 			exitCode: 2,
 			output: [
 				// git's two lines are one problem text: its line break is printed escaped
-				`${unknownFrozenHead(running)}git cat-file --batch-check in ${lot.worktree}: error: inflate: data stream error (incorrect header check)\\u{a}error: unable to unpack ${tree} header`,
+				`${unknownFrozenHead(running)}git cat-file --batch-check in ${root}: error: inflate: data stream error (incorrect header check)\\u{a}error: unable to unpack ${tree} header`,
 				END_ROUTE,
-				OBJECT_ROUTE,
+				moveLineOf({ root, id: tree }),
 			].join('\n'),
 			written: 0,
 		})
 	})
 
-	it('a worktree path holding "corrupt", a tree object that cannot be opened -> refused, no object route', () => {
+	it('a worktree path holding "corrupt", a tree object that cannot be opened -> refused with the permission line', () => {
 		const parent = join(temporaryFolder('dialecte-unread-'), 'corrupt')
 		mkdirSync(parent)
 		vi.stubEnv('TMPDIR', parent)
@@ -315,7 +322,61 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 			output: [
 				`${unknownFrozenHead(running)}git cat-file --batch-check in ${lot.worktree}: error: unable to open loose object ${tree}: Permission denied`,
 				END_ROUTE,
+				PERMISSION_LINE,
 			].join('\n'),
+			written: 0,
+		})
+	})
+
+	it('a start over a damaged subtree of the last end nothing holds -> refused with the move line, no event', () => {
+		const lot = anchoredLot()
+		const root = lot.worktree
+		const tree = String(rawEndLines({ lot }).at(-1)?.stateTree)
+		const id = damageObject({ root, revision: `${tree}:src` })
+		const before = eventsOf(lot).length
+
+		const answered = station(lot, ['start', 'implementer', '--step', '1'])
+
+		const lines = answered.output.split('\n')
+		expect({
+			exitCode: answered.exitCode,
+			head: lines[0],
+			routes: lines.slice(1),
+			written: eventsOf(lot).length - before,
+		}).toEqual({
+			exitCode: 2,
+			head: expect.stringMatching(
+				new RegExp(
+					`^lot station: the implementer station of ${lot.name} cannot start: a read its checks need failed: [\\s\\S]*corrupt`,
+				),
+			),
+			routes: [START_ROUTE, moveLineOf({ root, id })],
+			written: 0,
+		})
+	})
+
+	it('an end whose state cannot be read, the damaged subtree held by HEAD -> refused with the leave line, no event', () => {
+		const lot = createStationTreeLot()
+		const root = lot.worktree
+		const running = { lot, run: startStep({ lot, name: 'test-writer' }), name: 'test-writer' }
+		const id = damageObject({ root, revision: 'HEAD:src' })
+		const file = looseObjectOf({ root, revision: id })
+
+		const ended = endUnder(running, () => () => {})
+
+		const lines = ended.output.split('\n')
+		expect({
+			exitCode: ended.exitCode,
+			head: lines[0],
+			routes: lines.slice(1),
+			written: ended.written,
+		}).toEqual({
+			exitCode: 2,
+			head: expect.stringMatching(new RegExp(`^${unreadStateHead(running)}[\\s\\S]*${id}`)),
+			routes: [
+				END_ROUTE,
+				`object ${id} (${file}) is damaged and may be needed elsewhere: leave it, send this refusal to the person who runs the lots`,
+			],
 			written: 0,
 		})
 	})

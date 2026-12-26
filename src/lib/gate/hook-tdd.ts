@@ -201,7 +201,13 @@ function frozenEditCheckOf(params: { cwd: string }): StationCheck {
 			return frozenEditRefusal({ ...asked, input, lotFolder })
 		},
 		unreadLinesOf: (problem) =>
-			unreadFrozenLinesOf({ ...asked, lot: basename(lotFolder), problem }),
+			unreadFrozenLinesOf({
+				...asked,
+				lot: basename(lotFolder),
+				problem,
+				lotFolder,
+				root: params.cwd,
+			}),
 	})
 }
 

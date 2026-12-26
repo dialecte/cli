@@ -1,4 +1,5 @@
 import type { LastEnd } from './last-end.types.ts'
+import type { ObjectFolders } from './object-route.types.ts'
 import type { LotStateInput } from './store.types.ts'
 
 /** The moment the check runs at: a station end (the ending station named) or the commit hook. */
@@ -17,7 +18,8 @@ export type FrozenUnreadParams = {
 	lot: string
 	/** The words of the read that failed. */
 	problem: string
-} & FrozenEditMoment
+} & ObjectFolders &
+	FrozenEditMoment
 
 /** A test-code file the refusal lists: the state its freeze had at the last end, or `changed` under another ledger. */
 export type FrozenEditFile = { state: 'frozen' | 'open' | 'changed'; file: string }

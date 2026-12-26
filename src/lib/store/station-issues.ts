@@ -47,6 +47,7 @@ import type {
 	StationIssuesInput,
 	Stretch,
 	Stretches,
+	UnreadStationParams,
 } from './station-issues.types.ts'
 
 /**
@@ -81,18 +82,22 @@ export function stationIssuesCheck(params: StationIssuesCheckParams): StationChe
 			const root = params.packageRoot ?? worktree
 			return judgedCheckOf({ params, root, events, start, station })
 		},
-		unreadLinesOf: (problem) => unreadLinesOf({ verb, station, lot, problem }),
+		unreadLinesOf: (problem) =>
+			unreadLinesOf({
+				verb,
+				station,
+				lot,
+				problem,
+				lotFolder: params.lotFolder,
+				root: params.packageRoot ?? input.identity.worktree,
+			}),
 	})
 }
 
 /** The refusal of a station check over a read that failed. */
-function unreadLinesOf(params: {
-	verb: string
-	station?: string
-	lot: string
-	problem: string
-}): string[] {
+function unreadLinesOf(params: UnreadStationParams): string[] {
 	const { verb, station = STATION_ISSUES_LINES.unnamedStation, lot, problem } = params
+	const { lotFolder, root } = params
 	return unreadRefusalLines({
 		head: fillMessage({
 			template: STATION_ISSUES_LINES.unread,
@@ -100,6 +105,8 @@ function unreadLinesOf(params: {
 		}),
 		route: STATION_ISSUES_LINES.unreadRoute,
 		problem,
+		lotFolder,
+		root,
 	})
 }
 
@@ -131,7 +138,7 @@ export function runningStationCheck(params: {
 				line: fillMessage({ template: STATION_ISSUES_LINES.unchecked, values }),
 			}
 		},
-		unreadLinesOf: (problem) => unreadLinesOf({ verb, lot, problem }),
+		unreadLinesOf: (problem) => unreadLinesOf({ verb, lot, problem, lotFolder, root: cwd }),
 	})
 	return answer.kind === 'unread' ? { kind: 'refused', lines: answer.lines } : answer
 }

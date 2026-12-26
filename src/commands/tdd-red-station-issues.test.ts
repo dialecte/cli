@@ -61,6 +61,8 @@ const NOTHING_LEFT = { ledger: false, steps: [] }
 const RED_FOUR =
 	'red      src/add.test.ts::add > four  assertion: expected 3 to be 4 // Object.is equality'
 const UNREAD_ROUTE = 'route: repair what that line names, then run this call again'
+const PERMISSION_LINE =
+	'git may not read what it names: restore the permissions, then run the call again'
 
 /** The refusal of `tdd red` over `files` in the running test-writer of `root`, under `route`. */
 function refusalOf(params: {
@@ -338,7 +340,7 @@ describe('tdd red over a running test-writer', { timeout: LOT_TDD_SCENARIO_TIMEO
 			exitCode: 1,
 			output: expect.stringMatching(
 				new RegExp(
-					`${head}[\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}(\\nan object git calls empty or corrupt [^\\n]*)?$`,
+					`${head}[\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}\\n${PERMISSION_LINE}$`,
 				),
 			),
 			left: NOTHING_LEFT,
