@@ -1,4 +1,5 @@
 import type { CloneMarker, OwnerLookups } from '../cleanup/clone-decision.types.ts'
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { HandoverFolder, StoreEntry } from '../handover/handover.types.ts'
 import type { RunEntry } from '../mutation/mutation.types.ts'
 import type { LotItems } from '../store/lot-items.types.ts'
@@ -135,16 +136,20 @@ export type PruneItem = {
 	name: string
 	/** A worktree on a branch, kept or not: its branch. */
 	branch?: string
-	/** Absent: removed by `command`. */
-	kept?: string
-	/** The removal, with its absolute `cd`. */
-	command?: string
-	/**
-	 * A rehearsal clone let go: the folder of the lot that owned it at the plan, whose keep the plan `--yes` takes after
-	 * the confirmation reads again on that folder (gone since the plan keeps).
-	 */
-	owner?: string
-}
+} & (
+	| (Keep & { command?: never; owner?: never })
+	| {
+			/** The removal, with its absolute `cd`. */
+			command: string
+			/**
+			 * A rehearsal clone let go: the folder of the lot that owned it at the plan, whose keep the plan `--yes` takes
+			 * after the confirmation reads again on that folder (gone since the plan keeps).
+			 */
+			owner?: string
+			kept?: never
+			keepKind?: never
+	  }
+)
 
 /** What `worktree prune` plans with besides the workspace: the same for the plan and the plan taken again at `--yes`. */
 export type PrunePlanParams = {

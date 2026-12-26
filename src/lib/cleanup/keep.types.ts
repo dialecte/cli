@@ -11,6 +11,7 @@
  * - `dirty`: uncommitted files, not proved to be the one reason
  * - `ownFiles`: uncommitted files are the one reason
  * - `inUse`: a process, a mutation run, run from inside, a rehearsal that runs
+ * - `recent`: made too lately to be let go, its process gone
  * - `processesUnknown`: the processes cannot be listed
  * - `locked`: `git worktree lock`
  * - `link`: a link reaches it, or it is a link
@@ -31,6 +32,7 @@ export type KeepKind =
 	| 'dirty'
 	| 'ownFiles'
 	| 'inUse'
+	| 'recent'
 	| 'processesUnknown'
 	| 'locked'
 	| 'link'

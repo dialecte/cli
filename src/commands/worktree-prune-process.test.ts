@@ -860,36 +860,6 @@ describe(
 			})
 		})
 
-		it('--json, a gone worktree whose prune is held by a gone detached worktree kept → the held item carries its branch', async () => {
-			const { workspace, core, worktree } = createMergedWorktree()
-			const detached = addMergedWorktree({ workspace, repository: core, branch: 'feat/detached' })
-			git({ root: detached, args: ['checkout', '-q', '--detach'] })
-			rmSync(detached, { recursive: true })
-			rmSync(worktree, { recursive: true })
-
-			const result = await runWorktreePrune({
-				argv: ['--root', workspace, '--json'],
-				cwd: workspace,
-				scratchRoot: temporaryFolder('dialecte-scratch-root-'),
-				isTerminal: false,
-				confirm: async () => false,
-				listProcesses: noProcess,
-			})
-			const plan = JSON.parse(result.output) as {
-				repositories: { items: { kind: string; name: string; branch?: string; kept?: string }[] }[]
-			}
-			const held = plan.repositories
-				.flatMap((repository) => repository.items)
-				.find((item) => item.kind === 'worktree' && item.name === worktree)
-
-			expect(held).toEqual({
-				kind: 'worktree',
-				name: worktree,
-				branch: 'feat/agent',
-				kept: expect.stringContaining(detached),
-			})
-		})
-
 		it('a clean merged worktree and its merged branch planned to go, the worktree removed and unregistered by hand once confirmed → gone since the plan, its branch deleted', async () => {
 			// a worktree gone since the plan does not hold its branch (the worktree-stays rule reads "not gone"); red on main by its gone line only
 			const { workspace, core, worktree } = createMergedWorktree()

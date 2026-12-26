@@ -29,6 +29,7 @@ export const SWEEP_KEEP_LABELS: Readonly<Record<KeepKind, string>> = {
 	dirty: 'uncommitted',
 	ownFiles: 'uncommitted only',
 	inUse: 'in use',
+	recent: 'recent',
 	processesUnknown: 'processes unknown',
 	locked: 'locked',
 	link: 'linked',
