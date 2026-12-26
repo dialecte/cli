@@ -196,7 +196,8 @@
 				".github/workflows/**",
 				"src/lib/ci/**",
 				"src/lib/cli-floor/**",
-				"src/commands/ci.ts"
+				"src/commands/ci.ts",
+				"src/factory/records/**"
 			]
 		},
 		"stepEvents": 1,

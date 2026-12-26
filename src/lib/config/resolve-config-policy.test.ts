@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 
 import { HOST_PLATFORM } from '../../../test/config-workspace.constants.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { stableJson } from '../stable-json.ts'
+import { stableJson } from '../../factory/stable-json.ts'
 import { addLinkedWorktree, createSettingsWorkspace } from './__tests__/settings-workspace.ts'
 import { CONFIG_KEYS } from './config-keys.constants.ts'
 import { resolveConfig } from './resolve-config.ts'

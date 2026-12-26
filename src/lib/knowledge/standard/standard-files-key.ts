@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { stableJson } from '../../stable-json.ts'
+import { stableJson } from '../../../factory/stable-json.ts'
 import { STANDARD_FILES_KEY_PREFIX } from './standard-files-key.constants.ts'
 
 import type { StandardFileHash } from './standard-files-key.types.ts'

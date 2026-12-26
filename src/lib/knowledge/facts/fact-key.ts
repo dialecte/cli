@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { stableJson } from '../../stable-json.ts'
+import { stableJson } from '../../../factory/stable-json.ts'
 import { normaliseText } from '../standard/normalise-text.ts'
 import { QUESTION_WHITESPACE_PATTERN } from './facts.constants.ts'
 

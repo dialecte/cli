@@ -1,5 +1,5 @@
+import { stableJson } from '../../../factory/stable-json.ts'
 import { definitionHash } from '../../schema/definition-hash.ts'
-import { stableJson } from '../../stable-json.ts'
 import { CHECK_REASON_SEPARATOR, SCHEMA_SOURCE_KIND } from '../facts/facts.constants.ts'
 import { fillMessage } from '../standard/fill-message.ts'
 import {

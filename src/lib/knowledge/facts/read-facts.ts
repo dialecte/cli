@@ -6,7 +6,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 
-import { stableJson } from '../../stable-json.ts'
+import { stableJson } from '../../../factory/stable-json.ts'
 import { readHistory } from './fact-history.ts'
 import { FACT_EXTENSION, FACT_FILE_PATTERN, SCHEMA_SOURCE_KIND } from './facts.constants.ts'
 import {
