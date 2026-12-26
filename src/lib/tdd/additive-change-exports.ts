@@ -58,8 +58,11 @@ export function typeOnlyExportsOf(source: ts.SourceFile): string[] {
 	return [...new Set(entries.map((entry) => entry.name))].filter((name) => !values.has(name))
 }
 
-/** The one exports reader: every exported name in order, with whether that export is erased at run time. */
-function exportEntriesOf(source: ts.SourceFile): ExportEntry[] {
+/**
+ * The one exports reader: every exported name in order, with whether that export is erased at run time, and the local
+ * name behind a declaration or a local export list.
+ */
+export function exportEntriesOf(source: ts.SourceFile): ExportEntry[] {
 	const valueLocals = valueLocalsOf(source)
 	const typeLocals = typeLocalsOf(source)
 	function isTypeLocal(name: string): boolean {
@@ -72,7 +75,7 @@ function exportEntriesOf(source: ts.SourceFile): ExportEntry[] {
 			return exportDeclarationEntriesOf({ statement, isTypeLocal })
 		if (!hasModifier({ node: statement, kind: ts.SyntaxKind.ExportKeyword })) return []
 		const typeOnly = ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
-		return declaredNamesOf(statement).map((name) => ({ name, typeOnly }))
+		return declaredNamesOf(statement).map((name) => ({ name, typeOnly, local: name }))
 	})
 }
 
@@ -87,13 +90,14 @@ function exportDeclarationEntriesOf(params: {
 	if (clause === undefined) return [{ name: EXPORT_STAR_NAME, typeOnly: statement.isTypeOnly }]
 	if (ts.isNamespaceExport(clause))
 		return [{ name: clause.name.text, typeOnly: statement.isTypeOnly }]
-	return clause.elements.map((element) => ({
-		name: element.name.text,
-		typeOnly:
-			statement.isTypeOnly ||
-			element.isTypeOnly ||
-			(!fromModule && isTypeLocal((element.propertyName ?? element.name).text)),
-	}))
+	return clause.elements.map((element) => {
+		const local = (element.propertyName ?? element.name).text
+		return {
+			name: element.name.text,
+			typeOnly: statement.isTypeOnly || element.isTypeOnly || (!fromModule && isTypeLocal(local)),
+			...(!fromModule && { local }),
+		}
+	})
 }
 
 /** The local names the file declares as values or imports without `type`. */

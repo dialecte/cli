@@ -1,6 +1,6 @@
 /**
  * The base run of a case whose load fails at the base on a new export of a modified module while it also reads a
- * declined constants file: the declined route keeps the evidence out, so the case is refused without cannot-judge (row D1).
+ * declined constants file: both are what the lot adds, so the base cannot judge the case (row D1).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -58,7 +58,7 @@ describe(
 	'runCaseOnBase: a load failure with a declined read',
 	{ timeout: BASE_RED_SCENARIO_TIMEOUT },
 	() => {
-		it('D1 a module-scope call of a new export of a modified module plus a read of a declined constants file → refused on the declined route, no cannot-judge', async () => {
+		it('D1 a module-scope call of a new export of a modified module plus a read of a declined constants file → cannot judge, the evidence of both targets', async () => {
 			const verdict = await runOnBase({
 				committed: { [LIMITS_FILE]: LIMITS_BASE_TEXT },
 				written: {
@@ -68,8 +68,14 @@ describe(
 				},
 			})
 
-			expect(verdict).toMatchObject({ kind: 'refused' })
-			expect(verdict).not.toHaveProperty('cannotJudge')
+			expect(verdict).toMatchObject({
+				kind: 'refused',
+				cannotJudge: true,
+				evidence: [
+					{ file: ADD_TEST_FILE, target: ADD_FILE, names: ['multiply'], entirelyNew: false },
+					{ file: ADD_TEST_FILE, target: LIMITS_FILE, names: ['nextLimit'], entirelyNew: false },
+				],
+			})
 		})
 	},
 )

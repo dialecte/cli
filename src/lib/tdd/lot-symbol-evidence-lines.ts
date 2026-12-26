@@ -14,7 +14,7 @@ export function evidenceLinesOf(evidence: LotSymbolEvidence | undefined): string
 				target: entry.target,
 				names: entry.names.includes(NAMESPACE_IMPORT_NAME)
 					? LOT_SYMBOL_ALL_NAMES
-					: entry.names.join(', '),
+					: [...entry.names, ...(entry.keys ?? [])].join(', '),
 			},
 		}),
 	)

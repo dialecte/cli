@@ -1,4 +1,4 @@
-import { targetsLackingReadNames } from './additive-change.ts'
+import { lackingReadNamesOf } from './additive-change.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -221,26 +221,28 @@ describe('targetsLackingReadNames', () => {
 			[LIMITS]: { base: BASE, lot: LOT },
 			...row.files,
 		}
-		expect(
-			targetsLackingReadNames({
+		expect([
+			...lackingReadNamesOf({
 				file: FILE,
 				text: row.text,
 				targets: row.targets ?? [LIMITS],
 				baseTextOf: (target) => files[target]?.base ?? '',
 				lotTextOf: (target) => files[target]?.lot ?? '',
-			}),
-		).toEqual(row.expected)
+			}).keys(),
+		]).toEqual(row.expected)
 	})
 
 	it('R11b: a named read of a lacking name → the declined target; a side-effect import → none', () => {
 		function declinedOf(text: string): string[] {
-			return targetsLackingReadNames({
-				file: FILE,
-				text,
-				targets: [LIMITS],
-				baseTextOf: () => BASE,
-				lotTextOf: () => LOT,
-			})
+			return [
+				...lackingReadNamesOf({
+					file: FILE,
+					text,
+					targets: [LIMITS],
+					baseTextOf: () => BASE,
+					lotTextOf: () => LOT,
+				}).keys(),
+			]
 		}
 		expect([
 			declinedOf(["import { LIMITS } from './limits.constants.ts'", TAIL, ''].join('\n')),

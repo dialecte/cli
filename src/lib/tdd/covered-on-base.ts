@@ -140,10 +140,11 @@ export function coveredVerdictOf(params: {
 			}
 		const reason =
 			verdict.cannotJudge && covering
-				? `${verdict.reason}; ${fillMessage({
-						template: BASE_CANNOT_JUDGE_ROUTE,
-						values: { lot: covering.lot ?? UNNAMED_LOT, case: shellWord(caseLabel(testCase)) },
-					})}`
+				? cannotJudgeReasonOf({
+						reason: verdict.reason,
+						testCase,
+						lot: covering.lot ?? UNNAMED_LOT,
+					})
 				: verdict.reason
 		return {
 			testCase,
@@ -164,6 +165,19 @@ export function coveredVerdictOf(params: {
 		productionHash: verdict.productionHash,
 		...overlayFieldsOf(verdict),
 	}
+}
+
+/** The reason of a case the base cannot run, followed by the exact-entry route. */
+export function cannotJudgeReasonOf(params: {
+	reason: string
+	testCase: RunCase
+	lot: string
+}): string {
+	const route = fillMessage({
+		template: BASE_CANNOT_JUDGE_ROUTE,
+		values: { lot: params.lot, case: shellWord(caseLabel(params.testCase)) },
+	})
+	return `${params.reason}; ${route}`
 }
 
 /** The laid-over files a base verdict or a judgement names, with the modified ones among them, as the fields of a judgement or a receipt; none for a refusal without. */

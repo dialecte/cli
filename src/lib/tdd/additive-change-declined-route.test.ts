@@ -13,7 +13,7 @@ import {
 	TYPED_FILE,
 	TYPED_LOT_TEXT,
 } from '../../../test/additive-change-declined-route.constants.ts'
-import { targetsLackingReadNames } from './additive-change.ts'
+import { lackingReadNamesOf } from './additive-change.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -26,13 +26,15 @@ describe('targetsLackingReadNames: the declined route of an additive change', ()
 
 	function routeOf(params: { text: string; lot: Record<string, string> }): string[] {
 		const lot = { ...BASE, ...params.lot }
-		return targetsLackingReadNames({
-			file: TEST_FILE,
-			text: params.text,
-			targets: [LIMITS_FILE, SECOND_LIMITS_FILE, TYPED_FILE],
-			baseTextOf: (target) => BASE[target] ?? '',
-			lotTextOf: (target) => lot[target] ?? '',
-		})
+		return [
+			...lackingReadNamesOf({
+				file: TEST_FILE,
+				text: params.text,
+				targets: [LIMITS_FILE, SECOND_LIMITS_FILE, TYPED_FILE],
+				baseTextOf: (target) => BASE[target] ?? '',
+				lotTextOf: (target) => lot[target] ?? '',
+			}).keys(),
+		]
 	}
 	const SECOND_LOT = {
 		[SECOND_LIMITS_FILE]: SECOND_LIMITS_LOT_TEXT,

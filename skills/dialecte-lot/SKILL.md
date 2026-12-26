@@ -180,6 +180,10 @@ with nothing changed in production, and new or changed test code never proven re
 changed since its red, with no green yet, is judged on the lot base when a `lot revised` entry names its file
 (red there: flagged `red on base`), else refused naming the changed files; `tdd green` refuses a red that a
 sibling's freeze outdated and names the route (`lot revised` inside a test-writer station, then `tdd red`). A
+case the base cannot run, because it needs a module, an export or a key of an exported object the lot adds, is
+declared by its own name, `lot revised '<file>::<case>' <reason>`, in the test-writer station, then `tdd red`
+records it `revised`; under a file entry it is refused, naming that form. A case that can be red is made red:
+the form never converts an assertion. A
 green case kept at a later red run whose test code changed around it is flagged `test code changed around it`
 (the honest next step, a case added to a green file, shows it too). The receipts live in the worktree's git
 folder: an agent with a shell can still write them by hand, so they are evidence, not a lock. What looks like

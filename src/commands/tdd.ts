@@ -82,6 +82,7 @@ import { createSkippedAsWrittenReader, frozenHashOf, isProvenNow } from '../lib/
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
 import {
+	cannotJudgeReasonOf,
 	coveredVerdictOf,
 	coveringEntryOf,
 	outdatedFilesOf,
@@ -1017,7 +1018,11 @@ async function runRed(params: {
 	const judgements = judgedRuns.flatMap((judgedRun) =>
 		'judged' in judgedRun ? judgedRun.judged : [],
 	)
-	const ranGreenOnBase = await judgeRanGreenOnBase({ context: baseContext, judgements })
+	const ranGreenOnBase = await judgeRanGreenOnBase({
+		context: baseContext,
+		judgements,
+		lot: lotNameOf(params.admission.lotFolder),
+	})
 	const covered = await judgeCoveredOnBase({
 		context: baseContext,
 		judgements,
@@ -1701,15 +1706,17 @@ function lotNameOf(lotFolder: string | undefined): string | undefined {
  * The cases of a red run that ran green, judged on the lot base in one run for all of them: the
  * head's test code laid over the base's production. Each refusal records the verdict: passes there (existing
  * behaviour), fails there on an assertion or a stub's error (written after the code), or fails before its assertion
- * (the base cannot judge it, with how). Only at the lot base: a run measured from another base (`--base <ref>` off
+ * (the base cannot judge it, with how; in a lot, a case it cannot run also names the exact-entry route). Only at the
+ * lot base: a run measured from another base (`--base <ref>` off
  * the lot base, HEAD without a base branch) may already hold the code, so its cases keep the refusal they ran green
  * with. The new judgement of each case that ran green, by the judgement it replaces.
  */
 async function judgeRanGreenOnBase(params: {
 	context: TddContext
 	judgements: readonly RedJudgement[]
+	lot: string | undefined
 }): Promise<Map<RedJudgement, RedJudgement>> {
-	const { context } = params
+	const { context, lot } = params
 	const ranGreen = params.judgements.filter((judgement) => judgement.ranGreen)
 	if (ranGreen.length === 0) return new Map()
 	if (!context.atLotBase)
@@ -1722,12 +1729,17 @@ async function judgeRanGreenOnBase(params: {
 	return new Map(
 		ranGreen.map(function judgedOnBase(judgement) {
 			const verdict = verdicts.get(caseLabel(judgement.testCase))
-			const reason =
+			const unproven =
 				verdict?.kind === 'passes'
 					? PASSES_ON_LOT_BASE
 					: verdict?.kind === 'red'
 						? WRITTEN_AFTER_CODE
 						: BASE_CANNOT_JUDGE.replace('{outcome}', () => verdict?.reason ?? 'no verdict')
+			// the route records a revision, which only a lot takes
+			const reason =
+				verdict?.kind === 'refused' && verdict.cannotJudge && lot !== undefined
+					? cannotJudgeReasonOf({ reason: unproven, testCase: judgement.testCase, lot })
+					: unproven
 			return [
 				judgement,
 				{

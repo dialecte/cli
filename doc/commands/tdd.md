@@ -57,7 +57,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
         name the lot adds and the test reads, cannot judge the case: an exact lot revised entry
         records it revised, with no entry it is refused as the base cannot judge it (a case the base
         cannot run is not accept evidence); the case line is followed by a line naming the file, the
-        names and the file the lot adds
+        names and the file the lot adds; a name is an export or a key of an exported object, also in
+        a file whose change is not additive. Only a constants or types file is held back that way; a
+        case failing by assertion that itself reads a new export of such a file is refused: write
+        the value in the test
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
           <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
@@ -571,36 +574,82 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     the change is additive (read through the syntax tree: every base statement and import kept, only new
     declarations, imports that resolve added), and its line then adds `of which <files> modified by additions
     only` (receipt: `overlaidAdditive`). A modification that changes or removes anything is declined and the base
-    keeps its bytes; a case that imports from it a name the base file lacks and the lot's file exports as a
-    value (not only as a type) is refused naming the route (a
-    namespace import counts the names it reads, `L.X`, `L['X']` or destructured, and the whole namespace when it is
-    passed on; put
-    the new export in a file the lot adds, or change the existing export in its own step), a red included, since
-    it may be an `undefined` read. A renamed file keeps the base's bytes. A case whose test (or a test-code dependency it imports, or a
-    laid-over production file reachable from them) reads a name the lot adds to production the base holds, or a
-    module the lot adds, and fails on the base with an error, a type error or a missing export, is `cannot run
-    at base`: the base cannot judge it, so it is never a red (a red by assertion is still a red). An exact
-    `lot revised` entry (file::case) records it revised; a file or glob entry is refused with the exact-entry
-    route, and with no entry the case is refused. The line `  cannot run at base: <file> reads <names> of
-    <target>, which the lot adds` is printed under the case line. Limits of that reading: only TypeScript and JavaScript source files (as the
-    source-file pattern matches) are read, starting from the test file and following value imports, `export ... from`,
-    dynamic `import()` and `require` to the test-code dependencies and laid-over files (never `import type`,
-    `export type ... from` or `vi.mock`), so a dependency reached only that way is not read (a pytest file keeps
-    its own refusals); a specifier the run's resolver does not know and a production barrel that re-exports are not read,
-    and the names read through a dynamic `import()` are not read, and such a case is refused as any failure the
-    reader does not explain; a load failure carries the missing-module error code but not which module, so a
-    file that also reads an added name is counted even if another module was missing (the exact entry and the
-    printed line bound it); the evidence is read per test file, so a read in one case gives evidence to every
-    case of the file; a name the lot exports only as a type (an interface or a type alias, also through an
-    export list) is not evidence when it is imported without the `type` keyword, since the import is erased at
-    run time (a name exported as both a type and a value stays evidence); the evidence is printed, never stored.
-    Accepted limits: a test reaching a declined
-    file through a helper, a dynamic `import()` or a re-export in the test file gets no route; a declined file whose base
-    holds an `export *` lets any name through (no route); a local that shadows a namespace binding is read as the
-    namespace (a route on a genuine red); an added initializer with a side effect; a `*.types.ts` change to an
-    existing type is declined though erased at run time; an added file may import a new export of a modified file
-    that is not laid over; the role is the file name, not its content. Also: a constants file that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants file
-    importing a new export of a modified file reads `undefined` on the base, or throws there). A pytest
+    keeps its bytes. A case of such a run that would be a red (a failing assertion, a stub's red, an error in
+    production) and that itself reads, in its own test file, a new export of a declined file (a name the base file
+    lacks and the lot's file exports as a value, not only as a type) is refused, since the red may be an `undefined`
+    read: `its red on the base may be an undefined read, not a proof: the case reads <name> of <file>, which the
+    base lacks; assert what the production does, with that value written in the test code in place of the name,
+    then run tdd red again`. No entry converts it. Once the value is written in the test, the case no longer reads
+    the name; with the code already written, an exact `lot revised` entry on the case is what lets the base record
+    its red. The other cases of the file are judged as usual. A namespace import counts the names it reads, `L.X`,
+    `L['X']` or destructured, and the whole namespace when it is passed on. A renamed file keeps the base's bytes. A
+    case that reads a name the lot adds to production the base holds (an export, or a key of an exported object,
+    declined file or not), or a module the lot adds, in the code it reaches, in a test-code dependency it imports or
+    in a laid-over production file reachable from them, and fails on the base with an error, a type error or a
+    missing export, is `cannot run at base`: the base cannot judge it, so it is never a red (a red by assertion is
+    still a red, with the one exception of a new export of a declined file above). An exact `lot revised` entry
+    (file::case) records it revised; a file or glob entry is refused with the exact-entry route, and with no entry
+    in a lot the refusal names that route too. The line
+    `  cannot run at base: <file> reads <names> of <target>, which the lot adds` is printed under the
+    case line (names, then keys as dotted paths, such as `LINES.fresh`).
+
+    What a case reaches: its test call (of a literal `it.each` / `it.for` table with one element per reported case
+    and no name used twice, its own element only), the suite calls around it, the hooks of the module and of those
+    suites (fixture settings, `test.override` and `test.scoped`, count like hooks), whatever the file runs when it
+    loads, each declaration of the file the reached code names, each write of the file to one of those, and the
+    imports it names (a side-effect import always). A name is resolved by scope: a declaration or a write counts
+    only when the block or function declaring it holds the reading code (a `for` head is such a block, a `var`
+    belongs to its function), so another case's local of the same name is not reached. Code that reads a `for ...
+    of` or `for ... in` variable, or a callback's parameter, from outside the loop or callback it takes it from also
+    reaches the looped expression, or what the call taking the callback is made on and its other arguments: so a
+    write fed by them, and the table of a sibling suite whose body hands its row to code run at load, are reached.
+    Another case's callback and another row are not reached. When that cannot be told (a case registered in a loop
+    or by a function, a file that is not TypeScript or JavaScript), the case is read as its whole file; a computed
+    table, or one with a spread, is read whole. A load failure belongs to the file: the whole file is read.
+
+    Limits of that reading:
+    - Only TypeScript and JavaScript source files (as the source-file pattern matches) are read, starting from the
+      test file and following value imports, `export ... from`, dynamic `import()` and `require` to the test-code
+      dependencies and laid-over files (never `import type`, `export type ... from` or `vi.mock`), so a dependency
+      reached only that way is not read (a pytest file keeps its own refusals). A specifier the run's resolver does
+      not know, a production file that only re-exports and the names read through a dynamic `import()` are not
+      read: such a case is refused as any failure the reader does not explain. A local that shadows an import is
+      read as the import.
+    - The evidence is not tied to the failure: a case that fails for its own reason and also reaches an added name
+      or key (`O.fresh ?? 2` is such a read) is revised under an exact entry. A load failure carries the
+      missing-module error code but not which module, so a file that also reads an added name is counted even if
+      another module was missing. The exact entry, its reason and the printed line bound both.
+    - A case that asserts an added constant of a declined file itself can be neither red nor revised: assert what
+      uses the constant, or a person accepts it.
+    - A key is seen only through a static read (`O.key`, `O['key']`, destructured one level without a default,
+      `L.O.key`) of an object literal or an enum the module exports. No key is named for an object read whole or by
+      a dynamic key, for an array, a `Map`, `Object.freeze(...)`, a call, an alias, a class static or a re-export,
+      or for an object that may already hold the key: a spread or a computed key in the base, or a change in its
+      module (an assignment, a mutating method call such as `O.list.push(x)`, `Object.assign`,
+      `Object.defineProperty`). A key the base adds to an object through an alias, `Reflect.set` or a local function
+      is not seen there, so the object is read as closed and the lot's writing of that key is counted as new (false
+      evidence). What works for a key that is not seen: name the key statically in the test, or a person's accept.
+    - Some reds that may be `undefined` reads are counted: a new export of a module that is no constants or types
+      file, a new key, a new export of a declined file read only through a helper, a dynamic `import()` or a
+      re-export in the test file, or behind an `export *` of the declined file.
+    - A case can depend on a name in ways that are not seen: state that another case, or a hook of another suite,
+      leaves behind by a call (`setLimit(FRESH)`) or in a global the case does not name; a write through a local
+      alias (`const same = held; same.v = FRESH`); a call that another row of the same literal table runs at load; a
+      condition guarding a followed write. A write or a mutating method call on a name the case names
+      (`held.push(FRESH)`, `Object.assign(held, ...)`) is followed. Three rare shapes still give a false red: a call
+      run by a suite callback's parameter default, by a class decorator or by a computed class member name. A loop
+      or a call that registers sibling cases at load (`ROWS.forEach((row) => it(...))`) is read whole, so a name one
+      of those cases reads refuses the case.
+    - A name the lot exports only as a type (an interface or a type alias, also through an export list) is not
+      evidence when it is imported without the `type` keyword, since the import is erased at run time (a name
+      exported as both a type and a value stays evidence).
+
+    The evidence is printed, never stored. Other accepted limits of the overlay: a local that shadows a namespace
+    binding is read as the namespace (a refusal of a genuine red); an added initializer with a side effect; a
+    `*.types.ts` change to an existing type is declined though erased at run time; an added file may import a new
+    export of a modified file that is not laid over; the role is the file name, not its content; a constants file
+    that holds a function is laid over like any other, so keep behaviour out of those files; an overlaid constants
+    file importing a new export of a modified file reads `undefined` on the base, or throws there. A pytest
     file runs there with the lot's own interpreter (its `.venv`, `uv run --project <lot folder>`, or
     `python3`, resolved from the lot's folder), through a bootstrap that puts the copy's pytest folder first
     on `sys.path` and drops the current folder before pytest is imported, whatever the python's version (and
@@ -611,7 +660,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     message says) that is a missing file or path by its code or name (`ENOENT`, `FileNotFoundError`, a
     module-not-found code for a relative or absolute path) `the base copy lacks a git-ignored input, not a
     proof` (under an exact `lot revised` entry the case is recorded revised with the entry's reason; under a file
-    or glob entry the refusal names the exact entry); a pytest package its interpreter holds installed editable (`direct_url.json`
+    or glob entry, and with no entry in a lot, the refusal names the exact entry); a pytest package its
+    interpreter holds installed editable (`direct_url.json`
     editable, an `__editable__` or `.pth` file of the project its `pyproject.toml` names) `the package is
     installed editable: a base run would import the lot's code`; a failure that is no red, with its kind's
     reason; a case that did not run there; a base run that outlives its bound. The base run is bounded
@@ -647,6 +697,7 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     note. A `revised` entry covering a proven case nothing changed since its proof (same test call, test
     code as frozen) records nothing: the line reads `kept  <case>  proven before (<kind>)  revision not
     needed (nothing changed since its proof): <reason>`, and the entry stays unused.
+
   - A receipt counts only while its declaration holds (the read rule of `tdd red`, `tdd green`,
     `tdd status`, the gate and the card): an `accepted` receipt whose `accept` entry the lot file no longer
     holds, or that a red then a green of the same test call precede, and a `revised` receipt no `revised`

@@ -37,7 +37,6 @@ import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
 import { BASE_RED_SCENARIO_TIMEOUT } from '../../../test/tdd-runners-base-red-workspace.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { runCaseOnBase } from './base-red.ts'
-import { OVERLAY_DECLINED_ROUTE } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -184,7 +183,7 @@ describe(
 			expect(verdict).not.toHaveProperty('cannotJudge')
 		})
 
-		it('U6 a name of a declined constants file the case reads → the declined route, not cannot judge', async () => {
+		it('U6 a name of a declined constants file the case reads → cannot judge, the evidence of both targets', async () => {
 			const verdict = await runOnBase({
 				committed: { [LIMITS_FILE]: LIMITS_BASE_TEXT },
 				written: {
@@ -196,10 +195,12 @@ describe(
 
 			expect(verdict).toMatchObject({
 				kind: 'refused',
-				reason: expect.stringContaining(OVERLAY_DECLINED_ROUTE.replace('{files}', LIMITS_FILE)),
+				cannotJudge: true,
+				evidence: [
+					{ file: ADD_TEST_FILE, target: ADD_FILE, names: ['multiply'], entirelyNew: false },
+					{ file: ADD_TEST_FILE, target: LIMITS_FILE, names: ['nextLimit'], entirelyNew: false },
+				],
 			})
-			expect(verdict).not.toHaveProperty('cannotJudge')
-			expect(verdict).not.toHaveProperty('evidence')
 		})
 
 		it('U8 a helper throws an error of its own on a new export of a modified module → cannot judge, the evidence', async () => {

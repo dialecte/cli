@@ -28,3 +28,15 @@ export const FOLDER_INDEX_FILE = 'index.ts'
 
 /** The separator of an import binding's key parts. */
 export const BINDING_KEY_SEPARATOR = '\u0000'
+
+/** The calls that add members to the object they take first, beside the writes `mutationsAt` reads. */
+export const OBJECT_WRITER_CALLS: readonly string[] = [
+	'Object.defineProperty',
+	'Object.defineProperties',
+]
+
+/** The members every object has, which no object ever lacks. */
+export const EVERY_OBJECT_MEMBERS: readonly string[] = Object.getOwnPropertyNames(Object.prototype)
+
+/** The separator of a dotted key. */
+export const KEY_PATH_SEPARATOR = '.'

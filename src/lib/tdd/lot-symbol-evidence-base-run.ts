@@ -17,8 +17,8 @@ import type { CaseFailure } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
- * The reader of the symbols the lot adds for one base run: asks `lotSymbolEvidenceOf` once per test file (cached),
- * with the test file as the only root, its test-code dependencies (read from the base copy after the overlay) and the
+ * The reader of the symbols the lot adds for one base run: asks `lotSymbolEvidenceOf` once per root text (cached),
+ * with the test file (or the text of it one case reaches, given) as the only root, its test-code dependencies (read from the base copy after the overlay) and the
  * overlaid files as the pool the walk may reach through a value edge, and the lot's own production predicate. The
  * targets and the resolver are computed once, on the first ask; base and lot texts are read once each.
  */
@@ -31,7 +31,7 @@ export function createBaseRunEvidenceReader(params: {
 	overlay: BaseOverlay
 	/** The test code a test file reaches, whatever the walk loads. Default: the file alone. */
 	dependenciesOf?: (file: string) => readonly string[]
-}): (file: string) => LotSymbolEvidence | undefined {
+}): (file: string, text?: string) => LotSymbolEvidence | undefined {
 	const { root, folder, presence, packageJson, overlay } = params
 	const cache = new Map<string, LotSymbolEvidence | undefined>()
 	const baseTexts = new Map<string, string | undefined>()
@@ -75,21 +75,27 @@ export function createBaseRunEvidenceReader(params: {
 		const text = read(path)
 		return text === undefined ? [] : [{ path, text }]
 	}
-	return function evidenceOf(file) {
-		if (cache.has(file)) return cache.get(file)
-		const evidence = readEvidenceOf(file)
-		cache.set(file, evidence)
+	return function evidenceOf(file, text) {
+		const key = JSON.stringify([file, text])
+		if (cache.has(key)) return cache.get(key)
+		const evidence = readEvidenceOf({ file, text })
+		cache.set(key, evidence)
 		return evidence
 	}
-	/** The evidence of one file; undefined when there is none or a read fails (the base refusal then stands). */
-	function readEvidenceOf(file: string): LotSymbolEvidence | undefined {
+	/** The evidence of one root; undefined when there is none or a read fails (the base refusal then stands). */
+	function readEvidenceOf(rootText: {
+		file: string
+		text: string | undefined
+	}): LotSymbolEvidence | undefined {
+		const { file, text } = rootText
 		try {
 			const { targets, resolveModule } = sharedInputs()
 			const dependencies = (params.dependenciesOf?.(file) ?? []).filter((path) =>
 				SOURCE_FILE_PATTERN.test(path),
 			)
 			return lotSymbolEvidenceOf({
-				files: textIn({ path: file, read: baseTextOf }),
+				files:
+					text === undefined ? textIn({ path: file, read: baseTextOf }) : [{ path: file, text }],
 				overlaid: [
 					...dependencies.flatMap((path) => textIn({ path, read: baseTextOf })),
 					...(overlay.overlaid ?? []).flatMap((path) =>
@@ -115,19 +121,15 @@ export function createBaseRunEvidenceReader(params: {
  * Whether the evidence explains a test file that fails to load on the base: a module the lot adds is missing (the
  * failure carries the missing-input code and the evidence holds an entirely new target), or a new name of a modified
  * target fails with a kind a missing name explains, other than a plain error (the file's own module-scope throw).
- * With `declined` (the file reads a name the base cannot give, a declined route), only the missing-module clause
- * holds: the modified-target clause is cancelled by the route.
  */
 export function explainsLoadFailure(params: {
 	failure: CaseFailure
 	evidence: LotSymbolEvidence | undefined
-	declined: boolean
 }): boolean {
-	const { failure, evidence, declined } = params
+	const { failure, evidence } = params
 	if (!evidence) return false
 	if (failure.missingInput && evidence.some((entry) => entry.entirelyNew)) return true
 	return (
-		!declined &&
 		failure.kind !== 'error' &&
 		LOT_SYMBOL_KINDS.includes(failure.kind) &&
 		evidence.some((entry) => !entry.entirelyNew)
