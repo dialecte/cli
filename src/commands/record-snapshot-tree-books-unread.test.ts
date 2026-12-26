@@ -3,6 +3,7 @@
  * one line naming the verb once, and nothing written in the lot folder.
  */
 import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { writeFiles } from '../../test/scratch-repository.ts'
 import {
@@ -18,16 +19,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
-
-/** The message the runtime's own parser gives for a `package.json` holding `text`. */
-function parseErrorOf(text: string): string {
-	try {
-		JSON.parse(text)
-	} catch (error) {
-		return (error as Error).message
-	}
-	throw new Error(`${text} parses`)
-}
 
 describe(
 	'lot snapshot: a drift read that fails after the end tree is read',
@@ -45,7 +36,7 @@ describe(
 			expect({ answered, names: readdirSync(lot.lotFolder).sort() }).toEqual({
 				answered: {
 					exitCode: 1,
-					output: `lot snapshot: ${parseErrorOf('not json')}`,
+					output: `lot snapshot: ${join(lot.worktree, 'package.json')} cannot be read: it is not JSON; fix it, then run the command again`,
 				},
 				names: before,
 			})
