@@ -20,11 +20,11 @@ import {
 	stripEndFields,
 	ledgerEntriesOf,
 } from '../../test/frozen-edit-lot.ts'
-import { eventsOf, recordWalkUpTo, station } from '../../test/lot-station-workspace.ts'
+import { eventsOf, recordWalkUpTo, station, writeStart } from '../../test/lot-station-workspace.ts'
 import { RAW_START_ID } from '../../test/runner-attestation.constants.ts'
 import { judgingStation, rawRunnerStart } from '../../test/runner-attestation.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { rawEndLines, recordAnchorEndOf } from '../../test/station-tree-lot.ts'
+import { rawEndLines, rawEventLines, recordAnchorEndOf } from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 
@@ -39,6 +39,9 @@ afterEach(function restoreEnvironment() {
 
 /** A file the refusal lists: the state the freeze had at the anchor end and the path. */
 type ListedFile = { state: 'frozen' | 'open'; file: string }
+
+/** A station that writes both kinds, ending over a test edit: what its frozen check lets through. */
+type FixerRow = { name: string; edit: (lot: StationLot) => void }
 
 type Row = {
 	name: string
@@ -59,7 +62,11 @@ const OPEN_C = 'src/c.test.ts'
 const NEVER_NAMED = 'src/never-named.test.ts'
 
 function rewrite(params: { lot: StationLot; file: string }): void {
-	overwriteFile({ lot: params.lot, file: params.file, text: FROZEN_EDIT_REWRITE })
+	overwriteFile({
+		lot: params.lot,
+		file: params.file,
+		text: FROZEN_EDIT_REWRITE,
+	})
 }
 
 /** The lines the refusal prints: the head naming the anchor end, one line per file, the route. */
@@ -108,9 +115,54 @@ const rows: Row[] = [
 		},
 	},
 	{
-		name: 'E2b: both frozen files rewritten with whitespace only (tokens equal the freeze) beside a production edit, implementer end -> written',
+		name: 'E3: 0742: a frozen file edited and re-frozen by a plain red, implementer end -> refused (head: no test-writer station open), frozen as of the end before',
 		anchor: 'approve',
 		station: 'implementer',
+		edit: (lot) => {
+			rewrite({ lot, file: FROZEN_A })
+			appendLedger({
+				lot,
+				entries: [refreezeEntry({ lot, files: [FROZEN_A] })],
+			})
+		},
+		refused: [{ state: 'frozen', file: FROZEN_A }],
+	},
+	{
+		name: 'E4: a frozen file edited inside a test-writer station, test-writer end -> written',
+		anchor: 'back',
+		station: 'test-writer',
+		edit: (lot) => rewrite({ lot, file: FROZEN_A }),
+	},
+	{
+		name: 'E5: a frozen helper edited, implementer end -> refused (head: no test-writer station open), helper frozen',
+		anchor: 'approve',
+		station: 'implementer',
+		edit: (lot) =>
+			overwriteFile({
+				lot,
+				file: HELPER,
+				text: "export const helper = 'other'\n",
+			}),
+		refused: [{ state: 'frozen', file: HELPER }],
+	},
+	{
+		name: 'E6: a test file a red left open edited, implementer end -> refused (head: no test-writer station open), open',
+		anchor: 'approve',
+		station: 'implementer',
+		edit: (lot) => rewrite({ lot, file: OPEN_C }),
+		refused: [{ state: 'open', file: OPEN_C }],
+	},
+	{
+		name: 'E8: production edits only, implementer end -> written',
+		anchor: 'approve',
+		station: 'implementer',
+		edit: (lot) => overwriteFile({ lot, file: 'src/a.ts', text: 'export const a = 3\n' }),
+	},
+]
+
+const fixerRows: FixerRow[] = [
+	{
+		name: 'E2b: both frozen files rewritten with whitespace only (tokens equal the freeze) beside a production edit, fixer end -> written',
 		edit: (lot) => {
 			overwriteFile({
 				lot,
@@ -126,54 +178,17 @@ const rows: Row[] = [
 		},
 	},
 	{
-		name: 'E3: 0742: a frozen file edited and re-frozen by a plain red, implementer end -> refused (head: no test-writer station open), frozen as of the end before',
-		anchor: 'approve',
-		station: 'implementer',
-		edit: (lot) => {
-			rewrite({ lot, file: FROZEN_A })
-			appendLedger({ lot, entries: [refreezeEntry({ lot, files: [FROZEN_A] })] })
-		},
-		refused: [{ state: 'frozen', file: FROZEN_A }],
-	},
-	{
-		name: 'E4: a frozen file edited inside a test-writer station, test-writer end -> written',
-		anchor: 'back',
-		station: 'test-writer',
-		edit: (lot) => rewrite({ lot, file: FROZEN_A }),
-	},
-	{
-		name: 'E5: a frozen helper edited, implementer end -> refused (head: no test-writer station open), helper frozen',
-		anchor: 'approve',
-		station: 'implementer',
-		edit: (lot) => overwriteFile({ lot, file: HELPER, text: "export const helper = 'other'\n" }),
-		refused: [{ state: 'frozen', file: HELPER }],
-	},
-	{
-		name: 'E6: a test file a red left open edited, implementer end -> refused (head: no test-writer station open), open',
-		anchor: 'approve',
-		station: 'implementer',
-		edit: (lot) => rewrite({ lot, file: OPEN_C }),
-		refused: [{ state: 'open', file: OPEN_C }],
-	},
-	{
-		name: 'E7: a test file the ledger never named, new, implementer end -> written',
-		anchor: 'approve',
-		station: 'implementer',
+		name: 'E7: a test file the ledger never named, new, fixer end -> written',
 		edit: (lot) => {
 			rewrite({ lot, file: NEVER_NAMED })
-			writeFiles({ root: lot.worktree, files: { 'src/never.test.ts': 'export {}\n' } })
+			writeFiles({
+				root: lot.worktree,
+				files: { 'src/never.test.ts': 'export {}\n' },
+			})
 		},
 	},
 	{
-		name: 'E8: production edits only, implementer end -> written',
-		anchor: 'approve',
-		station: 'implementer',
-		edit: (lot) => overwriteFile({ lot, file: 'src/a.ts', text: 'export const a = 3\n' }),
-	},
-	{
-		name: 'E9: E1 edit, the anchor end has no ledgerEntries, implementer end -> written (end from before this lot)',
-		anchor: 'approve',
-		station: 'implementer',
+		name: 'E9: E1 edit, the anchor end has no ledgerEntries, fixer end -> written (end from before this lot)',
 		edit: (lot) => {
 			stripEndFields({ lot, fields: ['ledgerEntries'] })
 			rewrite({ lot, file: FROZEN_A })
@@ -239,6 +254,38 @@ function endAfter(row: Row): {
 	return { lot, answered, written: eventsOf(lot).length - before }
 }
 
+/** A fixer's start after what the walk recorded, the edit, its end's answer and what it wrote. */
+function fixerEndAfter(params: { lot: StationLot; edit: FixerRow['edit'] }): {
+	answered: ReturnType<typeof endRun>
+	written: number
+} {
+	const { lot } = params
+	const run = writeStart({ lot, station: 'fixer', key: { round: 1 } })
+	params.edit(lot)
+	const before = eventsOf(lot).length
+	const answered = endRun({
+		lot,
+		name: 'fixer',
+		run,
+		words: ['--verdict', 'fixed'],
+	})
+	return { answered, written: eventsOf(lot).length - before }
+}
+
+/** The lines this lot's check adds under the frozen refusal for a test file that refusal does not name. */
+function addedLinesOf(params: { lot: StationLot; run: string; file: string }): string {
+	const { lot, run, file } = params
+	const [start] = rawEventLines({ lot }).filter((line) => line.run === run)
+	const tree = String(start?.stateTree)
+	return [
+		`lot station: the implementer station of ${lot.name} wrote files it may not write since its start (run ${run}, tree ${tree}):`,
+		`  test ${file}`,
+		`route: test code is the test-writer's: undo the change (\`git show ${tree}:./<file>\`; a new file moves out), end this station and start the test-writer`,
+		'files a merge brought in are not yours to undo: go back to before that merge, end this station, then merge between stations',
+		"a file the gate's own generators wrote is not counted; a gate still running may have written one: wait for its end, then run this call again",
+	].join('\n')
+}
+
 describe(
 	'lot station end: a frozen test file edited since the last end (FRZ-W)',
 	{ timeout: STORE_CASE_TIMEOUT },
@@ -246,9 +293,17 @@ describe(
 		it.each(refusedRows)('$name', (row) => {
 			const { lot, answered, written } = endAfter(row)
 
-			expect({ exitCode: answered.exitCode, output: answered.output, written }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				output: answered.output,
+				written,
+			}).toEqual({
 				exitCode: 2,
-				output: refusalOf({ lot, station: row.station, files: row.refused ?? [] }),
+				output: refusalOf({
+					lot,
+					station: row.station,
+					files: row.refused ?? [],
+				}),
 				written: 0,
 			})
 		})
@@ -256,9 +311,60 @@ describe(
 		it.each(otherLedgerRows)('$name', (row) => {
 			const { lot, answered, written } = endAfter(row)
 
-			expect({ exitCode: answered.exitCode, output: answered.output, written }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				output: answered.output,
+				written,
+			}).toEqual({
 				exitCode: 2,
 				output: otherLedgerRefusalOf({ lot, station: row.station }),
+				written: 0,
+			})
+		})
+
+		it.each(fixerRows)('$name', (row) => {
+			const lot = createFrozenEditLot()
+			recordAnchorEndOf({ lot, verdict: 'approve' })
+
+			const { answered, written } = fixerEndAfter({ lot, edit: row.edit })
+			const [end] = rawEndLines({ lot }).slice(-1)
+
+			expect({
+				exitCode: answered.exitCode,
+				written,
+				ledgerEntries: end?.ledgerEntries,
+			}).toEqual({
+				exitCode: 0,
+				written: 1,
+				ledgerEntries: ledgerCount(lot),
+			})
+		})
+
+		it('E10 order: frozen first, the rest added', () => {
+			const lot = createFrozenEditLot()
+			recordAnchorEndOf({ lot, verdict: 'approve' })
+			const run = startStep({ lot, name: 'implementer' })
+			rewrite({ lot, file: FROZEN_A })
+			writeFiles({
+				root: lot.worktree,
+				files: { 'src/never.test.ts': 'export {}\n' },
+			})
+			const before = eventsOf(lot).length
+			const frozen = refusalOf({
+				lot,
+				station: 'implementer',
+				files: [{ state: 'frozen', file: FROZEN_A }],
+			})
+
+			const answered = endRun({ lot, name: 'implementer', run, words: [] })
+
+			expect({
+				exitCode: answered.exitCode,
+				output: answered.output,
+				written: eventsOf(lot).length - before,
+			}).toEqual({
+				exitCode: 2,
+				output: `${frozen}\n${addedLinesOf({ lot, run, file: 'src/never.test.ts' })}`,
 				written: 0,
 			})
 		})
@@ -267,7 +373,11 @@ describe(
 			const { lot, answered, written } = endAfter(row)
 			const [end] = rawEndLines({ lot }).slice(-1)
 
-			expect({ exitCode: answered.exitCode, written, ledgerEntries: end?.ledgerEntries }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				written,
+				ledgerEntries: end?.ledgerEntries,
+			}).toEqual({
 				exitCode: 0,
 				written: 1,
 				ledgerEntries: ledgerCount(lot),
@@ -286,7 +396,10 @@ describe(
 			recordAnchorEndOf({ lot, verdict: 'back' })
 			const writer = startStep({ lot, name: 'test-writer' })
 			rewrite({ lot, file: FROZEN_A })
-			appendLedger({ lot, entries: [refreezeEntry({ lot, files: [FROZEN_A] })] })
+			appendLedger({
+				lot,
+				entries: [refreezeEntry({ lot, files: [FROZEN_A] })],
+			})
 			endRun({ lot, name: 'test-writer', run: writer, words: [] })
 			recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
 			recordAnchorEndOf({ lot, verdict: 'approve' })
@@ -299,7 +412,10 @@ describe(
 			const answered = endRun({ lot, name: 'implementer', run, words: [] })
 			const [end] = rawEndLines({ lot }).slice(-1)
 
-			expect({ exitCode: answered.exitCode, ledgerEntries: end?.ledgerEntries }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				ledgerEntries: end?.ledgerEntries,
+			}).toEqual({
 				exitCode: 0,
 				ledgerEntries: ledgerCount(lot),
 			})
@@ -397,7 +513,10 @@ describe(
 			recordAnchorEndOf({ lot, verdict: 'back' })
 			rawRunnerStart({ lot })
 			rewrite({ lot, file: FROZEN_A })
-			appendLedger({ lot, entries: [refreezeEntry({ lot, files: [FROZEN_A] })] })
+			appendLedger({
+				lot,
+				entries: [refreezeEntry({ lot, files: [FROZEN_A] })],
+			})
 			const before = eventsOf(lot).length
 
 			const answered = judgingStation({
@@ -426,7 +545,12 @@ describe(
 			const run = startFixer({ lot, round: 1 })
 			rewrite({ lot, file: FROZEN_A })
 
-			const answered = endRun({ lot, name: 'fixer', run, words: ['--verdict', 'fixed'] })
+			const answered = endRun({
+				lot,
+				name: 'fixer',
+				run,
+				words: ['--verdict', 'fixed'],
+			})
 
 			expect({ exitCode: answered.exitCode, output: answered.output }).toEqual({
 				exitCode: 2,
@@ -451,22 +575,29 @@ describe(
 			})
 			const [end] = rawEndLines({ lot }).slice(-1)
 
-			expect({ exitCode: answered.exitCode, ledgerEntries: end?.ledgerEntries }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				ledgerEntries: end?.ledgerEntries,
+			}).toEqual({
 				exitCode: 0,
 				ledgerEntries: ledgerCount(lot),
 			})
 		})
 
-		it('E11: the E1 edit, the last end a raw walk end with no stateTree, implementer end -> written (no anchor)', () => {
+		it('E11: the E1 edit, the last end a raw walk end with no stateTree, fixer end -> written (no anchor)', () => {
 			const lot = createFrozenEditLot()
 			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
-			const run = startStep({ lot, name: 'implementer' })
-			rewrite({ lot, file: FROZEN_A })
 
-			const answered = endRun({ lot, name: 'implementer', run, words: [] })
+			const { answered } = fixerEndAfter({
+				lot,
+				edit: (given) => rewrite({ lot: given, file: FROZEN_A }),
+			})
 			const [end] = rawEndLines({ lot }).slice(-1)
 
-			expect({ exitCode: answered.exitCode, ledgerEntries: end?.ledgerEntries }).toEqual({
+			expect({
+				exitCode: answered.exitCode,
+				ledgerEntries: end?.ledgerEntries,
+			}).toEqual({
 				exitCode: 0,
 				ledgerEntries: ledgerCount(lot),
 			})

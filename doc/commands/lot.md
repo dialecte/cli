@@ -837,11 +837,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     first); a lot with no end yet is not checked, silently; when the last end recorded no tree or
     git no longer holds it, or a line of events.jsonl cannot be read and nothing is listed, the
     start goes on with one line, ! lot station: not checked: ..., naming why, and its event records
-    that reason (unchecked, also under --json; no request sets it); a read the start checks need
-    that fails (git, package.json, the lot's records) refuses the start (exit 2, nothing written),
-    naming the read and the route; the open edit station's refusal comes first. A generate script
-    changed, run by a gate and put back leaves its output accepted (the refusal catches slips, not
-    intent; the output shows in the reviewed diff)
+    that reason (unchecked, also under --json, with the printed lines as uncheckedLines, which is
+    there only when unchecked is; no request sets it); a read the start checks need that fails (git,
+    package.json, the lot's records) refuses the start (exit 2, nothing written), naming the read
+    and the route; the open edit station's refusal comes first. A generate script changed, run by a
+    gate and put back leaves its output accepted (the refusal catches slips, not intent; the output
+    shows in the reviewed diff)
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -852,16 +853,40 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     count) refuses every test-code file changed since that end, never frozen ones too; with that
     end's tree lost, the uncommitted test files are held to their freeze; a test-writer's own end
     that closes its start, a file the ledger never named (under the same ledger), a whitespace-only
-    rewrite (the freeze compares tokens) and a repeated --event pass; when what is left cannot
-    settle it (another ledger and no changed test file, another ledger with a test-writer station
-    open, no ledger count recorded, the tree and the ledger both lost, the worktree gone, a damaged
-    line in events.jsonl) the end goes on with one line, ! lot station: not checked: ..., naming why
-    (at most 5 files, then the count of the rest), and its event records that reason (unchecked); a
-    read the end needs that fails, of the worktree's tree or ledger it hands over or of the check,
-    refuses it (exit 2, nothing written), naming the read and the route, except an events.jsonl that
-    cannot be read at all, which fails the call before any check (exit 1, nothing written, the event
-    could not be written); every end records the ledger's entry count and the fingerprint of its
-    last entry, a retry never compares them
+    rewrite (the freeze compares tokens) and a repeated --event pass this freeze check (the check of
+    what the station may write, the next note, still refuses either at an implementer's or a review
+    station's end); when what is left cannot settle it (another ledger and no changed test file,
+    another ledger with a test-writer station open, no ledger count recorded, the tree and the
+    ledger both lost, the worktree gone, a damaged line in events.jsonl) the end goes on with one
+    line, ! lot station: not checked: ..., naming why (at most 5 files, then the count of the rest),
+    and its event records that reason (unchecked); a read the end needs that fails, of the
+    worktree's tree or ledger it hands over or of the check, refuses it (exit 2, nothing written),
+    naming the read and the route, except an events.jsonl that cannot be read at all, which fails
+    the call before any check (exit 1, nothing written, the event could not be written); every end
+    records the ledger's entry count and the fingerprint of its last entry, a retry never compares
+    them
+  station end - also refused (exit 2, nothing written, the station left open), whatever its end
+    word, after the frozen test code, while the station wrote a file it may not write: a start
+    records stateHash and stateTree, the worktree's tree as it starts (a start that cannot read it
+    is refused), and what differs from that tree is judged by kind, committed and deleted files
+    included, markdown outside test code free: a test-writer writes test code and, in production,
+    only stubs (a new function, method or class whose body throws not implemented) and types,
+    implementer and implementer-strong write production, a fixer both (its end is not asked), every
+    other station nothing; a file is not counted while it holds what an unbroken chain of the gate's
+    own generator runs made of it; a run is judged over the stretches where it is the latest
+    station; a file refused for the stretch no later start closed is named with the route, which
+    names that stretch's tree; files of a stretch a later start closed can no longer be undone and
+    are not refused: the end says them on the ! line (changed between two recorded starts, at most 5
+    files, then the count); a file under a folder below the top that held its own package.json at
+    the start is not judged, the folder named on that line; a refused end with something unsettled
+    prints that line after the refusal; the lines name the station, its run and start tree, each
+    file with its kind; under a frozen refusal it adds only the files that one does not name; when
+    it cannot be settled (no start tree, a tree or a start text git no longer holds, a merge or
+    rebase in progress, the worktree gone, a damaged line in events.jsonl) the end goes on with one
+    line of its own, ! lot station: not checked: ..., and its event records the reasons of both
+    checks, each once (unchecked); --json holds the printed lines as uncheckedLines, only when
+    unchecked is there; a read it needs that fails refuses the end (exit 2, nothing written), naming
+    the read and the route
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and
@@ -1778,7 +1803,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused for a missing `--run`, a run of another station, a step, round or attempt given at an end, a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
     (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
-    names `shared` and `outside` are the report's own labels and are refused. A `start` of any
+    names `shared` and `outside` are the report's own labels and are refused. A `start` records `stateHash` and
+    `stateTree` too, what the station's own writes are compared with. A `start` of any
     station is refused (exit 2, nothing written) while uncommitted test code or production changed after the last `end`
     (its `stateTree` against the tree now), outside any station; markdown outside test code is free, deletions are not
     counted. A station that writes every listed kind (test-writer test code, implementer and implementer-strong
@@ -1791,7 +1817,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     no request sets it). A read the start checks need that fails refuses the start (exit 2, nothing written), naming the
     read and the route. An `end` is refused the same way when it cannot read the tree or the ledger it hands over, or
     what the frozen-test check reads; when that check cannot be settled, the end goes on with one `!` line and records
-    `unchecked`. `lot station <id> --from
+    `unchecked`. An `end` is also refused while the station wrote a file it may not write since its start: a
+    test-writer production that is not a stub or a type, an implementer test code, a review station anything (a gate
+    generator's output is not counted). When that cannot be settled it prints a `!` line of its own; `--json` holds the
+    printed lines as `uncheckedLines`, only when `unchecked` is there. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.

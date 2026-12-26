@@ -52,6 +52,7 @@ export const STATIONS: readonly StationDefinition[] = [
 		tier: 'standard',
 		access: 'edit',
 		writes: ['test'],
+		stubs: true,
 		description:
 			'Dialecte lot, test writer of one brief step: writes the tests (and stubs) from the brief and the existing code, proved red with `dialecte tdd red`. Give it the brief step.',
 	},

@@ -15,6 +15,8 @@ export type StationDefinition = {
 	access: StationAccess
 	/** The kinds of file the station writes in a lot's worktree; empty for one that writes neither. */
 	writes: readonly StationFileKind[]
+	/** The station's production changes are allowed when they add stubs and types only (`stubOnlyChange`). */
+	stubs?: true
 	/** When the orchestrator should spawn it: what the host shows next to the agent's name. */
 	description: string
 }

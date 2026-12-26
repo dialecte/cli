@@ -15,6 +15,12 @@ export const TEST_CODE_KIND = 'test code'
  */
 export const NOT_IMPLEMENTED_PATTERN = /^not implemented\b/i
 
+/** The class a stub throws (`stub-shape.ts`). */
+export const STUB_ERROR_CLASS = 'Error'
+
+/** A line holding nothing but whitespace, matched up to its line break. */
+export const BLANK_LINE_PATTERN = /\n[ \t\r]*(?=\n)/g
+
 /** The failures that count as a red. */
 export const RED_KINDS: readonly FailureKind[] = [
 	'assertion',
@@ -1634,3 +1640,7 @@ export const DECLINED_READ = '{name} of {file}'
 
 /** What a run says when the ledger's record lock was not taken in time; `{refusal}` the lock's line naming the holder. */
 export const LEDGER_LOCK_REFUSAL = "{refusal}; the run's receipts are not written"
+
+/** Printed once under a red's case lines when a case is refused for a missing export. */
+export const MISSING_EXPORT_ROUTE =
+	'a value a test asserts is no stub: write the expected text in the test; the implementer adds the constant; a function or class the test imports is a stub, a type is written beside it'

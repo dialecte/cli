@@ -14,7 +14,7 @@ import {
 	startStep,
 	stripEndFields,
 } from '../../test/frozen-edit-lot.ts'
-import { eventsOf, looseObjectOf } from '../../test/lot-station-workspace.ts'
+import { eventsOf, looseObjectOf, writeStart } from '../../test/lot-station-workspace.ts'
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import {
 	createStationTreeLot,
@@ -70,7 +70,10 @@ function editedLot(): Running {
 
 /** HEAD made a branch with no commit; the answer puts the branch back. */
 function headUnborn(lot: StationLot): () => void {
-	const branch = git({ root: lot.worktree, args: ['symbolic-ref', 'HEAD'] }).trim()
+	const branch = git({
+		root: lot.worktree,
+		args: ['symbolic-ref', 'HEAD'],
+	}).trim()
 	git({ root: lot.worktree, args: ['checkout', '-q', '--orphan', 'other'] })
 	return () => void git({ root: lot.worktree, args: ['symbolic-ref', 'HEAD', branch] })
 }
@@ -158,7 +161,11 @@ const moments: { moment: string; given: () => Running }[] = [
 		given: () => {
 			// no end at all yet: the walk has recorded nothing before the first test writer
 			const lot = createStationTreeLot()
-			return { lot, run: startStep({ lot, name: 'test-writer' }), name: 'test-writer' }
+			return {
+				lot,
+				run: startStep({ lot, name: 'test-writer' }),
+				name: 'test-writer',
+			}
 		},
 	},
 	{
@@ -166,7 +173,11 @@ const moments: { moment: string; given: () => Running }[] = [
 		given: () => {
 			const lot = createFrozenEditLot()
 			recordAnchorEndOf({ lot, verdict: 'back' })
-			return { lot, run: startStep({ lot, name: 'test-writer' }), name: 'test-writer' }
+			return {
+				lot,
+				run: startStep({ lot, name: 'test-writer' }),
+				name: 'test-writer',
+			}
 		},
 	},
 	{
@@ -219,7 +230,10 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 		const running = editedLot()
 		const { lot } = running
 		const tree = String(rawEndLines({ lot }).at(-1)?.stateTree)
-		const object = looseObjectOf({ root: lot.worktree, revision: `${tree}:src` })
+		const object = looseObjectOf({
+			root: lot.worktree,
+			revision: `${tree}:src`,
+		})
 		chmodSync(object, 0o644)
 		writeFileSync(object, 'no object\n')
 
@@ -318,15 +332,21 @@ describe('lot station end: a read the end needs fails', { timeout: STORE_CASE_TI
 
 	// guard: green at the base too
 	it('an end over a last end with no ledger count, then the next station edits the frozen test again -> refused as edited since that end', () => {
-		const running = editedLot()
-		const { lot } = running
+		const lot = anchoredLot()
+		// a fixer makes the first rewrite: it writes both kinds
+		const fixer = {
+			lot,
+			run: writeStart({ lot, station: 'fixer', key: { round: 1 } }),
+			name: 'fixer',
+		}
+		rewrite(lot)
 		stripEndFields({ lot, fields: ['ledgerEntries', 'ledgerTail'] })
-		endRun({ ...running, words: [] })
+		endRun({ ...fixer, words: ['--verdict', 'fixed'] })
 		const run = startStep({ lot, name: 'implementer' })
 		rewrite(lot, `${FROZEN_EDIT_REWRITE}void "again";\n`)
 		const refusal = frozenRefusal({ lot, route: routeUndo })
 
-		const ended = endUnder({ ...running, run }, () => () => {})
+		const ended = endUnder({ lot, run, name: 'implementer' }, () => () => {})
 
 		expect(ended).toEqual({ exitCode: 2, output: refusal, written: 0 })
 	})

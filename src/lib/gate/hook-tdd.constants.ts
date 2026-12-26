@@ -13,6 +13,10 @@ export const HOOK_TDD_FROZEN_EDIT_REASON =
 export const HOOK_TDD_FROZEN_UNREAD_REASON =
 	'whether test code a red froze or left open changed is not known'
 
+/** Why the tdd step fails on the running station's check: the lines under it name the files and the routes, or the failed read. */
+export const HOOK_TDD_STATION_REASON =
+	'the running station wrote files it may not write, or whether it did is not known'
+
 /** Why the tdd step fails when the working files are not the commit: `{paths}` the paths tdd reads that differ. */
 export const HOOK_TDD_NOT_THE_COMMIT_REASON = 'the working files are not the commit: {paths}'
 

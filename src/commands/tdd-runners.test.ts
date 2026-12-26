@@ -142,6 +142,7 @@ import {
 	WITHOUT_PYTEST_INTERPRETER_TEXT,
 } from '../../test/tdd-runners-python-workspace.constants.ts'
 import { createPythonPackage, installInterpreter } from '../../test/tdd-runners-python-workspace.ts'
+import { handToImplementer } from '../../test/tdd-store-lot-package.ts'
 import { runningJudge } from '../lib/judge/running-judge.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
@@ -1282,8 +1283,9 @@ describe(
 				revised: [ADD_CASE],
 			})
 			await tdd({ cwd: root, argv: ['red'] })
-			writeFileSync(join(root, ADD_FILE), ADD_IMPLEMENTED_TEXT)
 			writeFileSync(join(root, ADD_TEST_FILE), VITEST_CORRECTED_TEST_TEXT)
+			await handToImplementer({ root })
+			writeFileSync(join(root, ADD_FILE), ADD_IMPLEMENTED_TEXT)
 
 			const red = await tdd({ cwd: root, argv: ['red'] })
 			const baseHash = await baseProductionHash({ runner: 'vitest', committed })

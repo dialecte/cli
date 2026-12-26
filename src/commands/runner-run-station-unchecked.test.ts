@@ -48,16 +48,40 @@ function damagedDuring(params: {
 	}
 }
 
+/** `deps.station`, the start it records stripped of its tree: a start an older cli wrote. */
+function startingWithNoTree(params: { base: RunnerDeps; lot: StationLot }): RunnerDeps['station'] {
+	const { base, lot } = params
+	return function station(call) {
+		const answer = base.station(call)
+		if (call.words[1] !== 'start') return answer
+		const lines = readFileSync(lot.eventsFile, 'utf8').split('\n').filter(Boolean)
+		const last = JSON.parse(lines.pop() ?? '{}') as Record<string, unknown>
+		delete last.stateTree
+		delete last.stateHash
+		writeFileSync(lot.eventsFile, `${[...lines, JSON.stringify(last)].join('\n')}\n`)
+		return answer
+	}
+}
+
+/** The `!` line of the check of what the station may write. */
+function ownLine(lot: string, reason: string): string {
+	return `! lot station: not checked: whether the test-writer station of ${lot} wrote only what it may: ${reason}`
+}
+
 /** Runs a test-writer station of one turn; what the person was told, and what was recorded. */
 async function runOf(phase: Phase | undefined) {
 	let seen: unknown
+	let lotName = ''
 	await withStationCase({
 		station: 'test-writer',
 		step: 1,
-		script: { turns: [{ steps: [{ kind: 'chunk', text: 'done' }], end: END_TURN }] },
+		script: {
+			turns: [{ steps: [{ kind: 'chunk', text: 'done' }], end: END_TURN }],
+		},
 		deps: ({ base, lot }) =>
 			phase === undefined ? {} : { station: damagedDuring({ phase, base, lot }) },
 		check: async (run) => {
+			lotName = run.lot.name
 			const report = await run.running
 			const { start, end } = startAndEndOf(run.recorded())
 			seen = {
@@ -69,18 +93,33 @@ async function runOf(phase: Phase | undefined) {
 			}
 		},
 	})
-	return seen
+	return { lotName, seen }
 }
 
 describe('runStation: a station check that cannot be made -> its `!` line said once, the run goes on', () => {
-	it.each<{ name: string; phase: Phase; line: string; recorded: Partial<Record<Phase, string>> }>([
-		{ name: 'at the start', phase: 'start', line: START_LINE, recorded: { start: DAMAGED } },
-		{ name: 'at the end', phase: 'end', line: END_LINE, recorded: { end: DAMAGED } },
-	])('a damaged line in events.jsonl $name', async ({ phase, line, recorded }) => {
-		const seen = await runOf(phase)
+	it.each<{
+		name: string
+		phase: Phase
+		linesOf: (lot: string) => string[]
+		recorded: Partial<Record<Phase, string>>
+	}>([
+		{
+			name: 'at the start',
+			phase: 'start',
+			linesOf: () => [START_LINE],
+			recorded: { start: DAMAGED },
+		},
+		{
+			name: 'at the end',
+			phase: 'end',
+			linesOf: (lot) => [END_LINE, ownLine(lot, DAMAGED)],
+			recorded: { end: DAMAGED },
+		},
+	])('a damaged line in events.jsonl $name', async ({ phase, linesOf, recorded }) => {
+		const { lotName, seen } = await runOf(phase)
 
 		expect(seen).toEqual({
-			lines: [line],
+			lines: linesOf(lotName),
 			exit: 0,
 			endRefused: undefined,
 			start: recorded.start,
@@ -90,7 +129,7 @@ describe('runStation: a station check that cannot be made -> its `!` line said o
 
 	// guard: green at the base too
 	it('every check made -> no line', async () => {
-		const seen = await runOf(undefined)
+		const { seen } = await runOf(undefined)
 
 		expect(seen).toEqual({
 			lines: [],
@@ -101,12 +140,35 @@ describe('runStation: a station check that cannot be made -> its `!` line said o
 		})
 	})
 
+	it('a start with no tree, its line alone', async () => {
+		await withStationCase({
+			station: 'test-writer',
+			step: 1,
+			script: {
+				turns: [{ steps: [{ kind: 'chunk', text: 'done' }], end: END_TURN }],
+			},
+			deps: ({ base, lot }) => ({ station: startingWithNoTree({ base, lot }) }),
+			check: async (run) => {
+				await run.running
+				const { start, end } = startAndEndOf(run.recorded())
+				const reason = `the start of run ${String(start?.run)} (${String(start?.at)}) recorded no tree`
+
+				expect({
+					lines: run.lines,
+					end: (end as unknown as { unchecked?: unknown } | undefined)?.unchecked,
+				}).toEqual({ lines: [ownLine(run.lot.name, reason)], end: reason })
+			},
+		})
+	})
+
 	// guard: green at the base too
 	it('the lot refuses the end -> no line, the refusal held once on the report', async () => {
 		await withStationCase({
 			station: 'test-writer',
 			step: 1,
-			script: { turns: [{ steps: [{ kind: 'chunk', text: 'done' }], end: END_TURN }] },
+			script: {
+				turns: [{ steps: [{ kind: 'chunk', text: 'done' }], end: END_TURN }],
+			},
 			deps: ({ base }) => ({ station: refusing({ phase: 'end', base }) }),
 			check: async (run) => {
 				const report = await run.running
