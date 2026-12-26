@@ -378,7 +378,15 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     failing at the production its last green or kept receipt was taken at is not refused: it is judged red,
     flagged `red after green` unless a case-form `lot revised` names it. A guard case is a case of a changed test file of the lot
     whose last receipt (refusals left out) is a green or a kept one, at that receipt's test call, its dependent test
-    code as frozen. The guards the red's own run holds are read from it; a guard taken at another production that the run does not
+    code as frozen. For a guard taken at another production, each changed helper, fixture or snapshot it depends on
+    is either at the bytes of its green (those of the newest freeze before that receipt), or as its newest freeze left
+    it and not set here: the case is left out at the production of a red that froze the file at these bytes after
+    that receipt and did not take the case as a guard, so the same `tdd red` run twice gives the same answer; at any
+    other production it guards again, and so does a case green again since. Such a red writes its production on its
+    freeze; a freeze without it (an older build) leaves the case guarding, and freezing the same bytes again does not
+    change that: it takes new bytes or a new green of the case. One limit: a case kept at new helper bytes, then the
+    old bytes frozen, then the new bytes back with production broken, is accepted on every run until the next
+    production edit. The guards the red's own run holds are read from it; a guard taken at another production that the run does not
     cover runs apart, in one runner call of its own inside the same `tdd red`, before any receipt is written, and one
     taken at this production that the run does not cover is not run at all: the red that runs its file judges it; a guard that failed runs once more alone (passing
     alone: `<case> failed once, passed alone (flaky?)`, the run goes on). After that call production is read again:

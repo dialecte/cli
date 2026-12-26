@@ -361,6 +361,8 @@ export type TddFreeze = {
 	ownCode?: Record<string, string[]>
 	/** The test files this run judged and left open: a refused row and no red row. Each file's hash and refused rows. */
 	open?: Record<string, OpenFile>
+	/** The production of a red that left a guard case out (`isGuardAt`); absent when it left none out. */
+	productionHash?: string
 	at: string
 }
 

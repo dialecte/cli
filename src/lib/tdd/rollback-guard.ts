@@ -4,6 +4,7 @@
  * runs of the guard cases are the red's.
  */
 import { caseLabel } from './case-id.ts'
+import { lastIndexOf } from './case-status.ts'
 import { advancesState } from './production-states.ts'
 import { GUARD_RECEIPT_KINDS } from './tdd.constants.ts'
 
@@ -83,6 +84,42 @@ export function guardCasesOf(params: {
 		;(receipt.productionHash === params.productionHash ? ownProduction : refusing).push(guard)
 	}
 	return { refusing, ownProduction }
+}
+
+/**
+ * Whether a guard taken at another production than `productionHash` still guards a red there: each of its dependencies
+ * is at the bytes of its green (those of the newest freeze before the case's last receipt), or as its newest freeze
+ * left it and not set here. A file is set here when the freeze that brought it to these bytes (the first of the
+ * unbroken run of freezes at them) was written after that receipt by a red at this production, which left the case
+ * out: that same red run again leaves it out too. A freeze that does not say its production never sets one.
+ */
+export function isGuardAt(params: {
+	ledger: TddLedger
+	guard: GuardCase
+	/** The changed test code the case depends on, each at its hash now. */
+	dependencies: ReadonlyMap<string, string>
+	productionHash: string
+}): boolean {
+	const { entries } = params.ledger
+	const label = caseLabel(params.guard.testCase)
+	const receiptAt = lastIndexOf({
+		entries,
+		matches: (entry) =>
+			entry.kind !== 'freeze' && entry.kind !== 'refused' && caseLabel(entry) === label,
+	})
+	return [...params.dependencies].every(function guardsOver([file, hash]) {
+		const freezes = entries.flatMap((entry, index) =>
+			entry.kind === 'freeze' && file in entry.files
+				? [{ index, hash: entry.files[file], productionHash: entry.productionHash }]
+				: [],
+		)
+		const atGreen = freezes.filter((freeze) => freeze.index < receiptAt).at(-1)
+		if (atGreen?.hash === hash) return true
+		if (freezes.at(-1)?.hash !== hash) return false
+		const otherBytes = freezes.filter((freeze) => freeze.hash !== hash).at(-1)
+		const setter = freezes[otherBytes ? freezes.indexOf(otherBytes) + 1 : 0]
+		return setter.index < receiptAt || setter.productionHash !== params.productionHash
+	})
 }
 
 /** The run's case of a guard at the hash its green proved; undefined when the run listed none (an edited case). */

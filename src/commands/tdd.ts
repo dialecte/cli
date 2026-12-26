@@ -148,7 +148,12 @@ import {
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
 import { readRetiredRedsOf } from '../lib/tdd/retired-reds.ts'
-import { guardCasesOf, guardRunCaseOf, wholeStateReturnOf } from '../lib/tdd/rollback-guard.ts'
+import {
+	guardCasesOf,
+	guardRunCaseOf,
+	isGuardAt,
+	wholeStateReturnOf,
+} from '../lib/tdd/rollback-guard.ts'
 import {
 	ACCEPTED_ONLY_HELPER_ROUTE,
 	GREEN_HELPER_ROUTE_POINTER,
@@ -1210,6 +1215,7 @@ async function runRed(params: {
 			...(Object.keys(ownCode).length && { ownCode }),
 			...(Object.keys(conftests).length && { conftests }),
 			...(Object.keys(openFiles).length && { open: openFiles }),
+			...(guard.leftOut && { productionHash }),
 			at,
 		})
 	const redMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd red' })
@@ -1279,8 +1285,9 @@ function runCaseOf(params: { guard: GuardCase; cases: readonly RunCase[] }): Run
 }
 
 /**
- * The guards a red checks (`guardCasesOf`) whose dependent test code is as frozen: the refusing ones, and the own-production
- * ones the run holds (one the run does not hold is judged by the red that runs its file: not run here).
+ * The guards a red checks (`guardCasesOf`): the refusing ones over their dependent test code (`isGuardAt`), and the
+ * own-production ones whose dependent test code is as frozen and the run holds (one the run does not hold is judged by
+ * the red that runs its file: not run here). `leftOut`: a refusing one is left out.
  */
 function guardsOfRed(params: {
 	context: TddContext
@@ -1289,7 +1296,7 @@ function guardsOfRed(params: {
 	testCode: Map<string, string>
 	listDependencies: (file: string) => TestDependencies
 	productionHash: string
-}): { refusing: GuardCase[]; guards: GuardCase[] } {
+}): { refusing: GuardCase[]; guards: GuardCase[]; leftOut: boolean } {
 	const { context, testCode, listDependencies } = params
 	const groups = guardCasesOf({
 		ledger: context.ledger,
@@ -1302,8 +1309,23 @@ function guardsOfRed(params: {
 	function isRunning(guard: GuardCase): boolean {
 		return runCaseOf({ guard, cases: params.cases }) !== undefined
 	}
-	const refusing = groups.refusing.filter(isFrozen)
+	function isGuarding(guard: GuardCase): boolean {
+		const dependencies = new Map(
+			listDependencies(guard.testCase.file).dependencies.flatMap((path) => {
+				const hash = testCode.get(path)
+				return hash === undefined ? [] : [[path, hash] as const]
+			}),
+		)
+		return isGuardAt({
+			ledger: context.ledger,
+			guard,
+			dependencies,
+			productionHash: params.productionHash,
+		})
+	}
+	const refusing = groups.refusing.filter(isGuarding)
 	return {
+		leftOut: refusing.length < groups.refusing.length,
 		refusing,
 		guards: [...refusing, ...groups.ownProduction.filter(isFrozen).filter(isRunning)],
 	}
@@ -1311,7 +1333,7 @@ function guardsOfRed(params: {
 
 /**
  * The guard cases of a red (LEH-SKW A3, `guardCasesOf`) checked at this production: each case whose green stands, at the
- * hash that green proved, its dependent test code as frozen (`frozenHashOf`). Those the red's run ran are read from it;
+ * hash that green proved, its dependent test code as `guardsOfRed` asks. Those the red's run ran are read from it;
  * the others run in one call of their own. A guard that failed runs once more alone: passing, a `(flaky?)` line, and
  * the run's case counts as passed (never judged a red); still failing, a refusal line when its last guard receipt was
  * taken at another production, else (own production, only cases the run holds) left failed and judged with the run.
@@ -1328,11 +1350,17 @@ async function guardGreens(params: {
 	/** The production the red runs at: a guard whose last receipt was taken at it is never a refusal. */
 	productionHash: string
 }): Promise<
-	| { refusals: string[]; flaky: string[]; cases: RunCase[]; ranApart: boolean }
+	| {
+			refusals: string[]
+			flaky: string[]
+			cases: RunCase[]
+			ranApart: boolean
+			leftOut: boolean
+	  }
 	| { failure: TestRunFailure }
 > {
 	const { context, changed } = params
-	const { refusing, guards } = guardsOfRed(params)
+	const { refusing, guards, leftOut } = guardsOfRed(params)
 	const refusingLabels = new Set(refusing.map((guard) => caseLabel(guard.testCase)))
 	const inRun = new Map(
 		guards.flatMap((guard) => {
@@ -1379,6 +1407,7 @@ async function guardGreens(params: {
 				: testCase,
 		),
 		ranApart: outside.length > 0 || failing.length > 0,
+		leftOut,
 	}
 }
 
