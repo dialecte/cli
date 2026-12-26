@@ -157,7 +157,8 @@
 		},
 		"tdd": {
 			"production": [
-				"test/suite-guard"
+				"test/suite-guard",
+				"test/conformance/harness"
 			]
 		},
 		"risk": {
