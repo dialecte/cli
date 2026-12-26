@@ -59,7 +59,7 @@ import type { LotTokenTotal, MoneySum } from './token-totals.types.ts'
 import type { SuiteFamily, SuiteRow, ThrowawayRow } from './unrecorded-steps.types.ts'
 
 /**
- * The lines of one lot's report: header, a row per station, `outside stations`, then `agents`, `time`, `skills`,
+ * The lines of one lot's report: header, a row per station, `outside stations`, then `agents`, `relay`, `time`, `skills`,
  * `suites`, `heavy`, `review`, `folders`, `events`, `next`, and the legend lines (the gate-record residual, the
  * attribution by time).
  */
@@ -69,6 +69,7 @@ export function renderLotReport(params: { report: ReportedLot }): string[] {
 		headerLine({ report }),
 		...stationTable({ report }),
 		labelled({ label: 'agents', value: agentsText({ report }) }),
+		...relayLines({ report }),
 		labelled({ label: 'time', value: timeText({ report }) }),
 		labelled({ label: 'skills', value: skillsText({ skills: report.skills }) }),
 		...suitesLines({ report }),
@@ -294,6 +295,26 @@ function agentsText(params: { report: ReportedLot }): string {
 	}
 	parts.push(moneyText({ money: report.totals.money, stations: report.runs.length }))
 	return parts.join(PART_SEPARATOR)
+}
+
+/**
+ * `relay    test-writer step 1: 1 prompt, 2 answers, 0 cancels`: the runs a reader of the relay acted on; no line
+ * when there is none.
+ */
+function relayLines(params: { report: ReportedLot }): string[] {
+	const acted = params.report.runs.flatMap((run) => {
+		const { outside } = run
+		if (outside === null || outside.prompts + outside.answers + outside.cancels === 0) return []
+		const place =
+			run.step !== null ? ` step ${run.step}` : run.round !== null ? ` round ${run.round}` : ''
+		const counts = [
+			counted({ count: outside.prompts, noun: 'prompt' }),
+			counted({ count: outside.answers, noun: 'answer' }),
+			counted({ count: outside.cancels, noun: 'cancel' }),
+		].join(ITEM_SEPARATOR)
+		return [`${run.station}${place}: ${counts}`]
+	})
+	return acted.length === 0 ? [] : [labelled({ label: 'relay', value: acted.join(PART_SEPARATOR) })]
 }
 
 /**

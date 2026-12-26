@@ -15,6 +15,7 @@ import {
 	WORKTREE_ADD_STEP,
 } from './lot-report.constants.ts'
 import { firstEventOf, pairRuns, runsOfKind } from './pair-runs.ts'
+import { outsideCountsOf } from './runner-attestation.ts'
 import { SKILL_ASKED, SKILL_SEEN } from './station-event.constants.ts'
 import {
 	lotTokenTotals,
@@ -189,6 +190,7 @@ function stationRunRow(params: { run: EventRun; terminal: boolean }): StationRun
 		exit: numberOf({ run, name: 'exit' }),
 		skills: skillCounts({ lists: [runSkills({ run })] }),
 		status: run.end !== undefined ? 'ended' : params.terminal ? 'no end' : 'running',
+		outside: outsideCountsOf({ value: runnerOfEnd({ run })?.outside }),
 	}
 }
 
@@ -209,10 +211,24 @@ function fieldOf(params: { run: EventRun; name: string }): unknown {
 	return params.run.start?.[params.name] ?? params.run.end?.[params.name]
 }
 
-/** The tokens a station run's end reported, or `null`. */
+/** The tokens a station run's end reported, marked a lower bound when its `runner` says so; or `null`. */
 function tokensOf(params: { run: EventRun }): ReportedTokens | null {
 	const tokens = params.run.end?.tokens
-	return tokens !== null && typeof tokens === 'object' ? (tokens as ReportedTokens) : null
+	if (tokens === null || typeof tokens !== 'object') return null
+	return {
+		...(tokens as ReportedTokens),
+		...(runnerOfEnd(params)?.tokenExactness === 'atLeast' && { atLeast: true }),
+	}
+}
+
+/** The `runner` record of a run's end, as stored: nothing of it is trusted. */
+function runnerOfEnd(params: {
+	run: EventRun
+}): { outside?: unknown; tokenExactness?: unknown } | null | undefined {
+	return params.run.end?.runner as
+		| { outside?: unknown; tokenExactness?: unknown }
+		| null
+		| undefined
 }
 
 /** The money a station run's end reported, or `null`. */

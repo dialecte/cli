@@ -18,18 +18,19 @@ import type {
 	TokenField,
 } from './token-totals.types.ts'
 
-/** One station's total (spec 6): `total` when reported, else the four parts when all known, else the known parts as a lower bound, else unknown. */
+/** One station's total (spec 6): `total` when reported, else the four parts when all known, else the known parts as a lower bound, else unknown. Counts marked `atLeast` are never `exact`. */
 export function stationTokenTotal(params: {
 	tokens: ReportedTokens | null | undefined
 }): StationTokenTotal {
 	const tokens = params.tokens ?? {}
 	const total = knownOf({ value: tokens.total })
-	if (total !== null) return { value: total, exactness: 'exact' }
+	const whole = tokens.atLeast ? 'atLeast' : 'exact'
+	if (total !== null) return { value: total, exactness: whole }
 	const parts = TOKEN_PARTS.map((field) => knownOf({ value: tokens[field] }))
 	const known = parts.filter((part): part is number => part !== null)
 	if (known.length === 0) return { value: null, exactness: 'unknown' }
 	const value = known.reduce((sum, part) => sum + part, 0)
-	return { value, exactness: known.length === TOKEN_PARTS.length ? 'exact' : 'atLeast' }
+	return { value, exactness: known.length === TOKEN_PARTS.length ? whole : 'atLeast' }
 }
 
 /** The lot's total and each field's sum with the count of stations that did not report it; a station that reported nothing is `null`. */

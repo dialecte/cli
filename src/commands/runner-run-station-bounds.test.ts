@@ -5,7 +5,6 @@
  * never read from the constants under test.
  */
 import { agentAliveOf, eventually } from '../factory/runner/__tests__/chat-kit.ts'
-import { FAKE_ADAPTER_VERSION } from '../factory/runner/__tests__/fake-agent-row.ts'
 import { requestsOf } from '../factory/runner/__tests__/lifecycle-kit.ts'
 import { RUN_BUDGET } from '../factory/runner/run-budget.constants.ts'
 import { pickOf, startAndEndOf, withStationCase } from './__tests__/station-case.ts'
@@ -19,6 +18,13 @@ const ATTESTED = {
 	session: 'session-claude',
 	agent: 'claude-agent-acp',
 	processStarted: expect.any(String),
+}
+
+/** The attestation of an end nobody acted on, a turn reporting no usage. */
+const SEEN = {
+	...ATTESTED,
+	outside: { prompts: 0, answers: 0, cancels: 0 },
+	tokenExactness: 'atLeast',
 }
 
 /** A turn that waits for a cancel, which ends it. */
@@ -52,7 +58,7 @@ describe('runStation: a turn silent past the stall bound -> cancelled and ended 
 					kind: 'station.end',
 					verdict: 'failed',
 					exit: 11,
-					runner: ATTESTED,
+					runner: SEEN,
 				})
 			},
 		})
@@ -86,7 +92,7 @@ describe('runStation: an interrupt -> the run stopped by interrupt, one end, the
 				await run.running
 
 				expect(endsAtOnce.map(endFieldsOf)).toEqual([
-					{ kind: 'station.end', verdict: 'failed', exit: 12, runner: ATTESTED },
+					{ kind: 'station.end', verdict: 'failed', exit: 12, runner: SEEN },
 				])
 				expect(run.recorded().filter((event) => event.kind === 'station.end')).toHaveLength(1)
 				expect(run.locks()).toEqual([])
@@ -156,7 +162,7 @@ describe('runStation: an interrupt -> the run stopped by interrupt, one end, the
 					kind: 'station.end',
 					verdict: 'failed',
 					exit: 12,
-					runner: ATTESTED,
+					runner: { ...SEEN, tokenExactness: 'exact' },
 				})
 				expect(requestsOf({ fake: run.fake, method: 'session/prompt' })).toEqual([])
 				expect(run.locks()).toEqual([])
@@ -175,11 +181,8 @@ describe('runStation: an interrupt -> the run stopped by interrupt, one end, the
 
 				const ends = run.recorded().filter((event) => event.kind === 'station.end')
 				expect(ends.map(endFieldsOf)).toEqual([
-					{ kind: 'station.end', verdict: 'failed', exit: 12, runner: ATTESTED },
+					{ kind: 'station.end', verdict: 'failed', exit: 12, runner: SEEN },
 				])
-				expect(ends[0]).toMatchObject({
-					agent: `runner claude-agent-acp@${FAKE_ADAPTER_VERSION}; partial`,
-				})
 			},
 		})
 	})

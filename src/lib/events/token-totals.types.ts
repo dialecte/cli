@@ -2,9 +2,12 @@
 export type TokenField = 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'total'
 
 /** What a station end reports: any field may be missing or `null`. */
-export type ReportedTokens = Partial<Record<TokenField, number | null>>
+export type ReportedTokens = Partial<Record<TokenField, number | null>> & {
+	/** The counts are a lower bound, whatever parts they hold. */
+	atLeast?: true
+}
 
-/** How sure a station's total is: reported or all four parts (`exact`), some parts (`atLeast`), nothing (`unknown`). */
+/** How sure a station's total is: reported or all four parts (`exact`), some parts, or counts marked a lower bound (`atLeast`), nothing (`unknown`). */
 export type TokenExactness = 'exact' | 'atLeast' | 'unknown'
 
 /** A station's total: `value` is `null` exactly when `exactness` is `unknown`; a reported `0` is `0`. */

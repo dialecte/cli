@@ -1,7 +1,6 @@
 /** An optional word of a station's end that carries a reported fact: how many values it takes, and its name. */
 export const END_FACT_FLAGS: Readonly<Record<string, { values: number; name: string }>> = {
 	'--model': { values: 1, name: 'model' },
-	'--effort': { values: 1, name: 'effort' },
 	'--tokens-in': { values: 1, name: 'tokens in' },
 	'--tokens-out': { values: 1, name: 'tokens out' },
 	'--tokens-cache-read': { values: 1, name: 'tokens cache read' },

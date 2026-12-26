@@ -8,7 +8,6 @@ import {
 	permissionAnswersOf,
 	promptTextsOf,
 } from '../factory/runner/__tests__/chat-kit.ts'
-import { FAKE_ADAPTER_VERSION } from '../factory/runner/__tests__/fake-agent-row.ts'
 import { requestsOf } from '../factory/runner/__tests__/lifecycle-kit.ts'
 import { ackOf, eventFrameOf, frameWhere, runReaderOf } from './__tests__/relay-case.ts'
 import { PATIENT_BOUNDS } from './__tests__/runner-verb-run.ts'
@@ -26,6 +25,16 @@ const ATTESTED = {
 	agent: 'claude-agent-acp',
 	processStarted: expect.any(String),
 }
+
+/** The attestation of an end nobody acted on, a turn reporting no usage. */
+const SEEN = {
+	...ATTESTED,
+	outside: { prompts: 0, answers: 0, cancels: 0 },
+	tokenExactness: 'atLeast',
+}
+
+/** The attestation of an end after one outside prompt. */
+const PROMPTED = { ...SEEN, outside: { prompts: 1, answers: 0, cancels: 0 } }
 
 const OPTIONS = [
 	{ optionId: 'allow-once-id', name: 'Once', kind: 'allow_once' },
@@ -78,7 +87,7 @@ function endOf(run: StationCase): Record<string, unknown> {
 }
 
 describe('relay frames: a prompt frame -> queued, sent to the agent after the turn, counted on the end', () => {
-	it('a prompt frame during the station turn -> ack queued, the fake gets the text as its second prompt, the end agent text counts 1 prompt', async () => {
+	it('a prompt frame during the station turn -> ack queued, the fake gets the text as its second prompt, the end counts 1 prompt', async () => {
 		const gate = turnGateOf()
 		await withStationCase({
 			station: 'test-writer',
@@ -102,8 +111,50 @@ describe('relay frames: a prompt frame -> queued, sent to the agent after the tu
 				expect(promptTextsOf(run.fake).slice(1)).toEqual(['also run the lint'])
 				expect(endOf(run)).toMatchObject({
 					exit: 0,
-					agent: `runner claude-agent-acp@${FAKE_ADAPTER_VERSION}; outside 1 prompts 0 answers 0 cancels`,
+					runner: { ...PROMPTED, tokenExactness: 'exact' },
 				})
+				reader.close()
+			}),
+		})
+	})
+})
+
+describe('relay frames: an interrupt after an outside prompt -> the end written by the hook counts it', () => {
+	it('W-2: a prompt frame acknowledged queued during the station turn, then the interrupt hook -> one end before the hook returns, 1 prompt, atLeast', async () => {
+		let hook: (() => void) | undefined
+		const gate = turnGateOf()
+		await withStationCase({
+			station: 'test-writer',
+			step: 1,
+			bounds: PATIENT_BOUNDS,
+			script: {
+				turns: [
+					{ steps: [gate.step], end: END_WITH_USAGE },
+					{ steps: [{ kind: 'chunk', text: 'Done.' }], end: END_WITH_USAGE },
+				],
+			},
+			deps: () => ({
+				onInterrupt: (registered) => {
+					hook = registered
+					return () => undefined
+				},
+			}),
+			check: gate.releasedAfter(async (run) => {
+				const reader = await joinedOf(run)
+				reader.send({ type: 'prompt', id: 'p1', text: 'also run the lint' })
+				const ack = await ackOf({ reader, id: 'p1' })
+				expect(ack).toEqual({ type: 'ack', id: 'p1', result: 'queued' })
+
+				hook?.()
+				// synchronous: nothing awaited between the hook and the read
+				const endsAtOnce = run.recorded().filter((event) => event.kind === 'station.end')
+				gate.release()
+				await run.running
+
+				expect(
+					endsAtOnce.map((event) => pickOf({ event, keys: ['verdict', 'exit', 'runner'] })),
+				).toEqual([{ verdict: 'failed', exit: 12, runner: PROMPTED }])
+				expect(run.recorded().filter((event) => event.kind === 'station.end')).toHaveLength(1)
 				reader.close()
 			}),
 		})
@@ -161,7 +212,11 @@ describe('relay frames: an answer frame -> the held request answered once, the r
 				])
 				expect(endOf(run)).toMatchObject({
 					exit: 0,
-					agent: `runner claude-agent-acp@${FAKE_ADAPTER_VERSION}; outside 0 prompts 1 answers 0 cancels`,
+					runner: {
+						...SEEN,
+						outside: { prompts: 0, answers: 1, cancels: 0 },
+						tokenExactness: 'exact',
+					},
 				})
 				reader.close()
 			},
@@ -219,9 +274,9 @@ describe('relay frames: a cancel or stop frame during the turn -> sent to the se
 				expect(endOf(run)).toMatchObject({
 					verdict: 'failed',
 					exit: 12,
-					runner: ATTESTED,
+					runner: SEEN,
 				})
-				expect(endOf(run).runner).toEqual(ATTESTED)
+				expect(endOf(run).runner).toEqual(SEEN)
 				reader.close()
 			},
 		})
@@ -256,9 +311,9 @@ describe('relay frames: the last prompt decides the outcome, whatever sent it', 
 				expect(endOf(run)).toMatchObject({
 					verdict: 'limit',
 					exit: 4,
-					runner: ATTESTED,
+					runner: PROMPTED,
 				})
-				expect(endOf(run).runner).toEqual(ATTESTED)
+				expect(endOf(run).runner).toEqual(PROMPTED)
 				reader.close()
 			}),
 		})
@@ -295,9 +350,9 @@ describe('relay frames: the last prompt decides the outcome, whatever sent it', 
 				expect(endOf(run)).toMatchObject({
 					verdict: 'failed',
 					exit: 17,
-					runner: ATTESTED,
+					runner: PROMPTED,
 				})
-				expect(endOf(run).runner).toEqual(ATTESTED)
+				expect(endOf(run).runner).toEqual(PROMPTED)
 				expect(end?.run).toBe(start?.id)
 				reader.close()
 			}),

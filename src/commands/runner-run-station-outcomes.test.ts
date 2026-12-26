@@ -1,10 +1,10 @@
 /**
  * `runStation` when the turn does not end well, and when the agent asks for a permission: the end's verdict and exit
- * of each failure outcome (`partial` said in the agent text), a request answered by the station's rule, and a request
- * held for a person on one escaped line. The lines are written out here, never read from the constants under test.
+ * of each failure outcome (a lower bound said in the runner record), a request answered by the
+ * station's rule, and a request held for a person on one escaped line. The lines are written out here,
+ * never read from the constants under test.
  */
 import { permissionAnswersOf } from '../factory/runner/__tests__/chat-kit.ts'
-import { FAKE_ADAPTER_VERSION } from '../factory/runner/__tests__/fake-agent-row.ts'
 import { RUN_BUDGET } from '../factory/runner/run-budget.constants.ts'
 import { pickOf, startAndEndOf, withStationCase } from './__tests__/station-case.ts'
 
@@ -13,8 +13,13 @@ import { describe, expect, it } from 'vitest'
 import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
 
 const SESSION = 'session-claude'
-const AGENT_TEXT = `runner claude-agent-acp@${FAKE_ADAPTER_VERSION}`
-const ATTESTED = { session: SESSION, agent: 'claude-agent-acp', processStarted: expect.any(String) }
+const SEEN = {
+	session: SESSION,
+	agent: 'claude-agent-acp',
+	processStarted: expect.any(String),
+	outside: { prompts: 0, answers: 0, cancels: 0 },
+	tokenExactness: 'atLeast',
+}
 
 const OPTIONS = [
 	{ optionId: 'allow-always-id', name: 'Always', kind: 'allow_always' },
@@ -92,8 +97,7 @@ describe('runStation: a turn that does not end well -> the end verdict and exit 
 					kind: 'station.end',
 					verdict,
 					exit,
-					agent: `${AGENT_TEXT}; partial`,
-					runner: ATTESTED,
+					runner: SEEN,
 				})
 			},
 		})

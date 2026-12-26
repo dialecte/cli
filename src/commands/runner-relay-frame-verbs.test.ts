@@ -220,7 +220,9 @@ describe('runner answer and send: no pending request -> exit 1; a session not li
 								result: { outside: { prompts: 0, answers: 0, cancels: 0 } },
 							})
 							expect(promptTextsOf(run.fake)).toHaveLength(1)
-							expect(String(startAndEndOf(run.recorded()).end?.agent)).not.toContain('outside')
+							expect(startAndEndOf(run.recorded()).end?.runner).toMatchObject({
+								outside: { prompts: 0, answers: 0, cancels: 0 },
+							})
 						} finally {
 							writeFileSync(released, '')
 						}
