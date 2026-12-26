@@ -19,7 +19,7 @@ const ROWS = {
 	'a dialecte that is a number': {
 		text: '{ "name": "demo", "dialecte": 3 }\n',
 		problem: { kind: 'wrong-field', field: 'dialecte', shape: 'an object' },
-		words: '"dialecte" is an object',
+		words: '"dialecte" must be an object',
 	},
 }
 

@@ -59,7 +59,7 @@ describe(
 			[
 				'a dialecte.risk.high that is a text',
 				'{ "dialecte": { "risk": { "high": "src/**" } } }\n',
-				'"dialecte.risk.high" is a list of globs',
+				'"dialecte.risk.high" must be a list of globs',
 			],
 		])(
 			'a frozen test edited, the package.json holding %s -> refused naming the file, no event',

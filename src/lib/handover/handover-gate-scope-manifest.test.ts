@@ -13,7 +13,7 @@ describe('resolveHandoverGateScope', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, ()
 		[
 			'a dialecte that is a number',
 			'{ "name": "demo", "dialecte": 3 }\n',
-			'"dialecte" is an object',
+			'"dialecte" must be an object',
 		],
 	])('a package.json holding %s -> refused, nothing staged', (_name, text, words) => {
 		const root = createScratchRepository({

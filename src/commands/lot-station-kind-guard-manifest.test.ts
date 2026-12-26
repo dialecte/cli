@@ -25,7 +25,7 @@ describe(
 			[
 				'a dialecte.risk.high that is a text',
 				'{ "dialecte": { "risk": { "high": "src/**" } } }\n',
-				'"dialecte.risk.high" is a list of globs',
+				'"dialecte.risk.high" must be a list of globs',
 			],
 		])(
 			'a production file changed since the last end, the package.json holding %s -> exit 1, the sentence naming the file, no event',

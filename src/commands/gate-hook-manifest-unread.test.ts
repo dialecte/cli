@@ -27,7 +27,7 @@ describe('gate --hook in a package folder of a lot', { timeout: STORE_CASE_TIMEO
 		[
 			'a dialecte.risk.high that is a text',
 			'{ "dialecte": { "risk": { "high": "src/**" } } }\n',
-			'"dialecte.risk.high" is a list of globs',
+			'"dialecte.risk.high" must be a list of globs',
 		],
 	])(
 		'a frozen test edited, the package.json at the top holding %s -> the tdd step fails naming that file, no step run',

@@ -77,7 +77,7 @@ describe(
 						files: { 'package.json': '{ "dialecte": { "risk": { "high": "src/**" } } }\n' },
 					}),
 				(root) =>
-					`${root}/package.json cannot be read: "dialecte.risk.high" is a list of globs; fix it, then run the command again`,
+					`${root}/package.json cannot be read: "dialecte.risk.high" must be a list of globs; fix it, then run the command again`,
 			],
 			[
 				'a base git cannot read',

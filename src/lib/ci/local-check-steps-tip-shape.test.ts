@@ -51,7 +51,7 @@ describe(
 		it.each([
 			['no JSON', '{ not json\n', 'it is not JSON'],
 			['a list', '[]\n', 'it is no JSON object'],
-			['a dialecte that is a number', '{ "dialecte": 3 }\n', '"dialecte" is an object'],
+			['a dialecte that is a number', '{ "dialecte": 3 }\n', '"dialecte" must be an object'],
 		])('a tip package.json holding %s -> refused naming the tip', (_name, tip, words) => {
 			const root = lotUnderTip(tip)
 

@@ -29,7 +29,7 @@ function wrongField(params: { field: string; shape: string }): {
 	words: string
 } {
 	const { field, shape } = params
-	return { problem: { kind: 'wrong-field', field, shape }, words: `"${field}" is ${shape}` }
+	return { problem: { kind: 'wrong-field', field, shape }, words: `"${field}" must be ${shape}` }
 }
 
 /** Every text that cannot be read: why, and the words of its sentence. */

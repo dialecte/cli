@@ -24,7 +24,7 @@ export const MANIFEST_TEXTS = {
 export const MANIFEST_PROBLEMS = {
 	unparsable: 'it is not JSON',
 	notAnObject: 'it is no JSON object',
-	wrongField: '"{field}" is {shape}',
+	wrongField: '"{field}" must be {shape}',
 } as const
 
 /**
