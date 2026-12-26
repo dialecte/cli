@@ -218,7 +218,7 @@ describe('lot start - the design need', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect(outcome).toEqual({
 			exitCode: 1,
-			lines: ['lot start: JSON syntax error at position 2 (line 1 column 3)'],
+			lines: [`lot start: ${base}:package.json cannot be read: it is not JSON`],
 		})
 		const created = createdBy(start)
 		expect({

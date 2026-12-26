@@ -2,6 +2,8 @@
 export type ReferencePattern = {
 	/** What the pattern finds, shown in a finding: `ticket number`. */
 	label: string
+	/** The setting and entry a declared pattern comes from, to name it when it does not compile. */
+	setting?: string
 	/** A JavaScript regular expression; each generic one also reads the same in `grep -E` (a test holds it to that). */
 	source: string
 	/**

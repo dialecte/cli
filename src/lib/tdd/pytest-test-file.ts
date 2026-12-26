@@ -112,7 +112,7 @@ function matchesPathPattern(params: { pattern: string; path: string }): boolean 
 
 /** Python's `fnmatch.translate`: `*` any characters, `?` one, `[...]` a set (`[!...]` its complement). */
 function fnmatchExpression(pattern: string): RegExp {
-	return new RegExp(`^${patternSource({ pattern, star: '.*', anyCharacter: '.' })}$`, 's')
+	return new RegExp(`^${patternSource({ pattern, star: '.*', anyCharacter: '.' })}$`, 'su')
 }
 
 /**
@@ -140,33 +140,73 @@ function matchParts(params: { globParts: string[]; pathParts: string[] }): boole
 	if (part.startsWith('.') && !glob.startsWith('.') && GLOB_MAGIC_PATTERN.test(glob)) return false
 	const expression = new RegExp(
 		`^${patternSource({ pattern: glob, star: '[^/]*', anyCharacter: '[^/]' })}$`,
-		's',
+		'su',
 	)
 	return expression.test(part) && matchParts({ globParts: globRest, pathParts: pathRest })
 }
 
-/** A pattern's regular expression source: `*`, `?` and `[...]` as given, every other character itself. */
+/** A pattern's regular expression source (read with the `u` flag): `*`, `?` and `[...]` as given, every other character itself. */
 function patternSource(params: { pattern: string; star: string; anyCharacter: string }): string {
-	const { pattern } = params
+	// by code point, so a set holding a character past the first plane compares whole characters
+	const characters = [...params.pattern]
 	let source = ''
-	for (let index = 0; index < pattern.length; index++) {
-		const character = pattern[index] as string
+	for (let index = 0; index < characters.length; index++) {
+		const character = characters[index] as string
 		if (character === '*') source += params.star
 		else if (character === '?') source += params.anyCharacter
 		else if (character === '[') {
 			let end = index + 1
-			if (pattern[end] === '!') end++
-			if (pattern[end] === ']') end++
-			while (end < pattern.length && pattern[end] !== ']') end++
-			if (end >= pattern.length) source += '\\['
+			if (characters[end] === '!') end++
+			if (characters[end] === ']') end++
+			while (end < characters.length && characters[end] !== ']') end++
+			if (end >= characters.length) source += '\\['
 			else {
-				let set = pattern.slice(index + 1, end).replaceAll('\\', '\\\\')
-				if (set.startsWith('!')) set = `^${set.slice(1)}`
-				else if (set.startsWith('^')) set = `\\${set}`
-				source += `[${set}]`
+				const set = characters.slice(index + 1, end)
+				source += setSource({ set, anyCharacter: params.anyCharacter })
 				index = end
 			}
 		} else source += character.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 	}
 	return source
+}
+
+/**
+ * A set's source as CPython's `fnmatch.translate` reads it: a range written backwards is dropped, a set left empty
+ * matches nothing (its complement any character), and every member is escaped.
+ */
+function setSource(params: { set: string[]; anyCharacter: string }): string {
+	const { set } = params
+	const chunks = set.includes('-') ? rangeChunksOf(set) : [set]
+	const members = chunks.map((chunk) => chunk.join('').replace(/[\\\]^[-]/g, '\\$&')).join('-')
+	if (members === '') return '(?!)'
+	if (members === '!') return params.anyCharacter
+	return members.startsWith('!') ? `[^${members.slice(1)}]` : `[${members}]`
+}
+
+/** The set split at its range hyphens, a range written backwards merged away. */
+function rangeChunksOf(set: string[]): string[][] {
+	const chunks: string[][] = []
+	let start = 0
+	let from = set[0] === '!' ? 2 : 1
+	for (let hyphen = set.indexOf('-', from); hyphen >= 0; hyphen = set.indexOf('-', from)) {
+		chunks.push(set.slice(start, hyphen))
+		start = hyphen + 1
+		from = hyphen + 3
+	}
+	const last = set.slice(start)
+	if (last.length > 0) chunks.push(last)
+	else chunks.at(-1)?.push('-')
+	for (let index = chunks.length - 1; index > 0; index--) {
+		const before = chunks[index - 1] as string[]
+		const after = chunks[index] as string[]
+		if (codeOf(before.at(-1)) > codeOf(after[0])) {
+			chunks[index - 1] = [...before.slice(0, -1), ...after.slice(1)]
+			chunks.splice(index, 1)
+		}
+	}
+	return chunks
+}
+
+function codeOf(character: string | undefined): number {
+	return character?.codePointAt(0) ?? 0
 }

@@ -32,6 +32,9 @@ afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
+/** A commit hash in a line, which the rows name `<base>`. */
+const HASH = /\b[0-9a-f]{40}\b/
+
 /** A manifest that is not JSON, its value a fake one: a bare word, which the parser gives no position for. */
 const BROKEN = '{ "name": "x", "Setting": FAKE-VALUE }\n'
 
@@ -69,7 +72,9 @@ function forecastOverBrokenBase(): unknown {
 
 	const forecast = runGateForecast({ cwd: lot.worktree })
 
-	return { verdict: forecast?.verdict, text: forecast?.text }
+	const text = forecast?.text.map((line) => line.replace(HASH, '<base>'))
+
+	return { verdict: forecast?.verdict, text }
 }
 
 function verifyOverBrokenPattern(): unknown {
@@ -109,7 +114,9 @@ function closeOverBrokenBase(): unknown {
 	writeHookRecord({ worktree: lot.worktree, head: lot.tip })
 
 	const { exitCode, outcomes } = closing({ workspace: lot.workspace, names: [lot.handover] })
-	const kept = (outcomes as Array<{ kept?: string }>).map((outcome) => outcome.kept)
+	const kept = (outcomes as Array<{ kept?: string }>).map((outcome) =>
+		outcome.kept?.replace(HASH, '<base>'),
+	)
 
 	return { exitCode, kept, worktreeStays: existsSync(lot.worktree) }
 }
@@ -117,20 +124,24 @@ function closeOverBrokenBase(): unknown {
 describe('a verb that catches a parse fault', { timeout: HANDOVER_CASE_TIMEOUT }, () => {
 	it.each<{ name: string; observe: () => unknown; expected: unknown }>([
 		{
-			name: "C1: a lot base whose package.json is not JSON, the gate's forecast → unknown, the kind",
+			name: "C1: a lot base whose package.json is not JSON, the gate's forecast → unknown, the commit's file",
 			observe: forecastOverBrokenBase,
 			expected: {
 				verdict: 'unknown',
-				text: ['forecast: unknown', '! the forecast could not run: JSON syntax error'],
+				text: [
+					'forecast: unknown',
+					'! the forecast could not run: <base>:package.json cannot be read: it is not JSON',
+				],
 			},
 		},
 		{
-			name: 'C2: a reference pattern that does not compile, lot verify → exit 2, the kind, nothing written',
+			name: 'C2: a reference pattern that does not compile, lot verify → exit 2, the setting and the entry, nothing written',
 			observe: verifyOverBrokenPattern,
 			expected: {
 				answer: {
 					exitCode: 2,
-					output: 'lot verify: --by not checked: not a valid regular expression: nothing written',
+					output:
+						'lot verify: --by not checked: dialecte.referencePatterns, entry #0 is not a valid regular expression: nothing written',
 				},
 				verified: false,
 			},
@@ -145,11 +156,11 @@ describe('a verb that catches a parse fault', { timeout: HANDOVER_CASE_TIMEOUT }
 			},
 		},
 		{
-			name: 'C4: a lot base whose package.json is not JSON, lot close → kept, the kind, the worktree stays',
+			name: "C4: a lot base whose package.json is not JSON, lot close → kept, the commit's file, the worktree stays",
 			observe: closeOverBrokenBase,
 			expected: {
 				exitCode: 1,
-				kept: ['final record not kept: JSON syntax error'],
+				kept: ['final record not kept: <base>:package.json cannot be read: it is not JSON'],
 				worktreeStays: true,
 			},
 		},

@@ -76,7 +76,6 @@ export const PENDING_RAW_ERROR_TEXTS: Readonly<Record<string, number>> = {
 	'src/lib/handover/land-lot.ts': 1,
 	'src/lib/handover/land-stack.ts': 1,
 	'src/lib/handover/landing-names.ts': 1,
-	'src/lib/handover/read-lots-file.ts': 1,
 	'src/lib/handover/record-card-line.ts': 1,
 	'src/lib/handover/rehearse-handover.ts': 2,
 	'src/lib/handover/sync-node-modules.ts': 1,

@@ -70,7 +70,9 @@ function deriveOverBrokenBase(): unknown {
 	commitManifest({ root: worktree, text: GOOD, message: 'chore: the lot manifest' })
 	commitManifest({ root: repository, text: GOOD, message: 'chore: the main manifest' })
 
-	return tryDeriveLotRiskClass({ folder, cwd: worktree })
+	const warned = tryDeriveLotRiskClass({ folder, cwd: worktree }) as { warning?: string }
+
+	return { warning: warned.warning?.replace(cut, '<base>') }
 }
 
 function checkOverBrokenPattern(): unknown {
@@ -114,30 +116,35 @@ function refreshOverBrokenPattern(): unknown {
 describe('a high-risk area over a setting it cannot parse', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it.each<{ name: string; observe: () => unknown; expected: unknown }>([
 		{
-			name: 'H1: a lot base whose package.json is not JSON, the risk class → not derived, the kind',
+			name: "H1: a lot base whose package.json is not JSON, the risk class → not derived, the commit's file",
 			observe: deriveOverBrokenBase,
-			expected: { warning: '! risk class not derived: JSON syntax error' },
+			expected: {
+				warning: '! risk class not derived: <base>:package.json cannot be read: it is not JSON',
+			},
 		},
 		{
-			name: 'H2: a reference pattern that does not compile, a brief check → the summary not checked, the kind',
+			name: 'H2: a reference pattern that does not compile, a brief check → the summary not checked, the setting and the entry',
 			observe: checkOverBrokenPattern,
 			expected: [
 				{
 					field: 'summary',
 					rule: 'public-text',
-					detail: 'summary not checked: not a valid regular expression',
+					detail:
+						'summary not checked: dialecte.referencePatterns, entry #0 is not a valid regular expression',
 				},
 			],
 		},
 		{
-			name: 'H3: the same pattern, an overlap go-ahead → --by not checked, the kind',
+			name: 'H3: the same pattern, an overlap go-ahead → --by not checked, the setting and the entry',
 			observe: goAheadOverBrokenPattern,
-			expected: 'lot scope: --by not checked: not a valid regular expression: nothing written',
+			expected:
+				'lot scope: --by not checked: dialecte.referencePatterns, entry #0 is not a valid regular expression: nothing written',
 		},
 		{
-			name: 'H4: the same pattern, a review record refresh → not written, the kind',
+			name: 'H4: the same pattern, a review record refresh → not written, the setting and the entry',
 			observe: refreshOverBrokenPattern,
-			expected: '! review.jsonl not written: not a valid regular expression',
+			expected:
+				'! review.jsonl not written: dialecte.referencePatterns, entry #0 is not a valid regular expression',
 		},
 	])('$name', ({ observe, expected }) => {
 		const observed = observe()

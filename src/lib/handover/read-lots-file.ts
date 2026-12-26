@@ -2,6 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 
+import { QUOTING_ERRORS } from '../error-reason.constants.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { FULL_SHA_PATTERN, HEAD_PATTERN } from './handover.constants.ts'
 
 import type { LotPlan, LotsFile, MergeLotPlan } from './handover.types.ts'
@@ -13,7 +15,7 @@ export function readLotsFile(path: string): LotsFile | string {
 	try {
 		parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<LotsFile>
 	} catch (error) {
-		return `${path} is not JSON (${error instanceof Error ? error.message : String(error)})`
+		return notJsonLineOf({ path, error })
 	}
 	const { repository, branch, head, lots } = parsed
 	if (typeof repository !== 'string' || typeof branch !== 'string' || typeof head !== 'string')
@@ -34,6 +36,17 @@ export function readLotsFile(path: string): LotsFile | string {
 		head,
 		lots,
 	}
+}
+
+/**
+ * The lots file that cannot be parsed: the parser's place when it gave one, the reason of a failed read, never the
+ * file's text.
+ */
+function notJsonLineOf(params: { path: string; error: unknown }): string {
+	const line = `${params.path} is not JSON`
+	const told = errorTextOf(params.error)
+	// the bare kind of a JSON fault adds nothing to "is not JSON"
+	return told === QUOTING_ERRORS[0].text ? line : `${line} (${told})`
 }
 
 /** A merge lot of the lots file: `kind` merge, its branch, tip, resolutions and message (a tree when rehearsed). */

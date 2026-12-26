@@ -23,9 +23,7 @@ export function readHandoverFolder(folder: string): HandoverFolder | string {
 	const files = readLines(join(absoluteFolder, HANDOVER_FILES.files))
 	const deleted = new Set(readLines(join(absoluteFolder, HANDOVER_FILES.deleted)))
 	const mergesPath = join(absoluteFolder, HANDOVER_FILES.merges)
-	const merges = existsSync(mergesPath)
-		? (JSON.parse(readFileSync(mergesPath, 'utf8')) as Record<string, MergeLot>)
-		: {}
+	const merges = existsSync(mergesPath) ? mergeRecordsOf(mergesPath) : {}
 	if (lotsFile.lots.some((lot, index) => isMergeLotPlan(lot) && !merges[index]))
 		return `${absoluteFolder} misses the merge records (${HANDOVER_FILES.merges}): write it again with \`dialecte handover --rehash <lots.json>\``
 	// the tree each merge was trial-merged on is recorded since the trial merges run in sequence
@@ -51,6 +49,16 @@ export function readHandoverFolder(folder: string): HandoverFolder | string {
 		...(existsSync(join(absoluteFolder, HANDOVER_FILES.mergesHash)) && {
 			mergesHash: readFileSync(join(absoluteFolder, HANDOVER_FILES.mergesHash), 'utf8').trim(),
 		}),
+	}
+}
+
+/** The merge records; text that is not JSON throws naming the file, never its text (no `cause`). */
+function mergeRecordsOf(path: string): Record<string, MergeLot> {
+	const text = readFileSync(path, 'utf8')
+	try {
+		return JSON.parse(text) as Record<string, MergeLot>
+	} catch {
+		throw new SyntaxError(`${path} cannot be read: it is not JSON`)
 	}
 }
 
