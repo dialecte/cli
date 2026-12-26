@@ -892,7 +892,13 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           own title is part of its test call): two cases, or a file (never a glob) and the file or
           glob its cases moved to under the same names, several files into one each with its entry;
           tdd red carries the red (flag moved) when the test call and the test code it reads are as
-          that red froze them and it does not pass on the base production, else refuses
+          that red froze them and it does not pass on the base production, else refuses (an earlier
+          case with no red, or a red of another call, is skipped instead when the new case is
+          declared revised or holds its own accept); for case entries, a from may be an accepted
+          case that left the change, or the to of another entry (a chain, followed to its last
+          case), a loop is refused; the accept of a from carries along the move to the last case (a
+          file entry is one hop and carries reds only), and an accept of a revised case the store no
+          longer backs reads retired: revised
   accept - a case is <file>::<name>
   accept|revised|gone|moved <case> - the case id is read among the cases the verb knows (accept,
     revised and moved <to>: the change's cases now; gone and moved <from>: the package's cases with
@@ -1528,7 +1534,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - `lot moved <case> <case> <reason>` or `lot moved <file> <file|glob> <reason>` declares a case of the lot moved by a
   split or a rename after its red. `tdd red` carries the earlier label's red under the new one (flag `moved`) when the
   case's test call is the one that red froze; the next `tdd green` proves it as any red. A call changed in the move,
-  or an earlier case with no red, is refused. The file form covers a whole split, the cases keeping their names.
+  or an earlier case with no red, is refused, unless the new case is declared revised or holds its own accept: that
+  earlier case is then skipped. The file form covers a whole split, the cases keeping their names.
   `lot moved --remove <from> <to>` drops one.
 - `dialecte lot mutation <off|changed|audit|gate>` writes the lot's mutation switch (`"mutation"`, no
   reason). Without it, `dialecte mutants run` mutates the changed lines when the lot's diff touches the

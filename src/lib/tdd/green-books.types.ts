@@ -43,6 +43,8 @@ export type UnaccountedRedsParams = {
 	targets: TddTargets
 	/** Every case the run reported, judged or not. */
 	cases: readonly RunCase[]
+	/** Which cases the run judges; read from the cases, targets and moved files when left out. */
+	judged?: (params: { testCase: TestCaseId }) => boolean
 	/** The labels the run accounts for: the judged cases and the duplicate members it lists unjudged. */
 	accounted: ReadonlySet<string>
 	/** The `moved` entries of the lot file. */

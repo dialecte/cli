@@ -93,6 +93,10 @@ export const ACCEPT_OUTSIDE_LOT_WORKTREE =
 /** A case-form `lot moved` could not list the cases of the lot's worktree: `{failure}` why. */
 export const LOT_MOVED_LISTING_FAILURE = 'lot moved: {failure}'
 
+/** A case-form `lot moved` that closes a loop through the declared moves: `{from}`, `{to}` quoted as written; `{hopFrom}`, `{hopTo}` the declared hop to drop, quoted. */
+export const LOT_MOVED_LOOP =
+	'lot: moved {from} to {to} closes a loop through the moves already declared; drop one hop first: lot moved --remove {hopFrom} {hopTo}'
+
 /** A case-form `lot revised` could not list the cases of the lot's worktree: `{failure}` why. */
 export const LOT_REVISED_LISTING_FAILURE = 'lot revised: {failure}'
 

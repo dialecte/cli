@@ -1,4 +1,5 @@
 import { SMALL_CASE_TIMEOUT } from '../../../test/mutation-package.constants.ts'
+import { NO_CARRY } from '../../../test/no-carry.constants.ts'
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import { readAcceptances, readTddExemption } from '../tdd/lot-declaration.ts'
 import { effectiveMode, readMutationMode } from './lot-mode.ts'
@@ -80,6 +81,7 @@ describe('a lot file that holds mutation', { timeout: SMALL_CASE_TIMEOUT }, () =
 				}),
 				lotFolder: undefined,
 				current: new Map(),
+				...NO_CARRY,
 			}),
 		).toEqual([
 			{

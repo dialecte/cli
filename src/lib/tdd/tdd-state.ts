@@ -12,15 +12,16 @@ import { ownLotFolderOf } from '../design/design-gate.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
 import { readPackagePrefix } from '../package-path.ts'
+import { CHANGE_UNKNOWN } from './accept-chain.constants.ts'
 import { acceptNoteOf } from './accept-standing.ts'
-import { caseLabel } from './case-id.ts'
+import { caseLabel, isCaseForm } from './case-id.ts'
 import { CASES_NOT_LISTED_FAILURE } from './case-listing.constants.ts'
 import { isWrittenAsString } from './case-of-change.ts'
 import { caseStatusOf, createSkippedAsWrittenReader, flagsOf } from './case-status.ts'
 import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
 import { freezeReaderOf, openFileReadOf, openNoteOf } from './file-freeze.ts'
-import { booksFilesOf, unaccountedRedsOf } from './green-books.ts'
+import { booksFilesOf, judgedAmong, unaccountedRedsOf } from './green-books.ts'
 import {
 	entryNamesFile,
 	findCaseEntry,
@@ -40,7 +41,7 @@ import {
 	movedLines,
 	movedSources,
 } from './moved-cases.ts'
-import { movedEntryReadsOf } from './moved-entry-use.ts'
+import { askedTargetsOf, movedEntryReadsOf } from './moved-entry-use.ts'
 import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
@@ -60,7 +61,12 @@ import {
 	readLedger,
 	readSyncOutputs,
 } from './tdd-files.ts'
-import { SKIPPED_RECEIPTS_LABEL, UNTITLED_CALL_GONE, ZERO_CASE_REASONS } from './tdd.constants.ts'
+import {
+	CHANGE_LISTING_FAILED_NOTE,
+	SKIPPED_RECEIPTS_LABEL,
+	UNTITLED_CALL_GONE,
+	ZERO_CASE_REASONS,
+} from './tdd.constants.ts'
 import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
 import { testDependenciesReaderOf } from './test-dependencies.ts'
 import { listTestCalls } from './test-source.ts'
@@ -69,8 +75,9 @@ import { createVitestSelectionReader, projectsRunningFile } from './vitest-selec
 import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { ReadAcceptancesParams } from './accept-chain.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
-import type { MovedEntryUseLine, MovedEntryUseParams } from './moved-entry-use.types.ts'
+import type { MovedEntryReadsParams, MovedEntryUseLine } from './moved-entry-use.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CaseHashes,
@@ -128,7 +135,14 @@ export async function readTddState(params: {
 	if (listed.length === 0) {
 		// no case is collected: an accept never counts for an absent case, and no vitest selection is built (a red
 		// whose file left the change has no project to run)
-		const declared = readDeclaredOf({ root, lotFolder, ledger, current: new Map() })
+		const declared = readDeclaredOf({
+			root,
+			lotFolder,
+			ledger,
+			current: new Map(),
+			moves: movedEntries,
+			cases: [],
+		})
 		if ('failure' in declared) return declared
 		return {
 			cases: [],
@@ -158,6 +172,7 @@ export async function readTddState(params: {
 				moves: movedEntries,
 				ledger,
 				cases: [],
+				judged: () => false,
 				files: [],
 				acceptances: verifiedEntriesOf(declared.acceptances),
 				revisions: verifiedEntriesOf(declared.revisions),
@@ -190,7 +205,14 @@ export async function readTddState(params: {
 		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
 	})
 	// the lot file's entries checked at the cases as they are now (nit N5): read once their hashes are known
-	const declared = readDeclaredOf({ root, lotFolder, ledger, current: caseHashCurrentsOf(cases) })
+	const declared = readDeclaredOf({
+		root,
+		lotFolder,
+		ledger,
+		current: caseHashCurrentsOf(cases),
+		moves: movedEntries,
+		cases,
+	})
 	if ('failure' in declared) return declared
 	const acceptances = verifiedEntriesOf(declared.acceptances)
 	const revisions = verifiedEntriesOf(declared.revisions)
@@ -215,6 +237,21 @@ export async function readTddState(params: {
 		moved.map((file) => [file.file, hashTestCodeText({ file: file.file, text: file.text })]),
 	)
 	const duplicates = findDuplicateCaseIds(cases)
+	// state names no target: a case is judged when it is collected and not skipped as written (a listing reports every
+	// case `skipped`)
+	const judged = judgedAmong(cases.filter((testCase) => !isSkippedAsWritten(testCase)))
+	const moveReads = {
+		moves: movedEntries,
+		ledger,
+		cases,
+		judged,
+		files: listed.map((file) => ({ file: file.file, movedFile: movedFiles.has(file.file) })),
+		acceptances,
+		revisions,
+		retired,
+	}
+	// a moved base case a source's red is still asked of keeps `missing receipt`
+	const asked = new Set(askedTargetsOf(moveReads).map(caseLabel))
 	// cases moved out of a deleted or shrunk test file keep the base's proof (no receipt needed); a name two
 	// cases share names no single case to move
 	const moves = await readMoves({
@@ -285,7 +322,10 @@ export async function readTddState(params: {
 		return {
 			...id,
 			// a moved case with no receipt yet is the base's case, as a file moved with its bytes
-			status: status === 'missing receipt' && movedCases.has(caseLabel(id)) ? 'unchanged' : status,
+			status:
+				status === 'missing receipt' && movedCases.has(caseLabel(id)) && !asked.has(caseLabel(id))
+					? 'unchanged'
+					: status,
 			flags: flagsOf({ ledger, testCase: id }),
 			...(skipped.length && { skipped }),
 			...shown,
@@ -337,6 +377,7 @@ export async function readTddState(params: {
 			}),
 			targets: EVERY_CASE_TARGETED,
 			cases,
+			judged,
 			accounted: new Set(cases.map(caseLabel)),
 			moves: movedEntries,
 			acceptances,
@@ -351,22 +392,12 @@ export async function readTddState(params: {
 		...(hasMoves(moves) && { moves }),
 		acceptances: declared.acceptances,
 		revisions: declared.revisions,
-		movedUses: movedUsesOf({
-			moves: movedEntries,
-			ledger,
-			cases,
-			files: listed.map((file) => ({ file: file.file, movedFile: movedFiles.has(file.file) })),
-			acceptances,
-			revisions,
-			retired,
-		}),
+		movedUses: movedUsesOf(moveReads),
 	}
 }
 
 /** The use of each `moved` entry of the lot, read for the state: the gate and `lot status` print the same. */
-function movedUsesOf(
-	params: Omit<MovedEntryUseParams, 'entry'> & { moves: readonly LotMovedEntry[] },
-): MovedEntryUseLine[] {
+function movedUsesOf(params: MovedEntryReadsParams): MovedEntryUseLine[] {
 	return movedEntryReadsOf(params).map(({ entry, use }) => ({ entry, use }))
 }
 
@@ -404,6 +435,9 @@ function readDeclaredOf(params: {
 	lotFolder: string | undefined
 	ledger: TddLedger
 	current: AcceptCurrents
+	/** The lot's moved entries, the cases of the change now: what an accept travels along. */
+	moves: readonly LotMovedEntry[]
+	cases: ReadonlyArray<TestCaseId & { body: string }>
 }):
 	| {
 			acceptances: DeclaredCaseEntry[]
@@ -411,7 +445,11 @@ function readDeclaredOf(params: {
 			retired: readonly RetiredRed[]
 	  }
 	| { failure: string } {
-	const acceptances = readAcceptances(params)
+	const acceptances = readAcceptances({
+		...params,
+		bodyOf: bodyOfCases(params.cases),
+		inChange: params.cases,
+	})
 	if ('failure' in acceptances) return acceptances
 	const revisions = readRevisions(params)
 	if ('failure' in revisions) return revisions
@@ -421,6 +459,16 @@ function readDeclaredOf(params: {
 		package: readPackagePrefix({ root: params.root }),
 	})
 	return { acceptances, revisions, retired }
+}
+
+/** The test call of each case of a run, by the case: what a carried accept is checked over (`readAcceptances`). */
+export function bodyOfCases(
+	cases: ReadonlyArray<TestCaseId & { body: string }>,
+): (testCase: TestCaseId) => string | undefined {
+	const bodies = new Map(cases.map((testCase) => [caseLabel(testCase), testCase.body]))
+	return function bodyOfCase(testCase) {
+		return bodies.get(caseLabel(testCase))
+	}
 }
 
 /** Each case of a run at its case hash: what the readers of the lot file check its entries at. */
@@ -550,6 +598,29 @@ export async function readCaseHashes(params: {
 		}),
 	)
 	return { hashes, files: state.files }
+}
+
+/**
+ * The cases of the change as the real listing reads them (`readCaseHashes`), for an accept to travel from a case absent
+ * from them (a move, never a copy): read once, and only when a `moved` entry names a case. `CHANGE_UNKNOWN` when no
+ * entry could carry or the listing cannot be read: nothing travels (fail closed), and `notes` names why the listing
+ * failed, for the run to print.
+ */
+export async function readChangeCases(params: {
+	root: string
+	moves: readonly LotMovedEntry[]
+}): Promise<{ inChange: ReadAcceptancesParams['inChange']; notes: string[] }> {
+	if (!params.moves.some((move) => isCaseForm(move.to)))
+		return { inChange: CHANGE_UNKNOWN, notes: [] }
+	const listing = await readCaseHashes({ root: params.root })
+	if ('failure' in listing)
+		return {
+			inChange: CHANGE_UNKNOWN,
+			notes: [
+				fillMessage({ template: CHANGE_LISTING_FAILED_NOTE, values: { reason: listing.failure } }),
+			],
+		}
+	return { inChange: [...listing.hashes.values()].map((hashed) => hashed.testCase), notes: [] }
 }
 
 /** Something moved, something is ambiguous, or a base collect ran: the state carries the moves. */

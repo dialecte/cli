@@ -2,6 +2,18 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+	BODY_C,
+	CARRIED_ENTRY,
+	CARRY_REASON,
+	CASE_A,
+	CASE_A_IN_C_FILE,
+	CASE_C,
+	LABEL_A,
+	LABEL_A_IN_C_FILE,
+	LABEL_C,
+	MOVE_A_IN_C_FILE_TO_C,
+} from '../../../test/accept-chain.constants.ts'
+import {
 	EDITED_FILE_HASH,
 	THIRD_FILE_HASH,
 	NOW_HASH,
@@ -19,20 +31,25 @@ import {
 	ledgerOf,
 	receiptOf,
 } from '../../../test/accept-standing-fixtures.ts'
+import { NO_CARRY } from '../../../test/no-carry.constants.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { appendAcceptLine, fileHashOf } from './accept-evidence.ts'
+import { CHANGE_UNKNOWN } from './accept-chain.constants.ts'
+import { appendAcceptLine, fileHashOf, readAcceptLines } from './accept-evidence.ts'
 import {
+	confirmAcceptances,
 	fileHashCurrentsOf,
 	findCaseEntry,
 	readAcceptances,
 	readGoneEntries,
 	readTddExemption,
 } from './lot-declaration.ts'
+import { caseHashOfBody } from './select-cases.ts'
 import { ACCEPT_EVIDENCE_NONE, UNVERIFIED_WHY } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { ReadAcceptancesParams } from './accept-chain.types.ts'
 import type { AcceptCurrent, AcceptStoreLine } from './accept-evidence.types.ts'
 import type { TddLedger, TestCaseId, UnverifiedKind } from './tdd.types.ts'
 
@@ -50,7 +67,12 @@ function rootWith(declaration: unknown): string {
 describe('the lot file is strict', () => {
 	it('an unknown top-level key ("acept") → refused, naming it', () => {
 		expect(
-			readAcceptances({ root: rootWith({ acept: [] }), lotFolder: undefined, current: new Map() }),
+			readAcceptances({
+				root: rootWith({ acept: [] }),
+				lotFolder: undefined,
+				current: new Map(),
+				...NO_CARRY,
+			}),
 		).toEqual({
 			failure:
 				'.dialecte/lot.json: unknown key "acept" (known: tdd, accept, revised, gone, moved, mutation)',
@@ -68,6 +90,7 @@ describe('the lot file is strict', () => {
 				root: rootWith({ accept: [{ case: 'a.test.ts::a', reason: 'r', reasn: 'x' }] }),
 				lotFolder: undefined,
 				current: new Map(),
+				...NO_CARRY,
 			}),
 		).toEqual({
 			failure: '.dialecte/lot.json: unknown key "reasn" in an "accept" entry (known: case, reason)',
@@ -89,7 +112,9 @@ describe('the lot file is strict', () => {
 
 		expect(readTddExemption(root)).toEqual({ kind: 'exempt', reason: 'a rename' })
 		// a run that reaches no lot store and knows no case reads the entry unverified
-		expect(readAcceptances({ root, lotFolder: undefined, current: new Map() })).toEqual([
+		expect(
+			readAcceptances({ root, lotFolder: undefined, current: new Map(), ...NO_CARRY }),
+		).toEqual([
 			{
 				case: 'a.test.ts::a',
 				reason: 'r',
@@ -186,6 +211,7 @@ describe('readAcceptances: the structured kind of an unverified entry', () => {
 				lotFolder,
 				current: new Map([[LABEL, { testCase: TEST_CASE, current: row.current }]]),
 				ledger: row.ledger,
+				...NO_CARRY,
 			})
 
 			expect(read).toEqual([
@@ -271,6 +297,7 @@ describe('readAcceptances: an entry naming no project', () => {
 				PROJECT_CASES.map((entry) => [`${FILE}::a [${entry.testCase.project}]`, entry]),
 			),
 			ledger: ledgerOf([]),
+			...NO_CARRY,
 		})
 
 		expect(read).toEqual([
@@ -303,10 +330,13 @@ describe('an entry naming no project, for a case two projects run, is read for n
 		const read = readAcceptances({
 			root,
 			lotFolder,
+			...NO_CARRY,
 			current: fileHashCurrentsOf({
 				root,
 				entries: [{ case: WHOLE_ENTRY, reason: ACCEPT_REASON }],
 				known,
+				moves: NO_CARRY.moves,
+				inChange: NO_CARRY.inChange,
 			}),
 			ledger: ledgerOf(
 				known.map((testCase) => ({
@@ -336,4 +366,120 @@ describe('an entry naming no project, for a case two projects run, is read for n
 			expect(found).toEqual([undefined, undefined])
 		},
 	)
+})
+
+/** A's accept was signed at A's name over `BODY_C` (the call that moved). */
+const SOURCE_HASH = caseHashOfBody({ name: CASE_A.name, body: BODY_C })
+
+/** A package root holding C's test file, with no lot file. */
+function rootHoldingC(): string {
+	const root = temporaryFolder('dialecte-carried-accept-')
+	mkdirSync(join(root, 'src'))
+	writeFileSync(join(root, CASE_C.file), `${BODY_C}\n`)
+	return root
+}
+
+describe('fileHashCurrentsOf over a move', () => {
+	it('an accepted case moved to C in the same file, A gone from the change → C has a current at the bytes of its file', () => {
+		const root = rootHoldingC()
+
+		const currents = fileHashCurrentsOf({
+			root,
+			entries: [{ case: LABEL_A_IN_C_FILE, reason: CARRY_REASON }],
+			known: [CASE_A_IN_C_FILE],
+			moves: [MOVE_A_IN_C_FILE_TO_C],
+			inChange: [CASE_C],
+		})
+
+		expect(currents.get(LABEL_C)).toEqual({
+			testCase: CASE_C,
+			current: { fileHash: fileHashOf({ root, file: CASE_C.file }) },
+		})
+	})
+
+	const UNKNOWN_ROWS: Record<string, ReadAcceptancesParams['inChange']> = {
+		'an accepted case with a move to C, A kept in the change as a copy → currents as today: A at its own file, no key for C':
+			[CASE_A_IN_C_FILE, CASE_C],
+		'an accepted case with a move to C, no listing of the change known → currents as today: A at its own file, no key for C':
+			CHANGE_UNKNOWN,
+	}
+	for (const [name, inChange] of Object.entries(UNKNOWN_ROWS))
+		it(name, () => {
+			const root = rootHoldingC()
+
+			const currents = fileHashCurrentsOf({
+				root,
+				entries: [{ case: LABEL_A_IN_C_FILE, reason: CARRY_REASON }],
+				known: [CASE_A_IN_C_FILE],
+				moves: [MOVE_A_IN_C_FILE_TO_C],
+				inChange,
+			})
+
+			expect([...currents.entries()]).toEqual([
+				[
+					LABEL_A_IN_C_FILE,
+					{
+						testCase: CASE_A_IN_C_FILE,
+						current: { fileHash: fileHashOf({ root, file: CASE_C.file }) },
+					},
+				],
+			])
+		})
+})
+
+describe('confirmAcceptances over a move', () => {
+	it('a carried entry → a confirmed line under the label of A, at the per-source case hash and the file bytes of C', () => {
+		const root = rootHoldingC()
+		const lotFolder = temporaryFolder('dialecte-carried-accept-store-')
+		const accepted = {
+			...acceptLineOf({ evidence: 'person', caseHash: SOURCE_HASH }),
+			case: LABEL_A,
+		}
+		appendAcceptLine({ lotFolder, line: accepted })
+		const now = new Date('2026-12-25T12:00:00.000Z')
+
+		confirmAcceptances({
+			root,
+			lotFolder,
+			acceptances: [CARRIED_ENTRY],
+			// the run reads C at its own name's hash: the line is written at A's name over C's call
+			current: new Map([
+				[
+					LABEL_C,
+					{
+						testCase: CASE_C,
+						current: { caseHash: caseHashOfBody({ name: CASE_C.name, body: BODY_C }) },
+					},
+				],
+			]),
+			bodyOf: (testCase) => (testCase.name === CASE_C.name ? BODY_C : undefined),
+			now,
+		})
+
+		expect(readAcceptLines({ lotFolder, package: '' })).toEqual([
+			// every appended line names the build that judged it
+			{ ...accepted, judge: expect.any(Object) },
+			{
+				kind: 'confirmed',
+				package: '',
+				case: LABEL_A,
+				caseHash: SOURCE_HASH,
+				fileHash: fileHashOf({ root, file: CASE_C.file }),
+				at: now.toISOString(),
+				judge: expect.any(Object),
+			},
+		])
+	})
+})
+
+describe('findCaseEntry over a carried entry', () => {
+	it('a carried entry as readAcceptances returns it → found under the label of C, none under the label of A', () => {
+		const entries = [CARRIED_ENTRY]
+
+		const found = [CASE_C, CASE_A].map((testCase) =>
+			findCaseEntry({ entries, testCase, list: 'accept' }),
+		)
+
+		expect(found).toEqual([CARRIED_ENTRY, undefined])
+	})
 })

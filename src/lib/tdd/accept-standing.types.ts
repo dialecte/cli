@@ -7,6 +7,7 @@ export type AcceptStanding =
 	| 'receipt-not-written'
 	| 'other-version'
 	| 'unbacked'
+	| 'retired'
 
 export type AcceptStandingParams = {
 	testCase: TestCaseId

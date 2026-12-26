@@ -759,6 +759,13 @@ export const MOVED_PASSES_ON_BASE =
 /** A moved case refused: `{from}` holds no red receipt to carry. */
 export const MOVED_NO_RED = 'moved from {from}, which holds no red receipt'
 
+/**
+ * A run's note when the change's cases cannot be listed while a `moved` entry names a case: no accept travels along a
+ * move (the run fails closed), `{reason}` the listing's failure.
+ */
+export const CHANGE_LISTING_FAILED_NOTE =
+	'moved entries: the change cannot be listed, so no accept travels along a move: {reason}'
+
 /** The keys of a `gone` entry. */
 export const GONE_ENTRY_KEYS: readonly string[] = ['file', 'reason']
 
@@ -1583,6 +1590,7 @@ export const UNVERIFIED_WHY = {
 	noAcceptLine: 'the lot store holds no accept line for it',
 	caseChanged: 'its evidence is of another version of the case',
 	notRead: 'no case of this run has that name',
+	retiredRevised: 'retired: revised',
 	noRevisionLine: 'the lot store holds no revision line for it',
 	startNotInEvents: "no test-writer start at {start} in the lot's events",
 	beforeStart: 'the revision ({at}) is before the test-writer start at {start}',

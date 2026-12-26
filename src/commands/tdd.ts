@@ -109,6 +109,7 @@ import {
 import {
 	booksFilesOf,
 	isFileAsFrozen,
+	judgedAmong,
 	namesNothing,
 	unaccountedLine,
 	unaccountedRedsOf,
@@ -123,6 +124,8 @@ import {
 	listUnchangedDependents,
 } from '../lib/tdd/helper-dependents.ts'
 import { listMisplacedHelpers, misplacedHelperLinesOf } from '../lib/tdd/helper-placement.ts'
+import { NO_MOVED_FILES } from '../lib/tdd/judged-by-green.constants.ts'
+import { isCaseJudgedByGreen } from '../lib/tdd/judged-by-green.ts'
 import {
 	confirmAcceptances,
 	findCaseEntry,
@@ -131,6 +134,7 @@ import {
 	readRevisions,
 	readMovedEntries,
 	findMovedFroms,
+	isRevisedCase,
 	revisionOfHelper,
 	unverifiedNoteOf,
 	verifiedEntriesOf,
@@ -138,7 +142,9 @@ import {
 import { evidenceLinesOf } from '../lib/tdd/lot-symbol-evidence-lines.ts'
 import { createModuleResolver } from '../lib/tdd/module-resolver.ts'
 import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
+import { chainKnownOf } from '../lib/tdd/moved-chain.ts'
 import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
+import { holdsCallOf, sourceVerdictOf } from '../lib/tdd/moved-source-verdict.ts'
 import { listOwnCode, targetResolverOf } from '../lib/tdd/own-code.ts'
 import {
 	filesMovedBack,
@@ -169,7 +175,6 @@ import { runTestCases, testFileOf } from '../lib/tdd/run-test-cases.ts'
 import {
 	caseHashOfBody,
 	modulesOf,
-	isTargeted,
 	parseTargets,
 	resolveTargets,
 	targetedNames,
@@ -190,10 +195,12 @@ import {
 	readSyncOutputs,
 } from '../lib/tdd/tdd-files.ts'
 import {
+	bodyOfCases,
 	caseHashCurrentsOf,
 	findingLine,
 	movesLines,
 	readChange,
+	readChangeCases,
 	readTddState,
 	skippedReceiptsLine,
 } from '../lib/tdd/tdd-state.ts'
@@ -272,6 +279,7 @@ import { judgeZeroCaseFiles, zeroCaseLines } from '../lib/tdd/zero-case-verdict.
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
 import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
@@ -659,6 +667,10 @@ function readRunDeclarations(params: {
 	lotFolder: string | undefined
 	ledger: TddLedger
 	cases: readonly RunCase[]
+	/** The lot's moved entries. */
+	moves: readonly LotMovedEntry[]
+	/** The cases of the real change (`readChangeCases`), never the run's own cases: a run may read a subset of it. */
+	inChange: ReadAcceptancesParams['inChange']
 }): RunDeclarations | { failure: string } {
 	const { root, lotFolder, ledger } = params
 	const acceptances = readAcceptances({
@@ -666,6 +678,9 @@ function readRunDeclarations(params: {
 		lotFolder,
 		ledger,
 		current: caseHashCurrentsOf(params.cases),
+		moves: params.moves,
+		bodyOf: bodyOfCases(params.cases),
+		inChange: params.inChange,
 	})
 	if ('failure' in acceptances) return acceptances
 	const revisions = readRevisions({ root, lotFolder })
@@ -896,11 +911,17 @@ async function runRed(params: {
 		})
 	const run = { ...listed, cases: guard.cases }
 	const { unlisted } = run
+	const { inChange, notes: changeNotes } = await readChangeCases({
+		root,
+		moves: params.admission.moves,
+	})
 	const declarations = readRunDeclarations({
 		root,
 		lotFolder: params.admission.lotFolder,
 		ledger: context.ledger,
 		cases: run.cases,
+		moves: params.admission.moves,
+		inChange,
 	})
 	if ('failure' in declarations)
 		return resultOf({ exitCode: 1, lines: [`tdd red: ${declarations.failure}`] })
@@ -1042,6 +1063,24 @@ async function runRed(params: {
 		lot: lotNameOf(params.admission.lotFolder),
 	})
 	const onBase = new Map([...ranGreenOnBase, ...covered.judged])
+	// a source judged red in this very run is named at this run's red
+	const redNow = new Map(
+		judgements
+			.map((judgement) => onBase.get(judgement) ?? judgement)
+			.filter(({ kind, flags }) => kind === 'red' && !flags.includes('rollback'))
+			.map(({ testCase }) => [caseLabel(testCase), { at, caseHash: testCase.caseHash }]),
+	)
+	const movedSources = {
+		moves: params.admission.moves,
+		revisions,
+		cases: run.cases,
+		known: chainKnownOf({ ledger: context.ledger, cases: run.cases }),
+		latestRedOf: (testCase: TestCaseId) =>
+			redNow.get(caseLabel(testCase)) ??
+			countingOfCase({ context, testCase, acceptances, revisions })
+				.counting.filter((receipt) => receipt.kind === 'red')
+				.at(-1),
+	}
 	let notCounted = 0
 	for (const judgedRun of judgedRuns) {
 		const { file } = judgedRun
@@ -1068,6 +1107,7 @@ async function runRed(params: {
 						...(judgement.reason && { reason: judgement.reason }),
 						...(judgement.flags.length && { flags: judgement.flags }),
 						...(judgement.carriedFrom && { carriedFrom: judgement.carriedFrom }),
+						...movedFromFieldOf({ ...movedSources, judgement }),
 						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
 						...overlayFieldsOf(judgement),
 						at,
@@ -1227,6 +1267,8 @@ async function runRed(params: {
 		lotFolder: params.admission.lotFolder,
 		acceptances,
 		current: caseHashCurrentsOf(run.cases),
+		bodyOf: bodyOfCases(run.cases),
+		known: chainKnownOf({ ledger: context.ledger, cases: run.cases }),
 		now: context.now(),
 	})
 	if (covered.refusedTogether) lines.push(covered.refusedTogether)
@@ -1246,6 +1288,7 @@ async function runRed(params: {
 	return finish({
 		context,
 		lines: [
+			...changeNotes,
 			...notes,
 			...helperNotes.filter((note) => !notes.includes(note)),
 			...guard.flaky,
@@ -1948,7 +1991,7 @@ async function decideMovedCases(params: {
 	files: readonly ChangedTestFile[]
 	cases: readonly RunCase[]
 	moves: readonly LotMovedEntry[]
-	acceptances: readonly LotCaseEntry[]
+	acceptances: readonly DeclaredCaseEntry[]
 	revisions: readonly LotCaseEntry[]
 	testCode: ReadonlyMap<string, string>
 	dependenciesOf: (file: string) => readonly string[]
@@ -2175,7 +2218,7 @@ function readMovedCarries(params: {
 	files: ReadonlyMap<string, ChangedTestFile>
 	cases: readonly RunCase[]
 	moves: readonly LotMovedEntry[]
-	acceptances: readonly LotCaseEntry[]
+	acceptances: readonly DeclaredCaseEntry[]
 	revisions: readonly LotCaseEntry[]
 	testCode: ReadonlyMap<string, string>
 	dependenciesOf: (file: string) => readonly string[]
@@ -2183,7 +2226,7 @@ function readMovedCarries(params: {
 	const { context } = params
 	const carries = new Map<string, MovedCarry>()
 	if (params.moves.length === 0) return carries
-	const known = ledgerCasesOf({ ledger: context.ledger })
+	const known = chainKnownOf({ ledger: context.ledger, cases: params.cases })
 	/** The receipts of a case the read rule counts. */
 	function countedOf(testCase: TestCaseId): TddReceipt[] {
 		return countingOfCase({
@@ -2217,9 +2260,18 @@ function movedCarryOf(params: {
 	testCode: ReadonlyMap<string, string>
 	dependenciesOf: (file: string) => readonly string[]
 	countedOf: (testCase: TestCaseId) => TddReceipt[]
+	/** The accept entries that count: one carried to the case from a source of its chain stands in for a red. */
+	acceptances: readonly DeclaredCaseEntry[]
+	/** The `revised` entries that count: a case edited under one falls through to the ordinary revised path. */
+	revisions: readonly LotCaseEntry[]
 }): MovedCarry | undefined {
 	const { testCase } = params
-	let refusal: string | undefined
+	const refusals: string[] = []
+	const targetRevised =
+		findCaseEntry({ entries: params.revisions, testCase, list: 'revised' }) !== undefined
+	const accept = findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' })
+	const targetAccepted =
+		accept !== undefined && accept.carriedFrom === undefined && accept.unverified === undefined
 	for (const { entry, from } of params.froms) {
 		const fromLabel = caseLabel(from)
 		const red = params
@@ -2239,15 +2291,25 @@ function movedCarryOf(params: {
 			red !== undefined && sameCall && differing.length === 0
 				? ownCodeUnlikeRed({ ...params, root: params.context.root, red, from })
 				: undefined
-		if (red !== undefined && ownCode?.kind === 'kept') return { kind: 'carry', from, red }
-		// a file entry speaks only where its earlier file held the case's red
-		if (refusal === undefined && (red !== undefined || isCaseForm(entry.to)))
-			refusal = movedRefusalOf({ red, sameCall, differing, ownCode }).replace(
-				'{from}',
-				() => fromLabel,
-			)
+		const verdict = sourceVerdictOf({
+			red: red !== undefined,
+			sameCall,
+			kept: ownCode?.kind === 'kept',
+			caseEntry: isCaseForm(entry.to),
+			targetRevised,
+			targetAccepted,
+		})
+		if (verdict === 'carry' && red !== undefined) return { kind: 'carry', from, red }
+		// a skipped source is judged by the case's own path (revised, its own accept, or a new case)
+		if (verdict === 'skip') continue
+		// each source tried is named, nearest first
+		refusals.push(
+			movedRefusalOf({ red, sameCall, differing, ownCode }).replace('{from}', () => fromLabel),
+		)
 	}
-	return refusal === undefined ? undefined : { kind: 'refused', reason: refusal }
+	// a source's accept that verifies for the case needs no red of its source: the case is accepted, not refused
+	if (accept?.carriedFrom !== undefined) return undefined
+	return refusals.length === 0 ? undefined : { kind: 'refused', reason: refusals.join('; ') }
 }
 
 /** Why a moved case carries no red from one earlier case, its earlier label left as `{from}`. */
@@ -2363,9 +2425,60 @@ function judgeMoved(params: {
 		detail: MOVED_FROM.replace('{from}', () => fromLabel),
 		...(carry.red.message !== undefined && { message: carry.red.message }),
 		flags: ['moved'],
+		// the case it is carried from, then those that case's own red answers for
+		movedFrom: [{ case: fromLabel, at: carry.red.at }, ...(carry.red.movedFrom ?? [])],
 		productionHash: carry.red.productionHash,
 		...overlayFieldsOf(params.onBase),
 	}
+}
+
+/**
+ * The `movedFrom` of a red's receipt: what a carried red names, else the latest red of each earlier case the lot's
+ * `moved` entries name, when this case holds that red's call and the earlier case is no other row of it
+ * (`standsBesideOf`), or a case-form `revised` entry names this case; no field on another kind, or with none.
+ */
+function movedFromFieldOf(params: {
+	judgement: RedJudgement
+	moves: readonly LotMovedEntry[]
+	revisions: readonly LotCaseEntry[]
+	/** The cases of the run. */
+	cases: readonly RunCase[]
+	/** The cases the entries are read among (`chainKnownOf`). */
+	known: readonly TestCaseId[]
+	/** A case's latest counting red, this run's included. */
+	latestRedOf: (testCase: TestCaseId) => Pick<TddReceipt, 'at' | 'caseHash'> | undefined
+}): Pick<TddReceipt, 'movedFrom'> {
+	const { judgement, moves, revisions, cases, known } = params
+	const { testCase } = judgement
+	if (judgement.kind !== 'red') return {}
+	const movedFrom =
+		judgement.movedFrom ??
+		findMovedFroms({ entries: moves, testCase: idOf(testCase), known }).flatMap(({ from }) => {
+			const red = params.latestRedOf(from)
+			if (red === undefined) return []
+			const named =
+				isRevisedCase({ revisions, testCase }) ||
+				(holdsCallOf({ from, red, target: testCase }) &&
+					!standsBesideOf({ from, target: testCase, cases }))
+			return named ? [{ case: caseLabel(from), at: red.at }] : []
+		})
+	return movedFrom.length > 0 ? { movedFrom } : {}
+}
+
+/**
+ * Whether the run still holds the source in the target's file with the same call: two cases of one test call (a loop, a
+ * table) share its text, never what each asserts, so neither is a move of the other.
+ */
+function standsBesideOf(params: {
+	from: TestCaseId
+	target: RunCase
+	cases: readonly RunCase[]
+}): boolean {
+	const { from, target, cases } = params
+	return (
+		from.file === target.file &&
+		cases.some((one) => caseLabel(one) === caseLabel(from) && one.body === target.body)
+	)
 }
 
 /** The status notes naming the files laid over the base and which of them the lot modifies. */
@@ -2667,11 +2780,17 @@ async function runGreen(params: {
 	const greenRun = await runAndResolveGreen({ admitted, files, movedFiles })
 	if ('result' in greenRun) return greenRun.result
 	const { context, modules, cases, unlisted, isSkippedAtThisRun } = greenRun
+	const { inChange, notes: changeNotes } = await readChangeCases({
+		root,
+		moves: params.admission.moves,
+	})
 	const declarations = readRunDeclarations({
 		root,
 		lotFolder: params.admission.lotFolder,
 		ledger,
 		cases,
+		moves: params.admission.moves,
+		inChange,
 	})
 	if ('failure' in declarations)
 		return resultOf({ exitCode: 1, lines: [`tdd green: ${declarations.failure}`] })
@@ -2714,11 +2833,12 @@ async function runGreen(params: {
 	const freezeOf = freezeReaderOf({ ledger, testCode })
 	/** The case is one this green judges: run and targeted; of a moved file, run or skipped only at this run. */
 	function isJudgedByGreen(testCase: RunCase): boolean {
-		if (!movedFiles.has(testCase.file)) return isJudgedByRun({ testCase, context })
-		return (
-			isTargeted({ testCase, targets: context.targets }) &&
-			(!NOT_RUN_CASE_STATES.includes(testCase.state) || isSkippedAtThisRun(testCase))
-		)
+		return isCaseJudgedByGreen({
+			testCase,
+			targets: context.targets,
+			movedFiles,
+			isSkippedAtThisRun,
+		})
 	}
 	// the ledger's red cases, read once: the cut-title orphans of a case with no proof are among them
 	const redCases = ledgerCasesOf({ ledger: context.ledger, kind: 'red' })
@@ -2873,6 +2993,7 @@ async function runGreen(params: {
 			}),
 			targets: context.targets,
 			cases,
+			judged: judgedAmong(verdicts.map(({ testCase }) => testCase)),
 			accounted: new Set(
 				[...verdicts.map(({ testCase }) => testCase), ...listedMembers].map(caseLabel),
 			),
@@ -2895,6 +3016,8 @@ async function runGreen(params: {
 		lotFolder: params.admission.lotFolder,
 		acceptances,
 		current: caseHashCurrentsOf(cases),
+		bodyOf: bodyOfCases(cases),
+		known: chainKnownOf({ ledger: context.ledger, cases }),
 		now: context.now(),
 	})
 	const summary = `tdd green: ${countLines({ lines, label: 'green' })} green, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(rollbackLabels.size)}`
@@ -2911,7 +3034,7 @@ async function runGreen(params: {
 	const note = namedGreenNoteOf({ context: params.context, lotFolder: params.admission.lotFolder })
 	return finish({
 		context,
-		lines: [...notes, ...lines],
+		lines: [...changeNotes, ...notes, ...lines],
 		summary,
 		refused,
 		notCounted: rollbackLabels.size,
@@ -2966,8 +3089,12 @@ async function recordTddPart(params: {
 
 /** The case is one the run judges: it ran (not skipped) and the command line targets it. */
 function isJudgedByRun(params: { testCase: RunCase; context: TddContext }): boolean {
-	const { testCase } = params
-	return testCase.state !== 'skipped' && isTargeted({ testCase, targets: params.context.targets })
+	return isCaseJudgedByGreen({
+		testCase: params.testCase,
+		targets: params.context.targets,
+		movedFiles: NO_MOVED_FILES,
+		isSkippedAtThisRun: () => false,
+	})
 }
 
 /**
