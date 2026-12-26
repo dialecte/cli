@@ -118,6 +118,9 @@ def pytest_make_collect_report(collector):
     if report.failed:
         module["errors"].append(collection_error(report))
         return
+    # a module that skips itself: reading it again would raise `Skipped`, which ends pytest with an internal error
+    if report.skipped:
+        return
     try:
         module["name"] = collector.obj.__name__
     except Exception:  # noqa: BLE001 - a module that did not import has no name to follow

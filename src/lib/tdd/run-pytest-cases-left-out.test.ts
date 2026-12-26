@@ -29,6 +29,11 @@ const BROKEN_TEST_TEXT = [
 	'',
 ].join('\n')
 
+const SKIPPED_TEST_FILE = 'tests/test_skipped.py'
+const IMPORTORSKIP_TEST_TEXT =
+	'import pytest\n\npytest.importorskip("missing_module_of_the_skipped_file")\n'
+const MODULE_SKIP_TEST_TEXT = 'import pytest\n\npytest.skip("off", allow_module_level=True)\n'
+
 const MEASURING_TOML_TEXT = [
 	'[tool.pytest.ini_options]',
 	'pythonpath = ["."]',
@@ -111,4 +116,30 @@ describe('runPytestCases leaves out', { timeout: PYTHON_RUN_CASE_TIMEOUT }, () =
 		).resolves.toMatchObject([{ cases: [{ name: 'test_one', state: 'passed' }] }])
 		expect(existsSync(join(root, 'coverage.txt'))).toBe(false)
 	})
+
+	const SKIPPED: Record<string, { text: string; filter: 'all' | 'collect'; state: string }> = {
+		'a run, a named module that imports a missing module with importorskip → no case, no error, the other file passes':
+			{ text: IMPORTORSKIP_TEST_TEXT, filter: 'all', state: 'passed' },
+		'a run, a named module that skips itself at module level → no case, no error, the other file passes':
+			{ text: MODULE_SKIP_TEST_TEXT, filter: 'all', state: 'passed' },
+		'a collect, a named module that skips itself at module level → no case, no error, the other file listed':
+			{ text: MODULE_SKIP_TEST_TEXT, filter: 'collect', state: 'skipped' },
+	}
+
+	for (const [name, row] of Object.entries(SKIPPED))
+		it(name, async () => {
+			const root = createPythonPackage({
+				written: { [ADD_PYTEST_FILE]: TRIVIAL_TEST_TEXT, [SKIPPED_TEST_FILE]: row.text },
+			})
+
+			await expect(
+				runPytestCases({ root, files: [ADD_PYTEST_FILE, SKIPPED_TEST_FILE], filter: row.filter }),
+			).resolves.toMatchObject([
+				{
+					file: expect.stringMatching(/tests\/test_add\.py$/),
+					cases: [{ name: 'test_one', state: row.state }],
+				},
+				{ file: expect.stringMatching(/tests\/test_skipped\.py$/), errors: [], cases: [] },
+			])
+		})
 })
