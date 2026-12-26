@@ -158,13 +158,33 @@ const readCases: ReadCase[] = [
 		eol: '\r\n',
 		expected: { designs: [PREFIX], verdict: READ_READY },
 	},
-	...['**3. Verdict: NOT READY**', '> **- Verdict: NOT READY**', '- **> Verdict: NOT READY**'].map(
-		(line) => ({
-			name: `O-11: ${line} under a READY -> disagree`,
-			lines: [DESIGN, READY, '', line],
-			expected: { designs: [PREFIX], verdict: DISAGREE },
-		}),
-	),
+	...[
+		'**3. Verdict: NOT READY**',
+		'> **- Verdict: NOT READY**',
+		'- **> Verdict: NOT READY**',
+		'**3.** Verdict: NOT READY',
+		'**3**. Verdict: NOT READY',
+		'**Ver**dict: NOT READY',
+		'<b>Verdict:</b> NOT READY',
+		'[Verdict](x.md): NOT READY',
+		'- [x] Verdict: NOT READY',
+		'| 3 | Verdict: NOT READY |',
+		'iv. Verdict: NOT READY',
+		'<!-- Verdict: NOT READY -->',
+	].map((line) => ({
+		name: `O-11: ${line} under a READY -> disagree`,
+		lines: [DESIGN, READY, '', line],
+		expected: { designs: [PREFIX], verdict: DISAGREE },
+	})),
+	...[
+		'Final Verdict: NOT READY',
+		'**3. Design:** only the section',
+		'The old review said "Verdict: NOT READY" and is gone.',
+	].map((line) => ({
+		name: `O-11: ${line} under a READY -> ready`,
+		lines: [DESIGN, READY, '', line],
+		expected: { designs: [PREFIX], verdict: READ_READY },
+	})),
 	{
 		name: 'O-11: emphasis on a word of a sentence that mentions the verdict -> ready',
 		lines: [DESIGN, READY, '', 'The **last** Verdict: NOT READY is gone.'],

@@ -9,6 +9,8 @@ import { designHashOf } from './design-records.ts'
 import {
 	OPEN_FENCE_VERDICT,
 	REVIEW_OPENING_KEYS,
+	REVIEW_INLINE_MARKUP,
+	REVIEW_LEADING_NOISE,
 	REVIEW_PRINTED_KEYS,
 	REVIEW_SUPERSEDES_KEY,
 	VERDICT_NOT_READ,
@@ -359,16 +361,9 @@ function fenceAfter(params: FenceStep): OpenFence | undefined {
 	return closes ? undefined : fence
 }
 
-/** A trimmed line with its quote, heading, list and emphasis marks stripped until none leads it. */
+/** A trimmed line from its first word on, its inline markup gone wherever it stood. */
 function unmarkedLineOf(line: string): string {
-	const { quote, heading, list } = REVIEW_LINE_MARKERS
-	let rest = line
-	for (;;) {
-		const block = quote.exec(rest) ?? heading.exec(rest) ?? list.exec(rest)
-		const marker = block ?? REVIEW_LEADING_EMPHASIS.exec(rest)
-		if (marker === null) return rest
-		rest = rest.slice(marker[0].length)
-	}
+	return line.replace(REVIEW_INLINE_MARKUP, '').replace(REVIEW_LEADING_NOISE, '')
 }
 
 /** An open fence's verdict, else that of its lines; a READY or none with a key line further down is not read. */
