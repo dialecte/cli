@@ -26,12 +26,16 @@ import type { DeclaredCaseEntry, TddReceipt, TestCaseId } from './tdd.types.ts'
 export function acceptStandingOf(params: AcceptStandingParams): AcceptStanding {
 	const { testCase, caseHash, counting } = params
 	if (params.proven) return 'none'
-	const entry = params.declared.find((candidate) =>
+	const naming = params.declared.filter((candidate) =>
 		entryNamesCase({ entry: candidate.case, testCase, list: 'accept' }),
 	)
+	// several entries can name one case (a carried one beside another): a verified one speaks for it
+	const entry = naming.find((candidate) => candidate.unverified === undefined) ?? naming[0]
 	if (entry === undefined) return 'none'
-	if (entry.unverified !== undefined)
+	if (entry.unverified !== undefined) {
+		if (entry.unverifiedKind === 'retired') return 'retired'
 		return entry.unverifiedKind === 'other-version' ? 'other-version' : 'unbacked'
+	}
 	return counting.some((receipt) => receipt.kind === 'accepted' && receipt.caseHash === caseHash)
 		? 'counts'
 		: 'receipt-not-written'
@@ -40,8 +44,11 @@ export function acceptStandingOf(params: AcceptStandingParams): AcceptStanding {
 /** The note a standing shows on the case's line; undefined for a standing with none. */
 export function acceptStandingNoteOf(params: AcceptStandingNoteParams): string | undefined {
 	const { standing, testCase } = params
-	if (standing !== 'receipt-not-written' && standing !== 'other-version') return undefined
+	if (standing !== 'receipt-not-written' && standing !== 'other-version' && standing !== 'retired')
+		return undefined
 	const label = caseLabel(testCase)
+	if (standing === 'retired')
+		return fillMessage({ template: ACCEPT_STANDING_NOTES.retired, values: { case: label } })
 	if (standing === 'receipt-not-written')
 		return fillMessage({
 			template: ACCEPT_STANDING_NOTES.receiptNotWritten,

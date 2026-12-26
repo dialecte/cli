@@ -22,18 +22,20 @@ import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
 import { stationCheckOf } from '../store/station-check.ts'
 import { runningStationCheck } from '../store/station-issues.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
-import { ledgerCasesOf } from '../tdd/case-id.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
 import { countingReceipts } from '../tdd/counting-receipts.ts'
 import {
 	entryNamesCase,
 	fileHashCurrentsOf,
+	noBodyOf,
 	readAcceptances,
 	readDeclaredCases,
+	readMovedEntries,
 	readRevisions,
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
+import { chainKnownOf } from '../tdd/moved-chain.ts'
 import { readRetiredReds } from '../tdd/retired-reds.ts'
 import {
 	hashProduction,
@@ -304,6 +306,12 @@ function listStaleCases(params: {
 	// the hook lists no case: an accept is checked at its test file's bytes now (nit N6)
 	const declared = readDeclaredCases({ path: join(cwd, LOT_FILE), list: 'accept' })
 	const lotFolder = ownLotFolderOf({ cwd })
+	// the lot file's moves: a failing read is the step's own refusal, here none travels
+	const readMoves = readMovedEntries(cwd)
+	const moves = 'failure' in readMoves ? [] : readMoves
+	// the judged cases are the change's listing: an accept travels only from a case absent from them
+	const inChange = params.cases.map(idOfJudged)
+	const known = 'failure' in ledger ? [] : chainKnownOf({ ledger, cases: inChange })
 	const read = {
 		acceptances:
 			'failure' in declared
@@ -314,8 +322,15 @@ function listStaleCases(params: {
 						current: fileHashCurrentsOf({
 							root: cwd,
 							entries: declared,
-							known: 'failure' in ledger ? [] : ledgerCasesOf({ ledger }),
+							known,
+							moves,
+							inChange,
 						}),
+						known,
+						moves,
+						// the hook reads no test call: a carried accept is read at the file's bytes
+						bodyOf: noBodyOf,
+						inChange,
 					}),
 		revisions: readRevisions({ root: cwd, lotFolder }),
 	}

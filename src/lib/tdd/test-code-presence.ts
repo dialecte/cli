@@ -154,12 +154,20 @@ export function declaredPathRefusalOf(params: {
 			removeWords: [entry.from, entry.to],
 		})),
 	]
+	// the middle of a move chain: a file one entry moves to and another moves from, no file anywhere
+	const hops = params.moved
+		.map((entry) => ({ from: splitCaseId(entry.from).file, to: splitCaseId(entry.to).file }))
+		// an entry within one file is no hop between files
+		.filter(({ from, to }) => from !== to)
+	const toFiles = new Set(hops.map(({ to }) => to))
+	const chained = new Set(hops.map(({ from }) => from).filter((file) => toFiles.has(file)))
 	// the old path of each rename git pairs, to its new path
 	const renamedTo = new Map(
 		[...listRenames(params.presence)].map(([file, from]) => [from, file] as const),
 	)
 	for (const { list, paths, removeWords } of declared)
 		for (const path of paths) {
+			if (list === 'moved' && chained.has(path) && !existsSync(join(params.root, path))) continue
 			const remove = fillMessage({
 				template: UNUSED_ENTRY_REMOVE,
 				values: { list, entry: removeWords.map((word) => shellWord(word)).join(' ') },
