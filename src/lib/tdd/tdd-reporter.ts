@@ -1,9 +1,10 @@
 /**
  * The vitest reporter `dialecte tdd` runs a package's tests with: at the end of the run it writes every test
  * file it saw - its collection errors, and each case with its full name, state, project, location and
- * errors (name, message, parsed frames) - as JSON to the file `DIALECTE_TDD_REPORT` names. At the start of the
- * run it keeps every project's case titles whole. Loaded by vitest from the cli's own folder: it imports nothing
- * at run time but node's file system (its constants file is bundled into it).
+ * errors (name, message, parsed frames, the matcher that answered "no") - as JSON to the file
+ * `DIALECTE_TDD_REPORT` names. At the start of the run it keeps every project's case titles whole. Loaded by
+ * vitest from the cli's own folder: it imports nothing at run time but node's file system (its constants file is
+ * bundled into it).
  */
 import { writeFileSync } from 'node:fs'
 
@@ -61,6 +62,7 @@ function reportModule(testModule: TestModule): ReportedModule {
 }
 
 function reportError(error: RunnerError): ReportedError {
+	const failedMatcher = failedMatcherOf(error)
 	return {
 		...(error.name && { name: error.name }),
 		...(typeof error.code === 'string' && { code: error.code }),
@@ -70,7 +72,20 @@ function reportError(error: RunnerError): ReportedError {
 			line: frame.line,
 			column: frame.column,
 		})),
+		...(failedMatcher && { failedMatcher }),
 	}
+}
+
+/**
+ * The matcher vitest says answered "no", read from the error itself, never its cause; undefined for an error that
+ * names none.
+ */
+function failedMatcherOf(error: RunnerError): string | undefined {
+	const context = error.__vitest_error_context__
+	if (typeof context !== 'object' || context === null || !('assertionName' in context))
+		return undefined
+	const { assertionName } = context
+	return typeof assertionName === 'string' && assertionName !== '' ? assertionName : undefined
 }
 
 /** A message cut at `REPORTED_MESSAGE_LIMIT` characters, the rest counted; a shorter one whole. */

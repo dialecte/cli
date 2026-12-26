@@ -36,7 +36,20 @@ function isProductionFile(path: string): boolean {
 	return !path.includes('.test.') && !path.includes('/node_modules/')
 }
 
-type Case = { error: ReportedError; atImport?: boolean; kind: FailureKind; message?: string }
+/** A reported error, with the matcher the runner says answered "no". */
+type MarkedError = ReportedError & { failedMatcher?: string }
+
+type Case = { error: MarkedError; atImport?: boolean; kind: FailureKind; message?: string }
+
+/** A failed matcher's error as reported: a plain `Error` naming the matcher, thrown at an `expect(...)` of the test. */
+function failedMatcherError(params: { matcher: string; message: string }): MarkedError {
+	return {
+		name: 'Error',
+		message: params.message,
+		failedMatcher: params.matcher,
+		frames: [frameAt({ line: 3, call: 'add(1, 2)' })],
+	}
+}
 
 const CASES: Record<string, Case> = {
 	'an AssertionError → assertion, its message kept': {
@@ -177,6 +190,83 @@ const CASES: Record<string, Case> = {
 	},
 	'any other error → error': {
 		error: { name: 'Error', message: 'ENOENT: no such file', frames: [] },
+		kind: 'error',
+	},
+	'an Error a failed matcher left (toBeOneOf) → assertion, its message kept': {
+		error: failedMatcherError({ matcher: 'toBeOneOf', message: 'expect(received).toBeOneOf()' }),
+		kind: 'assertion',
+		message: 'expect(received).toBeOneOf()',
+	},
+	"an Error a failed custom matcher left, its message like a timeout's → assertion": {
+		error: failedMatcherError({ matcher: 'toBeSync', message: 'Test timed out in 100ms.' }),
+		kind: 'assertion',
+	},
+	"the stub's message on a failed matcher, outside expect(...) → not-implemented-outside-assertion":
+		{
+			error: {
+				name: 'Error',
+				message: 'not implemented: add',
+				failedMatcher: 'toBeSync',
+				frames: [STUB_FRAME, frameAt({ line: 4, call: 'add(1, 2)' })],
+			},
+			kind: 'not-implemented-outside-assertion',
+		},
+	'a failed toMatchScreenshot → error': {
+		error: failedMatcherError({
+			matcher: 'toMatchScreenshot',
+			message: 'expect(element).toMatchScreenshot()\n\nNo existing reference screenshot found.',
+		}),
+		kind: 'error',
+	},
+	'a toMatchAriaSnapshot that never settled → error': {
+		error: failedMatcherError({
+			matcher: 'toMatchAriaSnapshot',
+			message: 'poll() did not produce a stable snapshot within the timeout',
+		}),
+		kind: 'error',
+	},
+	'a failed toMatchImageSnapshot, its message without the word snapshot → error': {
+		error: failedMatcherError({
+			matcher: 'toMatchImageSnapshot',
+			message: 'Expected image to match or be a close match but was 5% different',
+		}),
+		kind: 'error',
+	},
+	'a matcher of another name whose message says no stable snapshot → error': {
+		error: failedMatcherError({
+			matcher: 'toMatchDom',
+			message: 'poll() did not produce a stable snapshot within the timeout',
+		}),
+		kind: 'error',
+	},
+	'a snapshot mismatch behind a custom message, from a matcher of another name → error': {
+		error: failedMatcherError({
+			matcher: 'toMatchDom',
+			message: 'the dom differs: Snapshot `add > dom 1` mismatched',
+		}),
+		kind: 'error',
+	},
+	'an unprefixed snapshot mismatch from a marked matcher → assertion': {
+		error: failedMatcherError({
+			matcher: 'toMatchDom',
+			message: 'Snapshot `add > dom 1` mismatched',
+		}),
+		kind: 'assertion',
+	},
+	'a failed toBeOneOf whose received value holds the word snapshot → assertion': {
+		error: failedMatcherError({
+			matcher: 'toBeOneOf',
+			message:
+				'expect(received).toBeOneOf()\n\nExpected value to be one of:\n  ["a"]\nReceived:\n  "snapshot screenshot"',
+		}),
+		kind: 'assertion',
+	},
+	'an Error thrown by a matcher, no failed matcher named → error': {
+		error: {
+			name: 'Error',
+			message: 'matcher broke',
+			frames: [frameAt({ line: 3, call: 'add(1, 2)' })],
+		},
 		kind: 'error',
 	},
 }
