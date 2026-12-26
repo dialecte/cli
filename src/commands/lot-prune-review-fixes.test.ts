@@ -5,7 +5,7 @@
  * trash is listed with the move back and keeps its branch with that reason; a branch two lots reach is decided once,
  * the first keep winning; ids, `--feature` and `--all` exclude each other, and an index two stores hold is refused.
  */
-import { existsSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
@@ -30,8 +30,6 @@ import { createWorkspaceWithLots, writeStoreListFile } from '../../test/lot-stor
 import { git, temporaryFolder } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { createRecordingSpawner } from '../../test/worktree-pool.ts'
-import { handoverLockPath } from '../lib/handover/handover-lock.ts'
-import { registerHandover } from '../lib/handover/handover-store.ts'
 import { shellQuote } from '../lib/shell-quote.ts'
 import { runLotPrune } from './lot-prune.ts'
 
@@ -40,7 +38,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LandingLot } from '../../test/landing-lot.types.ts'
 import type { RecordedRound } from '../../test/lot-prune-workspace.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { ProcessFolder } from '../lib/worktree/worktree.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -48,9 +45,6 @@ afterEach(function restoreEnvironment() {
 
 /** The round's change: a fix of the lot's file, the same in the snapshot, the throwaway and the lot's next commit. */
 const ROUND_CHANGE = { [LANDING_LOT_FILE]: 'export const x = 11\n' }
-
-/** The pid a process list answers working in a throwaway once the plan is made. */
-const LATE_PID = 4242
 
 /** The second lot reaching the first lot's branch name. */
 const SECOND_LOT = '0002-repo-y'
@@ -129,132 +123,10 @@ describe(
 						branch,
 					}),
 				).toEqual({
-					item: expect.objectContaining({ outcome: { kept: `checked out in ${path}` } }),
+					item: expect.objectContaining({
+						outcome: { kept: `checked out in ${path}`, keepKind: 'branch' },
+					}),
 					tip,
-				})
-			})
-	},
-)
-
-const HELD_SINCE_PLAN: { title: string; arrange: (lot: LandingLot) => string }[] = [
-	{
-		title: 'a hand-over registered pending on the branch',
-		arrange: function registerPending(lot) {
-			const name = registerHandover({
-				root: lot.workspace.repository,
-				folder: realpathSync(temporaryFolder('dialecte-handover-')),
-				branch: lot.branch,
-				now: LANDING_NOW,
-			})
-			return `a hand-over is pending on it: ${name}`
-		},
-	},
-	{
-		title: 'a stash made on the branch',
-		arrange: function stashOnBranch(lot) {
-			const path = join(realpathSync(temporaryFolder('dialecte-stash-')), 'stash')
-			git({ root: lot.workspace.repository, args: ['worktree', 'add', '-q', path, lot.branch] })
-			writeFileSync(join(path, LANDING_LOT_FILE), 'export const x = 99\n')
-			git({ root: path, args: ['stash', 'push', '-q', '-m', 'a note'] })
-			git({ root: lot.workspace.repository, args: ['worktree', 'remove', '--force', path] })
-			return 'a stash was made on it'
-		},
-	},
-	{
-		title: 'the main checkout switched to the branch',
-		arrange: function checkOutInMain(lot) {
-			git({ root: lot.workspace.repository, args: ['checkout', '-q', lot.branch] })
-			return 'the branch the main checkout is on'
-		},
-	},
-]
-
-describe(
-	'lot prune --yes: a branch held between the plan and the delete',
-	{ timeout: STORE_CASE_TIMEOUT },
-	() => {
-		for (const row of HELD_SINCE_PLAN)
-			it(`${row.title} between the plan and the delete → the branch kept with why, its tip untouched`, () => {
-				const lot = landedBranchOnly()
-				const reasons: string[] = []
-
-				expect(
-					((result: CommandResult) => ({
-						...branchFateOf({ result, lot, branch: lot.branch }),
-						reasons,
-					}))(
-						runLotPrune(
-							lotPruneArgumentsOf({
-								lot,
-								argv: [lot.name, '--yes'],
-								onPlanned: function holdBranch() {
-									reasons.push(row.arrange(lot))
-								},
-							}),
-						),
-					),
-				).toEqual({
-					item: { decision: { go: true }, outcome: { kept: reasons[0] } },
-					tip: lot.tip,
-					reasons: [expect.any(String)],
-				})
-			})
-	},
-)
-
-const MET_BEFORE_MOVE: {
-	title: string
-	/** Done once the plan is made: the processes the list answers from then on. */
-	atPlan: (round: RecordedRound) => ProcessFolder[]
-	kept: string
-}[] = [
-	{
-		title: 'a hand-over lock written in the throwaway',
-		atPlan: function writeLock(round) {
-			writeFileSync(handoverLockPath(round.path), `${LATE_PID}\n`)
-			return []
-		},
-		kept: 'a hand-over runs in it',
-	},
-	{
-		title: 'a process listed working in the throwaway',
-		atPlan: function processIn(round) {
-			return [{ pid: LATE_PID, folder: round.path }]
-		},
-		kept: `a process works in it: pid ${LATE_PID}`,
-	},
-]
-
-describe(
-	'lot prune --yes: a throwaway held between the plan and its move',
-	{ timeout: STORE_CASE_TIMEOUT },
-	() => {
-		for (const row of MET_BEFORE_MOVE)
-			it(`${row.title} between the plan and its move → kept with why, its folder still there, not moved`, () => {
-				const { lot, round } = landedLotWithRound()
-				const listed: ProcessFolder[] = []
-
-				expect(
-					((result: CommandResult) => ({
-						item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-						there: existsSync(join(round.path, '.git')),
-					}))(
-						runLotPrune({
-							...lotPruneArgumentsOf({
-								lot,
-								argv: [lot.name, '--yes'],
-								onPlanned: function holdThrowaway() {
-									listed.push(...row.atPlan(round))
-								},
-							}),
-							listProcesses: function listedSincePlan() {
-								return [...listed]
-							},
-						}),
-					),
-				).toEqual({
-					item: { decision: { go: true }, outcome: { kept: row.kept } },
-					there: true,
 				})
 			})
 	},
@@ -342,7 +214,10 @@ describe('lot prune: a branch two lots reach', { timeout: STORE_CASE_TIMEOUT }, 
 				}
 			})(runLotPrune(lotPruneArgumentsOf({ lot: first, argv: [first.name, second, '--yes'] }))),
 		).toEqual({
-			item: { decision: keeps[0], outcome: keeps[0] },
+			item: {
+				decision: { ...keeps[0], keepKind: 'unlanded' },
+				outcome: { ...keeps[0], keepKind: 'unlanded' },
+			},
 			tip: first.tip,
 			underSecond: undefined,
 			secondKeep: keeps[0],

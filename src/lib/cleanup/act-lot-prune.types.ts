@@ -1,5 +1,7 @@
+import type { Keep } from './keep.types.ts'
+
 /** What became of one item once the acts ran: removed (where to), kept (why), or waiting (on what). */
-export type ActedItem = { removed: string } | { kept: string } | { waiting: string }
+export type ActedItem = { removed: string } | Keep | { waiting: string }
 
 /** Each acted item's outcome, by `<lot> <item> <name>`. */
 export type LotPruneOutcomes = Map<string, ActedItem>

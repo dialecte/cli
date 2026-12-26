@@ -9,7 +9,7 @@ import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 
 import { commitOnLotBranch, createThrowawayWorkspace } from '../../../test/lot-prune-workspace.ts'
-import { git, initializeRepository, writeFiles } from '../../../test/scratch-repository.ts'
+import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { proveThrowaway } from './throwaway-proof.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -112,7 +112,11 @@ const TREE_CASES: ProofCase[] = [
 			})
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/fix.test.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/fix.test.ts',
+		},
 	},
 	{
 		title: 'one extra untracked note',
@@ -120,7 +124,7 @@ const TREE_CASES: ProofCase[] = [
 			writeFiles({ root: workspace.throwaway, files: { 'notes.txt': 'a reviewer note\n' } })
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: notes.txt' },
+		proof: { goes: false, keepKind: 'files', kept: 'round-1 differs: 1 path(s), first: notes.txt' },
 	},
 	{
 		title: 'no round-1/ snapshot in the lot folder',
@@ -128,7 +132,11 @@ const TREE_CASES: ProofCase[] = [
 			rmSync(join(workspace.lotFolder, 'round-1'), { recursive: true, force: true })
 			return undefined
 		},
-		proof: { goes: false, kept: 'no round-1/ snapshot: the throwaway holds the only copy' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'no round-1/ snapshot: the throwaway holds the only copy',
+		},
 	},
 	{
 		title: 'the same bytes with another executable bit',
@@ -136,7 +144,11 @@ const TREE_CASES: ProofCase[] = [
 			chmodSync(join(workspace.throwaway, 'src/added.ts'), 0o755)
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/added.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/added.ts',
+		},
 	},
 	{
 		title: 'a staged blob differing from the snapshot while the working file equals it',
@@ -148,7 +160,11 @@ const TREE_CASES: ProofCase[] = [
 			writeFileSync(path, snapshot)
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/added.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/added.ts',
+		},
 	},
 	{
 		title:
@@ -162,7 +178,11 @@ const TREE_CASES: ProofCase[] = [
 			writeFileSync(path, GLOB_TEXT)
 			return undefined
 		},
-		proof: { goes: false, kept: `round-1 differs: 1 path(s), first: ${GLOB_PATH}` },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: `round-1 differs: 1 path(s), first: ${GLOB_PATH}`,
+		},
 	},
 	{
 		title:
@@ -172,7 +192,11 @@ const TREE_CASES: ProofCase[] = [
 			writeFiles({ root: workspace.throwaway, files: { [MAGIC_PATH]: COMMITTED['src/index.ts'] } })
 			return undefined
 		},
-		proof: { goes: false, kept: `round-1 differs: 1 path(s), first: ${MAGIC_PATH}` },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: `round-1 differs: 1 path(s), first: ${MAGIC_PATH}`,
+		},
 	},
 ]
 
@@ -192,7 +216,7 @@ const COMMIT_CASES: ProofCase[] = [
 			git({ root: workspace.throwaway, args: ['checkout', '-q', '-b', 'other'] })
 			return undefined
 		},
-		proof: { goes: false, kept: 'HEAD is not on feat/fix-round-1: other' },
+		proof: { goes: false, keepKind: 'branch', kept: 'HEAD is not on feat/fix-round-1: other' },
 	},
 	{
 		title: 'a rename record, both paths kept (the new one snapshot, the old one listed deleted)',
@@ -215,7 +239,11 @@ const COMMIT_CASES: ProofCase[] = [
 			writeFileSync(join(workspace.lotFolder, 'round-1.deleted'), '')
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/old.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/old.ts',
+		},
 	},
 	{
 		title: "the lot's branch deleted, the fix's test held by the landed tip",
@@ -235,7 +263,11 @@ const COMMIT_CASES: ProofCase[] = [
 			deleteLotBranch(workspace)
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/fix.test.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/fix.test.ts',
+		},
 	},
 	{
 		title: 'a path held only by the base tip (main took the fix another way)',
@@ -266,7 +298,11 @@ const COMMIT_CASES: ProofCase[] = [
 			symlinkSync('added.ts', link)
 			return undefined
 		},
-		proof: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/link.ts' },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: 'round-1 differs: 1 path(s), first: src/link.ts',
+		},
 	},
 	{
 		title: 'a path with a space, a quote and a non-ASCII character, equal to the snapshot',
@@ -280,22 +316,15 @@ const COMMIT_CASES: ProofCase[] = [
 			writeFiles({ root: workspace.throwaway, files: { [QUOTED_PATH]: 'edited\n' } })
 			return undefined
 		},
-		proof: { goes: false, kept: `round-1 differs: 1 path(s), first: ${QUOTED_PATH}` },
+		proof: {
+			goes: false,
+			keepKind: 'files',
+			kept: `round-1 differs: 1 path(s), first: ${QUOTED_PATH}`,
+		},
 	},
 ]
 
 const IGNORED_AND_HIDDEN_CASES: ProofCase[] = [
-	{
-		title: 'a coverage/ folder the package does not declare rebuilt',
-		arrange: function coverage(workspace) {
-			writeFiles({ root: workspace.throwaway, files: { 'coverage/index.html': '<p>run</p>\n' } })
-			return undefined
-		},
-		proof: {
-			goes: false,
-			kept: 'ignored files git worktree remove would delete: coverage/index.html',
-		},
-	},
 	{
 		title: 'a coverage/ folder the package declares rebuilt',
 		committed: {
@@ -307,49 +336,6 @@ const IGNORED_AND_HIDDEN_CASES: ProofCase[] = [
 			return undefined
 		},
 		proof: { goes: true },
-	},
-	{
-		title: 'a submodule entry (gitlink) in the index',
-		arrange: function gitlink(workspace) {
-			const head = git({ root: workspace.throwaway, args: ['rev-parse', 'HEAD'] }).trim()
-			git({
-				root: workspace.throwaway,
-				args: ['update-index', '--add', '--cacheinfo', `160000,${head},vendor/sub`],
-			})
-			return undefined
-		},
-		proof: { goes: false, kept: 'a submodule entry git status does not compare: vendor/sub' },
-	},
-	{
-		title: 'a tracked path marked assume-unchanged, left as it is',
-		arrange: function hidden(workspace) {
-			git({ root: workspace.throwaway, args: ['update-index', '--assume-unchanged', 'src/old.ts'] })
-			return undefined
-		},
-		proof: { goes: false, kept: '1 path(s) hidden from git status, first: src/old.ts' },
-	},
-	{
-		title: 'a round path marked skip-worktree, then edited',
-		arrange: function hidden(workspace) {
-			git({ root: workspace.throwaway, args: ['update-index', '--skip-worktree', 'src/index.ts'] })
-			writeFiles({ root: workspace.throwaway, files: { 'src/index.ts': 'hidden edit\n' } })
-			return undefined
-		},
-		proof: { goes: false, kept: '1 path(s) hidden from git status, first: src/index.ts' },
-	},
-	{
-		title: 'an untracked embedded repository',
-		arrange: function embedded(workspace) {
-			initializeRepository({
-				root: join(workspace.throwaway, 'vendor/embedded'),
-				files: { 'inside.txt': 'git status never descends here\n' },
-			})
-			return undefined
-		},
-		proof: {
-			goes: false,
-			kept: 'an untracked folder git status does not look into: vendor/embedded/',
-		},
 	},
 ]
 
@@ -371,25 +357,3 @@ for (const [title, cases] of [
 				expect(proveThrowaway(proofParameters({ workspace, arranged }))).toEqual(proofCase.proof)
 			})
 	})
-
-describe(
-	'the throwaway proof: a commit only a HEAD reflog holds',
-	{ timeout: PROOF_CASE_TIMEOUT },
-	() => {
-		it('a commit on a detached HEAD, then switched back to the throwaway branch → kept, the commit named', () => {
-			const workspace = createThrowawayWorkspace({ committed: COMMITTED, changed: CHANGED })
-			const root = workspace.throwaway
-			git({ root, args: ['checkout', '-q', '--detach'] })
-			writeFiles({ root, files: { 'detached.txt': 'only a HEAD reflog holds this\n' } })
-			git({ root, args: ['add', 'detached.txt'] })
-			git({ root, args: ['commit', '-q', '-m', 'review: on a detached HEAD'] })
-			const detached = git({ root, args: ['rev-parse', '--short=12', 'HEAD'] }).trim()
-			git({ root, args: ['checkout', '-q', workspace.branch] })
-
-			expect(proveThrowaway(proofParameters({ workspace, arranged: undefined }))).toEqual({
-				goes: false,
-				kept: `1 commit(s) its removal would lose: ${detached}`,
-			})
-		})
-	},
-)

@@ -91,7 +91,7 @@ describe('the keep rule and a damaged lot', { timeout: STORE_CASE_TIMEOUT }, () 
 
 		expect(result.exitCode).toBe(1)
 		expect(JSON.parse(result.output)).toEqual([
-			{ handover, kept: expect.stringContaining(DAMAGED_LOT) },
+			{ handover, kept: expect.stringContaining(DAMAGED_LOT), keepKind: 'lot' },
 		])
 		expect(calls).toEqual([])
 		expect(existsSync(lot.worktree)).toBe(true)

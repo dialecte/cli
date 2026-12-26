@@ -1,5 +1,6 @@
 import type { FolderLink, ProcessFolder } from '../worktree/worktree.types.ts'
 import type { CloneOwner, OwnerLookups } from './clone-decision.types.ts'
+import type { Keep } from './keep.types.ts'
 
 /**
  * A rehearsal clone in a scratch root and its decision: its owner when its marker names a hand-over folder of a lot
@@ -10,11 +11,11 @@ export type FeatureClone = {
 	clone: string
 	trash: string
 	owner: CloneOwner | undefined
-	decision: { go: true } | { kept: string }
+	decision: { go: true } | Keep
 }
 
 /** What became of a clone once the act ran: moved into the trash (where to), or kept (why). */
-export type MovedClone = { removed: string } | { kept: string }
+export type MovedClone = { removed: string } | Keep
 
 /** What every clone decision reads: the owner reads, the feature's lots, the links, the processes, the workspace. */
 export type CloneReads = {

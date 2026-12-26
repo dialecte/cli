@@ -1,4 +1,5 @@
 import type { RemovalBy } from '../events/cards-log.types.ts'
+import type { Keep } from './keep.types.ts'
 
 /** What the throwaway proof is asked about one review-round throwaway of a lot. */
 export type ThrowawayProofParameters = {
@@ -29,7 +30,7 @@ export type ThrowawayProofParameters = {
 }
 
 /** The proof's answer: the throwaway may go, or it is kept with the first reason that holds. */
-export type ThrowawayProof = { goes: true } | { goes: false; kept: string }
+export type ThrowawayProof = { goes: true } | ({ goes: false } & Keep)
 
 /** A path's content as git would store it: its mode and blob id, or `absent` (no file, no index entry). */
 export type BlobVersion = { mode: string; sha: string } | 'absent'

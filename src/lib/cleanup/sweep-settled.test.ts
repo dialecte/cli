@@ -228,7 +228,7 @@ describe('what a sweep leaves alone', { timeout: STORE_CASE_TIMEOUT }, () => {
 					leftLots: [],
 					reclaimed: [],
 					staleLots: [],
-					counts: { kinds: { [left]: 1 }, texts: {} },
+					counts: { kinds: { [left]: 1 }, keeps: {} },
 				},
 				line: oneClosedOneLeft(left),
 				hostAsked,
@@ -252,7 +252,7 @@ describe('what a sweep leaves alone', { timeout: STORE_CASE_TIMEOUT }, () => {
 					reclaimed: [],
 					staleLots: [],
 					reclaimFailed: undefined,
-					counts: { kinds: { hostUnread: 1 }, texts: {} },
+					counts: { kinds: { hostUnread: 1 }, keeps: {} },
 				}
 				return { lot, run }
 			},
@@ -271,7 +271,7 @@ describe('what a sweep leaves alone', { timeout: STORE_CASE_TIMEOUT }, () => {
 					reclaimed: [],
 					staleLots: [],
 					reclaimFailed: undefined,
-					counts: { kinds: {}, texts: {} },
+					counts: { kinds: {}, keeps: {} },
 				}
 				return { lot, run }
 			},

@@ -116,7 +116,10 @@ describe(
 				exitCode: 1,
 				item: {
 					decision: { go: true },
-					outcome: { kept: expect.stringContaining(`refs/heads/${lot.branch}`) },
+					outcome: {
+						kept: expect.stringContaining(`refs/heads/${lot.branch}`),
+						keepKind: 'failed',
+					},
 				},
 				tip: moved,
 			})
@@ -145,7 +148,10 @@ describe(
 					),
 				),
 			).toEqual({
-				item: { decision: { go: true }, outcome: { kept: `checked out in ${other}` } },
+				item: {
+					decision: { go: true },
+					outcome: { kept: `checked out in ${other}`, keepKind: 'branch' },
+				},
 				tip: lot.tip,
 				head: lot.branch,
 			})
@@ -171,7 +177,7 @@ describe(
 			).toEqual({
 				item: {
 					decision: { go: true },
-					outcome: { kept: `the stack parent of ${CHILD} (working)` },
+					outcome: { kept: `the stack parent of ${CHILD} (working)`, keepKind: 'branch' },
 				},
 				tip: lot.tip,
 			})
@@ -242,8 +248,8 @@ describe(
 					}),
 				).toEqual({
 					item: {
-						decision: { kept: expect.stringContaining(lost.slice(0, 12)) },
-						outcome: { kept: expect.stringContaining(lost.slice(0, 12)) },
+						decision: { kept: expect.stringContaining(lost.slice(0, 12)), keepKind: 'lostWork' },
+						outcome: { kept: expect.stringContaining(lost.slice(0, 12)), keepKind: 'lostWork' },
 					},
 					tip,
 				})
@@ -272,8 +278,8 @@ describe(
 				}),
 			).toEqual({
 				item: {
-					decision: { kept: 'not matched: recreated since' },
-					outcome: { kept: 'not matched: recreated since' },
+					decision: { kept: 'not matched: recreated since', keepKind: 'branch' },
+					outcome: { kept: 'not matched: recreated since', keepKind: 'branch' },
 				},
 				tip: lot.repository.cut,
 			})
@@ -296,8 +302,8 @@ describe(
 				}),
 			).toEqual({
 				item: {
-					decision: { kept: `the stack parent of ${CHILD} (working)` },
-					outcome: { kept: `the stack parent of ${CHILD} (working)` },
+					decision: { kept: `the stack parent of ${CHILD} (working)`, keepKind: 'branch' },
+					outcome: { kept: `the stack parent of ${CHILD} (working)`, keepKind: 'branch' },
 				},
 				tip: second.tip,
 			})
@@ -323,8 +329,8 @@ describe(
 				}),
 			).toEqual({
 				item: {
-					decision: { kept: expect.stringContaining(gained.slice(0, 12)) },
-					outcome: { kept: expect.stringContaining(gained.slice(0, 12)) },
+					decision: { kept: expect.stringContaining(gained.slice(0, 12)), keepKind: 'lostWork' },
+					outcome: { kept: expect.stringContaining(gained.slice(0, 12)), keepKind: 'lostWork' },
 				},
 				tip: gained,
 			})

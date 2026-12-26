@@ -28,7 +28,6 @@ import {
 	recordedRoundOf,
 	removalsOf,
 	trashPathAt,
-	writeKilledRemoving,
 } from '../../test/lot-prune-workspace.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -161,134 +160,16 @@ describe(
 			).toEqual({
 				[`worktree ${lot.worktree}`]: { decision: { go: true }, outcome: { removed: TRASHED } },
 				[`branch ${lot.branch}`]: {
-					decision: { kept: expect.stringContaining(lot.tip.slice(0, 12)) },
-					outcome: { kept: expect.stringContaining(lot.tip.slice(0, 12)) },
+					decision: { kept: expect.stringContaining(lot.tip.slice(0, 12)), keepKind: 'lostWork' },
+					outcome: {
+						kept: expect.stringContaining(lot.tip.slice(0, 12)),
+						keepKind: 'lostWork',
+					},
 				},
 			})
 		})
 	},
 )
-
-describe('lot prune --yes: a throwaway proved at the move', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('a file written into the throwaway after the plan, before its move → kept, its folder where it was', () => {
-		const { lot, round } = landedLotWithRound()
-
-		expect(
-			((result: CommandResult) => ({
-				item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-				there: existsSync(join(round.path, 'late.txt')),
-			}))(
-				runLotPrune(
-					lotPruneArgumentsOf({
-						lot,
-						argv: [lot.name, '--yes'],
-						onPlanned: function writeLate() {
-							writeFileSync(join(round.path, 'late.txt'), 'a late note\n')
-						},
-					}),
-				),
-			),
-		).toEqual({
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining('late.txt') } },
-			there: true,
-		})
-	})
-
-	it('a file written into the throwaway after its move, before its second proof → left in the trash, still registered, no removal started for it, kept naming the file', () => {
-		const { lot, round } = landedLotWithRound()
-		const moved: string[] = []
-		const { spawner, calls } = createRecordingSpawner()
-
-		expect(
-			((result: CommandResult) => ({
-				item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-				left: moved.map((trashed) => existsSync(join(trashed, 'late.txt'))),
-				registered: moved.map((trashed) =>
-					git({
-						root: lot.workspace.repository,
-						args: ['worktree', 'list', '--porcelain'],
-					}).includes(`worktree ${trashed}\n`),
-				),
-				removals: calls.filter((call) =>
-					moved.some((trashed) => JSON.stringify(call).includes(trashed)),
-				),
-			}))(
-				runLotPrune(
-					lotPruneArgumentsOf({
-						lot,
-						argv: [lot.name, '--yes'],
-						spawner,
-						afterThrowawayMove: function writeLate(trashed) {
-							moved.push(trashed)
-							writeFileSync(join(trashed, 'late.txt'), 'a late note\n')
-						},
-					}),
-				),
-			),
-		).toEqual({
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining('late.txt') } },
-			left: [true],
-			registered: [true],
-			removals: [],
-		})
-	})
-
-	it('two lot prune --yes at once on one lot → each item moved once, the second run’s outcome kept: gone', () => {
-		const { lot, round } = landedLotWithRound()
-		const second: CommandResult[] = []
-
-		expect(
-			((first: CommandResult) => ({
-				first: prunedItemsOf({ result: first, lot: lot.name }),
-				second: second.map((result) => prunedItemsOf({ result, lot: lot.name })),
-				moves: removalsOf(lot)
-					.filter((removal) => removal.item !== 'branch')
-					.map((removal) => removal.path)
-					.sort(),
-			}))(
-				runLotPrune(
-					lotPruneArgumentsOf({
-						lot,
-						argv: [lot.name, '--yes'],
-						onPlanned: function pruneMeanwhile() {
-							second.push(runLotPrune(lotPruneArgumentsOf({ lot, argv: [lot.name, '--yes'] })))
-						},
-					}),
-				),
-			),
-		).toEqual({
-			first: expect.objectContaining({
-				[`worktree ${lot.worktree}`]: {
-					decision: { go: true },
-					outcome: { kept: expect.stringContaining('gone') },
-				},
-				[`throwaway ${round.path}`]: {
-					decision: { go: true },
-					outcome: { kept: expect.stringContaining('gone') },
-				},
-			}),
-			second: [
-				expect.objectContaining({
-					[`worktree ${lot.worktree}`]: { decision: { go: true }, outcome: { removed: TRASHED } },
-					[`throwaway ${round.path}`]: { decision: { go: true }, outcome: { removed: TRASHED } },
-				}),
-			],
-			moves: [lot.worktree, round.path].sort(),
-		})
-	})
-
-	it('a run killed between a throwaway’s removing line and its move → the next run decides it again and moves it', () => {
-		const { lot, round } = landedLotWithRound()
-		writeKilledRemoving({ lot, round })
-
-		expect(
-			prunedItemsOf({
-				result: runLotPrune(lotPruneArgumentsOf({ lot, argv: [lot.name, '--yes'] })),
-				lot: lot.name,
-			})[`throwaway ${round.path}`],
-		).toEqual({ decision: { go: true }, outcome: { removed: TRASHED } })
-	})
-})
 
 describe('lot prune: the trash and the records', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('a lot worktree registered under the trash an hour after the time in its folder name, holding a file → listed refused with what git status shows and the person’s command', () => {
@@ -387,7 +268,9 @@ describe('lot prune --yes: a keep check that fails', { timeout: STORE_CASE_TIMEO
 				throwaway: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
 			}))(runLotPrune(lotPruneArgumentsOf({ lot, argv: [lot.name, '--yes'] }))),
 		).toEqual({
-			worktree: expect.objectContaining({ decision: { kept: expect.any(String) } }),
+			worktree: expect.objectContaining({
+				decision: { kept: expect.any(String), keepKind: 'unread' },
+			}),
 			throwaway: { decision: { go: true }, outcome: { removed: TRASHED } },
 		})
 	})

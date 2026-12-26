@@ -1,3 +1,4 @@
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { CloseTarget } from './handover.types.ts'
 
 /**
@@ -7,6 +8,6 @@ import type { CloseTarget } from './handover.types.ts'
 export type CloseSettle = {
 	target: CloseTarget
 	landed: string[]
-	kept?: string
+	keep?: Keep
 	landedTip?: string
 }[]

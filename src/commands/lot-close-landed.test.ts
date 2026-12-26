@@ -30,6 +30,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { BriefWorkspace } from '../../test/brief-workspace.types.ts'
 import type { LandedHandover, LandedMerge } from '../../test/landed-store-lot-workspace.types.ts'
+import type { KeepKind } from '../lib/cleanup/keep.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -153,6 +154,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 		handovers: LandedHandover[]
 		/** The reason the near miss shows: its lot's keep reason, or the hand-over that keeps it. */
 		kept: unknown
+		keepKind: KeepKind
 		/** The near miss's own lot landed: its outcome names how. */
 		nearMissLanded: boolean
 	}
@@ -164,6 +166,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 			merge: 'fast-forward',
 			handovers: [{ state: 'committed' }, { state: 'pending' }],
 			kept: expect.stringContaining('another hand-over of this worktree is pending'),
+			keepKind: 'handover',
 			nearMissLanded: true,
 		},
 		{
@@ -172,6 +175,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 			merge: 'fast-forward',
 			handovers: [{ state: 'committed', names: 'other-branch' }],
 			kept: LOT_WORKING,
+			keepKind: 'lot',
 			nearMissLanded: false,
 		},
 		{
@@ -180,6 +184,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 			merge: 'none',
 			handovers: [{ state: 'committed' }],
 			kept: LOT_WORKING,
+			keepKind: 'lot',
 			nearMissLanded: false,
 		},
 	]
@@ -214,6 +219,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 					{
 						handover: named.name,
 						kept: row.kept,
+						keepKind: row.keepKind,
 						...(row.nearMissLanded && {
 							landed: landedLineText({ workspace, branch: nearMiss.branch, target: 'main' }),
 						}),
@@ -270,6 +276,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 				{
 					handover: handover.name,
 					kept: `lot ${NEAR_MISS_LOT} working`,
+					keepKind: 'lot',
 					landed: landedLineText({ workspace, branch: lot.branch, target: 'main' }),
 				},
 			],
@@ -295,6 +302,7 @@ describe('lot close: landed lots', { timeout: STORE_CASE_TIMEOUT }, () => {
 				{
 					handover: handover.name,
 					kept: expect.stringContaining('dirty:'),
+					keepKind: 'ownFiles',
 					landed: landedLineText({ workspace, branch: lot.branch, target: 'main' }),
 				},
 			],

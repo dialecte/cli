@@ -21,12 +21,19 @@ import { WORKTREES_FOLDER } from '../workspace.constants.ts'
 import { scratchTrashOf } from '../worktree/prune-worktrees.ts'
 import { trashFolder } from '../worktree/trash.ts'
 import { cardsLogFileOf } from './act-lot-prune.ts'
-import { cloneKeptOf, cloneMarkerOf, cloneOwnerOf, whyKeepClone } from './clone-decision.ts'
+import {
+	cloneKeptOf,
+	cloneKindOf,
+	cloneMarkerOf,
+	cloneOwnerOf,
+	whyKeepClone,
+} from './clone-decision.ts'
 import { CLONE_KEEP_TEXTS } from './rehearsal-clones.constants.ts'
 
 import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { BackgroundSpawner } from '../worktree/worktree.types.ts'
 import type { CloneKeep, CloneMarker, CloneOwner } from './clone-decision.types.ts'
+import type { Keep } from './keep.types.ts'
 import type { CloneReads, FeatureClone, MovedClone } from './rehearsal-clones.types.ts'
 
 /**
@@ -78,8 +85,8 @@ function decideClone(
 		links: params.links,
 		readStartTime: params.readStartTime,
 	}
-	function keptWith(why: string): FeatureClone {
-		return { clone, trash, owner, decision: { kept: why } }
+	function keptWith(keep: Keep): FeatureClone {
+		return { clone, trash, owner, decision: keep }
 	}
 	if (owner === undefined && facts.kept === undefined) {
 		// a clone of no lot of the feature: only the rules that need no owner speak first
@@ -87,13 +94,15 @@ function decideClone(
 			isLink(clone) || (read !== undefined && !('lot' in read)) ? whyKeepClone(facts) : undefined
 		return keptWith(
 			early === undefined
-				? otherCloneText({ clone, marker, workspace })
-				: cloneKeepText({ keep: early, workspace }),
+				? { kept: otherCloneText({ clone, marker, workspace }), keepKind: 'notTarget' }
+				: { kept: cloneKeepText({ keep: early, workspace }), keepKind: cloneKindOf(early) },
 		)
 	}
 	const keep = whyKeepClone(facts)
-	if (keep !== undefined) return keptWith(cloneKeepText({ keep, workspace }))
-	if (owner === undefined) return keptWith(otherCloneText({ clone, marker, workspace }))
+	if (keep !== undefined)
+		return keptWith({ kept: cloneKeepText({ keep, workspace }), keepKind: cloneKindOf(keep) })
+	if (owner === undefined)
+		return keptWith({ kept: otherCloneText({ clone, marker, workspace }), keepKind: 'notTarget' })
 	return { clone, trash, owner, decision: { go: true } }
 }
 
@@ -136,7 +145,7 @@ function cloneKeepText(params: { keep: CloneKeep; workspace: string }): string {
 			template: CLONE_KEEP_TEXTS.unreadable,
 			values: { reason: keep.reason, workspace },
 		})
-	if (keep.tag === 'unknown')
+	if (keep.tag === 'unknown' || keep.tag === 'processesUnknown')
 		return fillMessage({ template: CLONE_KEEP_TEXTS.unknown, values: { why: keep.why, workspace } })
 	return fillMessage({
 		template: keep.tag === 'alive' ? CLONE_KEEP_TEXTS.alive : CLONE_KEEP_TEXTS.process,
@@ -162,14 +171,23 @@ export function moveClone(
 	},
 ): MovedClone {
 	const { planned } = params
-	if (!existsSync(planned.clone)) return { kept: CLONE_KEEP_TEXTS.gone }
+	if (!existsSync(planned.clone)) return { kept: CLONE_KEEP_TEXTS.gone, keepKind: 'gone' }
 	const again = decideClone({ ...params, clone: planned.clone, plannedOwner: planned.owner })
-	if ('kept' in again.decision || again.owner === undefined)
+	if ('kept' in again.decision)
 		return {
 			kept: fillMessage({
 				template: CLONE_KEEP_TEXTS.changed,
-				values: { why: 'kept' in again.decision ? again.decision.kept : CLONE_KEEP_TEXTS.gone },
+				values: { why: again.decision.kept },
 			}),
+			keepKind: again.decision.keepKind,
+		}
+	if (again.owner === undefined)
+		return {
+			kept: fillMessage({
+				template: CLONE_KEEP_TEXTS.changed,
+				values: { why: CLONE_KEEP_TEXTS.gone },
+			}),
+			keepKind: 'gone',
 		}
 	const id = `${REMOVAL_ID_PREFIX}${randomUUID()}`
 	const recorded = recordRemoving({ ...params, id, owner: again.owner })
@@ -197,7 +215,7 @@ export function moveClone(
 			file,
 			line: { id, at: new Date().toISOString(), outcome: 'kept', reason },
 		})
-		return { kept: reason }
+		return { kept: reason, keepKind: 'failed' }
 	}
 	writeRemovedQuietly({
 		file,
@@ -215,7 +233,7 @@ function recordRemoving(params: {
 	id: string
 	by: RemovalBy
 	now: Date
-}): { file: string } | { kept: string } {
+}): { file: string } | Keep {
 	try {
 		const file = cardsLogFileOf(params.owner.main)
 		writeRemoving({
@@ -239,6 +257,7 @@ function recordRemoving(params: {
 				template: CLONE_KEEP_TEXTS.notRecorded,
 				values: { reason: (error as Error).message.trim(), workspace: params.workspace },
 			}),
+			keepKind: 'failed',
 		}
 	}
 }

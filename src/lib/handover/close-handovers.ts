@@ -63,6 +63,7 @@ import { readStoreEntries } from './handover-store-read.ts'
 import { findHandoverStore, handoverStoreOf, recordHandoverClosed } from './handover-store.ts'
 import { CLOSE_FROM_INSIDE } from './handover.constants.ts'
 
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { Deletion } from '../landing/deletion-decision.types.ts'
 import type { LandedFact } from '../landing/landed-record.types.ts'
@@ -84,7 +85,6 @@ import type {
 	CloseContext,
 	CloseDecisionParams,
 	Decision,
-	KeepDecision,
 	Kept,
 	WorktreeContents,
 } from './close-handovers.types.ts'
@@ -117,14 +117,14 @@ export function closeHandovers(params: {
 	// a worktree closes only when every argument reaching it may close: the first that keeps it, in any order;
 	// a hand-over already closed never owns the worktree (the others reaching it are decided on their own)
 	const owners = new Map<string, CloseTarget>()
-	const keeps = new Map<string, { argument: CloseTarget; kept: string }>()
+	const keeps = new Map<string, { argument: CloseTarget } & Keep>()
 	targets.forEach(function group(target, index) {
 		const key = keys[index]
 		const decision = decisions[index]
 		if ('alreadyClosed' in decision) return
 		if (!owners.has(key)) owners.set(key, target)
 		if ('kept' in decision && !keeps.has(key))
-			keeps.set(key, { argument: target, kept: decision.kept })
+			keeps.set(key, { argument: target, kept: decision.kept, keepKind: decision.keepKind })
 	})
 	// the entries leaving with each worktree, read before anything moves (a moved worktree has no real path left)
 	const leaving = new Map(
@@ -137,7 +137,17 @@ export function closeHandovers(params: {
 			const decision = decisions[targets.indexOf(target)]
 			const keep = keeps.get(key)
 			if (keep || 'kept' in decision)
-				return [key, { outcome: { handover, kept: keep?.kept ?? 'not decided' }, moved: [] }]
+				return [
+					key,
+					{
+						outcome: {
+							handover,
+							kept: keep?.kept ?? 'not decided',
+							keepKind: keep?.keepKind ?? 'failed',
+						},
+						moved: [],
+					},
+				]
 			if ('alreadyClosed' in decision)
 				return [key, { outcome: { handover, closed: true, already: true }, moved: [] }]
 			const moved: string[] = []
@@ -164,8 +174,9 @@ export function closeHandovers(params: {
 								repository: main,
 								file: cardsLog,
 							})
-						: { kept: 'not decided' }
-			if ('kept' in record) return [key, { outcome: { handover, kept: record.kept }, moved }]
+						: { kept: 'not decided', keepKind: 'failed' as const }
+			if ('kept' in record)
+				return [key, { outcome: { handover, kept: record.kept, keepKind: record.keepKind }, moved }]
 			try {
 				// the lot's own declarations kept in its folder before the worktree goes (the removal rule counted them)
 				writeDeclarationArchives({ read: decision.read, archives: decision.archives })
@@ -206,7 +217,15 @@ export function closeHandovers(params: {
 				const done = moved.length ? ` (already in the trash: ${moved.join(', ')})` : ''
 				return [
 					key,
-					{ outcome: { handover, kept: `${(error as Error).message.trim()}${done}` }, moved },
+					{
+						outcome: {
+							handover,
+							kept: `${(error as Error).message.trim()}${done}`,
+							// moved: what is left is the removal, stopped with the worktree in the trash
+							keepKind: moved.length ? 'leftInTrash' : 'failed',
+						},
+						moved,
+					},
 				]
 			}
 		}),
@@ -218,7 +237,11 @@ export function closeHandovers(params: {
 		const keep = keeps.get(key)
 		const result = results.get(key)
 		const handover = target.entry?.name ?? target.argument
-		if ('kept' in decision) return { outcome: { handover, kept: decision.kept }, moved: [] }
+		if ('kept' in decision)
+			return {
+				outcome: { handover, kept: decision.kept, keepKind: decision.keepKind },
+				moved: [],
+			}
 		// an earlier close: the id given is named, then the other id of the same lot
 		if ('alreadyClosed' in decision)
 			return {
@@ -235,15 +258,23 @@ export function closeHandovers(params: {
 				outcome: {
 					handover,
 					kept: `the same worktree as ${keep.argument.entry?.name ?? keep.argument.argument}, kept: ${keep.kept}`,
+					keepKind: keep.keepKind,
 				},
 				moved: [],
 			}
 		if (!result || owners.get(key) === target)
-			return result ?? { outcome: { handover, kept: 'not decided' }, moved: [] }
+			return result ?? { outcome: { handover, kept: 'not decided', keepKind: 'failed' }, moved: [] }
 		const same = `the same worktree as ${result.outcome.handover}`
 		return 'closed' in result.outcome
 			? { outcome: { handover, closed: true }, moved: [same] }
-			: { outcome: { handover, kept: `${same}: ${result.outcome.kept}` }, moved: [] }
+			: {
+					outcome: {
+						handover,
+						kept: `${same}: ${result.outcome.kept}`,
+						keepKind: result.outcome.keepKind,
+					},
+					moved: [],
+				}
 	})
 	// each hand-over closed now says so in its registry entry, every one that left with the worktree: the one thing a
 	// later close reads as closed (a lot with no entry is closed by its `removed` line)
@@ -303,16 +334,17 @@ function closeDecisionsOf(params: CloseDecisionParams): {
 	})
 	// the final records and the removals of the repository, beside its registry (made with the first line it holds)
 	const cardsLog = join(store ?? handoverStoreOf(main), CARDS_LOG_FILE)
-	const decisions = params.settled.map(function decide({ kept }, index): Decision {
+	const decisions = params.settled.map(function decide({ keep }, index): Decision {
 		const target = targets[index]
-		if (kept !== undefined) return keptFor(kept)
+		if (keep !== undefined) return keep
 		if (target.kind === 'unknown')
-			return keptFor(
-				fillMessage({
+			return {
+				kept: fillMessage({
 					template: CLOSE_TARGET_TEXTS.unknown,
 					values: { argument: target.argument },
 				}),
-			)
+				keepKind: 'notTarget',
+			}
 		return decideTarget({
 			target,
 			cardsLog,
@@ -403,26 +435,30 @@ function decideTarget(params: {
 		return { alreadyClosed: true }
 	if (target.kind === 'lot') {
 		const { worktreePath } = target
-		if (worktreePath === undefined)
-			return keptFor(fillMessage({ template: NO_LOT_WORKTREE, values: { lot: target.lot } }))
+		if (worktreePath === undefined) {
+			const kept = fillMessage({ template: NO_LOT_WORKTREE, values: { lot: target.lot } })
+			return { kept, keepKind: 'notTarget' }
+		}
 		// a lot's worktree gone: closed when a recorded removal moved it, else nothing to close
 		if (target.worktree === undefined)
 			return movedByRemoval({ file: params.cardsLog, lot: target.lot, worktree: worktreePath })
 				? { alreadyClosed: true }
-				: keptFor(
-						fillMessage({
+				: {
+						kept: fillMessage({
 							template: CLOSE_TARGET_TEXTS.nothingToClose,
 							values: { worktree: worktreePath },
 						}),
-					)
+						keepKind: 'notTarget',
+					}
 	}
 	try {
 		const why = whyKeep(params)
 		if ('kept' in why) return why
 		if (!existsSync(params.worktreesFolder))
-			return keptFor(
-				`no ${WORKTREES_FOLDER}/ beside ${params.main}: the pool and the trash live there`,
-			)
+			return {
+				kept: `no ${WORKTREES_FOLDER}/ beside ${params.main}: the pool and the trash live there`,
+				keepKind: 'failed',
+			}
 		const { worktree } = why
 		if (!existsSync(join(worktree.path, 'node_modules')))
 			return { ...why, check: undefined, checkedLockText: undefined }
@@ -433,7 +469,7 @@ function decideTarget(params: {
 			check: checkNodeModules({ worktree: worktree.path }),
 		}
 	} catch (error) {
-		return keptFor((error as Error).message.trim())
+		return { kept: (error as Error).message.trim(), keepKind: 'unread' }
 	}
 }
 
@@ -458,7 +494,7 @@ function keptByGoneBranch(params: {
 	target: CloseTarget
 	worktree: string
 	cardsLog: string
-}): string | undefined {
+}): Keep | undefined {
 	const { target, worktree, cardsLog } = params
 	return goneBranchKeepOf({
 		worktree,
@@ -494,62 +530,77 @@ export function whyKeep(params: {
 	by: RemovalBy
 	/** The repository's `cards.log`: read for the tip a gone branch had. */
 	cardsLog: string
-}): KeepDecision | Kept {
+}): Keep | Kept {
 	const { target } = params
 	if (target.kind === 'unknown' || target.worktreePath === undefined)
-		return keptFor('no hand-over of that name or index')
+		return { kept: 'no hand-over of that name or index', keepKind: 'notTarget' }
 	const { entry, worktreePath } = target
 	// a target whose identity names no branch has nothing to compare its worktree with: kept
-	if (target.branch === undefined) return keptFor(CLOSE_TARGET_TEXTS.noBranch)
+	if (target.branch === undefined)
+		return { kept: CLOSE_TARGET_TEXTS.noBranch, keepKind: 'notTarget' }
 	const { branch } = target
 	// a held lot only, by the worktree or its root link (never its branch, no throwaway): a closed lot's item closes
 	const lotItem = lotItemOf({ items: params.lotItems, worktree: worktreePath, link: true })
-	if (lotItem?.held) return keptFor(lotItem.reason)
+	if (lotItem?.held) return { kept: lotItem.reason, keepKind: 'lot' }
 	// a lot target closes on its own settled state; one an entry registers, by that entry's state too
-	if (target.kind === 'lot' && target.lotState === undefined) return keptFor('not decided')
+	if (target.kind === 'lot' && target.lotState === undefined)
+		return { kept: 'not decided', keepKind: 'lot' }
 	if (entry && entry.state !== 'committed' && entry.state !== 'abandoned')
-		return keptFor(`${entry.state}: only a committed or abandoned hand-over closes`)
+		return {
+			kept: `${entry.state}: only a committed or abandoned hand-over closes`,
+			keepKind: 'handover',
+		}
 	const open = openHandoverOfWorktree({
 		worktree: worktreePath,
 		name: entry?.name,
 		registered: params.registered,
 	})
 	if (open)
-		return keptFor(
-			`another hand-over of this worktree is ${open.state}: ${open.name} (only committed or abandoned ones let it close)`,
-		)
+		return {
+			kept: `another hand-over of this worktree is ${open.state}: ${open.name} (only committed or abandoned ones let it close)`,
+			keepKind: 'handover',
+		}
 	if (worktreePath === realPathOf(params.main))
-		return keptFor(
-			`its worktree is the main checkout ${params.main}: never parked, moved or trashed`,
-		)
+		return {
+			kept: `its worktree is the main checkout ${params.main}: never parked, moved or trashed`,
+			keepKind: 'notTarget',
+		}
 	const worktree = target.worktree
 	if (!worktree)
-		return keptFor(
-			`${entry?.worktree ?? worktreePath} is no worktree of the repository (closed already, moved, or in the trash): nothing to close`,
-		)
+		return {
+			kept: `${entry?.worktree ?? worktreePath} is no worktree of the repository (closed already, moved, or in the trash): nothing to close`,
+			keepKind: 'notTarget',
+		}
 	if (worktree.branch !== branch)
-		return keptFor(
-			`on ${worktree.branch ?? 'a detached HEAD'}, not on the hand-over's branch ${branch}: the worktree holds other work now`,
-		)
+		return {
+			kept: `on ${worktree.branch ?? 'a detached HEAD'}, not on the hand-over's branch ${branch}: the worktree holds other work now`,
+			keepKind: 'branch',
+		}
 	// before any git read that throws on a missing branch
 	const gone = keptByGoneBranch({ target, worktree: worktree.path, cardsLog: params.cardsLog })
-	if (gone !== undefined) return keptFor(gone)
+	if (gone !== undefined) return gone
 	if (worktree.locked)
-		return keptFor(`locked: ${worktree.path} (git worktree unlock it first, if it may go)`)
+		return {
+			kept: `locked: ${worktree.path} (git worktree unlock it first, if it may go)`,
+			keepKind: 'locked',
+		}
 	const run = mutationRunKeeping({ runs: params.runs, folder: worktree.path })
-	if (run) return keptFor(`${run} (from ${worktree.path})`)
+	if (run) return { kept: `${run} (from ${worktree.path})`, keepKind: 'inUse' }
 	if (isAtOrInsideReal({ path: params.runFrom, folder: worktree.path }))
-		return keptFor(
-			CLOSE_FROM_INSIDE.replace('{worktree}', worktree.path).replace('{main}', params.main),
-		)
-	if (typeof params.processes === 'string') return keptFor(params.processes)
+		return {
+			kept: CLOSE_FROM_INSIDE.replace('{worktree}', worktree.path).replace('{main}', params.main),
+			keepKind: 'inUse',
+		}
+	if (typeof params.processes === 'string')
+		return { kept: params.processes, keepKind: 'processesUnknown' }
 	const working = processWorkingIn({ processes: params.processes, folder: worktree.path })
-	if (working) return keptFor(`a process works in ${worktree.path}: pid ${working.pid}`)
+	if (working)
+		return { kept: `a process works in ${worktree.path}: pid ${working.pid}`, keepKind: 'inUse' }
 	const link = linkFromOutside({ worktree: worktree.path, links: params.links })
-	if (link) return keptFor(`the link ${link} points to it`)
+	if (link) return { kept: `the link ${link} points to it`, keepKind: 'link' }
 	// before git status: what a flag hides from it reads clean
 	const hidden = hiddenFlagKeepOf({ worktree: worktree.path })
-	if (hidden !== undefined) return keptFor(hidden)
+	if (hidden !== undefined) return hidden
 	const status = readGit({ root: worktree.path, args: [...WORKTREE_STATUS_ARGUMENTS] })
 		.split('\n')
 		.filter(Boolean)
@@ -566,13 +617,8 @@ export function whyKeep(params: {
 	if (status.length === 0) return whyKeepContents(contents)
 	return {
 		kept: `dirty: ${status.length} path(s) git status lists in ${worktree.path}`,
-		ownFilesOnly: isKeptForFilesAlone(contents),
+		keepKind: isKeptForFilesAlone(contents) ? 'ownFiles' : 'dirty',
 	}
-}
-
-/** A keep for a reason other than the worktree's own files. */
-function keptFor(reason: string): KeepDecision {
-	return { kept: reason, ownFilesOnly: false }
 }
 
 /**
@@ -602,7 +648,7 @@ function hasNodeModulesChanges(params: { worktree: string }): boolean {
  * Why what the worktree holds beside its uncommitted files keeps it, or the worktree itself when it may close: work
  * since its landing, a commit its removal would lose, its declarations, an ignored file nothing else holds.
  */
-function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
+function whyKeepContents(params: WorktreeContents): Keep | Kept {
 	const { target, worktree, branch, landedFolder } = params
 	const landedFact = readLiveLanded({ lotFolder: landedFolder })
 	const landedBase = readIdentity({ lotFolder: landedFolder })?.base.commit
@@ -619,13 +665,13 @@ function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
 					landedTip: landed.tip,
 					baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${landed.base}`,
 				})
-	if (since.length > 0)
-		return keptFor(
-			fillMessage({
-				template: CLOSE_KEPT_WORK,
-				values: { work: workSinceLandingText(since), worktree: worktree.path },
-			}),
-		)
+	if (since.length > 0) {
+		const kept = fillMessage({
+			template: CLOSE_KEPT_WORK,
+			values: { work: workSinceLandingText(since), worktree: worktree.path },
+		})
+		return { kept, keepKind: 'unlanded' }
+	}
 	const removes = { worktrees: [worktree.path], branches: [] }
 	const loss = readLostWork({ root: worktree.path, removes, landedTips })
 	const deletion = worktreeDeletionOf({
@@ -638,14 +684,14 @@ function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
 	})
 	// a damaged read's line ends on a forced removal: it stands only once the checks naming the files it deletes pass
 	const forced = 'unread' in loss && loss.unread.kind === 'damaged'
-	if ('unread' in deletion && !forced) return keptFor(deletion.unread)
-	if ('lost' in deletion)
-		return keptFor(
-			fillMessage({
-				template: CLOSE_KEPT_WORK,
-				values: { work: lostWorkText(deletion.lost), worktree: worktree.path },
-			}),
-		)
+	if ('unread' in deletion && !forced) return { kept: deletion.unread, keepKind: 'unread' }
+	if ('lost' in deletion) {
+		const kept = fillMessage({
+			template: CLOSE_KEPT_WORK,
+			values: { work: lostWorkText(deletion.lost), worktree: worktree.path },
+		})
+		return { kept, keepKind: 'lostWork' }
+	}
 	const own = ownDeclarationsOf({
 		worktree: worktree.path,
 		lotFolder: target.lotFolder,
@@ -653,7 +699,7 @@ function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
 		base: landedBase,
 		owned: landedTips.length > 0 || (target.kind === 'lot' && target.lotState === 'canceled'),
 	})
-	if ('kept' in own) return keptFor(own.kept)
+	if ('kept' in own) return { kept: own.kept, keepKind: 'files' }
 	const { kept } = removableIgnored({
 		worktree: worktree.path,
 		main: params.main,
@@ -664,12 +710,16 @@ function whyKeepContents(params: WorktreeContents): KeepDecision | Kept {
 		],
 	})
 	if (kept.length > IGNORED_FILES_SHOWN)
-		return keptFor(
-			`${kept.length} ignored files git worktree remove would delete, first: ${kept.slice(0, IGNORED_FILES_SHOWN).join(', ')}`,
-		)
+		return {
+			kept: `${kept.length} ignored files git worktree remove would delete, first: ${kept.slice(0, IGNORED_FILES_SHOWN).join(', ')}`,
+			keepKind: 'files',
+		}
 	if (kept.length)
-		return keptFor(`ignored files git worktree remove would delete: ${kept.join(', ')}`)
-	if ('unread' in deletion) return keptFor(deletion.unread)
+		return {
+			kept: `ignored files git worktree remove would delete: ${kept.join(', ')}`,
+			keepKind: 'files',
+		}
+	if ('unread' in deletion) return { kept: deletion.unread, keepKind: 'unread' }
 	return {
 		worktree,
 		branch,

@@ -1047,6 +1047,8 @@ function pruneCloneText(params: { keep: CloneKeep; clone: string }): string {
 			})
 		case 'kept':
 			return keep.kept
+		case 'processesUnknown':
+			return keep.why
 		case 'alive':
 			return fillMessage({
 				template: REHEARSAL_CLONE_TEXTS.running,
@@ -1258,7 +1260,7 @@ function whyKeepWorktree(params: {
 /** The keep of a worktree with a path hidden from git status, or of one where that cannot be read (never a throw). */
 function hiddenEditKeeping(worktree: string): string | undefined {
 	try {
-		return hiddenFlagKeepOf({ worktree })
+		return hiddenFlagKeepOf({ worktree })?.kept
 	} catch (error) {
 		return fillMessage({
 			template: PRUNE_HIDDEN_UNREAD_REASON,

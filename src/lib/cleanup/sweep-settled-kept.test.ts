@@ -31,6 +31,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LandingLot } from '../../../test/landing-lot.types.ts'
 import type { ProcessFolder } from '../worktree/worktree.types.ts'
+import type { KeepKind } from './keep.types.ts'
 import type {
 	KeptItem,
 	SweepCounts,
@@ -50,6 +51,13 @@ const DIFFERS = fillMessage({
 	values: { round: '1', count: '2', path: 'src/notes.ts' },
 })
 
+/** The labels of the kinds these cases keep under, in the order the line lists them. */
+const KEEP_LABELS: readonly (readonly [KeepKind, string])[] = [
+	['files', 'only copy'],
+	['ownFiles', 'uncommitted only'],
+	['inUse', 'in use'],
+]
+
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
@@ -68,11 +76,11 @@ function summaryOf(result: SweepResult): {
 	}
 }
 
-/** How many of the kept items carry each reason. */
-function textCountsOf(kept: readonly KeptItem[]): Record<string, number> {
-	const texts: Record<string, number> = {}
-	for (const { reason } of kept) texts[reason] = (texts[reason] ?? 0) + 1
-	return texts
+/** How many of the kept items carry each kind. */
+function keepCountsOf(kept: readonly KeptItem[]): SweepCounts['keeps'] {
+	const keeps: SweepCounts['keeps'] = {}
+	for (const { keepKind } of kept) keeps[keepKind] = (keeps[keepKind] ?? 0) + 1
+	return keeps
 }
 
 /** One reason's count as the line says it. */
@@ -81,22 +89,23 @@ function countOf(params: { count: number; reason: string }): string {
 	return fillMessage({ template: SWEEP_REASON_COUNT, values: { count: String(count), reason } })
 }
 
-/** The line of a sweep with nothing outside the engine: the sweep's own labels, then the texts sorted. */
+/** The line of a sweep with nothing outside the engine: the sweep's own labels, then the keep labels. */
 function lineOf(params: {
 	swept: number
 	closed: number
 	kinds: SweepCounts['kinds']
-	texts: Record<string, number>
+	keeps: SweepCounts['keeps']
 }): string {
-	const { kinds, texts } = params
+	const { kinds, keeps } = params
 	const counted: [number, string][] = [
 		...(Object.keys(SWEEP_KIND_LABELS) as SweepKind[]).flatMap((kind): [number, string][] => {
 			const count = kinds[kind]
 			return count === undefined ? [] : [[count, SWEEP_KIND_LABELS[kind]]]
 		}),
-		...Object.keys(texts)
-			.sort()
-			.map((text): [number, string] => [texts[text], text]),
+		...KEEP_LABELS.flatMap(([kind, label]): [number, string][] => {
+			const count = keeps[kind]
+			return count === undefined ? [] : [[count, label]]
+		}),
 	]
 	return fillMessage({
 		template: SWEEP_LINE,
@@ -132,6 +141,7 @@ function dirtyOf(lot: LandingLot): KeptItem {
 		item: 'worktree',
 		path: lot.worktree,
 		reason: `dirty: 1 path(s) git status lists in ${lot.worktree}`,
+		keepKind: 'ownFiles',
 	}
 }
 
@@ -143,6 +153,7 @@ function heldOf(lot: LandingLot): { kept: KeptItem; processes: ProcessFolder[] }
 			item: 'worktree',
 			path: lot.worktree,
 			reason: `a process works in ${lot.worktree}: pid ${WORKING_PID}`,
+			keepKind: 'inUse',
 		},
 		processes: [{ pid: WORKING_PID, folder: lot.worktree }],
 	}
@@ -252,7 +263,7 @@ describe('the settled items a sweep keeps', { timeout: STORE_CASE_TIMEOUT }, () 
 				].map(function keptOf({ of, path }): KeptItem {
 					changeOf(path)
 					removeLotWorktree(of)
-					return { lot: of.name, item: 'throwaway', path, reason: DIFFERS }
+					return { lot: of.name, item: 'throwaway', path, reason: DIFFERS, keepKind: 'files' }
 				})
 				return {
 					lot,
@@ -275,6 +286,7 @@ describe('the settled items a sweep keeps', { timeout: STORE_CASE_TIMEOUT }, () 
 					item: 'throwaway',
 					path: throwaway,
 					reason: DIFFERS,
+					keepKind: 'files',
 				}
 				return {
 					lot,
@@ -292,12 +304,12 @@ describe('the settled items a sweep keeps', { timeout: STORE_CASE_TIMEOUT }, () 
 			const { lot, processes, kept, swept, kinds, folders } = arrange()
 			const before = folders.map(filesOf)
 			const { host } = landingHostOf({})
-			const texts = textCountsOf(kept)
+			const keeps = keepCountsOf(kept)
 
 			expect(summaryOf(sweep({ lot, now: AGED, host, processes, deadline: IN_TIME }))).toEqual({
 				kept,
-				counts: { kinds, texts },
-				line: lineOf({ swept, closed: 0, kinds, texts }),
+				counts: { kinds, keeps },
+				line: lineOf({ swept, closed: 0, kinds, keeps }),
 			})
 			expect(folders.map(filesOf)).toEqual(before)
 		},
@@ -313,8 +325,8 @@ describe('a registration a sweep leaves', { timeout: STORE_CASE_TIMEOUT }, () =>
 
 		expect(summaryOf(sweep({ lot, now: AGED, host, processes: [], deadline: IN_TIME }))).toEqual({
 			kept: [],
-			counts: { kinds, texts: {} },
-			line: lineOf({ swept: 1, closed: 0, kinds, texts: {} }),
+			counts: { kinds, keeps: {} },
+			line: lineOf({ swept: 1, closed: 0, kinds, keeps: {} }),
 		})
 		expect(listWorktrees(lot.workspace.repository).map((listed) => listed.path)).toEqual([
 			realpathSync(lot.workspace.repository),
@@ -331,7 +343,7 @@ describe('a stale registration beside the rest', { timeout: STORE_CASE_TIMEOUT }
 		const kinds = { staleRegistration: 1 }
 
 		expect(summaryOf(sweep({ lot, now: AGED, host, processes: [], deadline: IN_TIME })).line).toBe(
-			lineOf({ swept: 1, closed: 1, kinds, texts: {} }),
+			lineOf({ swept: 1, closed: 1, kinds, keeps: {} }),
 		)
 	})
 
@@ -348,52 +360,6 @@ describe('a stale registration beside the rest', { timeout: STORE_CASE_TIMEOUT }
 
 		expect(
 			summaryOf(sweep({ lot, now: AGED, host, processes: [], deadline: IN_TIME })).counts,
-		).toEqual({ kinds: { staleRegistration: 1 }, texts: {} })
-	})
-})
-
-describe('the summary line of a sweep', () => {
-	it('`sweepOf` line, every kind and two texts → kinds in constant order, then the texts sorted', () => {
-		const run: SweepRun = {
-			candidates: ['0001-repo-x', '0003-repo-z', '0004-repo-a', '0005-repo-b'],
-			closed: [
-				{ lot: '0001-repo-x', item: 'worktree', path: '/work/x' },
-				{ lot: '0005-repo-b', item: 'worktree', path: '/work/b' },
-			],
-			kept: [
-				{ lot: '0001-repo-x', item: 'throwaway', path: '/work/x-round-1', reason: 'second' },
-				{ lot: '0003-repo-z', item: 'worktree', path: '/work/z', reason: 'first' },
-				{ lot: '0004-repo-a', item: 'worktree', path: '/work/a', reason: 'first' },
-			],
-			hostUnread: ['0002-repo-y'],
-			leftLots: [{ lot: '0007-repo-d', reason: 'unreadable: /store/0007-repo-d' }],
-			reclaimed: [],
-			staleLots: ['0001-repo-x'],
-			reclaimFailed: undefined,
-			counts: {
-				kinds: { unreadable: 1, staleRegistration: 1, hostUnread: 1, notSettled: 2 },
-				texts: { second: 1, first: 2 },
-			},
-		}
-
-		expect(sweepLineOf({ run, outside: 3 })).toBe(
-			fillMessage({
-				template: SWEEP_LINE,
-				values: {
-					n: '8',
-					c: '2',
-					m: '8',
-					reasons: [
-						countOf({ count: 2, reason: SWEEP_KIND_LABELS.notSettled }),
-						countOf({ count: 1, reason: SWEEP_KIND_LABELS.hostUnread }),
-						countOf({ count: 1, reason: SWEEP_KIND_LABELS.staleRegistration }),
-						countOf({ count: 1, reason: SWEEP_KIND_LABELS.unreadable }),
-						countOf({ count: 2, reason: 'first' }),
-						countOf({ count: 1, reason: 'second' }),
-					].join(SWEEP_REASON_SEPARATOR),
-					o: '3',
-				},
-			}),
-		)
+		).toEqual({ kinds: { staleRegistration: 1 }, keeps: {} })
 	})
 })

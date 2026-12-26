@@ -1,3 +1,4 @@
+import type { Keep } from '../lib/cleanup/keep.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
 import type { LotPruneLotOutput } from './lot-prune.types.ts'
@@ -27,5 +28,5 @@ export type LotCloseFeatureParams = {
 export type LotCloseFeatureOutput = {
 	open: { lot: string; state: string }[]
 	lots: LotPruneLotOutput[]
-	clones: { clone: string; kept: string }[]
+	clones: ({ clone: string } & Keep)[]
 }

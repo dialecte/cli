@@ -209,8 +209,8 @@ describe('lot stop of a kept lot', { timeout: STORE_CASE_TIMEOUT }, () => {
 			exitCode: 0,
 			keep,
 			items: {
-				[`worktree ${lot.worktree}`]: { decision: { kept: keptTextOf() } },
-				[`branch ${lot.branch}`]: { decision: { kept: keptTextOf() } },
+				[`worktree ${lot.worktree}`]: { decision: { kept: keptTextOf(), keepKind: 'lot' } },
+				[`branch ${lot.branch}`]: { decision: { kept: keptTextOf(), keepKind: 'lot' } },
 			},
 		})
 	})

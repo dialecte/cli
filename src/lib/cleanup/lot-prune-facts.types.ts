@@ -1,6 +1,5 @@
 import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { CardLine, Removal } from '../events/cards-log.types.ts'
-import type { KeepDecision } from '../handover/close-handovers.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { HostAdapter, HostNouns } from '../host/host.types.ts'
 import type { LostCommit } from '../landing/lost-work.types.ts'
@@ -9,6 +8,7 @@ import type { RunEntry } from '../mutation/mutation.types.ts'
 import type { LotItems } from '../store/lot-items.types.ts'
 import type { LotIdentity, LotStateName, LotSummary } from '../store/store.types.ts'
 import type { FolderLink, ListedWorktree, ProcessFolder } from '../worktree/worktree.types.ts'
+import type { Keep } from './keep.types.ts'
 import type { ThrowawayProof } from './throwaway-proof.types.ts'
 
 /** What `lot prune` reads before it decides anything: per repository, read once. */
@@ -84,7 +84,7 @@ export type LotFacts = {
 }
 
 /** A lot's worktree and what `lot close`'s own rules decide for it (`decideCloseTargets`): it may close, or why not. */
-export type WorktreeFacts = { path: string; closes: true } | ({ path: string } & KeepDecision)
+export type WorktreeFacts = { path: string; closes: true } | ({ path: string } & Keep)
 
 /**
  * A review throwaway a lot recorded (`throwaway-add`), or a hand-made one matched to it: its worktree, its branch, and
@@ -94,7 +94,7 @@ export type ThrowawayFacts = {
 	path: string
 	branch: string | undefined
 	handMade: boolean
-	decision: { notMatched: string } | { kept: string } | ThrowawayProof
+	decision: { notMatched: string } | Keep | ThrowawayProof
 }
 
 /**

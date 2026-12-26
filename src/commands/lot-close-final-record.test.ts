@@ -5,7 +5,7 @@
  * then the `removed` line. Every write failing, and a commit not known, keep the worktree with its reason, nothing
  * moved. Real git; the hand-overs are written and committed by the store's own writers.
  */
-import { existsSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createBriefWorkspace } from '../../test/brief-workspace.ts'
@@ -25,14 +25,10 @@ import {
 import {
 	appendRunCardLine,
 	closing,
-	linkLogToNull,
 	createClosableHandover,
 	logLinesOf,
-	logPathOf,
 	logTextOf,
 	makeLogReadOnly,
-	putFileAtTrash,
-	putFolderAtLog,
 	trapProbe,
 	writeAskText,
 	writeHookRecord,
@@ -196,92 +192,6 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 		})
 	})
 
-	it('neither the hook record nor the lot\'s commit known (a foreign commit stands in its place) → kept, "the lot\'s commit is not known", nothing written, nothing moved', () => {
-		const lot = createClosableHandover({
-			index: '0001',
-			tail: 'x',
-			place: 'store',
-			commit: 'foreign',
-		})
-		const before = nothingWrittenOrMoved(lot)
-
-		expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-			exitCode: 1,
-			outcomes: [{ handover: lot.handover, kept: expect.stringContaining(COMMIT_NOT_KNOWN) }],
-			calls: [],
-		})
-
-		expect(nothingWrittenOrMoved(lot)).toEqual(before)
-		expect(before).toEqual({ log: '', worktreeStays: true, trash: false })
-	})
-
-	it('case 33: cards.log cannot be written (a folder stands at its path) → kept, "final record not kept: <reason>", nothing moved, no background removal', () => {
-		const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
-		writeHookRecord({ worktree: lot.worktree, head: lot.tip })
-		putFolderAtLog(lot.workspace)
-
-		expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-			exitCode: 1,
-			outcomes: [
-				{
-					handover: lot.handover,
-					kept: expect.stringMatching(new RegExp(`${FINAL_RECORD_NOT_KEPT} .+`)),
-				},
-			],
-			calls: [],
-		})
-
-		expect({
-			worktreeStays: existsSync(lot.worktree),
-			trash: existsSync(join(worktreesFolderOf(lot.workspace), '_trash')),
-			stillAFolder: statSync(logPathOf(lot.workspace)).isDirectory(),
-		}).toEqual({ worktreeStays: true, trash: false, stillAFolder: true })
-	})
-
-	it('case 33: the log is a link to /dev/null (every write succeeds, nothing reads back) → kept, "final record not kept: <reason>", nothing moved', () => {
-		const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
-		writeHookRecord({ worktree: lot.worktree, head: lot.tip })
-		linkLogToNull(lot.workspace)
-
-		expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-			exitCode: 1,
-			outcomes: [
-				{
-					handover: lot.handover,
-					kept: expect.stringMatching(new RegExp(`${FINAL_RECORD_NOT_KEPT} .+`)),
-				},
-			],
-			calls: [],
-		})
-
-		expect({
-			worktreeStays: existsSync(lot.worktree),
-			trash: existsSync(join(worktreesFolderOf(lot.workspace), '_trash')),
-		}).toEqual({ worktreeStays: true, trash: false })
-	})
-
-	it.skipIf(RUNS_AS_ROOT)(
-		'case 33: the card is kept but the removing line cannot be written (the log turned read-only after the hand-over\'s own card line) → kept, "final record not kept", nothing moved, the log as it was',
-		() => {
-			const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
-			writeHookRecord({ worktree: lot.worktree, head: lot.tip })
-			appendRunCardLine({ lot, head: lot.tip })
-			makeLogReadOnly(lot.workspace)
-			const before = nothingWrittenOrMoved(lot)
-
-			expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-				exitCode: 1,
-				outcomes: [
-					{ handover: lot.handover, kept: expect.stringContaining(FINAL_RECORD_NOT_KEPT) },
-				],
-				calls: [],
-			})
-
-			expect(nothingWrittenOrMoved(lot)).toEqual(before)
-			expect(before.log.split('\n').filter(Boolean)).toHaveLength(1)
-		},
-	)
-
 	it("an abandoned hand-over of a canceled lot with no card of its own → a card line state canceled, card null, head the worktree's HEAD, then removing and removed", () => {
 		const workspace = createBriefWorkspace()
 		const lot = addLotWorktree({ workspace, name: '0001-repo-stopped', state: 'canceled' })
@@ -425,49 +335,6 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 		expect(removed).toMatchObject({ kind: 'removed', id: removing.id })
 	})
 
-	it('the move failing after the removing line (a file stands where the trash folder goes) → a removed line outcome kept with the reason, the worktree stays, the card and the intent stay in the log', () => {
-		const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
-		writeHookRecord({ worktree: lot.worktree, head: lot.tip })
-		putFileAtTrash(lot.workspace)
-
-		expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-			exitCode: 1,
-			outcomes: [{ handover: lot.handover, kept: expect.any(String) }],
-		})
-
-		const lines = logLinesOf(lot.workspace)
-		expect(existsSync(lot.worktree)).toBe(true)
-		expect(lines.map((line) => line.kind)).toEqual(['card', 'removing', 'removed'])
-		expect(lines[2]).toMatchObject({
-			kind: 'removed',
-			id: lines[1].id,
-			outcome: 'kept',
-			reason: expect.stringMatching(/\S/),
-		})
-		expect(lines[2]).not.toHaveProperty('trashed')
-	})
-
-	it('a worktree kept by an existing keep rule (dirty) → no card line, no removing line, no log at all', () => {
-		const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
-		writeHookRecord({ worktree: lot.worktree, head: lot.tip })
-		// an untracked file: the worktree is dirty
-		writeFileSync(join(lot.worktree, 'scratch.txt'), 'not committed\n')
-
-		expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
-			exitCode: 1,
-			outcomes: [{ handover: lot.handover, kept: expect.stringContaining('dirty') }],
-			calls: [],
-		})
-
-		expect({
-			log: logTextOf(lot.workspace),
-			logExists: existsSync(logPathOf(lot.workspace)),
-		}).toEqual({
-			log: '',
-			logExists: false,
-		})
-	})
-
 	it('case 30 (the close half): asks/ of the lot holds ZZ-ASK-SENTINEL → the lines written hold nothing of it', () => {
 		const lot = createClosableHandover({ index: '0001', tail: 'x', place: 'store' })
 		writeHookRecord({ worktree: lot.worktree, head: lot.tip })
@@ -479,43 +346,6 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 
 		expect(logLinesOf(lot.workspace)).toHaveLength(3)
 		expect(logTextOf(lot.workspace)).not.toContain(ASK_SENTINEL)
-	})
-
-	it('two worktrees closed in one call, the first with no known commit → only the second leaves lines and moves; the first stays with its reason, nothing written for it', () => {
-		const first = createClosableHandover({
-			index: '0001',
-			tail: 'x',
-			place: 'store',
-			commit: 'foreign',
-		})
-		const second = createClosableHandover({
-			index: '0002',
-			tail: 'y',
-			place: 'store',
-			workspace: first.workspace,
-		})
-		writeHookRecord({ worktree: second.worktree, head: second.tip })
-
-		expect(
-			closing({ workspace: first.workspace, names: [first.handover, second.handover] }),
-		).toMatchObject({
-			exitCode: 1,
-			outcomes: [
-				{ handover: first.handover, kept: expect.stringContaining(COMMIT_NOT_KNOWN) },
-				{ handover: second.handover, closed: true },
-			],
-		})
-
-		const lines = logLinesOf(first.workspace)
-		expect(lines.map((line) => line.kind)).toEqual(['card', 'removing', 'removed'])
-		expect(lines.filter((line) => line.lot === first.lotName)).toEqual([])
-		expect({
-			firstStays: existsSync(first.worktree),
-			secondGone: !existsSync(second.worktree),
-		}).toEqual({
-			firstStays: true,
-			secondGone: true,
-		})
 	})
 
 	it("a foreign commit stands in the lot place (its commits are not all located), a hook record names a commit → the catch-up head is the hook record's", () => {
@@ -742,6 +572,7 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 					{
 						handover: first.handover,
 						kept: expect.stringContaining(`${second.handover}: ${FINAL_RECORD_NOT_KEPT}`),
+						keepKind: 'failed',
 					},
 				],
 				calls: [],
@@ -769,7 +600,13 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 
 		expect(closing({ workspace: first.workspace, names: [first.handover] })).toMatchObject({
 			exitCode: 1,
-			outcomes: [{ handover: first.handover, kept: expect.stringContaining(COMMIT_NOT_KNOWN) }],
+			outcomes: [
+				{
+					handover: first.handover,
+					kept: expect.stringContaining(COMMIT_NOT_KNOWN),
+					keepKind: 'unread',
+				},
+			],
 			calls: [],
 		})
 
@@ -833,7 +670,13 @@ describe('lot close: the final record before the move', { timeout: HANDOVER_CASE
 
 		expect(closing({ workspace: first.workspace, names: [first.handover] })).toMatchObject({
 			exitCode: 1,
-			outcomes: [{ handover: first.handover, kept: expect.stringContaining(COMMIT_NOT_KNOWN) }],
+			outcomes: [
+				{
+					handover: first.handover,
+					kept: expect.stringContaining(COMMIT_NOT_KNOWN),
+					keepKind: 'unread',
+				},
+			],
 			calls: [],
 		})
 

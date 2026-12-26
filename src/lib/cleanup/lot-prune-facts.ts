@@ -67,6 +67,7 @@ import type { SettledLot } from '../landing/lot-landing.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
 import type { LotRecord } from '../store/lot-items.types.ts'
 import type { ListedWorktree, ProcessFolder } from '../worktree/worktree.types.ts'
+import type { Keep } from './keep.types.ts'
 import type {
 	BranchFacts,
 	BranchHolders,
@@ -391,9 +392,12 @@ function decideWorktrees(params: {
 	const settled: CloseSettle = targets.map(function settleTarget(target, index) {
 		const lot = lots[index]
 		const { settled: landing } = lot
-		if (target.kind !== 'lot') return { target, landed: [], kept: PRUNE_FACT_TEXTS.noRecords }
-		if ('open' in landing || 'notRead' in landing)
-			return { target, landed: [], kept: 'open' in landing ? landing.why : landing.notRead }
+		if (target.kind !== 'lot')
+			return { target, landed: [], keep: { kept: PRUNE_FACT_TEXTS.noRecords, keepKind: 'lot' } }
+		if ('open' in landing)
+			return { target, landed: [], keep: { kept: landing.why, keepKind: 'unlanded' } }
+		if ('notRead' in landing)
+			return { target, landed: [], keep: { kept: landing.notRead, keepKind: 'unread' } }
 		return {
 			target: { ...target, lotState: 'canceled' in landing ? 'canceled' : 'committed' },
 			landed: [],
@@ -414,7 +418,7 @@ function decideWorktrees(params: {
 		const path = target.kind === 'lot' ? target.worktree?.path : undefined
 		if (path === undefined || 'alreadyClosed' in decision) return undefined
 		return 'kept' in decision
-			? { path: realPathOf(path), kept: decision.kept, ownFilesOnly: decision.ownFilesOnly }
+			? { path: realPathOf(path), kept: decision.kept, keepKind: decision.keepKind }
 			: { path: realPathOf(path), closes: true }
 	})
 }
@@ -782,7 +786,7 @@ function recordedFactsOf(params: {
 				path: recorded.path,
 				branch: recorded.branch,
 				handMade: false,
-				decision: { kept: recorded.left },
+				decision: { kept: recorded.left, keepKind: 'leftInTrash' },
 			},
 		]
 	return [throwawayFactsOf({ ...params, ...recorded })]
@@ -814,7 +818,7 @@ function throwawayFactsOf(params: {
 		return { ...base, decision: { notMatched: PRUNE_FACT_TEXTS.notRound } }
 	if (!params.terminal) return { ...base, decision: { goes: true } }
 	const kept = commonKeepOf({ reads, path, branch, listed })
-	if (kept !== undefined) return { ...base, decision: { kept } }
+	if (kept !== undefined) return { ...base, decision: kept }
 	return { ...base, decision: proofOf({ reads, lot, path, branch, round, handMadeOf: undefined }) }
 }
 
@@ -862,9 +866,10 @@ function handMadeOf(params: {
 	return matched.map(function handMadeFactsOf(match): ThrowawayFacts {
 		const listed = reads.worktrees.find((worktree) => realPathOf(worktree.path) === match.path)
 		const base = { path: match.path, branch: match.branch, handMade: true }
-		if (match.unread !== undefined) return { ...base, decision: { kept: match.unread } }
+		if (match.unread !== undefined)
+			return { ...base, decision: { kept: match.unread, keepKind: 'unread' } }
 		const kept = commonKeepOf({ reads, path: match.path, branch: match.branch, listed })
-		if (kept !== undefined) return { ...base, decision: { kept } }
+		if (kept !== undefined) return { ...base, decision: kept }
 		return {
 			...base,
 			decision: proofOf({
@@ -889,21 +894,29 @@ export function commonKeepOf(params: {
 	path: string
 	branch: string
 	listed: ListedWorktree | undefined
-}): string | undefined {
+}): Keep | undefined {
 	const { reads, path, branch } = params
-	if (params.listed?.locked === true) return PRUNE_FACT_TEXTS.locked
-	if (isAtOrInsideReal({ path: reads.runFrom, folder: path })) return PRUNE_FACT_TEXTS.runFrom
-	if (typeof reads.processes === 'string') return reads.processes
+	if (params.listed?.locked === true) return { kept: PRUNE_FACT_TEXTS.locked, keepKind: 'locked' }
+	if (isAtOrInsideReal({ path: reads.runFrom, folder: path }))
+		return { kept: PRUNE_FACT_TEXTS.runFrom, keepKind: 'inUse' }
+	if (typeof reads.processes === 'string')
+		return { kept: reads.processes, keepKind: 'processesUnknown' }
 	const working = processWorkingIn({ processes: reads.processes, folder: path })
-	if (working !== undefined) return PRUNE_FACT_TEXTS.process.replace('{pid}', String(working.pid))
+	if (working !== undefined)
+		return {
+			kept: PRUNE_FACT_TEXTS.process.replace('{pid}', String(working.pid)),
+			keepKind: 'inUse',
+		}
 	const run = mutationRunKeeping({ runs: reads.runs, folder: path })
-	if (run !== undefined) return run
+	if (run !== undefined) return { kept: run, keepKind: 'inUse' }
 	const outside = reads.links.filter(
 		(link) => !isAtOrInsideReal({ path: dirname(link.link), folder: path }),
 	)
 	const link = linkReaching({ folder: path, links: outside })
-	if (link !== undefined) return PRUNE_FACT_TEXTS.link.replace('{link}', link)
-	if (existsSync(handoverLockPath(path))) return PRUNE_FACT_TEXTS.handoverRunning
+	if (link !== undefined)
+		return { kept: PRUNE_FACT_TEXTS.link.replace('{link}', link), keepKind: 'link' }
+	if (existsSync(handoverLockPath(path)))
+		return { kept: PRUNE_FACT_TEXTS.handoverRunning, keepKind: 'handover' }
 	const open = reads.entries.find(
 		(entry) =>
 			entry.state !== 'committed' &&
@@ -912,7 +925,12 @@ export function commonKeepOf(params: {
 	)
 	return open === undefined
 		? undefined
-		: PRUNE_FACT_TEXTS.openHandover.replace('{name}', open.name).replace('{state}', open.state)
+		: {
+				kept: PRUNE_FACT_TEXTS.openHandover
+					.replace('{name}', open.name)
+					.replace('{state}', open.state),
+				keepKind: 'handover',
+			}
 }
 
 /**
@@ -1007,7 +1025,7 @@ function proofOf(params: {
 			...(params.handMadeOf !== undefined && { handMadeOf: params.handMadeOf }),
 		})
 	} catch (error) {
-		return { kept: (error as Error).message.trim() }
+		return { kept: (error as Error).message.trim(), keepKind: 'unread' }
 	}
 }
 

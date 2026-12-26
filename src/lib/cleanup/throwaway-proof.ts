@@ -33,6 +33,7 @@ import {
 } from './throwaway-proof.constants.ts'
 
 import type { DeletionRoutes } from '../landing/deletion-decision.types.ts'
+import type { Keep } from './keep.types.ts'
 import type {
 	BlobVersion,
 	KeptVersionsParameters,
@@ -55,7 +56,7 @@ import type {
  * @internal
  */
 export function proveThrowaway(params: ThrowawayProofParameters): ThrowawayProof {
-	const kept =
+	const keep =
 		// no cards log here: the restore names the reflog
 		goneBranchKeepOf({ worktree: params.throwaway, recordedTipOf: () => undefined }) ??
 		headMoved(params) ??
@@ -63,7 +64,7 @@ export function proveThrowaway(params: ThrowawayProofParameters): ThrowawayProof
 		changedNotKept(params) ??
 		ignoredKept(params) ??
 		lostCommits(params)
-	return kept === undefined ? { goes: true } : { goes: false, kept }
+	return keep === undefined ? { goes: true } : { goes: false, ...keep }
 }
 
 /**
@@ -77,17 +78,20 @@ export function goneBranchKeepOf(params: {
 	worktree: string
 	/** The tip a removal recorded for the branch; undefined when none did. */
 	recordedTipOf: (branch: string) => string | undefined
-}): string | undefined {
+}): Keep | undefined {
 	const { worktree } = params
 	const probe = probeHeadBranch(worktree)
 	if (probe === undefined) return undefined
-	if ('unread' in probe)
-		return fillMessage({
+	if ('unread' in probe) {
+		const kept = fillMessage({
 			template: BRANCH_GONE_TEXTS.unread,
 			values: { worktree, reason: probe.unread },
 		})
+		return { kept, keepKind: 'unread' }
+	}
 	const branch = probe.gone
-	return goneBranchText({ worktree, branch, recordedTip: params.recordedTipOf(branch) })
+	const kept = goneBranchText({ worktree, branch, recordedTip: params.recordedTipOf(branch) })
+	return { kept, keepKind: 'branch' }
 }
 
 /** The missing branch `worktree`'s HEAD names, or why git cannot tell; undefined when HEAD is detached or on a branch. */
@@ -125,28 +129,31 @@ function goneBranchText(params: {
 }
 
 /** The throwaway's HEAD is no longer on its branch: where it is now. */
-function headMoved(params: ThrowawayProofParameters): string | undefined {
+function headMoved(params: ThrowawayProofParameters): Keep | undefined {
 	const { throwaway, branch } = params
 	const head = tryReadGit({
 		root: throwaway,
 		args: ['symbolic-ref', '--quiet', '--short', 'HEAD'],
 	})?.trim()
 	if (head === branch) return undefined
-	return fillMessage({
+	const kept = fillMessage({
 		template: THROWAWAY_KEEP_REASONS.headMoved,
 		values: { branch, head: head || 'a detached HEAD' },
 	})
+	return { kept, keepKind: 'branch' }
 }
 
 /** A gitlink, or a path git status hides: what status cannot compare keeps it. */
-function hiddenFromStatus(throwaway: string): string | undefined {
+function hiddenFromStatus(throwaway: string): Keep | undefined {
 	const staged = nulEntries(readGit({ root: throwaway, args: ['ls-files', '-s', '-z'] }))
 	const gitlink = staged.find((entry) => entry.startsWith(`${GITLINK_MODE} `))
-	if (gitlink !== undefined)
-		return fillMessage({
+	if (gitlink !== undefined) {
+		const kept = fillMessage({
 			template: THROWAWAY_KEEP_REASONS.gitlink,
 			values: { path: gitlink.slice(gitlink.indexOf('\t') + 1) },
 		})
+		return { kept, keepKind: 'files' }
+	}
 	return hiddenFlagKeepOf({ worktree: throwaway })
 }
 
@@ -159,7 +166,7 @@ function hiddenFromStatus(throwaway: string): string | undefined {
  * @intent never remove a worktree over an edit git status cannot show
  * @internal
  */
-export function hiddenFlagKeepOf(params: { worktree: string }): string | undefined {
+export function hiddenFlagKeepOf(params: { worktree: string }): Keep | undefined {
 	const { worktree } = params
 	const hidden = nulEntries(readGit({ root: worktree, args: ['ls-files', '-v', '-z'] }))
 		.filter((entry) => HIDDEN_FLAG_PATTERN.test(entry))
@@ -167,10 +174,11 @@ export function hiddenFlagKeepOf(params: { worktree: string }): string | undefin
 		.filter((path) => isOnDisk(join(worktree, path)))
 		.sort()
 	if (hidden.length === 0) return undefined
-	return fillMessage({
+	const kept = fillMessage({
 		template: THROWAWAY_KEEP_REASONS.hidden,
 		values: { count: String(hidden.length), path: hidden[0] },
 	})
+	return { kept, keepKind: 'files' }
 }
 
 /** Whether something stands at `path`, a dangling link too; a read that fails for another reason throws. */
@@ -189,25 +197,29 @@ function isOnDisk(path: string): boolean {
  * Each changed path's working file and staged blob compared with the round snapshot and the held commits: the first
  * path kept nowhere else, with how many are not; an untracked folder git does not descend keeps it.
  */
-function changedNotKept(params: ThrowawayProofParameters): string | undefined {
+function changedNotKept(params: ThrowawayProofParameters): Keep | undefined {
 	const { throwaway, lotFolder, round } = params
 	const entries = statusEntriesOf(throwaway)
 	if (entries.length === 0) return undefined
 	const embedded = entries.find((entry) => entry.untracked && entry.path.endsWith('/'))
-	if (embedded !== undefined)
-		return fillMessage({
+	if (embedded !== undefined) {
+		const kept = fillMessage({
 			template: THROWAWAY_KEEP_REASONS.embedded,
 			values: { path: embedded.path },
 		})
+		return { kept, keepKind: 'files' }
+	}
 	const names = roundNames(round)
 	const snapshot = join(lotFolder, names.folder)
 	if (params.handMadeOf !== undefined)
 		return heldNowhere({ ...params, handMadeOf: params.handMadeOf, entries })
-	if (!isDirectory(snapshot))
-		return fillMessage({
+	if (!isDirectory(snapshot)) {
+		const kept = fillMessage({
 			template: THROWAWAY_KEEP_REASONS.noSnapshot,
 			values: { round: String(round) },
 		})
+		return { kept, keepKind: 'files' }
+	}
 	// a snapshot of no deletion may have no `.deleted` file: nothing listed
 	const deleted = new Set(
 		existsSync(join(lotFolder, names.deleted))
@@ -228,10 +240,11 @@ function changedNotKept(params: ThrowawayProofParameters): string | undefined {
 		].every((version) => kept.some((one) => sameVersion({ left: one, right: version })))
 	})
 	if (differ.length === 0) return undefined
-	return fillMessage({
+	const kept = fillMessage({
 		template: THROWAWAY_KEEP_REASONS.differs,
 		values: { round: String(round), count: String(differ.length), path: differ[0] },
 	})
+	return { kept, keepKind: 'files' }
 }
 
 /**
@@ -240,7 +253,7 @@ function changedNotKept(params: ThrowawayProofParameters): string | undefined {
  */
 function heldNowhere(
 	params: ThrowawayProofParameters & { handMadeOf: string; entries: readonly StatusEntry[] },
-): string | undefined {
+): Keep | undefined {
 	const { throwaway, entries } = params
 	const holders = params.holders.flatMap(function resolved(ref) {
 		const commit = readCommitOrNone({ root: throwaway, ref })
@@ -262,10 +275,11 @@ function heldNowhere(
 		].every((version) => kept.some((one) => sameVersion({ left: one, right: version })))
 	})
 	if (differ.length === 0) return undefined
-	return fillMessage({
+	const kept = fillMessage({
 		template: THROWAWAY_KEEP_REASONS.heldNowhere,
 		values: { lot: params.handMadeOf, count: String(differ.length), path: differ[0] },
 	})
+	return { kept, keepKind: 'files' }
 }
 
 /** The versions of `path` kept elsewhere: the snapshot's file (or its deletion), each held commit's blob. */
@@ -339,20 +353,22 @@ function sameVersion(params: { left: BlobVersion; right: BlobVersion }): boolean
 }
 
 /** The ignored entries `git worktree remove` would delete that nothing rebuilds or copies. */
-function ignoredKept(params: ThrowawayProofParameters): string | undefined {
-	const { kept } = removableIgnored({ worktree: params.throwaway, main: params.main })
-	if (kept.length === 0) return undefined
-	const shown = kept.slice(0, IGNORED_FILES_SHOWN).join(', ')
-	return kept.length > IGNORED_FILES_SHOWN
-		? fillMessage({
-				template: THROWAWAY_KEEP_REASONS.ignoredMany,
-				values: { count: String(kept.length), paths: shown },
-			})
-		: fillMessage({ template: THROWAWAY_KEEP_REASONS.ignored, values: { paths: shown } })
+function ignoredKept(params: ThrowawayProofParameters): Keep | undefined {
+	const { kept: paths } = removableIgnored({ worktree: params.throwaway, main: params.main })
+	if (paths.length === 0) return undefined
+	const shown = paths.slice(0, IGNORED_FILES_SHOWN).join(', ')
+	const kept =
+		paths.length > IGNORED_FILES_SHOWN
+			? fillMessage({
+					template: THROWAWAY_KEEP_REASONS.ignoredMany,
+					values: { count: String(paths.length), paths: shown },
+				})
+			: fillMessage({ template: THROWAWAY_KEEP_REASONS.ignored, values: { paths: shown } })
+	return { kept, keepKind: 'files' }
 }
 
 /** The commits only the throwaway's HEAD holds, which its removal would lose. */
-function lostCommits(params: ThrowawayProofParameters): string | undefined {
+function lostCommits(params: ThrowawayProofParameters): Keep | undefined {
 	const loss = readLostWork({
 		root: params.throwaway,
 		removes: { worktrees: [params.throwaway], branches: [] },
@@ -360,8 +376,10 @@ function lostCommits(params: ThrowawayProofParameters): string | undefined {
 	})
 	// no landing: a throwaway's commit is kept only where a holder has it
 	const deletion = deletionOf({ loss, landed: { landed: [] }, routes: routesOf(params) })
-	if ('unread' in deletion) return deletion.unread
-	return 'lost' in deletion ? lostWorkText(deletion.lost) : undefined
+	if ('unread' in deletion) return { kept: deletion.unread, keepKind: 'unread' }
+	return 'lost' in deletion
+		? { kept: lostWorkText(deletion.lost), keepKind: 'lostWork' }
+		: undefined
 }
 
 /** The routes an unread throwaway is kept with: the verb that asks, on the lot read from its folder. */

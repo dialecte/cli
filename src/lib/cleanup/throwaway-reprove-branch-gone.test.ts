@@ -112,7 +112,7 @@ const MOVE_CASES: MoveCase[] = [
 		planned: mainLosesTheFix,
 		moved: function nothing() {},
 		outcome: function kept({ arranged }) {
-			return { kept: differsText(arranged) }
+			return { kept: differsText(arranged), keepKind: 'files' }
 		},
 		stays: true,
 	},
@@ -126,6 +126,7 @@ const MOVE_CASES: MoveCase[] = [
 					template: ACT_TEXTS.leftInTrash,
 					values: { reason: differsText(arranged), trashed: trashed[0] },
 				}),
+				keepKind: 'leftInTrash',
 			}
 		},
 		stays: false,
@@ -244,6 +245,7 @@ describe('the proof of a throwaway whose branch is gone', { timeout: STORE_CASE_
 			}),
 		).toEqual({
 			goes: false,
+			keepKind: 'branch',
 			kept: branchGoneText({
 				branch: round.branch,
 				worktree: round.path,
@@ -299,7 +301,11 @@ describe('a worktree whose branch cannot be read', { timeout: STORE_CASE_TIMEOUT
 		const { path, branch } = recordedRoundOf({ lot, round: 1, changed: ROUND_CHANGE })
 		writeFileSync(join(path, '.git'), `gitdir: ${NOWHERE}\n`)
 
-		expect(proofAt({ lot, path, branch })).toEqual({ goes: false, kept: unreadBranchText(path) })
+		expect(proofAt({ lot, path, branch })).toEqual({
+			goes: false,
+			keepKind: 'unread',
+			kept: unreadBranchText(path),
+		})
 	})
 
 	it('`proveThrowaway`, the read of the branch ref refused → kept, the read named', () => {
@@ -313,7 +319,7 @@ describe('a worktree whose branch cannot be read', { timeout: STORE_CASE_TIMEOUT
 			values: { worktree: path, reason },
 		})
 
-		expect(proofAt({ lot, path, branch })).toEqual({ goes: false, kept })
+		expect(proofAt({ lot, path, branch })).toEqual({ goes: false, keepKind: 'unread', kept })
 	})
 
 	it('`proveThrowaway`, a moved throwaway whose branch is gone → the reflog named by its git folder', () => {
@@ -326,6 +332,7 @@ describe('a worktree whose branch cannot be read', { timeout: STORE_CASE_TIMEOUT
 
 		expect(proofAt({ lot, path: moved, branch })).toEqual({
 			goes: false,
+			keepKind: 'branch',
 			// git keeps the folder it made the worktree with
 			kept: branchGoneText({ branch, worktree: moved, tip: reflogTipOf(path) }),
 		})
