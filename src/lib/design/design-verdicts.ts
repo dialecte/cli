@@ -9,6 +9,7 @@ import { basename, join } from 'node:path'
 import { realPathOf } from '../file-system.ts'
 import { designFileContentOf, isDesignFileRefusal } from './design-file.ts'
 import { designHashOf } from './design-records.ts'
+import { REVIEW_OPENING_KEYS, REVIEW_SUPERSEDES_KEY } from './design-verdicts.constants.ts'
 import {
 	REVIEW_DESIGN_KEY,
 	REVIEW_EMPHASIS,
@@ -150,9 +151,9 @@ function readNamedVerdictFiles(params: {
 }
 
 /**
- * Where the reviews stand for the recorded `hash`: `blocked` when a file naming it says anything but READY, else
- * `ready` when one naming it says READY, else `missing`; with the READY files naming only an `earlier` recorded hash
- * and the files naming it without a verdict.
+ * Where the reviews stand for the recorded `hash`: `blocked` when a file naming it says anything but READY and no
+ * READY one supersedes it, else `ready` when one naming it says READY, else `missing`; with the READY files naming
+ * only an `earlier` recorded hash and the files naming it without a verdict.
  *
  * @intent tell whether a saved review passed exactly the design being approved
  * @internal
@@ -169,8 +170,10 @@ export function verdictStandingOf(params: {
 	const ready = naming.filter(function saysReady(file) {
 		return file.read.verdict?.word === 'ready'
 	})
-	const blocking = naming.filter(function saysOther(file) {
-		return file.read.verdict !== undefined && file.read.verdict.word !== 'ready'
+	const superseded = supersededHashesOf({ ready, naming })
+	const blocking = naming.filter(function saysOtherUnanswered(file) {
+		const word = file.read.verdict?.word
+		return word !== undefined && word !== 'ready' && !superseded.has(file.hash)
 	})
 	const noVerdict = naming
 		.filter(function holdsNoVerdict(file) {
@@ -251,6 +254,49 @@ export function designReviewsOf(params: {
 			files: [...scannedCounted, ...extra],
 		}),
 	}
+}
+
+/**
+ * The sha256 of each review that a `ready` one supersedes: a `Supersedes:` line of its opening lines holds a prefix
+ * that fits exactly one of the files `naming` the hash. The hash proves only that those bytes existed before the line
+ * was written.
+ */
+function supersededHashesOf(params: {
+	ready: readonly VerdictFile[]
+	naming: readonly VerdictFile[]
+}): ReadonlySet<string> {
+	const prefixes = params.ready.flatMap(function prefixesOf(file) {
+		return openingSupersedesOf(file.text)
+	})
+	return new Set(
+		prefixes.flatMap(function onlyFit(prefix) {
+			const fits = params.naming.filter(function startsWithIt(file) {
+				return file.hash.startsWith(prefix)
+			})
+			return fits.length === 1 ? fits.map(hashOf) : []
+		}),
+	)
+}
+
+/**
+ * The hash prefixes the `Supersedes:` lines of a review's opening lines name: the unbroken run, from line 1, of key
+ * lines that start at column 0, a list marker apart, and no code fence. Position alone decides: no fence, quote or
+ * comment can open inside the run without ending it.
+ */
+function openingSupersedesOf(text: string): string[] {
+	const prefixes: string[] = []
+	for (const raw of text.split('\n')) {
+		if (raw !== raw.trimStart()) break
+		const line = raw.replace(REVIEW_LINE_MARKERS.list, '')
+		// a fence's backticks would read as the emphasis around a key
+		if (REVIEW_FENCE_OPENING.test(line.trimEnd())) break
+		const pair = keyValueOf(line)
+		if (pair === undefined || !REVIEW_OPENING_KEYS.includes(pair.key)) break
+		if (pair.key !== REVIEW_SUPERSEDES_KEY) continue
+		const named = hashPrefixOf(pair.value)
+		if (named !== undefined) prefixes.push(named)
+	}
+	return prefixes
 }
 
 /** Whether a review names `hash`: one of its `Design:` lines holds a prefix of it. */
@@ -398,6 +444,10 @@ function uniqueByFile(files: readonly VerdictFile[]): VerdictFile[] {
 
 function fileOf(file: VerdictFile): string {
 	return file.file
+}
+
+function hashOf(file: VerdictFile): string {
+	return file.hash
 }
 
 function nameOf(file: VerdictFile): string {

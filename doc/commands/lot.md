@@ -367,8 +367,16 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            inside a code fence (CommonMark: closed only by a run of the same character at least as
            long) are never read, quote, heading and list markers are stripped before the key, and a
            fence left open reads unrecognized; the approval needs a READY review naming the hash and
-           none naming it with another verdict (a READY of an earlier recorded hash never carries
-           over: a review of the new bytes is needed), every refusal at once (exit 2, nothing
+           none naming it with another verdict, a superseded one apart (a READY of an earlier
+           recorded hash never carries over: a review of the new bytes is needed); a READY review
+           naming the hash supersedes an older review of it that does not pass by a line Supersedes:
+           <12 to 64 hex characters>, counted only in the opening lines (the file starts with its
+           Design:, Verdict: and Supersedes: lines, from line 1, with no title above and no blank
+           line between them), a prefix of the sha256 of that file (shasum -a 256 <older review>)
+           that fits exactly one of the files naming the hash: one line per file, and two files of
+           the same bytes are never superseded (remove one copy); the line is only for a READY that
+           answers such a review, a review that does not pass supersedes nothing, and each review is
+           saved under a new name, never written over one; every refusal at once (exit 2, nothing
            written): no review naming it (the folder, the hash, the two lines to save, --verdict and
            --waive named, then ! a READY review of an earlier revision and ! a review naming it
            without a Verdict: line), each review that does not pass it (its own line for lines that
@@ -2025,10 +2033,31 @@ NOT READY when it starts with `NOT READY`, and anything else is unrecognized. Al
 agree. If two disagree, the review is unrecognized and blocks, so a reviewer who changes their mind writes a new
 review file.
 
+Save each review under a new name; never write over one. A later READY review supersedes an older review of the same
+hash that does not pass when it names that file by its sha256, on a third line. That line counts only in the opening
+lines: start the file with the `Design:`, `Verdict:` and `Supersedes:` lines, from line 1, with no title above and no
+blank line between them.
+
+```text
+Design: <the first 12 characters of the hash lot design printed, or more>
+Verdict: READY
+Supersedes: <the first 12 characters of the older review's sha256, or more>
+```
+
+The value comes from the older file as it is now:
+
+```bash
+shasum -a 256 <older review>
+```
+
+Use one line per file. Add the line only to a READY that answers an older review of the same hash which does not pass.
+It counts only when it fits exactly one of the reviews naming the hash, so two files of the same bytes are never
+superseded: remove one copy. A review that does not pass supersedes nothing.
+
 Lines inside a code fence are never read. The fence closes only on a run of the same character at least as long as
 the one that opened it, and a fence left open makes the review unrecognized. Quote, heading and list markers are
 stripped before the key, so a quoted or listed sample counts. A READY that only quoted lines give passes nothing. The approval needs one READY review naming the recorded hash, and no review naming that
-hash with another verdict.
+hash with another verdict, a superseded one apart.
 
 A READY review of an earlier revision does not carry over. After folding fixes, record the design again and have a
 reviewer save a review that names the new hash. `--verdict` adds files to the folder's reviews and never replaces
