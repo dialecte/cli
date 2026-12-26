@@ -5,6 +5,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { SUITE_GIT_CONFIG_FILE } from '../../test/git-environment.constants.ts'
 import {
 	caseEventsOf,
 	createStationLot,
@@ -24,11 +25,12 @@ import { shortStateHome } from '../factory/runner/__tests__/relay-kit.ts'
 import { primeFixtureOf } from '../factory/runner/__tests__/station-kit.ts'
 import { runStation } from '../factory/runner/station/run-station.ts'
 import { MODELS_DEFINITION } from '../lib/command-map/definitions/models.constants.ts'
+import { appendStoreList } from '../lib/store/store-list.ts'
 import { runnerFaultsOf, shownOf, verbOf } from './__tests__/runner-verb-case.ts'
 import { pickOf } from './__tests__/station-case.ts'
 import { defaultRunnerDeps } from './runner-deps.ts'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { FakeAgent } from '../factory/runner/__tests__/fake-agent-row.ts'
@@ -47,6 +49,7 @@ type TiersCase = {
 const disposals: (() => void)[] = []
 
 afterEach(() => {
+	vi.unstubAllEnvs()
 	for (const dispose of disposals.splice(0)) dispose()
 })
 
@@ -56,7 +59,7 @@ function ignoreLocalFile(root: string): void {
 	appendFileSync(join(root, '.git', 'info', 'exclude'), '/.dialecterc.local*\n')
 }
 
-function tiersCaseOf(): TiersCase {
+function tiersCaseOf(params: { configHome?: string } = {}): TiersCase {
 	const lot = createStationLot()
 	initializeRepository({ root: lot.worktree })
 	ignoreLocalFile(lot.worktree)
@@ -65,7 +68,7 @@ function tiersCaseOf(): TiersCase {
 	const turn = { steps: [{ kind: 'chunk' as const, text: 'done' }], end: END_TURN }
 	const fake = fakeClaudeRowOf({ script: { turns: [turn] } })
 	const home = shortStateHome()
-	const configHome = temporaryFolder('dialecte-config-home-')
+	const configHome = params.configHome ?? temporaryFolder('dialecte-config-home-')
 	disposals.push(home.dispose, fake.dispose)
 	function run(params: { argv: string[]; cwd?: string }): Promise<VerbAnswer> {
 		return verbOf({
@@ -269,6 +272,83 @@ describe('runner run typed in another repository', { timeout: STORE_CASE_TIMEOUT
 			models: [],
 			agents: 0,
 		})
+	})
+})
+
+/**
+ * A lot run as on a person's machine with settings left in old homes: a HOME of its own holding the global git
+ * config with `dialecte.forbiddenWords`, the config folder under it with the forbidden-words file.
+ */
+function oldHomesCaseOf(): TiersCase & { personalFile: string } {
+	const home = temporaryFolder('dialecte-home-')
+	const configHome = join(home, '.config')
+	const folder = join(configHome, 'dialecte')
+	const tiers = tiersCaseOf({ configHome })
+	mkdirSync(folder, { recursive: true })
+	writeFileSync(join(folder, 'forbidden-words'), 'zzbeta\n')
+	writeFileSync(
+		join(home, '.gitconfig'),
+		`[include]\n\tpath = ${SUITE_GIT_CONFIG_FILE}\n[dialecte]\n\tforbiddenWords = zzalpha\n`,
+	)
+	vi.stubEnv('HOME', home)
+	vi.stubEnv('XDG_CONFIG_HOME', configHome)
+	vi.stubEnv('GIT_CONFIG_GLOBAL', undefined)
+	// the store list lives in the config folder: the case's own one holds the lot's store too
+	appendStoreList({ store: tiers.lot.workspace.store })
+	return { ...tiers, personalFile: join(folder, 'config.yml') }
+}
+
+/** What an old home is named by in a refusal or a note. */
+const OLD_HOME_MENTION = /forbidden|git config|no longer read/
+
+describe('runner run with settings in old homes', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each<{ name: string; personal: string; model: string }>([
+		{ name: 'no models key -> the release tier', personal: 'schema: 1\n', model: 'sonnet' },
+		{
+			name: 'a models key -> its mapping',
+			personal: modelsOf({ standard: 'Haiku' }),
+			model: 'haiku',
+		},
+	])('$name, exit 0, nothing said of the old homes', async ({ personal, model }) => {
+		const { lot, configHome, run } = oldHomesCaseOf()
+		writePersonal({ configHome, text: personal })
+
+		const answer = await run({ argv: ['run', lot.name] })
+
+		const { exitCode, stdout, stderr } = shownOf(answer)
+		expect({ exitCode, stderr, models: startedModelsOf(lot) }).toEqual({
+			exitCode: 0,
+			stderr: [],
+			models: [model],
+		})
+		expect(stdout.join('\n')).not.toMatch(OLD_HOME_MENTION)
+	})
+
+	it.each<{ name: string; write(personalFile: string): void; refused: string }>([
+		{
+			name: 'a bad value',
+			write: (personalFile) => writeFileSync(personalFile, 'schema: 1\nmodels: 3\n'),
+			refused: ":2: models: 'models' must be a mapping of vendors",
+		},
+		{
+			name: 'an unreadable file (a folder in its place)',
+			write: (personalFile) => mkdirSync(personalFile),
+			refused: ':0: cannot be read: ',
+		},
+	])('$name -> refused naming the file, the old homes left out', async ({ write, refused }) => {
+		const { lot, fake, personalFile, run } = oldHomesCaseOf()
+		write(personalFile)
+
+		const answer = await run({ argv: ['run', lot.name] })
+
+		const { exitCode, stderr } = shownOf(answer)
+		expect({ exitCode, lines: stderr.length, agents: agentStartsOf(fake) }).toEqual({
+			exitCode: 2,
+			lines: 1,
+			agents: 0,
+		})
+		expect(stderr[0]).toContain(`runner: refused: ${personalFile}${refused}`)
+		expect(stderr[0]).not.toMatch(OLD_HOME_MENTION)
 	})
 })
 
