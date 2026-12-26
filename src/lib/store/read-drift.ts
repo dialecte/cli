@@ -1,60 +1,50 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readEvents } from '../events/read-events.ts'
 import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash.ts'
 import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
-import { probeGit, readGit } from '../git.ts'
+import { readGit } from '../git.ts'
 import { commitOf } from '../handover/merge-lot.ts'
-import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { isRebasing } from '../landing/rebase-onto.ts'
 import { readPackageJson } from '../package-json.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
-import { FREE_FILE_PATTERN, STATION_KIND_LINES } from './station-kind-refusal.constants.ts'
-import { STORE_FILES } from './store.constants.ts'
+import { damagedReasonOf, heldTreeOf, readLastEnd } from './last-end.ts'
+import { FREE_FILE_PATTERN } from './station-kind-refusal.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
 import type { GeneratedTrees } from '../gate/gate-config.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { SyncOutputs } from '../tdd/tdd.types.ts'
-import type { ListedFile, StationDrift } from './station-kind-refusal.types.ts'
+import type { ListedFile, StationDrift, UncheckedDrift } from './station-kind-refusal.types.ts'
 
 /**
  * The drift of a worktree since the last station end: a merge or rebase in progress, or the test and production files
- * that changed outside any station (`driftedOutsideGenerators`); undefined when nothing is listed, or when the last
- * end's tree is pruned. Throws when a git read of the worktree fails.
+ * that changed outside any station (`driftedOutsideGenerators`); `unchecked`, with why, when the end's tree is lost, or
+ * when nothing is listed and a line of the events cannot be read; undefined when there is nothing to report. Throws when
+ * a git read of the worktree fails.
  */
 export function readDrift(params: {
 	worktree: string
 	lotFolder: string
-	verb: string
-	lot: string
-}): StationDrift | undefined {
-	const { worktree, lotFolder, verb, lot } = params
-	const { events } = readEvents({ file: join(lotFolder, STORE_FILES.events) })
-	const anchor = events.filter((event) => event.kind === 'station.end').at(-1)
-	if (anchor === undefined || typeof anchor.stateTree !== 'string') return undefined
-	const tree = anchor.stateTree
-	// a pruned end tree leaves nothing to compare
-	const held = holdsTree({
-		root: worktree,
-		tree,
-		failureOf: (read) =>
-			fillMessage({ template: STATION_KIND_LINES.unread, values: { verb, lot, read } }),
-	})
-	if (!held) return undefined
+}): StationDrift | UncheckedDrift | undefined {
+	const { worktree, lotFolder } = params
+	const last = readLastEnd({ lotFolder, worktree })
+	const reason = damagedReasonOf({ damaged: last.damaged })
+	const damaged = reason === undefined ? undefined : { unchecked: reason }
+	if (last.kind === 'none') return damaged
+	if ('lost' in last.tree) return { unchecked: last.tree.lost }
+	const tree = last.tree.held
 	if (isMidMerge(worktree)) return { midMerge: true }
-	const later = events.slice(events.lastIndexOf(anchor) + 1)
-	const files = driftedOutsideGenerators({ root: worktree, tree, events: later })
-	if (files.length === 0) return undefined
+	const files = driftedOutsideGenerators({ root: worktree, tree, events: last.later })
+	if (files.length === 0) return damaged
 	const packageJson = readPackageJson(worktree)
 	const syncOutputs = readSyncOutputs(worktree)
 	const listed = files.flatMap(function listedOf(file) {
 		const kind = kindOfFile({ root: worktree, file, packageJson, syncOutputs })
 		return kind === undefined ? [] : [{ kind, file }]
 	})
-	if (listed.length === 0) return undefined
-	return { midMerge: false, run: anchor.run, at: anchor.at, tree, listed }
+	if (listed.length === 0) return damaged
+	return { midMerge: false, run: last.end.run, at: last.end.at, tree, listed }
 }
 
 /** True while a merge (`MERGE_HEAD`) or a rebase (`rebase-merge`, `rebase-apply`) is in progress in the worktree. */
@@ -86,7 +76,9 @@ export function driftedOutsideGenerators(params: {
 	if (files.length === 0) return files
 	const runs = events
 		.flatMap(generatedTreesOf)
-		.filter((run) => holdsTree({ root, tree: run.before }) && holdsTree({ root, tree: run.after }))
+		.filter((run) =>
+			[run.before, run.after].every((id) => 'held' in heldTreeOf({ root, tree: id })),
+		)
 	if (runs.length === 0) return files
 	function contentsIn(at: string): ReadonlyMap<string, string> {
 		return readContents({ root, tree: at, files })
@@ -113,19 +105,6 @@ function generatedTreesOf(event: LotEvent): GeneratedTrees[] {
 	if (typeof before !== 'string' || typeof after !== 'string') return []
 	const ids = [before, after]
 	return ids.every((id) => FULL_OBJECT_ID_PATTERN.test(id)) ? [{ before, after }] : []
-}
-
-/** Whether git holds the tree; throws when the read fails, with `failureOf` of the failed read when given. */
-// dialecte-allow duplicate-read: asks git for a tree object, not for the work tree holding a folder
-function holdsTree(params: {
-	root: string
-	tree: string
-	failureOf?: (read: string) => string
-}): boolean {
-	// `cat-file -e` exits 1 for an object git does not hold
-	const held = probeGit({ root: params.root, args: ['cat-file', '-e', params.tree], noExit: [1] })
-	if ('failed' in held) throw new Error(params.failureOf?.(held.read) ?? held.read)
-	return 'yes' in held
 }
 
 /** The mode and object id of each of `files` the tree holds, by path; an absent file has no entry. */

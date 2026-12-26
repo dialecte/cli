@@ -1,4 +1,8 @@
-import { ORDERED_FIELD, RUNNER_FIELD } from '../lib/events/station-event.constants.ts'
+import {
+	ORDERED_FIELD,
+	RUNNER_FIELD,
+	UNCHECKED_FIELD,
+} from '../lib/events/station-event.constants.ts'
 
 import type { LotStateName } from '../lib/store/store.types.ts'
 
@@ -12,7 +16,7 @@ export const STATION_START_REFUSED_STATES: readonly LotStateName[] = [
 /**
  * The fields a retry or an `--event` repeat does not compare: the envelope the cli makes, the cli-made `run`,
  * `started` of a legacy end recorded alone, the state hash the cli reads at an end (D29), the ledger count and tail it reads there (FRZ-W), and the `ordered` mark the cli
- * writes on a start the walk's order accepted (NXT-1 D2), and the `runner` attestation the runner's call gives. Every other field is host-given.
+ * writes on a start the walk's order accepted (NXT-1 D2), the `runner` attestation the runner's call gives, and the `unchecked` reason of a check that could not be made. Every other field is host-given.
  */
 export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
 	'schema',
@@ -32,6 +36,7 @@ export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
 	'ledgerTail',
 	ORDERED_FIELD,
 	RUNNER_FIELD,
+	UNCHECKED_FIELD,
 ]
 
 /** The verb word of `lot station`, as the verb place table names it. */

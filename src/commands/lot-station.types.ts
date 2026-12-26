@@ -1,5 +1,6 @@
 import type { RunnerAttestation } from '../factory/runner/runner-attestation.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
+import type { RunnerRecord } from '../lib/events/runner-attestation.types.ts'
 import type { StationRequest } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
@@ -51,3 +52,14 @@ export type OpenEditNote = {
 	/** True when the open start could not be read: `line` is the `!` line, `openWarning` under `--json`. */
 	unread?: true
 }
+
+/** The state an end carries of the worktree it hands over, and of its tdd ledger. */
+export type StationState = {
+	stateHash?: string
+	stateTree?: string
+	ledgerEntries?: number
+	ledgerTail?: string
+}
+
+/** What an end's checks hand on to its event and its answer. */
+export type EndChecks = { runner?: RunnerRecord; state?: StationState; unchecked?: string }

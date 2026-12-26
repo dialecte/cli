@@ -77,7 +77,7 @@ import { hookLotOf, resolveHookLotBase, runHookDesignStep } from './hook-design.
 import { runHookScopeStep } from './hook-scope.ts'
 import { answerHookSteps } from './hook-step-answers.ts'
 import { HOOK_TDD_STEP_DETAIL } from './hook-tdd.constants.ts'
-import { frozenEditStepOf, runHookTddStep } from './hook-tdd.ts'
+import { frozenEditStepOf, runHookTddStep, withUncheckedLine } from './hook-tdd.ts'
 import { runGateSteps, runStepGenerators } from './run-gate.ts'
 import { renderVitestTestsLine, sumStepCounts } from './step-counts.ts'
 import { renderStepLines } from './step-line.ts'
@@ -743,7 +743,11 @@ async function runOwnHookSteps(params: {
 	// a declared partial commit skips the tdd step: the receipts prove the lot's last commit, never an earlier one's
 	if (declared !== undefined) {
 		// the skip is no cover for a frozen test edited in an entry: the check runs before it (FRZ-W)
-		const skipped = frozenEditStepOf({ cwd: params.cwd }) ?? declaredTddSkipOf(declared)
+		const frozen = frozenEditStepOf({ cwd: params.cwd })
+		const skipped =
+			'step' in frozen
+				? frozen.step
+				: withUncheckedLine({ result: declaredTddSkipOf(declared), unchecked: frozen.unchecked })
 		if (params.live)
 			for (const line of renderStepLines(skipped)) params.live.writeLine(textOf([line]))
 		return {

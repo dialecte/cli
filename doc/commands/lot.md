@@ -819,35 +819,45 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     other start prints the files, the route (undo each change, start again) and, per kind, the
     station that writes it, when the walk next names it (before the first snapshot test-writer or
     implementer, after it the fixer); a merge or rebase in progress is refused (finish and commit it
-    first); a lot with no end yet, an end without stateTree or a tree git no longer holds is not
-    checked; a git read of the worktree that fails stops the start (exit 1, nothing written) with
-    its own line, lot station: the files changed after the last end of <lot> cannot be read: <read>
-    for the end's tree; the open edit station's refusal comes first. A generate script changed, run
-    by a gate and put back leaves its output accepted (the refusal catches slips, not intent; the
-    output shows in the reviewed diff)
+    first); a lot with no end yet is not checked, silently; when the last end recorded no tree or
+    git no longer holds it, or a line of events.jsonl cannot be read and nothing is listed, the
+    start goes on with one line, ! lot station: not checked: ..., naming why, and its event records
+    that reason (unchecked, also under --json; no request sets it); a read the start checks need
+    that fails (git, package.json, the lot's records) refuses the start (exit 2, nothing written),
+    naming the read and the route; the open edit station's refusal comes first. A generate script
+    changed, run by a gate and put back leaves its output accepted (the refusal catches slips, not
+    intent; the output shows in the reviewed diff)
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
     run and time), each file as frozen (a red froze it) or open (a red left it open), and the route
     (undo each edit, a file reads as it was with git show <tree>:<file>; a frozen test changes in a
     test-writer station with lot revised; during an uncommitted merge resolution, commit the merge
-    first); a test-writer's own end that closes its start, a file the ledger never named, an end
-    recorded before this check (no ledger count), a whitespace-only rewrite (the freeze compares
-    tokens), a ledger replaced by another (shorter than the end's count, or whose entry at that
-    count is another) and a repeated --event pass; every end records the ledger's entry count and
-    the fingerprint of its last entry, a retry never compares them
+    first); a ledger that is not the one that end read (fewer entries, or another entry at the end's
+    count) refuses every test-code file changed since that end, never frozen ones too; with that
+    end's tree lost, the uncommitted test files are held to their freeze; a test-writer's own end
+    that closes its start, a file the ledger never named (under the same ledger), a whitespace-only
+    rewrite (the freeze compares tokens) and a repeated --event pass; when what is left cannot
+    settle it (another ledger and no changed test file, another ledger with a test-writer station
+    open, no ledger count recorded, the tree and the ledger both lost, the worktree gone, a damaged
+    line in events.jsonl) the end goes on with one line, ! lot station: not checked: ..., naming why
+    (at most 5 files, then the count of the rest), and its event records that reason (unchecked); a
+    read the end needs that fails, of the worktree's tree or ledger it hands over or of the check,
+    refuses it (exit 2, nothing written), naming the read and the route; every end records the
+    ledger's entry count and the fingerprint of its last entry, a retry never compares them
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and
     the reopen round, the highest snapshot round plus one) is written before the start, the change
     request approved at its head is first taken back out of the queue (a draft again; one nothing
     can merge is left as it is), a lot merged by git is refused (exit 2, dialecte lot close), a lot
-    with no landed change request, not ready, a step out of range, a station that reopens nothing or
-    a start of a ready lot without --reopen is refused (exit 2, nothing written); a start with
-    --reopen on a lot reopened already records the start alone; the host refusing the queue step
-    refuses the start (exit 1, nothing written); a reopen that cannot be recorded refuses it (exit
-    1, nothing started); the lot reads working until lot land lands it again, which appends a ready
-    transition after landing.json
+    whose merge cannot be read (its branch or base ref, its records) is refused naming why (exit 2,
+    nothing written), a lot with no landed change request, not ready, a step out of range, a station
+    that reopens nothing or a start of a ready lot without --reopen is refused (exit 2, nothing
+    written); a start with --reopen on a lot reopened already records the start alone; the host
+    refusing the queue step refuses the start (exit 1, nothing written); a reopen that cannot be
+    recorded refuses it (exit 1, nothing started); the lot reads working until lot land lands it
+    again, which appends a ready transition after landing.json
   station end - while an edit station's start stays open after the end (the walk's running start), a
     line names it and its end; --json open { station, run, at, end }, or openWarning when it could
     not be read
@@ -944,24 +954,26 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              naming each file (a file the gate's own generators wrote is left out, as for station
              start), the route (undo each change, take the snapshot again) and the station that
              writes each kind, when the walk next names it, or while a merge or rebase is in
-             progress; checked after the open edit station; a lot with no end yet, an end without
-             stateTree or a tree git no longer holds is not checked; a git read of the worktree that
-             fails stops the snapshot (exit 1, nothing written); the risk class is derived again
-             from the diff first and appended to risk.jsonl as a derived line only when the snapshot
-             goes ahead, a refused snapshot writing nothing (a derivation that cannot run prints !
-             risk class not derived: <reason> and appends nothing); the cap of review rounds is the
-             rounds of the higher of the effort's class and the class derived now (else the last
-             derived line's) (low or light 1, medium 2, high 3; the effort is the last line of lot
-             risk --effort, else the lot's; a class above the effort prints ! risk class now <class>
-             (<reason>): cap <cap>); with no effort recorded the cap is 1 and a later round is
-             refused (exit 2) naming dialecte lot risk <folder> --effort low|medium|high --by <who>;
-             a round above the cap of an effort is refused (exit 2), naming what set the cap
-             ((effort <e>), or (effort <e>, risk class <c>) when a class raised it), unless it is
-             the reopen round of a reopen (one per reopen, allowed above the cap) or --beyond-cap
-             --by <who> --reason <text> gives the go-ahead, written to decisions.md as round <n>
-             beyond the cap of <cap>: <reason> before the snapshot (once: a retry finds it);
-             --beyond-cap within the cap, --by or --reason without it, and --by or --reason holding
-             a forbidden word are refused (exit 2), nothing written
+             progress; checked after the open edit station; a lot with no end yet is not checked,
+             silently; when the last end's tree is lost, or a line of events.jsonl cannot be read
+             and nothing is listed, the snapshot is taken with one line, ! lot snapshot: not
+             checked: ..., naming why; a damaged store lot is checked like any other; a git read of
+             the worktree that fails stops the snapshot (exit 1, nothing written); the risk class is
+             derived again from the diff first and appended to risk.jsonl as a derived line only
+             when the snapshot goes ahead, a refused snapshot writing nothing (a derivation that
+             cannot run prints ! risk class not derived: <reason> and appends nothing); the cap of
+             review rounds is the rounds of the higher of the effort's class and the class derived
+             now (else the last derived line's) (low or light 1, medium 2, high 3; the effort is the
+             last line of lot risk --effort, else the lot's; a class above the effort prints ! risk
+             class now <class> (<reason>): cap <cap>); with no effort recorded the cap is 1 and a
+             later round is refused (exit 2) naming dialecte lot risk <folder> --effort
+             low|medium|high --by <who>; a round above the cap of an effort is refused (exit 2),
+             naming what set the cap ((effort <e>), or (effort <e>, risk class <c>) when a class
+             raised it), unless it is the reopen round of a reopen (one per reopen, allowed above
+             the cap) or --beyond-cap --by <who> --reason <text> gives the go-ahead, written to
+             decisions.md as round <n> beyond the cap of <cap>: <reason> before the snapshot (once:
+             a retry finds it); --beyond-cap within the cap, --by or --reason without it, and --by
+             or --reason holding a forbidden word are refused (exit 2), nothing written
   choice - appends | decision | who | yyyy-mm-dd | to <folder>/decisions.md (made when absent)
   choice - a decision the go-ahead reader would read as a beyond-cap go-ahead is refused (exit 2):
            lot snapshot --beyond-cap writes it
@@ -1371,8 +1383,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   before the station event: state `working`, placed at the step, copying the landing it supersedes (number, url,
   head, landing time) and the reopen round (the highest snapshot round plus one). The change request approved at
   its head is first taken back out of the queue (a draft again); a lot merged by git is refused and closed with
-  `lot close`, and one whose main checkout's `package.json` cannot be read is refused naming that file: whether it is
-  merged is not known. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
+  `lot close`, and one whose merge cannot be read (the main checkout's `package.json`, its branch or base ref, its
+  records) is refused naming why, with exit 2 and nothing written: whether it is merged is not known. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
   `landing.json`. The reopen round is reviewed like any round (`lot snapshot`, a reviewer, `lot delta` showing the
   files changed since the landed head); one reopen round per reopen is allowed above the cap of review rounds
   without a go-ahead. `lot approve` refuses a reopened lot before the host is asked, then until an approving
@@ -1380,9 +1392,14 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `lot verify` nor a later round covers it. `lot status` prints `(reopened: <why>)` on its state line and
   `--json` carries `reopened { at, reason, number, head, round }` while the lot is reopened (the key is absent
   otherwise). A landed lot whose checks failed names the reopen station in its `next` line.
-- A station end and a commit of the lot are refused, naming the file, while the `package.json` at the top of the lot's
-  worktree cannot be read and a station end holds a freeze to compare with: whether a frozen test changed is not
-  known. Fix the file, then end the station or commit again.
+- A station end and a commit of the lot are refused, naming the read, while something the frozen-test check needs
+  cannot be read (git, the tdd ledger, the `package.json` at the top of the lot's worktree): whether a frozen test
+  changed is not known. Repair what the line names, then end the station or commit again. A station end also refuses
+  when it cannot read its own tree or ledger. When the check can read all it needs but cannot settle (another ledger
+  and no changed test file, another ledger with a test-writer station open, no ledger count recorded, the tree and the
+  ledger both lost, the worktree gone, a damaged line in `events.jsonl`), an end
+  goes on with one `!` line and records the reason in its event. A commit prints that line under the hook's tdd step,
+  whatever the step answers, and records nothing: the next station end covers it.
 - The host loop: `lot start -> lot wait -> (lot answer -> lot wait)* -> lot result`. Every output names the exact
   next command with the lot's full name, and the exit code says what the host does next (section below). Every
   answer of `status`, `wait`, `answer`, `result` and `stop` goes to standard output, whatever its exit code; only
@@ -1554,8 +1571,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     after the lot's last station end outside any station, naming each file, the route (undo each change, take the
     snapshot again) and the station that writes each kind, when the walk next names it, or while a merge or rebase is in
     progress; this is checked after the open edit station and before the risk derivation and the cap. A lot with no end
-    yet, an end without `stateTree` or a tree git no longer holds is not checked; a git read of the worktree that fails
-    stops the snapshot (exit 1, nothing written).
+    yet is not checked, silently; when the last end's tree is lost (none recorded, or git no longer holds it), or a line
+    of `events.jsonl` cannot be read and nothing is listed, the snapshot is taken with one `!` line naming why. A damaged
+    store lot is checked like any other. A git read of the worktree that fails stops the snapshot (exit 1, nothing
+    written).
   - `lot verify <id|folder> --by <who> --note <text>`, run from the main checkout of the lot's repository, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
@@ -1748,8 +1767,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     production, fixer both) prints the files and the route to make the change inside itself; any other start prints the
     files, the route (undo each change, start again) and, per kind, the station that writes it, when the walk next
     names it (before the first snapshot test-writer or implementer, after it the fixer). A merge or rebase in progress is refused (finish and
-    commit it first). A lot with no end yet, an end without `stateTree` or a tree git no longer holds is not checked; a
-    git read of the worktree that fails stops the start (exit 1, nothing written) with its own line. `lot station <id> --from
+    commit it first). A lot with no end yet is not checked, silently. When the last end's tree is
+    lost (none recorded, or git no longer holds it), or a line of `events.jsonl` cannot be read and nothing is listed,
+    the start goes on with one `!` line naming why, and its event records that reason (`unchecked`, also under `--json`;
+    no request sets it). A read the start checks need that fails refuses the start (exit 2, nothing written), naming the
+    read and the route. An `end` is refused the same way when it cannot read the tree or the ledger it hands over, or
+    what the frozen-test check reads; when that check cannot be settled, the end goes on with one `!` line and records
+    `unchecked`. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.
@@ -1804,6 +1828,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     `· <k> by hand, before the runner rule` for the ends with a word of their own and no `runner`, and
     `· <r> runs ended failed or limit` for the runs that ended to be run again. `handover show --json` carries
     the counts as `stationReviews`; a lot with no judging end shows no row.
+  - Under those rows the card prints one `not checked  <station> <start|end>, run <run>: <reason>` row for each
+    station event that records `unchecked`, in the order the events are written, the reason whole (a narrow
+    terminal wraps it under the value). `handover show --json` carries them as `uncheckedStations` (`station`,
+    `phase`, `run`, `reason`); a lot with every station checked shows no row and no key.
   - `cards.log`, in `<git common folder>/dialecte-handover/`, one per repository: one JSON line per record,
     appended in one write, never rewritten, never rotated. A `card` line is a lot's final record: its hand-over
     card, usage and the times of its gate, tdd and hook records (a worktree's records go with it), written by

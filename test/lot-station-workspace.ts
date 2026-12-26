@@ -30,6 +30,8 @@ import {
 import { LOT_LINK_SEGMENTS } from './lot-stores.constants.ts'
 import { linkLot } from './lot-stores.ts'
 import { eventOf, timeOf } from './report-events.ts'
+import { git } from './scratch-repository.ts'
+import { commonGitDirOf } from './scratch-tree.ts'
 import { SNAPSHOT_BASE_SHA, SNAPSHOT_STATE_HASH } from './station-records-workspace.constants.ts'
 import { entryOf, transitionOf, writeRecordFile } from './store-records.ts'
 
@@ -116,21 +118,26 @@ export function commitStationLot(lot: StationLot): void {
 
 /**
  * The folder a lot's own verbs run from: its worktree, made on first use as a work tree the lot's store is read from (a
- * `.git` entry with a commondir, and `.dialecte/lot`, what the place guard and the lot lookup read), and left as it is when a test made it
- * already; the repository for a simulated lot and the repository-is-worktree shape. `createStationLot` makes none, so
- * a lot whose worktree is gone stays gone until a verb is run from here.
+ * `.git` entry with a commondir and a HEAD, which git reads as the workspace's repository, and `.dialecte/lot`, what the
+ * place guard and the lot lookup read), and left as it is when a test made it already, or changed its HEAD since; the
+ * repository for a simulated lot and the repository-is-worktree shape. `createStationLot` makes none, so a lot whose
+ * worktree is gone stays gone until a verb is run from here.
  */
 export function workplaceOf(params: { lot: StationLot }): string {
 	const { lot } = params
 	if (!lot.inWorktree) return lot.cwd
 	const gitFolder = join(lot.worktree, '.git')
+	const head = join(gitFolder, 'HEAD')
+	const commondir = join(gitFolder, 'commondir')
 	mkdirSync(gitFolder, { recursive: true })
-	if (existsSync(join(gitFolder, 'HEAD')))
+	if (!existsSync(head)) {
+		// a folder with no git of its own reads the store through its commondir, as a linked worktree's git folder does
+		const common = join(lot.workspace.repository, '.git')
+		writeFileSync(commondir, `${common}\n`)
+		writeFileSync(head, readFileSync(join(common, 'HEAD'), 'utf8'))
+	} else if (!existsSync(commondir))
 		// a repository a test made in the worktree finds no store of its own: the lot's id resolves through the list
 		appendStoreList({ store: lot.workspace.store })
-	else
-		// a folder with no git behind it reads the store through its commondir, as a linked worktree's git folder does
-		writeFileSync(join(gitFolder, 'commondir'), `${join(lot.workspace.repository, '.git')}\n`)
 	if (!existsSync(join(lot.worktree, ...LOT_LINK_SEGMENTS)))
 		linkLot({ worktree: lot.worktree, lotFolder: lot.lotFolder })
 	return lot.worktree
@@ -200,6 +207,16 @@ export function writeStart(params: {
 		)}\n`,
 	)
 	return id
+}
+
+/**
+ * The file of the loose object `revision` names in the repository at `root` (`<tree>`, `<tree>:src`): what a case
+ * removes, empties or locks to make git lose or fail to read it.
+ */
+export function looseObjectOf(params: { root: string; revision: string }): string {
+	const { root, revision } = params
+	const id = git({ root, args: ['rev-parse', revision] }).trim()
+	return join(commonGitDirOf(root), 'objects', id.slice(0, 2), id.slice(2))
 }
 
 /** The events the lot's file holds, read by the library. */

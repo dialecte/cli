@@ -100,18 +100,20 @@ describe(
 			})
 		})
 
-		// guard: green at the base too
-		it('a frozen test edited, the tree of the last end held by no repository -> written, as before', () => {
+		it('a frozen test edited, the tree of the last end held by no repository -> refused by the ledger, the file named, no event', () => {
 			const { lot, run } = lotWithFrozenEdit()
 			const [anchor] = rawEndLines({ lot }).slice(-1)
 			const events = readFileSync(lot.eventsFile, 'utf8')
 			writeFileSync(lot.eventsFile, events.replaceAll(String(anchor?.stateTree), UNHELD_TREE))
 
-			const ended = endOf({ lot, run })
-
-			expect({ exitCode: ended.exitCode, written: ended.written }).toEqual({
-				exitCode: 0,
-				written: 1,
+			expect(endOf({ lot, run })).toEqual({
+				exitCode: 2,
+				output: [
+					`lot station: the implementer station of ${lot.name} cannot end: test code a red froze or left open changed after the end of run ${String(anchor?.run)} (${String(anchor?.at)}), with no test-writer station open:`,
+					`  frozen: ${FROZEN}`,
+					'route: put each file back to the bytes its red froze (`git show HEAD:<file>` when they are committed), end this station again; when nobody holds those bytes, move the tdd ledger aside, end this station again (it goes on, and records that it was not checked), then put the ledger back',
+				].join('\n'),
+				written: 0,
 			})
 		})
 	},

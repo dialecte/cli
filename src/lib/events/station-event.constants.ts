@@ -136,6 +136,9 @@ export const ORDERED_FIELD = 'ordered'
 /** The field the runner writes in process on its station events: never read from a request, a words end or a `--from` file. */
 export const RUNNER_FIELD = 'runner'
 
+/** The field the cli writes on a station event whose check could not be made, holding why: never read from a request. */
+export const UNCHECKED_FIELD = 'unchecked'
+
 /** The flags of `lot station`, without the dashes. */
 export const STATION_FLAGS: readonly string[] = ['json']
 
@@ -198,6 +201,7 @@ export const STATION_FAULTS = {
 	unknownKey: 'unknown key {key}',
 	orderedGiven: 'ordered is set by the walk, not by a request',
 	runnerGiven: 'runner is written by the runner, not by a request',
+	uncheckedGiven: 'unchecked is written by the station checks, not by a request',
 	phase: 'phase {phase}: start or end',
 	count: '{name} {value}: an integer 1-{max}',
 	executor: 'executor {value}: {executors}',

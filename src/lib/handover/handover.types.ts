@@ -2,6 +2,7 @@ import type { CardLine } from '../card/card.types.ts'
 import type { AgentTime } from '../events/attribute-steps.types.ts'
 import type { StationReviews } from '../events/station-reviews.types.ts'
 import type { LotTokenTotals, MoneySum } from '../events/token-totals.types.ts'
+import type { UncheckedStation } from '../events/unchecked-stations.types.ts'
 import type { CardGateLine, CheckKey, GateRecordMode } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { Profile } from '../profile/profile.types.ts'
@@ -271,6 +272,8 @@ export type HandoverCard = {
 	usage?: HandoverUsage
 	/** Who ran the lot's judging ends (the card's `reviews` row): present only when it holds a judging end. */
 	stationReviews?: StationReviews
+	/** The station events not checked (the card's `not checked` rows): present only when the lot holds one. */
+	uncheckedStations?: UncheckedStation[]
 	/** Where the last base-aware record stands for the worktree's tree: the card's `quality` row and section. */
 	quality?: CardQuality
 }

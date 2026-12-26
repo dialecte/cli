@@ -6,6 +6,7 @@ import { chmodSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { UNHELD_TREE } from '../../../test/gate-generator-lot.constants.ts'
+import { looseObjectOf } from '../../../test/lot-station-workspace.ts'
 import {
 	createScratchRepository,
 	temporaryFolder,
@@ -32,6 +33,11 @@ type Run = {
 	beforeTheEnd?: true
 	/** Recorded by a review throwaway into the lot's events. */
 	throwaway?: true
+	/**
+	 * The tree after the run also held `src/z.ts`, gone from the worktree since, and git no longer holds that tree's
+	 * `src` subtree.
+	 */
+	afterLostSubtree?: true
 }
 
 type Row = {
@@ -62,6 +68,14 @@ function treeHolding(params: { root: string; content: Content | 'unheld' }): str
 	return treeOfWorkingFiles(params.root)
 }
 
+/** The tree after a run, holding one more file of `src/` the worktree no longer holds once it is made. */
+function treeAlsoHolding(params: { root: string; content: Content | 'unheld' }): string {
+	writeFiles({ root: params.root, files: { 'src/z.ts': 'export const z = 1\n' } })
+	const tree = treeHolding(params)
+	rmSync(join(params.root, 'src/z.ts'))
+	return tree
+}
+
 /** The worktree and lot folder of a row, the events holding its end and its runs in time order; the end's tree. */
 function given(row: Row): { worktree: string; lotFolder: string; tree: string } {
 	const worktree = createScratchRepository({
@@ -70,18 +84,22 @@ function given(row: Row): { worktree: string; lotFolder: string; tree: string } 
 	})
 	const tree = treeHolding({ root: worktree, content: row.atEnd })
 	const end = { kind: 'station.end', run: END_RUN, at: END_AT, stateTree: tree }
+	const lost: string[] = []
 	const events = [
 		end,
-		...row.runs.map((run, index) => ({
-			kind: 'step.end',
-			run: `run-${index}`,
-			at: `2026-11-12T${run.beforeTheEnd ? '09' : '11'}:0${index}:00.000Z`,
-			...(run.throwaway && { throwaway: true }),
-			generated: {
-				before: treeHolding({ root: worktree, content: run.before }),
-				after: treeHolding({ root: worktree, content: run.after }),
-			},
-		})),
+		...row.runs.map((run, index) => {
+			const before = treeHolding({ root: worktree, content: run.before })
+			const treeAfter = run.afterLostSubtree ? treeAlsoHolding : treeHolding
+			const after = treeAfter({ root: worktree, content: run.after })
+			if (run.afterLostSubtree) lost.push(`${after}:src`)
+			return {
+				kind: 'step.end',
+				run: `run-${index}`,
+				at: `2026-11-12T${run.beforeTheEnd ? '09' : '11'}:0${index}:00.000Z`,
+				...(run.throwaway && { throwaway: true }),
+				generated: { before, after },
+			}
+		}),
 	]
 	const lotFolder = temporaryFolder('dialecte-drift-lot-')
 	writeFileSync(
@@ -90,6 +108,8 @@ function given(row: Row): { worktree: string; lotFolder: string; tree: string } 
 	)
 	hold({ root: worktree, content: row.now })
 	row.alter?.(join(worktree, FILE))
+	// removed last: every tree made after it would write it back
+	for (const revision of lost) rmSync(looseObjectOf({ root: worktree, revision }))
 	return { worktree, lotFolder, tree }
 }
 
@@ -235,7 +255,22 @@ const listed: Row[] = [
 		now: 'B',
 		alter: replaceByLink,
 	},
+	{
+		name: 'git holds only part of the tree after the run: its src subtree is gone',
+		atEnd: 'A',
+		runs: [{ before: 'A', after: 'B', afterLostSubtree: true }],
+		now: 'B',
+	},
 ]
+
+/** What the drift read answers, or the message it throws. */
+function driftOrThrown(params: { worktree: string; lotFolder: string }): unknown {
+	try {
+		return readDrift(params)
+	} catch (error) {
+		return { thrown: (error as Error).message }
+	}
+}
 
 describe(
 	'readDrift: the generator runs since the last station end',
@@ -244,7 +279,7 @@ describe(
 		it.each(accepted)('$name → no drift', (row) => {
 			const { worktree, lotFolder } = given(row)
 
-			const drift = readDrift({ worktree, lotFolder, verb: 'lot station', lot: 'demo' })
+			const drift = readDrift({ worktree, lotFolder })
 
 			expect(drift).toBeUndefined()
 		})
@@ -252,7 +287,7 @@ describe(
 		it.each(listed)('$name → the file is listed', (row) => {
 			const { worktree, lotFolder, tree } = given(row)
 
-			const drift = readDrift({ worktree, lotFolder, verb: 'lot station', lot: 'demo' })
+			const drift = driftOrThrown({ worktree, lotFolder })
 
 			expect(drift).toEqual({
 				midMerge: false,

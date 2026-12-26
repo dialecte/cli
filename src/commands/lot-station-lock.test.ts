@@ -5,7 +5,7 @@
  * the pid lock), writes what a racing call would have written, then frees it.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -533,32 +533,42 @@ const ROWS: Row[] = [
 		},
 	},
 	{
-		name: "R9: a killed holder's lock and a worktree git cannot read, start implementer twice -> both throw the read's own line, nothing written, the lock gone",
+		name: "R9: a killed holder's lock and a worktree git cannot read, start implementer twice -> both refused naming the read and the route, none throws, nothing written, the lock gone",
 		run: async function startCheckThrows() {
 			const lot = createStationLot()
 			workplaceOf({ lot })
 			recordWalkUpTo({ lot, station: 'implementer', step: 1 })
 			stampLastEndTree({ lot, tree: UNHELD_TREE })
+			// a HEAD that is no ref: git refuses the folder
+			writeFileSync(join(lot.worktree, '.git', 'HEAD'), 'no ref\n')
 			await leaveKilledHoldersLock(lot)
 			const before = eventsOf(lot).length
-			function thrownBy(): string {
+			function answered(): { exitCode: number; output: string } {
 				try {
-					return `answered: ${station(lot, ['start', 'implementer', '--step', '1']).output}`
+					const { exitCode, output } = station(lot, ['start', 'implementer', '--step', '1'])
+					return { exitCode, output }
 				} catch (error) {
-					return (error as Error).message
+					return { exitCode: -1, output: `thrown: ${(error as Error).message}` }
 				}
 			}
 
-			const thrown = [thrownBy(), thrownBy()]
+			const answers = [answered(), answered()]
 
-			const unread = `lot station: the files changed after the last end of ${lot.name} cannot be read: git cat-file -e ${UNHELD_TREE} in ${lot.worktree}`
+			const refused = {
+				exitCode: 2,
+				output: expect.stringMatching(
+					new RegExp(
+						`^lot station: the implementer station of ${lot.name} cannot start: a read its checks need failed: git cat-file --batch-check in ${lot.worktree}[\\s\\S]*not a git repository[\\s\\S]*\\nroute: repair what that line names, then run this start again$`,
+					),
+				),
+			}
 			return {
 				observed: {
-					thrown,
+					answers,
 					written: eventsOf(lot).length - before,
 					lock: existsSync(lockOf(lot)),
 				},
-				expected: { thrown: [unread, unread], written: 0, lock: false },
+				expected: { answers: [refused, refused], written: 0, lock: false },
 			}
 		},
 	},

@@ -2,15 +2,13 @@
  * `lot snapshot` of a store lot while uncommitted test code or production changed after the last station end, outside
  * any station (G1-TE): refused with exit 2 and nothing written in the lot folder, the lines naming the end, each file
  * with its kind, the route and the station that writes each kind; a merge or a rebase in progress is refused with its
- * own line, and a git read of the end tree that fails stops the snapshot. A round is taken when nothing changed or the
- * lot has no end; the open edit station's refusal comes first.
+ * own line. A round is taken when nothing changed or the lot has no end; the open edit station's refusal comes first.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { eventsOf, recordWalkUpTo, station } from '../../test/lot-station-workspace.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
-import { stampLastEndTree } from '../../test/station-end-tree.ts'
 import {
 	anchorEndInLinked,
 	commitOnBranch,
@@ -140,18 +138,6 @@ const refused: Refused[] = [
 		round: 1,
 		exitCode: 2,
 		output: (lot) => snapshotMidMergeLine({ lot, round: 1 }),
-	},
-	{
-		name: 'S7: the end tree unreadable, round 1 → exit 1, the unread line, the verb named once',
-		given: (lot) => {
-			recordTestWriterEnd({ lot })
-			// not an object name: `git cat-file -e` fails, where a well-formed id git does not hold is a pruned tree
-			stampLastEndTree({ lot, tree: 'not-a-tree' })
-		},
-		round: 1,
-		exitCode: 1,
-		output: (lot) =>
-			`lot snapshot: the files changed after the last end of ${lot.name} cannot be read: git cat-file -e not-a-tree in ${lot.worktree}`,
 	},
 	{
 		name: 'S5: src/a.ts modified with an implementer start open, round 1 → refused, the open-edit line only',
