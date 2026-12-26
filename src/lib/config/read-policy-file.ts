@@ -12,6 +12,7 @@ import {
 	POLICY_NOT_OBJECT_PROBLEM,
 	POLICY_NOT_STRICT_JSON_PROBLEM,
 	POLICY_SCHEMA_MISSING_PROBLEM,
+	POLICY_SCHEMA_NOT_A_NUMBER_PROBLEM,
 	POLICY_SCHEMA_UPGRADE_PROBLEM,
 	POLICY_SCHEMA_VERSION,
 	POLICY_UNKNOWN_MEMBER_PROBLEM,
@@ -49,6 +50,17 @@ function lineOfNode(params: { text: string; node: Node }): number {
 	return lineAt({ text: params.text, offset: params.node.offset })
 }
 
+/** What is wrong with a schema that is not the version: a number is a version and is named, anything else is not printed. */
+function schemaProblemOf(value: unknown): string {
+	const version = String(POLICY_SCHEMA_VERSION)
+	if (typeof value !== 'number')
+		return POLICY_SCHEMA_NOT_A_NUMBER_PROBLEM.replace('{version}', version)
+	return POLICY_SCHEMA_UPGRADE_PROBLEM.replace('{value}', String(value)).replace(
+		'{version}',
+		version,
+	)
+}
+
 /** The file-level findings of a parsed body: `schema`, the members and the shape of `settings` and `bounds`. */
 function bodyFindingsOf(params: { text: string; file: string; root: Node }): ConfigFinding[] {
 	const { text, file, root } = params
@@ -71,10 +83,7 @@ function bodyFindingsOf(params: { text: string; file: string; root: Node }): Con
 			file,
 			line: lineOfNode({ text, node: schema.keyNode }),
 			key: CONFIG_SCHEMA_KEY,
-			problem: POLICY_SCHEMA_UPGRADE_PROBLEM.replace(
-				'{value}',
-				JSON.stringify(schema.valueNode.value) ?? 'undefined',
-			).replace('{version}', String(POLICY_SCHEMA_VERSION)),
+			problem: schemaProblemOf(schema.valueNode.value),
 		})
 	for (const member of members) {
 		const known = (POLICY_MEMBERS as readonly string[]).includes(member.key)

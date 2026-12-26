@@ -213,7 +213,7 @@ describe('runDoctor profile', () => {
 		expect(result.exitCode).toBe(1)
 	})
 
-	it('an invalid profile → an error line naming the value, not a crash', () => {
+	it('an invalid profile → an error line naming the key, not a crash', () => {
 		write(
 			'package.json',
 			JSON.stringify({ name: 'app', dependencies: {}, dialecte: { profile: 'Contributer' } }),
@@ -221,11 +221,13 @@ describe('runDoctor profile', () => {
 
 		const result = doctor()
 
-		expect(result.output).toMatch(/^❌ profile .*"Contributer" is not a profile/m)
+		expect(result.output).toMatch(
+			/^❌ profile .*dialecte\.profile: not a profile; profiles: contributor, consumer$/m,
+		)
 		expect(result.exitCode).not.toBe(0)
 	})
 
-	it('an invalid profile with --brief → the ❌ line printed, exit 0', () => {
+	it('an invalid profile with --brief → the ❌ line naming the key printed, exit 0', () => {
 		write(
 			'package.json',
 			JSON.stringify({ name: 'app', dependencies: {}, dialecte: { profile: 'Contributer' } }),
@@ -233,7 +235,9 @@ describe('runDoctor profile', () => {
 
 		const result = brief()
 
-		expect(result.output).toMatch(/^❌ profile .*"Contributer" is not a profile/m)
+		expect(result.output).toMatch(
+			/^❌ profile .*dialecte\.profile: not a profile; profiles: contributor, consumer$/m,
+		)
 		expect(result.exitCode).toBe(0)
 	})
 

@@ -34,7 +34,7 @@ One field of package.json, `dialecte.profile`, says what the package is to the c
   rules, the changelog check, the package steps (by default the docs build and the type bench) and the release row
   (no dependency named by a local folder).
 
-Any other value is refused: `dialecte.profile: <value> is not a profile; profiles: contributor, consumer`.
+Any other value is refused: `dialecte.profile: not a profile; profiles: contributor, consumer`.
 
 More in [the guide's profiles section](https://dialecte.github.io/cli/guide/getting-started#profiles).
 

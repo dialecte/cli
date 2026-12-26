@@ -9,6 +9,7 @@ import { writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
+import { errorTextOf } from '../lib/error-reason.ts'
 import { createFixtureScript } from '../lib/fixture/create-fixture-script.ts'
 import { FIXTURE_NOW, FIXTURE_SEED } from '../lib/fixture/fixture.constants.ts'
 import { planFixture } from '../lib/fixture/plan-fixture.ts'
@@ -63,7 +64,7 @@ export async function runFixtureCommand(params: FixtureCommandParams): Promise<n
 		environment = await loadRunEnvironment({ projectDirectory: cwd, packageName })
 		dialecte = readFixtureSchema({ environment, packageName })
 	} catch (thrown) {
-		output.stderr(textOf([thrown instanceof Error ? thrown.message : String(thrown)]))
+		output.stderr(textOf([errorTextOf(thrown)]))
 		return EXIT_USAGE
 	}
 

@@ -79,13 +79,13 @@ describe('contrib: who may run it', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () 
 		expect(readTreeRecords({ root, tree: treeOfWorkingFiles(root) })).toEqual([])
 	})
 
-	it('an invalid dialecte.profile → refused, exit 2', async () => {
+	it('an invalid dialecte.profile → refused naming the key, exit 2', async () => {
 		const root = createContribPackage({ profile: 'Contributer' })
 
 		await expect(runContribIn({ cwd: root })).resolves.toMatchObject({
 			exitCode: 2,
 			output: expect.stringContaining(
-				'dialecte.profile: "Contributer" is not a profile; profiles: contributor, consumer',
+				'dialecte.profile: not a profile; profiles: contributor, consumer',
 			),
 		})
 		expect(contribRecordOf(root)).toBeUndefined()

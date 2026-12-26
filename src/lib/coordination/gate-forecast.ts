@@ -5,6 +5,7 @@
 import { lotGitDeclaredHighOf } from '../design/base-declared.ts'
 import { designStatusLine } from '../design/design-line.ts'
 import { lotDesignStandingOf } from '../design/design-standing.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { realPathOf } from '../file-system.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readIdentity } from '../store/identity.ts'
@@ -29,7 +30,7 @@ export function runGateForecast(params: {
 	try {
 		return gateForecastOf(params)
 	} catch (error) {
-		const reason = (error as Error).message
+		const reason = errorTextOf(error)
 		return {
 			verdict: 'unknown',
 			lines: [],

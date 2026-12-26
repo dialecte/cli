@@ -14,7 +14,7 @@ function packageWith(packageJson: Record<string, unknown>): string {
 	return root
 }
 
-const BOTH_PROFILES = 'is not a profile; profiles: contributor, consumer'
+const NOT_A_PROFILE = 'dialecte.profile: not a profile; profiles: contributor, consumer'
 
 describe('readProfile', () => {
 	it('no dialecte field → consumer', () => {
@@ -35,16 +35,14 @@ describe('readProfile', () => {
 		expect(readProfile(packageWith({ dialecte: { profile: 'consumer' } }))).toBe('consumer')
 	})
 
-	it('"Contributor" → throws naming the value and both profiles', () => {
+	it('"Contributor" → throws naming the key and both profiles', () => {
 		expect(() => readProfile(packageWith({ dialecte: { profile: 'Contributor' } }))).toThrow(
-			`dialecte.profile: "Contributor" ${BOTH_PROFILES}`,
+			NOT_A_PROFILE,
 		)
 	})
 
-	it('a number → throws naming the value and both profiles', () => {
-		expect(() => readProfile(packageWith({ dialecte: { profile: 3 } }))).toThrow(
-			new RegExp(`dialecte\\.profile: .*3.* ${BOTH_PROFILES}`),
-		)
+	it('a number → throws naming the key and both profiles', () => {
+		expect(() => readProfile(packageWith({ dialecte: { profile: 3 } }))).toThrow(NOT_A_PROFILE)
 	})
 })
 

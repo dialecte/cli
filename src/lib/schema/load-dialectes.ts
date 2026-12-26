@@ -78,9 +78,7 @@ function readStandard(manifest: PackageManifest): string | undefined {
 	if (typeof field !== 'object' || field === null || !('standard' in field)) return undefined
 	const { standard } = field
 	if (typeof standard !== 'string' || standard.trim() === '')
-		throw new Error(
-			`dialecte.standard must be a non-empty string, found ${JSON.stringify(standard) ?? String(standard)}`,
-		)
+		throw new Error('dialecte.standard must be a non-empty string')
 	return standard
 }
 
