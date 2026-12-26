@@ -23,6 +23,7 @@ import { cliTemplate } from '../../lot-describe.ts'
 import { git, initializeRepository, writeFiles } from '../../scratch-repository.ts'
 import { PACKAGE_ROOT, WORLD_BRANCH } from './build-cli.constants.ts'
 import {
+	DISK_PIN_PRELOAD,
 	WORLD_BRIEF,
 	WORLD_LAYOUT,
 	WORLD_PACKAGE_FILES,
@@ -115,7 +116,14 @@ function createEnvironment(params: { folder: string }): Record<string, string> {
 		TMPDIR: temporary,
 		GIT_CONFIG_GLOBAL: gitConfig,
 		GIT_CONFIG_NOSYSTEM: '1',
+		NODE_OPTIONS: nodeOptionsWithDiskPin(),
 		// a world played from inside a runner's agent is not that agent's session
 		[DIALECTE_RUNNER_AGENT_ENV]: '',
 	}
+}
+
+/** The inherited `NODE_OPTIONS`, if any, and the preload that pins the free disk. */
+function nodeOptionsWithDiskPin(): string {
+	const preload = `--import ${DISK_PIN_PRELOAD.href}`
+	return [process.env.NODE_OPTIONS, preload].filter(Boolean).join(' ')
 }
