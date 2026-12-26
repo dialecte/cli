@@ -1,13 +1,24 @@
 /** The scratch world: its brief passes a dry-run start, and its processes write nowhere else. */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import {
+	accessSync,
+	chmodSync,
+	constants,
+	existsSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { delimiter, join, sep } from 'node:path'
 
+import { PRINT_AGENTS } from '../../../src/factory/runner/fallback/print-agents.constants.ts'
+import { PINNED_AGENTS } from '../../../src/factory/runner/pinned-agents.constants.ts'
 import { runCliProcess } from '../../forged-cli-run.ts'
 import { git, temporaryFolder } from '../../scratch-repository.ts'
 import { createWorld } from './create-world.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * The bounds of a case that makes a world (a few git commands) and dry-runs a lot start from the sources (a few
@@ -26,6 +37,41 @@ const WORLD_FOLDER_VARIABLES = [
 	'TMPDIR',
 	'DIALECTE_SCRATCH',
 ]
+
+/** The command of every agent row a runner can start, in print form or not. */
+const AGENT_COMMANDS = [...PINNED_AGENTS, ...PRINT_AGENTS].map((row) => row.command)
+
+/** Stand-ins for the machine's own agents, on this process's PATH: each leaves a mark when it is run. */
+function machineAgentsOnPath(): { reached: string } {
+	const folder = temporaryFolder('dialecte-machine-agents-')
+	const reached = join(folder, 'reached')
+	for (const command of AGENT_COMMANDS) {
+		writeFileSync(join(folder, command), `#!/bin/sh\necho ${command} >> '${reached}'\n`)
+		chmodSync(join(folder, command), 0o755)
+	}
+	vi.stubEnv('PATH', `${folder}${delimiter}${process.env.PATH ?? ''}`)
+	return { reached }
+}
+
+/** The first executable of that name on the PATH given. */
+function resolved(params: { command: string; path: string }): string {
+	const found = params.path
+		.split(delimiter)
+		.map((entry) => join(entry, params.command))
+		.find(function isExecutable(path) {
+			try {
+				accessSync(path, constants.X_OK)
+				return true
+			} catch {
+				return false
+			}
+		})
+	return found ?? ''
+}
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 describe('createWorld', { timeout: WORLD_CASE_TIMEOUT }, () => {
 	it('the brief passes every check of a dry-run start; every folder of its environment is inside the world', async () => {
@@ -83,5 +129,38 @@ describe('createWorld', { timeout: WORLD_CASE_TIMEOUT }, () => {
 		expect(JSON.parse(readFileSync(world.hostStateFile, 'utf8'))).toMatchObject({
 			unknownCalls: [],
 		})
+	})
+
+	it('resolves every agent command inside the world, and fails one its fake is gone from, never the machine', async () => {
+		const machine = machineAgentsOnPath()
+		const folder = realpathSync(temporaryFolder('dialecte-world-'))
+
+		const world = await createWorld({ folder })
+
+		const path = world.environment.PATH ?? ''
+		function outsideTheWorld(): string[] {
+			return AGENT_COMMANDS.filter(
+				(command) => !resolved({ command, path }).startsWith(folder + sep),
+			)
+		}
+		function exitOf(command: string): number | null {
+			// only ever a command found inside the world: the case has just checked it
+			return spawnSync(command, [], {
+				cwd: world.repository,
+				env: { ...process.env, ...world.environment },
+				input: '',
+				timeout: DRY_RUN_TIMEOUT,
+			}).status
+		}
+		expect(outsideTheWorld()).toEqual([])
+		expect(world.environment.DIALECTE_RUNNER_AGENT).toBe('')
+		expect(existsSync(join(path.split(delimiter)[0] ?? '', 'gh'))).toBe(true)
+		for (const { command } of PRINT_AGENTS) expect(exitOf(command)).toBeGreaterThan(0)
+
+		for (const command of AGENT_COMMANDS) rmSync(resolved({ command, path }))
+
+		expect(outsideTheWorld()).toEqual([])
+		for (const command of AGENT_COMMANDS) expect(exitOf(command)).toBeGreaterThan(0)
+		expect(existsSync(machine.reached)).toBe(false)
 	})
 })

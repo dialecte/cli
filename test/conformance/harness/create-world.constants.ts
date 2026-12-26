@@ -16,6 +16,7 @@ export const WORLD_LAYOUT = {
 	scratch: 'scratch',
 	gitConfig: 'gitconfig',
 	host: 'host',
+	agent: 'agent',
 } as const
 
 /** The one step of the lot, as the plan heads it. */

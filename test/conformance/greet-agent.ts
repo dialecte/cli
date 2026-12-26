@@ -1,5 +1,4 @@
-/** The agent of the conformance walk: it writes the greeting's test and code, and approves. */
-import { writeFiles } from '../scratch-repository.ts'
+/** The agent of the conformance walk: its work is the greeting's test and code, and it approves. */
 import {
 	GREET_COMMIT_MESSAGE,
 	GREET_PERSON,
@@ -9,7 +8,7 @@ import {
 	GREET_VERDICT,
 } from './greet-agent.constants.ts'
 
-import type { WalkAgent } from './harness/play-walk.types.ts'
+import type { StationWork, WalkAgent } from './harness/play-walk.types.ts'
 
 export const greetAgent: WalkAgent = {
 	person: GREET_PERSON,
@@ -19,10 +18,10 @@ export const greetAgent: WalkAgent = {
 }
 
 /** The files a station of the walk leaves; the reviewers leave none. */
-function workGreetStation(params: { station: string; worktree: string }): void {
-	const files: Record<string, Record<string, string>> = {
+function workGreetStation(params: { station: string }): StationWork {
+	const files: Record<string, StationWork['files']> = {
 		'test-writer': { 'src/greet.test.ts': GREET_TEST_TEXT, 'src/greet.ts': GREET_STUB_TEXT },
 		implementer: { 'src/greet.ts': GREET_TEXT },
 	}
-	writeFiles({ root: params.worktree, files: files[params.station] ?? {} })
+	return { files: files[params.station] ?? {} }
 }

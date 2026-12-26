@@ -4,12 +4,16 @@ import { readFileSync } from 'node:fs'
 
 import { JSON_FLAG } from '../../../src/lib/parse-invocation.constants.ts'
 import { CLI_BIN } from '../../../src/lib/skills/cli-invocations.constants.ts'
+import { writeFiles } from '../../scratch-repository.ts'
 import {
+	HOST_STATE_UNREAD,
+	HOST_UNANSWERED,
 	LAND_VERB,
 	MAX_TURNS,
 	NOT_RUNNABLE_PATTERN,
 	OFFERED_WORDS_PATTERN,
 	PERSON_PLACEHOLDER,
+	RUNNER_RUN_WORDS,
 	STATION_START_VERB,
 } from './play-walk.constants.ts'
 
@@ -23,15 +27,34 @@ import type {
 	WalkPosition,
 } from './play-walk.types.ts'
 
-/** Starts the world's lot, then runs each `next` line until there is none; the lot and the turns run. */
+/**
+ * Starts the world's lot, then runs each `next` line until there is none; the lot and the turns run. A station the
+ * front takes is run by `runner run` in place of its start line. Every failure
+ * carries the turns and names what the host could not answer.
+ */
 export async function playWalk(params: PlayWalkParams): Promise<PlayedWalk> {
-	const { world, agent, run } = params
+	const { hostStateFile } = params.world
 	const turns: PlayedTurn[] = []
+	let lot: string
+	try {
+		lot = await playTurns({ ...params, turns })
+	} catch (cause) {
+		throw walkFailure({ cause, unanswered: unansweredOf({ stateFile: hostStateFile }), turns })
+	}
+	// the cli may have read a refusal of the fake host as an answer
+	const unanswered = unansweredOf({ stateFile: hostStateFile })
+	if (unanswered.length > 0)
+		throw walkFailure({ cause: new Error(HOST_UNANSWERED), unanswered, turns })
+	return { lot, turns }
+}
+
+/** Runs the lot's turns, adding each to `turns`; the lot. */
+async function playTurns(params: PlayWalkParams & { turns: PlayedTurn[] }): Promise<string> {
+	const { world, agent, run, front, turns } = params
 	const { lot, worktree } = await readJson<StartedLot>({
 		run,
 		argv: ['lot', 'start', world.briefPath],
 		cwd: world.repository,
-		turns,
 	})
 	let previousLine: string | undefined
 	for (;;) {
@@ -39,32 +62,55 @@ export async function playWalk(params: PlayWalkParams): Promise<PlayedWalk> {
 			run,
 			argv: ['lot', 'status', lot],
 			cwd: world.repository,
-			turns,
 		})
 		const line = position.next
-		if (line === null) break
-		if (line === previousLine) throw walkFailure({ why: `next repeats: ${line}`, turns })
-		if (turns.length === MAX_TURNS)
-			throw walkFailure({ why: `over ${MAX_TURNS} turns, next still: ${line}`, turns })
+		if (line === null) return lot
+		if (line === previousLine) throw new Error(`next repeats: ${line}`)
+		if (turns.length === MAX_TURNS) throw new Error(`over ${MAX_TURNS} turns, next still: ${line}`)
 		previousLine = line
 
-		const command = readLine({ line, agent, turns })
+		const command = readLine({ line, agent })
 		const station = position.station?.station ?? null
 		const step = position.station?.step ?? null
-		const verb = verbOf({ argv: command.argv, names: [lot, station] })
-		if (verb === LAND_VERB)
+		const names = [lot, station]
+		const lineVerb = verbOf({ argv: command.argv, names })
+		if (lineVerb === LAND_VERB)
 			commitPending({ worktree, message: agent.commitMessage, env: world.environment })
-		const answer = await run({
-			argv: command.argv,
-			cwd: command.isForPerson ? world.repository : worktree,
-		})
+
+		const started = lineVerb === STATION_START_VERB ? station : null
+		const handed =
+			started !== null && front?.takes({ station: started })
+				? { front, station: started }
+				: undefined
+		if (handed)
+			handed.front.prepare({
+				station: handed.station,
+				step,
+				work: agent.work({ station: handed.station, step }),
+				verdict: agent.verdict,
+			})
+		const turn = handed
+			? runnerTurnOf({ lot, repository: world.repository })
+			: { line, argv: command.argv, cwd: command.isForPerson ? world.repository : worktree }
+
+		const answer = await run({ argv: turn.argv, cwd: turn.cwd })
 		const kind = position.station?.kind ?? 'none'
+		const verb = verbOf({ argv: turn.argv, names })
 		turns.push({ state: position.state, kind, station, step, verb, exit: answer.exitCode })
-		if (hasFailed(answer)) throw runFailure({ command: line, answer, turns })
-		if (verb === STATION_START_VERB && station !== null) agent.work({ station, step, worktree })
+		if (hasFailed(answer)) throw runFailure({ command: turn.line, answer })
+		if (started !== null && !handed)
+			writeFiles({ root: worktree, files: agent.work({ station: started, step }).files })
 	}
-	assertHostAnswered({ stateFile: world.hostStateFile, turns })
-	return { lot, turns }
+}
+
+/** The call that has the runner do the lot's station, in place of its start line: from the main checkout. */
+function runnerTurnOf(params: { lot: string; repository: string }): {
+	line: string
+	argv: string[]
+	cwd: string
+} {
+	const argv = [...RUNNER_RUN_WORDS, params.lot]
+	return { line: [CLI_BIN, ...argv].join(' '), argv, cwd: params.repository }
 }
 
 /** The JSON a command answers; the walk fails when it exits otherwise than 0 or is killed. */
@@ -72,11 +118,10 @@ async function readJson<Answer>(params: {
 	run: PlayWalkParams['run']
 	argv: string[]
 	cwd: string
-	turns: PlayedTurn[]
 }): Promise<Answer> {
-	const { run, argv, cwd, turns } = params
+	const { run, argv, cwd } = params
 	const answer = await run({ argv: [...argv, JSON_FLAG], cwd })
-	if (hasFailed(answer)) throw runFailure({ command: [CLI_BIN, ...argv].join(' '), answer, turns })
+	if (hasFailed(answer)) throw runFailure({ command: [CLI_BIN, ...argv].join(' '), answer })
 	return JSON.parse(answer.stdout)
 }
 
@@ -84,23 +129,19 @@ function hasFailed(answer: CliProcessRun): boolean {
 	return answer.exitCode !== 0 || answer.timedOut
 }
 
-/** The walk's failure on a command that was killed or exited otherwise than 0, with what it wrote. */
-function runFailure(params: {
-	command: string
-	answer: CliProcessRun
-	turns: PlayedTurn[]
-}): Error {
-	const { command, answer, turns } = params
+/** The failure of a command that was killed or exited otherwise than 0, with what it wrote. */
+function runFailure(params: { command: string; answer: CliProcessRun }): Error {
+	const { command, answer } = params
 	const how = answer.timedOut ? 'was killed' : `exited ${answer.exitCode}`
-	return walkFailure({ why: `${command} ${how}: ${answer.stderr || answer.stdout}`, turns })
+	return new Error(`${command} ${how}: ${answer.stderr || answer.stdout}`)
 }
 
 /** The arguments of a line that is one `dialecte` command, its placeholders filled by the agent. */
-function readLine(params: { line: string; agent: PlayWalkParams['agent']; turns: PlayedTurn[] }): {
+function readLine(params: { line: string; agent: PlayWalkParams['agent'] }): {
 	argv: string[]
 	isForPerson: boolean
 } {
-	const { line, agent, turns } = params
+	const { line, agent } = params
 	const [program, ...words] = line.split(' ')
 	const argv = words.map(function fill(word) {
 		if (word === PERSON_PLACEHOLDER) return agent.person
@@ -108,7 +149,7 @@ function readLine(params: { line: string; agent: PlayWalkParams['agent']; turns:
 		return offered?.includes(agent.verdict) ? agent.verdict : word
 	})
 	if (program !== CLI_BIN || argv.some((word) => NOT_RUNNABLE_PATTERN.test(word)))
-		throw walkFailure({ why: `not a command the player can run: ${line}`, turns })
+		throw new Error(`not a command the player can run: ${line}`)
 	return { argv, isForPerson: words.includes(PERSON_PLACEHOLDER) }
 }
 
@@ -133,6 +174,8 @@ function commitPending(params: {
 			cwd: params.worktree,
 			encoding: 'utf8',
 			env: { ...process.env, ...params.env },
+			// git's words stay in the error, off the suite's own output
+			stdio: 'pipe',
 		})
 	}
 	if (runGit(['status', '--porcelain']) === '') return
@@ -140,25 +183,28 @@ function commitPending(params: {
 	runGit(['commit', '-q', '-m', params.message])
 }
 
-/**
- * Fails the walk on a call the fake host did not know or failed to answer: the cli may have read the refusal as an
- * answer.
- */
-function assertHostAnswered(params: { stateFile: string; turns: PlayedTurn[] }): void {
-	const { unknownCalls, failedCalls }: FakeHostState = JSON.parse(
-		readFileSync(params.stateFile, 'utf8'),
-	)
-	const problems = [
-		...unknownCalls.map((argv) => `unknown call ${argv.join(' ')}`),
-		...failedCalls.map((call) => `failed call ${call.argv.join(' ')}: ${call.error}`),
+/** The calls the fake host did not know or failed to answer, one line each. */
+function unansweredOf(params: { stateFile: string }): string[] {
+	let state: FakeHostState
+	try {
+		state = JSON.parse(readFileSync(params.stateFile, 'utf8'))
+	} catch {
+		// a call killed while it rewrote the file leaves it cut: that must not hide the walk's own failure
+		return [HOST_STATE_UNREAD]
+	}
+	return [
+		...state.unknownCalls.map((argv) => `unknown call ${argv.join(' ')}`),
+		...state.failedCalls.map((call) => `failed call ${call.argv.join(' ')}: ${call.error}`),
 	]
-	if (problems.length === 0) return
-	throw walkFailure({
-		why: `the host could not answer: ${problems.join('; ')}`,
-		turns: params.turns,
-	})
 }
 
-function walkFailure(params: { why: string; turns: PlayedTurn[] }): Error {
-	return Object.assign(new Error(params.why), { turns: params.turns })
+/** What a failed walk throws: the words of `cause`, then what the host left unanswered, with the turns run. */
+function walkFailure(params: {
+	cause: unknown
+	unanswered: readonly string[]
+	turns: PlayedTurn[]
+}): Error {
+	const { cause, unanswered, turns } = params
+	const words = cause instanceof Error ? cause.message : String(cause)
+	return Object.assign(new Error([words, ...unanswered].join('\n'), { cause }), { turns })
 }
