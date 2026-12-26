@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { readEvents } from '../events/read-events.ts'
 import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
 import { commonGitFolderOf, probeGit, readGit } from '../git.ts'
@@ -89,7 +90,7 @@ function treeHolds(params: { root: string; tree: string; id: string }): boolean 
 	try {
 		return readGit({ root, args: ['rev-list', '--objects', '--missing=print', tree] }).includes(id)
 	} catch (error) {
-		return (error as Error).message.includes(id)
+		return errorTextOf(error).includes(id)
 	}
 }
 
