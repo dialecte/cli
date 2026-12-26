@@ -1,4 +1,5 @@
 /** The texts and the layout of a scratch world: its package, its lot's brief and plan. */
+import { GIGABYTE } from '../../../src/lib/heavy/machine-load.constants.ts'
 import { BRIEF_SCHEMA } from '../../../src/lib/store/brief.constants.ts'
 import { PLAN_FILE, PLAN_WIRING_TABLE_TEXT } from '../../brief-workspace.constants.ts'
 import { WORLD_BRANCH } from './build-cli.constants.ts'
@@ -47,3 +48,9 @@ export const WORLD_PACKAGE_FILES: Readonly<Record<string, string>> = {
 	'.gitignore': 'node_modules\n',
 	'src/index.ts': 'export {}\n',
 }
+
+/** The preload of every node process of a world: it pins the free disk that process reads. */
+export const DISK_PIN_PRELOAD = new URL('./pin-disk-free.ts', import.meta.url)
+
+/** The free disk a node process of a world reads, far above the floor of `lot start`: 1 TiB. */
+export const PINNED_FREE_BYTES = 1024 * GIGABYTE

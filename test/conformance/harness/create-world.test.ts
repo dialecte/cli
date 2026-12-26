@@ -163,4 +163,30 @@ describe('createWorld', { timeout: WORLD_CASE_TIMEOUT }, () => {
 		for (const command of AGENT_COMMANDS) expect(exitOf(command)).toBeGreaterThan(0)
 		expect(existsSync(machine.reached)).toBe(false)
 	})
+
+	it('pins the free disk a node process of the world reads, keeping the NODE_OPTIONS already set', async () => {
+		vi.stubEnv('NODE_OPTIONS', '--max-http-header-size=32000')
+		const folder = realpathSync(temporaryFolder('dialecte-world-'))
+		// a named import, as the product's own: the pin must reach the ESM binding, not only the default export
+		const script = [
+			"import { statfsSync } from 'node:fs'",
+			"import { maxHeaderSize } from 'node:http'",
+			"const { bavail, bsize } = statfsSync('.')",
+			'console.log(JSON.stringify({ free: bavail * bsize, maxHeaderSize }))',
+		].join('\n')
+
+		const world = await createWorld({ folder })
+		const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+			cwd: world.repository,
+			env: { ...process.env, ...world.environment },
+			encoding: 'utf8',
+			timeout: DRY_RUN_TIMEOUT,
+		})
+
+		expect(child).toMatchObject({ status: 0 })
+		// 1 TiB, far above the floor of `lot start`: whatever the machine's volume holds
+		expect(JSON.parse(child.stdout)).toEqual({ free: 1_099_511_627_776, maxHeaderSize: 32_000 })
+		expect(world.environment.NODE_OPTIONS).toContain('--import')
+		expect(world.environment.NODE_OPTIONS).toContain('pin-disk-free.ts')
+	})
 })
