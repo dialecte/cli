@@ -188,7 +188,11 @@ describe('readReferencePatterns', () => {
 
 		expect(readReferencePatterns(root)).toEqual([
 			...GENERIC_REFERENCE_PATTERNS.filter((pattern) => !TAG_LABELS.includes(pattern.label)),
-			{ label: 'reference declared by @dialecte/demo', source: 'SPEC-[0-9]+' },
+			{
+				label: 'reference declared by @dialecte/demo',
+				source: 'SPEC-[0-9]+',
+				setting: 'dialecte.referencePatterns, entry #0',
+			},
 		])
 		expect(readReferencePatterns(root).map((pattern) => pattern.label)).toEqual([
 			...CITATION_LABELS,
@@ -238,7 +242,11 @@ describe('readReferencePatterns', () => {
 
 		expect(readReferencePatterns(root)).toEqual([
 			...GENERIC_REFERENCE_PATTERNS,
-			{ label: 'reference declared by @dialecte/demo', source: 'SPEC-[0-9]+' },
+			{
+				label: 'reference declared by @dialecte/demo',
+				source: 'SPEC-[0-9]+',
+				setting: 'dialecte.referencePatterns, entry #0',
+			},
 		])
 	})
 

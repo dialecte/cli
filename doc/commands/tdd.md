@@ -50,11 +50,11 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                state cannot be read at that second look (a git failure) refuses the same way without
                the tree-moved outcome: <verb>: the tree could not be read before the write
                (<reason>); nothing was recorded; run it again (exit 1; --json { schema, error, next:
-               null }), and the step ends with exit 1; a pattern of the settings that does not
-               compile fails the same way each time, so its line reads <verb>: the tree could not be
-               read before the write (<reason>); nothing was recorded; repair the setting it was
-               read from, then run it again; a run whose start state could not be read compares
-               nothing, and records as before
+               null }), and the step ends with exit 1; a skills sync manifest that cannot be parsed
+               fails the same way each time, so its line reads <verb>: the tree could not be read
+               before the write (<reason>); nothing was recorded; repair the setting it was read
+               from, then run it again; a run whose start state could not be read compares nothing,
+               and records as before
   red - every case of the changed test files must fail on an assertion (or a stub's 'not
         implemented' inside an asserting expect); a passing new case, a missing export, a type or
         syntax error, a timeout, a .only is refused; the files without a refusal are frozen, and a

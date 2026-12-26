@@ -3,6 +3,7 @@
  */
 import { probeFileAtRef } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { MANIFEST_PROBLEMS, MANIFEST_TEXTS } from '../package-json.constants.ts'
 import { declaredHighOf } from './declared-high.ts'
 import { RISK_BASE_UNREAD, RISK_PACKAGE_FILE } from './risk.constants.ts'
 
@@ -29,5 +30,20 @@ export function readBaseDeclaredHigh(params: {
 				text: fillMessage({ template: RISK_BASE_UNREAD, values: { read: probe.read } }),
 			},
 		}
-	return declaredHighOf({ manifest: JSON.parse(probe.yes) as PackageJson })
+	return declaredHighOf({ manifest: baseManifestOf({ base: params.base, text: probe.yes }) })
+}
+
+/** The base's manifest; text that is not JSON throws naming the commit's file, never its text (no `cause`). */
+function baseManifestOf(params: { base: string; text: string }): PackageJson {
+	try {
+		return JSON.parse(params.text) as PackageJson
+	} catch {
+		const path = `${params.base}:${RISK_PACKAGE_FILE}`
+		throw new SyntaxError(
+			fillMessage({
+				template: MANIFEST_TEXTS.unread,
+				values: { path, problem: MANIFEST_PROBLEMS.unparsable },
+			}),
+		)
+	}
 }

@@ -10,7 +10,7 @@ export function treeMovedLineOf(params: { verb: string; start: string; now: stri
 
 /**
  * The unreadable-tree line of `verb`, whose read of the tree failed with `error`: its first line is the reason. A
- * pattern that does not compile (`SyntaxError`) fails again, so its line says to repair the setting.
+ * file that does not parse (`SyntaxError`) fails again, so its line says to repair the setting.
  */
 function unreadableLineOf(params: { verb: string; error: unknown }): string {
 	const unparsable = params.error instanceof SyntaxError

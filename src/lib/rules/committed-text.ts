@@ -1,4 +1,5 @@
 import { readGitConfig } from '../git.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
 /** Plan tags and standard citations in committed text, found line by line. */
 import { readPackageJson } from '../package-json.ts'
 import { readProfile } from '../profile/profile.ts'
@@ -7,6 +8,7 @@ import {
 	CONSUMER_NAMES_KEY,
 	GENERIC_REFERENCE_PATTERNS,
 	REFERENCE_FREE_EXTENSIONS,
+	REFERENCE_PATTERN_INVALID,
 } from './committed-text.constants.ts'
 import {
 	ForbiddenWordsListError,
@@ -23,10 +25,7 @@ export function findReferences(params: {
 }): ReferenceMatch[] {
 	const expressions = params.patterns.map((pattern) => ({
 		label: pattern.label,
-		expression: new RegExp(
-			pattern.source,
-			`g${pattern.ignoreCase ? 'i' : ''}${pattern.unicode ? 'u' : ''}`,
-		),
+		expression: expressionOf(pattern),
 		leadingBoundary: pattern.leadingBoundary ?? false,
 	}))
 	const matches: ReferenceMatch[] = []
@@ -43,6 +42,22 @@ export function findReferences(params: {
 				})
 			}
 	return matches.sort((left, right) => left.line - right.line || left.column - right.column)
+}
+
+/**
+ * The pattern's expression. A declared one that does not compile throws naming its setting and entry, never its value
+ * (no `cause`: it would quote it).
+ */
+function expressionOf(pattern: ReferencePattern): RegExp {
+	const flags = `g${pattern.ignoreCase ? 'i' : ''}${pattern.unicode ? 'u' : ''}`
+	try {
+		return new RegExp(pattern.source, flags)
+	} catch (error) {
+		if (pattern.setting === undefined) throw error
+		throw new SyntaxError(
+			fillMessage({ template: REFERENCE_PATTERN_INVALID, values: { setting: pattern.setting } }),
+		)
+	}
 }
 
 /**
@@ -90,9 +105,10 @@ export function listedPatternsOf(params: {
 	const excluded = contributor ? allowed : allowable
 	return [
 		...GENERIC_REFERENCE_PATTERNS.filter((pattern) => !excluded.includes(pattern.label)),
-		...declared.map((source) => ({
+		...declared.map((source, index) => ({
 			label: `reference declared by ${packageJson.name ?? 'the package'}`,
 			source,
+			setting: `dialecte.referencePatterns, entry #${index}`,
 		})),
 		...(contributor ? consumerNamePatterns(root) : []),
 	]

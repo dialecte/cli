@@ -60,11 +60,15 @@ describe(
 				},
 			},
 			{
-				name: 'P4: a reference pattern that does not compile, rules → not a valid regular expression',
+				name: 'P4: a reference pattern that does not compile, rules → the setting and the entry',
 				committed: { 'package.json': `${JSON.stringify(CONTRIBUTOR)}\n` },
 				added: { 'new.ts': 'export const one = 1\n' },
 				argv: ['rules'],
-				expected: { status: 1, stdout: '', stderr: 'not a valid regular expression\n' },
+				expected: {
+					status: 1,
+					stdout: '',
+					stderr: 'dialecte.referencePatterns, entry #0 is not a valid regular expression\n',
+				},
 			},
 			{
 				name: 'P7: package.json not JSON, contrib → the refusal names the file and no text of it',
