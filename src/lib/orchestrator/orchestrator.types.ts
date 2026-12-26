@@ -5,6 +5,8 @@ import type {
 import type { OrchestratorEvent } from '../../factory/json-schema/generated/orchestrator-event.schema.generated.ts'
 import type {
 	OrchestratorState,
+	OrchestratorStateLane,
+	OrchestratorStateSession,
 	OrchestratorStateWorkspace,
 } from '../../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
 import type { StateFolderLocation } from '../store/store.types.ts'
@@ -19,6 +21,43 @@ export type WriteOrchestratorStateParams = {
 	/** Called after the state temporary file is complete, before either final file is replaced. */
 	afterStateTemporaryWritten?: (temporary: string) => void
 }
+
+export type SelectOrchestratorWorkspaceParams = { cwd: string; home: string }
+
+export type InitialOrchestratorStateParams = {
+	workspace: OrchestratorStateWorkspace
+	repositories: readonly string[]
+	now: Date
+}
+
+export type LaneSetParams = {
+	lanes: readonly OrchestratorStateLane[]
+	name: string
+	repos: readonly string[]
+}
+
+export type SessionAppendedParams = {
+	lanes: readonly OrchestratorStateLane[]
+	found: OrchestratorStateLane
+	session: OrchestratorStateSession
+}
+
+export type CandidateLanesParams = {
+	lanes: readonly OrchestratorStateLane[]
+	/** The lane the caller named. */
+	name: string | undefined
+	/** The repository the caller is in, as a path from the workspace. */
+	repository: string | undefined
+}
+
+export type UnderStateLockParams<Value> = {
+	paths: OrchestratorPaths
+	waitMs: number
+	run: () => Value
+}
+
+/** What `run` answered, or the process still holding the lock. */
+export type UnderStateLockResult<Value> = { value: Value } | { heldBy: number }
 
 export type ReadOrchestratorLogParams = { path: string }
 

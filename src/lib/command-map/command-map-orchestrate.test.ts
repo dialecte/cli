@@ -11,6 +11,22 @@ import type { HelpJson } from './command-map.types.ts'
 const USAGE = 'dialecte orchestrate status [--workspace <path>] [--json]'
 const PERSON_LINES_USAGE = 'dialecte orchestrate person-lines --queue <file> [--json]'
 const GATHER_USAGE = 'dialecte orchestrate gather [--repository <path>] [--json]'
+const INIT_USAGE = 'dialecte orchestrate init [--workspace <path>] [--repo <path>]... [--json]'
+const LANE_USAGE = 'dialecte orchestrate lane <name> --repo <path>... [--workspace <path>] [--json]'
+const TAKEOVER_USAGE =
+	'dialecte orchestrate takeover --session <id> [--lane <name>] [--workspace <path>] [--json]'
+const CURRENT_USAGE = 'dialecte orchestrate current [--lane <name>] [--workspace <path>] [--json]'
+const USAGES = [
+	USAGE,
+	PERSON_LINES_USAGE,
+	GATHER_USAGE,
+	INIT_USAGE,
+	LANE_USAGE,
+	TAKEOVER_USAGE,
+	CURRENT_USAGE,
+]
+const VERBS = ['status', 'person-lines', 'gather', 'init', 'lane', 'takeover', 'current']
+const FLAGS = ['--workspace', '--json', '--queue', '--repository', '--repo', '--session', '--lane']
 
 function entryNamed(name: string): CommandEntry | undefined {
 	return Object.entries(COMMAND_MAP).find(([key]) => key === name)?.[1] as CommandEntry | undefined
@@ -47,16 +63,16 @@ describe('the command map: orchestrate', () => {
 			global: renderGlobalHelp().includes('orchestrate'),
 		}).toEqual({
 			registered: true,
-			entry: { family: 'Workspace', usage: [USAGE, PERSON_LINES_USAGE, GATHER_USAGE] },
+			entry: { family: 'Workspace', usage: USAGES },
 			surface: {
 				name: 'orchestrate',
-				verbs: ['status', 'person-lines', 'gather'],
-				flags: ['--workspace', '--json', '--queue', '--repository'],
+				verbs: VERBS,
+				flags: FLAGS,
 			},
-			helpUsage: [USAGE, PERSON_LINES_USAGE, GATHER_USAGE],
+			helpUsage: USAGES,
 			helpJson: {
-				verbs: ['status', 'person-lines', 'gather'],
-				flags: ['--workspace', '--json', '--queue', '--repository'],
+				verbs: VERBS,
+				flags: FLAGS,
 			},
 			global: true,
 		})
@@ -91,5 +107,43 @@ describe('the command map: orchestrate', () => {
 			refused: true,
 			usageExit: true,
 		})
+	})
+
+	it('help -> the init notes and exit codes', () => {
+		const entry = entryNamed('orchestrate') as CommandEntry
+		const { commands } = JSON.parse(renderCommandJson({ name: 'orchestrate', entry })) as Omit<
+			HelpJson,
+			'renamed'
+		>
+		const notes = commands[0]?.notes ?? []
+		const exitCodes = commands[0]?.exitCodes ?? []
+		function noteOf(start: string): string | undefined {
+			return notes.find((note) => note.startsWith(start))
+		}
+
+		expect({
+			init: noteOf('init - ') !== undefined,
+			repo: noteOf('--repo - ') !== undefined,
+			json: notes.some((note) => note.includes('orchestrate-lanes.schema.json (schema 1)')),
+			refused: exitCodes.some((line) => line.startsWith('1  init: ')),
+			usageExit: exitCodes.some((line) => line.startsWith('2  ') && /--repo(?!sitory)/.test(line)),
+		}).toEqual({ init: true, repo: true, json: true, refused: true, usageExit: true })
+	})
+
+	it('help -> the lane, takeover and current notes and exit codes', () => {
+		const entry = entryNamed('orchestrate') as CommandEntry
+		const { commands } = JSON.parse(renderCommandJson({ name: 'orchestrate', entry })) as Omit<
+			HelpJson,
+			'renamed'
+		>
+		const notes = commands[0]?.notes ?? []
+		const exitCodes = commands[0]?.exitCodes ?? []
+		const starts = ['lane - ', 'takeover - ', 'current - ', '--session - ', '--lane - ']
+
+		expect({
+			notes: starts.filter((start) => notes.some((note) => note.startsWith(start))),
+			refused: exitCodes.some((line) => line.startsWith('1  ') && line.includes('takeover')),
+			usageExit: exitCodes.some((line) => line.startsWith('2  ') && /--lane\b/.test(line)),
+		}).toEqual({ notes: starts, refused: true, usageExit: true })
 	})
 })

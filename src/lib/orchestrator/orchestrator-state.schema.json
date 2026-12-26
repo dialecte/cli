@@ -54,7 +54,17 @@
 				"mode": { "enum": ["running", "hold", "paused"] },
 				"plan": { "type": "string" },
 				"queue": { "type": "array", "items": { "type": "string" } },
-				"pin": { "type": "string" }
+				"pin": { "type": "string" },
+				"sessions": { "type": "array", "items": { "$ref": "#/$defs/session" } }
+			}
+		},
+		"session": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "since"],
+			"properties": {
+				"id": { "type": "string" },
+				"since": { "type": "string" }
 			}
 		},
 		"lot": {

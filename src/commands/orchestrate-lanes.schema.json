@@ -1,0 +1,35 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "orchestrate-lanes.schema.json",
+	"title": "Dialecte orchestrator lanes",
+	"description": "The versioned document of the `orchestrate` verbs that answer lanes and who holds them.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema", "workspace", "written", "lanes"],
+	"properties": {
+		"schema": { "$ref": "#/$defs/version" },
+		"workspace": { "$ref": "orchestrator-state.schema.json#/$defs/workspace" },
+		"written": { "description": "Whether the state changed.", "type": "boolean" },
+		"lanes": { "type": "array", "items": { "$ref": "#/$defs/lane" } }
+	},
+	"$defs": {
+		"version": {
+			"description": "The lanes document's schema version.",
+			"const": 1
+		},
+		"lane": {
+			"description": "One lane, its repositories and the session holding it.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "repos", "session"],
+			"properties": {
+				"name": { "type": "string" },
+				"repos": { "type": "array", "items": { "type": "string" } },
+				"session": {
+					"description": "The last session of the lane; null when nobody took it over.",
+					"oneOf": [{ "type": "null" }, { "$ref": "orchestrator-state.schema.json#/$defs/session" }]
+				}
+			}
+		}
+	}
+}
