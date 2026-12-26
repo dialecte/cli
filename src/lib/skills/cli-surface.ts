@@ -15,15 +15,18 @@ import {
 	CLI_SURFACE_TIMEOUT_MS,
 	UNAVAILABLE_REASONS,
 } from './cli-invocations.constants.ts'
+import { isRecord, parseJson, readDeclaredSurface, surfaceOf } from './declared-surface.ts'
 
-import type { CommandSurface, RenamedWords } from '../command-map/command-map.types.ts'
-import type { CliSurface, CliSurfaceAnswer } from './cli-invocations.types.ts'
+import type { CliSurfaceAnswer } from './cli-invocations.types.ts'
 
 /**
- * The cli's own map when the package is the cli, else what the cli installed in the package answers to
- * `dialecte --help --json`; unavailable, with the reason, when there is none or it answers no map.
+ * The lists file of a linked worktree of the running cli's repository; else the cli's own map when the package is the
+ * cli, else what the cli installed in the package answers to `dialecte --help --json`; unavailable, with the reason,
+ * when there is none or it answers no map.
  */
-export function readCliSurface(params: { cwd: string }): CliSurfaceAnswer {
+export function readCliSurface(params: { cwd: string; runningPackage?: string }): CliSurfaceAnswer {
+	const declared = readDeclaredSurface({ root: params.cwd, runningPackage: params.runningPackage })
+	if (declared) return { surface: { commands: declared.commands, renamed: declared.renamed } }
 	if (readPackageJson(params.cwd).name === CLI_PACKAGE)
 		return {
 			surface: {
@@ -91,45 +94,4 @@ function installedManifestPath(params: { cwd: string }): string | undefined {
 
 function withVersion(params: { reason: string; version: string }): string {
 	return params.reason.replace('{version}', params.version)
-}
-
-function parseJson(text: string): unknown {
-	try {
-		return JSON.parse(text)
-	} catch {
-		return undefined
-	}
-}
-
-/** The commands' names, verbs and flags and the renamed forms of a `--help --json` answer; undefined when it has none. */
-function surfaceOf(json: unknown): CliSurface | undefined {
-	if (!isRecord(json) || !Array.isArray(json.commands) || !Array.isArray(json.renamed))
-		return undefined
-	const commands = json.commands.map(commandOf)
-	const renamed = json.renamed.map(renamedOf)
-	if (commands.some((command) => !command) || renamed.some((form) => !form)) return undefined
-	return {
-		commands: commands.filter((command): command is CommandSurface => command !== undefined),
-		renamed: renamed.filter((form): form is RenamedWords => form !== undefined),
-	}
-}
-
-function commandOf(value: unknown): CommandSurface | undefined {
-	if (!isRecord(value) || typeof value.name !== 'string') return undefined
-	if (!isWordList(value.verbs) || !isWordList(value.flags)) return undefined
-	return { name: value.name, verbs: value.verbs, flags: value.flags }
-}
-
-function renamedOf(value: unknown): RenamedWords | undefined {
-	if (!isRecord(value) || typeof value.old !== 'string' || typeof value.new !== 'string')
-		return undefined
-	return { old: value.old, new: value.new }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isWordList(value: unknown): value is string[] {
-	return Array.isArray(value) && value.every((word) => typeof word === 'string')
 }

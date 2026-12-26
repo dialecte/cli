@@ -1,0 +1,499 @@
+{
+	"commands": [
+		{
+			"name": "api",
+			"verbs": ["find", "show"],
+			"flags": ["--source", "--package", "--limit", "--json"]
+		},
+		{
+			"name": "members",
+			"verbs": [],
+			"flags": ["--package", "--version", "--json"]
+		},
+		{
+			"name": "schema",
+			"verbs": [],
+			"flags": ["--under", "--package", "--json"]
+		},
+		{
+			"name": "explain",
+			"verbs": [],
+			"flags": ["--package", "--json"]
+		},
+		{
+			"name": "standard",
+			"verbs": ["index", "find", "show", "eval"],
+			"flags": [
+				"--standard",
+				"--package",
+				"--rebuild",
+				"--json",
+				"--about",
+				"--limit",
+				"--angles",
+				"--packs",
+				"--effort",
+				"--reports"
+			]
+		},
+		{
+			"name": "facts",
+			"verbs": ["list", "show", "forget"],
+			"flags": ["--about", "--state", "--json", "--reason"]
+		},
+		{
+			"name": "ask",
+			"verbs": ["pack", "verdict", "answer"],
+			"flags": [
+				"--about",
+				"--code",
+				"--method",
+				"--kind",
+				"--decision",
+				"--package",
+				"--effort",
+				"--lot",
+				"--limit",
+				"--no-facts",
+				"--no-standard",
+				"--person-only",
+				"--json",
+				"--out",
+				"--outside",
+				"--web",
+				"--missing",
+				"--adjudicator",
+				"--by",
+				"--verdict",
+				"--cite",
+				"--quote"
+			]
+		},
+		{
+			"name": "run",
+			"verbs": [],
+			"flags": [
+				"--in",
+				"--out",
+				"--prepare",
+				"--expect",
+				"--seed",
+				"--now",
+				"--package",
+				"--timeout",
+				"--json"
+			]
+		},
+		{
+			"name": "fixture",
+			"verbs": [],
+			"flags": ["--under", "--package", "--out", "--json"]
+		},
+		{
+			"name": "new",
+			"verbs": ["verb"],
+			"flags": ["--version"]
+		},
+		{
+			"name": "lot",
+			"verbs": [
+				"start",
+				"status",
+				"forecast",
+				"risk",
+				"wait",
+				"answer",
+				"result",
+				"prime",
+				"session",
+				"renew",
+				"stop",
+				"scope",
+				"keep",
+				"unkeep",
+				"station",
+				"exempt",
+				"accept",
+				"revised",
+				"gone",
+				"moved",
+				"mutation",
+				"finding",
+				"decide",
+				"snapshot",
+				"choice",
+				"standard",
+				"delta",
+				"recap",
+				"verify",
+				"report",
+				"export",
+				"brief",
+				"describe",
+				"review",
+				"approve",
+				"design",
+				"land",
+				"close",
+				"prune"
+			],
+			"flags": [
+				"--effort",
+				"--overlap-ok",
+				"--by",
+				"--reason",
+				"--dry-run",
+				"--simulate",
+				"--json",
+				"--on",
+				"--keep",
+				"--from",
+				"--against",
+				"--class",
+				"--timeout",
+				"--host",
+				"--force",
+				"--drop",
+				"--add",
+				"--step",
+				"--round",
+				"--attempt",
+				"--agent",
+				"--executor",
+				"--vendor",
+				"--model",
+				"--tier",
+				"--session",
+				"--skill",
+				"--skill-asked",
+				"--event",
+				"--reopen",
+				"--run",
+				"--tokens-in",
+				"--tokens-out",
+				"--tokens-cache-read",
+				"--tokens-cache-write",
+				"--tokens-total",
+				"--money",
+				"--duration",
+				"--exit",
+				"--verdict",
+				"--suite",
+				"--lot",
+				"--remove",
+				"--severity",
+				"--at",
+				"--beyond-cap",
+				"--worktree",
+				"--note",
+				"--feature",
+				"--simulated",
+				"--kept",
+				"--print",
+				"--no-open",
+				"--comments",
+				"--from-plan",
+				"--approve",
+				"--waive",
+				"--all",
+				"--yes"
+			]
+		},
+		{
+			"name": "inbox",
+			"verbs": [],
+			"flags": ["--repository", "--simulated", "--json"]
+		},
+		{
+			"name": "health",
+			"verbs": [],
+			"flags": ["--since", "--repository", "--json"]
+		},
+		{
+			"name": "plan",
+			"verbs": ["next", "check", "mark"],
+			"flags": ["--json", "--all", "--by", "--reason", "--landed", "--replaced-by"]
+		},
+		{
+			"name": "gate",
+			"verbs": [],
+			"flags": [
+				"--fast",
+				"--full",
+				"--base",
+				"--no-reuse",
+				"--declare",
+				"--json",
+				"--hook",
+				"--commit-msg",
+				"--release"
+			]
+		},
+		{
+			"name": "tdd",
+			"verbs": ["red", "green", "status"],
+			"flags": ["--base", "--json", "--flags", "--legend"]
+		},
+		{
+			"name": "rules",
+			"verbs": [],
+			"flags": ["--no-base", "--json", "--base"]
+		},
+		{
+			"name": "contrib",
+			"verbs": [],
+			"flags": ["--no-reuse", "--json"]
+		},
+		{
+			"name": "changelog",
+			"verbs": ["check", "release"],
+			"flags": ["--base", "--date"]
+		},
+		{
+			"name": "ci",
+			"verbs": ["sync", "check", "publish-decision"],
+			"flags": ["--dry-run"]
+		},
+		{
+			"name": "mutants",
+			"verbs": ["run", "status", "schedule", "abandon", "migrate", "judge", "record", "drop"],
+			"flags": [
+				"--mode",
+				"--base",
+				"--json",
+				"--all-new",
+				"--file",
+				"--key",
+				"--family",
+				"--reason",
+				"--removable"
+			]
+		},
+		{
+			"name": "handover",
+			"verbs": ["write", "show", "review", "run", "abandon", "list"],
+			"flags": [
+				"--release",
+				"--target",
+				"--out",
+				"--rehash",
+				"--json",
+				"--print",
+				"--rehearse",
+				"--keep",
+				"--full",
+				"--resume-merge",
+				"--not-a-lot",
+				"--by",
+				"--reason",
+				"--root",
+				"--legend"
+			]
+		},
+		{
+			"name": "orchestrate",
+			"verbs": ["status", "person-lines"],
+			"flags": ["--workspace", "--json", "--queue"]
+		},
+		{
+			"name": "runner",
+			"verbs": ["run", "list", "attach", "send", "cancel", "answer", "stop"],
+			"flags": ["--json"]
+		},
+		{
+			"name": "worktree",
+			"verbs": ["add", "prune"],
+			"flags": ["--from", "--json", "--root", "--yes", "--reclaim", "--dry-run", "--older-than"]
+		},
+		{
+			"name": "doctor",
+			"verbs": [],
+			"flags": ["--json", "--brief", "--host", "--vendor"]
+		},
+		{
+			"name": "models",
+			"verbs": [],
+			"flags": ["--vendor", "--json"]
+		},
+		{
+			"name": "skills",
+			"verbs": ["sync", "generate", "check", "changed"],
+			"flags": [
+				"--agent",
+				"--copy",
+				"--from",
+				"--contributing",
+				"--no-contributing",
+				"--vendor",
+				"--no-session-check",
+				"--agents-file",
+				"--no-agents-file",
+				"--namespace",
+				"--entry",
+				"--constants-dir",
+				"--out",
+				"--version",
+				"--tsconfig",
+				"--format-config",
+				"--no-format",
+				"--workspace",
+				"--base"
+			]
+		},
+		{
+			"name": "corpus",
+			"verbs": ["fetch", "list", "check", "add"],
+			"flags": ["--json", "--xsd", "--instances"]
+		},
+		{
+			"name": "config",
+			"verbs": ["list", "get", "set", "check"],
+			"flags": ["--json"]
+		},
+		{
+			"name": "bench",
+			"verbs": [],
+			"flags": [
+				"--check",
+				"--base",
+				"--namespace",
+				"--entry",
+				"--constants-dir",
+				"--out",
+				"--version",
+				"--tsconfig",
+				"--format-config",
+				"--no-format"
+			]
+		},
+		{
+			"name": "coverage",
+			"verbs": [],
+			"flags": [
+				"--namespace",
+				"--entry",
+				"--constants-dir",
+				"--out",
+				"--version",
+				"--tsconfig",
+				"--format-config",
+				"--no-format"
+			]
+		},
+		{
+			"name": "narrowing",
+			"verbs": [],
+			"flags": [
+				"--namespace",
+				"--entry",
+				"--constants-dir",
+				"--out",
+				"--version",
+				"--tsconfig",
+				"--format-config",
+				"--no-format"
+			]
+		},
+		{
+			"name": "audit",
+			"verbs": [],
+			"flags": [
+				"--namespace",
+				"--entry",
+				"--constants-dir",
+				"--out",
+				"--version",
+				"--tsconfig",
+				"--format-config",
+				"--no-format"
+			]
+		},
+		{
+			"name": "text",
+			"verbs": ["check"],
+			"flags": ["--kind"]
+		}
+	],
+	"renamed": [
+		{
+			"old": "record review",
+			"new": "lot finding"
+		},
+		{
+			"old": "record decision",
+			"new": "lot decide"
+		},
+		{
+			"old": "record snapshot",
+			"new": "lot snapshot"
+		},
+		{
+			"old": "record choice",
+			"new": "lot choice"
+		},
+		{
+			"old": "record standard",
+			"new": "lot standard"
+		},
+		{
+			"old": "review delta",
+			"new": "lot delta"
+		},
+		{
+			"old": "recap",
+			"new": "lot recap"
+		}
+	],
+	"stations": [
+		{
+			"name": "test-writer",
+			"tier": "standard",
+			"access": "edit"
+		},
+		{
+			"name": "test-reviewer",
+			"tier": "strong",
+			"access": "review"
+		},
+		{
+			"name": "implementer",
+			"tier": "standard",
+			"access": "edit"
+		},
+		{
+			"name": "implementer-strong",
+			"tier": "strong",
+			"access": "edit"
+		},
+		{
+			"name": "reviewer",
+			"tier": "strong",
+			"access": "review"
+		},
+		{
+			"name": "fixer",
+			"tier": "standard",
+			"access": "edit"
+		},
+		{
+			"name": "eval-runner",
+			"tier": "standard",
+			"access": "edit"
+		},
+		{
+			"name": "grader",
+			"tier": "strong",
+			"access": "read"
+		},
+		{
+			"name": "standard-reader",
+			"tier": "standard",
+			"access": "read"
+		},
+		{
+			"name": "searcher",
+			"tier": "fast",
+			"access": "read"
+		}
+	]
+}

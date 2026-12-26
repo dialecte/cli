@@ -22,6 +22,34 @@ export const CONDITION_START_PATTERN = /^\s*#\{\{if (\w+)\}\}$/
 /** The line closing a conditional block, indented as the formatter puts it. */
 export const CONDITION_END_PATTERN = /^\s*#\{\{end\}\}$/
 
+/** A line matching this is a condition line: one the two patterns above do not read is refused. */
+export const CONDITION_MARKER_PATTERN = /#\s*\{\{/
+
+/** A slot still in a rendered text: the running renderer does not know it. */
+export const UNFILLED_SLOT_PATTERN = /__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*__/
+
+/** Why the running renderer refuses a template text, each said with the route a change takes. */
+export const CI_TEMPLATE_REFUSALS = {
+	unknownFact: 'the CI template names no fact {marker} in a condition',
+	unfilledSlot: 'the CI template holds a slot left unfilled: {marker}',
+	malformedCondition: 'the CI template holds a condition line that reads as none: {marker}',
+	unclosedBlock: 'the CI template never closes the block of {marker}',
+	nestedBlock: 'the CI template opens the block of {marker} inside another block',
+	strayEnd: 'the CI template closes a block with none open: {marker}',
+	route:
+		'a template needing a new renderer form takes two changes: the renderer first, then the template',
+} as const
+
+/** A copy at a path only the running cli's template has, when git cannot say whether the change deleted it. */
+export const CI_UNDECIDED_LINE =
+	'ci: {path} is left as it is: no merge base with main says whether this change deleted its template'
+
+/** Why a template folder cannot be read. */
+export const CI_FOLDER_REFUSALS = {
+	noFolder: 'no {folder} folder in {root}: restore it, the CI files are compared with it',
+	notAFile: '{path} is neither a regular file nor a folder: a CI template holds only those',
+} as const
+
 /** The template files a fact selects: absent from the package when the fact does not hold. */
 export const SELECTED_FILES: Readonly<Record<string, keyof CiFacts>> = {
 	'.github/workflows/_type-perf.yml': 'typePerf',

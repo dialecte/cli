@@ -32,6 +32,8 @@ ci - The CI files shipped as a template: write them into the package, report dri
                      npm's latest, a pre-release under next, a missing release tag pushed alone, a
                      failed npm query refused
   publish.yml keeps its name and its push trigger: npm trusted publishing names the file
+  in a linked worktree of the cli's own repository, check and sync compare with and write from that
+    worktree's template
 
 exit codes:
   1  sync: the own _test.yml is missing or breaks the contract (the managed files are written); check: drift or a broken contract; publish-decision: refused, or BEFORE, GITHUB_OUTPUT, package.json or git failed

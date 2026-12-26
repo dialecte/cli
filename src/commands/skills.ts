@@ -43,6 +43,7 @@ import { checkStationDefinitions } from '../lib/skills/check-station-definitions
 import { NOT_CHECKED_LINE, NOT_CHECKED_SUMMARY } from '../lib/skills/cli-invocations.constants.ts'
 import { checkCliInvocations, citedInvocationsOf } from '../lib/skills/cli-invocations.ts'
 import { readCliSurface } from '../lib/skills/cli-surface.ts'
+import { readDeclaredSurface } from '../lib/skills/declared-surface.ts'
 import { readExportEntries } from '../lib/skills/export-entries.ts'
 import { GENERATED_MARKER_PATTERN } from '../lib/skills/generated-blocks.constants.ts'
 import {
@@ -142,7 +143,12 @@ export async function run(argv: string[]): Promise<void> {
 	const exitCode =
 		subcommand === 'generate'
 			? generatePages({ cwd, methods, formatOptions: formatOptsFromArgv(rest) })
-			: checkPages({ cwd, methods, workspace: getArg(rest, 'workspace') })
+			: checkPages({
+					cwd,
+					methods,
+					workspace: getArg(rest, 'workspace'),
+					runningPackage: findPackageFolder(),
+				})
 	if (exitCode !== 0) process.exit(exitCode)
 }
 
@@ -509,8 +515,10 @@ export function checkPages(params: {
 	methods: MethodEntry[]
 	/** The workspace folder holding the sibling repositories (`--workspace`). */
 	workspace: string | undefined
+	/** Absolute path of the running cli's package folder; the cli's own when left out. */
+	runningPackage?: string
 }): number {
-	const { cwd, methods, workspace } = params
+	const { cwd, methods, workspace, runningPackage } = params
 	const blocks = renderBlocks({ cwd, methods })
 	const facts = {
 		methodPaths: new Set(methods.map((method) => method.path)),
@@ -537,7 +545,7 @@ export function checkPages(params: {
 	const citesCli = [...markdowns.values()].some(
 		(markdown) => citedInvocationsOf({ markdown }).length > 0,
 	)
-	const cliSurface = citesCli ? readCliSurface({ cwd }) : undefined
+	const cliSurface = citesCli ? readCliSurface({ cwd, runningPackage }) : undefined
 	if (cliSurface && 'unavailable' in cliSurface)
 		printProblem(`⚠️  ${NOT_CHECKED_LINE.replace('{reason}', cliSurface.unavailable)}`)
 	for (const [page, markdown] of markdowns) {
@@ -575,7 +583,12 @@ export function checkPages(params: {
 	}
 
 	if (pages.some((page) => page.skillName === LOT_SKILL))
-		findings.push(...checkStationDefinitions({ markdown: readStationsPage(cwd) }))
+		findings.push(
+			...checkStationDefinitions({
+				markdown: readStationsPage(cwd),
+				stations: readDeclaredSurface({ root: cwd, runningPackage })?.stations,
+			}),
+		)
 
 	for (const apiJson of staleApiJsonFiles({ cwd, methods }))
 		findings.push({

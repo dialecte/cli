@@ -27,6 +27,16 @@ comes first, and a missing build, or a `DIALECTE_JUDGE` that names a missing fil
 receipts, then `check` and `rules` on the touched files. It runs no test suite: CI runs the whole suite on every
 push. `worktree add` copies the hooks folder into each new worktree.
 
+In a linked worktree of the cli's own repository, the judging build reads the data it ships from that worktree: `ci
+check` and `ci sync` use its CI templates, and `skills check` its `doc/commands/surface.json`. The code that judges
+stays main's. A change to both a template and the renderer that the judge's renderer cannot render is refused: make it
+two changes. First the renderer learns the new form beside the old one, templates untouched; after it merges and main is
+built again, the template uses it. A new template file that a new fact selects takes the same two changes: the judge
+knows neither the fact nor the selection, and reads the file as one every package gets. A template that only the judge
+holds counts as deleted by the change, and its copy as one to delete, when the worktree's history held it where it left
+main (or where a commit it is merging did). Otherwise the worktree's file at that path is its own. When git cannot say,
+for want of a merge base with main or a failed read, `ci check` and `ci sync` leave the file, name it and exit 1.
+
 `npm run build` builds into a folder of its own and, once that succeeds, renames each file into `dist/`, so the built
 cli is never missing. A build that exits 0 without writing `cli.js` replaces nothing. In the main checkout, the
 `post-merge` hook runs it after a merge, such as a `git pull`; a linked worktree, or a checkout without `dist/`, builds
