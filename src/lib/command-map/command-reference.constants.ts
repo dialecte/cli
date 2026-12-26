@@ -1,6 +1,9 @@
 /** The folder of the command reference, from the package root: one page per listed command and an index. */
 export const REFERENCE_FOLDER = 'doc/commands'
 
+/** The file of the command and station lists beside the pages: data another build reads, not a page. */
+export const SURFACE_FILE = `${REFERENCE_FOLDER}/surface.json`
+
 /** The index page of the reference, in its folder. */
 export const REFERENCE_INDEX_FILE = 'index.md'
 

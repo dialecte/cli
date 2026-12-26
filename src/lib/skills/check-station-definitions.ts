@@ -7,17 +7,24 @@ import {
 	STATION_HEADING_PATTERN,
 } from './check-station-definitions.constants.ts'
 
-import type { StationDefinition } from '../stations/station-agents.types.ts'
 import type { StationSection } from './check-station-definitions.types.ts'
+import type { DeclaredStation } from './cli-invocations.types.ts'
 import type { SkillFinding } from './skill-file.types.ts'
 
-/** The findings on `skills/dialecte-lot/references/stations.md` against the cli's station table. */
-export function checkStationDefinitions(params: { markdown: string | undefined }): SkillFinding[] {
+/**
+ * The findings on `skills/dialecte-lot/references/stations.md` against the stations given, the cli's station table
+ * when none are.
+ */
+export function checkStationDefinitions(params: {
+	markdown: string | undefined
+	stations?: readonly DeclaredStation[]
+}): SkillFinding[] {
 	if (params.markdown === undefined)
 		return [finding(`missing: it defines the stations the cli writes agents for`)]
 	const sections = readSections(params.markdown)
-	const findings = STATIONS.flatMap((station) => checkStation({ station, sections }))
-	const known = new Set<string>(STATIONS.map((station) => station.name))
+	const stations: readonly DeclaredStation[] = params.stations ?? STATIONS
+	const findings = stations.flatMap((station) => checkStation({ station, sections }))
+	const known = new Set(stations.map((station) => station.name))
 	for (const section of sections)
 		if (!known.has(section.name) && holdsDefinitionLine(section))
 			findings.push(finding(`section "${section.name}" is no station of the cli`))
@@ -52,7 +59,7 @@ export function readSections(markdown: string): StationSection[] {
 }
 
 function checkStation(params: {
-	station: StationDefinition
+	station: DeclaredStation
 	sections: StationSection[]
 }): SkillFinding[] {
 	const { station } = params
@@ -67,7 +74,7 @@ function checkStation(params: {
 
 /** The `- <label>: <word>` list line of a section against the cli's value. */
 function checkLine(params: {
-	station: StationDefinition
+	station: DeclaredStation
 	section: StationSection
 	label: string
 	expected: string

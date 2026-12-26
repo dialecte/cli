@@ -1,14 +1,17 @@
 /**
  * The command reference: one page per listed command under `doc/commands/`, its block generated from the command
- * map (the help the cli prints), the rest of the page written by hand; an index page of every command.
+ * map (the help the cli prints), the rest of the page written by hand; an index page of every command. Beside them
+ * the command and station lists as a data file.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import { VERB_PLACES } from '../cli-floor/verb-places.constants.ts'
 import { FORMAT_CONFIG_FILE } from '../format.constants.ts'
 import { formatFiles } from '../format.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
+import { STATIONS } from '../stations/station-agents.constants.ts'
 import { COMMAND_FAMILIES, USAGE_PREFIX } from './command-map.constants.ts'
 import {
 	BLOCK_END,
@@ -20,6 +23,7 @@ import {
 	REFERENCE_INDEX_TITLE,
 	RENAMED_COLUMNS,
 	RENAMED_HEADING,
+	SURFACE_FILE,
 	TEMPORARY_FOLDER_PREFIX,
 } from './command-reference.constants.ts'
 import { commandSurfaceOf } from './command-surface.ts'
@@ -27,6 +31,7 @@ import { allRenamedWords, newFormUsageOf } from './renamed-answer.ts'
 import { listedCommands, renderCommandSection } from './render-help.ts'
 import { renderVerbPlacesSection } from './verb-places-section.ts'
 
+import type { DeclaredSurface } from '../skills/cli-invocations.types.ts'
 import type { CommandDefinition, RenamedWords } from './command-map.types.ts'
 import type {
 	FormattedPages,
@@ -123,7 +128,10 @@ export function referencePagesOf(params: ReferenceSource): ReferencePage[] {
 	]
 }
 
-/** The committed pages of the package at `root` against the command map, each compared after the package's oxfmt. */
+/**
+ * The committed pages of the package at `root` against the command map, each compared after the package's oxfmt, and
+ * the lists file compared as data.
+ */
 export function checkReferencePages(params: { root: string }): ReferenceCheck {
 	const { root } = params
 	const pages = currentPages()
@@ -149,12 +157,13 @@ export function checkReferencePages(params: { root: string }): ReferenceCheck {
 			return stale.includes(state.page.path) ? [{ path: state.page.path, kind: 'stale' }] : []
 		}),
 		...extraPagesOf({ root, pages }).map((path): ReferenceFault => ({ path, kind: 'extra' })),
+		...surfaceFaultsOf({ root }),
 		...unformattedFaultOf({ formatted: formatted.formatted }),
 	]
 	return { pages: pages.length, faults }
 }
 
-/** Writes every page of the package at `root` from the command map, formatted with the package's oxfmt. */
+/** Writes every page and the lists file of the package at `root`, formatted with the package's oxfmt. */
 export function writeReferencePages(params: { root: string }): ReferenceCheck {
 	const { root } = params
 	const pages = currentPages()
@@ -165,7 +174,10 @@ export function writeReferencePages(params: { root: string }): ReferenceCheck {
 		const committed = existsSync(path) ? readFileSync(path, 'utf8') : undefined
 		writeFileSync(path, composePage({ title: page.title, block: page.block, page: committed }))
 	}
-	const formatted = formatFiles({ root, files: paths, options: formatOptionsOf({ root }) })
+	const surfacePath = join(root, SURFACE_FILE)
+	writeFileSync(surfacePath, JSON.stringify(currentSurface(), null, '\t'))
+	const files = [...paths, surfacePath]
+	const formatted = formatFiles({ root, files, options: formatOptionsOf({ root }) })
 	const check = checkReferencePages({ root })
 	if (formatted || check.faults.some((fault) => fault.kind === 'unformatted')) return check
 	return { pages: check.pages, faults: [...check.faults, ...unformattedFaultOf({ formatted })] }
@@ -174,6 +186,28 @@ export function writeReferencePages(params: { root: string }): ReferenceCheck {
 /** The pages of the command map as it is now. */
 function currentPages(): ReferencePage[] {
 	return referencePagesOf({ commands: listedCommands(), renamed: renamedRowsOf() })
+}
+
+/** The command and station lists as they are now. */
+function currentSurface(): DeclaredSurface {
+	return {
+		commands: listedCommands().map(commandSurfaceOf),
+		renamed: allRenamedWords(),
+		stations: STATIONS.map(({ name, tier, access }) => ({ name, tier, access })),
+	}
+}
+
+/** The fault of the lists file: missing, or stale when it holds other data or no JSON; its layout is free. */
+function surfaceFaultsOf(params: { root: string }): ReferenceFault[] {
+	const file = join(params.root, SURFACE_FILE)
+	if (!existsSync(file)) return [{ path: SURFACE_FILE, kind: 'missing' }]
+	const text = readFileSync(file, 'utf8')
+	try {
+		if (isDeepStrictEqual(JSON.parse(text), currentSurface())) return []
+	} catch {
+		// no JSON: stale, as other data is
+	}
+	return [{ path: SURFACE_FILE, kind: 'stale' }]
 }
 
 /** The fault of a folder oxfmt could not format: its pages left as written, never taken as matching. */

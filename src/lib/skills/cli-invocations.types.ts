@@ -6,6 +6,12 @@ export type CliSurface = {
 	renamed: RenamedWords[]
 }
 
+/** A station as the lists file declares it: what the stations page states about it. */
+export type DeclaredStation = { name: string; tier: string; access: string }
+
+/** The lists file of a change of the cli: its surface and its stations. */
+export type DeclaredSurface = CliSurface & { stations: DeclaredStation[] }
+
 /** The answer of `readCliSurface`: the surface, or why the invocations cannot be checked. */
 export type CliSurfaceAnswer = { surface: CliSurface } | { unavailable: string }
 

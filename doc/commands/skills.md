@@ -22,6 +22,9 @@ skills - Agent skills shipped in skills/<name>/: sync | generate | check | chang
   check - fail on a cited API / path / npm script / cli invocation that does not exist, or a stale
           block
   changed - per skill, hand-written change (evals due) or generated blocks only
+  in a linked worktree of the cli's own repository, check judges commands and stations by that
+    worktree's doc/commands/surface.json, or by the running cli's own lists when that file is absent
+    or unreadable
 
 e.g. dialecte skills sync --agent claude
 ```
