@@ -80,3 +80,27 @@ export type DeclaredSpec = {
  * does not parse or the field is no string).
  */
 export type VersionRead = { version: string } | { absent: true } | { unreadable: true }
+
+/** Why a package.json cannot be read: no JSON, no JSON object, or a checked field of another shape. */
+export type ManifestProblem =
+	| { kind: 'unparsable' }
+	| { kind: 'not-an-object' }
+	| { kind: 'wrong-field'; field: string; shape: string }
+
+/** A package.json that cannot be read: where, why, and the cli's own sentence for it (never the parser's text). */
+export type ManifestUnread = { path: string; problem: ManifestProblem; text: string }
+
+/** What a package.json text holds: the manifest, or why it cannot be read. */
+export type ManifestText = { manifest: PackageJson } | { unread: ManifestUnread }
+
+/** The manifest at a root, or why it cannot be read; a root without a package.json declares nothing (`origin: 'none'`). */
+export type ManifestRead =
+	| { manifest: PackageJson; origin: 'package.json' | 'none' }
+	| { unread: ManifestUnread }
+
+/** One field the manifest reader checks: its keys from the root, how, and the shape it must have, in words. */
+export type ManifestFieldShape = {
+	path: readonly string[]
+	check: 'text' | 'object' | 'texts'
+	shape: string
+}

@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { manifestRefusalOf, readManifest } from '../package-json.ts'
 import {
 	DIALECTE_JSON_FILE,
 	DIALECTE_JSON_KEYS,
@@ -19,16 +20,21 @@ import {
 import type { PackageJson } from '../package-json.types.ts'
 import type { Refusal } from '../refusal.types.ts'
 import type { GateStep } from './gate-config.types.ts'
-import type { DialecteJson, InferredTool, StepSource } from './step-source.types.ts'
+import type {
+	DialecteJson,
+	InferredTool,
+	StepSource,
+	StepSourceRefusal,
+} from './step-source.types.ts'
 
-/** The step source of the repository at `root`, or the refusal naming why the gate has nothing to run there. */
-export function readStepSource(root: string): StepSource | Refusal {
-	const packagePath = join(root, 'package.json')
-	if (existsSync(packagePath))
-		return {
-			origin: 'package.json',
-			packageJson: JSON.parse(readFileSync(packagePath, 'utf8')) as PackageJson,
-		}
+/**
+ * The step source of the repository at `root`, or the refusal naming why the gate has nothing to run there: a
+ * package.json that cannot be read (`unread` then says why), or no source of steps.
+ */
+export function readStepSource(root: string): StepSource | StepSourceRefusal {
+	const own = readManifest({ root })
+	if ('unread' in own) return { refusal: manifestRefusalOf(own), unread: own.unread }
+	if (own.origin === 'package.json') return { origin: own.origin, packageJson: own.manifest }
 	const inferred = INFERRED_TOOLS.find(function holdsEveryFile(tool) {
 		return tool.files.every((file) => existsSync(join(root, file)))
 	})

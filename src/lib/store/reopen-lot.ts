@@ -9,7 +9,8 @@ import { computeStateHash } from '../gate-records/state-hash.ts'
 import { readLanding } from '../handover/land-record.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { approvedHeads } from '../landing/approved-heads.ts'
-import { readLotLanding } from '../landing/lot-landing.ts'
+import { readLotLanding, repositoryOfLotFolder } from '../landing/lot-landing.ts'
+import { readManifest } from '../package-json.ts'
 import { readLateFixes } from '../review-rounds/late-fixes.ts'
 import { snapshotRounds } from '../review-rounds/round-names.ts'
 import { lotState } from './lot-state.ts'
@@ -100,6 +101,13 @@ export function reopenOf(params: {
 		})
 	if (landing === undefined)
 		return refusedWith({ template: REOPEN_LINES.noChangeRequest, values: { lot } })
+	// the landing is read in this checkout: over a package.json it cannot read, a merged lot would read as not merged
+	const manifest = readManifest({ root: repositoryOfLotFolder(lotFolder) })
+	if ('unread' in manifest)
+		return refusedWith({
+			template: REOPEN_LINES.mergeUnread,
+			values: { lot, problem: manifest.unread.text },
+		})
 	const tip = mergedTipOf({ lotFolder })
 	if (tip !== undefined)
 		return refusedWith({

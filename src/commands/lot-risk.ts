@@ -5,6 +5,7 @@
 import { basename, join, resolve } from 'node:path'
 
 import { resultOf } from '../lib/command-result.ts'
+import { WARNING_LINE_PREFIX } from '../lib/gate-records/gate-sequence.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf } from '../lib/print/print.ts'
 import { forbiddenWordRefusal, isOneLine } from '../lib/review-rounds/option-checks.ts'
@@ -27,20 +28,25 @@ import {
 	CLASS_OF_EFFORT,
 	RISK_EFFORT_BELOW_LINE,
 	RISK_FILE,
+	RISK_NOT_DERIVED_LINE,
 	RISK_SCHEMA,
 } from '../lib/risk/risk.constants.ts'
 import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { isTerminalState, lotState } from '../lib/store/lot-state.ts'
+import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { UNKNOWN_EFFORT_CAP } from '../lib/store/next-station.constants.ts'
 import { personSignerRefusal } from '../lib/store/signer-rules.ts'
 import {
 	LOT_RISK_ALREADY,
 	LOT_RISK_BELOW_REFUSAL,
+	LOT_RISK_CLASS_NOT_DERIVED,
 	LOT_RISK_DAMAGED_REFUSAL,
 	LOT_RISK_FLAGS,
 	LOT_RISK_HEAD,
 	LOT_RISK_NO_EFFORT,
+	LOT_RISK_NO_TREE,
+	LOT_RISK_NOT_DERIVED_REFUSAL,
 	LOT_RISK_REASON_INDENT,
 	LOT_RISK_RECORDED,
 	LOT_RISK_TERMINAL_REFUSAL,
@@ -184,8 +190,7 @@ function reasonLineOf(reason: RiskReason): string {
 /**
  * The write: refused for a damaged or terminal store lot, a forbidden word, or an effort below the class without a
  * reason; nothing appended when the last effort line holds the same effort, class and reason (33L1 D30: a go-ahead
- * given after the class rose is a new line). A derivation that cannot run
- * leaves the last derived line (or nothing) to compare against.
+ * given after the class rose is a new line). A class that cannot be derived now counts as high.
  */
 function recordEffort(params: {
 	cwd: string
@@ -239,7 +244,8 @@ function recordEffort(params: {
 
 /**
  * Why a write is refused, in order: a damaged or terminal store lot, a forbidden word, an effort below the class
- * without a reason (the class derived now, else the last derived line, raised by `--class`); undefined when it is not.
+ * without a reason (the class derived now, `high` when none can be: a recorded class is never read in its place; raised
+ * by `--class`); undefined when it is not.
  */
 function writeRefusal(params: {
 	cwd: string
@@ -260,20 +266,52 @@ function writeRefusal(params: {
 	if (wordRefusal !== undefined) return wordRefusal
 	const raiseRefusal = capRaiseRefusal(params)
 	if (raiseRefusal !== undefined) return raiseRefusal
-	const derivation =
-		tryDeriveLotRiskClass({ folder, cwd: params.cwd }).derivation ??
-		readRiskRecords({ folder }).derived.at(-1)
-	const comparedClass = highestRiskClass({ classes: [derivation?.class, options.class] })
+	const { derivation, warning } = tryDeriveLotRiskClass({ folder, cwd: params.cwd })
+	const comparedClass = highestRiskClass({
+		classes: [derivation?.class ?? LOT_RISK_CLASS_NOT_DERIVED, options.class],
+	})
 	if (
 		options.reason !== undefined ||
 		comparedClass === undefined ||
 		!isEffortBelow({ effort: options.effort, riskClass: comparedClass })
 	)
 		return undefined
+	if (derivation === undefined) return notDerivedRefusal({ ...params, warning })
 	return fillMessage({
 		template: LOT_RISK_BELOW_REFUSAL,
 		values: { effort: options.effort, class: comparedClass },
 	})
+}
+
+/**
+ * The refusal of an effort below the class assumed while none can be derived now: `warning`, the line of a derivation
+ * that could not run, else why there is no work tree to derive it from.
+ */
+function notDerivedRefusal(params: {
+	cwd: string
+	folder: string
+	options: LotRiskEffortOptions
+	warning: string | undefined
+}): string {
+	const line =
+		params.warning ??
+		fillMessage({ template: RISK_NOT_DERIVED_LINE, values: { reason: noTreeReasonOf(params) } })
+	return fillMessage({
+		template: LOT_RISK_NOT_DERIVED_REFUSAL,
+		values: {
+			effort: params.options.effort,
+			class: LOT_RISK_CLASS_NOT_DERIVED,
+			problem: line.slice(WARNING_LINE_PREFIX.length),
+		},
+	})
+}
+
+/** Why there is no work tree to derive the class from: the lot has none, it is gone, or `cwd` is in none. */
+function noTreeReasonOf(params: { cwd: string; folder: string }): string {
+	const tree = lotTreeOf(params)
+	return tree !== undefined && 'refusal' in tree
+		? tree.refusal
+		: fillMessage({ template: LOT_RISK_NO_TREE, values: { cwd: params.cwd } })
 }
 
 /**

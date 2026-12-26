@@ -634,11 +634,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          (lot risk: <name> damaged: <reason>)
   risk --effort - appends one effort line { schema, kind: effort, at, effort, class?, by, reason? }
     to risk.jsonl (the last line wins); the same effort, class and reason as the last line answers
-    already, nothing written; an effort below the class needs --reason; a derivation that cannot run
-    compares against the last derived line, or nothing, and records; --by is required; --json is
-    refused here; refused (exit 2, nothing written) for usage, below without --reason, a forbidden
-    word, a damaged store lot, or a lot that is committed, canceled or failed; exit 1 when the line
-    cannot be written
+    already, nothing written; an effort below the class needs --reason; a class that cannot be
+    derived now (package.json or the base cannot be read, no work tree) counts as high, so low and
+    medium need --reason, and the refusal says why; --by is required; --json is refused here;
+    refused (exit 2, nothing written) for usage, below without --reason, a forbidden word, a damaged
+    store lot, or a lot that is committed, canceled or failed; exit 1 when the line cannot be
+    written
   risk --effort - an effort raising the cap of review rounds is a person's signature in a store
     lot's folder (from the main checkout of the lot's repository, never an orchestrator, a lot
     session or a station); a lowering is not
@@ -1254,8 +1255,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   high|medium|light] --by <who> [--reason <text>]` appends `{ schema: 1, kind: "effort", at, effort, class?, by,
   reason? }` to `risk.jsonl` (the last line wins; the same effort, class and reason again: `already`, nothing
   written, so a reason given after the class rose is a new line);
-  an effort below the class needs `--reason`; when the derivation cannot run, the effort is compared to the last
-  derived line, or to nothing, and recorded. Exit 0 read or recorded; 2 for a usage error, an unknown id, a
+  an effort below the class needs `--reason`; a class that cannot be derived now (a `package.json` or a base that cannot
+  be read, no work tree) counts as high, never as an older recorded class, so `low` and `medium` are refused naming why:
+  repair what the line names, or give `--reason`. Exit 0 read or recorded; 2 for a usage error, an unknown id, a
   damaged store lot (`lot risk: <name> damaged: <reason>`, read or write), no `--by`, below without `--reason`,
   a forbidden word or a committed, canceled or failed lot, nothing written; 1 when the line cannot be
   written. `lot snapshot` (only when it goes ahead) and `handover write` append a `{ kind: "derived", class,
@@ -1319,7 +1321,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   before the station event: state `working`, placed at the step, copying the landing it supersedes (number, url,
   head, landing time) and the reopen round (the highest snapshot round plus one). The change request approved at
   its head is first taken back out of the queue (a draft again); a lot merged by git is refused and closed with
-  `lot close`. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
+  `lot close`, and one whose main checkout's `package.json` cannot be read is refused naming that file: whether it is
+  merged is not known. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
   `landing.json`. The reopen round is reviewed like any round (`lot snapshot`, a reviewer, `lot delta` showing the
   files changed since the landed head); one reopen round per reopen is allowed above the cap of review rounds
   without a go-ahead. `lot approve` refuses a reopened lot before the host is asked, then until an approving
@@ -1327,6 +1330,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `lot verify` nor a later round covers it. `lot status` prints `(reopened: <why>)` on its state line and
   `--json` carries `reopened { at, reason, number, head, round }` while the lot is reopened (the key is absent
   otherwise). A landed lot whose checks failed names the reopen station in its `next` line.
+- A station end and a commit of the lot are refused, naming the file, while the `package.json` at the top of the lot's
+  worktree cannot be read and a station end holds a freeze to compare with: whether a frozen test changed is not
+  known. Fix the file, then end the station or commit again.
 - The host loop: `lot start -> lot wait -> (lot answer -> lot wait)* -> lot result`. Every output names the exact
   next command with the lot's full name, and the exit code says what the host does next (section below). Every
   answer of `status`, `wait`, `answer`, `result` and `stop` goes to standard output, whatever its exit code; only
