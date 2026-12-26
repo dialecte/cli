@@ -526,7 +526,8 @@ function showStepLive(params: { view: GateView; result: StepResult; running?: Ru
 /**
  * The worktree's own steps, run every time: the hygiene (`--fast` only), then the tdd step unless it failed, then -
  * `--fast` and `--full`, after a passing tdd step - the generators of the list's steps (`runStepGenerators`), before
- * any key is read: their `generated:` line, or the failed generator as a failed step.
+ * any key is read: their `generated:` line, or the failed generator as a failed step; the trees around them are given
+ * to the run's recorder.
  */
 async function runWorktreeSteps(params: {
 	cwd: string
@@ -579,6 +580,7 @@ async function runWorktreeSteps(params: {
 		steps: params.setup.steps,
 		packageJson: params.setup.source.packageJson,
 	})
+	recorder.keepGenerated(generated?.generated)
 	if (generated?.failed) {
 		phase.results.push(generated.failed)
 		if (view.progress) showStepLive({ view, result: generated.failed })

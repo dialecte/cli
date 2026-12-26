@@ -26,6 +26,7 @@ import {
 import { worktreeCliOf } from './worktree-cli.ts'
 import { cutEvent, makeEnvelope, writeEvent } from './write-event.ts'
 
+import type { GeneratedTrees } from '../gate/gate-config.types.ts'
 import type { StepResult } from '../gate/gate.types.ts'
 import type { LotEvent } from './event.types.ts'
 import type {
@@ -92,6 +93,7 @@ export function startStep(params: StartStepParams): StepHandle {
 	let ranHeavy = false
 	let ended = false
 	let run: string | undefined
+	let keptTrees: GeneratedTrees | undefined
 	if (place !== undefined)
 		safely(function writeStart() {
 			const start = envelopeOf({ place, kind: 'step.start' })
@@ -135,6 +137,7 @@ export function startStep(params: StartStepParams): StepHandle {
 				...(ending.lots === undefined ? {} : { lots: ending.lots }),
 				...(ending.noReuse === undefined ? {} : { noReuse: ending.noReuse }),
 				...(ending.narrowed === true ? { narrowed: true } : {}),
+				...(keptTrees === undefined ? {} : { generated: keptTrees }),
 			}
 			writeStepEvent({ file: place.file, event, parts: ending.parts })
 		})
@@ -158,6 +161,9 @@ export function startStep(params: StartStepParams): StepHandle {
 				}
 				return Date.now() - partStarted
 			}
+		},
+		keepGenerated(trees) {
+			keptTrees = trees
 		},
 		end,
 	}

@@ -194,15 +194,16 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
 	// the generators after the hook's own steps, before any step is answered or run: a failed one stops the commit
-	const generated = await runHookGenerators({
+	const failed = await runHookGenerators({
 		cwd: params.cwd,
 		prepared,
 		own,
 		indexFile: params.indexFile,
 		live: params.live,
+		recorder,
 	})
-	if (generated !== undefined)
-		return endFailedOwnRun({ own: generated, recorder, live: params.live, notices })
+	if (failed !== undefined)
+		return endFailedOwnRun({ own: failed, recorder, live: params.live, notices })
 	return answerOrRunHookSteps({ params, prepared, recorder, own, notices, store })
 }
 
@@ -211,7 +212,8 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
  * step added when one fails, or when the commit does not hold what it must after them - in a CI-first repository
  * (`landingFlowOf`) the whole working tree, against the index git hands the hook (`indexFile`, else the worktree's
  * own: a tracked change not staged there, an untracked file not ignored); in a hand-over repository the files a
- * generator changed now. Undefined when every generator passes, or there is none. The index is never written.
+ * generator changed now. Undefined when every generator passes, or there is none. The trees around the generators are
+ * given to `recorder` as they finish. The index is never written.
  */
 async function runHookGenerators(params: {
 	cwd: string
@@ -220,6 +222,7 @@ async function runHookGenerators(params: {
 	own: OwnHookSteps
 	indexFile: string | undefined
 	live: LiveOutput | undefined
+	recorder: StepHandle
 }): Promise<OwnHookSteps | undefined> {
 	const { cwd, prepared } = params
 	const started = performance.now()
@@ -228,6 +231,7 @@ async function runHookGenerators(params: {
 		steps: prepared.hookSteps,
 		packageJson: prepared.packageJson,
 	})
+	params.recorder.keepGenerated(generated?.generated)
 	const failure =
 		generated === undefined
 			? undefined

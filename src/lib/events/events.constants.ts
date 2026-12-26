@@ -99,6 +99,8 @@ const STEP_FIELDS: readonly string[] = [
 	'noReuse',
 	// a `tdd green` named a test file or a case: it proves no whole claim
 	'narrowed',
+	// the state trees around a gate or commit-hook run's generators, when they changed a file
+	'generated',
 ]
 
 /**

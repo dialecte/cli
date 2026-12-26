@@ -795,16 +795,20 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     missing word or a word with a non-zero exit
   station start - refused (exit 2, nothing written) while uncommitted test code or production
     changed after the last station end (its stateTree against the tree now), outside any station;
-    markdown outside test code is free, deletions are not counted: a station that writes every
-    listed kind (test-writer test code, implementer and implementer-strong production, fixer both)
-    prints the files and the route to make the change inside itself; any other start prints the
-    files, the route (undo each change, start again) and, per kind, the station that writes it, when
-    the walk next names it (before the first snapshot test-writer or implementer, after it the
-    fixer); a merge or rebase in progress is refused (finish and commit it first); a lot with no end
-    yet, an end without stateTree or a tree git no longer holds is not checked; a git read of the
-    worktree that fails stops the start (exit 1, nothing written) with its own line, lot station:
-    the files changed after the last end of <lot> cannot be read: <read> for the end's tree; the
-    open edit station's refusal comes first
+    markdown outside test code is free, deletions are not counted, and a file is not counted while
+    it holds what an unbroken chain of the gate's own generator runs (dialecte gate --fast, --full
+    or --hook, a review throwaway's runs not counted) made of its content at that end: a station
+    that writes every listed kind (test-writer test code, implementer and implementer-strong
+    production, fixer both) prints the files and the route to make the change inside itself; any
+    other start prints the files, the route (undo each change, start again) and, per kind, the
+    station that writes it, when the walk next names it (before the first snapshot test-writer or
+    implementer, after it the fixer); a merge or rebase in progress is refused (finish and commit it
+    first); a lot with no end yet, an end without stateTree or a tree git no longer holds is not
+    checked; a git read of the worktree that fails stops the start (exit 1, nothing written) with
+    its own line, lot station: the files changed after the last end of <lot> cannot be read: <read>
+    for the end's tree; the open edit station's refusal comes first. A generate script changed, run
+    by a gate and put back leaves its output accepted (the refusal catches slips, not intent; the
+    output shows in the reviewed diff)
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -921,8 +925,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              round-taken and worktree refusals and before the risk derivation and the cap; a
              snapshot of a store lot is also refused (exit 2, nothing written) while uncommitted
              test code or production changed after the lot's last station end outside any station,
-             naming each file, the route (undo each change, take the snapshot again) and the station
-             that writes each kind, when the walk next names it, or while a merge or rebase is in
+             naming each file (a file the gate's own generators wrote is left out, as for station
+             start), the route (undo each change, take the snapshot again) and the station that
+             writes each kind, when the walk next names it, or while a merge or rebase is in
              progress; checked after the open edit station; a lot with no end yet, an end without
              stateTree or a tree git no longer holds is not checked; a git read of the worktree that
              fails stops the snapshot (exit 1, nothing written); the risk class is derived again
