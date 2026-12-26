@@ -60,6 +60,15 @@ RUN = {
 }
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_load_initial_conftests(early_config):
+    """Turns pytest-cov off before it reads its options: a run of a few files never reaches a whole suite's
+    threshold. Without pytest-cov there is no `cov_source`."""
+    if hasattr(early_config.known_args_namespace, "cov_source"):
+        early_config.known_args_namespace.cov_source = []
+    yield
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     """Turns xdist off (the cases run in this process, so these hooks see them) and starts noting opened files."""
@@ -91,7 +100,12 @@ def note_opened_file(event, arguments):
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_make_collect_report(collector):
-    """Notes the files a test file opens while it is collected, and the error that stops its collection."""
+    """Notes the files a test file opens while it is collected, and the error that stops its collection. A file a
+    conftest leaves out of discovery is not collected at all: not imported, so its error is never counted."""
+    if is_ignored_file(collector):
+        collector.collect = lambda: []
+        yield
+        return
     if not isinstance(collector, pytest.Module):
         yield
         return
@@ -104,6 +118,9 @@ def pytest_make_collect_report(collector):
     if report.failed:
         module["errors"].append(collection_error(report))
         return
+    # a module that skips itself: reading it again would raise `Skipped`, which ends pytest with an internal error
+    if report.skipped:
+        return
     try:
         module["name"] = collector.obj.__name__
     except Exception:  # noqa: BLE001 - a module that did not import has no name to follow
@@ -111,11 +128,7 @@ def pytest_make_collect_report(collector):
 
 
 def pytest_collection_modifyitems(session, config, items):
-    """Leaves out the test files a conftest leaves out of discovery, then keeps only the cases DIALECTE_TDD_NAMES
-    lists (their full names), when it lists any."""
-    ignored = {path for path in RUN["modules"] if is_ignored(session=session, config=config, path=path)}
-    for path in ignored:
-        del RUN["modules"][path]
+    """Keeps only the cases DIALECTE_TDD_NAMES lists (their full names), when it lists any."""
     # every test function collected, deselected ones too: none of them is own code of its file
     for item in items:
         path = os.path.abspath(str(item.path))
@@ -128,16 +141,19 @@ def pytest_collection_modifyitems(session, config, items):
             RUN["collected_lines"].setdefault(path, set()).add(node.lineno)
     listed = os.environ.get(NAMES_VARIABLE)
     names = set(json.loads(listed)) if listed else None
-    kept = [
-        item
-        for item in items
-        if os.path.abspath(str(item.path)) not in ignored and (names is None or case_name(item) in names)
-    ]
+    kept = [item for item in items if names is None or case_name(item) in names]
     kept_items = set(kept)
     left = [item for item in items if item not in kept_items]
     if left:
         config.hook.pytest_deselected(items=left)
     items[:] = kept
+
+
+def is_ignored_file(collector):
+    """The collector reads a file (a package is a folder) that a conftest leaves out of discovery."""
+    if not isinstance(collector, pytest.File) or isinstance(collector, pytest.Package):
+        return False
+    return is_ignored(session=collector.session, config=collector.config, path=str(collector.path))
 
 
 def is_ignored(session, config, path):

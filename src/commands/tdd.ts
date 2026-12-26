@@ -2647,6 +2647,8 @@ async function runAndResolveGreen(params: {
 		subcommand: 'green',
 		baseTexts: pythonBaseTextsOf(files),
 		files: files.map((file) => file.file),
+		// a green records case by case: a hook's error beside another case's failure must not pass
+		refusesOutsideErrors: true,
 	})
 	if ('failure' in modules)
 		return { result: runFailureResult({ subcommand: 'green', failure: modules }) }
@@ -3212,7 +3214,10 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 	})
 }
 
-/** A run that answered no report, exit 1: the cli's reason on its line, then vitest's last lines, relayed. */
+/**
+ * A failed run (no report, or an exit its report does not explain), exit 1: the cli's reason on its line, then the
+ * failure's lines, relayed.
+ */
 function runFailureResult(params: {
 	subcommand: TddSubcommand
 	failure: TestRunFailure
@@ -3268,6 +3273,7 @@ async function announcedRun(params: {
 	filter?: RunnerParams['filter']
 	baseTexts?: RunnerParams['baseTexts']
 	ownCode?: boolean
+	refusesOutsideErrors?: RunnerParams['refusesOutsideErrors']
 }): Promise<Awaited<ReturnType<typeof runTestCases>>> {
 	const { context } = params
 	return runTestCases({
@@ -3276,6 +3282,7 @@ async function announcedRun(params: {
 		filter: params.filter ?? 'all',
 		...(params.baseTexts && { baseTexts: params.baseTexts }),
 		...(params.ownCode && { ownCode: true }),
+		...(params.refusesOutsideErrors && { refusesOutsideErrors: true }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 		observer: runnerObserverOf({ context, name: `tdd ${params.subcommand}` }),
 	})

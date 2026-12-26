@@ -204,7 +204,13 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   (even inside a vitest package), a file a vitest config holds under the package's own vitest (each project's run
   of a case is a case of its own), with snapshots never written
   (`--update=none`, CI): a snapshot test's snapshot is written by the test station before the red. One progress
-  step per runner, in that order: vitest, `node --test`, pytest; a run that fails stops the later ones.
+  step per runner, in that order: vitest, `node --test`, pytest; a run that fails stops the later ones. A run is
+  judged on its exit code too. It is a failed run, shown with why, and nothing is recorded, when a signal ended it,
+  when it ends with an exit other than 0 or 1 (5 for pytest), even beside a failed case, or when it ends with 1 and
+  holds no failed case and no file it could not load (a globalSetup teardown that sets the exit code, a describe
+  hook, an unhandled error, a type error). A green also refuses a run that ends with exit 1 and holds an error
+  outside the cases, even beside a failed case. pytest's exit 5 (no case ran) is no failure. No coverage is
+  measured (vitest and pytest-cov): a few files never reach a suite's threshold.
   - A named test file or case is written from the package root, from the repository top or absolute (a leading
     `./` reads from the package root); a name matching no test file of the change is refused. `status` takes
     no test file or case.
@@ -230,8 +236,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     stay as the base holds them, in order and count. The conftest files, the helpers a test or a conftest
     imports and the files a case opens are frozen on red, production never (the gate's collect-only listing
     sees no file a case opens only in its body; it judges by the receipts' frozen hashes). A run writes no
-    `__pycache__` or `.pytest_cache`, and xdist is off for it. A pytest case moved to another file is a new
-    case. No pytest in the interpreter: the run fails naming the folder.
+    `__pycache__` or `.pytest_cache`, xdist and pytest-cov are off for it, and a file a conftest ignores is
+    not imported. A pytest case moved to another file is a new case. No pytest in the interpreter: the run fails
+    naming the folder.
   - `red` given only `<file>::<case>` targets runs only those cases, whatever the runner.
   - A case target is a whole case id, the form every id prints in (the package path, `::`, the whole title, ` [project]`
     when a project runs it): what a line prints can be typed back. Without a suffix it names the case in every project

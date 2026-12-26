@@ -184,6 +184,8 @@ export type RunnerParams = {
 	baseTexts?: Readonly<Record<string, string>>
 	/** pytest reports each test file's own code (a red run: what a moved case may keep). Default: not. */
 	ownCode?: boolean
+	/** A green run: an error outside the cases fails the run even beside a failed case. Default: not. */
+	refusesOutsideErrors?: boolean
 	/**
 	 * The vitest projects of the command (`readVitestSelection`): with CI's names, the files a selected project holds
 	 * run with a `--project` per name, the others in a second run without; a selection that could not be read is
@@ -227,6 +229,9 @@ export type ReportedCase = {
 	skipMarked?: boolean
 }
 
+/** An error of a run that no case and no file load holds: where it was thrown, as printed, and the error. */
+export type OutsideError = { where: string; error: ReportedError }
+
 /** One test file as the run saw it: an error at collection (a syntax error, a throw at import) and its cases. */
 export type ReportedModule = {
 	/** Absolute path. */
@@ -241,6 +246,8 @@ export type ReportedModule = {
 	ownCode?: OwnCodeStatement[]
 	/** pytest: the own code of the file's base text, when the run was given it (`RunnerParams.baseTexts`). */
 	baseOwnCode?: OwnCodeStatement[]
+	/** vitest: the errors of the file's suites, and the run's unhandled errors. Absent when there is none. */
+	outsideErrors?: OutsideError[]
 }
 
 /**
@@ -647,7 +654,10 @@ export type JudgedCase = Partial<
 	status: CaseStatus
 }
 
-/** A vitest run that answered no report: the cli's reason (one line), and the last lines vitest printed, to relay. */
+/**
+ * A failed run (no report, or an exit its report does not explain): the cli's reason (one line), and what to relay, the
+ * last lines the runner printed, after the errors and failed cases of the report when the exit is the reason.
+ */
 export type TestRunFailure = {
 	failure: string
 	tail?: readonly string[]
@@ -753,6 +763,8 @@ export type TddRunAdmission = {
 /** An error as vitest hands it to a reporter: its message, name and parsed stack. */
 export type RunnerError = {
 	name?: string
+	/** vitest: the kind of an unhandled error (`Unhandled Rejection`). */
+	type?: string
 	/** The serialized error's own `code` property, whatever its type. */
 	code?: unknown
 	message?: string
