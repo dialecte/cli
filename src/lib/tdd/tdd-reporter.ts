@@ -1,8 +1,8 @@
 /**
  * The vitest reporter `dialecte tdd` runs a package's tests with: at the end of the run it writes every test
  * file it saw - its collection errors, and each case with its full name, state, project, location and
- * errors (name, message, parsed frames, the matcher that answered "no") - as JSON to the file
- * `DIALECTE_TDD_REPORT` names. At the start of the run it keeps every project's case titles whole. Loaded by
+ * errors (name, message, parsed frames, the matcher that answered "no"), and the errors no case holds (its
+ * suites' and the run's unhandled ones) - as JSON to the file `DIALECTE_TDD_REPORT` names. At the start of the run it keeps every project's case titles whole. Loaded by
  * vitest from the cli's own folder: it imports nothing at run time but node's file system (its constants file is
  * bundled into it).
  */
@@ -11,13 +11,14 @@ import { writeFileSync } from 'node:fs'
 import { REPORTED_MESSAGE_LIMIT, TITLE_CUT_UNKNOWN } from './tdd-reporter.constants.ts'
 
 import type {
+	OutsideError,
 	ReportedError,
 	ReportedModule,
 	RunnerError,
 	TitleCut,
 	TitleCutConfig,
 } from './tdd.types.ts'
-import type { Reporter, TestModule, Vitest } from 'vitest/node'
+import type { Reporter, TestModule, TestSuite, Vitest } from 'vitest/node'
 
 /**
  * The keys that keep a project's table-row titles whole under the installed vitest: its own key when its config has
@@ -31,19 +32,39 @@ export function titleCutOf(params: { config: TitleCutConfig; version: string }):
 }
 
 export default class TddReporter implements Reporter {
+	private vitest: Vitest | undefined
+
 	onInit(vitest: Vitest): void {
+		this.vitest = vitest
 		for (const project of vitest.projects)
 			Object.assign(project.config, titleCutOf({ config: project.config, version: vitest.version }))
 	}
 
-	onTestRunEnd(testModules: ReadonlyArray<TestModule>): void {
+	onTestRunEnd(
+		testModules: ReadonlyArray<TestModule>,
+		unhandledErrors: ReadonlyArray<RunnerError>,
+	): void {
 		const path = process.env.DIALECTE_TDD_REPORT
 		if (!path) return
-		writeFileSync(path, JSON.stringify(testModules.map(reportModule)))
+		const ignored = this.vitest?.config.dangerouslyIgnoreUnhandledErrors === true
+		const unhandled = ignored ? [] : unhandledErrors.map(reportUnhandledError)
+		const modules = testModules.map((testModule) => reportModule({ testModule, unhandled }))
+		writeFileSync(path, JSON.stringify(modules))
 	}
 }
 
-function reportModule(testModule: TestModule): ReportedModule {
+/** A module of the run; `unhandled` are the run's errors vitest does not surely give to one file. */
+function reportModule(params: {
+	testModule: TestModule
+	unhandled: readonly OutsideError[]
+}): ReportedModule {
+	const { testModule, unhandled } = params
+	const outsideErrors = [
+		...[...testModule.children.allSuites()].flatMap((suite) =>
+			reportSuiteErrors({ file: testModule.moduleId, suite }),
+		),
+		...unhandled,
+	]
 	return {
 		file: testModule.moduleId,
 		runner: 'vitest',
@@ -58,7 +79,21 @@ function reportModule(testModule: TestModule): ReportedModule {
 				errors: (result.errors ?? []).map(reportError),
 			}
 		}),
+		...(outsideErrors.length > 0 && { outsideErrors }),
 	}
+}
+
+/** The errors of a suite's own hooks, each at `<file> [<project>] > <suite full name>`. */
+function reportSuiteErrors(params: { file: string; suite: TestSuite }): OutsideError[] {
+	const { file, suite } = params
+	const project = suite.project.name ? ` [${suite.project.name}]` : ''
+	const where = `${file}${project} > ${suite.fullName}`
+	return suite.errors().map((error) => ({ where, error: reportError(error) }))
+}
+
+/** An unhandled error of the run, at its kind. */
+function reportUnhandledError(error: RunnerError): OutsideError {
+	return { where: error.type ?? 'Unhandled Error', error: reportError(error) }
 }
 
 function reportError(error: RunnerError): ReportedError {

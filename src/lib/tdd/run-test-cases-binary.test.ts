@@ -44,6 +44,7 @@ describe('runTestCases starts the package binary', { timeout: 30_000 }, () => {
 			'--passWithNoTests',
 			'--update=none',
 			'--cache=false',
+			'--coverage.enabled=false',
 		])
 	})
 

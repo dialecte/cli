@@ -2,8 +2,8 @@
  * What the runners share: a run of a runner's process (vitest, node --test) through the cli's reporter, which
  * writes what the run saw to a file of a fresh folder (`DIALECTE_TDD_REPORT`). The run goes through `runChild`:
  * stdin closed, and stopped as stalled when it prints nothing and its processes gain no CPU for `stallAfter`; past
- * `timeoutMs`, its process group is killed. A run that wrote no report answers a failure naming its runner, with
- * the last lines it printed.
+ * `timeoutMs`, its process group is killed. A run that wrote no report, or whose exit its report does not explain
+ * (`exitFailureOf`), answers a failure naming its runner, with the last lines it printed.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -16,6 +16,7 @@ import { stallReason } from '../progress/stall-reason.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
 import { createRunBound } from './run-bound.ts'
+import { exitFailureOf } from './runner-exit.ts'
 import {
 	CASE_NAME_SEPARATOR,
 	QUOTE_CLASSES,
@@ -34,14 +35,7 @@ export async function runReportingChild(
 	const { runner, run } = params
 	const folder = makeScratchFolder({ purpose: REPORTING_RUN_FOLDER_PREFIX, cwd: run.root })
 	const reportPath = join(folder, 'report.json')
-	// each input as a JSON file beside the report, its path in its variable
-	const inputs = Object.fromEntries(
-		Object.entries(params.inputs ?? {}).map(([variable, value], index) => {
-			const path = join(folder, `input-${index}.json`)
-			writeFileSync(path, JSON.stringify(value))
-			return [variable, path]
-		}),
-	)
+	const inputs = writtenInputs({ folder, inputs: params.inputs })
 	const clock = run.clock ?? createSystemClock()
 	// past the bound, the whole group is stopped: the run settles with what it printed
 	const bound = createRunBound({
@@ -49,10 +43,16 @@ export async function runReportingChild(
 		...(run.timeoutMs !== undefined && { timeoutMs: run.timeoutMs }),
 		kill: killGroup,
 	})
+	let endedBySignal = false
+	/** The process ended: a `null` code is a signal's, which the settled exit code no longer tells. */
+	function noteExit(code: number | null): void {
+		bound.exited()
+		if (code === null) endedBySignal = true
+	}
 	try {
 		const execution = await runChild({
 			onProcessGroup: bound.arm,
-			onExit: bound.exited,
+			onExit: noteExit,
 			command: params.command,
 			args: params.args,
 			cwd: params.cwd ?? run.root,
@@ -80,11 +80,44 @@ export async function runReportingChild(
 			}
 		if (!existsSync(reportPath))
 			return { failure: `${runner} wrote no report (exit ${execution.exitCode ?? 'none'}):`, tail }
-		return JSON.parse(readFileSync(reportPath, 'utf8')) as ReportedModule[]
+		return judgedReport({
+			run: params,
+			reportPath,
+			exit: endedBySignal ? null : (execution.exitCode ?? null),
+			tail,
+		})
 	} finally {
 		bound.disarm()
 		rmSync(folder, { recursive: true, force: true })
 	}
+}
+
+/** Each input as a JSON file beside the report: the variable that names it, with the file's path. */
+function writtenInputs(params: {
+	folder: string
+	inputs: ReportingRun['inputs']
+}): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(params.inputs ?? {}).map(([variable, value], index) => {
+			const path = join(params.folder, `input-${index}.json`)
+			writeFileSync(path, JSON.stringify(value))
+			return [variable, path]
+		}),
+	)
+}
+
+/** The modules the run's reporter wrote, or why its exit makes it a failed run all the same. */
+function judgedReport(params: {
+	run: ReportingRun
+	reportPath: string
+	exit: number | null
+	tail: readonly string[]
+}): ReportedModule[] | TestRunFailure {
+	const { run, exit, tail } = params
+	const report = JSON.parse(readFileSync(params.reportPath, 'utf8')) as ReportedModule[]
+	const refusesOutsideErrors = run.run.refusesOutsideErrors === true
+	const failure = exitFailureOf({ runner: run.runner, exit, report, tail, refusesOutsideErrors })
+	return failure ?? report
 }
 
 /**

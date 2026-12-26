@@ -3,7 +3,8 @@
  * else `npx --no-install vitest run`; its projects as it declares them), filtered to the files and the case
  * names asked, and answers what the run saw through the cli's reporter.
  * Snapshots are never written (`--update=none`, CI): a test's expected value is its own. No results cache is
- * written either (`--cache=false`): the run leaves the tree as it found it.
+ * written either (`--cache=false`): the run leaves the tree as it found it. No coverage is measured
+ * (`--coverage.enabled=false`): a run of a few files never reaches a whole suite's threshold.
  * The run goes through `runReportingChild`: stdin closed, stopped as stalled or past its bound. With a selection of CI's
  * projects (`RunnerParams.vitestSelection`), the files a CI project holds run with a `--project` per CI name, the
  * others in a second run; each run has the whole bound (`RunnerParams.timeoutMs`) to itself.
@@ -82,6 +83,8 @@ async function runOnce(params: {
 			// no results cache under node_modules: a run leaves the package's tree (and a base copy's linked
 			// node_modules) as it found it
 			'--cache=false',
+			// a run of a few files never reaches a whole suite's coverage threshold
+			'--coverage.enabled=false',
 			...nameFilter,
 		],
 		environment: { ...VITEST_RUN_ENVIRONMENT },
