@@ -67,6 +67,9 @@ export const PRUNE_LINK_REASON = 'a link: prune never removes a link nor what it
 export const GONE_WORKTREE_HELD =
 	'deleted from disk; git worktree prune would also unregister {worktrees}, kept for the work it holds'
 
+/** Why `worktree prune` keeps a worktree whose paths hidden from git status cannot be read; `{reason}` filled. */
+export const PRUNE_HIDDEN_UNREAD_REASON = 'hidden paths not read: {reason}'
+
 /** Before a mutation run's line when the run keeps the worktree it was started from. */
 export const PRUNE_RUN_PREFIX = 'mutation '
 
