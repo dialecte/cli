@@ -149,7 +149,7 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the twenty-five JSON schemas the commands print in dist/schemas', () => {
+	it('ships the twenty-six JSON schemas the commands print in dist/schemas', () => {
 		expect(
 			readdirSync(join(BUILT, 'dist', 'schemas'))
 				.filter((name) => name.endsWith('.json'))
@@ -175,6 +175,7 @@ describe('@dialecte/cli/lookups', () => {
 			'pinned-agent.schema.json',
 			'policy.schema.json',
 			'prime.schema.json',
+			'record-envelope.schema.json',
 			'risk-line.schema.json',
 			'rules.schema.json',
 			'runner.schema.json',
