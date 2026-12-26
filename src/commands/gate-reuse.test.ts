@@ -33,6 +33,7 @@ import { computeCheckKey, hashGateCommand, hashHookCommand } from '../lib/gate-r
 import { readTreeRecords } from '../lib/gate-records/check-store.ts'
 import { CHECK_STORE_FOLDER } from '../lib/gate-records/gate-records.constants.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
+import { runningJudge } from '../lib/judge/running-judge.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -155,7 +156,9 @@ describe('gate: a second run on the same tree', { timeout: SCRATCH_REPOSITORY_TI
 		const first = fastRecordOf(root)
 		await runGateIn({ cwd: root, argv: [] })
 
-		expect(fastRecordOf(root)?.reused).toEqual(first && originOfRun(first))
+		expect(fastRecordOf(root)?.reused).toEqual(
+			first && { ...originOfRun(first), judge: runningJudge() },
+		)
 	})
 
 	it('a file staged after the green run (same tree) → the hygiene still fails the run, steps not run', async () => {

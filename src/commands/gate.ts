@@ -51,12 +51,14 @@
  * when the cwd is in a work tree of that same repository (`selfJudgeRefusalOf`): exit 2, the one line naming the main
  * checkout's build on standard error (under `--json` the shared refusal `{ schema, error, next: null }`,
  * `lotRefusalExit`), and no step runs. The started path is `GateRunParams.invokedPath`, default `process.argv[1]`.
+ * A stale build is refused the same way, after that (`staleBuildRefusalOf`).
  */
 import { join } from 'node:path'
 
 import { readCiCheckJob } from '../lib/ci/local-check-steps.ts'
 import { runningCliOf } from '../lib/cli-floor/running-cli.ts'
 import { selfJudgeRefusalOf } from '../lib/cli-floor/self-judge.ts'
+import { staleBuildRefusalOf } from '../lib/cli-floor/stale-build.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag } from '../lib/config.ts'
@@ -215,17 +217,19 @@ export async function run(argv: string[]): Promise<void> {
 	if (result.exitCode !== 0) process.exit(result.exitCode)
 }
 
-/** The gate's self-judge refusal over the cwd, the one folder it acts in (exit 2, `lotRefusalExit`); undefined when allowed. */
+/**
+ * The gate's refusal of the running cli: the self-judge one over the cwd, the one folder it acts in, then a stale
+ * build's (exit 2, `lotRefusalExit`); undefined when allowed.
+ */
 function selfJudgeExitOf(params: {
 	cwd: string
 	argv: readonly string[]
 	invokedPath: string | undefined
 }): CommandResult | undefined {
-	const lines = selfJudgeRefusalOf({
-		folders: [params.cwd],
-		command: 'gate',
-		running: runningCliOf({ invokedPath: params.invokedPath }),
-	})
+	const running = runningCliOf({ invokedPath: params.invokedPath })
+	const lines =
+		selfJudgeRefusalOf({ folders: [params.cwd], command: 'gate', running }) ??
+		staleBuildRefusalOf({ command: 'gate', running })
 	return lines === undefined ? undefined : lotRefusalExit({ lines, json: asksJson(params.argv) })
 }
 

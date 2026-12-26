@@ -57,6 +57,13 @@ const TWO = `${FILE}::a > two`
 const FIRST = '2026-11-24T09:30:00.000Z'
 const SECOND = '2026-11-24T09:50:00.000Z'
 
+/** Each line of a store file, parsed; the empty one after its last newline kept. */
+function parsedLines(text: string): unknown[] {
+	return text.split('\n').map(function parsed(line) {
+		return line === '' ? '' : (JSON.parse(line) as unknown)
+	})
+}
+
 describe('retired reds of a lot', () => {
 	it.each([
 		{
@@ -112,14 +119,14 @@ describe('retired reds of a lot', () => {
 				appendRetiredLine({ lotFolder, line })
 				return {
 					file: existsSync(join(lotFolder, RETIREMENTS_FILE))
-						? readFileSync(join(lotFolder, RETIREMENTS_FILE), 'utf8')
+						? parsedLines(readFileSync(join(lotFolder, RETIREMENTS_FILE), 'utf8'))
 						: undefined,
 					read: readRetiredReds({ lotFolder, package: '' }),
 				}
 			},
 			expected: () => {
 				const line = lineOf({ case: ONE, through: FIRST })
-				return { file: `${JSON.stringify(line)}\n`, read: [retiredOf(line)] }
+				return { file: [{ ...line, judge: expect.any(Object) }, ''], read: [retiredOf(line)] }
 			},
 		},
 	])('$row', ({ observed, expected }) => {

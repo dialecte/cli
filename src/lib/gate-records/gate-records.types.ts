@@ -11,6 +11,7 @@ import type {
 	StepStatus,
 	TestSelects,
 } from '../gate/gate.types.ts'
+import type { Judge } from '../judge/judge.types.ts'
 import type { AllowedCounts } from '../rules/allow-comments.types.ts'
 import type { DuplicateCaseId, JudgedCase } from '../tdd/tdd.types.ts'
 import type { ModeCommandHashes } from './mode-command-hashes.types.ts'
@@ -77,8 +78,11 @@ export type RecordedStep = {
  */
 export type StepOrigin = { at: string; head: string; mode?: GateRecordMode }
 
-/** The run a record answers for: its time and HEAD, and its number in the store's gate sequence. */
-export type RecordOrigin = StepOrigin & { seq: number }
+/**
+ * The run a record answers for: its time and HEAD, its number in the store's gate sequence, and its judge, absent for a
+ * run whose record names none.
+ */
+export type RecordOrigin = StepOrigin & { seq: number; judge?: Judge }
 
 /** What wrote a gate record: `dialecte gate --fast` / `--full`, `dialecte contrib`, or a commit's hook during `handover run`. */
 export type GateRecordMode = GateMode | 'hook' | 'hook-gate' | 'contrib'
@@ -116,6 +120,8 @@ export type GateRecord = {
 	mode: GateRecordMode
 	/** Its number in the store's gate sequence (`nextGateSeq`), taken under the sequence's lock: the write order. */
 	seq: number
+	/** The build that wrote it; absent on a record written before. */
+	judge?: Judge
 	/** When it ran, ISO 8601. */
 	at: string
 	/** HEAD as a full sha: for a hook, the commit it let through, or HEAD when it failed. */
@@ -143,6 +149,8 @@ export type GateRecord = {
 
 /** `dialecte-rules.json`: the last `dialecte rules` run on the changed files (a run on named files records nothing). */
 export type RulesRecord = {
+	/** The build that wrote it; absent on a record written before. */
+	judge?: Judge
 	/** When it ran, ISO 8601. */
 	at: string
 	/** HEAD as a full sha. */
@@ -213,7 +221,7 @@ export type RecordBaseCheck = 'same' | 'older' | 'moved'
 export type ReviewLinePart = { status: CardGateStatus; detail: string }
 
 /** A gate record before the hold: everything but its number and its origin, which the write under the hold sets. */
-export type GateRecordDraft = Omit<GateRecord, 'seq' | 'origin'>
+export type GateRecordDraft = Omit<GateRecord, 'seq' | 'origin' | 'judge'>
 
 /** A drafted gate record, and whether it goes to the store once written. */
 export type DraftedGateRecord = { draft: GateRecordDraft; stored: boolean }

@@ -3,6 +3,7 @@ import type {
 	LotStatusStation,
 } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { HandoverRunMarker, StoreEntry } from '../handover/handover.types.ts'
+import type { Judge } from '../judge/judge.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { KeepDecision } from './keep-decisions.types.ts'
 import type { ReopenedLanding } from './reopen-lot.types.ts'
@@ -93,6 +94,8 @@ export type LotIdentity = {
 	/** Simulated lots only: the overlap and branch findings a real start would have been refused for (33S section 5). */
 	wouldRefuse?: Refusal[]
 	cli: string
+	/** The build that started the lot; absent on a lot started before. */
+	judge?: Judge
 	briefHash: string
 	planHash: string
 	created: string

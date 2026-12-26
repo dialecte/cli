@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { readGit } from '../git.ts'
+import { runningJudge } from '../judge/running-judge.ts'
 import { replaceWhole } from '../store/publish.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { hasGateSeq } from './check-records.ts'
@@ -100,13 +101,14 @@ export function readRecord<Parsed>(params: { root: string; name: string }): Pars
 
 /**
  * Writes `record` whole as the record `name` of the worktree's git folder: the rules and quality records, never a
- * gate record (`writeGateRecord`).
+ * gate record (`writeGateRecord`). The record names the running judge.
  *
  * @intent write one record of the worktree's git folder
  * @internal
  */
 export function writeRecord(params: { root: string; name: string; record: object }): void {
-	replaceWhole({ path: recordPathOf(params), text: `${JSON.stringify(params.record, null, 2)}\n` })
+	const record = { ...params.record, judge: runningJudge() }
+	replaceWhole({ path: recordPathOf(params), text: `${JSON.stringify(record, null, 2)}\n` })
 }
 
 /** HEAD as a full sha. */
@@ -172,7 +174,8 @@ export function draftGateRecord(params: {
 }
 
 /**
- * Writes a drafted gate record under the held sequence: numbered with the sequence's next number, marked as a
+ * Writes a drafted gate record under the held sequence: numbered with the sequence's next number, naming the running
+ * judge, marked as a
  * rehearsal's when the held store is another repository's, written whole at its mode's record file, then stored when
  * `stored`. Answers the record written.
  */
@@ -186,6 +189,7 @@ export function writeGateRecord(params: {
 	const record: GateRecord = {
 		...draft,
 		seq: nextGateSeq(held),
+		judge: runningJudge(),
 		...(held.store.rehearsal && { origin: REHEARSAL_ORIGIN }),
 	}
 	replaceWhole({ path: params.paths[draft.mode], text: `${JSON.stringify(record, null, 2)}\n` })

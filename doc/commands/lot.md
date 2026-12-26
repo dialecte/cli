@@ -101,6 +101,13 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     schema, error, next: null }); an installed cli, the main checkout's sources or build, and a cli
     acting in another repository run; a linked worktree whose main checkout git cannot read runs
     nothing
+  every verb - a stale build judges nothing, read after the self-judge guard: a built cli in a git
+    checkout of the cli whose stamped commit does not hold the checkout's build sources as HEAD
+    does, or that git does not hold, runs nothing, whatever repository it acts on (exit 2, naming
+    the built commit and HEAD; --json { schema, error, next: null }); a rebuild may be running after
+    a merge, so run the command again; if still refused, npm run build in the checkout, and while
+    that build fails run the checkout's own sources, node <checkout>/src/cli.ts lot …; an installed
+    cli and a run from the sources are never stale
   streams - every result prints through one writer, standard output for exit 0 and for an answer (a
             lot's state, wait's and result's exits, a forecast's verdict), standard error for every
             other exit (a refusal, a failure such as a forecast record that could not be written),
@@ -1154,6 +1161,7 @@ exit codes:
   6  status, wait, result: the lot is damaged: a person must look
   2  every verb: the cli is older than the version a repository the invocation reaches asks for (the cli floor); nothing done
   2  every verb: the cli runs from a linked worktree of the cli repository and the invocation reaches a work tree of that same repository (a worktree never judges its own repository); nothing done
+  2  every verb: the cli is a stale build, its checkout's build sources no longer those it was built from (run the command again, then npm run build or the checkout's sources); nothing done
 e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "a finding"
 ```
 

@@ -1,4 +1,5 @@
 import type { CommandResult } from '../command-result.types.ts'
+import type { Judge } from '../judge/judge.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
@@ -303,6 +304,8 @@ export type ReceiptKind =
 /** The proof of what a case did at a given state of its test and of the production files. */
 export type TddReceipt = TestCaseId & {
 	kind: ReceiptKind
+	/** The build that wrote it; absent on an entry written before. */
+	judge?: Judge
 	/** sha256 of the test file. */
 	testFileHash: string
 	/** sha256 of the case's own name and test call: a case edited since is another case. */
@@ -345,6 +348,8 @@ export type SkippedReceipt = { receipt: TddReceipt; reason: SkippedReceiptReason
 /** The test code a red run froze: each file (test files, helpers, fixtures, snapshots) with its sha256. */
 export type TddFreeze = {
 	kind: 'freeze'
+	/** The build that wrote it; absent on an entry written before. */
+	judge?: Judge
 	files: Record<string, string>
 	/** The helpers (test code that is not a test file) this run froze because a `revised` entry of the lot file names them. */
 	revised?: string[]
@@ -554,8 +559,10 @@ export type RevisionStoreLine =
 			at: string
 			/** The `station.start` of the test-writer run it was made in. */
 			station: { start: string }
+			/** The build that wrote the line; absent on a line written before. */
+			judge?: Judge
 	  }
-	| { kind: 'removed'; entry: string; at: string }
+	| { kind: 'removed'; entry: string; at: string; judge?: Judge }
 
 /**
  * A case of the lot moved after its red (a split, a rename): two cases (`<file>::<name>`, ` [project]` optional), or a

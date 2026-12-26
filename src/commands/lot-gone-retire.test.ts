@@ -70,7 +70,7 @@ describe(
 						expected: {
 							exitCode: 0,
 							printed: [printed],
-							retirements: [line],
+							retirements: [{ ...line, judge: expect.any(Object) }],
 							ledgerUnchanged: true,
 							lotFileUnchanged: true,
 						},
@@ -90,7 +90,12 @@ describe(
 						},
 						expected: {
 							exitCode: 0,
-							retirements: [retirementLineOf({ redAt: A4_RED_AT, through: A4_LATER_RECEIPT_AT })],
+							retirements: [
+								{
+									...retirementLineOf({ redAt: A4_RED_AT, through: A4_LATER_RECEIPT_AT }),
+									judge: expect.any(Object),
+								},
+							],
 						},
 					}
 				},
@@ -118,9 +123,10 @@ describe(
 						expected: {
 							exitCodes: [0, 0],
 							retirements: [
-								firstLine,
+								{ ...firstLine, judge: expect.any(Object) },
 								{
 									...firstLine,
+									judge: expect.any(Object),
 									redAt: A4_AGAIN_RED_AT.toISOString(),
 									through: A4_AGAIN_RED_AT.toISOString(),
 									at: RETIRE_AGAIN_AT.toISOString(),

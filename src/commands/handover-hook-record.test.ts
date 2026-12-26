@@ -136,6 +136,7 @@ describe(
 			const record = readRecordFile<GateRecord>({ root, name: HOOK_RECORD })
 			expect(result.exitCode).toBe(0)
 			expect(record).toEqual({
+				judge: expect.any(Object),
 				mode: 'hook',
 				at: expect.stringMatching(ISO_TIME_PATTERN),
 				seq: 1,

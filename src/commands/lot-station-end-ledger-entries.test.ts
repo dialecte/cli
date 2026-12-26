@@ -3,6 +3,8 @@
  * held, and `ledgerTail`, the hash of the compact stringified last entry (absent with no entry); a retry of an end whose
  * record differs from the first is read as the same end.
  */
+import { readFileSync } from 'node:fs'
+
 import {
 	appendLedger,
 	createFrozenEditLot,
@@ -19,9 +21,16 @@ import {
 	recordAnchorEndOf,
 } from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { hashText } from '../lib/tdd/tdd-files.ts'
+import { runningJudge } from '../lib/judge/running-judge.ts'
+import { hashText, ledgerPath } from '../lib/tdd/tdd-files.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+/** The last entry the worktree's ledger file holds, as it is stored. */
+function storedTailOf(worktree: string): unknown {
+	const ledger = JSON.parse(readFileSync(ledgerPath(worktree), 'utf8')) as { entries: unknown[] }
+	return ledger.entries.at(-1)
+}
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -37,10 +46,16 @@ describe(
 
 			recordAnchorEndOf({ lot, verdict: 'approve' })
 			const [end] = rawEndLines({ lot }).slice(-1)
+			const stored = storedTailOf(lot.worktree)
 
-			expect({ ledgerEntries: end?.ledgerEntries, ledgerTail: end?.ledgerTail }).toEqual({
+			expect({
+				stored,
+				ledgerEntries: end?.ledgerEntries,
+				ledgerTail: end?.ledgerTail,
+			}).toEqual({
+				stored: { ...last, judge: runningJudge() },
 				ledgerEntries: 2,
-				ledgerTail: hashText(JSON.stringify(last)),
+				ledgerTail: hashText(JSON.stringify(stored)),
 			})
 		})
 

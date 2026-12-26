@@ -227,6 +227,7 @@ describe(
 					productionHash: expect.stringMatching(/^[0-9a-f]{64}$/),
 					message: 'not implemented: add',
 					at: NOW.toISOString(),
+					judge: expect.any(Object),
 				},
 				{
 					kind: 'freeze',
@@ -235,6 +236,7 @@ describe(
 						'src/add.test.ts': expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{64}$/)]),
 					},
 					at: NOW.toISOString(),
+					judge: expect.any(Object),
 				},
 			])
 
@@ -1564,6 +1566,7 @@ describe('a `revised` entry naming a test helper', { timeout: LOT_TDD_SCENARIO_T
 				'src/add.test.ts': expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{64}$/)]),
 			},
 			at: NOW.toISOString(),
+			judge: expect.any(Object),
 		})
 	})
 

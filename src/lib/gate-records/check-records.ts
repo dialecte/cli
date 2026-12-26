@@ -29,9 +29,13 @@ export function readStoredRecords(params: { folder: string; tree: string }): Gat
 	}
 }
 
-/** The run a record answers for: the record itself, or the run it was answered from in turn, with its number. */
+/**
+ * The run a record answers for: the record itself, or the run it was answered from in turn, with its number and the
+ * judge of that run, none when its record names none.
+ */
 export function originOfRecord(record: GateRecord): RecordOrigin {
-	return record.reused ?? { at: record.at, head: record.head, seq: record.seq }
+	const { at, head, seq, judge } = record
+	return record.reused ?? { at, head, seq, ...(judge && { judge }) }
 }
 
 /**
