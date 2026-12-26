@@ -457,7 +457,8 @@ describe('confirmAcceptances over a move', () => {
 		})
 
 		expect(readAcceptLines({ lotFolder, package: '' })).toEqual([
-			accepted,
+			// every appended line names the build that judged it
+			{ ...accepted, judge: expect.any(Object) },
 			{
 				kind: 'confirmed',
 				package: '',
@@ -465,6 +466,7 @@ describe('confirmAcceptances over a move', () => {
 				caseHash: SOURCE_HASH,
 				fileHash: fileHashOf({ root, file: CASE_C.file }),
 				at: now.toISOString(),
+				judge: expect.any(Object),
 			},
 		])
 	})
