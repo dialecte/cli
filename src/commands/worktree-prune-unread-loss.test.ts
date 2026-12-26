@@ -124,7 +124,9 @@ describe('worktree prune: a damaged or unread reflog', { timeout: STORE_CASE_TIM
 
 			const items = await plannedItemsOf({ repository, kind: 'branch' })
 
-			expect(items).toEqual([{ kind: 'branch', name: branch, kept: broken.line }])
+			expect(items).toEqual([
+				{ kind: 'branch', name: branch, kept: broken.line, keepKind: 'unread' },
+			])
 		},
 	)
 

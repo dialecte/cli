@@ -15,6 +15,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 
 import {
 	cloneKeptOf,
+	cloneKindOf,
 	handoverWorkspaceOf,
 	cloneMarkerOf,
 	cloneOwnerOf,
@@ -97,6 +98,7 @@ import {
 } from './worktree.constants.ts'
 
 import type { CloneKeep } from '../cleanup/clone-decision.types.ts'
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { HandoverFolder, StoreEntry } from '../handover/handover.types.ts'
 import type { RunEntry } from '../mutation/mutation.types.ts'
 import type { LotItem, LotItems } from '../store/lot-items.types.ts'
@@ -419,11 +421,11 @@ function planPoolLeftOvers(params: {
 		.map(function planOf(folder): PruneItem {
 			const item = { kind: 'pool left-over' as const, name: folder }
 			const inProgress = whyParkInProgress({ folder, now: params.now })
-			if (inProgress !== undefined) return { ...item, kept: inProgress }
+			if (inProgress !== undefined) return { ...item, ...inProgress }
 			processes ??= params.listProcesses()
 			// the reclaim's rule: a process working in it, or the processes not known, keeps it
 			const working = whyKeepByProcess({ worktree: folder, processes })
-			if (working !== undefined) return { ...item, kept: working }
+			if (working !== undefined) return { ...item, ...working }
 			return {
 				...item,
 				command: trashMoveCommand({ folder, trash: join(worktreesFolder, TRASH_FOLDER) }),
@@ -432,19 +434,20 @@ function planPoolLeftOvers(params: {
 }
 
 /** The folder was written under `POOL_STALE_PARK_MINUTES` ago (a park may be writing it): why; undefined when older. */
-function whyParkInProgress(params: { folder: string; now: Date }): string | undefined {
+function whyParkInProgress(params: { folder: string; now: Date }): Keep | undefined {
 	let written: Date
 	try {
 		written = statSync(params.folder).mtime
 	} catch {
 		// gone meanwhile: a park or a take finished with it
-		return POOL_LEFT_OVER_KEEP_REASONS.finished
+		return { kept: POOL_LEFT_OVER_KEEP_REASONS.finished, keepKind: 'gone' }
 	}
 	if (params.now.getTime() - written.getTime() >= POOL_STALE_PARK_MINUTES * MINUTE_MS)
 		return undefined
-	return POOL_LEFT_OVER_KEEP_REASONS.inProgress
+	const kept = POOL_LEFT_OVER_KEEP_REASONS.inProgress
 		.replace('{at}', written.toISOString())
 		.replace('{minutes}', String(POOL_STALE_PARK_MINUTES))
+	return { kept, keepKind: 'inUse' }
 }
 
 /** The command that unregisters every worktree of `repository` whose folder is gone, with its absolute `cd`. */
@@ -757,6 +760,7 @@ function planRepository(params: {
 				name,
 				...(worktree.branch !== undefined && { branch: worktree.branch }),
 				kept: worktree.branch ? `${worktree.branch}: ${keptFirst}` : keptFirst,
+				keepKind: 'lot',
 			})
 			continue
 		}
@@ -767,16 +771,17 @@ function planRepository(params: {
 				name,
 				...(worktree.branch !== undefined && { branch: worktree.branch }),
 				kept: PRUNE_LINK_REASON,
+				keepKind: 'link',
 			})
 			continue
 		}
 		if (!worktree.branch) {
-			items.push({ kind: 'worktree', name, kept: 'detached HEAD' })
+			items.push({ kind: 'worktree', name, kept: 'detached HEAD', keepKind: 'branch' })
 			continue
 		}
 		// a folder gone: `git worktree prune` deletes its HEAD reflog, so what only that reflog holds keeps it
-		const kept = !existsSync(name)
-			? lostWorkKeeping({ repository, worktree: worktree.path })?.reason
+		const keep = !existsSync(name)
+			? lostWorkKeeping({ repository, worktree: worktree.path })
 			: whyKeepWorktree({
 					repository,
 					worktree: name,
@@ -789,9 +794,15 @@ function planRepository(params: {
 					processes: params.processes,
 				})
 		const { branch } = worktree
-		if (kept) {
+		if (keep) {
 			keptBranches.add(branch)
-			items.push({ kind: 'worktree', name, branch, kept: `${branch}: ${kept}` })
+			items.push({
+				kind: 'worktree',
+				name,
+				branch,
+				kept: `${branch}: ${keep.kept}`,
+				keepKind: keep.keepKind,
+			})
 		} else if (!existsSync(name) && linkedWorktrees.length > 0) {
 			keptBranches.add(branch)
 			items.push({
@@ -799,6 +810,7 @@ function planRepository(params: {
 				name,
 				branch,
 				kept: `${worktree.branch}: deleted from disk; pruning it would also unregister the worktree at the link ${linkedWorktrees.join(', ')}`,
+				keepKind: 'link',
 			})
 		} else
 			items.push({
@@ -825,13 +837,18 @@ function planRepository(params: {
 		)
 			continue
 		if (pendingBranches.has(branch)) {
-			items.push({ kind: 'branch', name: branch, kept: 'a hand-over is pending on it' })
+			items.push({
+				kind: 'branch',
+				name: branch,
+				kept: 'a hand-over is pending on it',
+				keepKind: 'handover',
+			})
 			continue
 		}
 		// a store lot's branch, or a review throwaway's, is the lot's own: never removed here
 		const ownedByLot = throwawayLotItemOf({ items: lotItems, worktree: undefined, branch })?.reason
 		if (ownedByLot) {
-			items.push({ kind: 'branch', name: branch, kept: ownedByLot })
+			items.push({ kind: 'branch', name: branch, kept: ownedByLot, keepKind: 'lot' })
 			continue
 		}
 		// its reflog may still reach work nothing else holds (reset onto a newer base after commits of its own)
@@ -853,15 +870,17 @@ function planRepository(params: {
 			},
 		})
 		if ('unread' in deletion) {
-			items.push({ kind: 'branch', name: branch, kept: deletion.unread })
+			items.push({ kind: 'branch', name: branch, kept: deletion.unread, keepKind: 'unread' })
 			continue
 		}
-		const keptByReflog =
-			'lost' in deletion
-				? lostWorkText(deletion.lost)
-				: noOwnCommitReason({ root: repository, branch, baselineHead: undefined })
+		if ('lost' in deletion) {
+			const kept = lostWorkText(deletion.lost)
+			items.push({ kind: 'branch', name: branch, kept, keepKind: 'lostWork' })
+			continue
+		}
+		const keptByReflog = noOwnCommitReason({ root: repository, branch, baselineHead: undefined })
 		if (keptByReflog) {
-			items.push({ kind: 'branch', name: branch, kept: keptByReflog })
+			items.push({ kind: 'branch', name: branch, kept: keptByReflog, keepKind: 'branch' })
 			continue
 		}
 		items.push({
@@ -875,18 +894,18 @@ function planRepository(params: {
 		if (handover.state !== 'committed') continue
 		const { folder } = handover
 		if (isReachedThroughLink({ path: folder, root: dirname(repository) })) {
-			items.push({ kind: 'hand-over', name: folder, kept: PRUNE_LINK_REASON })
+			items.push({ kind: 'hand-over', name: folder, kept: PRUNE_LINK_REASON, keepKind: 'link' })
 			continue
 		}
 		if (!isRemovableHandoverFolder(folder)) continue
 		const reachedBy = linkReaching({ folder, links: params.links })
 		// last: the processes are listed only for a folder every other rule lets go
-		const kept = reachedBy
-			? `the link ${reachedBy} points to it`
+		const keep: Keep | undefined = reachedBy
+			? { kept: `the link ${reachedBy} points to it`, keepKind: 'link' }
 			: whyKeepByProcess({ worktree: folder, processes: params.processes() })
 		items.push(
-			kept !== undefined
-				? { kind: 'hand-over', name: folder, kept }
+			keep !== undefined
+				? { kind: 'hand-over', name: folder, ...keep }
 				: {
 						kind: 'hand-over',
 						name: folder,
@@ -989,7 +1008,7 @@ function planRehearsalClone(params: {
 		ownerAtPlan: params.ownerAtPlan,
 		readStartTime: params.readStartTime,
 	})
-	if ('kept' in decided) return { kind: 'rehearsal clone', name: clone, kept: decided.kept }
+	if ('kept' in decided) return { kind: 'rehearsal clone', name: clone, ...decided }
 	return {
 		kind: 'rehearsal clone',
 		name: clone,
@@ -1011,7 +1030,7 @@ function decideRehearsalClone(params: {
 	reads: () => PruneCloneReads
 	ownerAtPlan: string | undefined
 	readStartTime: ((pid: number) => string | undefined) | undefined
-}): { kept: string } | { owner: string | undefined } {
+}): Keep | { owner: string | undefined } {
 	const { clone } = params
 	const reads = params.reads()
 	const owner = cloneOwnerOf({
@@ -1028,7 +1047,8 @@ function decideRehearsalClone(params: {
 		links: reads.links,
 		readStartTime: params.readStartTime,
 	})
-	if (keep !== undefined) return { kept: pruneCloneText({ keep, clone }) }
+	if (keep !== undefined)
+		return { kept: pruneCloneText({ keep, clone }), keepKind: cloneKindOf(keep) }
 	return { owner: known?.lotFolder }
 }
 
@@ -1158,19 +1178,19 @@ function planScratchFolders(params: {
 		.sort()
 		.map(function planScratchFolder(name): PruneItem {
 			const folder = join(root, name)
-			const kept = whyKeepScratchFolder({
+			const keep = whyKeepScratchFolder({
 				folder,
 				links: params.links,
 				processes: params.processes,
 				now: params.now,
 			})
-			return kept === undefined
+			return keep === undefined
 				? {
 						kind: 'scratch folder',
 						name: folder,
 						command: trashMoveCommand({ folder, trash: params.trash }),
 					}
-				: { kind: 'scratch folder', name: folder, kept }
+				: { kind: 'scratch folder', name: folder, ...keep }
 		})
 }
 
@@ -1183,18 +1203,22 @@ function whyKeepScratchFolder(params: {
 	links: readonly FolderLink[]
 	processes: () => readonly ProcessFolder[] | string
 	now: Date
-}): string | undefined {
+}): Keep | undefined {
 	const { folder } = params
-	if (isLink(folder)) return PRUNE_LINK_REASON
+	if (isLink(folder)) return { kept: PRUNE_LINK_REASON, keepKind: 'link' }
 	const marker = readScratchMarker(folder)
-	if (marker === undefined) return SCRATCH_KEEP_REASONS.noMarker
-	if (isProcessAlive(marker.pid))
-		return SCRATCH_KEEP_REASONS.live.replace('{pid}', String(marker.pid))
+	if (marker === undefined) return { kept: SCRATCH_KEEP_REASONS.noMarker, keepKind: 'unread' }
+	if (isProcessAlive(marker.pid)) {
+		const kept = SCRATCH_KEEP_REASONS.live.replace('{pid}', String(marker.pid))
+		return { kept, keepKind: 'inUse' }
+	}
 	const age = params.now.getTime() - Date.parse(marker.startedAt)
-	if (!(age >= SCRATCH_PRUNE_AGE_MS))
-		return SCRATCH_KEEP_REASONS.young.replace('{age}', () => formatDuration(Math.max(age, 0)))
+	if (!(age >= SCRATCH_PRUNE_AGE_MS)) {
+		const kept = SCRATCH_KEEP_REASONS.young.replace('{age}', () => formatDuration(Math.max(age, 0)))
+		return { kept, keepKind: 'recent' }
+	}
 	const reachedBy = linkReaching({ folder, links: params.links })
-	if (reachedBy) return `the link ${reachedBy} points to it`
+	if (reachedBy) return { kept: `the link ${reachedBy} points to it`, keepKind: 'link' }
 	return whyKeepByProcess({ worktree: folder, processes: params.processes() })
 }
 
@@ -1220,16 +1244,16 @@ function whyKeepWorktree(params: {
 	ownedRuns: readonly RunEntry[]
 	/** The processes and their working folders, or why they are not known; listed once per plan, when first asked. */
 	processes: () => readonly ProcessFolder[] | string
-}): string | undefined {
+}): Keep | undefined {
 	const reachedBy = linkReaching({ folder: params.worktree, links: params.links })
-	if (reachedBy) return `the link ${reachedBy} points to it`
+	if (reachedBy) return { kept: `the link ${reachedBy} points to it`, keepKind: 'link' }
 	const ownedRun = mutationRunKeeping({ runs: params.ownedRuns, folder: params.worktree })
-	if (ownedRun) return ownedRun
+	if (ownedRun) return { kept: ownedRun, keepKind: 'inUse' }
 	const keptByWork = workKeeping(params)
 	// a forced removal's line stands only once the checks naming the files it would delete pass
-	if (keptByWork && !keptByWork.forced) return keptByWork.reason
+	if (keptByWork && !keptByWork.forced) return keptByWork
 	if (params.pending || existsSync(handoverLockPath(params.worktree)))
-		return 'a hand-over is pending in it'
+		return { kept: 'a hand-over is pending in it', keepKind: 'handover' }
 	// before the status read: status compares no path a flag hides, so it says nothing about its edits
 	const hidden = hiddenEditKeeping(params.worktree)
 	if (hidden) return hidden
@@ -1239,33 +1263,40 @@ function whyKeepWorktree(params: {
 			args: [...WORKTREE_STATUS_ARGUMENTS],
 		}).trim()
 	)
-		return 'uncommitted changes'
+		return { kept: 'uncommitted changes', keepKind: 'dirty' }
 	const keptByReflog = noOwnCommitReason({
 		root: params.repository,
 		branch: params.branch,
 		baselineHead: readHygieneBaseline(params.worktree)?.head,
 	})
-	if (keptByReflog) return keptByReflog
+	if (keptByReflog) return { kept: keptByReflog, keepKind: 'branch' }
 	const ignored = removableIgnored({ worktree: params.worktree, main: params.repository }).kept
 	if (ignored.length > IGNORED_FILES_SHOWN)
-		return `${ignored.length} ignored files git worktree remove would delete, first: ${ignored.slice(0, IGNORED_FILES_SHOWN).join(', ')}`
-	if (ignored.length) return `ignored files git worktree remove would delete: ${ignored.join(', ')}`
+		return {
+			kept: `${ignored.length} ignored files git worktree remove would delete, first: ${ignored.slice(0, IGNORED_FILES_SHOWN).join(', ')}`,
+			keepKind: 'files',
+		}
+	if (ignored.length)
+		return {
+			kept: `ignored files git worktree remove would delete: ${ignored.join(', ')}`,
+			keepKind: 'files',
+		}
 	// last: the processes are listed only for a worktree every other rule lets go
 	return (
-		whyKeepByProcess({ worktree: params.worktree, processes: params.processes() }) ??
-		keptByWork?.reason
+		whyKeepByProcess({ worktree: params.worktree, processes: params.processes() }) ?? keptByWork
 	)
 }
 
 /** The keep of a worktree with a path hidden from git status, or of one where that cannot be read (never a throw). */
-function hiddenEditKeeping(worktree: string): string | undefined {
+function hiddenEditKeeping(worktree: string): Keep | undefined {
 	try {
-		return hiddenFlagKeepOf({ worktree })?.kept
+		return hiddenFlagKeepOf({ worktree })
 	} catch (error) {
-		return fillMessage({
+		const kept = fillMessage({
 			template: PRUNE_HIDDEN_UNREAD_REASON,
 			values: { reason: errorTextOf(error) },
 		}).replaceAll('\n', ' ')
+		return { kept, keepKind: 'unread' }
 	}
 }
 
@@ -1291,6 +1322,7 @@ function holdGonePrunes(params: { items: readonly PruneItem[]; repository: strin
 				template: GONE_WORKTREE_HELD,
 				values: { worktrees: goneKept.map((kept) => kept.name).join(', ') },
 			}),
+			keepKind: 'lostWork',
 		}
 	})
 }
@@ -1299,7 +1331,7 @@ function holdGonePrunes(params: { items: readonly PruneItem[]; repository: strin
 function lostWorkKeeping(params: {
 	repository: string
 	worktree: string
-}): { reason: string; forced: boolean } | undefined {
+}): (Keep & { forced: boolean }) | undefined {
 	try {
 		const loss = readLostWork({
 			root: params.repository,
@@ -1319,10 +1351,12 @@ function lostWorkKeeping(params: {
 		})
 		// a damaged read's line ends on `git worktree remove --force`
 		const forced = 'unread' in loss && loss.unread.kind === 'damaged'
-		if ('unread' in deletion) return { reason: deletion.unread, forced }
-		return 'lost' in deletion ? { reason: lostWorkText(deletion.lost), forced } : undefined
+		if ('unread' in deletion) return { kept: deletion.unread, keepKind: 'unread', forced }
+		return 'lost' in deletion
+			? { kept: lostWorkText(deletion.lost), keepKind: 'lostWork', forced }
+			: undefined
 	} catch (error) {
-		return { reason: (error as Error).message.trim(), forced: false }
+		return { kept: (error as Error).message.trim(), keepKind: 'unread', forced: false }
 	}
 }
 
@@ -1337,7 +1371,7 @@ function workKeeping(params: {
 	branch: string
 	baseBranch: string
 	baseRef: string
-}): { reason: string; forced: boolean } | undefined {
+}): (Keep & { forced: boolean }) | undefined {
 	const { repository, branch } = params
 	const tip = readCommitOrNone({ root: repository, ref: `refs/heads/${branch}` })
 	if (
@@ -1345,10 +1379,11 @@ function workKeeping(params: {
 		!isContainedIn({ root: repository, baseRef: params.baseRef, commit: tip })
 	)
 		return {
-			reason: fillMessage({
+			kept: fillMessage({
 				template: NOT_LANDED_TEXTS.unlanded,
 				values: { base: params.baseBranch },
 			}),
+			keepKind: 'unlanded',
 			forced: false,
 		}
 	return lostWorkKeeping({ repository, worktree: params.worktree })
@@ -1537,7 +1572,7 @@ function whyKeepReclaimed(params: {
 	const working = whyKeepByProcess({ worktree, processes: context.processes })
 	if (working !== undefined)
 		return {
-			reason: working,
+			reason: working.kept,
 			...(typeof context.processes === 'string' && { processesNotKnown: true }),
 		}
 	const run = mutationRunKeeping({ runs: context.runs, folder: worktree })
@@ -1558,10 +1593,13 @@ function whyKeepReclaimed(params: {
 function whyKeepByProcess(params: {
 	worktree: string
 	processes: readonly ProcessFolder[] | string
-}): string | undefined {
-	if (typeof params.processes === 'string') return params.processes
+}): Keep | undefined {
+	if (typeof params.processes === 'string')
+		return { kept: params.processes, keepKind: 'processesUnknown' }
 	const working = processWorkingIn({ processes: params.processes, folder: params.worktree })
-	return working && RECLAIM_KEEP_REASONS.process.replace('{pid}', String(working.pid))
+	if (!working) return undefined
+	const kept = RECLAIM_KEEP_REASONS.process.replace('{pid}', String(working.pid))
+	return { kept, keepKind: 'inUse' }
 }
 
 /** An entry of the hand-over registry neither committed nor abandoned names the worktree: its name and state. */
