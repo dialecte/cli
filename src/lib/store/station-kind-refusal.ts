@@ -1,28 +1,26 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-
-import { readEvents } from '../events/read-events.ts'
-import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash.ts'
-import { probeGit, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { readPackageJson } from '../package-json.ts'
-import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
+import { snapshotRounds } from '../review-rounds/round-names.ts'
+import { STATIONS } from '../stations/station-agents.constants.ts'
+import { lotFolderOf } from './lot-folder.ts'
+import { readLotStateInput, registryOfLotFolder } from './lot-records.ts'
+import { ROUND_STATIONS, STEP_STATIONS } from './next-station.constants.ts'
+import { readDrift } from './read-drift.ts'
 import {
-	FREE_FILE_PATTERN,
+	KIND_ORDER,
 	STATION_FILE_KIND_WORDS,
 	STATION_KIND_LINES,
-	STATION_START_KINDS,
+	STATIONS_SEPARATOR,
+	TREE_BOOK_LINES,
+	WRITERS_SEPARATOR,
 } from './station-kind-refusal.constants.ts'
-import { STORE_FILES } from './store.constants.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
-import type { SyncOutputs } from '../tdd/tdd.types.ts'
-import type { StationFileKind } from './station-kind-refusal.types.ts'
+import type { FilesDrift, ListedFile, StationFileKind } from './station-kind-refusal.types.ts'
 import type { LotIdentity } from './store.types.ts'
 
 /**
- * The refusal lines of a start of `station` while files of its kinds changed since the last end; undefined when none, or
- * when the last end's tree is pruned. Throws when a git read of the worktree fails.
+ * The refusal lines of a start of `station` while files of the kinds it writes changed since the last end, or while other
+ * files did (the tree books); undefined when none, or when the last end's tree is pruned. Throws when a git read of the
+ * worktree fails.
  */
 export function stationKindRefusal(params: {
 	identity: LotIdentity
@@ -31,77 +29,131 @@ export function stationKindRefusal(params: {
 	verb: string
 }): string[] | undefined {
 	const { identity, station, lotFolder, verb } = params
-	if (!Object.hasOwn(STATION_START_KINDS, station)) return undefined
 	const { worktree } = identity
 	if (worktree === null) return undefined
-	const ends = readEvents({ file: join(lotFolder, STORE_FILES.events) }).events.filter(
-		(event) => event.kind === 'station.end',
-	)
-	const anchor = ends[ends.length - 1]
-	if (anchor === undefined || typeof anchor.stateTree !== 'string') return undefined
-	const tree = anchor.stateTree
-	// `cat-file -e` exits 1 for an object git does not hold: a pruned end tree leaves nothing to compare
-	const held = probeGit({ root: worktree, args: ['cat-file', '-e', tree], noExit: [1] })
-	if ('no' in held) return undefined
-	if ('failed' in held)
-		throw new Error(
-			fillMessage({
-				template: STATION_KIND_LINES.unread,
-				values: { verb, lot: identity.name, read: held.read },
-			}),
-		)
-	const files = driftedFromEnd({ root: worktree, tree })
-	const packageJson = readPackageJson(worktree)
-	const syncOutputs = readSyncOutputs(worktree)
-	const listed = files.flatMap(function listedOf(file) {
-		const kind = kindOf({ root: worktree, file, station, packageJson, syncOutputs })
-		return kind === undefined ? [] : [{ kind, file }]
-	})
-	if (listed.length === 0) return undefined
+	const drift = readDrift({ worktree, lotFolder, verb, lot: identity.name })
+	if (drift === undefined) return undefined
 	const values = { verb, station, lot: identity.name }
+	if (drift.midMerge) return [fillMessage({ template: TREE_BOOK_LINES.startMidMerge, values })]
+	const own = writesOf(station)
+	const ownsAll = own.length > 0 && drift.listed.every((each) => own.includes(each.kind))
+	return ownsAll
+		? ownKindLines({ drift, station, values })
+		: treeBookLines({
+				drift,
+				lotFolder,
+				values,
+				head: TREE_BOOK_LINES.startHead,
+				again: TREE_BOOK_LINES.startAgain,
+			})
+}
+
+/**
+ * The tree-book refusal of `lot snapshot --round <round>` of a store lot; undefined when nothing is listed, or when
+ * `folder` is no store lot. Throws when a git read of the worktree fails.
+ */
+export function snapshotTreeRefusal(params: {
+	folder: string
+	root: string
+	round: number
+	verb: string
+}): string[] | undefined {
+	const { folder, root, round, verb } = params
+	const lotFolder = lotFolderOf({ folder })
+	if (lotFolder === undefined) return undefined
+	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+	if (input === undefined) return undefined
+	const lot = input.identity.name
+	const drift = readDrift({ worktree: root, lotFolder, verb, lot })
+	if (drift === undefined) return undefined
+	const values = { verb, round: String(round), lot }
+	if (drift.midMerge) return [fillMessage({ template: TREE_BOOK_LINES.snapshotMidMerge, values })]
+	return treeBookLines({
+		drift,
+		lotFolder,
+		values,
+		head: TREE_BOOK_LINES.snapshotHead,
+		again: TREE_BOOK_LINES.snapshotAgain,
+	})
+}
+
+/** The own-kind lines: the station writes every listed kind, so it makes the change inside itself. */
+function ownKindLines(params: {
+	drift: FilesDrift
+	station: string
+	values: Record<string, string>
+}): string[] {
+	const { drift, station, values } = params
 	return [
 		fillMessage({
 			template: STATION_KIND_LINES.head,
-			values: { ...values, run: String(anchor.run), at: String(anchor.at) },
+			values: { ...values, run: String(drift.run), at: String(drift.at) },
 		}),
-		...listed.map((each) =>
-			fillMessage({
-				template: STATION_KIND_LINES.file,
-				values: { kind: STATION_FILE_KIND_WORDS[each.kind], file: each.file },
-			}),
-		),
-		fillMessage({ template: STATION_KIND_LINES.route, values: { station, tree } }),
+		...fileLines(drift.listed),
+		fillMessage({ template: STATION_KIND_LINES.route, values: { station, tree: drift.tree } }),
 	]
 }
 
-/** The uncommitted files, still on disk, that differ between the tree of the last end and the tree now; sorted. */
-export function driftedFromEnd(params: { root: string; tree: string }): string[] {
-	const { root, tree } = params
-	const now = computeStateTree(root)
-	const uncommitted = new Set(listWorkingChanges(root))
-	const differing = readGit({
-		root,
-		args: ['diff-tree', '-r', '-z', '--name-only', '--no-renames', tree, now],
-	})
-		.split('\0')
-		.filter(Boolean)
-	return [...new Set(differing)]
-		.filter((file) => uncommitted.has(file) && existsSync(join(root, file)))
-		.sort()
+/** The tree-book lines: the files, the route to undo them, and the station that writes each listed kind. */
+function treeBookLines(params: {
+	drift: FilesDrift
+	lotFolder: string
+	values: Record<string, string>
+	head: string
+	again: string
+}): string[] {
+	const { drift, lotFolder, values, head, again } = params
+	const rounds = snapshotRounds(lotFolder).length > 0
+	const kept = KIND_ORDER.filter((kind) => drift.listed.some((each) => each.kind === kind)).map(
+		function keptOf(kind) {
+			const stations = writersOf({ kind, rounds })
+			const kindWord = STATION_FILE_KIND_WORDS[kind]
+			return stations.length === 0
+				? fillMessage({ template: TREE_BOOK_LINES.noWriter, values: { kind: kindWord } })
+				: fillMessage({
+						template: TREE_BOOK_LINES.writer,
+						values: { kind: kindWord, stations: stations.join(STATIONS_SEPARATOR) },
+					})
+		},
+	)
+	return [
+		fillMessage({
+			template: head,
+			values: { ...values, run: String(drift.run), at: String(drift.at) },
+		}),
+		...fileLines(drift.listed),
+		fillMessage({
+			template: TREE_BOOK_LINES.route,
+			values: { tree: drift.tree, again },
+		}),
+		fillMessage({
+			template: TREE_BOOK_LINES.keep,
+			values: { writers: kept.join(WRITERS_SEPARATOR) },
+		}),
+	]
 }
 
-/** The first kind of the station's kinds the file is of; undefined when it is of none. */
-function kindOf(params: {
-	root: string
-	file: string
-	station: string
-	packageJson: PackageJson
-	syncOutputs: SyncOutputs
-}): StationFileKind | undefined {
-	const { root, file, packageJson, syncOutputs } = params
-	return STATION_START_KINDS[params.station]?.find(function isOfKind(kind) {
-		return kind === 'test'
-			? isPackageTestCode({ root, file, packageJson })
-			: isProductionPath({ root, file, packageJson, syncOutputs }) && !FREE_FILE_PATTERN.test(file)
-	})
+/** One line per listed file. */
+function fileLines(listed: ListedFile[]): string[] {
+	return listed.map((each) =>
+		fillMessage({
+			template: STATION_KIND_LINES.file,
+			values: { kind: STATION_FILE_KIND_WORDS[each.kind], file: each.file },
+		}),
+	)
+}
+
+/** The stations of the lot's phase (step stations before the first snapshot, round stations after) whose definition writes the kind. */
+function writersOf(params: { kind: StationFileKind; rounds: boolean }): string[] {
+	const phase: readonly string[] = params.rounds ? ROUND_STATIONS : STEP_STATIONS
+	return phase.filter((name) => writesOf(name).includes(params.kind))
+}
+
+/** The kinds the station's definition writes; none for a station with no definition. */
+function writesOf(station: string): readonly StationFileKind[] {
+	return (
+		STATIONS.find(function isStation(definition) {
+			return definition.name === station
+		})?.writes ?? []
+	)
 }

@@ -1,4 +1,5 @@
 import type { ModelTierName } from '../models/model-tiers.types.ts'
+import type { StationFileKind } from '../store/station-kind-refusal.types.ts'
 import type { STATION_NAMES } from './station-agents.constants.ts'
 
 export type StationName = (typeof STATION_NAMES)[number]
@@ -12,6 +13,8 @@ export type StationDefinition = {
 	tier: ModelTierName
 	/** What the station may do; the Claude adapter maps it to tool names. */
 	access: StationAccess
+	/** The kinds of file the station writes in a lot's worktree; empty for one that writes neither. */
+	writes: readonly StationFileKind[]
 	/** When the orchestrator should spawn it: what the host shows next to the agent's name. */
 	description: string
 }

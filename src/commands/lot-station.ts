@@ -345,7 +345,7 @@ function writeStation(params: {
 
 /**
  * What a start is checked against before anything is written: the runner's attestation first (a reopen start too),
- * then the reopen decision, then the running edit station and ST-1's kind guard, then the walk's order (NXT-1 D1) for
+ * then the reopen decision, then the running edit station and the changed-files refusal, then the walk's order (NXT-1 D1) for
  * a start that reopens nothing; the refusal's exit, else the reopen decision, whether the order check accepted the
  * start (its event then carries the `ordered` mark) and the attestation the event carries.
  */
@@ -627,7 +627,7 @@ function eventOf(params: {
 	}
 }
 
-/** The refusal of a station start the lot's records and worktree decide: the open edit station first, then files of the station's kind changed since the last end; undefined when none. */
+/** The refusal of a station start the lot's records and worktree decide: the open edit station first, then files changed since the last end outside any station; undefined when none. */
 function startRefusalOf(params: {
 	lotFolder: string
 	input: LotStateInput

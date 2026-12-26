@@ -793,15 +793,18 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     repeated --event answer come first; an end is refused for a missing --run, a run of another
     station, a step, round or attempt given at an end, a word outside its row, a judging station's
     missing word or a word with a non-zero exit
-  station start test-writer|implementer|fixer - refused (exit 2, nothing written) while uncommitted
-    files the station writes (test code; production; a fixer both; markdown outside test code is
-    free; deletions are not counted) changed after the last station end (its stateTree against the
-    tree now): the lines name that end, each file with its kind and the route (undo each change,
-    start again, make the change inside the station); a lot with no end yet, an end without
-    stateTree or a tree git no longer holds is not checked; a git read of the worktree that fails
-    stops the start (exit 1, nothing written) with its own line, lot station: the files changed
-    after the last end of <lot> cannot be read: <read> for the end's tree; the open edit station's
-    refusal comes first
+  station start - refused (exit 2, nothing written) while uncommitted test code or production
+    changed after the last station end (its stateTree against the tree now), outside any station;
+    markdown outside test code is free, deletions are not counted: a station that writes every
+    listed kind (test-writer test code, implementer and implementer-strong production, fixer both)
+    prints the files and the route to make the change inside itself; any other start prints the
+    files, the route (undo each change, start again) and, per kind, the station that writes it, when
+    the walk next names it (before the first snapshot test-writer or implementer, after it the
+    fixer); a merge or rebase in progress is refused (finish and commit it first); a lot with no end
+    yet, an end without stateTree or a tree git no longer holds is not checked; a git read of the
+    worktree that fails stops the start (exit 1, nothing written) with its own line, lot station:
+    the files changed after the last end of <lot> cannot be read: <read> for the end's tree; the
+    open edit station's refusal comes first
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -915,22 +918,29 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
              the options; a snapshot of a store lot is refused (exit 2, nothing written: no round
              files, no risk line, no go-ahead row) while an edit station of the lot is open, naming
              its end line, dialecte lot station <lot> end <station> --run <run>, checked after the
-             round-taken and worktree refusals and before the risk derivation and the cap; the risk
-             class is derived again from the diff first and appended to risk.jsonl as a derived line
-             only when the snapshot goes ahead, a refused snapshot writing nothing (a derivation
-             that cannot run prints ! risk class not derived: <reason> and appends nothing); the cap
-             of review rounds is the rounds of the higher of the effort's class and the class
-             derived now (else the last derived line's) (low or light 1, medium 2, high 3; the
-             effort is the last line of lot risk --effort, else the lot's; a class above the effort
-             prints ! risk class now <class> (<reason>): cap <cap>); with no effort recorded the cap
-             is 1 and a later round is refused (exit 2) naming dialecte lot risk <folder> --effort
-             low|medium|high --by <who>; a round above the cap of an effort is refused (exit 2),
-             naming what set the cap ((effort <e>), or (effort <e>, risk class <c>) when a class
-             raised it), unless it is the reopen round of a reopen (one per reopen, allowed above
-             the cap) or --beyond-cap --by <who> --reason <text> gives the go-ahead, written to
-             decisions.md as round <n> beyond the cap of <cap>: <reason> before the snapshot (once:
-             a retry finds it); --beyond-cap within the cap, --by or --reason without it, and --by
-             or --reason holding a forbidden word are refused (exit 2), nothing written
+             round-taken and worktree refusals and before the risk derivation and the cap; a
+             snapshot of a store lot is also refused (exit 2, nothing written) while uncommitted
+             test code or production changed after the lot's last station end outside any station,
+             naming each file, the route (undo each change, take the snapshot again) and the station
+             that writes each kind, when the walk next names it, or while a merge or rebase is in
+             progress; checked after the open edit station; a lot with no end yet, an end without
+             stateTree or a tree git no longer holds is not checked; a git read of the worktree that
+             fails stops the snapshot (exit 1, nothing written); the risk class is derived again
+             from the diff first and appended to risk.jsonl as a derived line only when the snapshot
+             goes ahead, a refused snapshot writing nothing (a derivation that cannot run prints !
+             risk class not derived: <reason> and appends nothing); the cap of review rounds is the
+             rounds of the higher of the effort's class and the class derived now (else the last
+             derived line's) (low or light 1, medium 2, high 3; the effort is the last line of lot
+             risk --effort, else the lot's; a class above the effort prints ! risk class now <class>
+             (<reason>): cap <cap>); with no effort recorded the cap is 1 and a later round is
+             refused (exit 2) naming dialecte lot risk <folder> --effort low|medium|high --by <who>;
+             a round above the cap of an effort is refused (exit 2), naming what set the cap
+             ((effort <e>), or (effort <e>, risk class <c>) when a class raised it), unless it is
+             the reopen round of a reopen (one per reopen, allowed above the cap) or --beyond-cap
+             --by <who> --reason <text> gives the go-ahead, written to decisions.md as round <n>
+             beyond the cap of <cap>: <reason> before the snapshot (once: a retry finds it);
+             --beyond-cap within the cap, --by or --reason without it, and --by or --reason holding
+             a forbidden word are refused (exit 2), nothing written
   choice - appends | decision | who | yyyy-mm-dd | to <folder>/decisions.md (made when absent)
   choice - a decision the go-ahead reader would read as a beyond-cap go-ahead is refused (exit 2):
            lot snapshot --beyond-cap writes it
@@ -1500,7 +1510,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     nothing written`, the word never printed) are refused, exit 2, nothing written; an existing round
     stays exit 1. In a store lot's folder, `--beyond-cap --by` is a person's signature: it runs from the main checkout
     of the lot's repository and never names an orchestrator, a lot session or a station (exit 2, nothing written);
-    the same holds for a `lot risk --effort` that raises the cap.
+    the same holds for a `lot risk --effort` that raises the cap. A
+    snapshot of a store lot is also refused (exit 2, nothing written) while uncommitted test code or production changed
+    after the lot's last station end outside any station, naming each file, the route (undo each change, take the
+    snapshot again) and the station that writes each kind, when the walk next names it, or while a merge or rebase is in
+    progress; this is checked after the open edit station and before the risk derivation and the cap. A lot with no end
+    yet, an end without `stateTree` or a tree git no longer holds is not checked; a git read of the worktree that fails
+    stops the snapshot (exit 1, nothing written).
   - `lot verify <id|folder> --by <who> --note <text>`, run from the main checkout of the lot's repository, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
@@ -1686,11 +1702,15 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused for a missing `--run`, a run of another station, a step, round or attempt given at an end, a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
     (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
-    names `shared` and `outside` are the report's own labels and are refused. A `start` of a test-writer, implementer or
-    fixer is refused (exit 2, nothing written) while uncommitted files of the kinds it writes (test code, production, a
-    fixer both; markdown outside test code is free, deletions are not counted) changed after the last `end` (its
-    `stateTree` against the tree now); a lot with no end yet, an end without `stateTree` or a tree git no longer holds is
-    not checked; a git read of the worktree that fails stops the start (exit 1, nothing written) with its own line. `lot station <id> --from
+    names `shared` and `outside` are the report's own labels and are refused. A `start` of any
+    station is refused (exit 2, nothing written) while uncommitted test code or production changed after the last `end`
+    (its `stateTree` against the tree now), outside any station; markdown outside test code is free, deletions are not
+    counted. A station that writes every listed kind (test-writer test code, implementer and implementer-strong
+    production, fixer both) prints the files and the route to make the change inside itself; any other start prints the
+    files, the route (undo each change, start again) and, per kind, the station that writes it, when the walk next
+    names it (before the first snapshot test-writer or implementer, after it the fixer). A merge or rebase in progress is refused (finish and
+    commit it first). A lot with no end yet, an end without `stateTree` or a tree git no longer holds is not checked; a
+    git read of the worktree that fails stops the start (exit 1, nothing written) with its own line. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.

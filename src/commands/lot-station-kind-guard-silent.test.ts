@@ -1,42 +1,38 @@
 /**
  * The cases of `lot station start` where the kind guard stays silent or another check answers first (ST-1): no end yet,
- * an end written before `stateTree`, a pruned tree, a station with no kind, an ignored file, a
- * repeated `--event`, an open edit station; and the refusal through `--from <file.json>`, `--json` and a round's fixer.
+ * an end written before `stateTree`, a pruned tree, an ignored file, a repeated `--event`, an open edit station; and the
+ * refusal through `--from <file.json>`, `--json` and a round's fixer.
  */
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { eventsOf, recordWalkUpTo, station } from '../../test/lot-station-workspace.ts'
-import { judgingStation } from '../../test/runner-attestation.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
-import {
-	playMoves,
-	setIdentityEffort,
-	writeLotBrief,
-} from '../../test/station-records-workspace.ts'
 import { STATION_TREE_ANCHOR_STATION } from '../../test/station-tree-lot.constants.ts'
-import { createStationTreeLot, rawEndLines, recordAnchorEnd } from '../../test/station-tree-lot.ts'
+import {
+	createBriefTreeLot,
+	createStationTreeLot,
+	rawEndLines,
+	recordAnchorEnd,
+	reviewerRoundOne,
+	overwrite,
+	refusalLines,
+} from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { RUNNING_EDIT_REFUSAL } from '../lib/store/running-edit-refusal.constants.ts'
-import {
-	STATION_FILE_KIND_WORDS,
-	STATION_KIND_LINES,
-} from '../lib/store/station-kind-refusal.constants.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
+import type { ListedFile } from '../../test/station-tree-lot.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { StationFileKind } from '../lib/store/station-kind-refusal.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
 const VERB = 'lot station'
-
-type ListedFile = { kind: StationFileKind; file: string }
 
 /** What the final start must answer. */
 type Expected =
@@ -51,10 +47,6 @@ type Row = {
 	given: (lot: StationLot) => () => CommandResult
 	station: string
 	expected: Expected
-}
-
-function overwrite(params: { lot: StationLot; file: string; text: string }): void {
-	writeFileSync(join(params.lot.worktree, params.file), params.text)
 }
 
 function modifyA(lot: StationLot): void {
@@ -74,29 +66,6 @@ function appendEndWithoutTree(params: { lot: StationLot }): void {
 	appendFileSync(params.lot.eventsFile, `${JSON.stringify(later)}\n`)
 }
 
-/** The refusal lines the verb prints when `files` are listed. */
-function refusalLines(params: { lot: StationLot; station: string; files: ListedFile[] }): string[] {
-	const { lot, files } = params
-	const [end] = rawEndLines({ lot }).slice(-1)
-	const values = { verb: VERB, station: params.station, lot: lot.name }
-	return [
-		fillMessage({
-			template: STATION_KIND_LINES.head,
-			values: { ...values, run: String(end?.run), at: String(end?.at) },
-		}),
-		...files.map((each) =>
-			fillMessage({
-				template: STATION_KIND_LINES.file,
-				values: { kind: STATION_FILE_KIND_WORDS[each.kind], file: each.file },
-			}),
-		),
-		fillMessage({
-			template: STATION_KIND_LINES.route,
-			values: { station: params.station, tree: String(end?.stateTree) },
-		}),
-	]
-}
-
 /** The running-edit line for the last start of the lot's events. */
 function runningLine(params: { lot: StationLot }): string {
 	const starts = eventsOf(params.lot).filter((event) => event.kind === 'station.start')
@@ -107,14 +76,6 @@ function runningLine(params: { lot: StationLot }): string {
 	})
 }
 
-/** A lot with a one-step brief at effort medium, whose worktree is a git repository. */
-function createBriefTreeLot(): StationLot {
-	const lot = createStationTreeLot()
-	setIdentityEffort({ lot, level: 'medium' })
-	writeLotBrief({ lot, stepCount: 1 })
-	return lot
-}
-
 /**
  * The anchor end of the rows (a test-reviewer of step 1 through the verb), after the walk's records before it: a station
  * starts only as the walk's next. The run.
@@ -122,36 +83,6 @@ function createBriefTreeLot(): StationLot {
 function recordWalkedAnchorEnd(params: { lot: StationLot }): string {
 	recordWalkUpTo({ lot: params.lot, station: STATION_TREE_ANCHOR_STATION, step: 1 })
 	return recordAnchorEnd(params)
-}
-
-/** A test-writer run of step 1 through the verb, between the walk's records before and after it: the last end with a tree, the test review next. */
-function recordWalkedTestWriterEnd(params: { lot: StationLot }): void {
-	const { lot } = params
-	recordWalkUpTo({ lot, station: 'test-writer', step: 1 })
-	const started = station(lot, ['start', 'test-writer', '--step', '1'])
-	const run = /--run (\S+)/.exec(started.output)?.[1]
-	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = station(lot, ['end', 'test-writer', '--run', run])
-	if (ended.exitCode !== 0) throw new Error(`the test-writer end failed: ${ended.output}`)
-	recordWalkUpTo({ lot, station: 'test-reviewer', step: 1 })
-}
-
-/**
- * A reviewer run of round 1 through the verb that asks a fix, after the walk's records before it and snapshot 1: the
- * anchor end of the fixer rows.
- */
-function reviewerRoundOne(params: { lot: StationLot }): void {
-	const { lot } = params
-	recordWalkUpTo({ lot, station: 'reviewer', round: 1 })
-	playMoves({ lot, moves: [{ snapshot: 1 }] })
-	const started = judgingStation({ lot, words: ['start', 'reviewer', '--round', '1'] })
-	const run = /--run (\S+)/.exec(started.output)?.[1]
-	if (run === undefined) throw new Error(`no run in the start answer: ${started.output}`)
-	const ended = judgingStation({
-		lot,
-		words: ['end', 'reviewer', '--run', run, '--verdict', 'fix-then-repass'],
-	})
-	if (ended.exitCode !== 0) throw new Error(`the reviewer end failed: ${ended.output}`)
 }
 
 const rows: Row[] = [
@@ -185,16 +116,6 @@ const rows: Row[] = [
 			return () => station(lot, ['start', 'implementer', '--step', '1'])
 		},
 		station: 'implementer',
-		expected: { answer: 'written' },
-	},
-	{
-		name: 'K16: src/a.ts modified after the end, test-reviewer start → written (a station with no kind)',
-		given: (lot) => {
-			recordWalkedTestWriterEnd({ lot })
-			modifyA(lot)
-			return () => judgingStation({ lot, words: ['start', 'test-reviewer', '--step', '1'] })
-		},
-		station: 'test-reviewer',
 		expected: { answer: 'written' },
 	},
 	{
