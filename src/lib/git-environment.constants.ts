@@ -22,4 +22,11 @@ export const REPOSITORY_ENVIRONMENT_VARIABLES = [
 	'GIT_GRAFT_FILE',
 	'GIT_NO_REPLACE_OBJECTS',
 	'GIT_REPLACE_REF_BASE',
+	// where the refs are kept and which part of them is seen
+	'GIT_REFERENCE_BACKEND',
+	'GIT_NAMESPACE',
+	// the folder that holds back the objects a receive hook has not accepted yet
+	'GIT_QUARANTINE_PATH',
+	// which tree the attributes are read from
+	'GIT_ATTR_SOURCE',
 ] as const
