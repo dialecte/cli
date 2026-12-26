@@ -56,7 +56,7 @@ describe('the cli’s own package.json', () => {
 	it('dialecte.contrib.steps is the docs build and dialecte.tdd is kept', () => {
 		expect(readPackageJson(CLI_ROOT).dialecte).toMatchObject({
 			contrib: { steps: [{ name: 'docs', run: 'npm run doc:build' }] },
-			tdd: { production: ['test/suite-guard'] },
+			tdd: { production: ['test/suite-guard', 'test/conformance/harness'] },
 		})
 	})
 })
