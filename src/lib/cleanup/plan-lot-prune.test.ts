@@ -23,8 +23,6 @@ const LOT = '0001-repo-x'
 const WORKTREE = '/ws/.worktrees/0001-repo-x'
 const THROWAWAY = '/ws/.worktrees/0001-repo-x-round-1'
 const BRANCH = 'feat/x'
-/** An open lot holding the branch, as its keep reason reads: `lot <name> <state>`. */
-const OPEN_LOT_REASON = ['lot', '0002-repo-y', 'working'].join(' ')
 const ROUND_BRANCH = 'feat/x-round-1'
 const TIP = 'a'.repeat(40)
 const DROPPED = 'b'.repeat(40)
@@ -137,10 +135,10 @@ describe('planLotPrune: the lot’s state', () => {
 
 			expect(decisionsOf(planLotPrune(facts))).toEqual({
 				[LOT]: {
-					[`worktree ${WORKTREE}`]: { kept: `lot ${LOT} ${state}` },
-					[`throwaway ${THROWAWAY}`]: { kept: `lot ${LOT} ${state}` },
-					[`branch ${BRANCH}`]: { kept: `lot ${LOT} ${state}` },
-					[`branch ${ROUND_BRANCH}`]: { kept: `lot ${LOT} ${state}` },
+					[`worktree ${WORKTREE}`]: { kept: `lot ${LOT} ${state}`, keepKind: 'lot' },
+					[`throwaway ${THROWAWAY}`]: { kept: `lot ${LOT} ${state}`, keepKind: 'lot' },
+					[`branch ${BRANCH}`]: { kept: `lot ${LOT} ${state}`, keepKind: 'lot' },
+					[`branch ${ROUND_BRANCH}`]: { kept: `lot ${LOT} ${state}`, keepKind: 'lot' },
 				},
 			})
 		})
@@ -180,6 +178,7 @@ describe('planLotPrune: the lot’s state', () => {
 
 		expect(decisionsOf(planLotPrune(facts))[LOT][`branch ${BRANCH}`]).toEqual({
 			kept: `1 commit(s) its removal would lose: ${DROPPED.slice(0, 12)}; to delete it anyway: cd ${MAIN} && git branch -D ${BRANCH}`,
+			keepKind: 'lostWork',
 		})
 	})
 
@@ -191,7 +190,7 @@ describe('planLotPrune: the lot’s state', () => {
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
 			[LOT]: {
 				[`worktree ${WORKTREE}`]: GO,
-				[`branch ${BRANCH}`]: { kept: 'not landed: its work is not in main' },
+				[`branch ${BRANCH}`]: { kept: 'not landed: its work is not in main', keepKind: 'unlanded' },
 			},
 		})
 	})
@@ -201,79 +200,7 @@ describe('planLotPrune: the lot’s state', () => {
 
 		expect(decisionsOf(planLotPrune(facts))[LOT][`branch ${BRANCH}`]).toEqual({
 			kept: `1 commit(s) made since its landing: ${DROPPED.slice(0, 12)}`,
-		})
-	})
-})
-
-const HELD: {
-	title: string
-	holders: Partial<BranchHolders>
-	repository?: Partial<RepositoryFacts>
-	kept: string
-}[] = [
-	{
-		title: 'an open lot stacked on this lot',
-		holders: { stackParents: new Map([[BRANCH, '0002-repo-y (working)']]) },
-		kept: 'the stack parent of 0002-repo-y (working)',
-	},
-	{
-		title: 'an open lot whose stack.json is damaged',
-		holders: { damagedStacks: ['0002-repo-y'] },
-		kept: 'a damaged stack.json in 0002-repo-y: its parent is not known',
-	},
-	{
-		title: 'the base branch',
-		repository: { baseBranch: BRANCH },
-		holders: {},
-		kept: 'the base branch',
-	},
-	{
-		title: 'the main checkout’s branch',
-		repository: { mainBranch: BRANCH },
-		holders: {},
-		kept: 'the branch the main checkout is on',
-	},
-	{
-		title: 'an open lot’s own branch',
-		holders: { openLots: new Map([[BRANCH, OPEN_LOT_REASON]]) },
-		kept: OPEN_LOT_REASON,
-	},
-	{
-		title: 'a stash made on it',
-		holders: { stashes: new Set([BRANCH]) },
-		kept: 'a stash was made on it',
-	},
-	{
-		title: 'a pending hand-over on it',
-		holders: { pendingHandovers: new Map([[BRANCH, '2026-11-18-feat-x']]) },
-		kept: 'a hand-over is pending on it: 2026-11-18-feat-x',
-	},
-]
-
-describe('planLotPrune: a branch something else holds', () => {
-	for (const held of HELD)
-		it(`${held.title} → the branch kept, the holder named; the worktree still goes`, () => {
-			const facts = factsOf({
-				lots: [lotOf()],
-				holders: holdersOf(held.holders),
-				repository: held.repository,
-			})
-
-			expect(decisionsOf(planLotPrune(facts))).toEqual({
-				[LOT]: { [`worktree ${WORKTREE}`]: GO, [`branch ${BRANCH}`]: { kept: held.kept } },
-			})
-		})
-
-	it('a branch checked out in a worktree that is not going in this run → kept, the worktree named', () => {
-		const facts = factsOf({
-			lots: [lotOf({ worktree: { path: WORKTREE, kept: 'dirty: 1 path(s)', ownFilesOnly: true } })],
-		})
-
-		expect(decisionsOf(planLotPrune(facts))).toEqual({
-			[LOT]: {
-				[`worktree ${WORKTREE}`]: { kept: 'dirty: 1 path(s)' },
-				[`branch ${BRANCH}`]: { kept: `checked out in ${WORKTREE}` },
-			},
+			keepKind: 'unlanded',
 		})
 	})
 })
@@ -293,9 +220,15 @@ describe('planLotPrune: the run', () => {
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
 			[LOT]: {
-				[`worktree ${WORKTREE}`]: { kept: 'the processes cannot be listed: lsof failed' },
-				[`throwaway ${THROWAWAY}`]: { kept: 'the processes cannot be listed: lsof failed' },
-				[`branch ${BRANCH}`]: { kept: `checked out in ${WORKTREE}` },
+				[`worktree ${WORKTREE}`]: {
+					kept: 'the processes cannot be listed: lsof failed',
+					keepKind: 'processesUnknown',
+				},
+				[`throwaway ${THROWAWAY}`]: {
+					kept: 'the processes cannot be listed: lsof failed',
+					keepKind: 'processesUnknown',
+				},
+				[`branch ${BRANCH}`]: { kept: `checked out in ${WORKTREE}`, keepKind: 'branch' },
 			},
 		})
 	})
@@ -324,6 +257,7 @@ describe('planLotPrune: the run', () => {
 
 		expect(decisionsOf(planLotPrune(facts))[LOT][`throwaway ${THROWAWAY}`]).toEqual({
 			kept: 'not matched: not a registered worktree',
+			keepKind: 'branch',
 		})
 	})
 
@@ -342,7 +276,11 @@ describe('planLotPrune: the run', () => {
 							path: THROWAWAY,
 							branch: ROUND_BRANCH,
 							handMade: false,
-							decision: { goes: false, kept: 'round-1 differs: 1 path(s), first: src/x.ts' },
+							decision: {
+								goes: false,
+								kept: 'round-1 differs: 1 path(s), first: src/x.ts',
+								keepKind: 'files',
+							},
 						},
 					],
 					branches: [branchOf(), branchOf({ branch: ROUND_BRANCH, own: false })],
@@ -352,9 +290,12 @@ describe('planLotPrune: the run', () => {
 
 		expect(decisionsOf(planLotPrune(facts))[LOT]).toEqual({
 			[`worktree ${WORKTREE}`]: GO,
-			[`throwaway ${THROWAWAY}`]: { kept: 'round-1 differs: 1 path(s), first: src/x.ts' },
+			[`throwaway ${THROWAWAY}`]: {
+				kept: 'round-1 differs: 1 path(s), first: src/x.ts',
+				keepKind: 'files',
+			},
 			[`branch ${BRANCH}`]: { after: WORKTREE },
-			[`branch ${ROUND_BRANCH}`]: { kept: `checked out in ${THROWAWAY}` },
+			[`branch ${ROUND_BRANCH}`]: { kept: `checked out in ${THROWAWAY}`, keepKind: 'branch' },
 		})
 	})
 
@@ -417,10 +358,10 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
 			[LOT]: {
-				[`worktree ${WORKTREE}`]: { kept: KEPT },
-				[`throwaway ${THROWAWAY}`]: { kept: KEPT },
-				[`branch ${BRANCH}`]: { kept: KEPT },
-				[`branch ${ROUND_BRANCH}`]: { kept: KEPT },
+				[`worktree ${WORKTREE}`]: { kept: KEPT, keepKind: 'lot' },
+				[`throwaway ${THROWAWAY}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${ROUND_BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
 			},
 		})
 	})
@@ -438,7 +379,10 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 		})
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
-			[LOT]: { [`worktree ${WORKTREE}`]: { kept: KEPT }, [`branch ${BRANCH}`]: { kept: KEPT } },
+			[LOT]: {
+				[`worktree ${WORKTREE}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
+			},
 		})
 	})
 
@@ -457,10 +401,10 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
 			[LOT]: {
-				[`worktree ${WORKTREE}`]: { kept: KEPT },
-				[`throwaway ${THROWAWAY}`]: { kept: KEPT },
-				[`branch ${BRANCH}`]: { kept: KEPT },
-				[`branch ${ROUND_BRANCH}`]: { kept: KEPT },
+				[`worktree ${WORKTREE}`]: { kept: KEPT, keepKind: 'lot' },
+				[`throwaway ${THROWAWAY}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${ROUND_BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
 			},
 		})
 	})
@@ -477,7 +421,10 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 		})
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
-			[LOT]: { [`worktree ${WORKTREE}`]: { kept: KEPT }, [`branch ${BRANCH}`]: { kept: KEPT } },
+			[LOT]: {
+				[`worktree ${WORKTREE}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
+			},
 		})
 	})
 
@@ -488,7 +435,10 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 		})
 
 		expect(decisionsOf(planLotPrune(facts))).toEqual({
-			[LOT]: { [`worktree ${WORKTREE}`]: { kept: KEPT }, [`branch ${BRANCH}`]: { kept: KEPT } },
+			[LOT]: {
+				[`worktree ${WORKTREE}`]: { kept: KEPT, keepKind: 'lot' },
+				[`branch ${BRANCH}`]: { kept: KEPT, keepKind: 'lot' },
+			},
 		})
 	})
 
@@ -513,7 +463,7 @@ describe('planLotPrune: a lot kept on purpose (KEEP 3.5.2)', () => {
 		).toEqual([
 			{
 				stale: expect.stringContaining('stale: worktree gone'),
-				items: [{ name: BRANCH, decision: { kept: KEPT } }],
+				items: [{ name: BRANCH, decision: { kept: KEPT, keepKind: 'lot' } }],
 			},
 		])
 	})

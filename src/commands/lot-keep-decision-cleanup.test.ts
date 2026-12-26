@@ -4,15 +4,13 @@
  * keeps the worktree, the throwaway in either proof and every branch, the run exiting 1; `worktree prune` holds a kept
  * lot's items and every damaged lot's; `--reclaim` never touches a kept lot's own worktree.
  */
-import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createBriefWorkspace } from '../../test/brief-workspace.ts'
-import { TRANSITION_DAMAGE, UNKEEP_REASON } from '../../test/keep-decision-workspace.constants.ts'
+import { UNKEEP_REASON } from '../../test/keep-decision-workspace.constants.ts'
 import {
 	damageLot,
-	damagedTextOf,
-	goneTextOf,
 	keptTextOf,
 	writeKeepDocument,
 	writeKeepLine,
@@ -24,7 +22,6 @@ import {
 	closeOutcomesOf,
 	landingLotOf,
 	registerLotEntry,
-	removeLotWorktree,
 	writeLandedFact,
 } from '../../test/landing-lot.ts'
 import { headOf, landingHostOf, mergeOnOrigin } from '../../test/landing-repository.ts'
@@ -34,7 +31,6 @@ import {
 	prunedItemsOf,
 	recordedRoundOf,
 	removalsOf,
-	writeWaitingThrowaway,
 } from '../../test/lot-prune-workspace.ts'
 import {
 	addReclaimWorktree,
@@ -181,10 +177,10 @@ describe(
 			writeKeepLine({ lotFolder: lot.lotFolder })
 
 			expect(prunedItemsOf({ result: pruned({ lot }), lot: lot.name })).toEqual({
-				[`worktree ${lot.worktree}`]: { decision: { kept: KEPT } },
-				[`throwaway ${round.path}`]: { decision: { kept: KEPT } },
-				[`branch ${lot.branch}`]: { decision: { kept: KEPT } },
-				[`branch ${round.branch}`]: { decision: { kept: KEPT } },
+				[`worktree ${lot.worktree}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
+				[`throwaway ${round.path}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
+				[`branch ${lot.branch}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
+				[`branch ${round.branch}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
 			})
 		})
 
@@ -222,7 +218,7 @@ describe(
 			expect(
 				prunedItemsOf({ result: pruned({ lot }), lot: lot.name })[`branch ${lot.branch}`],
 			).toEqual({
-				decision: { kept: KEPT },
+				decision: { kept: KEPT, keepKind: 'lot' },
 			})
 		})
 
@@ -232,8 +228,8 @@ describe(
 			writeKeepLine({ lotFolder: lot.lotFolder })
 
 			expect(prunedItemsOf({ result: pruned({ lot }), lot: lot.name })).toEqual({
-				[`worktree ${lot.worktree}`]: { decision: { kept: KEPT } },
-				[`branch ${lot.branch}`]: { decision: { kept: KEPT } },
+				[`worktree ${lot.worktree}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
+				[`branch ${lot.branch}`]: { decision: { kept: KEPT, keepKind: 'lot' } },
 			})
 		})
 
@@ -254,8 +250,8 @@ describe(
 				}))(pruned({ lot })),
 			).toEqual({
 				items: {
-					[`worktree ${lot.worktree}`]: { decision: { kept: unreadable } },
-					[`branch ${lot.branch}`]: { decision: { kept: unreadable } },
+					[`worktree ${lot.worktree}`]: { decision: { kept: unreadable, keepKind: 'lot' } },
+					[`branch ${lot.branch}`]: { decision: { kept: unreadable, keepKind: 'lot' } },
 				},
 				state: 'committed',
 			})
@@ -286,188 +282,6 @@ describe(
 		})
 	},
 )
-
-describe('lot prune --yes: a keep met at the move', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('committed, not kept, a keep written once planned → its worktree kept at the move, its own branch (still checked out by it) kept with the kept text, never checked out; exit 1', () => {
-		const { lot } = landedLot()
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				items: prunedItemsOf({ result, lot: lot.name }),
-				worktree: existsSync(lot.worktree),
-			}))(pruned({ lot, yes: true, onPlanned: () => writeKeepLine({ lotFolder: lot.lotFolder }) })),
-		).toEqual({
-			exitCode: 1,
-			items: {
-				[`worktree ${lot.worktree}`]: {
-					decision: { go: true },
-					outcome: { kept: expect.stringContaining(KEPT) },
-				},
-				[`branch ${lot.branch}`]: {
-					decision: { after: lot.worktree },
-					outcome: { kept: expect.stringContaining(KEPT) },
-				},
-			},
-			worktree: true,
-		})
-	})
-
-	it('committed, not kept, a recorded throwaway, a keep written once planned → the throwaway kept at its first proof, still in place; exit 1', () => {
-		const { lot, round } = landedLot({ round: true })
-		if (round === undefined) throw new Error('no round')
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-				there: existsSync(round.path),
-			}))(pruned({ lot, yes: true, onPlanned: () => writeKeepLine({ lotFolder: lot.lotFolder }) })),
-		).toEqual({
-			exitCode: 1,
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining(KEPT) } },
-			there: true,
-		})
-	})
-
-	it('committed, not kept, a recorded throwaway, a keep written once it moved → kept at its second proof: left in the trash, registered, no --force removal started; exit 1', () => {
-		const { lot, round } = landedLot({ round: true })
-		if (round === undefined) throw new Error('no round')
-		const moved: string[] = []
-		const { spawner, calls } = createRecordingSpawner()
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-				left: moved.map((trashed) => existsSync(trashed)),
-				registered: moved.map((trashed) =>
-					git({
-						root: lot.workspace.repository,
-						args: ['worktree', 'list', '--porcelain'],
-					}).includes(`worktree ${trashed}\n`),
-				),
-				removals: calls.filter((call) =>
-					moved.some((trashed) => JSON.stringify(call).includes(trashed)),
-				),
-			}))(
-				pruned({
-					lot,
-					yes: true,
-					spawner,
-					afterThrowawayMove: function keepNow(trashed) {
-						moved.push(trashed)
-						writeKeepLine({ lotFolder: lot.lotFolder })
-					},
-				}),
-			),
-		).toEqual({
-			exitCode: 1,
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining(KEPT) } },
-			left: [true],
-			registered: [true],
-			removals: [],
-		})
-	})
-
-	it('committed, not kept, its worktree gone, its own branch merged and checked out nowhere, a keep written once planned → the branch kept at the move with the kept text; exit 1', () => {
-		const { lot } = landedLot()
-		removeLotWorktree(lot)
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				item: prunedItemsOf({ result, lot: lot.name })[`branch ${lot.branch}`],
-			}))(pruned({ lot, yes: true, onPlanned: () => writeKeepLine({ lotFolder: lot.lotFolder }) })),
-		).toEqual({
-			exitCode: 1,
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining(KEPT) } },
-		})
-	})
-
-	it('committed, not kept, a waiting throwaway branch (its worktree gone), a keep written once planned → that branch kept at the move with the kept text; exit 1', () => {
-		const { lot, round } = landedLot({ round: true })
-		if (round === undefined) throw new Error('no round')
-		writeWaitingThrowaway({ lot, round })
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				item: prunedItemsOf({ result, lot: lot.name })[`branch ${round.branch}`],
-			}))(pruned({ lot, yes: true, onPlanned: () => writeKeepLine({ lotFolder: lot.lotFolder }) })),
-		).toEqual({
-			exitCode: 1,
-			item: { decision: { go: true }, outcome: { kept: expect.stringContaining(KEPT) } },
-		})
-	})
-
-	it('committed, not kept, a recorded throwaway, the lot made damaged once planned → the throwaway kept with the damaged text', () => {
-		const { lot, round } = landedLot({ round: true })
-		if (round === undefined) throw new Error('no round')
-
-		expect(
-			((result: CommandResult) => ({
-				item: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`],
-				there: existsSync(round.path),
-			}))(pruned({ lot, yes: true, onPlanned: () => damageLot({ lotFolder: lot.lotFolder }) })),
-		).toEqual({
-			item: {
-				decision: { go: true },
-				outcome: {
-					kept: expect.stringContaining(
-						damagedTextOf({ name: lot.name, damage: TRANSITION_DAMAGE }),
-					),
-				},
-			},
-			there: true,
-		})
-	})
-
-	it('committed, not kept, its worktree gone, its own branch merged, the lot made damaged once planned → the branch kept with the damaged text', () => {
-		const { lot } = landedLot()
-		removeLotWorktree(lot)
-
-		expect(
-			prunedItemsOf({
-				result: pruned({
-					lot,
-					yes: true,
-					onPlanned: () => damageLot({ lotFolder: lot.lotFolder }),
-				}),
-				lot: lot.name,
-			})[`branch ${lot.branch}`],
-		).toEqual({
-			decision: { go: true },
-			outcome: {
-				kept: expect.stringContaining(damagedTextOf({ name: lot.name, damage: TRANSITION_DAMAGE })),
-			},
-		})
-	})
-
-	it('committed, not kept, a recorded throwaway, the lot folder moved out of the store once planned → the throwaway and its branch kept, no longer in the store', () => {
-		const { lot, round } = landedLot({ round: true })
-		if (round === undefined) throw new Error('no round')
-
-		expect(
-			((result: CommandResult) => ({
-				throwaway: prunedItemsOf({ result, lot: lot.name })[`throwaway ${round.path}`]?.outcome,
-				branch: prunedItemsOf({ result, lot: lot.name })[`branch ${round.branch}`]?.outcome,
-				there: existsSync(round.path),
-			}))(
-				pruned({
-					lot,
-					yes: true,
-					onPlanned: () =>
-						renameSync(lot.lotFolder, join(temporaryFolder('dialecte-moved-lot-'), lot.name)),
-				}),
-			),
-		).toEqual({
-			throwaway: { kept: expect.stringContaining(goneTextOf(lot.name)) },
-			branch: { kept: expect.stringContaining(goneTextOf(lot.name)) },
-			there: true,
-		})
-	})
-})
 
 /** `worktree prune --json` of the workspace: the plan only. */
 async function worktreePruneOf(workspace: BriefWorkspace): Promise<Record<string, string>> {

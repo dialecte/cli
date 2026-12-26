@@ -17,7 +17,7 @@ import { COMMIT_PLAN_FOLDER } from '../workspace.constants.ts'
 import { linkReaching } from '../worktree/folder-links.ts'
 import { processWorkingIn } from '../worktree/process-folders.ts'
 import { OWNER_NOT_SINGLE } from '../worktree/worktree.constants.ts'
-import { OWNING_ENTRY_STATES } from './clone-decision.constants.ts'
+import { CLONE_KEEP_KINDS, OWNING_ENTRY_STATES } from './clone-decision.constants.ts'
 
 import type { LotRecord } from '../store/lot-items.types.ts'
 import type {
@@ -29,6 +29,7 @@ import type {
 	OwnerLookups,
 	OwnerReads,
 } from './clone-decision.types.ts'
+import type { KeepKind } from './keep.types.ts'
 
 /**
  * The owner reads indexed once, for every clone a plan or an execution decides: each lot by its store folder, the lots
@@ -151,7 +152,7 @@ export function whyKeepClone(params: CloneFacts): CloneKeep | undefined {
 		if (run.state === 'alive') return { tag: 'alive', pid: run.pid }
 		if (run.state === 'unknown')
 			return { tag: 'unknown', why: run.why, ...(run.pid !== undefined && { pid: run.pid }) }
-		if (typeof processes === 'string') return { tag: 'unknown', why: processes }
+		if (typeof processes === 'string') return { tag: 'processesUnknown', why: processes }
 		const working = processWorkingIn({ processes, folder: clone })
 		if (working !== undefined) return { tag: 'process', pid: working.pid }
 		if (typeof links === 'string') return { tag: 'unknown', why: links }
@@ -161,6 +162,18 @@ export function whyKeepClone(params: CloneFacts): CloneKeep | undefined {
 		// the clone went, or cannot be read, while it was looked at: it stays
 		return { tag: 'unreadable', reason: (error as Error).message.trim() }
 	}
+}
+
+/**
+ * The kind a clone keep names.
+ *
+ * @intent name the kind of a clone keep the same way for every remover
+ * @internal
+ */
+export function cloneKindOf(keep: CloneKeep): KeepKind {
+	// a running pid whose start time cannot be compared: its text says it runs
+	if (keep.tag === 'unknown' && keep.pid !== undefined) return 'inUse'
+	return CLONE_KEEP_KINDS[keep.tag]
 }
 
 /** The owner a lot record of the reads names, with the keep read with it. */

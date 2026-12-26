@@ -138,8 +138,8 @@ describe(
 				).toEqual({
 					exitCode: 0,
 					item: {
-						decision: { kept: row.kept(lot) },
-						outcome: { kept: row.kept(lot) },
+						decision: { kept: row.kept(lot), keepKind: 'unread' },
+						outcome: { kept: row.kept(lot), keepKind: 'unread' },
 					},
 					tip: lot.tip,
 				})
@@ -189,8 +189,8 @@ describe(
 					}),
 				).toEqual({
 					item: {
-						decision: { kept: row.kept(lot) },
-						outcome: { kept: row.kept(lot) },
+						decision: { kept: row.kept(lot), keepKind: 'unread' },
+						outcome: { kept: row.kept(lot), keepKind: 'unread' },
 					},
 					there: true,
 				})
@@ -269,6 +269,7 @@ describe(
 					decision: { go: true },
 					outcome: {
 						kept: `1 commit(s) its removal would lose: ${first.tip.slice(0, SHORT_SHA_LENGTH)}`,
+						keepKind: 'lostWork',
 					},
 				},
 				tip: first.tip,
@@ -319,7 +320,10 @@ describe(
 						there: existsSync(lot.worktree),
 					}))(pruneFailing({ lot, pattern: row.pattern })),
 				).toEqual({
-					item: { decision: { kept: row.kept(lot) }, outcome: { kept: row.kept(lot) } },
+					item: {
+						decision: { kept: row.kept(lot), keepKind: 'unread' },
+						outcome: { kept: row.kept(lot), keepKind: 'unread' },
+					},
 					there: true,
 				})
 			})

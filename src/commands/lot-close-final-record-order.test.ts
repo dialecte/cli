@@ -120,7 +120,11 @@ describe(
 			expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
 				exitCode: 1,
 				outcomes: [
-					{ handover: lot.handover, kept: expect.stringContaining('final record not kept') },
+					{
+						handover: lot.handover,
+						kept: expect.stringContaining('final record not kept'),
+						keepKind: 'failed',
+					},
 				],
 				calls: [],
 			})
@@ -148,7 +152,11 @@ describe(
 			expect(closing({ workspace: lot.workspace, names: [lot.handover] })).toMatchObject({
 				exitCode: 1,
 				outcomes: [
-					{ handover: lot.handover, kept: expect.stringContaining('final record not kept') },
+					{
+						handover: lot.handover,
+						kept: expect.stringContaining('final record not kept'),
+						keepKind: 'failed',
+					},
 				],
 			})
 

@@ -124,7 +124,7 @@ function dirtyBeside(lot: LandingLot): { reason: string } {
 	const dirty = targetOf({ lot, later: [] })
 	writeLandedFact({ lot: dirty, tip: dirty.tip })
 	writeFiles({ root: dirty.worktree, files: { 'src/notes.ts': 'export const notes = 1\n' } })
-	return { reason: `dirty: 1 path(s) git status lists in ${dirty.worktree}` }
+	return { reason: 'uncommitted only' }
 }
 
 describe('a lot whose records cannot be read', { timeout: STORE_CASE_TIMEOUT }, () => {
@@ -154,7 +154,7 @@ describe('a lot whose records cannot be read', { timeout: STORE_CASE_TIMEOUT }, 
 			hostUnread: [],
 			leftLots: [left],
 			reclaimed: [],
-			counts: { kinds: { unreadable: 1 }, texts: {} },
+			counts: { kinds: { unreadable: 1 }, keeps: {} },
 		})
 	})
 })
@@ -232,7 +232,7 @@ describe('a landed lot of a removed repository', { timeout: STORE_CASE_TIMEOUT }
 			hostUnread: [],
 			leftLots: [left],
 			reclaimed: [],
-			counts: { kinds: { repositoryGone: 1 }, texts: {} },
+			counts: { kinds: { repositoryGone: 1 }, keeps: {} },
 		})
 	})
 })

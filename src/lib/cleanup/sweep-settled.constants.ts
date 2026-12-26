@@ -1,3 +1,4 @@
+import type { KeepKind } from './keep.types.ts'
 import type { SweepKind } from './sweep-settled.types.ts'
 
 /** How long a sweep may still start a host read, in milliseconds. */
@@ -9,13 +10,34 @@ export const SWEEP_GRACE_MINUTES = 10
 /** The pid lock of a sweep, at the root of the lot store. */
 export const SWEEP_LOCK_FILE = 'sweep.lock'
 
-/** The labels of the sweep's own reasons, in the order the summary line lists them, before the producers' texts. */
+/** The labels of the sweep's own reasons, in the order the summary line lists them, before the keep labels. */
 export const SWEEP_KIND_LABELS: Readonly<Record<SweepKind, string>> = {
 	notSettled: 'not settled',
 	hostUnread: 'host unread',
 	staleRegistration: 'stale registration',
 	unreadable: 'unreadable',
 	repositoryGone: 'repository gone',
+}
+
+/** The labels of the kinds an item is kept under, in the order the summary line lists them. */
+export const SWEEP_KEEP_LABELS: Readonly<Record<KeepKind, string>> = {
+	lot: 'lot held',
+	handover: 'hand-over',
+	unlanded: 'not landed',
+	lostWork: 'would lose commits',
+	files: 'only copy',
+	dirty: 'uncommitted',
+	ownFiles: 'uncommitted only',
+	inUse: 'in use',
+	processesUnknown: 'processes unknown',
+	locked: 'locked',
+	link: 'linked',
+	branch: 'branch held',
+	notTarget: 'nothing to close',
+	unread: 'not read',
+	failed: 'failed',
+	leftInTrash: 'left in trash',
+	gone: 'gone',
 }
 
 /** The summary line of a sweep; `{...}` filled, `{n}` the lots counted in `{c}` or `{m}`. */
@@ -56,5 +78,5 @@ export const SWEEP_FAILED = 'sweep: {message}'
 /** One reason's count in the summary line. */
 export const SWEEP_REASON_COUNT = '{count} {reason}'
 
-/** What separates the counts of the summary line: the sweep's own labels, then the producers' texts sorted. */
+/** What separates the counts of the summary line: the sweep's own labels, then the keep labels. */
 export const SWEEP_REASON_SEPARATOR = ', '

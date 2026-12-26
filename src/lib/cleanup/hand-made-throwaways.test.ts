@@ -57,7 +57,13 @@ function landedLot(): LandingLot {
 /** The fate of a hand-made throwaway holding `src/x.ts` in a version no commit holds: kept, the path named. */
 function heldNowhere(lot: LandingLot): { item: PrunedItems[string]; there: boolean } {
 	const reason = `hand-made throwaway of ${lot.name}: 1 path(s) held nowhere, first: ${LANDING_LOT_FILE}`
-	return { item: { decision: { kept: reason }, outcome: { kept: reason } }, there: true }
+	return {
+		item: {
+			decision: { kept: reason, keepKind: 'files' },
+			outcome: { kept: reason, keepKind: 'files' },
+		},
+		there: true,
+	}
 }
 
 /** A worktree `.worktrees/0009-repo-red-check` on a new branch `red-check` cut at `from`: its real path. */

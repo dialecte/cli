@@ -148,7 +148,7 @@ function closeFeatureLots(
 		}),
 		clones: clones.flatMap((clone) =>
 			clone.owner === undefined && 'kept' in clone.decision
-				? [{ clone: clone.clone, kept: clone.decision.kept }]
+				? [{ clone: clone.clone, ...clone.decision }]
 				: [],
 		),
 	}

@@ -26,6 +26,7 @@ import { planLotPrune } from './plan-lot-prune.ts'
 import {
 	SWEEP_FAILED,
 	SWEEP_GRACE_MINUTES,
+	SWEEP_KEEP_LABELS,
 	SWEEP_KIND_LABELS,
 	SWEEP_LEFT_LINE,
 	SWEEP_LEFT_REASON,
@@ -45,6 +46,7 @@ import type { HostAdapter } from '../host/host.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { ListedWorktree } from '../worktree/worktree.types.ts'
 import type { LotPruneOutcomes } from './act-lot-prune.types.ts'
+import type { KeepKind } from './keep.types.ts'
 import type {
 	LotFacts,
 	LotPruneFacts,
@@ -57,6 +59,7 @@ import type {
 	LeftLot,
 	OutsideRead,
 	ReclaimedItem,
+	SweepCounts,
 	SweepKind,
 	SweepLot,
 	SweepParams,
@@ -103,7 +106,7 @@ function sweepOtherLotsOf(params: SweepParams): SweepResult {
 			hostUnread: [],
 			leftLots: [],
 			reclaimed: [],
-			counts: { kinds: {}, texts: {} },
+			counts: { kinds: {}, keeps: {} },
 			staleLots: [],
 			reclaimFailed: undefined,
 		}
@@ -266,7 +269,7 @@ function runOfSweep(params: {
 		reclaimed: reclaim.reclaimed,
 		counts: {
 			kinds: Object.fromEntries(Object.entries(kinds).filter(([, count]) => count > 0)),
-			texts: countedTextsOf(kept),
+			keeps: countedKeepsOf(kept),
 		},
 		staleLots: decided.filter((lot) => lot.stale.length > 0).map((lot) => lot.lot),
 		reclaimFailed: reclaim.failed,
@@ -386,7 +389,7 @@ function isKeptForOwnFiles(params: { facts: LotPruneFacts; path: string }): bool
 					kept === undefined &&
 					worktree !== undefined &&
 					'kept' in worktree &&
-					worktree.ownFilesOnly,
+					worktree.keepKind === 'ownFiles',
 			),
 	)
 }
@@ -444,17 +447,17 @@ function sweptOf(params: { plan: LotPrunePlan; outcomes: LotPruneOutcomes }): {
 					: params.outcomes.get(outcomeKeyOf({ lot: lot.lot, item }))
 			if (outcome !== undefined && 'removed' in outcome) closed.push(swept)
 			else if (outcome !== undefined && 'kept' in outcome)
-				kept.push({ ...swept, reason: outcome.kept })
+				kept.push({ ...swept, reason: outcome.kept, keepKind: outcome.keepKind })
 			else throw new Error(`no outcome for ${item.item} ${item.name} of lot ${lot.lot}`)
 		}
 	return { closed, kept }
 }
 
-/** How many items were kept under each reason, the reason as its producer gave it. */
-function countedTextsOf(kept: readonly KeptItem[]): Record<string, number> {
-	const texts = new Map<string, number>()
-	for (const { reason } of kept) texts.set(reason, (texts.get(reason) ?? 0) + 1)
-	return Object.fromEntries(texts)
+/** How many items were kept under each kind. */
+function countedKeepsOf(kept: readonly KeptItem[]): SweepCounts['keeps'] {
+	const keeps = new Map<KeepKind, number>()
+	for (const { keepKind } of kept) keeps.set(keepKind, (keeps.get(keepKind) ?? 0) + 1)
+	return Object.fromEntries(keeps)
 }
 
 /**
@@ -477,9 +480,13 @@ export function sweepLineOf(params: {
 			const count = counts.kinds[kind]
 			return count === undefined ? [] : [[count, SWEEP_KIND_LABELS[kind]]]
 		}),
-		...Object.keys(counts.texts)
-			.sort()
-			.map((text): [number, string] => [counts.texts[text], text]),
+		...(Object.keys(SWEEP_KEEP_LABELS) as KeepKind[]).flatMap(function labelled(kind): [
+			number,
+			string,
+		][] {
+			const count = counts.keeps[kind]
+			return count === undefined ? [] : [[count, SWEEP_KEEP_LABELS[kind]]]
+		}),
 	]
 	const ofOwnKinds = Object.values(counts.kinds).reduce((sum, count) => sum + count, 0)
 	const values = {

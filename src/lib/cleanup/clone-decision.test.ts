@@ -171,7 +171,7 @@ const KEEP_ROWS: KeepRow[] = [
 			const why = 'the processes cannot be listed: lsof failed'
 			return {
 				facts: { ...freeFactsOf(deadClone()), processes: why },
-				expected: { tag: 'unknown', why },
+				expected: { tag: 'processesUnknown', why },
 			}
 		},
 	},

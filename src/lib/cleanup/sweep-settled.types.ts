@@ -4,6 +4,7 @@ import type {
 	ListedWorktree,
 	ProcessFolder,
 } from '../worktree/worktree.types.ts'
+import type { KeepKind } from './keep.types.ts'
 
 /** What a sweep of a repository's settled lots takes. */
 export type SweepParams = {
@@ -38,7 +39,7 @@ export type SweepLot = {
 export type SweptItem = { lot: string; item: 'worktree' | 'throwaway'; path: string }
 
 /** An item the sweep kept, with why. */
-export type KeptItem = SweptItem & { reason: string }
+export type KeptItem = SweptItem & { reason: string; keepKind: KeepKind }
 
 /**
  * A lot the sweep left, with why: the store cannot read its records (its folder named), or its repository is gone (the
@@ -55,12 +56,12 @@ export type SweepKind =
 	| 'repositoryGone'
 
 /**
- * Everything not closed, counted: lots left for a reason of the sweep's own, and items kept under the full text their
- * producer gave. Their sum is the summary line's kept.
+ * Everything not closed, counted: lots left for a reason of the sweep's own, and items kept under the kind of their
+ * keep. Their sum is the summary line's kept.
  */
 export type SweepCounts = {
 	kinds: Partial<Record<SweepKind, number>>
-	texts: Record<string, number>
+	keeps: Partial<Record<KeepKind, number>>
 }
 
 /** A kept worktree whose node_modules the sweep went to move, by real path: whether it moved, and the reclaim's own line. */

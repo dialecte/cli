@@ -11,6 +11,7 @@ import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 
 import type { HostNouns } from '../host/host.types.ts'
 import type { SettledLot } from '../landing/lot-landing.types.ts'
+import type { Keep } from './keep.types.ts'
 import type {
 	BranchFacts,
 	BranchHolders,
@@ -171,9 +172,10 @@ function worktreeDecision(params: {
 	open: string | undefined
 }): ItemDecision {
 	const { repository, worktree, open } = params
-	if (open !== undefined) return { kept: open }
-	if (repository.processes !== 'known') return { kept: repository.processes }
-	return 'kept' in worktree ? { kept: worktree.kept } : { go: true }
+	if (open !== undefined) return { kept: open, keepKind: 'lot' }
+	if (repository.processes !== 'known')
+		return { kept: repository.processes, keepKind: 'processesUnknown' }
+	return 'kept' in worktree ? { kept: worktree.kept, keepKind: worktree.keepKind } : { go: true }
 }
 
 /** A throwaway: kept with its lot's state, the processes not known, not matched, its keep rule or its proof's reason. */
@@ -183,8 +185,9 @@ function throwawayDecision(params: {
 	open: string | undefined
 }): ItemDecision {
 	const { repository, throwaway, open } = params
-	if (open !== undefined) return { kept: open }
-	if (repository.processes !== 'known') return { kept: repository.processes }
+	if (open !== undefined) return { kept: open, keepKind: 'lot' }
+	if (repository.processes !== 'known')
+		return { kept: repository.processes, keepKind: 'processesUnknown' }
 	const { decision } = throwaway
 	if ('notMatched' in decision)
 		return {
@@ -192,8 +195,9 @@ function throwawayDecision(params: {
 				template: PRUNE_PLAN_TEXTS.notMatched,
 				values: { why: decision.notMatched },
 			}),
+			keepKind: 'branch',
 		}
-	if ('kept' in decision) return { kept: decision.kept }
+	if ('kept' in decision) return { kept: decision.kept, keepKind: decision.keepKind }
 	return { go: true }
 }
 
@@ -210,24 +214,25 @@ function branchDecision(params: {
 	going: ReadonlySet<string>
 }): ItemDecision {
 	const { repository, lot, branch, open } = params
-	if (open !== undefined) return { kept: open }
+	if (open !== undefined) return { kept: open, keepKind: 'lot' }
 	if (branch.notMatched !== undefined)
 		return {
 			kept: fillMessage({
 				template: PRUNE_PLAN_TEXTS.notMatched,
 				values: { why: branch.notMatched },
 			}),
+			keepKind: 'branch',
 		}
-	if (branch.unread !== undefined) return { kept: branch.unread }
+	if (branch.unread !== undefined) return { kept: branch.unread, keepKind: 'unread' }
 	const held = heldBy({ repository, branch: branch.branch })
-	if (held !== undefined) return { kept: held }
+	if (held !== undefined) return held
 	const kept = keptByWork({ repository, lot, branch })
-	if (kept !== undefined) return { kept }
+	if (kept !== undefined) return kept
 	const checkedOut = repository.holders.checkedOut.get(branch.branch)
 	if (checkedOut === undefined) return { go: true }
 	// its worktree a removal left in the trash: the branch stays with that worktree's reason
 	const left = repository.leftInTrash?.get(checkedOut)
-	if (left !== undefined) return { kept: left }
+	if (left !== undefined) return { kept: left, keepKind: 'leftInTrash' }
 	return params.going.has(checkedOut)
 		? { after: checkedOut }
 		: {
@@ -235,6 +240,7 @@ function branchDecision(params: {
 					template: PRUNE_PLAN_TEXTS.checkedOut,
 					values: { worktree: checkedOut },
 				}),
+				keepKind: 'branch',
 			}
 }
 
@@ -243,28 +249,34 @@ function keptByWork(params: {
 	repository: RepositoryFacts
 	lot: LotFacts
 	branch: BranchFacts
-}): string | undefined {
+}): Keep | undefined {
 	const { repository, lot, branch } = params
 	if (branch.lost.length > 0) {
 		const lost = lostWorkText(branch.lost)
-		return lot.state === 'canceled'
-			? fillMessage({
-					template: PRUNE_PLAN_TEXTS.deleteAnyway,
-					values: { lost, main: repository.main, branch: branch.branch },
-				})
-			: lost
+		return {
+			kept:
+				lot.state === 'canceled'
+					? fillMessage({
+							template: PRUNE_PLAN_TEXTS.deleteAnyway,
+							values: { lost, main: repository.main, branch: branch.branch },
+						})
+					: lost,
+			keepKind: 'lostWork',
+		}
 	}
 	return landingKeep({ settled: lot.settled, branch })
 }
 
 /** What else holds a branch, by name: its reason, or undefined. */
-function heldBy(params: { repository: RepositoryFacts; branch: string }): string | undefined {
+function heldBy(params: { repository: RepositoryFacts; branch: string }): Keep | undefined {
 	const { repository, branch } = params
 	const { holders } = repository
-	if (branch === repository.baseBranch) return PRUNE_PLAN_TEXTS.baseBranch
-	if (branch === repository.mainBranch) return PRUNE_PLAN_TEXTS.mainBranch
+	if (branch === repository.baseBranch)
+		return { kept: PRUNE_PLAN_TEXTS.baseBranch, keepKind: 'branch' }
+	if (branch === repository.mainBranch)
+		return { kept: PRUNE_PLAN_TEXTS.mainBranch, keepKind: 'branch' }
 	const openLot = holders.openLots.get(branch)
-	if (openLot !== undefined) return openLot
+	if (openLot !== undefined) return { kept: openLot, keepKind: 'lot' }
 	return heldByOthers({ holders, branch })
 }
 
@@ -278,28 +290,39 @@ function heldBy(params: { repository: RepositoryFacts; branch: string }): string
 export function heldByOthers(params: {
 	holders: Omit<BranchHolders, 'openLots' | 'checkedOut'>
 	branch: string
-}): string | undefined {
+}): Keep | undefined {
 	const { holders, branch } = params
 	const child = holders.stackParents.get(branch)
 	if (child !== undefined)
-		return fillMessage({ template: PRUNE_PLAN_TEXTS.stackParent, values: { child } })
+		return {
+			kept: fillMessage({ template: PRUNE_PLAN_TEXTS.stackParent, values: { child } }),
+			keepKind: 'branch',
+		}
 	const [damaged] = holders.damagedStacks
 	if (damaged !== undefined)
-		return fillMessage({ template: PRUNE_PLAN_TEXTS.damagedStack, values: { child: damaged } })
+		return {
+			kept: fillMessage({ template: PRUNE_PLAN_TEXTS.damagedStack, values: { child: damaged } }),
+			keepKind: 'unread',
+		}
 	const handover = holders.pendingHandovers.get(branch)
 	if (handover !== undefined)
-		return fillMessage({ template: PRUNE_PLAN_TEXTS.pendingHandover, values: { name: handover } })
-	if (holders.stashes.has(branch)) return PRUNE_PLAN_TEXTS.stash
-	return holders.stashesUnread
+		return {
+			kept: fillMessage({ template: PRUNE_PLAN_TEXTS.pendingHandover, values: { name: handover } }),
+			keepKind: 'handover',
+		}
+	if (holders.stashes.has(branch)) return { kept: PRUNE_PLAN_TEXTS.stash, keepKind: 'branch' }
+	return holders.stashesUnread === undefined
+		? undefined
+		: { kept: holders.stashesUnread, keepKind: 'unread' }
 }
 
 /** Why a terminal lot's branch stays by its landing: not landed, not read, or work since; undefined: it may go. */
-function landingKeep(params: { settled: SettledLot; branch: BranchFacts }): string | undefined {
+function landingKeep(params: { settled: SettledLot; branch: BranchFacts }): Keep | undefined {
 	const { settled, branch } = params
-	if ('notLanded' in settled) return settled.notLanded
-	if ('notRead' in settled) return settled.notRead
+	if ('notLanded' in settled) return { kept: settled.notLanded, keepKind: 'unlanded' }
+	if ('notRead' in settled) return { kept: settled.notRead, keepKind: 'unread' }
 	if ('landed' in settled && branch.sinceLanding.length > 0)
-		return workSinceLandingText([...branch.sinceLanding])
+		return { kept: workSinceLandingText([...branch.sinceLanding]), keepKind: 'unlanded' }
 	return undefined
 }
 

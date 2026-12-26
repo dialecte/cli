@@ -196,7 +196,7 @@ describe(
 
 			const kept = `could not read the reflog of refs/heads/${lot.branch}: 1 entr(ies) git did not list in ${file}; git reads it as valid, so a run again refuses again; to delete it anyway: cd ${main} && git branch -D ${lot.branch}`
 			const items = prunedItemsOf({ result, lot: second.name })
-			expect(items[`branch ${second.branch}`]?.decision).toEqual({ kept })
+			expect(items[`branch ${second.branch}`]?.decision).toEqual({ kept, keepKind: 'unread' })
 		})
 	},
 )

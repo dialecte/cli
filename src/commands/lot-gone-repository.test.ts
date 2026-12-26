@@ -94,6 +94,7 @@ describe('lot close: a worktree that is gone', { timeout: STORE_CASE_TIMEOUT }, 
 				{
 					handover: lot.name,
 					kept: `final record not kept: git rev-parse HEAD: no folder ${lot.worktree}`,
+					keepKind: 'failed',
 				},
 			],
 		})
@@ -186,7 +187,7 @@ describe('lot prune: a repository that is gone', { timeout: STORE_CASE_TIMEOUT }
 			exitCode: 0,
 			listed: [gone.name, present.name],
 			presentWorktree: { removed: expect.any(String) },
-			presentBranch: { kept: expect.stringContaining(present.branch) },
+			presentBranch: { kept: expect.stringContaining(present.branch), keepKind: 'lostWork' },
 			left: [false, true],
 		})
 		expect(prunedLotOf({ result, lot: gone.name })?.landing).toBe(goneLine(gone))
@@ -313,7 +314,13 @@ describe('lot close --feature: a repository that is gone', { timeout: STORE_CASE
 			),
 		}).toEqual({
 			exitCode: 1,
-			clones: [{ clone: goneClone, kept: expect.stringContaining(WORKTREE_PRUNE_COMMAND) }],
+			clones: [
+				{
+					clone: goneClone,
+					kept: expect.stringContaining(WORKTREE_PRUNE_COMMAND),
+					keepKind: 'notTarget',
+				},
+			],
 			presentClone: { removed: expect.any(String) },
 			left: [false, false, true, true],
 		})

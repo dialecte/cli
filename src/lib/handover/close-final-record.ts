@@ -28,6 +28,7 @@ import { readLanding } from './land-record.ts'
 import { readHandoverFolder } from './read-handover-folder.ts'
 import { buildCardLine, lotOfHandoverFolder } from './record-card-line.ts'
 
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { CardInput, RemovalBy } from '../events/cards-log.types.ts'
 import type { CatchUpRole, HandoverCard, HandoverFolder, StoreEntry } from './handover.types.ts'
 
@@ -46,10 +47,10 @@ export function keepFinalRecord(params: {
 	worktree: string
 	/** The repository's `cards.log`. */
 	file: string
-}): { id: string; file: string } | { kept: string } {
+}): { id: string; file: string } | Keep {
 	const { file } = params
 	const [owner] = params.entries
-	if (owner === undefined) return { kept: 'not decided' }
+	if (owner === undefined) return { kept: 'not decided', keepKind: 'failed' }
 	const worktree = realPathOf(params.worktree)
 	// the hook record names the worktree's last hooked commit: the owner's only when no other committed or abandoned
 	// hand-over shares the worktree (either may have committed after the owner)
@@ -69,7 +70,10 @@ export function keepFinalRecord(params: {
 		// a sibling's reason names it: the worktree is kept for another hand-over than the one closed
 		if (record !== undefined)
 			return sibling
-				? { kept: SIBLING_KEPT.replace('{name}', entry.name).replace('{reason}', record.kept) }
+				? {
+						kept: SIBLING_KEPT.replace('{name}', entry.name).replace('{reason}', record.kept),
+						keepKind: record.keepKind,
+					}
 				: record
 	}
 	try {
@@ -91,7 +95,10 @@ export function keepFinalRecord(params: {
 		})
 		return { id, file }
 	} catch (error) {
-		return { kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', (error as Error).message.trim()) }
+		return {
+			kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', (error as Error).message.trim()),
+			keepKind: 'failed',
+		}
 	}
 }
 
@@ -115,7 +122,7 @@ export function keepLotFinalRecord(params: {
 	repository: string
 	/** The repository's `cards.log`. */
 	file: string
-}): { id: string; file: string } | { kept: string } {
+}): { id: string; file: string } | Keep {
 	const { file, lot, state } = params
 	try {
 		const worktree = realPathOf(params.worktree)
@@ -166,7 +173,10 @@ export function keepLotFinalRecord(params: {
 		})
 		return { id, file }
 	} catch (error) {
-		return { kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', (error as Error).message.trim()) }
+		return {
+			kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', (error as Error).message.trim()),
+			keepKind: 'failed',
+		}
 	}
 }
 
@@ -178,11 +188,14 @@ function keptCardOf(params: {
 	file: string
 	role: CatchUpRole
 	by: RemovalBy
-}): { kept: string } | undefined {
+}): Keep | undefined {
 	try {
 		return keepCard(params)
 	} catch (error) {
-		return { kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', errorTextOf(error).trim()) }
+		return {
+			kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', errorTextOf(error).trim()),
+			keepKind: 'failed',
+		}
 	}
 }
 
@@ -200,7 +213,7 @@ function keepCard(params: {
 	file: string
 	role: CatchUpRole
 	by: RemovalBy
-}): { kept: string } | undefined {
+}): Keep | undefined {
 	const { entry, worktree, file } = params
 	const state: CardInput['state'] = entry.state === 'committed' ? 'committed' : 'canceled'
 	const { lot } = lotOfHandoverFolder({ folder: entry.folder })
@@ -287,7 +300,7 @@ function catchUpLine(params: {
 	state: CardInput['state']
 	role: CatchUpRole
 	by: RemovalBy
-}): CardInput | { kept: string } {
+}): CardInput | Keep {
 	const { entry, worktree, state, role } = params
 	const read = readHandoverFolder(entry.folder)
 	const handover = typeof read === 'string' ? undefined : read
@@ -302,7 +315,10 @@ function catchUpLine(params: {
 				landedTipOf({ lotFolder: entry.folder }) ??
 				(role === 'sole-owner' ? readHookHead({ worktree }) : undefined))
 	if (head === undefined && role !== 'sibling')
-		return { kept: LOT_COMMIT_NOT_KNOWN.replaceAll('{worktree}', params.shown) }
+		return {
+			kept: LOT_COMMIT_NOT_KNOWN.replaceAll('{worktree}', params.shown),
+			keepKind: 'unread',
+		}
 	// a sibling whose commit is not known: its lots are not in this worktree's tree, no card to rebuild from it
 	const card =
 		handover === undefined || head === undefined

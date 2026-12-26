@@ -64,7 +64,11 @@ describe(
 			})
 
 			expect(proofDecisionOf(factsOf(lot))).toEqual([
-				{ goes: false, kept: `round-1 differs: 1 path(s), first: ${sharedFile}` },
+				{
+					goes: false,
+					keepKind: 'files',
+					kept: `round-1 differs: 1 path(s), first: ${sharedFile}`,
+				},
 			])
 		})
 
@@ -79,7 +83,13 @@ describe(
 
 			expect({ tip: facts.deletedBranchTip, proofs: proofDecisionOf(facts) }).toEqual({
 				tip: recorded,
-				proofs: [{ goes: false, kept: `round-1 differs: 1 path(s), first: ${sharedFile}` }],
+				proofs: [
+					{
+						goes: false,
+						keepKind: 'files',
+						kept: `round-1 differs: 1 path(s), first: ${sharedFile}`,
+					},
+				],
 			})
 		})
 

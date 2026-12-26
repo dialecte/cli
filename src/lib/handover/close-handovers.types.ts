@@ -1,3 +1,4 @@
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { ProcessFolder } from '../worktree/worktree.types.ts'
 import type { ListedWorktree, NodeModulesCheck } from '../worktree/worktree.types.ts'
@@ -16,12 +17,6 @@ export type Kept = {
 	/** The lot's own declarations to archive into its lot folder before the worktree moves. */
 	archives: DeclarationArchive[]
 }
-
-/**
- * Why a target's worktree stays. `ownFilesOnly` when the files `git status` lists in it are the one reason: every rule
- * after that one would let it go. Any other reason says false.
- */
-export type KeepDecision = { kept: string; ownFilesOnly: boolean }
 
 /** What the rules after a worktree's own files read: its commits, its declarations, its ignored files. */
 export type WorktreeContents = {
@@ -43,7 +38,7 @@ export type WorktreeContents = {
  * check of its `node_modules` made where it is.
  */
 export type Decision =
-	| KeepDecision
+	| Keep
 	| { alreadyClosed: true }
 	| (Kept & { check: NodeModulesCheck | undefined; checkedLockText: string | undefined })
 

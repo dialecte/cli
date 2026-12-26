@@ -123,7 +123,7 @@ describe('lot close: the lot keep rule', { timeout: STORE_CASE_TIMEOUT }, () => 
 				trash: existsSync(join(workspace.workspace, '.worktrees', '_trash')),
 			}).toEqual({
 				exitCode: 1,
-				outcomes: [{ handover, kept: `lot ${WORKING_LOT} ${state}` }],
+				outcomes: [{ handover, kept: `lot ${WORKING_LOT} ${state}`, keepKind: 'lot' }],
 				calls: [],
 				bytes: before,
 				worktreeStays: true,
@@ -144,7 +144,7 @@ describe('lot close: the lot keep rule', { timeout: STORE_CASE_TIMEOUT }, () => 
 
 		expect(closing({ workspace, names: [handover] })).toMatchObject({
 			exitCode: 1,
-			outcomes: [{ handover, kept: `lot ${WORKING_LOT} working` }],
+			outcomes: [{ handover, kept: `lot ${WORKING_LOT} working`, keepKind: 'lot' }],
 			calls: [],
 		})
 	})
@@ -171,7 +171,7 @@ describe('lot close: the lot keep rule', { timeout: STORE_CASE_TIMEOUT }, () => 
 		}).toEqual({
 			exitCode: 1,
 			outcomes: [
-				{ handover: keptHandover, kept: `lot ${WORKING_LOT} working` },
+				{ handover: keptHandover, kept: `lot ${WORKING_LOT} working`, keepKind: 'lot' },
 				{ handover: closedHandover, closed: true },
 			],
 			keptStays: true,
@@ -202,7 +202,7 @@ describe(
 				worktreeStays: existsSync(linked.worktree),
 			}).toEqual({
 				exitCode: 1,
-				outcomes: [{ handover, kept: `lot ${DAMAGED_LOT} damaged` }],
+				outcomes: [{ handover, kept: `lot ${DAMAGED_LOT} damaged`, keepKind: 'lot' }],
 				calls: [],
 				bytes: before,
 				worktreeStays: true,
@@ -226,6 +226,7 @@ describe(
 					{
 						handover,
 						kept: `lot ${DAMAGED_LOT} damaged`,
+						keepKind: 'lot',
 						landed: expect.stringContaining('landed on main at'),
 					},
 				],

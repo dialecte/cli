@@ -61,4 +61,6 @@ export type CloneKeep =
 	| { tag: 'alive'; pid: number }
 	/** `pid`: a running owner whose start time cannot be compared (no start time held, or none read). */
 	| { tag: 'unknown'; why: string; pid?: number }
+	/** The processes cannot be listed; printed as `unknown` is. */
+	| { tag: 'processesUnknown'; why: string }
 	| { tag: 'process'; pid: number }

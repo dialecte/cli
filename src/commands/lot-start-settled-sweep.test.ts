@@ -100,7 +100,7 @@ describe('lot start sweeps first', { timeout: STORE_CASE_TIMEOUT }, () => {
 					hostUnread: [],
 					leftLots: [],
 					reclaimed: [],
-					counts: { kinds: {}, texts: {} },
+					counts: { kinds: {}, keeps: {} },
 				},
 			},
 			{ exitCode: 0, keyed: false, swept: undefined },
@@ -252,7 +252,7 @@ describe('the seams of a start', { timeout: STORE_CASE_TIMEOUT }, () => {
 							template: SWEEP_REASON_COUNT,
 							values: {
 								count: '1',
-								reason: `a process works in ${lot.worktree}: pid ${processes[0].pid}`,
+								reason: 'in use',
 							},
 						}),
 						o: '0',

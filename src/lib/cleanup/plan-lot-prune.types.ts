@@ -1,3 +1,5 @@
+import type { Keep } from './keep.types.ts'
+
 /** What `lot prune` decides, before anything moves: per repository, per lot, per item. */
 export type LotPrunePlan = { repositories: RepositoryPlan[] }
 
@@ -29,4 +31,4 @@ export type PlannedItem = {
 }
 
 /** An item goes, waits on another item of the run (a branch on its worktree), or is kept with why. */
-export type ItemDecision = { go: true } | { after: string } | { kept: string }
+export type ItemDecision = { go: true } | { after: string } | Keep

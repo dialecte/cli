@@ -130,15 +130,18 @@ export function settleCloseTargets(params: {
 		if (target.kind !== 'lot') return { target, landed }
 		const lot = settle(target.lotFolder)
 		const name = basename(target.lotFolder)
-		if ('notRead' in lot) return { target, landed, kept: lot.notRead }
+		if ('notRead' in lot) return { target, landed, keep: { kept: lot.notRead, keepKind: 'unread' } }
 		if ('open' in lot)
 			return {
 				target,
 				landed,
-				kept: fillMessage({
-					template: CLOSE_TARGET_TEXTS.open,
-					values: { lot: name, state: lot.open, why: lot.why },
-				}),
+				keep: {
+					kept: fillMessage({
+						template: CLOSE_TARGET_TEXTS.open,
+						values: { lot: name, state: lot.open, why: lot.why },
+					}),
+					keepKind: 'lot',
+				},
 			}
 		return {
 			target: { ...target, lotState: 'canceled' in lot ? 'canceled' : 'committed' },

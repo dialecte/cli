@@ -51,6 +51,7 @@ import type { CloseSettle } from '../handover/close-targets.types.ts'
 import type { LotItems, LotRecord } from '../store/lot-items.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../worktree/worktree.types.ts'
 import type { ActedItem, ActedItems, LotPruneOutcomes } from './act-lot-prune.types.ts'
+import type { Keep } from './keep.types.ts'
 import type {
 	BranchFacts,
 	KeepReads,
@@ -154,7 +155,10 @@ function closeWorktrees(params: {
 	const closed = tryTo(() => closeGoing({ ...params, going }))
 	if ('thrown' in closed)
 		return {
-			acted: going.map((one): [string, ActedItem] => [outcomeKeyOf(one), { kept: closed.thrown }]),
+			acted: going.map((one): [string, ActedItem] => [
+				outcomeKeyOf(one),
+				{ kept: closed.thrown, keepKind: 'failed' },
+			]),
 			started: [],
 		}
 	return closed
@@ -181,7 +185,7 @@ function closeGoing(params: {
 		const lot = lotOf({ repository, lot: going[index].lot })
 		const { settled: landing } = lot
 		if (target.kind !== 'lot' || 'open' in landing || 'notRead' in landing)
-			return { target, landed: [], kept: ACT_TEXTS.notDecided }
+			return { target, landed: [], keep: { kept: ACT_TEXTS.notDecided, keepKind: 'failed' } }
 		// the landed tip the facts proved still in the repository: a pruned one holds nothing
 		return {
 			target: { ...target, lotState: 'canceled' in landing ? 'canceled' : 'committed' },
@@ -203,10 +207,10 @@ function closeGoing(params: {
 	const acted = results.map(function actedOf(result, index): [string, ActedItem] {
 		const key = outcomeKeyOf(going[index])
 		const { outcome } = result
-		if (!('closed' in outcome)) return [key, { kept: outcome.kept }]
+		if (!('closed' in outcome)) return [key, { kept: outcome.kept, keepKind: outcome.keepKind }]
 		// closed by another run in the meantime: nothing of this run moved it
 		if (outcome.already === true || result.trashed === undefined)
-			return [key, { kept: ACT_TEXTS.gone }]
+			return [key, { kept: ACT_TEXTS.gone, keepKind: 'gone' }]
 		return [key, { removed: result.trashed }]
 	})
 	return {
@@ -254,7 +258,7 @@ function moveThrowaways(params: {
 
 /** An act's outcome, or the item kept with what the act threw. */
 function actedOf(outcome: ActedItem | { thrown: string }): ActedItem {
-	return 'thrown' in outcome ? { kept: outcome.thrown } : outcome
+	return 'thrown' in outcome ? { kept: outcome.thrown, keepKind: 'failed' } : outcome
 }
 
 /**
@@ -278,14 +282,15 @@ function moveThrowaway(params: {
 	const facts = lotOf({ repository, lot: params.lot })
 	const throwaway = facts.throwaways.find((one) => one.path === path)
 	const branch = throwaway?.branch
-	if (throwaway === undefined || branch === undefined) return { kept: ACT_TEXTS.notDecided }
+	if (throwaway === undefined || branch === undefined)
+		return { kept: ACT_TEXTS.notDecided, keepKind: 'failed' }
 	// moved or removed by another run since the plan: nothing for this run to do
-	if (!existsSync(path)) return { kept: ACT_TEXTS.gone }
+	if (!existsSync(path)) return { kept: ACT_TEXTS.gone, keepKind: 'gone' }
 	const proof = { repository, facts, branch, handMade: throwaway.handMade, by: params.by }
 	// the keep rules' reads, once for this throwaway: its second proof lists the processes again, nothing else
 	const keepReads = keepReadsOf({ ...params, main })
 	const first = reprove({ ...proof, path, keepReads })
-	if (first !== undefined) return { kept: first }
+	if (first !== undefined) return first
 	const file = cardsLogFileOf(main)
 	const id = `${REMOVAL_ID_PREFIX}${randomUUID()}`
 	writeRemoving({
@@ -309,7 +314,7 @@ function moveThrowaway(params: {
 			file,
 			line: { id, at: new Date().toISOString(), outcome: 'kept', reason: move.refused },
 		})
-		return { kept: move.refused }
+		return { kept: move.refused, keepKind: 'failed' }
 	}
 	const { trashed, held } = move
 	params.afterThrowawayMove?.(trashed)
@@ -324,14 +329,14 @@ function moveThrowaway(params: {
 	if (second !== undefined) {
 		const reason = fillMessage({
 			template: ACT_TEXTS.leftInTrash,
-			values: { reason: second, trashed },
+			values: { reason: second.kept, trashed },
 		})
 		// the trashed path recorded: the next runs read it as left in the trash, never as a removal git refused
 		writeRemoved({
 			file,
 			line: { id, at: new Date().toISOString(), outcome: 'kept', reason, trashed },
 		})
-		return { kept: reason }
+		return { kept: reason, keepKind: 'leftInTrash' }
 	}
 	for (const command of held) params.spawner(command)
 	writeRemoved({ file, line: { id, at: new Date().toISOString(), outcome: 'trashed', trashed } })
@@ -372,12 +377,12 @@ function reprove(params: {
 	by: RemovalBy
 	/** What the common keep rules read, read right before this proof. */
 	keepReads: KeepReads
-}): string | undefined {
+}): Keep | undefined {
 	const { repository, facts } = params
 	// the lot's keep read again first, in both proofs: a keep written since the plan (or a damage, or a folder gone)
 	// keeps the throwaway where it is (KEEP 3.5.3)
 	const kept = keptByDecisionOf({ lotFolder: facts.lotFolder })
-	if (kept !== undefined) return kept
+	if (kept !== undefined) return { kept, keepKind: 'lot' }
 	// the common keep rules read again now: a process, a mutation run, a link, a lock, a registry entry since the plan
 	const listed = listWorktrees(repository.main).find(
 		(worktree) => realPathOf(worktree.path) === realPathOf(params.path),
@@ -417,9 +422,9 @@ function reprove(params: {
 			by: params.by,
 			...(params.handMade && { handMadeOf: facts.lot }),
 		})
-		return proof.goes ? undefined : proof.kept
+		return proof.goes ? undefined : { kept: proof.kept, keepKind: proof.keepKind }
 	} catch (error) {
-		return (error as Error).message.trim()
+		return { kept: (error as Error).message.trim(), keepKind: 'unread' }
 	}
 }
 
@@ -437,12 +442,15 @@ function checkedOutOutcomeOf(params: {
 	const left = params.started.has(checkedOut)
 		? undefined
 		: params.leftInTrash.get(realPathOf(checkedOut))
-	if (left !== undefined) return { kept: left.reason }
+	if (left !== undefined) return { kept: left.reason, keepKind: 'leftInTrash' }
 	if (params.started.has(checkedOut) || isParked({ path: checkedOut, main: params.main }))
 		return {
 			waiting: fillMessage({ template: ACT_TEXTS.waiting, values: { trashed: checkedOut } }),
 		}
-	return { kept: fillMessage({ template: ACT_TEXTS.checkedOut, values: { worktree: checkedOut } }) }
+	return {
+		kept: fillMessage({ template: ACT_TEXTS.checkedOut, values: { worktree: checkedOut } }),
+		keepKind: 'branch',
+	}
 }
 
 /**
@@ -475,7 +483,7 @@ function deleteBranches(params: {
 			.map(function deleteOne(item): [string, ActedItem] {
 				const key = outcomeKeyOf({ lot: lot.lot, item })
 				const proved = facts.branches.find((branch) => branch.branch === item.name)
-				if (proved === undefined) return [key, { kept: ACT_TEXTS.notDecided }]
+				if (proved === undefined) return [key, { kept: ACT_TEXTS.notDecided, keepKind: 'failed' }]
 				const outcome = tryTo(() =>
 					deleteAtMove({
 						...params,
@@ -513,13 +521,13 @@ function deleteAtMove(params: {
 }): ActedItem {
 	const { main, store, branch } = params
 	const tip = readCommitOrNone({ root: main, ref: `refs/heads/${branch.branch}` })
-	if (tip === undefined) return { kept: ACT_TEXTS.gone }
+	if (tip === undefined) return { kept: ACT_TEXTS.gone, keepKind: 'gone' }
 	// one store read at the move, for the lot's keep and the holders
 	const lots = params.readLotItems({ repository: main }).lots
 	// the branch's lot read again before anything else: kept on purpose, damaged, or no longer in the store since the
 	// plan keeps every branch it reaches (its own, its throwaways', a waiting one) - never read as checked out (KEEP 3.5.3)
 	const lotKept = keptAtMoveOf({ lots, lot: params.lot })
-	if (lotKept !== undefined) return { kept: lotKept }
+	if (lotKept !== undefined) return { kept: lotKept, keepKind: 'lot' }
 	const holders = holdersOf({
 		main,
 		worktrees: listWorktrees(main),
@@ -531,14 +539,14 @@ function deleteAtMove(params: {
 		root: main,
 		args: ['symbolic-ref', '--quiet', '--short', 'HEAD'],
 	})?.trim()
-	if (mainBranch === branch.branch) return { kept: PRUNE_PLAN_TEXTS.mainBranch }
+	if (mainBranch === branch.branch) return { kept: PRUNE_PLAN_TEXTS.mainBranch, keepKind: 'branch' }
 	const checkedOut = holders.checkedOut.get(branch.branch)
 	if (checkedOut !== undefined) return checkedOutOutcomeOf({ ...params, checkedOut })
 	// an open lot's own branch is not read again: a lot this run settled may still read open in its store, and a new
 	// lot refuses a branch that exists, so only a terminal lot made open again could slip in, and it holds its branch
 	// through its worktree's checkout, read above
 	const held = heldByOthers({ holders, branch: branch.branch })
-	if (held !== undefined) return { kept: held }
+	if (held !== undefined) return held
 	// its loss read again now: another run may have deleted a branch holding the same commits since the plan (a tip
 	// moved since is left to git, which refuses the delete at the tip proved)
 	const loss =
@@ -557,8 +565,8 @@ function deleteAtMove(params: {
 		loss,
 		landing: heldLandingOf(lotOf({ repository: params.repository, lot: params.lot })),
 	})
-	if ('unread' in deletion) return { kept: deletion.unread }
-	if ('lost' in deletion) return { kept: lostWorkText(deletion.lost) }
+	if ('unread' in deletion) return { kept: deletion.unread, keepKind: 'unread' }
+	if ('lost' in deletion) return { kept: lostWorkText(deletion.lost), keepKind: 'lostWork' }
 	return deleteRef({
 		main,
 		file: cardsLogFileOf(main),
@@ -615,7 +623,7 @@ function deleteRef(params: {
 	} catch (error) {
 		const reason = (error as Error).message.trim()
 		writeRemoved({ file, line: { id, at: new Date().toISOString(), outcome: 'kept', reason } })
-		return { kept: reason }
+		return { kept: reason, keepKind: 'failed' }
 	}
 	const section = tryReadGitError({
 		main,

@@ -5,7 +5,6 @@
  */
 import { join } from 'node:path'
 
-import { ACT_TEXTS } from '../lib/cleanup/act-lot-prune.constants.ts'
 import { actLotPrune, outcomeKeyOf } from '../lib/cleanup/act-lot-prune.ts'
 import {
 	leftInTrashOf,
@@ -32,10 +31,11 @@ import { syncBaseBranch } from '../lib/worktree/base-sync.ts'
 import { spawnDetached, trashedAtOf } from '../lib/worktree/trash.ts'
 import { LOT_PRUNE_TEXTS, LOT_PRUNE_USAGE, REFUSED_TRASH_AGE_MS } from './lot-prune.constants.ts'
 
-import type { ActedItem, LotPruneOutcomes } from '../lib/cleanup/act-lot-prune.types.ts'
+import type { LotPruneOutcomes } from '../lib/cleanup/act-lot-prune.types.ts'
 import type { LotPrunePlan } from '../lib/cleanup/plan-lot-prune.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type {
+	ItemOutcome,
 	LotPruneLotOutput,
 	LotPruneOutput,
 	LotPruneParams,
@@ -115,7 +115,7 @@ function wentWrong(item: LotPruneLotOutput['items'][number]): boolean {
 		!('kept' in item.decision) &&
 		item.outcome !== undefined &&
 		'kept' in item.outcome &&
-		item.outcome.kept !== ACT_TEXTS.gone
+		item.outcome.keepKind !== 'gone'
 	)
 }
 
@@ -185,9 +185,8 @@ export function lotsOutputOf(params: {
 			items: lot.items.map((item) => {
 				const acted = params.outcomes.get(outcomeKeyOf({ lot: lot.lot, item }))
 				// after the acts, an item the plan kept is kept: its outcome says so
-				const outcome: ActedItem | undefined =
-					acted ??
-					(params.acting && 'kept' in item.decision ? { kept: item.decision.kept } : undefined)
+				const outcome: ItemOutcome | undefined =
+					acted ?? (params.acting && 'kept' in item.decision ? item.decision : undefined)
 				return { ...item, ...(outcome !== undefined && { outcome }) }
 			}),
 		})),

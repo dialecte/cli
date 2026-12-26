@@ -1,3 +1,4 @@
+import type { Keep } from '../lib/cleanup/keep.types.ts'
 import type { ItemDecision, LotPrunePlan } from '../lib/cleanup/plan-lot-prune.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
@@ -22,7 +23,7 @@ export type LotPruneParams = {
 }
 
 /** What became of one item once the acts ran: removed (where to), kept (why), or waiting (on what). */
-export type ItemOutcome = { removed: string } | { kept: string } | { waiting: string }
+export type ItemOutcome = { removed: string } | Keep | { waiting: string }
 
 /**
  * One item of `lot prune --json` (and `lot close --feature --json`): what it is, its name (a path or a branch), its

@@ -1,4 +1,5 @@
 import type { CardLine } from '../card/card.types.ts'
+import type { Keep } from '../cleanup/keep.types.ts'
 import type { AgentTime } from '../events/attribute-steps.types.ts'
 import type { StationReviews } from '../events/station-reviews.types.ts'
 import type { LotTokenTotals, MoneySum } from '../events/token-totals.types.ts'
@@ -556,7 +557,7 @@ export type CloseOutcome = { handover: string; landed?: string } & (
 			/** For `already`: the other id of the same lot (its entry, or the lot an entry names), when it differs. */
 			also?: string
 	  }
-	| { kept: string }
+	| Keep
 )
 
 /**
