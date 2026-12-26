@@ -67,12 +67,7 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 	const lastRefusal = receipts
 		.filter((receipt) => receipt.kind === 'refused' && receipt.caseHash === caseHash)
 		.at(-1)
-	const lastBaseVerdict = receipts
-		.filter(
-			(receipt) =>
-				receipt.kind === 'refused' && receipt.caseHash === caseHash && receipt.onLotBase === true,
-		)
-		.at(-1)
+	const lastBaseVerdict = lastBaseVerdictOf({ ledger, testCase, caseHash })
 	if (BASE_PASS_REFUSALS.includes(lastBaseVerdict?.reason ?? '')) return { evidence: 'base' }
 	const person = accepts.filter((line) => line.evidence === 'person').at(-1)
 	if (person !== undefined) return { evidence: `person ${person.by ?? ''}` }
@@ -99,6 +94,21 @@ export function lastRedReceiptOf(params: {
 	const cut = retiredCutOf({ retired: params.retired ?? [], testCase: params.testCase })
 	return receiptsOf(params)
 		.filter((receipt) => receipt.kind === 'red' && (cut === undefined || receipt.at > cut))
+		.at(-1)
+}
+
+/** The newest refusal of the case at `caseHash` that a run on the lot base gave. */
+export function lastBaseVerdictOf(params: {
+	ledger: TddLedger
+	testCase: TestCaseId
+	caseHash: string
+}): TddReceipt | undefined {
+	const { caseHash } = params
+	return receiptsOf(params)
+		.filter(
+			(receipt) =>
+				receipt.kind === 'refused' && receipt.caseHash === caseHash && receipt.onLotBase === true,
+		)
 		.at(-1)
 }
 

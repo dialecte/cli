@@ -1,0 +1,1 @@
+Internal: the reading of a case's verdict on the lot base and the two maps that record it are each declared once, and accepted base evidence can be judged again in one batch, not yet wired to a command; no command prints or behaves differently.

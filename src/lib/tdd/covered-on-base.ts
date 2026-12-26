@@ -6,17 +6,14 @@
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { lastRedReceiptOf } from './accept-evidence.ts'
+import { revisedVerdictFieldsOf } from './base-verdict-fields.ts'
 import { caseLabel, isCaseForm } from './case-id.ts'
 import { outdatingFreezeOf } from './case-status.ts'
 import { firstLine } from './classify-failure.ts'
 import { coveringRevisionOf, findCaseEntry } from './lot-declaration.ts'
 import {
 	BASE_CANNOT_JUDGE_ROUTE,
-	PASSES_ON_BASE_TOO,
-	PASSES_ON_BASE_TOO_AFTER_RED,
 	PROOF_KINDS,
-	PROVES_NOTHING,
-	RED_ON_BASE_FLAG,
 	TEST_CODE_CHANGED_AFTER_GREEN,
 	TEST_CODE_CHANGED_AFTER_GREEN_DETAIL,
 	TEST_CODE_CHANGED_DETAIL,
@@ -106,64 +103,46 @@ export function coveredVerdictOf(params: {
 	covering?: { entry: LotCaseEntry; lot: string | undefined }
 }): RedJudgement {
 	const { testCase, verdict, context, covering } = params
-	if (verdict.kind === 'passes') {
-		// a base other than the lot's may already hold the code: passing there is no base verdict, it proves nothing
-		// a red receipt of the case, at any case hash, leaves an accept no evidence: only a new red proves it then
-		const reason = !context.atLotBase
-			? PROVES_NOTHING
-			: lastRedReceiptOf({
-						ledger: context.ledger,
-						testCase: { file: testCase.file, name: testCase.name, project: testCase.project },
-						retired: context.retired,
-				  }) === undefined
-				? PASSES_ON_BASE_TOO
-				: PASSES_ON_BASE_TOO_AFTER_RED
+	if (
+		verdict.kind === 'refused' &&
+		verdict.cannotJudge &&
+		covering &&
+		isCaseForm(covering.entry.case)
+	)
 		return {
 			testCase,
-			kind: 'refused',
-			detail: reason,
-			reason,
-			flags: [],
-			...(context.atLotBase && { onLotBase: true as const }),
-			...overlayFieldsOf(verdict),
-		}
-	}
-	if (verdict.kind === 'refused') {
-		if (verdict.cannotJudge && covering && isCaseForm(covering.entry.case))
-			return {
-				testCase,
-				kind: 'revised',
-				detail: covering.entry.reason,
-				reason: covering.entry.reason,
-				flags: [],
-				...(verdict.evidence && { evidence: verdict.evidence }),
-			}
-		const reason =
-			verdict.cannotJudge && covering
-				? cannotJudgeReasonOf({
-						reason: verdict.reason,
-						testCase,
-						lot: covering.lot ?? UNNAMED_LOT,
-					})
-				: verdict.reason
-		return {
-			testCase,
-			kind: 'refused',
-			detail: reason,
-			reason,
+			kind: 'revised',
+			detail: covering.entry.reason,
+			reason: covering.entry.reason,
 			flags: [],
 			...(verdict.evidence && { evidence: verdict.evidence }),
-			...(context.atLotBase && !verdict.timedOut && { onLotBase: true as const }),
 		}
-	}
+	const afterRed =
+		verdict.kind === 'passes' &&
+		lastRedReceiptOf({
+			ledger: context.ledger,
+			testCase: { file: testCase.file, name: testCase.name, project: testCase.project },
+			retired: context.retired,
+		}) !== undefined
+	const fields = revisedVerdictFieldsOf({ verdict, atLotBase: context.atLotBase, afterRed })
+	const reason =
+		verdict.kind === 'refused' && verdict.cannotJudge && covering
+			? cannotJudgeReasonOf({
+					reason: verdict.reason,
+					testCase,
+					lot: covering.lot ?? UNNAMED_LOT,
+				})
+			: fields.reason
 	return {
 		testCase,
-		kind: 'red',
-		detail: `${verdict.failure.kind}: ${firstLine(verdict.failure.message)}`,
-		message: verdict.failure.message,
-		flags: [RED_ON_BASE_FLAG],
-		productionHash: verdict.productionHash,
-		...overlayFieldsOf(verdict),
+		flags: [],
+		...fields,
+		...(reason !== undefined && { reason }),
+		detail:
+			verdict.kind === 'red'
+				? `${verdict.failure.kind}: ${firstLine(verdict.failure.message)}`
+				: (reason ?? ''),
+		...(verdict.kind === 'refused' && verdict.evidence && { evidence: verdict.evidence }),
 	}
 }
 
