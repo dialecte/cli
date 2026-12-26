@@ -292,8 +292,8 @@
 		},
 		{
 			"name": "orchestrate",
-			"verbs": ["status", "person-lines"],
-			"flags": ["--workspace", "--json", "--queue"]
+			"verbs": ["status", "person-lines", "gather"],
+			"flags": ["--workspace", "--json", "--queue", "--repository"]
 		},
 		{
 			"name": "runner",

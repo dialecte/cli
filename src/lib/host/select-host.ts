@@ -161,6 +161,7 @@ function refusingHostOf(params: { why: string }): HostAdapter {
 		readQueued: refuse,
 		readQueueKind: refuse,
 		readChecks: refuse,
+		listOpenChangeRequests: refuse,
 		readReviewComments: refuse,
 		openFiles: refuse,
 		probeStacks: function noStacks() {
@@ -246,6 +247,9 @@ function forwardingHost(params: {
 		},
 		readChecks(params) {
 			return hostOf(params).readChecks(params)
+		},
+		listOpenChangeRequests(params) {
+			return hostOf(params).listOpenChangeRequests(params)
 		},
 		readReviewComments(params) {
 			return hostOf(params).readReviewComments(params)

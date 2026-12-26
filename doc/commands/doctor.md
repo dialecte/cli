@@ -15,9 +15,9 @@ doctor - Installed versions, core API generation, skills in sync, local checkout
   --brief - the session-start form, nothing when in sync, one line per problem
   --host - runs every read of the repository's host once, for real, through the cli's own code (the
            newest merged change request, its checks, its queued state and the queue its base offers,
-           a reference change request's line comments, the stack extension), then the tool versions
-           against the recorded ones and git against its floor; only those lines; network by name;
-           --vendor <name> probes that vendor whatever the origin
+           a reference change request's line comments, the stack extension, the open change
+           requests), then the tool versions against the recorded ones and git against its floor;
+           only those lines; network by name; --vendor <name> probes that vendor whatever the origin
 
 exit codes:
   1  a warning
@@ -41,11 +41,13 @@ Flags: `--json`, `--brief`, `--host`, `--vendor`
   running package as an optional parameter; a caller that gives none sees the installed packages only.
   A copy made with `--from <workspace> --copy` is not judged on package or version (its recorded kind is
   `workspace`).
-- `dialecte doctor --host`: every read the lot verbs make of the repository's host, run once for real through
+- `dialecte doctor --host`: every read the cli makes of the repository's host, run once for real through
   the same code they use: the newest merged change request (its view, a branch that has none, its checks, its
-  queued state), the line comments of a reference change request, the stack extension; then the host tool's
+  queued state), the line comments of a reference change request, the stack extension, the open change requests
+  (which `orchestrate gather` reads); then the host tool's
   versions against those the cli was checked with, and git against its floor (2.38). It prints only those
   lines and needs no installed `@dialecte` package. An error (a read refused, an answer whose shape changed,
   git too old, no host vendor for the origin) exits 1; a warning (nothing merged yet to probe, the stack
-  extension not installed, a tool older than recorded) never fails. `--vendor github` probes that vendor
+  extension not installed, more open change requests than the list read takes, a tool older than recorded) never
+  fails. `--vendor github` probes that vendor
   whatever the origin says.

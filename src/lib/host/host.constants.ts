@@ -23,6 +23,9 @@ export const BROWSER_OPENERS: Readonly<Record<string, readonly string[]>> & {
 /** How long the browser opener may take: it hands the page over and returns. */
 export const OPEN_TIMEOUT_MS = 10_000
 
+/** The most open change requests a list read takes; more is refused, never cut. */
+export const HOST_OPEN_LIMIT = 100
+
 /** The adapter methods a live probe may call: reads only (a probe never writes). */
 export const HOST_READ_METHODS = [
 	'readChangeRequest',
@@ -30,6 +33,7 @@ export const HOST_READ_METHODS = [
 	'readQueued',
 	'readQueueKind',
 	'probeStacks',
+	'listOpenChangeRequests',
 ] as const
 
 /** The change-request nouns of a repository no vendor serves. */

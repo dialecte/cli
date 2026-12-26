@@ -15,7 +15,7 @@ export const DOCTOR_DEFINITION = defineCommand({
 		notes: [
 			'what to fix before trusting what you read',
 			'--brief - the session-start form, nothing when in sync, one line per problem',
-			"--host - runs every read of the repository's host once, for real, through the cli's own code (the newest merged change request, its checks, its queued state and the queue its base offers, a reference change request's line comments, the stack extension), then the tool versions against the recorded ones and git against its floor; only those lines; network by name; --vendor <name> probes that vendor whatever the origin",
+			"--host - runs every read of the repository's host once, for real, through the cli's own code (the newest merged change request, its checks, its queued state and the queue its base offers, a reference change request's line comments, the stack extension, the open change requests), then the tool versions against the recorded ones and git against its floor; only those lines; network by name; --vendor <name> probes that vendor whatever the origin",
 		],
 		exitCodes: [
 			'1  a warning',

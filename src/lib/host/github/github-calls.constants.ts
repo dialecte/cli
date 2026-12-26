@@ -38,6 +38,12 @@ export const GITHUB_CALLS = {
 		kind: 'read',
 		fields: ['number'],
 	},
+	listOpenPullRequests: {
+		words: ['pr', 'list'],
+		flags: ['--state', '--limit'],
+		kind: 'read',
+		fields: ['number', 'url', 'title', 'isDraft', 'headRefOid', 'headRefName', 'baseRefName'],
+	},
 	createPullRequest: {
 		words: ['pr', 'create'],
 		flags: ['--base', '--head', '--title', '--body', '--draft'],

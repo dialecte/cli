@@ -1,11 +1,12 @@
-/** The usage errors of `orchestrate` once it has two verbs (P5, V-5): the reason, the usage lines, exit 2, JSON. */
+/** The usage errors of `orchestrate` with several verbs (P5, V-5): the reason, the usage lines, exit 2, JSON. */
 import { runOrchestrate } from './orchestrate.ts'
 
 import { describe, expect, it } from 'vitest'
 
 const STATUS_USAGE = 'dialecte orchestrate status [--workspace <path>] [--json]'
 const PERSON_LINES_USAGE = 'dialecte orchestrate person-lines --queue <file> [--json]'
-const NO_VERB = 'a verb is required: status or person-lines'
+const GATHER_USAGE = 'dialecte orchestrate gather [--repository <path>] [--json]'
+const NO_VERB = 'a verb is required: status, person-lines or gather'
 
 /** What `orchestrate <argv>` answers, from a folder with no state home to read. */
 function answerOf(argv: string[]) {
@@ -32,6 +33,18 @@ describe('orchestrate usage errors', () => {
 			reason: 'unknown option --queue',
 			usage: STATUS_USAGE,
 		},
+		{
+			title: 'gather with --workspace',
+			argv: ['gather', '--workspace', 'x'],
+			reason: 'unknown option --workspace',
+			usage: GATHER_USAGE,
+		},
+		{
+			title: 'gather with an extra word',
+			argv: ['gather', 'extra'],
+			reason: 'unknown argument extra',
+			usage: GATHER_USAGE,
+		},
 	])(
 		'V-5 $title -> the reason and the verb usage line, exit 2; --json -> { error, usage, next }',
 		({ argv, reason, usage }) => {
@@ -47,18 +60,18 @@ describe('orchestrate usage errors', () => {
 		{ title: 'an option alone', argv: ['--bogus'], reason: NO_VERB },
 		{ title: 'an unknown verb', argv: ['x'], reason: 'unknown verb x' },
 	])(
-		'V-5 $title -> the reason and both usage lines, exit 2; --json -> usage as an array',
+		'V-5 $title -> the reason and every usage line, exit 2; --json -> usage as an array',
 		({ argv, reason }) => {
 			expect({ text: answerOf(argv), json: answerOf([...argv, '--json']) }).toEqual({
 				text: {
 					exitCode: 2,
-					output: `${reason}\nUsage: ${STATUS_USAGE}\nUsage: ${PERSON_LINES_USAGE}`,
+					output: `${reason}\nUsage: ${STATUS_USAGE}\nUsage: ${PERSON_LINES_USAGE}\nUsage: ${GATHER_USAGE}`,
 				},
 				json: {
 					exitCode: 2,
 					output: JSON.stringify({
 						error: reason,
-						usage: [STATUS_USAGE, PERSON_LINES_USAGE],
+						usage: [STATUS_USAGE, PERSON_LINES_USAGE, GATHER_USAGE],
 						next: null,
 					}),
 				},

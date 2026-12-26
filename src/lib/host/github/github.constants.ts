@@ -106,13 +106,18 @@ export const GITHUB_SUBJECT_CALL = 'listMergedPullRequests' as const
 export const MERGED_STATE = 'merged'
 export const ONE_PULL_REQUEST = '1'
 
+/** How `gh pr list` is asked for the open pull requests. */
+export const OPEN_STATE = 'open'
+
 /** The command that installs the gh-stack extension. */
 export const GH_STACK_INSTALL = 'gh extension install github/gh-stack'
 
-/** What the live probes of the GitHub vendor say; `{x}` filled per line. */
+/** What the GitHub vendor's live probes say, and the refusals the open list shares with them; `{x}` filled per line. */
 export const GITHUB_PROBE_TEXTS = {
 	nothingToProbe: 'gh pr list: no merged pull request, nothing to probe',
 	notTheJson: 'gh pr list: not the JSON it writes: {text}',
+	tooManyOpen: 'gh pr list: more than {limit} open pull requests',
+	openRead: '{count} open read',
 	newestMerged: 'pull request #{number}, the newest merged',
 	needsPullRequest: 'no merged pull request to read: nothing to probe',
 	pullRequestRead: '#{number} read; a branch with none reads as no pull request',

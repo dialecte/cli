@@ -1,0 +1,72 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "orchestrate-gather.schema.json",
+	"title": "Dialecte orchestrator gather",
+	"description": "The versioned document of `orchestrate gather --json`: one repository's open change requests with their checks and queue state. A moment's view, not a snapshot: one merged or closed between the list and its own reads is still listed, with `queued: false`.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema", "repository", "changeRequests"],
+	"properties": {
+		"schema": { "$ref": "#/$defs/version" },
+		"repository": {
+			"description": "The real path of the folder read: a subfolder of a repository is accepted and held as that subfolder, neither the repository's top level nor the host's name of it.",
+			"type": "string"
+		},
+		"changeRequests": {
+			"description": "By number, oldest first.",
+			"type": "array",
+			"items": { "$ref": "#/$defs/changeRequest" }
+		}
+	},
+	"$defs": {
+		"version": {
+			"description": "The gather document's schema version.",
+			"const": 1
+		},
+		"changeRequest": {
+			"description": "One open change request.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["number", "url", "title", "draft", "branch", "base", "head", "queued", "checks"],
+			"properties": {
+				"number": { "type": "integer" },
+				"url": { "type": "string" },
+				"title": { "type": "string" },
+				"draft": { "type": "boolean" },
+				"branch": { "description": "Its head branch's bare name.", "type": "string" },
+				"base": { "description": "The branch it merges into.", "type": "string" },
+				"head": { "description": "The commit its checks ran on.", "type": "string" },
+				"queued": {
+					"description": "True while the host merges it once its checks pass.",
+					"type": "boolean"
+				},
+				"checks": { "$ref": "#/$defs/checks" }
+			}
+		},
+		"checks": {
+			"description": "The checks on its head.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["head", "state", "failing", "pending", "checks"],
+			"properties": {
+				"head": { "type": "string" },
+				"state": { "enum": ["green", "failing", "pending", "none"] },
+				"failing": { "type": "array", "items": { "type": "string" } },
+				"pending": { "type": "array", "items": { "type": "string" } },
+				"checks": { "type": "array", "items": { "$ref": "#/$defs/check" } }
+			}
+		},
+		"check": {
+			"description": "One check: how it ended, its run and its page when the host names them.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "outcome"],
+			"properties": {
+				"name": { "type": "string" },
+				"outcome": { "enum": ["passed", "failing", "pending"] },
+				"run": { "type": "string" },
+				"url": { "type": "string" }
+			}
+		}
+	}
+}

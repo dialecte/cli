@@ -1,6 +1,7 @@
 /** The GitHub vendor's live probes: one per read of its call table, and the probe-only reads. */
 import { fillMessage } from '../../knowledge/standard/fill-message.ts'
 import { readReviewCommentsWith } from './github-host.ts'
+import { tooManyOpenRefusal } from './github-reads.ts'
 import {
 	GH_STACK_INSTALL,
 	GITHUB_PROBE_TEXTS,
@@ -246,6 +247,25 @@ function probeStackHelp(params: Parameters<HostProbe<typeof GITHUB_CALLS>>[0]): 
 	}
 }
 
+/** The open pull requests through the adapter's own read; more than the limit warns: gh answered and the lot verbs work. */
+function probeOpenList(params: Parameters<HostProbe<typeof GITHUB_CALLS>>[0]): HostLine {
+	const open = params.host.listOpenChangeRequests({ root: params.root })
+	if ('refusal' in open)
+		return {
+			status: open.refusal === tooManyOpenRefusal() ? 'warning' : 'error',
+			subject: params.subject,
+			detail: open.refusal,
+		}
+	return {
+		status: 'ok',
+		subject: params.subject,
+		detail: fillMessage({
+			template: GITHUB_PROBE_TEXTS.openRead,
+			values: { count: String(open.length) },
+		}),
+	}
+}
+
 /** One probe per other read call: a read that has none does not compile. */
 export const GITHUB_PROBES: Record<
 	Exclude<GithubReadCall, typeof GITHUB_SUBJECT_CALL>,
@@ -257,4 +277,5 @@ export const GITHUB_PROBES: Record<
 	queueSettings: probeQueueSettings,
 	reviewComments: probeReviewComments,
 	stackHelp: probeStackHelp,
+	listOpenPullRequests: probeOpenList,
 }

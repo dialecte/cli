@@ -19,6 +19,17 @@ export type ChangeRequest = {
 	filesUrl?: string
 }
 
+/** An open change request as a list read holds it: no body, no checks, no queue state. */
+export type ListedChangeRequest = Pick<
+	ChangeRequest,
+	'number' | 'url' | 'title' | 'draft' | 'head'
+> & {
+	/** Its head branch's bare name: a fork's `main` reads like the repository's own, so a name alone names no lot. */
+	branch: string
+	/** The branch it merges into. */
+	base: string
+}
+
 /** Whether the host links change requests into stacks here, and why not when it does not. */
 export type StackSupport = { stacks: true } | { stacks: false; why: string }
 
@@ -116,6 +127,8 @@ export type HostAdapter = {
 	 * change request read cannot say).
 	 */
 	readQueued(params: { root: string; number: number }): { queued: boolean } | HostRefusal
+	/** Every open change request, oldest first (by number); more than HOST_OPEN_LIMIT is refused, never cut. */
+	listOpenChangeRequests(params: { root: string }): ListedChangeRequest[] | HostRefusal
 	/** The queue the change request's base offers (a queue, auto-merge or neither), named in the vendor's word. */
 	readQueueKind(params: { root: string; number: number }): QueueSupport | HostRefusal
 	/** The checks on the change request's head. */

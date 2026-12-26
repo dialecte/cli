@@ -1,9 +1,14 @@
 /** The GitHub host adapter: pull requests and the merge queue through the `gh` cli. */
 import { spawnSync } from 'node:child_process'
 
-import { BROWSER_OPENERS, OPEN_TIMEOUT_MS } from '../host.constants.ts'
-import { checksOf, queueSupportOf, reviewCommentsOf } from './github-reads.ts'
-import { FILES_TAB_SUFFIX, NO_PULL_REQUEST_PATTERN, NO_STACKS_REASON } from './github.constants.ts'
+import { BROWSER_OPENERS, HOST_OPEN_LIMIT, OPEN_TIMEOUT_MS } from '../host.constants.ts'
+import { checksOf, openListOf, queueSupportOf, reviewCommentsOf } from './github-reads.ts'
+import {
+	FILES_TAB_SUFFIX,
+	NO_PULL_REQUEST_PATTERN,
+	NO_STACKS_REASON,
+	OPEN_STATE,
+} from './github.constants.ts'
 import { runGh } from './run-gh.ts'
 
 import type {
@@ -12,6 +17,7 @@ import type {
 	HostToolRun,
 	ChangeRequest,
 	ChangeRequestChecks,
+	ListedChangeRequest,
 	QueueSupport,
 	ReviewComment,
 	StackSupport,
@@ -21,7 +27,7 @@ import type { GITHUB_CALLS } from './github-calls.constants.ts'
 /**
  * GitHub through `gh`: a pull request read (by number, or a branch's newest), opened, edited (title and body), queued (`gh pr merge --auto`,
  * which joins the merge queue when the base branch has one; a draft made ready first); its checks and line comments read,
- * its changed files opened in the browser. Reads are short, never a prompt.
+ * the open ones listed; its changed files opened in the browser. Reads are short, never a prompt.
  *
  * @intent land lots through GitHub's pull requests and merge queue
  * @internal
@@ -67,26 +73,45 @@ export function createGithubHost(): HostAdapter {
 		draftChangeRequest: draftOnGithub,
 		readQueued: readQueuedOnGithub,
 		readQueueKind: readQueueKindOnGithub,
-		queueChangeRequest: function queueChangeRequest(params) {
-			const number = String(params.number)
-			if (params.draft) {
-				const ready = runGh({
-					root: params.root,
-					call: 'readyPullRequest',
-					positional: [number],
-				})
-				if ('refusal' in ready) return ready
-			}
-			const queued = runGh({
-				root: params.root,
-				call: 'mergePullRequest',
-				positional: [number],
-				options: { '--auto': true },
-			})
-			return 'refusal' in queued ? queued : undefined
-		},
+		listOpenChangeRequests: listOpenOnGithub,
+		queueChangeRequest: queueOnGithub,
 	}
 	return host
+}
+
+// dialecte-allow duplicate-read: a stack is queued by gh stack merge, a lone pull request by gh pr merge --auto
+/** `gh pr merge <number> --auto`, a draft made ready first (`gh pr ready`); undefined once queued. */
+function queueOnGithub(params: {
+	root: string
+	number: number
+	draft: boolean
+}): HostRefusal | undefined {
+	const number = String(params.number)
+	if (params.draft) {
+		const ready = runGh({
+			root: params.root,
+			call: 'readyPullRequest',
+			positional: [number],
+		})
+		if ('refusal' in ready) return ready
+	}
+	const queued = runGh({
+		root: params.root,
+		call: 'mergePullRequest',
+		positional: [number],
+		options: { '--auto': true },
+	})
+	return 'refusal' in queued ? queued : undefined
+}
+
+/** `gh pr list --state open`, asked for one over the limit so more than it shows: every open pull request, or the refusal. */
+function listOpenOnGithub(params: { root: string }): ListedChangeRequest[] | HostRefusal {
+	const run = runGh({
+		root: params.root,
+		call: 'listOpenPullRequests',
+		options: { '--state': OPEN_STATE, '--limit': String(HOST_OPEN_LIMIT + 1) },
+	})
+	return 'refusal' in run ? run : openListOf({ text: run.output })
 }
 
 /**
