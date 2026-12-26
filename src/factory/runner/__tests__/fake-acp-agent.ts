@@ -3,7 +3,8 @@
  * the script (`FakeAcpScript`), `FAKE_ACP_LOG` the file it logs its start and every received message to, one JSON line each.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 import { lineReaderOf } from '../line-reader.ts'
 import { CLAUDE_META_KEY } from '../profiles/claude-code-profile.constants.ts'
@@ -227,6 +228,10 @@ async function runStep(step: FakeTurnStep): Promise<void> {
 	if (step.kind === 'raw-line') process.stdout.write(`${step.line}\n`)
 	if (step.kind === 'spawn-child') spawnChild(step)
 	if (step.kind === 'stderr') process.stderr.write(`${step.text}\n`)
+	if (step.kind === 'write-file') {
+		mkdirSync(dirname(step.path), { recursive: true })
+		writeFileSync(step.path, step.text)
+	}
 	if (step.kind === 'pause')
 		await new Promise<void>(function waitOut(resolve) {
 			setTimeout(resolve, step.milliseconds)
@@ -256,12 +261,13 @@ async function onPrompt(message: Message): Promise<void> {
 		return answer({ id, result: { stopReason: 'cancelled' } })
 	if (end.kind === 'error')
 		return fail({ id, code: end.code, message: end.message, data: end.data })
+	const modelUsage = end.servesSetModel ? [{ model, token_count: 1 }] : end.modelUsage
 	answer({
 		id,
 		result: {
 			stopReason: end.stopReason,
 			usage: end.usage,
-			_meta: end.modelUsage ? { quota: { model_usage: end.modelUsage } } : undefined,
+			_meta: modelUsage ? { quota: { model_usage: modelUsage } } : undefined,
 		},
 	})
 }

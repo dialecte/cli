@@ -1,5 +1,13 @@
 /** A pinned-agent row pointing at the fake ACP agent, with its script and log in a folder of the case's own. */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	appendFileSync,
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,16 +44,36 @@ export function killQuietly(params: { pid: number }): void {
 	}
 }
 
+/** One shell word, whatever it holds. */
+function quoted(word: string): string {
+	return `'${word.replaceAll("'", "'\\''")}'`
+}
+
+/** Writes the fake as an executable named `command` in `folder`, so a row that names the command starts it. */
+export function shimOf(params: { fake: FakeAgent; command: string; folder: string }): void {
+	const { row } = params.fake
+	const env = Object.entries(row.env).map(function assignmentOf([name, value]) {
+		return `${name}=${quoted(value)}`
+	})
+	const words = [row.command, ...row.args].map(quoted)
+	const path = join(params.folder, params.command)
+	writeFileSync(path, `#!/bin/sh\nexec env ${env.join(' ')} ${words.join(' ')}\n`)
+	chmodSync(path, 0o755)
+}
+
 /** Writes the script, and returns the fake with a row that spawns it (`rowOverrides` change the row). */
 export function fakeAgentOf(params: {
 	script: FakeAcpScript
 	rowOverrides?: Partial<PinnedAgent>
+	/** Where the script and log go (default a new temporary folder); a log already there is kept. */
+	folder?: string
 }): FakeAgent {
-	const folder = mkdtempSync(join(tmpdir(), 'dialecte-fake-acp-'))
+	const folder = params.folder ?? mkdtempSync(join(tmpdir(), 'dialecte-fake-acp-'))
+	mkdirSync(folder, { recursive: true })
 	const scriptPath = join(folder, 'script.json')
 	const logPath = join(folder, 'log.jsonl')
 	writeFileSync(scriptPath, JSON.stringify(params.script))
-	writeFileSync(logPath, '')
+	appendFileSync(logPath, '')
 	const baseRow: PinnedAgent = {
 		schema: 1,
 		id: 'agent-a',
@@ -131,8 +159,12 @@ const CLAUDE_SCRIPT: FakeAcpScript = {
 }
 
 /** A fake whose row is the Claude profile's: `script` changes what the whole Claude script above plays. */
-export function fakeClaudeRowOf(params: { script: Partial<FakeAcpScript> }): FakeAgent {
+export function fakeClaudeRowOf(params: {
+	script: Partial<FakeAcpScript>
+	folder?: string
+}): FakeAgent {
 	return fakeAgentOf({
+		folder: params.folder,
 		script: { ...CLAUDE_SCRIPT, ...params.script },
 		rowOverrides: {
 			id: 'claude-agent-acp',

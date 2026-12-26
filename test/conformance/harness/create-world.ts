@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join, relative } from 'node:path'
 
+import { DIALECTE_RUNNER_AGENT_ENV } from '../../../src/factory/runner/station/run-station.constants.ts'
 import {
 	CONFIG_SCHEMA_KEY,
 	CONFIG_SCHEMA_VERSION,
@@ -27,12 +28,13 @@ import {
 	WORLD_PACKAGE_FILES,
 	WORLD_PLAN_TEXT,
 } from './create-world.constants.ts'
+import { installFakeAgent } from './fake-agent.ts'
 import { installFakeHost } from './fake-host.ts'
 
-import type { World } from './create-world.types.ts'
+import type { CreatedWorld } from './create-world.types.ts'
 
 /** A new world in `folder`, an empty folder of the run. */
-export async function createWorld(params: { folder: string }): Promise<World> {
+export async function createWorld(params: { folder: string }): Promise<CreatedWorld> {
 	const { folder } = params
 	const { repository, remote } = createRepository({ folder })
 	const host = await installFakeHost({
@@ -40,15 +42,18 @@ export async function createWorld(params: { folder: string }): Promise<World> {
 		remote,
 		checks: 'green',
 	})
+	const agent = await installFakeAgent({ folder: join(folder, WORLD_LAYOUT.agent) })
+	const path = [host.binFolder, agent.binFolder, agent.guardFolder, process.env.PATH ?? '']
 	return {
 		folder,
 		repository,
 		briefPath: writeBrief({ folder, repository }),
 		environment: {
 			...createEnvironment({ folder }),
-			PATH: `${host.binFolder}${delimiter}${process.env.PATH ?? ''}`,
+			PATH: path.join(delimiter),
 		},
 		hostStateFile: host.stateFile,
+		fakeAgent: agent,
 	}
 }
 
@@ -110,5 +115,7 @@ function createEnvironment(params: { folder: string }): Record<string, string> {
 		TMPDIR: temporary,
 		GIT_CONFIG_GLOBAL: gitConfig,
 		GIT_CONFIG_NOSYSTEM: '1',
+		// a world played from inside a runner's agent is not that agent's session
+		[DIALECTE_RUNNER_AGENT_ENV]: '',
 	}
 }

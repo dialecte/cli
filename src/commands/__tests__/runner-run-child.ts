@@ -4,10 +4,10 @@
  */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, writeFileSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter } from 'node:path'
 
 import { CLI_SOURCE } from '../../../test/cli-floor-workspace.constants.ts'
+import { shimOf } from '../../factory/runner/__tests__/fake-agent-row.ts'
 import { PINNED_AGENTS } from '../../factory/runner/pinned-agents.constants.ts'
 import { DIALECTE_RUNNER_AGENT_ENV } from '../../factory/runner/station/run-station.constants.ts'
 
@@ -31,20 +31,6 @@ export type RunChildProcess = {
 /** The version the shipped row pins, which the fake's script has to answer. */
 export const PINNED_VERSION = PINNED_AGENTS[0]?.adapterVersion ?? ''
 
-function quoted(word: string): string {
-	return `'${word.replaceAll("'", "'\\''")}'`
-}
-
-/** Writes the fake as an executable of the pinned command's name in its own folder. */
-function shimOf(fake: FakeAgent): void {
-	const command = PINNED_AGENTS[0]?.command ?? ''
-	const env = Object.entries(fake.row.env).map(([name, value]) => `${name}=${quoted(value)}`)
-	const words = [fake.row.command, ...fake.row.args].map(quoted)
-	const path = join(fake.folder, command)
-	writeFileSync(path, `#!/bin/sh\nexec env ${env.join(' ')} ${words.join(' ')}\n`)
-	chmodSync(path, 0o755)
-}
-
 /** The environment of this process, without the mark that makes a cli refuse to run inside a runner agent. */
 function outsideRunnerEnv(): NodeJS.ProcessEnv {
 	const env = { ...process.env }
@@ -59,7 +45,11 @@ export function runChildOf(params: {
 	stateHome: string
 	argv: string[]
 }): RunChildProcess {
-	shimOf(params.fake)
+	shimOf({
+		fake: params.fake,
+		command: PINNED_AGENTS[0]?.command ?? '',
+		folder: params.fake.folder,
+	})
 	const child = spawn(process.execPath, [CLI_SOURCE, 'runner', ...params.argv], {
 		cwd: params.lot.cwd,
 		env: {

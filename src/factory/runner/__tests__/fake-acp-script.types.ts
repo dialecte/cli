@@ -69,6 +69,8 @@ export type FakeTurnStep =
 			lifetimeMs?: number
 	  }
 	| { kind: 'stderr'; text: string }
+	/** Writes the file, its folders with it; `path` is relative to the folder the fake was started in. */
+	| { kind: 'write-file'; path: string; text: string }
 	| { kind: 'wait-for-cancel' }
 	/** Holds the turn for a while: another message can arrive meanwhile. */
 	| { kind: 'pause'; milliseconds: number }
@@ -88,6 +90,8 @@ export type FakeTurnEnd =
 				totalTokens: number
 			}
 			modelUsage?: readonly { model: string; token_count: number }[]
+			/** The answer reports the model the session is set to as the one that served, in place of `modelUsage`. */
+			servesSetModel?: true
 	  }
 	| { kind: 'error'; code: number; message: string; data?: Record<string, unknown> }
 	| { kind: 'exit'; code: number }
