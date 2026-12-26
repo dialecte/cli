@@ -58,7 +58,7 @@
 
 | Command                                  | What it does                                                                              |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [`dialecte orchestrate`](orchestrate.md) | The read-only orchestrator state of a workspace                                           |
+| [`dialecte orchestrate`](orchestrate.md) | The orchestrator state of a workspace                                                     |
 | [`dialecte runner`](runner.md)           | Run the station a lot names next as one session of the pinned agent                       |
 | [`dialecte worktree`](worktree.md)       | A worktree ready to work in; prune what a merge left                                      |
 | [`dialecte doctor`](doctor.md)           | Installed versions, core API generation, skills in sync, local checkouts                  |

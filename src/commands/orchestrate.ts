@@ -2,28 +2,47 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 
 import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { isFolder } from '../lib/file-system.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { orchestratorPaths } from '../lib/orchestrator/orchestrator-paths.ts'
+import { selectOrchestratorWorkspace } from '../lib/orchestrator/select-orchestrator-workspace.ts'
 import { printCommandResult } from '../lib/print/command-output.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { orchestrateGather } from './orchestrate-gather.ts'
+import {
+	orchestrateCurrent,
+	orchestrateInit,
+	orchestrateLane,
+	orchestrateTakeover,
+} from './orchestrate-lanes.ts'
 import { orchestratePersonLines } from './orchestrate-person-lines.ts'
 import { orchestrateStatus } from './orchestrate-status.ts'
 import {
+	ORCHESTRATE_CURRENT_VERB,
 	ORCHESTRATE_GATHER_VERB,
+	ORCHESTRATE_INIT_VERB,
+	ORCHESTRATE_LANE_VERB,
 	ORCHESTRATE_PERSON_LINES_VERB,
+	ORCHESTRATE_STATUS_VERB,
+	ORCHESTRATE_TAKEOVER_VERB,
 	ORCHESTRATE_USAGE_REASONS,
 	ORCHESTRATE_VERB_ARGUMENTS,
 	ORCHESTRATE_VERBS,
 } from './orchestrate.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { RunOrchestrateParams } from './orchestrate.types.ts'
+import type { OrchestratorPaths } from '../lib/orchestrator/orchestrator.types.ts'
+import type { RoundArguments } from '../lib/review-rounds/review-rounds.types.ts'
+import type {
+	OrchestrateStateRequest,
+	OrchestrateVerb,
+	RunOrchestrateParams,
+} from './orchestrate.types.ts'
 
-/** Print the read-only orchestrator answer with the command result's common stream and exit handling. */
+/** Print the orchestrator answer with the command result's common stream and exit handling. */
 export async function run(argv: string[]): Promise<void> {
 	const result = runOrchestrate({
 		cwd: process.cwd(),
@@ -34,7 +53,7 @@ export async function run(argv: string[]): Promise<void> {
 	await printCommandResult({ result })
 }
 
-/** The read-only orchestrator answers: the verb is read first, then its own options. */
+/** The orchestrator answers: the verb is read first, then its own options. */
 export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 	const json = params.argv.includes('--json')
 	const [first, ...rest] = params.argv
@@ -49,10 +68,22 @@ export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 		argv: rest,
 		valueOptions: ORCHESTRATE_VERB_ARGUMENTS[verb].valueOptions,
 		flags: ORCHESTRATE_VERB_ARGUMENTS[verb].flags,
+		repeatable: ORCHESTRATE_VERB_ARGUMENTS[verb].repeatable,
 	})
 	if (typeof read === 'string') return usageExit({ reason: read, verb, json })
-	if (read.words.length > 0)
-		return usageExit({ reason: `unknown argument ${read.words.join(' ')}`, verb, json })
+	const unvalued = unvaluedOptionOf({ verb, read })
+	if (unvalued !== undefined)
+		return usageExit({
+			reason: fillMessage({
+				template: ORCHESTRATE_USAGE_REASONS.needsValue,
+				values: { option: unvalued },
+			}),
+			verb,
+			json,
+		})
+	const extra = read.words.slice(ORCHESTRATE_VERB_ARGUMENTS[verb].words ?? 0)
+	if (extra.length > 0)
+		return usageExit({ reason: `unknown argument ${extra.join(' ')}`, verb, json })
 	if (verb === ORCHESTRATE_PERSON_LINES_VERB) {
 		const queue = read.values.get('queue')
 		if (queue === undefined)
@@ -79,33 +110,113 @@ export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 		})
 	}
 
-	const workspace = resolve(params.cwd, read.values.get('workspace') ?? params.cwd)
+	const request = stateRequestOf({ verb, read })
+	if (typeof request === 'string') return usageExit({ reason: request, verb, json })
+	return stateVerbAnswer({ run: params, request, read })
+}
+
+/**
+ * The first option of a verb that reads the state given no value of its own: an empty one, never read as a default, or
+ * one starting `--`, the next option taken for it (an unset, unquoted variable); a path so named is written `./--x`.
+ */
+function unvaluedOptionOf(params: {
+	verb: OrchestrateVerb
+	read: RoundArguments
+}): string | undefined {
+	const { verb, read } = params
+	if (verb === ORCHESTRATE_PERSON_LINES_VERB || verb === ORCHESTRATE_GATHER_VERB) return undefined
+	const given = [...read.values, ...read.lists].find(([, value]) =>
+		[value].flat().some((word) => word === '' || word.startsWith('--')),
+	)
+	return given?.[0]
+}
+
+/** The verb's own words, or why one it requires is missing. */
+// dialecte-allow duplicate-read: reads a verb's command-line words; changeRequestStateOf names where a change request stands
+function stateRequestOf(params: {
+	verb: OrchestrateStateRequest['verb']
+	read: RoundArguments
+}): OrchestrateStateRequest | string {
+	const { verb, read } = params
+	const [name] = read.words
+	const repos = read.lists.get('repo')
+	const session = read.values.get('session')
+	const lane = read.values.get('lane')
+	if (verb === ORCHESTRATE_STATUS_VERB) return { verb }
+	if (verb === ORCHESTRATE_INIT_VERB) return { verb, repos }
+	if (verb === ORCHESTRATE_CURRENT_VERB) return { verb, lane }
+	if (verb === ORCHESTRATE_TAKEOVER_VERB)
+		return session === undefined
+			? ORCHESTRATE_USAGE_REASONS.sessionRequired
+			: { verb, session, lane }
+	if (name === undefined || name === '') return ORCHESTRATE_USAGE_REASONS.laneNameRequired
+	return repos === undefined ? ORCHESTRATE_USAGE_REASONS.repoRequired : { verb, name, repos }
+}
+
+/**
+ * The verbs that read the state: of the given workspace, else of the one inferred from the current folder, else of
+ * that folder, except `init`, which writes only where the workspace is told.
+ */
+function stateVerbAnswer(params: {
+	run: RunOrchestrateParams
+	request: OrchestrateStateRequest
+	read: RoundArguments
+}): CommandResult {
+	const { request, read } = params
+	const { verb } = request
+	const { cwd, environment, home } = params.run
+	const json = read.flags.has('json')
+	function pathsRefusal(reason: string): CommandResult {
+		return usageExit({ reason, verb, usage: false, json })
+	}
 	let paths
 	try {
-		paths = orchestratorPaths({
-			workspace,
-			environment: params.environment,
-			home: params.home,
-		})
+		const given = read.values.get('workspace')
+		const workspace =
+			given === undefined ? selectOrchestratorWorkspace({ cwd, home }) : resolve(cwd, given)
+		if (workspace === undefined && verb === ORCHESTRATE_INIT_VERB)
+			return pathsRefusal(
+				fillMessage({ template: ORCHESTRATE_USAGE_REASONS.cannotInfer, values: { cwd } }),
+			)
+		paths = orchestratorPaths({ workspace: workspace ?? cwd, environment, home })
 	} catch (error) {
-		return usageExit({
-			reason: error instanceof Error ? error.message : String(error),
-			verb,
-			usage: false,
-			json: read.flags.has('json'),
-		})
+		return pathsRefusal(errorTextOf(error))
 	}
-	return orchestrateStatus({ paths, json: read.flags.has('json') })
+	return pathsAnswer({ run: params.run, request, paths, json })
+}
+
+/** The answer of the request at the workspace's paths. */
+function pathsAnswer(params: {
+	run: RunOrchestrateParams
+	request: OrchestrateStateRequest
+	paths: OrchestratorPaths
+	json: boolean
+}): CommandResult {
+	const { request, paths, json } = params
+	const { cwd, now, lockWaitMs } = params.run
+	const given = { paths, cwd, json, now, lockWaitMs }
+	switch (request.verb) {
+		case ORCHESTRATE_STATUS_VERB:
+			return orchestrateStatus({ paths, json })
+		case ORCHESTRATE_INIT_VERB:
+			return orchestrateInit({ ...given, repos: request.repos })
+		case ORCHESTRATE_LANE_VERB:
+			return orchestrateLane({ ...given, name: request.name, repos: request.repos })
+		case ORCHESTRATE_TAKEOVER_VERB:
+			return orchestrateTakeover({ ...given, session: request.session, lane: request.lane })
+		case ORCHESTRATE_CURRENT_VERB:
+			return orchestrateCurrent({ ...given, lane: request.lane })
+	}
 }
 
 /** Whether the word is one of the verbs. */
-function isVerb(word: string): word is (typeof ORCHESTRATE_VERBS)[number] {
+function isVerb(word: string): word is OrchestrateVerb {
 	return (ORCHESTRATE_VERBS as readonly string[]).includes(word)
 }
 
 function usageExit(params: {
 	reason: string
-	verb?: (typeof ORCHESTRATE_VERBS)[number]
+	verb?: OrchestrateVerb
 	usage?: boolean
 	json: boolean
 }): CommandResult {

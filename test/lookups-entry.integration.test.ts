@@ -168,6 +168,7 @@ describe('@dialecte/cli/lookups', () => {
 			'lot-session.schema.json',
 			'lot-status.schema.json',
 			'orchestrate-gather.schema.json',
+			'orchestrate-lanes.schema.json',
 			'orchestrate-person-lines.schema.json',
 			'orchestrate-status.schema.json',
 			'orchestrator-event.schema.json',

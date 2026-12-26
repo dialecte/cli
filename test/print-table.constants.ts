@@ -324,6 +324,26 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['gather', '--repository', FORGED_WORD, '--json'],
 	},
+	'orchestrate init': {
+		argv: ['init', '--workspace', FORGED_WORD],
+		quotes: true,
+		json: ['init', '--workspace', FORGED_WORD, '--json'],
+	},
+	'orchestrate lane': {
+		argv: ['lane', 'x', '--repo', 'x', '--workspace', FORGED_WORD],
+		quotes: true,
+		json: ['lane', 'x', '--repo', 'x', '--workspace', FORGED_WORD, '--json'],
+	},
+	'orchestrate takeover': {
+		argv: ['takeover', '--session', 'x', '--workspace', FORGED_WORD],
+		quotes: true,
+		json: ['takeover', '--session', 'x', '--workspace', FORGED_WORD, '--json'],
+	},
+	'orchestrate current': {
+		argv: ['current', '--workspace', FORGED_WORD],
+		quotes: true,
+		json: ['current', '--workspace', FORGED_WORD, '--json'],
+	},
 	'mutants run': { argv: ['run', '--mode', FORGED_WORD], quotes: true },
 	'mutants status': {
 		argv: ['status', '--bogus', FORGED_WORD],

@@ -2,20 +2,28 @@
 
 <!-- dialecte-reference: generated from the command map by npm run doc:generate; edit the map, not this block -->
 
-The read-only orchestrator state of a workspace
+The orchestrator state of a workspace
 
 ```text
-orchestrate - The read-only orchestrator state of a workspace
+orchestrate - The orchestrator state of a workspace
 
   dialecte orchestrate status [--workspace <path>] [--json]
   dialecte orchestrate person-lines --queue <file> [--json]
   dialecte orchestrate gather [--repository <path>] [--json]
+  dialecte orchestrate init [--workspace <path>] [--repo <path>]... [--json]
+  dialecte orchestrate lane <name> --repo <path>... [--workspace <path>] [--json]
+  dialecte orchestrate takeover --session <id> [--lane <name>] [--workspace <path>] [--json]
+  dialecte orchestrate current [--lane <name>] [--workspace <path>] [--json]
 
   status - reads state.json and log.jsonl below the state home for the selected workspace and prints
            the render of state.json; a missing, stale or unreadable STATE.md and skipped log lines
            are notes; nothing is written
-  --workspace - selects a workspace path (relative to the current folder); the current folder is
-                selected by default
+  --workspace - selects a workspace path (relative to the current folder); by default it is
+                inferred, the same from a repository, its subfolders and its worktrees: the folder
+                above the repository holding _commit-plan/ or .worktrees/, else the parent of the
+                repository; in no repository, such a folder at or above the current one, else the
+                current one when it holds repositories; never the home folder or above it; else the
+                current folder, which init refuses
   --json - the versioned whole status document { schema, workspace, outcome, state, statusLine,
            damage, notes }, each damage and note with its code; described by
            orchestrate-status.schema.json (schema 1)
@@ -39,24 +47,88 @@ orchestrate - The read-only orchestrator state of a workspace
   gather --json - the versioned document { schema, repository, changeRequests }, each with its
     checks and queue state; a moment's view, not a snapshot; described by
     orchestrate-gather.schema.json (schema 1)
+  init - writes the missing state of the workspace, one running lane per repository named by its
+         path from the workspace (`.` the workspace itself): its direct child checkouts, and itself
+         when it is one; a state already there or damaged is never overwritten; a workspace that
+         cannot be inferred is named with --workspace
+  --repo - a repository the lanes are written for, instead of the checkouts found (relative to the
+           current folder, repeatable); a subfolder or a worktree names its repository, which must
+           be at or inside the workspace
+  init --json - the versioned document { schema, workspace, written, lanes }, each lane with its
+    repos and the session holding it or null; described by orchestrate-lanes.schema.json (schema 1)
+  lane - makes the named lane hold exactly the --repo repositories (checked as init's), adding the
+         lane when the name is new and keeping every other field and its sessions; a re-run changes
+         nothing; lanes may share a repository
+  takeover - records the session on one lane, the one --lane names, else the only one holding the
+             repository of the current folder (in no repository, the only lane of the state); the
+             last session of a lane holds it, and one already holding it is not recorded again
+  current - prints the lanes of the caller and who holds each: the one --lane names, else those
+            holding the repository of the current folder, else in no repository every lane; it
+            writes nothing and takes no lock
+  --session - the id takeover records, as the caller says it; nothing is read from the environment
+  --lane - the lane meant, by name; the normal form when several lanes hold one repository
+  lane, takeover and current need a state that init wrote; they answer the init --json document,
+    with the one lane for lane and takeover
 
 exit codes:
   1  status: orchestrator state is missing or damaged (state.json, or a damaged or unreadable log)
   0  person-lines: the queue file was read with no damage (a line the verb would refuse is a listing, not a failure)
   1  person-lines: the queue file is missing or unreadable, its shape line is missing or unknown, or a line is damaged (everything readable is still listed)
   1  gather: the host refused a read (nothing partial is printed)
-  2  no verb or an unknown one, unknown arguments or options, --queue missing, the selected workspace is not a directory, --repository is not a directory, or the state home is inside it or cannot be read
+  1  init: a state is already there or damaged, another process is writing it, or the write failed
+  1  lane, takeover, current: no state or a damaged one; lane and takeover: another process is writing it, or the write failed
+  2  no verb or an unknown one, unknown arguments or options, an empty value or one starting with -- for a verb that reads the state, --queue missing, the selected workspace is not a directory, --repository is not a directory, or the state home is inside it or cannot be read
+  2  init: no workspace can be inferred, a --repo is in no repository checkout of the workspace, or the workspace holds none or cannot be read
+  2  lane, takeover, current: a missing name, --repo or --session, an unknown --lane, a --repo in no repository checkout of the workspace, no lane holding the repository, or for takeover several candidate lanes
 e.g. dialecte orchestrate status --workspace . --json
 ```
 
-Verbs: `status`, `person-lines`, `gather`
+Verbs: `status`, `person-lines`, `gather`, `init`, `lane`, `takeover`, `current`
 
-Flags: `--workspace`, `--json`, `--queue`, `--repository`
+Flags: `--workspace`, `--json`, `--queue`, `--repository`, `--repo`, `--session`, `--lane`
 <!-- /dialecte-reference -->
 
-`dialecte orchestrate status` reads the orchestrator state for the current working directory. Use
-`--workspace <path>` to select another directory; relative paths start at the current working directory. The
-workspace is identified by its real path, so a symlink selects the same state.
+`dialecte orchestrate status` reads the orchestrator state of a workspace. Use `--workspace <path>` to name it;
+relative paths start at the current working directory. The workspace is identified by its real path, so a symlink
+selects the same state.
+
+Without `--workspace` it is inferred, so a repository, its subfolders and its worktrees find the same state:
+
+- in a repository: the nearest folder above its main checkout that holds `_commit-plan/` or `.worktrees/`, else the
+  parent of the main checkout. A marker inside the repository or one of its worktrees is not read;
+- in no repository: the nearest such folder at or above the current one, else the current folder when it holds
+  repositories;
+- an answer that would be the home folder or above it, and a folder that tells nothing, leave the current folder.
+
+A submodule counts as a plain folder. A workspace that is itself a repository is not inferred from inside: name it
+with `--workspace`.
+
+## Lanes and their sessions
+
+`dialecte orchestrate init` writes the state a workspace does not have yet: one running lane per repository, named by
+the repository's path from the workspace (`.` for a workspace that is itself a repository). The repositories are the
+workspace's direct child checkouts and itself when it is one; a linked worktree is none. `--repo <path>`, repeatable,
+names them instead, for one deeper than one level: a subfolder or a worktree names its repository, which must be at or
+inside the workspace.
+
+`init` needs a workspace: when none can be inferred it asks for `--workspace` and never takes the current folder. It
+never overwrites a state, there or damaged. Writers take `state.lock` in the state folder; one still held after ten
+seconds refuses the write, naming its process.
+
+`dialecte orchestrate lane <name> --repo <path>...` makes a lane hold exactly those repositories, adding the lane when
+the name is new: a wrong list is corrected by naming the right one, and lanes may share a repository. No verb removes
+a lane, so after `lane E --repo cli` the lane `cli` that `init` made stays listed with no session, and `--lane` is the
+normal form from `cli`.
+
+`dialecte orchestrate takeover --session <id>` records the session holding a lane, and `dialecte orchestrate current`
+prints who holds it. The lane is the one `--lane` names, else the one holding the repository of the current folder (a
+worktree counts as its repository); in no repository, every lane is meant. `takeover` needs exactly one, `current`
+prints them all. From a repository no lane holds, one outside the workspace included, both refuse. A lane keeps its
+sessions in order and the last one holds it; a takeover by the session already holding it changes nothing.
+
+All four answer the workspace, then one line per lane: every lane for `init`, the one for `lane` and `takeover`, the
+candidates for `current`. `--json` prints `{ schema, workspace, written, lanes }`, described by
+`orchestrate-lanes.schema.json`; `written` says whether the state changed.
 
 ## The state home
 
@@ -72,7 +144,7 @@ error code: `state home <path> (from XDG_STATE_HOME) cannot be read: ENOTDIR`.
 
 ## What it prints
 
-The command is read-only: it creates no folder, repairs no file and appends no event. It always renders from
+`status` is read-only: it creates no folder, repairs no file and appends no event. It always renders from
 `state.json`; `STATE.md` is only a view of it, so a missing, stale or unreadable `STATE.md` is a note, never
 damage, and the next write repairs it.
 

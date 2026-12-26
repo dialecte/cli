@@ -39,6 +39,7 @@ export type OrchestratorStateLane = {
 	plan: string
 	queue: readonly string[]
 	pin?: string
+	sessions?: readonly OrchestratorStateSession[]
 }
 
 export type OrchestratorStateLot = {
@@ -85,6 +86,11 @@ export type OrchestratorStateRunner = {
 export type OrchestratorStateSeen = {
 	source: string
 	event: string
+}
+
+export type OrchestratorStateSession = {
+	id: string
+	since: string
 }
 
 export type OrchestratorStateWaiting = {

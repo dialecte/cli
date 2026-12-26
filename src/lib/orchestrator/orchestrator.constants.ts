@@ -9,6 +9,7 @@ export const ORCHESTRATOR_PATH_NAMES = {
 	state: 'state.json',
 	render: 'STATE.md',
 	log: 'log.jsonl',
+	lock: 'state.lock',
 } as const
 
 /** How many of the last log records the render shows under Recent. */

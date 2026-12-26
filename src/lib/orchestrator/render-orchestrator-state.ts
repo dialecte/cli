@@ -66,7 +66,7 @@ function lanes(params: RenderOrchestratorStateParams): string[] {
 						name: 'pin',
 						value: lane.pin,
 					},
-				)}`,
+				)}${optionalField({ name: 'session', value: lane.sessions?.at(-1)?.id })}`,
 		),
 	})
 }
