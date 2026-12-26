@@ -309,7 +309,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `lot accept`: a passing case `tdd red` judges on the lot base records its verdict - existing behaviour
     (passes on the lot base), written after the code, or no verdict - which `lot accept` reads; a run measured
     from another base (a `--base <ref>` off the lot base, HEAD without a base branch) may already hold the
-    code, so a case passing there records no base verdict: it proves nothing; an entry without its evidence is
+    code, so a case passing there records no base verdict: it proves nothing. In a lot, the line of a case refused
+    as written after the code also names the accept a person signs, `with no red of it in a review round, a person
+    accepts it from the main checkout: dialecte lot accept <case> "<reason>" --by <who> --lot <lot>`, unless the
+    case holds a red, which leaves an accept no evidence; an entry without its evidence is
     shown on its case's line and not counted), unless it is proven red then green at its current test call (an
     acceptance never overrides a proof: it goes the normal path, no accepted receipt, and the line adds
     `acceptance not needed (proven red → green): it can be removed from the lot file`); a green case whose
@@ -481,6 +484,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `lot gone <case> <reason> --by <person> --lot <lot>`: it is no longer owed, every receipt of the case up to the
     retirement is skipped as `(retired)` (`status`, the hand-over card), and a case put back under that name starts
     without them (its own red or accept is needed).
+  - A `green` that names a test file or a case checks no claim: a lot's claim waits for a whole green. When it
+    passes while the lot's walk asks one, a last line after the summary says so and names `tdd green` with no file
+    named (`note` with `--json`, the key of a named red's note too; absent otherwise).
   - `status` prints each case (red, green, unchanged, accepted, missing receipt, test edited after red,
     with its flags), one `skipped  <case>  <receipts>` line per case with receipts the read rule skips
     (below; the gate's details too), each open file's block, the test code changed outside `tdd red`, and the cases the change
@@ -700,8 +706,11 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     the tests) edited at review while its dependent cases stay green: the next `tdd red` freezes it at its
     new hash and prints `revised  <helper>  <reason>`, when every changed test file depending on it
     is in the run and frozen by it with no case red (a refused file, a red still waiting for
-    its green, or a changed dependent outside a targeted run leaves it unfrozen, named on an
-    `unfrozen  <helper>` line). A helper that no changed test file depends on (its dependents are all
+    its green, or a changed dependent outside a targeted run leaves it unfrozen). Any changed helper left
+    unfrozen with a changed dependent outside a targeted run is named on an `unfrozen  <helper>` line, and when the
+    run exits 0 a note after the summary names the run that freezes it: `tdd red` with no file named for a helper a
+    `revised` entry names; in a lot, for one none names, `lot revised <helper>` in a running test-writer station,
+    then that run. A helper that no changed test file depends on (its dependents are all
     unchanged since the base) is frozen by any `tdd red` whatever its files, with the entry's reason. The new freeze makes the dependent
     cases' earlier green stale: `tdd green` proves them again. Without that red run the gate fails on the
     edit; `status` lists the revised cases, the gate and the hand-over card list the revisions (cases

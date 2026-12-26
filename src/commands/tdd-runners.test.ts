@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { LOT_NAME } from '../../test/lot-start.constants.ts'
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { ALL_SKIPPED_REFUSAL } from '../../test/tdd-bugs-zero-cases.constants.ts'
 import {
@@ -158,12 +159,15 @@ import { runTdd } from './tdd.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TddFreeze, TddReceipt } from '../lib/tdd/tdd.types.ts'
-
 const NOW = new Date('2026-11-16T12:00:00.000Z')
 
 /** The base verdicts of a new or changed case that ran green (design LEH-SKW A1). */
 const PASSES_ON_LOT_BASE = 'it ran green and passes on the lot base: existing behaviour'
 const FAILS_ON_LOT_BASE = 'it ran green and fails on the lot base: written after the code'
+
+function acceptRouteOf(testCase: string): string {
+	return `with no red of it in a review round, a person accepts it from the main checkout: dialecte lot accept '${testCase}' "<reason>" --by <who> --lot ${LOT_NAME}`
+}
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -1263,7 +1267,9 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(red.exitCode).toBe(1)
-			expect(caseLines(red.output)).toEqual([`refused  ${ADD_CASE}  ${FAILS_ON_LOT_BASE}`])
+			expect(caseLines(red.output)).toEqual([
+				`refused  ${ADD_CASE}  ${FAILS_ON_LOT_BASE}  ${acceptRouteOf(ADD_CASE)}`,
+			])
 			expect(readFileSync(log, 'utf8')).toBe('loaded\nloaded\n')
 		})
 
@@ -1381,7 +1387,7 @@ describe(
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
 				`refused  ${ADD_CASE}  ${PASSES_ON_BASE_TOO}`,
-				`refused  ${ADD_SECOND_CASE}  ${FAILS_ON_LOT_BASE}`,
+				`refused  ${ADD_SECOND_CASE}  ${FAILS_ON_LOT_BASE}  ${acceptRouteOf(ADD_SECOND_CASE)}`,
 			])
 			expect(receiptLines(root)).toEqual(['refused add > one', 'refused add > two'])
 			expect(receiptsOf(root).map((receipt) => receipt.kind)).not.toContain('red')

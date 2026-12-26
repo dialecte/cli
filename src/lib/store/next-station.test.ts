@@ -751,7 +751,7 @@ const CASES: Case[] = [
 			kind: 'check',
 			check: 'tdd-green',
 			step: 1,
-			why: 'implementer step 1 ended, claim unchecked',
+			why: 'implementer step 1 ended, claim unchecked; the last tdd green named its tests',
 		},
 	},
 	{

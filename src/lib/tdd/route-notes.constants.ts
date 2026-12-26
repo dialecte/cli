@@ -8,3 +8,19 @@ export const ACCEPTED_ONLY_HELPER_NOTE = 'helper {helper}: {route}'
 /** The line after `tdd green`'s changed-helper refusal: green cannot tell which case applies, so it says when. */
 export const GREEN_HELPER_ROUTE_POINTER =
 	'if only accepted or unchanged cases depend on such a helper, no red freezes it on its own: dialecte tdd status names its route'
+
+/** The line after a passing `tdd green` that named its tests, while the lot waits for a whole one. */
+export const NAMED_GREEN_NOTE =
+	'tdd green: this run named its tests, so it checks no claim; the lot still waits for a whole run: dialecte tdd green with no file named'
+
+/** The note after a named `tdd red` for the unfrozen helpers counting `revised` entries name, all on one line: `{helpers}`. */
+export const NAMED_RED_REVISED_NOTE =
+	'tdd red: still unfrozen, so tdd green refuses: {helpers}; dialecte tdd red with no file named runs every changed test file that depends on them'
+
+/** The note after a named `tdd red` for each unfrozen helper no counting `revised` entry names: `{helper}`. */
+export const NAMED_RED_UNNAMED_NOTE =
+	'tdd red: still unfrozen, so tdd green refuses: {helper}; no counting revised entry names it, so a run that only keeps its cases never freezes it: in a running test-writer station run dialecte lot revised {helper} "<reason>", then dialecte tdd red with no file named'
+
+/** The note on the line of a case refused as written after the code, in a lot: `{personRoute}`. */
+export const WRITTEN_AFTER_CODE_PERSON_NOTE =
+	'with no red of it in a review round, a person accepts it {personRoute}'

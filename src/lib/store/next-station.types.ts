@@ -121,6 +121,8 @@ export type TimelineIndex = {
 	snapshots: Set<number>
 	/** The positions of every start and end of an edit station, ascending. */
 	editPositions: number[]
+	/** The position of the last non-throwaway `tdd green` that named its tests; null when none. */
+	namedGreen: number | null
 	/** The latest start, when its run has no end: only a later start supersedes it. */
 	running: OpenStart | null
 	/** Whether the timeline holds any station start or end. */

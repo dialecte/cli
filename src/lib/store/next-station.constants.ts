@@ -60,7 +60,7 @@ export const ENDED_FRAGMENTS = {
 	withVerdict: 'with {verdict}',
 } as const
 
-/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`, `{edit}`, `{ended}`, `{subject}`, `{next}`. */
+/** The `why` lines, templates with `{id}`, `{state}`, `{station}`, `{at}`, `{run}`, `{step}`, `{round}`, `{n}`, `{cap}`, `{verdict}`, `{max}`, `{limit}`, `{exit}`, `{edit}`, `{ended}`, `{subject}`, `{next}`, `{why}`. */
 export const NEXT_STATION_WHY = {
 	lotState: 'lot {state}',
 	questionOpen: 'question {id} open',
@@ -80,6 +80,7 @@ export const NEXT_STATION_WHY = {
 		'step {step}: revised after implementation, then {edit}: an implementer run closes it',
 	testWrong: 'the implementer says a test is wrong',
 	claimUnchecked: 'implementer step {step} ended, claim unchecked',
+	claimAfterNamedGreen: '{why}; the last tdd green named its tests',
 	redWindowClosed:
 		'test-writer step {step} ended, red not proved; the {edit} after it closed its window',
 	claimWindowClosed:

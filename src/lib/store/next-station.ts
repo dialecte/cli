@@ -103,6 +103,7 @@ function indexTimeline(timeline: TimelineEntry[]): TimelineIndex {
 		checks: new Map(),
 		snapshots: new Set(),
 		editPositions: [],
+		namedGreen: lastNamedGreenOf(timeline),
 		running: null,
 		stationRecorded: false,
 		unplaced: 0,
@@ -166,6 +167,16 @@ function indexEntry(params: {
 /** A narrowed `tdd green` proves no whole claim (W-17): the walk never reads it. */
 function isNarrowedGreen(entry: Extract<TimelineEntry, { kind: 'check' }>): boolean {
 	return entry.check === 'tdd-green' && entry.narrowed === true
+}
+
+/** The position of the last named `tdd green` that is no throwaway: it proves nothing, but an open claim's `why` says it ran. */
+function lastNamedGreenOf(timeline: TimelineEntry[]): number | null {
+	const position = timeline
+		.map(function isNamed(entry) {
+			return entry.kind === 'check' && !entry.throwaway && isNarrowedGreen(entry)
+		})
+		.lastIndexOf(true)
+	return position === -1 ? null : position
 }
 
 /** A station end into its step, its round, or the independent review; counted `unplaced` when it has no place. */
@@ -430,7 +441,11 @@ function implementationNext(params: {
 		walk,
 		check: claimCheckAsked({ walk, role: 'implementer' }),
 		step,
-		why: whyOf({ name: 'claimUnchecked', values: { step } }),
+		why: claimWhyOf({
+			walk,
+			claim: implemented,
+			why: whyOf({ name: 'claimUnchecked', values: { step } }),
+		}),
 	})
 }
 
@@ -520,7 +535,11 @@ function laterStepClaimNext(params: {
 		walk,
 		check: 'tdd-green',
 		step: later.step,
-		why: whyOf({ name: 'claimUnchecked', values: { step: later.step } }),
+		why: claimWhyOf({
+			walk,
+			claim,
+			why: whyOf({ name: 'claimUnchecked', values: { step: later.step } }),
+		}),
 	})
 }
 
@@ -685,7 +704,11 @@ function roundFixNext(params: {
 		walk,
 		check: claimCheckAsked({ walk, role: 'fixer' }),
 		round,
-		why: whyOf({ name: 'fixerClaimUnchecked', values: { round } }),
+		why: claimWhyOf({
+			walk,
+			claim: work,
+			why: whyOf({ name: 'fixerClaimUnchecked', values: { round } }),
+		}),
 	})
 }
 
@@ -778,7 +801,11 @@ function independentFixNext(walk: StationWalk): LotStatusStation | null {
 	return checkNext({
 		walk,
 		check: claimCheckAsked({ walk, role: 'fixer' }),
-		why: whyOf({ name: 'independentFixerClaimUnchecked' }),
+		why: claimWhyOf({
+			walk,
+			claim: fixed,
+			why: whyOf({ name: 'independentFixerClaimUnchecked' }),
+		}),
 	})
 }
 
@@ -1060,6 +1087,19 @@ function nextOf(params: {
 		unplaced: walk.index.unplaced,
 		noEnd: [...walk.index.noEnd],
 	}
+}
+
+/**
+ * A claim's `why`, with the named `tdd green` when one came after the claim's run start (its end when it has no
+ * start) and after the last whole green: the green was run, and it proved nothing.
+ */
+function claimWhyOf(params: { walk: StationWalk; claim: PlacedEnd; why: string }): string {
+	const { walk, claim, why } = params
+	const { namedGreen, checks } = walk.index
+	const lastWholeGreen = checks.get('tdd-green')?.at(-1)?.position ?? -1
+	if (namedGreen === null || namedGreen <= Math.max(claim.start ?? claim.position, lastWholeGreen))
+		return why
+	return whyOf({ name: 'claimAfterNamedGreen', values: { why } })
 }
 
 /** A `why` line from its `NEXT_STATION_WHY` template. */
