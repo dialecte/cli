@@ -20,7 +20,10 @@ import { handoverLockPath } from '../handover/handover-lock.ts'
 import { readStoreEntries } from '../handover/handover-store-read.ts'
 import { findHandoverStore, handoverStoreOf } from '../handover/handover-store.ts'
 import { hostNounsOf } from '../host/select-host.ts'
-import { lostWork, workSinceLanding } from '../landing/lost-work.ts'
+import { DELETION_ROUTES } from '../landing/deletion-decision.constants.ts'
+import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { landedChangesOf } from '../landing/landed-changes.ts'
+import { readLostWork, workSinceLanding } from '../landing/lost-work.ts'
 import { settleLotLanding } from '../landing/lot-landing.ts'
 import { readPackageJson } from '../package-json.ts'
 import { roundNames } from '../review-rounds/round-names.ts'
@@ -50,10 +53,13 @@ import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 import { readLinkScanSet } from './read-link-scan-set.ts'
 import { proveThrowaway } from './throwaway-proof.ts'
 
-import type { Removal } from '../events/cards-log.types.ts'
+import type { Removal, RemovalBy } from '../events/cards-log.types.ts'
 import type { CloseSettle } from '../handover/close-targets.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { HostAdapter } from '../host/host.types.ts'
+import type { Deletion } from '../landing/deletion-decision.types.ts'
+import type { LandedFact } from '../landing/landed-record.types.ts'
+import type { LostWorkRead } from '../landing/lost-work.types.ts'
 import type { SettledLot } from '../landing/lot-landing.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
 import type { LotRecord } from '../store/lot-items.types.ts'
@@ -88,6 +94,8 @@ export function readLotPruneFacts(params: {
 	now: Date
 	/** Where the command runs from: a worktree it stands in is kept. */
 	runFrom: string
+	/** The verb that runs: the routes of what it keeps name it. */
+	by: RemovalBy
 	listProcesses?: () => ProcessFolder[] | string
 	scratchRoots?: readonly string[]
 }): LotPruneFacts {
@@ -119,6 +127,7 @@ function readRepositoryFacts(params: {
 	host: HostAdapter | undefined
 	now: Date
 	runFrom: string
+	by: RemovalBy
 	listProcesses?: () => ProcessFolder[] | string
 	scratchRoots?: readonly string[]
 }): RepositoryFacts {
@@ -177,6 +186,7 @@ function readRepository(params: {
 	host: HostAdapter | undefined
 	now: Date
 	runFrom: string
+	by: RemovalBy
 	listProcesses?: () => ProcessFolder[] | string
 	scratchRoots?: readonly string[]
 }): PruneReads {
@@ -213,6 +223,7 @@ function readRepository(params: {
 		host: params.host,
 		now: params.now,
 		runFrom: params.runFrom,
+		by: params.by,
 		listProcesses: params.listProcesses,
 		scratchRoots: params.scratchRoots,
 	}
@@ -389,6 +400,7 @@ function decideWorktrees(params: {
 	const decisions = decideCloseTargets({
 		cwd: main,
 		runFrom: reads.runFrom,
+		by: reads.by,
 		settled,
 		listProcesses: reads.listProcesses,
 		scratchRoots: reads.scratchRoots,
@@ -553,20 +565,29 @@ function lostByBranch(params: {
 	candidates: ReadonlyMap<string, { branch: string; tip: string }[]>
 }): ReadonlyMap<string, BranchLoss> {
 	const { reads } = params
-	const branches = [
-		...new Set(
-			params.lots
-				.filter((lot) => isClosedState(lot.state))
-				.flatMap((lot) => (params.candidates.get(lot.lotFolder) ?? []).map((one) => one.branch)),
-		),
-	]
+	// each candidate branch with the lot whose landing and routes decide it
+	const lotsByBranch = new Map(
+		params.lots
+			.filter((lot) => isClosedState(lot.state))
+			.flatMap((lot) =>
+				(params.candidates.get(lot.lotFolder) ?? []).map((one) => [one.branch, lot] as const),
+			),
+	)
+	const branches = [...lotsByBranch.keys()]
 	if (branches.length === 0) return new Map()
 	const landedTips = params.lots.flatMap((lot) =>
 		lot.landedTip === undefined ? [] : [lot.landedTip],
 	)
-	const lost = lostWork({ root: reads.main, removes: { worktrees: [], branches }, landedTips })
+	const joint = readLostWork({ root: reads.main, removes: { worktrees: [], branches }, landedTips })
+	// a damaged joint read is one branch's reflog: that branch alone is what a person may delete anyway
+	const damaged = damagedBranchOf({ root: reads.main, loss: joint, branches, landedTips })
+	// not found again (the file changed since): no command printed
+	const read: LostWorkRead =
+		'unread' in joint && joint.unread.kind === 'damaged' && damaged === undefined
+			? { unread: { why: joint.unread.why, kind: 'named' } }
+			: joint
 	return new Map(
-		branches.map(function lostOfBranch(branch): [string, BranchLoss] {
+		[...lotsByBranch].map(function lostOfBranch([branch, lot]): [string, BranchLoss] {
 			const commits = readGitOrWhy({
 				root: reads.main,
 				args: ['rev-list', `refs/heads/${branch}`],
@@ -580,9 +601,87 @@ function lostByBranch(params: {
 			if ('why' in commits) return [branch, { lost: [], unread: commits.why }]
 			if ('why' in reflog) return [branch, { lost: [], unread: reflog.why }]
 			const reached = new Set([...linesOf(commits.output), ...linesOf(reflog.output)])
-			return [branch, { lost: lost.filter((commit) => reached.has(commit.commit)) }]
+			const deletion = branchDeletionOf({
+				main: reads.main,
+				lot: lot.lot,
+				branch,
+				anywayBranch: damaged ?? branch,
+				loss:
+					'unread' in read
+						? read
+						: { lost: read.lost.filter((commit) => reached.has(commit.commit)) },
+				landing: heldLandingOf(lot),
+			})
+			if ('unread' in deletion) return [branch, { lost: [], unread: deletion.unread }]
+			return [branch, { lost: 'lost' in deletion ? deletion.lost : [] }]
 		}),
 	)
+}
+
+/** The first branch whose own read is damaged, when the joint read is; else undefined. */
+function damagedBranchOf(params: {
+	root: string
+	loss: LostWorkRead
+	branches: readonly string[]
+	landedTips: string[]
+}): string | undefined {
+	const { root, loss, landedTips } = params
+	if (!('unread' in loss) || loss.unread.kind !== 'damaged') return undefined
+	return params.branches.find(function readsDamaged(branch) {
+		const own = readLostWork({ root, removes: { worktrees: [], branches: [branch] }, landedTips })
+		return 'unread' in own && own.unread.kind === 'damaged'
+	})
+}
+
+/**
+ * Whether a lot's branch may be deleted, what it would lose read by the caller (the plan jointly, the act again): a
+ * commit whose change the lot's landing carries is no loss; an unread read is routed to `lot prune`.
+ *
+ * @intent decide a lot's branch on the one safe-to-delete answer
+ * @internal
+ */
+export function branchDeletionOf(params: {
+	main: string
+	lot: string
+	branch: string
+	/** The branch a damaged read's delete-anyway command names: the damaged one, not always `branch`. */
+	anywayBranch: string
+	loss: LostWorkRead
+	/** The lot's landed fact, its tip held. */
+	landing: LandedFact | undefined
+}): Deletion {
+	const { main, loss } = params
+	return deletionOf({
+		loss,
+		landed:
+			'lost' in loss
+				? landedChangesOf({
+						root: main,
+						landing: params.landing,
+						commits: loss.lost.map((one) => one.commit),
+					})
+				: { landed: [] },
+		routes: {
+			again: routeOf({ template: DELETION_ROUTES.lotPrune, values: { lot: params.lot } }),
+			anyway: routeOf({
+				template: DELETION_ROUTES.deleteBranch,
+				values: { main, branch: params.anywayBranch },
+			}),
+		},
+	})
+}
+
+/**
+ * A lot's landed fact when its tip is still in the repository; undefined for a lot not landed or whose tip is gone.
+ *
+ * @intent name the landing a lot's commits are compared with
+ * @internal
+ */
+export function heldLandingOf(lot: {
+	settled: SettledLot
+	landedTipGone?: string | undefined
+}): LandedFact | undefined {
+	return 'landed' in lot.settled && lot.landedTipGone === undefined ? lot.settled.landed : undefined
 }
 
 /** One lot's facts, its worktree decided, its throwaways proved, its branches with what they would lose. */
@@ -868,6 +967,7 @@ function proofOf(params: {
 				...(reads.baseRef === undefined ? [] : [reads.baseRef]),
 			],
 			landedTips: lot.landedTip === undefined ? [] : [lot.landedTip],
+			by: reads.by,
 			...(params.handMadeOf !== undefined && { handMadeOf: params.handMadeOf }),
 		})
 	} catch (error) {

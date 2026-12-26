@@ -76,6 +76,7 @@ export function runLotPrune(params: LotPruneParams): CommandResult {
 		host: params.host ?? createHost(),
 		now,
 		runFrom: params.cwd,
+		by: 'lot-prune',
 		listProcesses: params.listProcesses,
 		scratchRoots,
 	})

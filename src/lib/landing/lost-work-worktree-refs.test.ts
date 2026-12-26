@@ -2,13 +2,13 @@
  * `lostWork` and a worktree's own refs (L0b2 carry-over): a commit only a per-worktree ref holds (`refs/worktree/*`,
  * `refs/bisect/*`, written from inside that worktree) is among the removed worktree's records, so its removal names it.
  */
-import { realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
-import { headOf, strayCommitOf } from '../../../test/landing-repository.ts'
+import { commitDetached, headOf, strayCommitOf } from '../../../test/landing-repository.ts'
 import { git, initializeRepository, temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { lostWork } from './lost-work.ts'
+import { readLostWork } from './lost-work.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -34,9 +34,57 @@ describe('lostWork: a worktree’s own refs', { timeout: STORE_CASE_TIMEOUT }, (
 			git({ root: worktree, args: ['update-ref', row.ref, held] })
 
 			expect(
-				lostWork({ root, removes: { worktrees: [worktree], branches: [] }, landedTips: [] }).map(
-					(lost) => lost.commit,
-				),
-			).toEqual([held])
+				readLostWork({ root, removes: { worktrees: [worktree], branches: [] }, landedTips: [] }),
+			).toEqual({ lost: [expect.objectContaining({ commit: held })] })
 		})
 })
+
+describe(
+	'readLostWork: a worktree git cannot read from its folder',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it('a relative gitdir, its folder gone -> the detached commit of its HEAD reflog lost', () => {
+			const { root, worktree } = repositoryWithWorktree()
+			// git 2.48 writes these itself (worktree.useRelativePaths); written here for any git
+			const admin = join(root, '.git', 'worktrees', 'side')
+			const files = { 'stray.txt': 'stray\n' }
+			const stray = commitDetached({ worktree, files, reattach: true })
+			writeFileSync(join(admin, 'gitdir'), `${relative(admin, join(worktree, '.git'))}\n`)
+			rmSync(worktree, { recursive: true })
+
+			expect(
+				readLostWork({ root, removes: { worktrees: [worktree], branches: [] }, landedTips: [] }),
+			).toEqual({ lost: [expect.objectContaining({ commit: stray })] })
+		})
+
+		it('an empty .git folder in place of the .git file -> unread, never read from an outer repository', () => {
+			const { root, worktree } = repositoryWithWorktree()
+			const gitFile = join(worktree, '.git')
+			rmSync(gitFile)
+			mkdirSync(gitFile)
+
+			expect(
+				readLostWork({ root, removes: { worktrees: [worktree], branches: [] }, landedTips: [] }),
+			).toEqual({
+				unread: {
+					why: `could not read the HEAD of ${worktree}: ${gitFile} is not a file`,
+					kind: 'named',
+				},
+			})
+		})
+
+		it('a folder missing only its .git file -> unread, never nothing lost', () => {
+			const { root, worktree } = repositoryWithWorktree()
+			rmSync(join(worktree, '.git'))
+
+			expect(
+				readLostWork({ root, removes: { worktrees: [worktree], branches: [] }, landedTips: [] }),
+			).toEqual({
+				unread: {
+					why: `could not read the HEAD of ${worktree}: ${join(worktree, '.git')} is missing`,
+					kind: 'named',
+				},
+			})
+		})
+	},
+)
