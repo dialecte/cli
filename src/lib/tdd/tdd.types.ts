@@ -65,6 +65,8 @@ export type ReportedError = {
 	message: string
 	frames: ErrorFrame[]
 	inAssertion?: boolean
+	/** The matcher that answered "no", when the runner says so. */
+	failedMatcher?: string
 }
 
 /**
@@ -753,6 +755,8 @@ export type RunnerError = {
 	code?: unknown
 	message?: string
 	stacks?: readonly { file: string; line: number; column: number }[]
+	/** vitest's own mark of a matcher that answered "no"; read for the matcher's name. */
+	__vitest_error_context__?: unknown
 }
 
 /**

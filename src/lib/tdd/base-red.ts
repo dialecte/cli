@@ -64,6 +64,8 @@ import type { CaseRow } from './case-reach.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type {
 	ModuleResolver,
+	ReportedError,
+	ReportedModule,
 	RunCase,
 	RunnerObserver,
 	SyncOutputs,
@@ -294,7 +296,7 @@ export async function runCasesOnBase(params: {
 			root: folder,
 			packageJson,
 			syncOutputs,
-			modules,
+			modules: withoutFailedMatchers(modules),
 			files: files.map((file) => ({
 				file,
 				text: readFileSync(join(folder, file), 'utf8'),
@@ -368,6 +370,27 @@ export async function runCasesOnBase(params: {
 	} finally {
 		rmSync(throwaway, { recursive: true, force: true })
 	}
+}
+
+/**
+ * The run's modules with no error naming a failed matcher: a base run does not believe it, since a helper's matcher
+ * may read `undefined` for a name the lot adds and answer "no", a red that proves nothing.
+ */
+function withoutFailedMatchers(modules: readonly ReportedModule[]): ReportedModule[] {
+	return modules.map((testModule) => ({
+		...testModule,
+		errors: testModule.errors.map(withoutFailedMatcher),
+		cases: testModule.cases.map((testCase) => ({
+			...testCase,
+			errors: testCase.errors.map(withoutFailedMatcher),
+		})),
+	}))
+}
+
+/** The error without its `failedMatcher`. */
+function withoutFailedMatcher(error: ReportedError): ReportedError {
+	const { failedMatcher: _, ...rest } = error
+	return rest
 }
 
 /**

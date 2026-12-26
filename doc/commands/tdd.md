@@ -279,46 +279,47 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     no red. `green` runs it, then refuses every case of it with the reason `module mock` (before any other reason)
     and prints that line once. A file refused at red is never frozen: the gate's tdd step fails on it as test code
     changed outside `tdd red`.
-  - `red` runs every case of the changed test files (or of the files named). A case that fails on an
-    assertion (a snapshot mismatch included), on a stub's error (a message starting with
-    `not implemented`) or on an error existing code throws, inside an `expect(...)` a matcher completes,
-    gets a red. Refused, each with its reason: a passing case that is new or changed ("it ran green: this
-    test proves nothing yet"); a passing case with a receipt whose own test call changed; a passing case
-    still waiting for its green whose test file, or test code it imports, changed since its red ("test
-    code changed since its red and it passes"; a `revised` entry naming such a case, or a passing new
-    case, runs it on the base instead, below); a failure on a missing export, a type or syntax error, a
-    timeout, a stub thrown at import or before the assertion; a file holding `.only` or `only: true`; a
-    file whose run reports no case, `red` and `green` alike, with why the package's vitest configs (every
-    `vitest*.config.*` and their `projects`, read as files) give: `ran no case: the file belongs to
-    <config>, which the default config does not list (projects)`, `ran no case of the file` (the default
-    config holds it: an empty describe, no test call; or a config cannot be fully read - an `include`,
-    `exclude` or `projects` entry that is no string literal or inline object, such as an imported constant,
-    a spread, a call or a glob of config files - and may hold it), `every case is skipped` (only `.skip` /
-    `.todo` / `.skipIf(true)` cases; the gate, which only collects, maps each case the run reports to its
-    test call, so a case a helper registers counts as run). A refused file is never frozen, and the gate's
-    tdd step fails on it with the same reason. A file
-    no runner holds (a Playwright spec, a type test) is no test file: it leaves the selection with
-    `outside  <file>  not a test file of a known runner (no vitest config includes it, no node:test import)`, is never
-    refused nor frozen, and never fails the gate. A
-    case the same as at the base is marked unchanged; a case the lot accepts is marked accepted (an `accept` entry
-    counts only with its evidence in the lot store, written by `lot accept`: a passing case `tdd red` judges on the
-    lot base records its verdict - existing behaviour (passes on the lot base), written after the code, or no
-    verdict - which `lot accept` reads; a run measured from another base (a `--base <ref>` off the lot base, HEAD
-    without a base branch) may already hold the code, so a case passing there records no base verdict: it proves nothing; an entry without its evidence is shown on its case's line and not counted),
-    unless
-    it is proven red then green at its current test call (an acceptance never overrides a proof: it goes
-    the normal path, no accepted receipt, and the line adds `acceptance not needed (proven red → green): it
-    can be removed from the lot file`); a green
-    case whose test code changed around it is kept and flagged `test code changed around it` (the next
-    step adding a case to a green file); a case never proven green (only unchanged, accepted or revised)
-    is kept without a flag, and no receipt. A file with a refusal still records its other cases'
-    receipts, the refusals kept as evidence; it is frozen when one of its cases is red (those need no re-red;
-    the refused case stays unproven), else recorded open in the run's freeze entry, with its hash and its refused
-    cases, unless a freeze stands at its bytes (a targeted or no-edit re-red keeps a frozen file frozen); the summary
-    ends `; open: <files>`. A targeted red of an open file keeps the refused cases it did not judge again. Green, the
-    gate, the commit hook and `tdd status` read an open file as open, never as changed outside tdd red: every case of
-    it is refused at green with the open note, and each prints the file's block (`open  <file>  ...`, each refused
-    case with its reason and route, `then dialecte tdd red`) until a red freezes it.
+  - `red` runs every case of the changed test files (or of the files named). A case that fails on an assertion
+    (a snapshot mismatch, and a miss of `toBeOneOf`, `toSatisfy` or a matcher added with `expect.extend`,
+    included), on a stub's error (a message starting with `not implemented`) or on an error existing code
+    throws, inside an `expect(...)` a matcher completes, gets a red. A matcher that itself breaks, a screenshot
+    matcher's miss, a snapshot matcher's miss unless it reports vitest's snapshot mismatch, and in a base run
+    any miss of those matchers, are refused.
+    Refused too, each with its reason: a passing case that is new or changed ("it ran green: this test proves
+    nothing yet"); a passing case with a receipt whose own test call changed; a passing case still waiting for
+    its green whose test file, or test code it imports, changed since its red ("test code changed since its
+    red and it passes"; a `revised` entry naming such a case, or a passing new case, runs it on the base
+    instead, below); a failure on a missing export, a type or syntax error, a timeout, a stub thrown at import
+    or before the assertion; a file holding `.only` or `only: true`; a file whose run reports no case, `red`
+    and `green` alike, with why the package's vitest configs (every `vitest*.config.*` and their `projects`,
+    read as files) give: `ran no case: the file belongs to <config>, which the default config does not list
+    (projects)`, `ran no case of the file` (the default config holds it: an empty describe, no test call; or a
+    config cannot be fully read - an `include`, `exclude` or `projects` entry that is no string literal or
+    inline object, such as an imported constant, a spread, a call or a glob of config files - and may hold
+    it), `every case is skipped` (only `.skip` / `.todo` / `.skipIf(true)` cases; the gate, which only
+    collects, maps each case the run reports to its test call, so a case a helper registers counts as run). A
+    refused file is never frozen, and the gate's tdd step fails on it with the same reason. A file no runner
+    holds (a Playwright spec, a type test) is no test file: it leaves the selection with `outside  <file>  not
+    a test file of a known runner (no vitest config includes it, no node:test import)`, is never refused nor
+    frozen, and never fails the gate. A case the same as at the base is marked unchanged; a case the lot
+    accepts is marked accepted (an `accept` entry counts only with its evidence in the lot store, written by
+    `lot accept`: a passing case `tdd red` judges on the lot base records its verdict - existing behaviour
+    (passes on the lot base), written after the code, or no verdict - which `lot accept` reads; a run measured
+    from another base (a `--base <ref>` off the lot base, HEAD without a base branch) may already hold the
+    code, so a case passing there records no base verdict: it proves nothing; an entry without its evidence is
+    shown on its case's line and not counted), unless it is proven red then green at its current test call (an
+    acceptance never overrides a proof: it goes the normal path, no accepted receipt, and the line adds
+    `acceptance not needed (proven red → green): it can be removed from the lot file`); a green case whose
+    test code changed around it is kept and flagged `test code changed around it` (the next step adding a case
+    to a green file); a case never proven green (only unchanged, accepted or revised) is kept without a flag,
+    and no receipt. A file with a refusal still records its other cases' receipts, the refusals kept as
+    evidence; it is frozen when one of its cases is red (those need no re-red; the refused case stays
+    unproven), else recorded open in the run's freeze entry, with its hash and its refused cases, unless a
+    freeze stands at its bytes (a targeted or no-edit re-red keeps a frozen file frozen); the summary ends `;
+    open: <files>`. A targeted red of an open file keeps the refused cases it did not judge again. Green, the
+    gate, the commit hook and `tdd status` read an open file as open, never as changed outside tdd red: every
+    case of it is refused at green with the open note, and each prints the file's block (`open  <file>  ...`,
+    each refused case with its reason and route, `then dialecte tdd red`) until a red freezes it.
   - Two cases of one run sharing a file, a project and a name share one id, and a receipt names one case: every
     case of such a group is refused (`red` and `green`), whatever its state, with `2 cases share this id
     (lines 12, 12): <hint>` (a case without a location prints `?`). The hint is `rename one` for two plain

@@ -1,14 +1,16 @@
 /**
  * Why a test case failed, read from the error the test runner reported and the test file's source: an
- * assertion, the stub's `not implemented` (a red only when thrown from inside an `expect(...)`), or a failure
- * that happens before any behaviour is asserted (a missing export, a type or syntax error, a timeout). A pytest
- * error carries its own answer to "inside an assertion" (an `assert` statement), read from the Python source by
- * the cli's plugin; its stub is a `NotImplementedError`, whatever its message.
+ * assertion (a matcher the runner says answered "no" included, a snapshot or screenshot one aside), the stub's
+ * `not implemented` (a red only when thrown from inside an `expect(...)`), or a failure that happens before
+ * any behaviour is asserted (a missing export, a type or syntax error, a timeout). A pytest error carries its own
+ * answer to "inside an assertion" (an `assert` statement), read from the Python source by the cli's plugin;
+ * its stub is a `NotImplementedError`, whatever its message.
  */
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
+import { UNDECIDED_MATCHER_PATTERN } from './classify-failure.constants.ts'
 import {
 	BROWSER_PATH_PREFIX_PATTERN,
 	MESSAGE_LINES,
@@ -84,6 +86,7 @@ function kindOf(params: {
 	}
 	if (
 		error.name === 'AssertionError' ||
+		isDecidedMatcherMiss({ error, message }) ||
 		SNAPSHOT_MISMATCH_PATTERN.test(message) ||
 		(error.name === PYTEST_FAILED_NAME && PYTEST_MISSED_PATTERN.test(message))
 	)
@@ -119,6 +122,15 @@ function kindOf(params: {
 	if (PYTHON_SYNTAX_ERROR_NAMES.includes(error.name ?? '') || SYNTAX_FAILURE_PATTERN.test(message))
 		return 'syntax-error'
 	return 'error'
+}
+
+/** A matcher answered "no", and its answer says something of the behaviour (`UNDECIDED_MATCHER_PATTERN`). */
+function isDecidedMatcherMiss(params: { error: ReportedError; message: string }): boolean {
+	const { failedMatcher } = params.error
+	if (failedMatcher === undefined) return false
+	return ![failedMatcher, firstLine(params.message)].some((text) =>
+		UNDECIDED_MATCHER_PATTERN.test(text),
+	)
 }
 
 /** The innermost frame in the test file lies inside an assertion of its TypeScript source. */
