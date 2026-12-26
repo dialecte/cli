@@ -1,3 +1,4 @@
+import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { ProcessFolder } from '../worktree/worktree.types.ts'
 import type { ListedWorktree, NodeModulesCheck } from '../worktree/worktree.types.ts'
 import type { DeclarationArchive, ReadDeclaration } from './archived-declarations.types.ts'
@@ -31,6 +32,8 @@ export type CloseDecisionParams = {
 	cwd: string
 	/** The folder the command runs from: a worktree holding it is kept. */
 	runFrom: string
+	/** The verb that runs: an unread worktree's line routes back to it. */
+	by: RemovalBy
 	settled: CloseSettle
 	/** Lists the processes and their working folders; a throw is "not known". Default: the system's. */
 	listProcesses?: () => ProcessFolder[] | string

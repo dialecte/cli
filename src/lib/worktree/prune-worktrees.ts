@@ -1,6 +1,6 @@
 /**
  * `dialecte worktree prune`: per repository of the workspace, the worktrees and local branches whose
- * work landed and whose removal loses no commit (`lostWork`), the hand-over folders already committed, and the
+ * work landed and whose removal loses no commit (`readLostWork`), the hand-over folders already committed, and the
  * rehearsal clones left behind - each with the command that removes it, with its absolute `cd`. A store lot's items
  * (its worktree, review throwaways, branches) are never removed here: an open lot's are kept with `lot <full name>
  * <state>`, a closed lot's are listed as its own, naming `lot close`. Never a branch holding work the base does not,
@@ -35,7 +35,9 @@ import { REHEARSAL_RUN_UNKNOWN } from '../handover/live-handover-run.constants.t
 import { readHandoverFolder } from '../handover/read-handover-folder.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { isContainedIn } from '../landing/contained.ts'
-import { lostWork, lostWorkText, noOwnCommitReason } from '../landing/lost-work.ts'
+import { DELETION_ROUTES } from '../landing/deletion-decision.constants.ts'
+import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { lostWorkText, noOwnCommitReason, readLostWork } from '../landing/lost-work.ts'
 import { NOT_LANDED_TEXTS } from '../landing/lot-landing.constants.ts'
 import { diedRunLine, runningLine } from '../mutation/pending-verdict.ts'
 import { readRuns } from '../mutation/run-store.ts'
@@ -759,7 +761,7 @@ function planRepository(params: {
 		}
 		// a folder gone: `git worktree prune` deletes its HEAD reflog, so what only that reflog holds keeps it
 		const kept = !existsSync(name)
-			? lostWorkKeeping({ repository, worktree: worktree.path })
+			? lostWorkKeeping({ repository, worktree: worktree.path })?.reason
 			: whyKeepWorktree({
 					repository,
 					worktree: name,
@@ -818,14 +820,30 @@ function planRepository(params: {
 			continue
 		}
 		// its reflog may still reach work nothing else holds (reset onto a newer base after commits of its own)
-		const lost = lostWork({
+		const read = readLostWork({
 			root: repository,
 			removes: { worktrees: [], branches: [branch] },
 			landedTips: [],
 		})
+		// no lot, no landing: only a holder keeps a commit of the branch
+		const deletion = deletionOf({
+			loss: read,
+			landed: { landed: [] },
+			routes: {
+				again: DELETION_ROUTES.worktreePrune,
+				anyway: routeOf({
+					template: DELETION_ROUTES.deleteBranch,
+					values: { main: repository, branch },
+				}),
+			},
+		})
+		if ('unread' in deletion) {
+			items.push({ kind: 'branch', name: branch, kept: deletion.unread })
+			continue
+		}
 		const keptByReflog =
-			lost.length > 0
-				? lostWorkText(lost)
+			'lost' in deletion
+				? lostWorkText(deletion.lost)
 				: noOwnCommitReason({ root: repository, branch, baselineHead: undefined })
 		if (keptByReflog) {
 			items.push({ kind: 'branch', name: branch, kept: keptByReflog })
@@ -1191,7 +1209,8 @@ function whyKeepWorktree(params: {
 	const ownedRun = mutationRunKeeping({ runs: params.ownedRuns, folder: params.worktree })
 	if (ownedRun) return ownedRun
 	const keptByWork = workKeeping(params)
-	if (keptByWork) return keptByWork
+	// a forced removal's line stands only once the checks naming the files it would delete pass
+	if (keptByWork && !keptByWork.forced) return keptByWork.reason
 	if (params.pending || existsSync(handoverLockPath(params.worktree)))
 		return 'a hand-over is pending in it'
 	if (
@@ -1212,7 +1231,10 @@ function whyKeepWorktree(params: {
 		return `${ignored.length} ignored files git worktree remove would delete, first: ${ignored.slice(0, IGNORED_FILES_SHOWN).join(', ')}`
 	if (ignored.length) return `ignored files git worktree remove would delete: ${ignored.join(', ')}`
 	// last: the processes are listed only for a worktree every other rule lets go
-	return whyKeepByProcess({ worktree: params.worktree, processes: params.processes() })
+	return (
+		whyKeepByProcess({ worktree: params.worktree, processes: params.processes() }) ??
+		keptByWork?.reason
+	)
 }
 
 /**
@@ -1222,7 +1244,9 @@ function whyKeepWorktree(params: {
 function holdGonePrunes(params: { items: readonly PruneItem[]; repository: string }): PruneItem[] {
 	const prune = worktreePruneCommand(params.repository)
 	const goneKept = params.items.filter(
-		(item) => item.kind === 'worktree' && item.kept !== undefined && !existsSync(item.name),
+		// a folder left without its `.git` is unregistered by that command too
+		(item) =>
+			item.kind === 'worktree' && item.kept !== undefined && !existsSync(join(item.name, '.git')),
 	)
 	if (goneKept.length === 0) return [...params.items]
 	return params.items.map(function holdPrune(item): PruneItem {
@@ -1239,17 +1263,34 @@ function holdGonePrunes(params: { items: readonly PruneItem[]; repository: strin
 	})
 }
 
-/** The commits removing `worktree` would lose, named; why when its records could not be read (it is kept); none. */
-function lostWorkKeeping(params: { repository: string; worktree: string }): string | undefined {
+/** The commits removing `worktree` would lose, named; the unread read that keeps it, with its route; none. */
+function lostWorkKeeping(params: {
+	repository: string
+	worktree: string
+}): { reason: string; forced: boolean } | undefined {
 	try {
-		const lost = lostWork({
+		const loss = readLostWork({
 			root: params.repository,
 			removes: { worktrees: [params.worktree], branches: [] },
 			landedTips: [],
 		})
-		return lost.length > 0 ? lostWorkText(lost) : undefined
+		const deletion = deletionOf({
+			loss,
+			landed: { landed: [] },
+			routes: {
+				again: DELETION_ROUTES.worktreePrune,
+				anyway: routeOf({
+					template: DELETION_ROUTES.removeWorktree,
+					values: { main: params.repository, worktree: params.worktree },
+				}),
+			},
+		})
+		// a damaged read's line ends on `git worktree remove --force`
+		const forced = 'unread' in loss && loss.unread.kind === 'damaged'
+		if ('unread' in deletion) return { reason: deletion.unread, forced }
+		return 'lost' in deletion ? { reason: lostWorkText(deletion.lost), forced } : undefined
 	} catch (error) {
-		return (error as Error).message.trim()
+		return { reason: (error as Error).message.trim(), forced: false }
 	}
 }
 
@@ -1264,17 +1305,20 @@ function workKeeping(params: {
 	branch: string
 	baseBranch: string
 	baseRef: string
-}): string | undefined {
+}): { reason: string; forced: boolean } | undefined {
 	const { repository, branch } = params
 	const tip = readCommitOrNone({ root: repository, ref: `refs/heads/${branch}` })
 	if (
 		tip === undefined ||
 		!isContainedIn({ root: repository, baseRef: params.baseRef, commit: tip })
 	)
-		return fillMessage({
-			template: NOT_LANDED_TEXTS.unlanded,
-			values: { base: params.baseBranch },
-		})
+		return {
+			reason: fillMessage({
+				template: NOT_LANDED_TEXTS.unlanded,
+				values: { base: params.baseBranch },
+			}),
+			forced: false,
+		}
 	return lostWorkKeeping({ repository, worktree: params.worktree })
 }
 

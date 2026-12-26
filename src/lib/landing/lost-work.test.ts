@@ -28,7 +28,7 @@ import {
 } from '../../../test/landing-repository.ts'
 import { git } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
-import { lostWork, workSinceLanding } from './lost-work.ts'
+import { readLostWork, workSinceLanding } from './lost-work.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -436,7 +436,9 @@ describe('lostWork', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 			const repository = landingRepositoryOf()
 			const { removes, landedTips, expected } = row.arrange(repository)
 
-			expect(lostWork({ root: repository.root, removes, landedTips })).toEqual(expected)
+			expect(readLostWork({ root: repository.root, removes, landedTips })).toEqual({
+				lost: expected,
+			})
 		})
 })
 

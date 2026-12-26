@@ -98,6 +98,7 @@ function closeFeatureLots(
 		host: params.host ?? createHost(),
 		now,
 		runFrom: cwd,
+		by: 'lot-close',
 		listProcesses: params.listProcesses,
 		scratchRoots,
 	})

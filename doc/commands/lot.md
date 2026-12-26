@@ -1021,12 +1021,17 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           until git's garbage collection, its upstream config is not restored; worktrees git refused
           to delete from the trash for more than ten minutes are listed with their git status and
           the forced removal, a throwaway its second proof left in the trash with why and the
-          command that moves it back; a git read an item's decision rests on that fails keeps the
-          item (could not read <what>: <git's error>), never reads as empty; a lot whose repository
-          is gone (moved or renamed) is listed <lot> (<state>, repository gone: <path>) with no
-          item, nothing of it touched, exit 0 as for a kept lot; ids, --feature and --all exclude
-          each other; exit 1 when an item meant to go was kept (one another run removed since the
-          plan is no failure), 2 for a usage error or an id that names no lot or more than one
+          command that moves it back; an item is kept too while its removal would lose a commit or
+          the git read it rests on fails or reads damaged data (named, with its route), never read
+          as empty: a failed read ends with dialecte lot prune <lot>, to run once git reads it
+          again, damaged data (git reads it as valid) with the command that deletes it anyway; the
+          branches' loss is read for the whole run at once, so one unread read there keeps every
+          branch it would delete, each naming it; a commit of a landed lot whose change the landed
+          tip holds (the rebase at land moved its lines) is no loss; a lot whose repository is gone
+          (moved or renamed) is listed <lot> (<state>, repository gone: <path>) with no item,
+          nothing of it touched, exit 0 as for a kept lot; ids, --feature and --all exclude each
+          other; exit 1 when an item meant to go was kept (one another run removed since the plan is
+          no failure), 2 for a usage error or an id that names no lot or more than one
   close - closes a lot or a hand-over: a hand-over of the registry (by name or index), or a lot (its
           id, name or index), with no registry entry needed; first the landing of every lot the
           arguments reach (the lot named, the lot an entry registers, the open lots naming an
@@ -1073,42 +1078,48 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           commit(s) its removal would lose: <commits>: a commit only its HEAD or HEAD reflog
           reaches, that no surviving branch, branch reflog, tag, landed tip or remote-tracking ref
           holds, nor the same change at the same place (a commit of theirs with the same diff, its
-          hunk line numbers included) - a commit made on a detached HEAD), it holds ignored files
-          its removal would delete that nothing else holds (rebuilt folders, dialecte.rebuiltIgnored
-          folders, the .dialecte/lot link, an empty or archived .dialecte/lot.json and copies
-          byte-equal to the main checkout's go), a process or a mutation run works there, lot close
-          itself runs from inside it, or the processes are not known, or the final record cannot be
-          kept or the lot's commit is not known; the branch never touched; a hand-over already
-          closed, or a lot whose worktree a recorded removal moved, answers <the id given> already
-          closed (<the other id of the same lot>), exit 0 (--json: handover the id given, also the
-          other id), nothing moved (a lot whose worktree is gone with no such removal: nothing to
-          close), its lot's landed fact still recorded when the host proves the merge (its landed
-          line beside already closed); exit 1 when one is kept, 2 when a name or index is neither a
-          hand-over nor a lot (the others are still closed)
+          hunk line numbers included) - a commit made on a detached HEAD; a commit of a landed lot
+          whose change the landed tip holds is none), or the git read it rests on fails or reads
+          damaged data (named, with its route): dialecte lot close <name> once git reads it again,
+          else the command that deletes it anyway, it holds ignored files its removal would delete
+          that nothing else holds (rebuilt folders, dialecte.rebuiltIgnored folders, the
+          .dialecte/lot link, an empty or archived .dialecte/lot.json and copies byte-equal to the
+          main checkout's go), a process or a mutation run works there, lot close itself runs from
+          inside it, or the processes are not known, or the final record cannot be kept or the lot's
+          commit is not known; the branch never touched; a hand-over already closed, or a lot whose
+          worktree a recorded removal moved, answers <the id given> already closed (<the other id of
+          the same lot>), exit 0 (--json: handover the id given, also the other id), nothing moved
+          (a lot whose worktree is gone with no such removal: nothing to close), its lot's landed
+          fact still recorded when the host proves the merge (its landed line beside already
+          closed); exit 1 when one is kept, 2 when a name or index is neither a hand-over nor a lot
+          (the others are still closed)
   close - --feature <name> closes a feature at a pipeline's last step: its lots in every store of
           the list (simulated ones left out); none answers no lot of the feature, exit 1; a lot of
           it neither committed nor canceled refuses the whole close, listing each with its state,
           exit 2, nothing moved; else lot prune's plan without branches, acted at once (removing
           lines by lot-close): every lot worktree and recorded review throwaway of the feature
-          closed on its own proof, branches untouched and not listed (lot prune removes them); then
-          the rehearsal clones of the machine's scratch roots whose marker names a hand-over folder
-          of a lot of the feature (its lot folder, or the folder of a committed or abandoned entry
-          naming exactly one lot's worktree and branch; two such lots keep it: owner not single:
-          <lots>): a dead one (its pid gone, or running with another start time) that no process
-          works in and no link reaches (links read in this workspace and every workspace of the
-          feature's lots; the processes read first, then the lots and the links, again before the
-          moves, the planned lot's keep read on its folder) moved to the workspace's
-          .worktrees/_trash for its own .worktrees/_scratch, else its scratch root's dialecte-trash,
-          with removing and removed lines (item clone); one alive, whose marker cannot tell (no
-          marker, no pid, no start time, an unreadable one), a process works in, or the processes or
-          links cannot be read, kept and named for dialecte worktree prune; a kept lot keeps every
-          item, clones included, with its kept text, and a lot damaged by the time its clones are
-          read keeps them at the plan with its damaged text; a clone of another hand-over is listed,
-          never moved; --json { open, lots: [{ lot, state, landing, items: [{ item:
-          worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone, kept }] }; a
-          lot name beside --feature is a usage error (exit 2); a lot whose repository is gone (moved
-          or renamed) is listed <lot> (<state>, repository gone: <path>) with no item, nothing of it
-          touched, exit 1; exit 0 when every item of the feature went, 1 when one was kept
+          closed on its own proof, kept when its removal would lose a commit or the git read it
+          rests on fails or reads damaged data (named, with its route): a worktree's is dialecte lot
+          close <name>, a throwaway's dialecte lot close --feature <feature>, branches untouched and
+          not listed (lot prune removes them); then the rehearsal clones of the machine's scratch
+          roots whose marker names a hand-over folder of a lot of the feature (its lot folder, or
+          the folder of a committed or abandoned entry naming exactly one lot's worktree and branch;
+          two such lots keep it: owner not single: <lots>): a dead one (its pid gone, or running
+          with another start time) that no process works in and no link reaches (links read in this
+          workspace and every workspace of the feature's lots; the processes read first, then the
+          lots and the links, again before the moves, the planned lot's keep read on its folder)
+          moved to the workspace's .worktrees/_trash for its own .worktrees/_scratch, else its
+          scratch root's dialecte-trash, with removing and removed lines (item clone); one alive,
+          whose marker cannot tell (no marker, no pid, no start time, an unreadable one), a process
+          works in, or the processes or links cannot be read, kept and named for dialecte worktree
+          prune; a kept lot keeps every item, clones included, with its kept text, and a lot damaged
+          by the time its clones are read keeps them at the plan with its damaged text; a clone of
+          another hand-over is listed, never moved; --json { open, lots: [{ lot, state, landing,
+          items: [{ item: worktree|throwaway|clone, name, decision, outcome }] }], clones: [{ clone,
+          kept }] }; a lot name beside --feature is a usage error (exit 2); a lot whose repository
+          is gone (moved or renamed) is listed <lot> (<state>, repository gone: <path>) with no
+          item, nothing of it touched, exit 1; exit 0 when every item of the feature went, 1 when
+          one was kept
   places - station: skip from the main checkout, start | end | --from in the lot's worktree;
            finding: in the lot's worktree; renew: in the lot's worktree; standard: in the lot's
            worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged

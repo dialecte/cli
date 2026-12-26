@@ -86,6 +86,8 @@ export function probeGit(params: {
 	root: string
 	args: string[]
 	noExit?: number[]
+	/** What git reads on its standard input (`--stdin`). */
+	input?: string
 }): GitProbe<string> {
 	const result = runGit(params)
 	const read = fillMessage({

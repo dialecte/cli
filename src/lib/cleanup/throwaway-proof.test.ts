@@ -73,6 +73,7 @@ function proofParameters(params: {
 		round: workspace.round,
 		holders: [`refs/heads/${workspace.lotBranch}`, ...landedTips, 'refs/heads/main'],
 		landedTips,
+		by: 'lot-prune',
 	}
 }
 

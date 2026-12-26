@@ -1,3 +1,5 @@
+import type { RemovalBy } from '../events/cards-log.types.ts'
+
 /** What the throwaway proof is asked about one review-round throwaway of a lot. */
 export type ThrowawayProofParameters = {
 	/** The repository's main checkout (absolute): where `removableIgnored` reads copies and declarations. */
@@ -22,6 +24,8 @@ export type ThrowawayProofParameters = {
 	holders: string[]
 	/** The tips the lot's `landed.json` records: holders of its commits for the loss check. */
 	landedTips: string[]
+	/** The verb that asks: an unread read is kept with that verb's route. */
+	by: RemovalBy
 }
 
 /** The proof's answer: the throwaway may go, or it is kept with the first reason that holds. */

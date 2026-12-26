@@ -6,7 +6,7 @@
  * registered worktree (or one already in the trash or the pool), one on another branch than the hand-over's, a
  * locked one, a mutation run from it, a process working in it, processes that cannot be listed, another
  * hand-over of the same worktree still open, a link from outside reaching into it, a dirty worktree, a landed lot's
- * commits made since its landing (`workSinceLanding`), commits its removal would lose (`lostWork`: only its HEAD and
+ * commits made since its landing (`workSinceLanding`), commits its removal would lose (`readLostWork`: only its HEAD and
  * HEAD reflog reach them, no surviving branch, branch reflog, tag, landed tip or remote-tracking ref holds them nor
  * their change), ignored files its removal would delete that nothing else holds; nothing done for a hand-over kept. Before each move, the lot's final record kept in `cards.log` (the hand-over's own `card` line,
  * else a catch-up one read back) and the `removing` intent, any failure keeping the worktree; after it, the
@@ -28,10 +28,13 @@ import { isAtOrInsideReal, realPathOf, realPathThroughAncestors } from '../file-
 import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { isAncestorCommit, mainCheckoutOf, readCommitOrNone, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { DELETION_ROUTES, WORKTREE_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
+import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { landedChangesOf } from '../landing/landed-changes.ts'
 import { readLiveLanded } from '../landing/landed-record.ts'
 import {
 	droppedHeldText,
-	lostWork,
+	readLostWork,
 	lostWorkText,
 	workSinceLanding,
 	workSinceLandingText,
@@ -58,6 +61,9 @@ import { findHandoverStore, handoverStoreOf, recordHandoverClosed } from './hand
 import { CLOSE_FROM_INSIDE } from './handover.constants.ts'
 
 import type { RemovalBy } from '../events/cards-log.types.ts'
+import type { Deletion } from '../landing/deletion-decision.types.ts'
+import type { LandedFact } from '../landing/landed-record.types.ts'
+import type { LostWorkRead } from '../landing/lost-work.types.ts'
 import type { RunEntry } from '../mutation/mutation.types.ts'
 import type { LotItems } from '../store/lot-items.types.ts'
 import type {
@@ -94,7 +100,8 @@ export function closeHandovers(params: {
 	/** Called once every target is decided, before anything is written or moved (the tests change files there). */
 	afterDecisions?: () => void
 }): CloseResult[] {
-	const { context, decisions } = closeDecisionsOf(params)
+	const by = params.by ?? 'lot-close'
+	const { context, decisions } = closeDecisionsOf({ ...params, by })
 	params.afterDecisions?.()
 	const { main, store, worktreesFolder, registered, targets, keys, lotOwners, cardsLog } = context
 	// a worktree closes only when every argument reaching it may close: the first that keeps it, in any order;
@@ -130,14 +137,14 @@ export function closeHandovers(params: {
 			const record =
 				reaching.length > 0
 					? keepFinalRecord({
-							by: params.by ?? 'lot-close',
+							by,
 							entries: reaching,
 							worktree: decision.worktree.path,
 							file: cardsLog,
 						})
 					: target.kind === 'lot' && target.lotState !== undefined
 						? keepLotFinalRecord({
-								by: params.by ?? 'lot-close',
+								by,
 								lot: target.lot,
 								state: target.lotState,
 								worktree: decision.worktree.path,
@@ -307,6 +314,7 @@ function closeDecisionsOf(params: CloseDecisionParams): {
 			lotItems,
 			registered,
 			links,
+			by: params.by,
 		})
 	})
 	return {
@@ -373,6 +381,8 @@ function decideTarget(params: {
 	registered: readonly StoreEntry[]
 	/** The links around the workspace (`readLinkScanSet`). */
 	links: readonly FolderLink[]
+	/** The verb that runs (`whyKeep`). */
+	by: RemovalBy
 }): Decision {
 	const { target } = params
 	// an earlier close recorded it on the entry: nothing to decide, nothing to move
@@ -452,6 +462,8 @@ export function whyKeep(params: {
 	registered: readonly StoreEntry[]
 	/** The links around the workspace: one from outside the worktree reaching into it keeps it. */
 	links: readonly FolderLink[]
+	/** The verb that runs: an unread worktree's line routes back to it. */
+	by: RemovalBy
 }): { kept: string } | Kept {
 	const { target } = params
 	if (target.kind === 'unknown' || target.worktreePath === undefined)
@@ -532,12 +544,23 @@ export function whyKeep(params: {
 			}),
 		}
 	const removes = { worktrees: [worktree.path], branches: [] }
-	const lost = lostWork({ root: worktree.path, removes, landedTips })
-	if (lost.length > 0)
+	const loss = readLostWork({ root: worktree.path, removes, landedTips })
+	const deletion = worktreeDeletionOf({
+		main: realPathOf(params.main),
+		worktree: worktree.path,
+		loss,
+		landing: landed,
+		by: params.by,
+		name: target.argument,
+	})
+	// a damaged read's line ends on a forced removal: it stands only once the checks naming the files it deletes pass
+	const forced = 'unread' in loss && loss.unread.kind === 'damaged'
+	if ('unread' in deletion && !forced) return { kept: deletion.unread }
+	if ('lost' in deletion)
 		return {
 			kept: fillMessage({
 				template: CLOSE_KEPT_WORK,
-				values: { work: lostWorkText(lost), worktree: worktree.path },
+				values: { work: lostWorkText(deletion.lost), worktree: worktree.path },
 			}),
 		}
 	const own = ownDeclarationsOf({
@@ -553,7 +576,8 @@ export function whyKeep(params: {
 		main: params.main,
 		archivedDeclarations: [
 			...registeredArchivesOf({ worktree: worktree.path, entries: params.registered }),
-			...own.counted,
+			// a forced removal archives nothing: what is not archived yet is deleted with it
+			...('unread' in deletion && own.archives.length > 0 ? [] : own.counted),
 		],
 	})
 	if (kept.length > IGNORED_FILES_SHOWN)
@@ -562,6 +586,7 @@ export function whyKeep(params: {
 		}
 	if (kept.length)
 		return { kept: `ignored files git worktree remove would delete: ${kept.join(', ')}` }
+	if ('unread' in deletion) return { kept: deletion.unread }
 	return {
 		worktree,
 		branch,
@@ -628,6 +653,47 @@ function isLinkedToLot(params: { worktree: string; folder: string }): boolean {
 }
 
 /**
+ * Whether a closing worktree may be removed: a commit whose change the landing carries is no loss; an unread read is
+ * routed back to the verb that ran.
+ */
+function worktreeDeletionOf(params: {
+	main: string
+	worktree: string
+	loss: LostWorkRead
+	/** The target's landed fact, its tip still in the repository or not. */
+	landing: LandedFact | undefined
+	by: RemovalBy
+	/** What the verb that ran names the target. */
+	name: string
+}): Deletion {
+	const { main, worktree, loss, landing } = params
+	// a landed tip git's garbage collection pruned is compared with nothing
+	const held =
+		landing !== undefined && readCommitOrNone({ root: worktree, ref: landing.tip }) !== undefined
+	return deletionOf({
+		loss,
+		landed:
+			'lost' in loss
+				? landedChangesOf({
+						root: worktree,
+						landing: held ? landing : undefined,
+						commits: loss.lost.map((one) => one.commit),
+					})
+				: { landed: [] },
+		routes: {
+			again: routeOf({
+				template: WORKTREE_AGAIN_ROUTES[params.by],
+				values: { name: params.name },
+			}),
+			anyway: routeOf({
+				template: DELETION_ROUTES.removeWorktree,
+				values: { main, worktree },
+			}),
+		},
+	})
+}
+
+/**
  * The commits the branch's reflog alone holds once its worktree goes (reset or rebased away from the branch, none of
  * them on its tip), said as information: their line, or undefined when there is none. Git expires them with the
  * reflog, as it would have with the worktree's HEAD reflog.
@@ -640,11 +706,14 @@ function droppedFromBranch(params: {
 }): string | undefined {
 	const { root, branch } = params
 	const tip = readCommitOrNone({ root, ref: `refs/heads/${branch}` })
-	const dropped = lostWork({
+	const read = readLostWork({
 		root,
 		removes: { worktrees: [params.worktree], branches: [branch] },
 		landedTips: params.landedTips,
 	})
+	// said as information only: `whyKeep` kept a removal whose reads fail
+	if ('unread' in read) return undefined
+	const dropped = read.lost
 		.map((lost) => lost.commit)
 		.filter(
 			(commit) =>

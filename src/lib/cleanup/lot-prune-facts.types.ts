@@ -1,3 +1,4 @@
+import type { RemovalBy } from '../events/cards-log.types.ts'
 import type { CardLine, Removal } from '../events/cards-log.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { HostAdapter, HostNouns } from '../host/host.types.ts'
@@ -115,6 +116,8 @@ export type BranchLoss = { lost: readonly LostCommit[]; unread?: string }
 /** What a repository's lots share, read once for the run. */
 export type PruneReads = {
 	main: string
+	/** The verb that reads the plan: the routes of what it keeps name it. */
+	by: RemovalBy
 	baseBranch: string
 	/** The ref merged work is compared with; undefined when no base branch resolves. */
 	baseRef: string | undefined

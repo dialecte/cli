@@ -23,7 +23,7 @@ import {
 } from '../handover/handover-store.ts'
 import { REMOVAL_ID_PREFIX } from '../handover/handover.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { lostWork, lostWorkText } from '../landing/lost-work.ts'
+import { lostWorkText, readLostWork } from '../landing/lost-work.ts'
 import { KEEP_TEXTS } from '../store/keep-decisions.constants.ts'
 import { keptByDecisionOf } from '../store/lot-keep.ts'
 import { WORKTREES_FOLDER } from '../workspace.constants.ts'
@@ -32,7 +32,14 @@ import { listProcessFolders, readProcesses } from '../worktree/process-folders.t
 import { isParked, trashWorktree } from '../worktree/trash.ts'
 import { ACT_TEXTS, NO_SUCH_SECTION } from './act-lot-prune.constants.ts'
 import { THROWAWAY_ROUND_PATTERN } from './lot-prune-facts.constants.ts'
-import { commonKeepOf, holdersOf, keepReadsOf, leftInTrashOf } from './lot-prune-facts.ts'
+import {
+	branchDeletionOf,
+	commonKeepOf,
+	heldLandingOf,
+	holdersOf,
+	keepReadsOf,
+	leftInTrashOf,
+} from './lot-prune-facts.ts'
 import { PRUNE_PLAN_TEXTS } from './plan-lot-prune.constants.ts'
 import { heldByOthers } from './plan-lot-prune.ts'
 import { proveThrowaway } from './throwaway-proof.ts'
@@ -272,7 +279,7 @@ function moveThrowaway(params: {
 	if (throwaway === undefined || branch === undefined) return { kept: ACT_TEXTS.notDecided }
 	// moved or removed by another run since the plan: nothing for this run to do
 	if (!existsSync(path)) return { kept: ACT_TEXTS.gone }
-	const proof = { repository, facts, branch, handMade: throwaway.handMade }
+	const proof = { repository, facts, branch, handMade: throwaway.handMade, by: params.by }
 	// the keep rules' reads, once for this throwaway: its second proof lists the processes again, nothing else
 	const keepReads = keepReadsOf({ ...params, main })
 	const first = reprove({ ...proof, path, keepReads })
@@ -360,6 +367,7 @@ function reprove(params: {
 	path: string
 	branch: string
 	handMade: boolean
+	by: RemovalBy
 	/** What the common keep rules read, read right before this proof. */
 	keepReads: KeepReads
 }): string | undefined {
@@ -398,6 +406,7 @@ function reprove(params: {
 				...(repository.baseRef === undefined ? [] : [repository.baseRef]),
 			],
 			landedTips: landedTip === undefined ? [] : [landedTip],
+			by: params.by,
 			...(params.handMade && { handMadeOf: facts.lot }),
 		})
 		return proof.goes ? undefined : proof.kept
@@ -480,6 +489,8 @@ function deleteBranches(params: {
  * hand-overs and the stashes (an open lot's own branch is read from the plan: a lot this run settled reads landed).
  */
 function deleteAtMove(params: {
+	/** The repository's facts: the branch's lot and its landing. */
+	repository: RepositoryFacts
 	main: string
 	store: string | undefined
 	lot: string
@@ -522,15 +533,24 @@ function deleteAtMove(params: {
 	if (held !== undefined) return { kept: held }
 	// its loss read again now: another run may have deleted a branch holding the same commits since the plan (a tip
 	// moved since is left to git, which refuses the delete at the tip proved)
-	const lost =
+	const loss =
 		tip === branch.tip
-			? lostWork({
+			? readLostWork({
 					root: main,
 					removes: { worktrees: [], branches: [branch.branch] },
 					landedTips: [...params.landedTips],
 				})
-			: []
-	if (lost.length > 0) return { kept: lostWorkText(lost) }
+			: { lost: [] }
+	const deletion = branchDeletionOf({
+		main,
+		lot: params.lot,
+		branch: branch.branch,
+		anywayBranch: branch.branch,
+		loss,
+		landing: heldLandingOf(lotOf({ repository: params.repository, lot: params.lot })),
+	})
+	if ('unread' in deletion) return { kept: deletion.unread }
+	if ('lost' in deletion) return { kept: lostWorkText(deletion.lost) }
 	return deleteRef({
 		main,
 		file: cardsLogFileOf(main),

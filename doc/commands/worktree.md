@@ -35,24 +35,27 @@ worktree - A worktree ready to work in; prune what a merge left
           commit(s) its removal would lose: <commits>; a surviving branch, branch reflog, tag,
           landed tip or remote-tracking ref holds a commit, or the same change at the same place (a
           commit with the same diff, its hunk line numbers included); deleting a branch takes its
-          reflog); a worktree a process works in is kept (a process works in it: pid <pid>;
-          processes not known: kept with why); ignored entries are read as lot close reads them:
-          rebuilt folders, .dialecte/ views and copies of the main checkout's files go, anything
-          else keeps the worktree (ignored files git worktree remove would delete: <paths>); a
-          rehearsal clone is decided as lot close --feature decides it: kept while it is a link, it
-          cannot be read (it could not be read (<why>)), its lot (the lot folder its marker names,
-          present in the store, or the lot a committed or abandoned entry of its hand-over names by
-          worktree and branch; owner not single: <lots> when two) is kept on purpose or damaged (its
-          kept text), its run is alive or its pid runs with a start time that cannot be compared
-          (its rehearsal still runs: pid <pid>), its marker cannot tell (no rehearsal marker, or
-          why), the processes are not known, a process works in it (a process works in it: pid
-          <pid>), or a link reaches it; a pid running with another start time is dead; a lot folder
-          gone or moved aside releases its clones; a committed hand-over folder, a scratch folder or
-          a rehearsal hook folder a process works in is kept (a process works in it: pid <pid>;
-          processes not known: kept with why), the processes asked last; --json prints the plan, a
-          worktree on a branch naming branch (kept or not), a clone let go naming owner (the folder
-          of the lot that owned it at the plan, whose keep --yes reads again); --yes runs them after
-          a confirmation on a terminal, and decides every item again first - worktree, branch,
+          reflog); a worktree or a branch is kept too while its removal would lose a commit or the
+          git read it rests on fails or reads damaged data (named, with its route): dialecte
+          worktree prune once git reads it again, else the command that deletes it anyway; a
+          worktree a process works in is kept (a process works in it: pid <pid>; processes not
+          known: kept with why); ignored entries are read as lot close reads them: rebuilt folders,
+          .dialecte/ views and copies of the main checkout's files go, anything else keeps the
+          worktree (ignored files git worktree remove would delete: <paths>); a rehearsal clone is
+          decided as lot close --feature decides it: kept while it is a link, it cannot be read (it
+          could not be read (<why>)), its lot (the lot folder its marker names, present in the
+          store, or the lot a committed or abandoned entry of its hand-over names by worktree and
+          branch; owner not single: <lots> when two) is kept on purpose or damaged (its kept text),
+          its run is alive or its pid runs with a start time that cannot be compared (its rehearsal
+          still runs: pid <pid>), its marker cannot tell (no rehearsal marker, or why), the
+          processes are not known, a process works in it (a process works in it: pid <pid>), or a
+          link reaches it; a pid running with another start time is dead; a lot folder gone or moved
+          aside releases its clones; a committed hand-over folder, a scratch folder or a rehearsal
+          hook folder a process works in is kept (a process works in it: pid <pid>; processes not
+          known: kept with why), the processes asked last; --json prints the plan, a worktree on a
+          branch naming branch (kept or not), a clone let go naming owner (the folder of the lot
+          that owned it at the plan, whose keep --yes reads again); --yes runs them after a
+          confirmation on a terminal, and decides every item again first - worktree, branch,
           hand-over folder, rehearsal clone, scratch and hook folder, pool left-over - by the same
           rules, on a plan taken again right after the confirmation (processes, links, lots,
           hand-overs and markers read then, once, before the first move: a change between two moves

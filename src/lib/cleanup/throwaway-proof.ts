@@ -5,13 +5,17 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
+import { realPathOf } from '../file-system.ts'
 import { readCommitOrNone, readGit, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { lostWork, lostWorkText } from '../landing/lost-work.ts'
+import { DELETION_ROUTES, THROWAWAY_AGAIN_ROUTES } from '../landing/deletion-decision.constants.ts'
+import { deletionOf, routeOf } from '../landing/deletion-decision.ts'
+import { lostWorkText, readLostWork } from '../landing/lost-work.ts'
 import { readDeletedPaths } from '../review-rounds/review-delta.ts'
 import { roundNames } from '../review-rounds/round-names.ts'
+import { readIdentity } from '../store/identity.ts'
 import { IGNORED_FILES_SHOWN } from '../worktree/worktree.constants.ts'
 import { STATUS_WITH_ORIGINAL_PATH } from './removable-ignored.constants.ts'
 import { removableIgnored } from './removable-ignored.ts'
@@ -26,6 +30,7 @@ import {
 	UNTRACKED_STATUS,
 } from './throwaway-proof.constants.ts'
 
+import type { DeletionRoutes } from '../landing/deletion-decision.types.ts'
 import type {
 	BlobVersion,
 	KeptVersionsParameters,
@@ -258,12 +263,32 @@ function ignoredKept(params: ThrowawayProofParameters): string | undefined {
 
 /** The commits only the throwaway's HEAD holds, which its removal would lose. */
 function lostCommits(params: ThrowawayProofParameters): string | undefined {
-	const lost = lostWork({
+	const loss = readLostWork({
 		root: params.throwaway,
 		removes: { worktrees: [params.throwaway], branches: [] },
 		landedTips: params.landedTips,
 	})
-	return lost.length === 0 ? undefined : lostWorkText(lost)
+	// no landing: a throwaway's commit is kept only where a holder has it
+	const deletion = deletionOf({ loss, landed: { landed: [] }, routes: routesOf(params) })
+	if ('unread' in deletion) return deletion.unread
+	return 'lost' in deletion ? lostWorkText(deletion.lost) : undefined
+}
+
+/** The routes an unread throwaway is kept with: the verb that asks, on the lot read from its folder. */
+function routesOf(params: ThrowawayProofParameters): DeletionRoutes {
+	const identity = readIdentity({ lotFolder: params.lotFolder })
+	// an identity that stopped reading since the plan: the folder's name stands in
+	const folder = basename(params.lotFolder)
+	return {
+		again: routeOf({
+			template: THROWAWAY_AGAIN_ROUTES[params.by],
+			values: { lot: identity?.name ?? folder, feature: identity?.feature ?? folder },
+		}),
+		anyway: routeOf({
+			template: DELETION_ROUTES.removeWorktree,
+			values: { main: realPathOf(params.main), worktree: params.throwaway },
+		}),
+	}
 }
 
 /**
