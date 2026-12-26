@@ -119,6 +119,15 @@ function accepted(params: { name: string; lines: readonly string[] }): StandingC
 	}
 }
 
+/** A READY review whose `lines` only show the line that supersedes N1, beside N1. */
+function sampled(params: { name: string; lines: readonly string[] }): StandingCase {
+	return {
+		...accepted(params),
+		state: 'blocked',
+		blocking: [N1],
+	}
+}
+
 const supersededCases: StandingCase[] = [
 	{
 		name: 'S-1: a READY naming the NOT READY, its name sorted before -> ready',
@@ -289,6 +298,33 @@ const supersededCases: StandingCase[] = [
 	accepted({
 		name: 'M-1: a list item in upper case -> read',
 		lines: [`- SUPERSEDES: ${shortOf(N1).toUpperCase()}`],
+	}),
+	sampled({
+		name: 'M-3: indented fence under a list item -> its Supersedes line not read',
+		lines: [
+			'- the earlier reviews:',
+			'  - the line a later one would hold:',
+			'',
+			`    ${FENCE}`,
+			...supersedes(N1).map(function indented(line) {
+				return `    ${line}`
+			}),
+			`    ${FENCE}`,
+		],
+	}),
+	sampled({
+		name: 'M-3: fence opened by a list item -> its Supersedes line not read',
+		lines: [
+			`- ${FENCE}`,
+			...supersedes(N1).map(function indented(line) {
+				return `  ${line}`
+			}),
+			`  ${FENCE}`,
+			'',
+			`${FENCE}text`,
+			'sample',
+			FENCE,
+		],
 	}),
 	besideN1AndN2({
 		name: 'M-2: 11 characters -> not read',

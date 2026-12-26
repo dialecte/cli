@@ -96,7 +96,8 @@ function reviewLinesOf(text: string): ReviewLines {
 		}
 		const bare = unmarkedLineOf(raw.trim())
 		const pair = keyValueOf(bare.line)
-		if (pair !== undefined) lines.push({ ...pair, quoted: bare.quoted })
+		if (pair !== undefined)
+			lines.push({ ...pair, quoted: bare.quoted, atMargin: raw === raw.trimStart() })
 	}
 	return { lines, openFence: fence !== undefined }
 }
@@ -164,8 +165,8 @@ function readNamedVerdictFiles(params: {
 
 /**
  * Where the reviews stand for the recorded `hash`: `blocked` when a file naming it says anything but READY and no
- * READY one supersedes it, else `ready` when one naming it says READY, else `missing`; with the READY files naming only an `earlier` recorded hash
- * and the files naming it without a verdict.
+ * READY one supersedes it, else `ready` when one naming it says READY, else `missing`; with the READY files naming
+ * only an `earlier` recorded hash and the files naming it without a verdict.
  *
  * @intent tell whether a saved review passed exactly the design being approved
  * @internal
@@ -269,8 +270,9 @@ export function designReviewsOf(params: {
 }
 
 /**
- * The sha256 of each review that a `ready` one supersedes: a `Supersedes:` line of it, not quoted, holds a prefix that
- * fits exactly one of the files `naming` the hash. Writing a file's hash proves the writer read its bytes.
+ * The sha256 of each review that a `ready` one supersedes: a `Supersedes:` line of it, starting at the margin and not
+ * quoted, holds a prefix that fits exactly one of the files `naming` the hash. The hash proves only that those bytes
+ * existed before the line was written.
  */
 function supersededHashesOf(params: {
 	ready: readonly VerdictFile[]
@@ -278,7 +280,7 @@ function supersededHashesOf(params: {
 }): ReadonlySet<string> {
 	const prefixes = params.ready.flatMap(function prefixesOf(file) {
 		return reviewLinesOf(file.text).lines.flatMap(function prefixOf(line) {
-			if (line.key !== REVIEW_SUPERSEDES_KEY || line.quoted) return []
+			if (line.key !== REVIEW_SUPERSEDES_KEY || line.quoted || !line.atMargin) return []
 			return hashPrefixOf(line.value) ?? []
 		})
 	})

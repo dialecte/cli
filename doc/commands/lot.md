@@ -370,35 +370,36 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            none naming it with another verdict, a superseded one apart (a READY of an earlier
            recorded hash never carries over: a review of the new bytes is needed); a READY review
            naming the hash supersedes an older review of it that does not pass by a line Supersedes:
-           <12 to 64 hex characters>, not quoted and outside a fence, a prefix of the sha256 of that
-           file (shasum -a 256 <older review>) that fits exactly one of the files naming the hash:
-           one line per file, so a review saved twice needs two; the line is only for a READY that
-           answers such a review, a review that does not pass supersedes nothing, and each review is
-           saved under a new name, never written over one; every refusal at once (exit 2, nothing
-           written): no review naming it (the folder, the hash, the two lines to save, --verdict and
-           --waive named, then ! a READY review of an earlier revision and ! a review naming it
-           without a Verdict: line), each review that does not pass it (its own line for lines that
-           disagree and for an open fence), the folder gone with nothing named, more reviews than
-           one line holds; the approved line records reviews: [{ name, hash }] and each review
-           passing it is copied whole as design-reviews/<sha256>.md from the bytes checked, before
-           the line; a review edited after the approval changes nothing; --waive --by <who> --reason
-           <text> appends a waiver with the current need, refused on a lot that needs no design and
-           has none recorded; both refused from the lot's own worktree or its review throwaway
-           (approve from the main checkout), and on a --by or --reason holding a forbidden word or a
-           --by holding what a public record never holds (exit 2); both refused when git cannot read
-           the package.json of the lot's base (exit 2, nothing written), naming the read: lot
-           design: the shared areas of the base cannot be read: <read>; nothing written (never
-           approved or waived against fewer areas); the orchestrator in any casing is recorded as
-           orchestrator; a lot no longer at work is refused (exit 1); without an option it prints
-           design <state>[ by <kind>][ · <reasons>], while not approved the verdict line of the
-           folder's reviews (verdict READY in <names>, verdict missing: ... with its ! hints,
-           verdict <verdict> in <name> for each review that does not pass, or the folder gone), and
-           the next command; when git cannot read the package.json of the lot's base it prints the
-           standing of the views' areas, then the shared areas of the base cannot be read: <read> in
-           place of the recorded-base ! line (not in --json); --from prints the same verdict line
-           after recording; --json { required, reasons, state, by, uncovered, verdict } (by the
-           kind, never a name; verdict { state: ready|missing|blocked, files } while not approved,
-           else null)
+           <12 to 64 hex characters>, starting at the margin (no space before it), not quoted and
+           outside a fence, a prefix of the sha256 of that file (shasum -a 256 <older review>) that
+           fits exactly one of the files naming the hash: one line per file, so a review saved twice
+           needs two; the line is only for a READY that answers such a review, a review that does
+           not pass supersedes nothing, and each review is saved under a new name, never written
+           over one; every refusal at once (exit 2, nothing written): no review naming it (the
+           folder, the hash, the two lines to save, --verdict and --waive named, then ! a READY
+           review of an earlier revision and ! a review naming it without a Verdict: line), each
+           review that does not pass it (its own line for lines that disagree and for an open
+           fence), the folder gone with nothing named, more reviews than one line holds; the
+           approved line records reviews: [{ name, hash }] and each review passing it is copied
+           whole as design-reviews/<sha256>.md from the bytes checked, before the line; a review
+           edited after the approval changes nothing; --waive --by <who> --reason <text> appends a
+           waiver with the current need, refused on a lot that needs no design and has none
+           recorded; both refused from the lot's own worktree or its review throwaway (approve from
+           the main checkout), and on a --by or --reason holding a forbidden word or a --by holding
+           what a public record never holds (exit 2); both refused when git cannot read the
+           package.json of the lot's base (exit 2, nothing written), naming the read: lot design:
+           the shared areas of the base cannot be read: <read>; nothing written (never approved or
+           waived against fewer areas); the orchestrator in any casing is recorded as orchestrator;
+           a lot no longer at work is refused (exit 1); without an option it prints design <state>[
+           by <kind>][ · <reasons>], while not approved the verdict line of the folder's reviews
+           (verdict READY in <names>, verdict missing: ... with its ! hints, verdict <verdict> in
+           <name> for each review that does not pass, or the folder gone), and the next command;
+           when git cannot read the package.json of the lot's base it prints the standing of the
+           views' areas, then the shared areas of the base cannot be read: <read> in place of the
+           recorded-base ! line (not in --json); --from prints the same verdict line after
+           recording; --json { required, reasons, state, by, uncovered, verdict } (by the kind,
+           never a name; verdict { state: ready|missing|blocked, files } while not approved, else
+           null)
   design - the need, computed by every reader and never stored: required when a scope entry (or a
            path) lies in a dialecte.risk.high area or is broader than one, or the lot carries out a
            plan entry of kind lot; an approval or a waiver holds only for the need it was given
@@ -2017,9 +2018,9 @@ shasum -a 256 <older review>
 ```
 
 Use one line per file: a review saved twice needs two. Add the line only to a READY that answers an older review of
-the same hash which does not pass. It is not read when quoted or fenced, and it counts only when it fits exactly one
-of the reviews naming the hash, so two files of the same bytes are never superseded. A review that does not pass
-supersedes nothing.
+the same hash which does not pass. Start the line at the margin: it is not read when indented, quoted or fenced. It
+counts only when it fits exactly one of the reviews naming the hash, so two files of the same bytes are never
+superseded. A review that does not pass supersedes nothing.
 
 Lines inside a code fence are never read. The fence closes only on a run of the same character at least as long as
 the one that opened it, and a fence left open makes the review unrecognized. Quote, heading and list markers are
