@@ -9,6 +9,6 @@ export function readProfile(root: string): Profile {
 	const declared: unknown = readPackageJson(root).dialecte?.profile
 	if (declared === undefined) return DEFAULT_PROFILE
 	const profile = PROFILES.find((known) => known === declared)
-	if (!profile) throw new Error(INVALID_PROFILE.replace('{value}', JSON.stringify(declared)))
+	if (!profile) throw new Error(INVALID_PROFILE)
 	return profile
 }

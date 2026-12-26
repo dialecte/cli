@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { errorTextOf } from '../lib/error-reason.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { childLinesOf, relayedTextOf } from '../lib/print/relayed.ts'
 import { runOutcomeLines } from '../lib/run/format-run-outcome.ts'
@@ -59,7 +60,7 @@ export async function runCommand(params: RunCommandParams): Promise<number> {
 			packageName: options.packageName,
 		})
 	} catch (thrown) {
-		output.stderr(textOf([thrown instanceof Error ? thrown.message : String(thrown)]))
+		output.stderr(textOf([errorTextOf(thrown)]))
 		return EXIT_USAGE
 	}
 

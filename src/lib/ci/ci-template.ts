@@ -4,6 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { findPackageFolder } from '../find-package-folder.ts'
+import { YAML_READ_OPTIONS } from '../yaml.constants.ts'
 import {
 	CI_TEMPLATE_FOLDER,
 	CLI_INVOCATIONS,
@@ -103,7 +104,7 @@ export function testContractOf(text: string | undefined): TestContract {
 /** YAML text parsed, or undefined when it is not YAML. */
 function parseYaml(text: string): unknown {
 	try {
-		return parse(text)
+		return parse(text, YAML_READ_OPTIONS)
 	} catch {
 		return undefined
 	}

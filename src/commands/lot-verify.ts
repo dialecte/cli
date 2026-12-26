@@ -6,6 +6,7 @@
 import { join, resolve } from 'node:path'
 
 import { resultOf } from '../lib/command-result.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { EVENT_LINE_LIMIT } from '../lib/events/events.constants.ts'
 import { appendLine } from '../lib/events/write-event.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
@@ -104,7 +105,7 @@ function optionTextRefusal(params: {
 	} catch (error) {
 		return fillMessage({
 			template: PUBLIC_TEXT_UNCHECKED_REFUSAL,
-			values: { verb: 'verify', option: '--by', reason: (error as Error).message },
+			values: { verb: 'verify', option: '--by', reason: errorTextOf(error) },
 		})
 	}
 	if (label === undefined) return undefined

@@ -17,6 +17,7 @@ import {
 	renderGlobalHelp,
 	renderHelpJson,
 } from './lib/command-map/render-help.ts'
+import { errorTextOf } from './lib/error-reason.ts'
 import {
 	clearRepositoryEnvironment,
 	ignoredRepositoryEnvironmentLine,
@@ -111,7 +112,7 @@ main().catch(function printFailure(error: unknown) {
 	// the message is one value (it may quote a record): one escaped line, a line feed in it printed as \u{a}
 	printOut({
 		stream: 'stderr',
-		text: textOf([error instanceof Error ? error.message : String(error)]),
+		text: textOf([errorTextOf(error)]),
 		synchronous: true,
 	})
 	process.exit(1)

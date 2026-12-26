@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { readCardsLog, writeCard, writeRemoved, writeRemoving } from '../events/cards-log.ts'
 import { warnOnStandardError } from '../events/record-step.ts'
 import { freezeRecordTimes, readHookHead } from '../events/record-times.ts'
@@ -181,7 +182,7 @@ function keptCardOf(params: {
 	try {
 		return keepCard(params)
 	} catch (error) {
-		return { kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', (error as Error).message.trim()) }
+		return { kept: FINAL_RECORD_NOT_KEPT.replace('{reason}', errorTextOf(error).trim()) }
 	}
 }
 

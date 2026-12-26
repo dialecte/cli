@@ -39,16 +39,6 @@ function baseDeclaringStart(): ReturnType<typeof createStartWorkspace> {
 	return start
 }
 
-/** The message `JSON.parse` gives for `text`, which is not JSON. */
-function parseMessageOf(text: string): string {
-	try {
-		JSON.parse(text)
-		return ''
-	} catch (error) {
-		return (error as Error).message
-	}
-}
-
 /** The exit and the printed lines of a real start of `briefPath` at effort high, or what a throw escaping it says. */
 function startOutcomeOf(params: {
 	cwd: string
@@ -223,13 +213,12 @@ describe('lot start - the design need', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const brief = JSON.parse(readFileSync(briefPath, 'utf8')) as Record<string, unknown>
 		writeFileSync(briefPath, `${JSON.stringify({ ...brief, base })}\n`)
 		writeFileSync(join(repository, 'package.json'), `${JSON.stringify({ name: 'scratch' })}\n`)
-		const parseMessage = parseMessageOf(broken)
 
 		const outcome = startOutcomeOf({ cwd: start.cwd, briefPath })
 
 		expect(outcome).toEqual({
 			exitCode: 1,
-			lines: [`lot start: ${parseMessage}`],
+			lines: ['lot start: JSON syntax error at position 2 (line 1 column 3)'],
 		})
 		const created = createdBy(start)
 		expect({

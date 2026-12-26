@@ -426,12 +426,11 @@ function findStepProblem(params: { step: unknown; scopedAllowed: boolean }): str
 	return undefined
 }
 
-/** A step as a `GateConfigError` names it: `"<name>"`, else its position and its run. */
+/** A step as a `GateConfigError` names it: `"<name>"`, else its position (its run is never printed). */
 function stepLabelOf(params: { step: unknown; index: number }): string {
 	const { step, index } = params
 	if (typeof step !== 'object' || step === null) return `#${index}`
 	if ('name' in step && typeof step.name === 'string' && step.name !== '') return `"${step.name}"`
-	if ('run' in step && typeof step.run === 'string') return `#${index} ("${step.run}")`
 	return `#${index}`
 }
 

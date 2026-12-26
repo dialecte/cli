@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorTextOf } from '../../error-reason.ts'
 import { definitionHash } from '../../schema/definition-hash.ts'
 import { loadDialectes } from '../../schema/load-dialectes.ts'
 import { fillMessage } from '../standard/fill-message.ts'
@@ -95,7 +96,7 @@ async function installedSchemasOf(params: {
 		return {
 			kind: 'none',
 			template: CHECK_REASONS.loadFailed,
-			message: error instanceof Error ? error.message : String(error),
+			message: errorTextOf(error),
 		}
 	}
 }

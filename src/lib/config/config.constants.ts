@@ -167,6 +167,10 @@ export const FLAG_UNKNOWN_KEY_PROBLEM = "'{key}' cannot be set by a flag: no set
 /** The version of the policy file's own format. */
 export const POLICY_SCHEMA_VERSION = 1
 
+/** The problem of a policy file whose schema is not a number: it names the key, never the value. */
+export const POLICY_SCHEMA_NOT_A_NUMBER_PROBLEM =
+	'schema is no version number: this cli reads {version}'
+
 /** The problem of a policy file that does not write its schema first. */
 export const POLICY_SCHEMA_MISSING_PROBLEM = 'schema is missing: write "schema": {version} first'
 

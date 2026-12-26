@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { manifestRefusalOf, readManifest } from '../package-json.ts'
 import {
 	DIALECTE_JSON_FILE,
@@ -81,7 +82,7 @@ function findDialecteJsonProblem(text: string): string | DialecteJson {
 	try {
 		value = JSON.parse(text)
 	} catch (error) {
-		return DIALECTE_JSON_PROBLEMS.notJson.replace('{error}', () => (error as Error).message)
+		return DIALECTE_JSON_PROBLEMS.notJson.replace('{error}', () => errorTextOf(error))
 	}
 	if (!isObject(value)) return DIALECTE_JSON_PROBLEMS.notAnObject
 	const unknownKey = Object.keys(value).find((key) => !DIALECTE_JSON_KEYS.includes(key))

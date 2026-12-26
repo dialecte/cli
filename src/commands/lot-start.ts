@@ -16,6 +16,7 @@ import { recordBaseDeclared } from '../lib/design/base-declared.ts'
 import { designNeedLine } from '../lib/design/design-line.ts'
 import { designNeedOf } from '../lib/design/design-need.ts'
 import { heldPlanEntryOf } from '../lib/design/design-standing.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { NODE_MODULES_WORDS, NPM_RUN_METHODS } from '../lib/events/record-step.constants.ts'
 import { startStep } from '../lib/events/record-step.ts'
 import { realPathThroughAncestors } from '../lib/file-system.ts'
@@ -1014,7 +1015,7 @@ function thrownOutput(params: { error: unknown; json: boolean; lot?: string }): 
 	const error = params.error as Error
 	return errorOutput({
 		exitCode: error.name === STORE_REFUSAL ? 2 : 1,
-		message: error.message,
+		message: errorTextOf(error),
 		json: params.json,
 		lot: params.lot,
 	})

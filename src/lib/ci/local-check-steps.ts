@@ -27,6 +27,7 @@ import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { manifestOfText, manifestRefusalOf } from '../package-json.ts'
 import { CLI_BIN } from '../skills/cli-invocations.constants.ts'
 import { lotOfWorktree } from '../store/resolve-lot.ts'
+import { YAML_READ_OPTIONS } from '../yaml.constants.ts'
 import { CLI_INVOCATIONS } from './ci-template.constants.ts'
 import {
 	CHECK_JOB_UNREADABLE_LINE,
@@ -399,7 +400,7 @@ function readWorkflow(params: {
 	const text = readText(params)
 	if (text === undefined) return undefined
 	try {
-		return recordOf(parse(text))
+		return recordOf(parse(text, YAML_READ_OPTIONS))
 	} catch {
 		// no YAML: said on its line, never a step
 		return 'unreadable'

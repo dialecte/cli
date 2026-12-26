@@ -1,3 +1,4 @@
+import { PRIVATE_WORD_MASK } from '../rules/mask-private-words.constants.ts'
 import { isMapping } from './config-checks.ts'
 import {
 	BOUND_EXPECTED,
@@ -146,17 +147,19 @@ export function boundChecksOf(params: {
 		if (!found.found) continue
 		const verdict = boundProblemOf({ bound, value: found.value })
 		if (verdict.verdict === 'holds') continue
+		// the limit of a private list may hold one of its words
+		const limit = spec.private ? PRIVATE_WORD_MASK : verdict.limit
 		if (verdict.verdict === 'unjudgeable') {
 			const problem = BOUND_UNJUDGEABLE_PROBLEM.replace('{path}', path)
 				.replace('{kind}', verdict.kind)
-				.replace('{limit}', verdict.limit)
+				.replace('{limit}', limit)
 				.replace('{expected}', BOUND_EXPECTED[verdict.kind])
 			refuse({ ...place, problem }, top)
 			continue
 		}
 		const problem = BOUND_REFUSAL.replace('{path}', path)
 			.replace('{kind}', verdict.kind)
-			.replace('{limit}', verdict.limit)
+			.replace('{limit}', limit)
 			.replace('{policyFile}', policyFile)
 			.replace('{line}', String(line))
 		refuse({ ...placeOf(effective.source), key: path, problem }, top)
