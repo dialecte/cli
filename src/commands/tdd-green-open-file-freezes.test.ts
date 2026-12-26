@@ -4,7 +4,11 @@
  * production is written `tdd green` refuses none of its rows.
  */
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { createLotVitestPackage, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import {
+	createLotVitestPackage,
+	handToImplementer,
+	reviseInStation,
+} from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { fileFreezeOf } from '../lib/tdd/file-freeze.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
@@ -89,6 +93,7 @@ async function settledLot(): Promise<string> {
 		files: { [TEST_FILE]: addTestOf([ONE_REVISED_CALL, TWO_SETTLED_CALL, THREE_SETTLED_CALL]) },
 	})
 	await runTdd({ cwd: root, argv: ['red'], now: () => SETTLED_AT })
+	await handToImplementer({ root })
 	writeFiles({ root, files: { 'src/twice.ts': TWICE_DONE } })
 	return root
 }

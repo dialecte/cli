@@ -61,5 +61,11 @@ export type StationState = {
 	ledgerTail?: string
 }
 
+/** What a call's checks could not settle: one printed line per check, and the reason its event holds. */
+export type Unchecked = { lines: string[]; reason: string }
+
+/** What one check left unsettled: its printed line and its reason. */
+export type UncheckedNote = { line: string; reason: string }
+
 /** What an end's checks hand on to its event and its answer. */
-export type EndChecks = { runner?: RunnerRecord; state?: StationState; unchecked?: string }
+export type EndChecks = { runner?: RunnerRecord; state?: StationState; unchecked?: Unchecked }

@@ -1,0 +1,5 @@
+### Changed
+
+- A running edit station of a lot writes only the kinds its definition says. `tdd red`, `tdd green`, the commit hook (`gate --hook`) and every `lot station end` refuse the other files, naming each with its kind and the route: a test-writer writes test code and, in production, only stubs (a new function, method or class whose body throws `not implemented`) and types; `implementer` and `implementer-strong` write production; a fixer both; a review station nothing. Markdown outside test code is free, and a file the gate's own generators wrote is not counted. A station start now records the worktree's tree, which the check compares with.
+- A check that cannot be made lets the call go on with one `!` line naming why, recorded on the station end's event (`unchecked`); `lot station --json` also holds the printed lines (`uncheckedLines`), which `runner run` prints as they are.
+- A station end does not refuse a file it cannot act on: files changed between two recorded starts, and files under a folder below the top with its own `package.json`, are said on the `!` line and recorded as `unchecked`.

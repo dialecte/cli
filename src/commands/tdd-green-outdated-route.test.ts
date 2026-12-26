@@ -43,7 +43,11 @@ import {
 } from '../../test/red-b-route.constants.ts'
 import { editedFileLot } from '../../test/red-b-route.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { reviseEntries, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import {
+	handToImplementer,
+	reviseEntries,
+	reviseInStation,
+} from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +79,7 @@ describe(
 			})
 			const judged = await redAtStep({ root, step: 4 })
 			const froze = lastFreezeOf(root)
+			await handToImplementer({ root })
 			writeFiles({ root, files: { 'src/sum.ts': SUM_RIGHT } })
 			const finished = await greenAtStep({ root, step: 5 })
 
@@ -119,6 +124,7 @@ describe(
 				entries: [{ case: ZERO_ID, reason: SIBLING_EDIT_REASON }],
 			})
 			const judged = await redAtStep({ root, step: 2 })
+			await handToImplementer({ root })
 			writeFiles({ root, files: { 'src/sum.ts': SUM_RIGHT } })
 			const green = await greenAtStep({ root, step: 3 })
 
@@ -201,6 +207,7 @@ describe('the lot-added module the base cannot load', { timeout: LOT_TDD_SCENARI
 			const red = await redAtStep({ root, step: 3 + index })
 			reds.push(caseLineOf({ output: red.output, id: KEEPS_ID }))
 		}
+		await handToImplementer({ root })
 		writeFiles({ root, files: { [CASE_ID_MODULE]: CASE_ID_DONE } })
 		const green = await greenAtStep({ root, step: 3 + declared.length })
 

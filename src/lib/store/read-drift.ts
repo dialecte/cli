@@ -48,7 +48,7 @@ export function readDrift(params: {
 }
 
 /** True while a merge (`MERGE_HEAD`) or a rebase (`rebase-merge`, `rebase-apply`) is in progress in the worktree. */
-function isMidMerge(root: string): boolean {
+export function isMidMerge(root: string): boolean {
 	if (commitOf({ root, revision: 'MERGE_HEAD' }) !== undefined) return true
 	return isRebasing({ worktree: root })
 }
@@ -59,12 +59,7 @@ export function driftedFromEnd(params: { root: string; tree: string }): string[]
 	return driftedBetween({ root, tree, now: computeStateTree(root) })
 }
 
-/**
- * `driftedFromEnd` less the files holding a content an unbroken chain of generator runs made: the accepted contents of
- * a file are its content in `tree`, absent being one too, then, for each later run whose tree before holds an accepted
- * content, its content in the tree after. A content is the file's mode and blob; a run with a tree git no longer holds
- * adds nothing, nor does a run of a review throwaway. `events` are those recorded after the end that recorded `tree`.
- */
+/** `driftedFromEnd` less what generator runs made (`outsideGenerators`); `events` are those recorded after the end. */
 export function driftedOutsideGenerators(params: {
 	root: string
 	tree: string
@@ -73,6 +68,23 @@ export function driftedOutsideGenerators(params: {
 	const { root, tree, events } = params
 	const now = computeStateTree(root)
 	const files = driftedBetween({ root, tree, now })
+	return outsideGenerators({ root, fromTree: tree, toTree: now, files, events })
+}
+
+/**
+ * The `files` whose content in `toTree` no unbroken chain of generator runs made: the accepted contents of a file are
+ * its content in `fromTree`, absent being one too, then, for each later run whose tree before holds an accepted
+ * content, its content in the tree after. A content is the file's mode and blob; a run with a tree git no longer holds
+ * adds nothing, nor does a run of a review throwaway. `events` are those recorded after `fromTree` was taken.
+ */
+export function outsideGenerators(params: {
+	root: string
+	fromTree: string
+	toTree: string
+	files: string[]
+	events: readonly LotEvent[]
+}): string[] {
+	const { root, fromTree, toTree, files, events } = params
 	if (files.length === 0) return files
 	const runs = events
 		.flatMap(generatedTreesOf)
@@ -83,15 +95,15 @@ export function driftedOutsideGenerators(params: {
 	function contentsIn(at: string): ReadonlyMap<string, string> {
 		return readContents({ root, tree: at, files })
 	}
-	const atEnd = contentsIn(tree)
-	const accepted = new Map(files.map((file) => [file, new Set([atEnd.get(file)])]))
+	const atStart = contentsIn(fromTree)
+	const accepted = new Map(files.map((file) => [file, new Set([atStart.get(file)])]))
 	for (const run of runs) {
 		const before = contentsIn(run.before)
 		const after = contentsIn(run.after)
 		for (const [file, contents] of accepted)
 			if (contents.has(before.get(file))) contents.add(after.get(file))
 	}
-	const current = contentsIn(now)
+	const current = contentsIn(toTree)
 	return files.filter((file) => !accepted.get(file)?.has(current.get(file)))
 }
 
@@ -108,7 +120,7 @@ function generatedTreesOf(event: LotEvent): GeneratedTrees[] {
 }
 
 /** The mode and object id of each of `files` the tree holds, by path; an absent file has no entry. */
-function readContents(params: {
+export function readContents(params: {
 	root: string
 	tree: string
 	files: readonly string[]
@@ -140,7 +152,7 @@ function driftedBetween(params: { root: string; tree: string; now: string }): st
 }
 
 /** The kind of the file: test code first, else production (never free markdown); undefined when it is of neither. */
-function kindOfFile(params: {
+export function kindOfFile(params: {
 	root: string
 	file: string
 	packageJson: PackageJson

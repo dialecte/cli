@@ -131,6 +131,13 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
             2, one line per target, nothing recorded): no such case id with the nearest ids, or with
             the cases only the runner ran (node, pytest), or naming a case the run skipped, or whose
             file could not be listed (its load error named), or whose file the run never named
+  station - in a lot with a running edit station, tdd red and tdd green are refused before any run
+            (exit 1, nothing recorded) while it holds, changed since its start, a file it may not
+            write: a test-writer writes test code and, of production, only stubs (a new function,
+            method or class whose body is `throw new Error('not implemented: <name>')`) and types;
+            an implementer writes no test code; each file is named with its route; a check that
+            cannot be settled leaves one ! line under the answer (none with --json), a read that
+            fails refuses
   rollback - tdd red is refused whole (exit 1, one refused entry, no receipt nor freeze) when
              production is back at a state the lot left after a green, or when a case whose last
              receipt is green (or kept), taken at another production, now fails, run again alone

@@ -280,7 +280,7 @@ describe('lot station end: pairing', { timeout: STORE_CASE_TIMEOUT }, () => {
 })
 
 describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('D29: the worktree is a git repository → the end carries the hash of its state, the start none', () => {
+	it('D29: the worktree is a git repository → the start and the end carry the hash of its state', () => {
 		const lot = createStationLot()
 		initializeRepository({ root: lot.worktree, files: { 'src/a.ts': 'export const a = 1\n' } })
 		writeFiles({ root: lot.worktree, files: { 'src/b.ts': 'export const b = 2\n' } })
@@ -292,11 +292,11 @@ describe('lot station end: the state hash (D29)', { timeout: STORE_CASE_TIMEOUT 
 
 		expect({
 			exits: recording.answers.map((answer) => answer.exitCode),
-			startHash: 'stateHash' in (recording.events[0] ?? {}),
+			startHash: recording.events[0]?.stateHash,
 			endHash: recording.events[1]?.stateHash,
 		}).toEqual({
 			exits: [0, 0],
-			startHash: false,
+			startHash: computeStateHash(lot.worktree),
 			endHash: computeStateHash(lot.worktree),
 		})
 	})

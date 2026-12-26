@@ -40,7 +40,7 @@ import {
 	REVISED_IN_STATION_AT,
 	TEST_WRITER_START,
 } from '../../test/tdd-store-lot-package.constants.ts'
-import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
+import { handToImplementer, personAcceptIn } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import {
 	HOOK_TDD_OTHER_VERSION_LINE,
@@ -447,6 +447,7 @@ describe(
 			})
 			const verbs = [started.exitCode, revised.exitCode, accepted]
 			await tdd({ root, argv: ['red'] })
+			await handToImplementer({ root })
 			return { root, verbs }
 		}
 

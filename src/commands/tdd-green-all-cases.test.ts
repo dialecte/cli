@@ -23,7 +23,7 @@ import {
 	REVISED_IN_STATION_AT,
 	TEST_WRITER_START,
 } from '../../test/tdd-store-lot-package.constants.ts'
-import { personAcceptIn } from '../../test/tdd-store-lot-package.ts'
+import { handToImplementer, personAcceptIn } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { caseLabel } from '../lib/tdd/case-id.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
@@ -309,6 +309,8 @@ describe(
 				const root = lot.worktree
 				const refusedVerbs = await redOfSub({ root, test, declaration: { lot, ...declaration } })
 
+				await handToImplementer({ root })
+
 				const observed = await greenOnBrokenAdd({ root, refusedVerbs, expected })
 
 				expect(observed).toEqual(expectedGreen({ expected, summary }))
@@ -380,6 +382,7 @@ describe(
 				const lot = await baseLot()
 				const root = lot.worktree
 				const refusedVerbs = await redOfSub({ root, test, declaration: { lot, ...declaration } })
+				await handToImplementer({ root })
 				writeFiles({ root, files: { 'src/sub.ts': SUB } })
 
 				await tdd({ root, argv: ['green'] })

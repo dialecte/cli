@@ -59,6 +59,7 @@ import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
+import { runningStationCheck } from '../lib/store/station-issues.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
 import { isWholeGreenAsked } from '../lib/store/whole-green-asked.ts'
@@ -255,6 +256,7 @@ import {
 	TDD_UNMATCHED_NAME_NO_CHANGE,
 	COVERED_BASE_RUN_REFUSED,
 	DID_NOT_RUN_ON_BASE,
+	MISSING_EXPORT_ROUTE,
 } from '../lib/tdd/tdd.constants.ts'
 import { WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
 import { testDependenciesReaderOf } from '../lib/tdd/test-dependencies.ts'
@@ -408,7 +410,12 @@ async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 		trashBaseRunLeftovers()
 		// the state this run judges: its record is written only while the tree is still it
 		const startHash = stepEndStateHashOf(root)
-		const admission = admitRun({ context, subcommand })
+		const { unchecked, ...admission } = admitRun({ context, subcommand })
+		/** The result with the `!` line of the station check not made under it; `--json` stays as it is. */
+		function underStationLine(result: CommandResult): CommandResult {
+			if (unchecked === undefined || context.json) return result
+			return { ...result, output: joinedOf([result.output, textOf([unchecked])]) }
+		}
 		const narrowed = subcommand === 'green' && namesTestTarget(context)
 		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
 		const plan =
@@ -418,8 +425,8 @@ async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 		// a whole green's parts still run when the change holds no test file: that refusal is theirs to lift
 		const noCasesToJudge =
 			'refusal' in admission && admission.noTestFile === true && plan?.kind === 'parts'
-		if ('refusal' in admission && !noCasesToJudge) return admission.refusal
-		if (plan?.kind === 'refused') return plan.result
+		if ('refusal' in admission && !noCasesToJudge) return underStationLine(admission.refusal)
+		if (plan?.kind === 'refused') return underStationLine(plan.result)
 		// the step's events: its lot from the worktree; a refused run writes none; the end after the ledger entry (D12)
 		const recorder = startStep({ cwd: root, step: `tdd-${subcommand}`, heavy: false })
 		/** The end's state hash, asked by the recorder only when it writes the end (R3-2). */
@@ -431,7 +438,7 @@ async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 				plan?.kind === 'parts' ? await runGreenHookParts({ root, plan: plan.parts }) : undefined
 			if (parts?.passed === false) {
 				recorder.end({ exit: parts.result.exitCode, stateHash: endStateHash })
-				return parts.result
+				return underStationLine(parts.result)
 			}
 			const result =
 				'refusal' in admission
@@ -442,14 +449,15 @@ async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 			if ('treeMoved' in result) {
 				// nothing was recorded: the step ends with its outcome, no exit, and the command exits 1
 				recorder.end({ outcome: TREE_MOVED_OUTCOME, stateHash: endStateHash })
-				return lotFailureExit({ lines: [result.treeMoved], json: hasFlag(argv, 'json') })
+				const moved = lotFailureExit({ lines: [result.treeMoved], json: hasFlag(argv, 'json') })
+				return underStationLine(moved)
 			}
 			recorder.end({
 				exit: result.exitCode,
 				stateHash: endStateHash,
 				...(narrowed && { narrowed: true }),
 			})
-			return result
+			return underStationLine(result)
 		} catch (error) {
 			recorder.end({ exit: 1, stateHash: endStateHash })
 			throw error
@@ -532,11 +540,26 @@ function stepEndStateHashOf(root: string): string | null {
 }
 
 /**
- * What a `red` or `green` run reads before it runs, or the refusal that stops it there: test code changed since the
+ * What a `red` or `green` run reads before it runs, or the refusal that stops it there. First the lot's running edit
+ * station: a file it may not write refuses the run; a check not made gives the `!` line in `unchecked`.
+ */
+function admitRun(params: {
+	context: TddContext
+	subcommand: 'red' | 'green'
+}): (TddRunAdmission | { refusal: CommandResult; noTestFile?: true }) & { unchecked?: string } {
+	const { context, subcommand } = params
+	const check = runningStationCheck({ cwd: context.root, verb: `tdd ${subcommand}` })
+	if (check.kind === 'refused') return { refusal: resultOf({ exitCode: 1, lines: check.lines }) }
+	const admission = admitChange(params)
+	return check.kind === 'unchecked' ? { ...admission, unchecked: check.line } : admission
+}
+
+/**
+ * What the change of a `red` or `green` run gives, or the refusal that stops it: test code changed since the
  * last red (`green` only), no test file new or changed, an unreadable lot file. A green runs the test files moved with
  * their bytes too (their cases are the base's: a green proves them passing); a red leaves them out.
  */
-function admitRun(params: {
+function admitChange(params: {
 	context: TddContext
 	subcommand: 'red' | 'green'
 }): TddRunAdmission | { refusal: CommandResult; noTestFile?: true } {
@@ -1031,6 +1054,9 @@ async function runRed(params: {
 	const judgements = judgedRuns.flatMap((judgedRun) =>
 		'judged' in judgedRun ? judgedRun.judged : [],
 	)
+	// how `notARed` starts the reason of a case refused for a missing export
+	const missingExport = notARed({ kind: 'missing-export', message: '' })
+	let missingExportRefused = false
 	const ranGreenOnBase = await judgeRanGreenOnBase({
 		context: baseContext,
 		judgements,
@@ -1054,6 +1080,10 @@ async function runRed(params: {
 		const { dependencies, unjudged } = judgedRun
 		const judged = judgedRun.judged.map((judgement) => onBase.get(judgement) ?? judgement)
 		const refused = judged.some((judgement) => judgement.kind === 'refused')
+		missingExportRefused ||= judged.some(
+			(judgement) =>
+				judgement.kind === 'refused' && judgement.reason?.startsWith(missingExport) === true,
+		)
 		notCounted += judged.filter((judgement) => judgement.flags.includes('rollback')).length
 		for (const judgement of judged) {
 			const recordable = judgement.kind !== 'kept' || judgement.flags.length > 0
@@ -1131,6 +1161,7 @@ async function runRed(params: {
 			)
 				frozen[dependency] = testCode.get(dependency) ?? ''
 	}
+	if (missingExportRefused) lines.push(MISSING_EXPORT_ROUTE)
 	const revisedHelpers = helpersToRevise({
 		context,
 		revisions,

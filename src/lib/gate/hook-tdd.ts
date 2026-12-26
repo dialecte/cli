@@ -5,7 +5,7 @@
  * the lot base, as `gate --full` measures it) lacks its red then green, or when a closed case (green, unchanged,
  * accepted, revised) is not proven passing at the production committed (`isProvenNow`): its last run at its test file
  * now refused it, none ran it there, or it ran at another production. A commit of production alone can make an earlier
- * commit's proof stale. When the frozen test code could not be fully checked against the lot's last station end, one
+ * commit's proof stale. It also fails when the running edit station wrote a file it may not write. When the frozen test code could not be fully checked against the lot's last station end, one
  * `!` line saying why goes under whatever the step then answers.
  */
 import { basename, join } from 'node:path'
@@ -20,6 +20,7 @@ import { frozenEditRefusal, unreadFrozenLinesOf } from '../store/frozen-edit-ref
 import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
 import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
 import { stationCheckOf } from '../store/station-check.ts'
+import { runningStationCheck } from '../store/station-issues.ts'
 import { acceptStandingNoteOf } from '../tdd/accept-standing.ts'
 import { ledgerCasesOf } from '../tdd/case-id.ts'
 import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
@@ -56,6 +57,7 @@ import {
 	HOOK_TDD_REFUSED_LINE,
 	HOOK_TDD_STALE_LINE,
 	HOOK_TDD_STALE_REASON,
+	HOOK_TDD_STATION_REASON,
 	HOOK_TDD_UNPROVEN_LINE,
 } from './hook-tdd.constants.ts'
 import { tddStepResultOf } from './tdd-step.ts'
@@ -100,7 +102,16 @@ export async function runHookTddStep(params: {
 		})
 	const frozen = frozenEditStepOf({ cwd })
 	if ('step' in frozen) return frozen.step
-	const result = await judgeReceipts({ ...params, working })
+	const station = runningStationCheck({ cwd, verb: JUDGE_ARGUMENTS, toTree: params.tree })
+	if (station.kind === 'refused') {
+		const refused = failed({ reason: HOOK_TDD_STATION_REASON, tail: station.lines.join('\n') })
+		return withUncheckedLine({ result: refused, unchecked: frozen.unchecked })
+	}
+	const judged = await judgeReceipts({ ...params, working })
+	const result =
+		station.kind === 'unchecked'
+			? { ...judged, details: [station.line, ...(judged.details ?? [])] }
+			: judged
 	return withUncheckedLine({ result, unchecked: frozen.unchecked })
 }
 

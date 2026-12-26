@@ -13,6 +13,7 @@
 	"src/lib/store/read-drift.ts",
 	"src/lib/store/last-end.ts",
 	"src/lib/store/station-check.ts",
+	"src/lib/store/station-issues.ts",
 	"src/lib/store/frozen-edit-refusal.ts",
 	"src/lib/tdd/green-books.ts",
 	"src/lib/tdd/helper-placement.ts",

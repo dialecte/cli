@@ -197,6 +197,12 @@ gate - The package's Definition of Done with the real counts
            in events.jsonl) the step answers on its own, with one line under it, ! gate --hook: not
            checked: ..., naming why, a declared partial commit's skip included; outside a lot, and
            in a merge commit, the step is as before
+  --hook - in a lot's own worktree with a running edit station, the tdd step also fails when the
+           tree being committed holds, changed since that station's start, a file it may not write
+           (a kind its definition does not write; a test-writer may write stubs and types): the
+           lines are those of tdd red; a check that cannot be settled leaves one ! gate --hook: not
+           checked: whether the <station> station of <lot> wrote only what it may: ... line under
+           the step, and a read that fails fails the step
   --release - alone: "dialecte.gate.release" (default: the --full steps), every scoped step against
               the empty tree (--base feeds only the tdd step); records dialecte-gate-release.json;
               each of its steps answers a hook step of the same step hash (a scoped one at any base:

@@ -89,7 +89,12 @@ function namedEnd(reason: string): Ended {
 	}
 }
 
-const SILENT_END: Ended = { exitCode: 0, marked: [], written: 1, unchecked: undefined }
+const SILENT_END: Ended = {
+	exitCode: 0,
+	marked: [],
+	written: 1,
+	unchecked: undefined,
+}
 
 function seenOf(ended: Ended): Ended {
 	const { exitCode, marked, written, unchecked } = ended
@@ -132,6 +137,32 @@ function implementerLot(): { lot: StationLot; run: string } {
 	return { lot, run: startStep({ lot, name: 'implementer' }) }
 }
 
+/** A fixer's start: it writes both kinds, so a test rewrite in it is judged by the frozen check alone. */
+function startFixerRun(lot: StationLot): string {
+	return writeStart({ lot, station: 'fixer', key: { round: 1 } })
+}
+
+/** `anchoredLot` with a fixer running. */
+function fixerLot(): { lot: StationLot; run: string } {
+	const lot = anchoredLot()
+	return { lot, run: startFixerRun(lot) }
+}
+
+const FIXED = ['--verdict', 'fixed']
+
+/** The `!` line of the check of what the station may write. */
+function ownLine(params: { lot: StationLot; station: string; reason: string }): string {
+	const { lot, station, reason } = params
+	return `! lot station: not checked: whether the ${station} station of ${lot.name} wrote only what it may: ${reason}`
+}
+
+/** `namedEnd` with the line of the check of what the station may write under the frozen check's. */
+function bothNamedEnd(params: { lot: StationLot; station: string; reason: string }): Ended {
+	const ended = namedEnd(params.reason)
+	const own = ownLine({ lot: params.lot, station: params.station, reason: params.reason })
+	return { ...ended, marked: [...ended.marked, own] }
+}
+
 function removeEndTree(lot: StationLot): void {
 	const tree = String(rawEndLines({ lot }).at(-1)?.stateTree)
 	rmSync(looseObjectOf({ root: lot.worktree, revision: tree }))
@@ -139,7 +170,10 @@ function removeEndTree(lot: StationLot): void {
 
 /** A ledger of one entry naming another test than the edited one. */
 function swapLedger(lot: StationLot): void {
-	replaceLedger({ lot, entries: [refreezeEntry({ lot, files: ['src/b.test.ts'] })] })
+	replaceLedger({
+		lot,
+		entries: [refreezeEntry({ lot, files: ['src/b.test.ts'] })],
+	})
 }
 
 /** The lot's ledger moved aside: nothing is in its place. */
@@ -167,30 +201,33 @@ describe(
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
 		it("an older cli's last end (no tree, no ledger count), a frozen test edited -> written, the missing tree named and recorded", () => {
-			const { lot, run } = implementerLot()
-			stripEndFields({ lot, fields: ['stateTree', 'ledgerEntries', 'ledgerTail'] })
+			const { lot, run } = fixerLot()
+			stripEndFields({
+				lot,
+				fields: ['stateTree', 'ledgerEntries', 'ledgerTail'],
+			})
 			const reason = `${lastEndOf(lot).name} recorded no tree`
 			rewrite(lot)
 
-			const ended = endOf({ lot, name: 'implementer', run })
+			const ended = endOf({ lot, name: 'fixer', run, words: FIXED })
 
 			expect(seenOf(ended)).toEqual(namedEnd(reason))
 		})
 
 		it('the last end recorded no ledger count, a frozen test and a production file edited -> written, the test file named and recorded', () => {
-			const { lot, run } = implementerLot()
+			const { lot, run } = fixerLot()
 			stripEndFields({ lot, fields: ['ledgerEntries', 'ledgerTail'] })
 			const reason = `${lastEndOf(lot).name} recorded no ledger count; test code changed after it: ${FROZEN}`
 			rewrite(lot)
 			overwriteFile({ lot, file: 'src/a.ts', text: 'export const a = 3\n' })
 
-			const ended = endOf({ lot, name: 'implementer', run })
+			const ended = endOf({ lot, name: 'fixer', run, words: FIXED })
 
 			expect(seenOf(ended)).toEqual(namedEnd(reason))
 		})
 
 		it('the last end recorded no ledger count, seven test files changed -> five named, then the count of the rest', () => {
-			const { lot, run } = implementerLot()
+			const { lot, run } = fixerLot()
 			stripEndFields({ lot, fields: ['ledgerEntries', 'ledgerTail'] })
 			const head = `${lastEndOf(lot).name} recorded no ledger count; test code changed after it: `
 			const named = [
@@ -206,7 +243,7 @@ describe(
 				files: Object.fromEntries([...named, ...rest].map((file) => [file, FROZEN_EDIT_REWRITE])),
 			})
 
-			const ended = endOf({ lot, name: 'implementer', run })
+			const ended = endOf({ lot, name: 'fixer', run, words: FIXED })
 
 			const reason = `${head}${named.join(', ')}, and 2 more`
 			expect(seenOf(ended)).toEqual(namedEnd(reason))
@@ -248,7 +285,11 @@ describe(
 
 			expect({
 				first: seenOf(first),
-				second: { exitCode: second.exitCode, output: second.output, written: second.written },
+				second: {
+					exitCode: second.exitCode,
+					output: second.output,
+					written: second.written,
+				},
 			}).toEqual({
 				first: namedEnd(firstReason),
 				second: { exitCode: 2, output: refusal, written: 0 },
@@ -271,7 +312,11 @@ describe(
 			const undone = endOf({ lot, name: 'implementer', run })
 
 			expect({
-				edited: { exitCode: edited.exitCode, output: edited.output, written: edited.written },
+				edited: {
+					exitCode: edited.exitCode,
+					output: edited.output,
+					written: edited.written,
+				},
 				undone: seenOf(undone),
 			}).toEqual({
 				edited: { exitCode: 2, output: refusal, written: 0 },
@@ -280,13 +325,13 @@ describe(
 		})
 
 		it('the tree object removed, the ledger moved aside, a frozen test edited -> written, both losses named and recorded', () => {
-			const { lot, run } = implementerLot()
+			const { lot, run } = fixerLot()
 			const reason = `git no longer holds the tree of ${lastEndOf(lot).name}, and the tdd ledger is not the one that end read`
 			removeEndTree(lot)
 			moveLedgerAside(lot)
 			rewrite(lot)
 
-			const ended = endOf({ lot, name: 'implementer', run })
+			const ended = endOf({ lot, name: 'fixer', run, words: FIXED })
 
 			expect(seenOf(ended)).toEqual(namedEnd(reason))
 		})
@@ -303,23 +348,37 @@ describe(
 			rmSync(lot.worktree, { recursive: true, force: true })
 			const before = eventsOf(lot).length
 
-			const answered = stationOfGoneWorktree({ lot, words: ['end', 'implementer', '--run', run] })
+			const answered = stationOfGoneWorktree({
+				lot,
+				words: ['end', 'implementer', '--run', run],
+			})
 
 			expect({
 				exitCode: answered.exitCode,
 				marked: answered.output.split('\n').filter((line) => line.startsWith('!')),
 				written: eventsOf(lot).length - before,
 				unchecked: uncheckedOfLast(lot),
-			}).toEqual(namedEnd('the worktree is gone'))
+			}).toEqual(
+				bothNamedEnd({
+					lot,
+					station: 'implementer',
+					reason: 'the worktree is gone',
+				}),
+			)
 		})
 
 		it('the last end recorded no ledger count, a frozen test edited, the end with --json -> `unchecked` holds the reason', () => {
-			const { lot, run } = implementerLot()
+			const { lot, run } = fixerLot()
 			stripEndFields({ lot, fields: ['ledgerEntries', 'ledgerTail'] })
 			const reason = `${lastEndOf(lot).name} recorded no ledger count; test code changed after it: ${FROZEN}`
 			rewrite(lot)
 
-			const answered = endRun({ lot, name: 'implementer', run, words: ['--json'] })
+			const answered = endRun({
+				lot,
+				name: 'fixer',
+				run,
+				words: [...FIXED, '--json'],
+			})
 
 			expect({
 				exitCode: answered.exitCode,
@@ -328,32 +387,40 @@ describe(
 			}).toEqual({ exitCode: 0, unchecked: reason, recorded: reason })
 		})
 
-		it('the worktree folder gone with a test-writer station open, its end -> written, no `!` line and no field', () => {
+		it('the worktree folder gone with a test-writer station open, its end -> written, one `!` line and the field', () => {
 			const lot = createLinkedTreeLot()
 			anchorEndInLinked({ lot })
 			const run = writeStart({ lot, station: 'test-writer', key: { step: 1 } })
 			rmSync(lot.worktree, { recursive: true, force: true })
 			const before = eventsOf(lot).length
 
-			const answered = stationOfGoneWorktree({ lot, words: ['end', 'test-writer', '--run', run] })
+			const answered = stationOfGoneWorktree({
+				lot,
+				words: ['end', 'test-writer', '--run', run],
+			})
 
 			expect({
 				exitCode: answered.exitCode,
 				marked: answered.output.split('\n').filter((line) => line.startsWith('!')),
 				written: eventsOf(lot).length - before,
 				unchecked: uncheckedOfLast(lot),
-			}).toEqual(SILENT_END)
+			}).toEqual({
+				exitCode: 0,
+				marked: [ownLine({ lot, station: 'test-writer', reason: 'the worktree is gone' })],
+				written: 1,
+				unchecked: 'the worktree is gone',
+			})
 		})
 
-		it('three implementer ends around a swapped ledger: the one that met the swap and the one that met the real ledger again are recorded', () => {
+		it('three ends around a swapped ledger: the one that met the swap and the one that met the real ledger again are recorded', () => {
 			const { lot, run } = implementerLot()
 			const real = readFileSync(ledgerPath(lot.worktree), 'utf8')
 			const swapReason = otherLedgerReason(lot)
 			swapLedger(lot)
 			const swapped = endOf({ lot, name: 'implementer', run })
-			const second = startStep({ lot, name: 'implementer' })
+			const second = startFixerRun(lot)
 			rewrite(lot)
-			const middle = endOf({ lot, name: 'implementer', run: second })
+			const middle = endOf({ lot, name: 'fixer', run: second, words: FIXED })
 			const third = startStep({ lot, name: 'implementer' })
 			const backReason = otherLedgerReason(lot)
 			writeFileSync(ledgerPath(lot.worktree), real)
@@ -375,10 +442,10 @@ describe(
 
 			const ended = endOf({ lot, name: 'test-writer', run })
 
-			expect(seenOf(ended)).toEqual(namedEnd(DAMAGED))
+			expect(seenOf(ended)).toEqual(bothNamedEnd({ lot, station: 'test-writer', reason: DAMAGED }))
 		})
 
-		it('a ledger swapped at a test-writer end, an edit in an implementer station, the real ledger back at the next test-writer end -> both test-writer ends recorded', () => {
+		it('a ledger swapped at a test-writer end, an edit in a fixer station, the real ledger back at the next test-writer end -> both test-writer ends recorded', () => {
 			const lot = createFrozenEditLot()
 			recordAnchorEndOf({ lot, verdict: 'back' })
 			const real = readFileSync(ledgerPath(lot.worktree), 'utf8')
@@ -395,16 +462,16 @@ describe(
 				run: reviewer,
 				words: ['--verdict', 'approve'],
 			})
-			const implementer = startStep({ lot, name: 'implementer' })
+			const fixer = startFixerRun(lot)
 			rewrite(lot)
-			const implemented = endOf({ lot, name: 'implementer', run: implementer })
+			const fixed = endOf({ lot, name: 'fixer', run: fixer, words: FIXED })
 			const again = startStep({ lot, name: 'test-writer' })
 			const backReason = otherLedgerReason(lot)
 			writeFileSync(ledgerPath(lot.worktree), real)
 
 			const back = endOf({ lot, name: 'test-writer', run: again })
 
-			expect([swapped, reviewed, implemented, back].map(seenOf)).toEqual([
+			expect([swapped, reviewed, fixed, back].map(seenOf)).toEqual([
 				namedEnd(swapReason),
 				SILENT_END,
 				SILENT_END,

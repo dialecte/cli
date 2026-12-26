@@ -17,6 +17,7 @@ import {
 import { eventOf } from '../../test/report-events.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { readEvents } from '../lib/events/read-events.ts'
+import { computeStateTree } from '../lib/gate-records/state-hash.ts'
 import { RETIREMENTS_FILE } from '../lib/store/retirements.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runLot } from './lot.ts'
@@ -174,6 +175,7 @@ const SHAPES: Shape[] = [
 						run: 'reopen-1',
 						station: 'implementer',
 						step: 1,
+						stateTree: computeStateTree(lot.worktree),
 						reopen: 'a failing check on the landed head',
 					}),
 				)}\n`,
