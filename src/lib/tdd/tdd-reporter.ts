@@ -2,13 +2,18 @@
  * The vitest reporter `dialecte tdd` runs a package's tests with: at the end of the run it writes every test
  * file it saw - its collection errors, and each case with its full name, state, project, location and
  * errors (name, message, parsed frames, the matcher that answered "no"), and the errors no case holds (its
- * suites' and the run's unhandled ones) - as JSON to the file `DIALECTE_TDD_REPORT` names. At the start of the run it keeps every project's case titles whole. Loaded by
+ * suites' and the run's unhandled ones) - as JSON to the file `DIALECTE_TDD_REPORT` names. At the start of the
+ * run it keeps every project's case titles whole. Loaded by
  * vitest from the cli's own folder: it imports nothing at run time but node's file system (its constants file is
  * bundled into it).
  */
 import { writeFileSync } from 'node:fs'
 
-import { REPORTED_MESSAGE_LIMIT, TITLE_CUT_UNKNOWN } from './tdd-reporter.constants.ts'
+import {
+	REPORTED_MESSAGE_LIMIT,
+	TITLE_CUT_UNKNOWN,
+	UNPRINTABLE_VALUE,
+} from './tdd-reporter.constants.ts'
 
 import type {
 	OutsideError,
@@ -99,16 +104,34 @@ function reportUnhandledError(error: RunnerError): OutsideError {
 function reportError(error: RunnerError): ReportedError {
 	const failedMatcher = failedMatcherOf(error)
 	return {
-		...(error.name && { name: error.name }),
+		...(error.name && { name: textOf(error.name) }),
 		...(typeof error.code === 'string' && { code: error.code }),
-		message: boundedMessage(error.message ?? ''),
-		frames: (error.stacks ?? []).map((frame) => ({
-			file: frame.file,
-			line: frame.line,
-			column: frame.column,
-		})),
+		message: boundedMessage(textOf(error.message ?? '')),
+		frames: framesOf(error),
 		...(failedMatcher && { failedMatcher }),
 	}
+}
+
+/**
+ * A field of a thrown value as text: vitest keeps it raw, so a rejected `{ message: { x: 1 } }` holds no string.
+ * A value JSON cannot write (a cycle, a `bigint`) is named as unprintable.
+ */
+function textOf(value: unknown): string {
+	if (typeof value === 'string') return value
+	try {
+		return JSON.stringify(value) ?? UNPRINTABLE_VALUE
+	} catch {
+		return UNPRINTABLE_VALUE
+	}
+}
+
+/** The error's parsed frames; a thrown value's own `stacks` that is no list of frames holds none. */
+function framesOf(error: RunnerError): ReportedError['frames'] {
+	if (!Array.isArray(error.stacks)) return []
+	const frames: NonNullable<RunnerError['stacks']> = error.stacks
+	return frames
+		.filter((frame) => typeof frame?.file === 'string')
+		.map((frame) => ({ file: frame.file, line: frame.line, column: frame.column }))
 }
 
 /**

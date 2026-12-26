@@ -56,6 +56,27 @@ describe('runReportingChild judges the exit', () => {
 			}),
 		).resolves.toMatchObject({ failure: 'vitest was ended by a signal:' })
 	})
+
+	it('a child ended by a signal while it writes its report → ended by a signal', async () => {
+		await expect(
+			runChildWriting({
+				report: '[{"file":',
+				ending: "process.kill(process.pid, 'SIGKILL')\nsetInterval(() => {}, 1000)",
+			}),
+		).resolves.toEqual({ failure: 'vitest was ended by a signal:', tail: [] })
+	})
+
+	it('a child ended by a signal after a whole report → the failed case kept in the tail', async () => {
+		await expect(
+			runChildWriting({
+				report: FAILED_REPORT,
+				ending: "process.kill(process.pid, 'SIGKILL')\nsetInterval(() => {}, 1000)",
+			}),
+		).resolves.toEqual({
+			failure: 'vitest was ended by a signal:',
+			tail: ['failed: /package/src/add.test.ts > bad'],
+		})
+	})
 })
 
 describe('the runners refuse an exit no case explains', () => {

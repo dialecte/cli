@@ -6,7 +6,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
-import { REPORTED_MESSAGE_LIMIT, TITLE_CUT_UNKNOWN } from './tdd-reporter.constants.ts'
+import {
+	REPORTED_MESSAGE_LIMIT,
+	TITLE_CUT_UNKNOWN,
+	UNPRINTABLE_VALUE,
+} from './tdd-reporter.constants.ts'
 import TddReporter, { titleCutOf } from './tdd-reporter.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -171,6 +175,11 @@ function thrown(message: string, type?: string): RunnerError {
 	return { name: 'Error', message, stacks: [FRAME], ...(type && { type }) }
 }
 
+/** An unhandled rejection whose `fields` hold the raw values vitest keeps, strings or not. */
+function thrownRaw(fields: Record<string, unknown>): RunnerError {
+	return { ...thrown('', 'Unhandled Rejection'), ...fields } as RunnerError
+}
+
 /** The same error as the reporter writes it. */
 function written(message: string): ReportedError {
 	return { name: 'Error', message, frames: [FRAME] }
@@ -278,6 +287,31 @@ describe('the errors no case holds', () => {
 					},
 				],
 			],
+		},
+		'an unhandled error whose message is a number → written as its text': {
+			modules: [moduleOf({})],
+			unhandled: [thrownRaw({ message: 42 })],
+			outside: [[{ where: 'Unhandled Rejection', error: written('42') }]],
+		},
+		'an unhandled error whose message is an object → written as its JSON': {
+			modules: [moduleOf({})],
+			unhandled: [thrownRaw({ message: { x: 1 } })],
+			outside: [[{ where: 'Unhandled Rejection', error: written('{"x":1}') }]],
+		},
+		'an unhandled error whose message JSON cannot write → named as unprintable': {
+			modules: [moduleOf({})],
+			unhandled: [thrownRaw({ message: 1n })],
+			outside: [[{ where: 'Unhandled Rejection', error: written(UNPRINTABLE_VALUE) }]],
+		},
+		'an unhandled error whose name is an object → written as its JSON': {
+			modules: [moduleOf({})],
+			unhandled: [thrownRaw({ message: 'm', name: { x: 1 } })],
+			outside: [[{ where: 'Unhandled Rejection', error: { ...written('m'), name: '{"x":1}' } }]],
+		},
+		'an unhandled error whose stacks is no list → written without frames': {
+			modules: [moduleOf({})],
+			unhandled: [thrownRaw({ message: 'm', stacks: 'no' })],
+			outside: [[{ where: 'Unhandled Rejection', error: { ...written('m'), frames: [] } }]],
 		},
 	}
 

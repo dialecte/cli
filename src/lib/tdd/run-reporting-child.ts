@@ -114,10 +114,24 @@ function judgedReport(params: {
 	tail: readonly string[]
 }): ReportedModule[] | TestRunFailure {
 	const { run, exit, tail } = params
-	const report = JSON.parse(readFileSync(params.reportPath, 'utf8')) as ReportedModule[]
+	const report = readReport({ path: params.reportPath, signalled: exit === null })
 	const refusesOutsideErrors = run.run.refusesOutsideErrors === true
 	const failure = exitFailureOf({ runner: run.runner, exit, report, tail, refusesOutsideErrors })
 	return failure ?? report
+}
+
+/**
+ * The report the run wrote. A signal may have cut it mid-write: a signalled run's report that does not parse holds
+ * no module, so the signal is what the run answers.
+ */
+function readReport(params: { path: string; signalled: boolean }): ReportedModule[] {
+	const text = readFileSync(params.path, 'utf8')
+	try {
+		return JSON.parse(text) as ReportedModule[]
+	} catch (error) {
+		if (params.signalled) return []
+		throw error
+	}
 }
 
 /**

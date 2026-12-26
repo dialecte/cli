@@ -6,3 +6,6 @@ export const TITLE_CUT_UNKNOWN =
 
 /** The most characters of an error message a report keeps; the rest is counted. */
 export const REPORTED_MESSAGE_LIMIT = 4000
+
+/** Stands for a thrown value's field that cannot be written as text. */
+export const UNPRINTABLE_VALUE = '(a value that cannot be printed)'
