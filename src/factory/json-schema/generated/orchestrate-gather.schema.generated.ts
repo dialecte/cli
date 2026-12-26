@@ -3,7 +3,7 @@
 /**
  * Dialecte orchestrator gather
  *
- * The versioned document of `orchestrate gather --json`: one repository's open change requests with their checks and queue state. A moment's view, not a snapshot: one merged or closed between the list and its own reads is still listed, with `queued: false`.
+ * The versioned document of `orchestrate gather --json`: one repository's open change requests with their checks and queue state. A moment's view, not a snapshot: one merged or closed between the list and its own reads is still listed; its `queued` may be either value, so it does not tell whether the change request is still open.
  */
 export type OrchestrateGather = {
 	schema: OrchestrateGatherVersion

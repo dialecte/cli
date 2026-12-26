@@ -2,7 +2,7 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "orchestrate-gather.schema.json",
 	"title": "Dialecte orchestrator gather",
-	"description": "The versioned document of `orchestrate gather --json`: one repository's open change requests with their checks and queue state. A moment's view, not a snapshot: one merged or closed between the list and its own reads is still listed, with `queued: false`.",
+	"description": "The versioned document of `orchestrate gather --json`: one repository's open change requests with their checks and queue state. A moment's view, not a snapshot: one merged or closed between the list and its own reads is still listed; its `queued` may be either value, so it does not tell whether the change request is still open.",
 	"type": "object",
 	"additionalProperties": false,
 	"required": ["schema", "repository", "changeRequests"],
