@@ -8,7 +8,8 @@ export type ArrivedTestFiles = { from: string; files: string[] }
 /** What the run of the arrived files listed, or why it failed as a whole. */
 export type ArrivedRun =
 	| { cases: RunCase[]; unlisted: UnlistedFile[]; zeroCases: ZeroCaseFiles }
-	| { failure: string }
+	/** `tail`: the last lines the runner printed, the cause of its failure. */
+	| { failure: string; tail?: readonly string[] }
 
 /** The runners `judgeArrived` is given: the arrived files here, then cases of them on the plain base. */
 export type ArrivedRunners = {

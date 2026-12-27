@@ -50,6 +50,8 @@ function sceneOf(params: {
 	moved: boolean
 	recorded: RecordedCut
 	stored: boolean
+	/** `main` also adds a copy of `src/b.test.ts` as it was, and git is set to report copies. */
+	copied: boolean
 }): MovedBaseLot & { lotFolder: string | undefined; unrelated: string } {
 	const made = createCutLot({ files: AT_THE_CUT, recordCut: params.recorded === 'commit' })
 	const { root, lot } = made
@@ -64,12 +66,14 @@ function sceneOf(params: {
 				'src/b.test.ts': 'export const B = 2\n',
 				'test/h.ts': 'export const H = 1\n',
 				'src/d.test.ts': 'export const D = 2\n',
+				...(params.copied && { 'src/e.test.ts': AT_THE_CUT['src/b.test.ts'] }),
 			},
 			deleted: ['src/c.test.ts'],
 		})
 		mergeMain({ root })
 	}
 	writeFileSync(join(root, 'src/d.test.ts'), 'export const D = 3\n')
+	if (params.copied) git({ root, args: ['config', 'diff.renames', 'copies'] })
 	return { ...made, lotFolder: params.stored ? lot.lotFolder : undefined, unrelated }
 }
 
@@ -82,6 +86,7 @@ type Row = {
 	targetCases?: Array<{ file: string; name: string }>
 	/** False: the worktree has no store lot. */
 	stored?: false
+	copied?: true
 	expected: (commits: { cut: string; base: string; unrelated: string }) => unknown
 }
 
@@ -93,6 +98,14 @@ const ROWS: Row[] = [
 	{
 		title: 'U1 the test files added and changed on the base, the lot’s own left out',
 		expected: ({ cut }) => ({ from: cut, files: ['src/a.test.ts', 'src/b.test.ts'] }),
+	},
+	{
+		title: 'U12 a test file the base added as a copy, with git reporting copies',
+		copied: true,
+		expected: ({ cut }) => ({
+			from: cut,
+			files: ['src/a.test.ts', 'src/b.test.ts', 'src/e.test.ts'],
+		}),
 	},
 	{ title: 'U2 the base not moved', moved: false, expected: skipped },
 	{ title: 'U3 a recorded cut that is no commit here', recorded: 'fixed', expected: skipped },
@@ -127,6 +140,7 @@ describe('arrivedTestFilesOf', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () => {
 			moved: row.moved ?? true,
 			recorded: row.recorded ?? 'commit',
 			stored: row.stored ?? true,
+			copied: row.copied ?? false,
 		})
 		const base = git({ root, args: ['merge-base', 'HEAD', 'main'] }).trim()
 		const presence = presenceOf({ root, base })

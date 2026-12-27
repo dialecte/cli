@@ -3197,13 +3197,13 @@ async function arrivedPartOf(params: {
 
 /**
  * The answer of a whole green whose hook parts passed with no test file of the change: the files that arrived with the
- * base are still judged, their lines before the one summary line.
+ * base are still judged, their lines before the one summary line. `--json` answers JSON, files arrived or not.
  */
 async function noCasesResultOf(context: TddContext): Promise<CommandResult> {
 	const lotFolder = ownLotFolderOf({ cwd: context.root })
 	const { lines, suffix } = await arrivedPartOf({ context, lotFolder })
 	const summary = `${GREEN_HOOK_PARTS_TEXTS.noCases}${suffix}`
-	if (lines.length === 0) return { exitCode: 0, output: textOf([summary]) }
+	if (lines.length === 0 && !context.json) return { exitCode: 0, output: textOf([summary]) }
 	return finish({
 		context,
 		lines,
@@ -3227,7 +3227,7 @@ async function runArrivedFiles(params: {
 		files: files.map((file) => file.file),
 		refusesOutsideErrors: true,
 	})
-	if ('failure' in modules) return { failure: modules.failure }
+	if ('failure' in modules) return modules
 	const { root, packageJson, syncOutputs } = context
 	const listed = readRunCases({ root, packageJson, syncOutputs, modules, files })
 	const zeroCases = judgeZeroCaseFiles({

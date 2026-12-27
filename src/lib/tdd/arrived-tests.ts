@@ -4,6 +4,7 @@
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { readGit, tryReadGit } from '../git.ts'
@@ -69,10 +70,14 @@ function shortOf(commit: string): string {
 	return commit.slice(0, SHORT_SHA_LENGTH)
 }
 
-/** The files added, modified or renamed (their new path) between two commits, relative to `root`. */
+/**
+ * The files added, modified or changed in type between two commits, relative to `root`; a rename or a copy is read as
+ * the file it adds, whatever git is set to report.
+ */
 function changedBetween(params: { root: string; from: string; base: string }): string[] {
 	const { root, from, base } = params
-	const args = ['diff', '--name-only', '--diff-filter=AMR', '--relative', '-z', from, base]
+	const options = ['--name-only', '--no-renames', '--diff-filter=AMT', '--relative', '-z']
+	const args = ['diff', ...options, from, base]
 	return readGit({ root, args }).split('\0').filter(Boolean)
 }
 
@@ -89,7 +94,7 @@ export async function judgeArrived(
 		return reportOf({ statuses: [unjudgedOf({ id: '', detail: arrived.refusal })], suffix: '' })
 	const run = await params.runFiles()
 	if ('failure' in run) {
-		const detail = withReason({ text: MOVED_BASE_LINES.arrivedRunFailed, reason: run.failure })
+		const detail = withReason({ text: MOVED_BASE_LINES.arrivedRunFailed, reason: causeOf(run) })
 		const statuses = [unjudgedOf({ id: ARRIVED_RUN_ID, detail })]
 		return reportOf({ statuses, suffix: suffixOf({ arrived, passed: 0, statuses }) })
 	}
@@ -116,6 +121,15 @@ function withReason(params: { text: string; reason: string | undefined }): strin
 	return params.reason ? `${params.text}: ${params.reason}` : params.text
 }
 
+/** A failed run's reason and the last lines its runner printed, on one line without colours. */
+function causeOf(run: { failure: string; tail?: readonly string[] }): string {
+	const lines = [run.failure, ...(run.tail ?? [])]
+	return lines
+		.map((line) => stripVTControlCharacters(line).trim())
+		.filter(Boolean)
+		.join(' ')
+}
+
 /** A file whose cases cannot be listed: it fails to load against the lot's change. */
 function unlistedStatusOf(file: UnlistedFile): ArrivedStatus {
 	const reason = firstLine(file.failure.message)
@@ -133,7 +147,7 @@ function unlistedStatusOf(file: UnlistedFile): ArrivedStatus {
  */
 function outsideStatusesOf(zeroCases: ZeroCaseFiles): ArrivedStatus[] {
 	function statusOf(id: string, detail: string): ArrivedStatus {
-		return { label: 'outside', id, detail }
+		return { label: 'outside', id, detail: `${detail}${MOVED_BASE_LINES.arrivedOutsideEnd}` }
 	}
 	return [
 		...zeroCases.refused

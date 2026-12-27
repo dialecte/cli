@@ -4,6 +4,9 @@
  * no cut, a case the base cannot judge (an input it lacks, a timeout), a run that fails as a whole. A lot with no test
  * file of its own, whose whole green runs its hook parts, judges them too.
  */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { MOVED_BASE_NOW } from '../../test/moved-base-lot.constants.ts'
 import {
 	arrivedViewOf,
@@ -186,8 +189,8 @@ const PRODUCTION_ONLY_ROWS: Array<{
 	arrived: Record<string, string>
 	exitCode: number
 	lines: string[]
-	/** The summary's arrived suffix, `from` the lot's short cut. */
-	suffix: (from: string) => unknown
+	/** The counts of the summary's arrived suffix, of one file. */
+	counts: { passed: string; refused: string }
 }> = [
 	{
 		title: 'A13 no test file of the lot, a case that pins the value the lot changed, refused',
@@ -200,7 +203,7 @@ const PRODUCTION_ONLY_ROWS: Array<{
 		},
 		exitCode: 1,
 		lines: [`refused  src/status-main.test.ts::add > one  ${ARRIVED_BREAKS}`, ARRIVED_ROUTE],
-		suffix: () => expect.any(String),
+		counts: { passed: '0', refused: '1' },
 	},
 	{
 		title: 'A14 no test file of the lot, an arrived case that passes, counted with no line',
@@ -213,11 +216,7 @@ const PRODUCTION_ONLY_ROWS: Array<{
 		},
 		exitCode: 0,
 		lines: [],
-		suffix: (from) =>
-			fillMessage({
-				template: ARRIVED_SUMMARY,
-				values: { from, files: '1', passed: '1', refused: '0', baseFails: '0' },
-			}),
+		counts: { passed: '1', refused: '0' },
 	},
 ]
 
@@ -240,8 +239,143 @@ describe(
 			expect({ exitCode: answered.exitCode, ...view }).toEqual({
 				exitCode: row.exitCode,
 				lines: row.lines,
-				suffix: row.suffix(cut.slice(0, 12)),
+				suffix: fillMessage({
+					template: ARRIVED_SUMMARY,
+					values: { from: cut.slice(0, 12), files: '1', baseFails: '0', ...row.counts },
+				}),
 			})
+		})
+	},
+)
+
+/** A file whose suite hook throws under the lot's change alone: the arrived run fails as a whole. */
+const HOOK_THROWS = [
+	"import { beforeAll, describe, expect, it } from 'vitest'",
+	"import { status } from './status.ts'",
+	"describe('add', () => {",
+	"\tbeforeAll(() => { if (status() !== 'one') throw new Error('the hook needs the base status') })",
+	"\tit('one', () => { expect(1).toBe(1) })",
+	'})',
+	'',
+].join('\n')
+
+describe(
+	'tdd green over an arrived run that fails as a whole',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it('A18 a suite hook that throws under the lot’s change, refused with the cause', async () => {
+			const { root } = await createMovedBaseLot()
+			landOnMain({ root, files: { 'src/hook-main.test.ts': HOOK_THROWS } })
+			mergeMain({ root })
+
+			const answered = await runTdd({ cwd: root, argv: ['green'], now: () => MOVED_BASE_NOW })
+
+			const refused = `refused  arrived test files  ${ARRIVED_RUN_FAILED}: vitest ended with exit 1, which no failed case and no unloaded file explains:`
+			const line = answered.output.split('\n').find((each) => each.startsWith(refused))
+			expect({ exitCode: answered.exitCode, line }).toEqual({
+				exitCode: 1,
+				line: expect.stringContaining('the hook needs the base status'),
+			})
+		})
+	},
+)
+
+/** An arrived case that leaves `marker` behind when it runs, then asserts the status is `expected`. */
+function markingTest(params: { marker: string; expected: string }): string {
+	const { marker, expected } = params
+	return [
+		"import { writeFileSync } from 'node:fs'",
+		"import { expect, it } from 'vitest'",
+		"import { status } from './status.ts'",
+		`it('marks', () => { writeFileSync(${JSON.stringify(marker)}, 'ran'); expect(status()).toBe('${expected}') })`,
+		'',
+	].join('\n')
+}
+
+const JSON_KEYS = { duplicates: [], notCounted: 0 }
+
+/** `main` holds an arrived case expecting `expected`, merged in; the path the case leaves its mark at. */
+function arriving(params: { root: string; expected: string; commit?: boolean }): string {
+	const { root, expected, commit } = params
+	const marker = join(temporaryFolder('dialecte-marker-'), 'ran')
+	landOnMain({ root, files: { 'src/marks-main.test.ts': markingTest({ marker, expected }) } })
+	mergeMain({ root, ...(commit === false && { commit }) })
+	return marker
+}
+
+type JsonRow = {
+	title: string
+	/** What happens to `main`; the marker path of its arrived case. */
+	given: (root: string) => string
+	exitCode: number
+	ran: boolean
+	answer: unknown
+}
+
+const JSON_ROWS: JsonRow[] = [
+	{
+		title: 'A19 --json, no test file of the lot, an arrived case that passes',
+		given: (root) => arriving({ root, expected: 'two' }),
+		exitCode: 0,
+		ran: true,
+		answer: { ...JSON_KEYS, lines: [], refused: 0 },
+	},
+	{
+		title: 'A20 --json, no test file of the lot, an arrived case refused',
+		given: (root) => arriving({ root, expected: 'one' }),
+		exitCode: 1,
+		ran: true,
+		answer: { ...JSON_KEYS, lines: expect.any(Array), refused: 1 },
+	},
+	{
+		title: 'A21 --json, no test file of the lot, nothing arrived',
+		given: () => join(temporaryFolder('dialecte-marker-'), 'ran'),
+		exitCode: 0,
+		ran: false,
+		answer: expect.any(Object),
+	},
+	{
+		title: 'A24 --json, no test file of the lot, an arrived run that fails as a whole',
+		given: (root) => {
+			landOnMain({ root, files: { 'src/hook-main.test.ts': HOOK_THROWS } })
+			mergeMain({ root })
+			return join(temporaryFolder('dialecte-marker-'), 'ran')
+		},
+		exitCode: 1,
+		ran: false,
+		answer: {
+			...JSON_KEYS,
+			lines: expect.arrayContaining([expect.stringContaining(ARRIVED_RUN_FAILED)]),
+			refused: 1,
+		},
+	},
+]
+
+/** The output read as JSON; the text itself when it is none. */
+function readAnswer(output: string): unknown {
+	try {
+		return JSON.parse(output)
+	} catch {
+		return output
+	}
+}
+
+describe(
+	'tdd green --json of a lot with no test file of its own',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it.each(JSON_ROWS)('$title', async (row) => {
+			const { root } = createProductionOnlyLot()
+			const marker = row.given(root)
+
+			const argv = ['green', '--json']
+			const answered = await runTdd({ cwd: root, argv, now: () => MOVED_BASE_NOW })
+
+			expect({
+				exitCode: answered.exitCode,
+				ran: existsSync(marker),
+				answer: readAnswer(answered.output),
+			}).toEqual({ exitCode: row.exitCode, ran: row.ran, answer: row.answer })
 		})
 	},
 )

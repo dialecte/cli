@@ -1,7 +1,8 @@
 /**
  * An untargeted `tdd green` after a committed merge of the base also runs the test files that arrived with it: a case
  * that fails against the lot's change and passes on the base is refused, one that fails on both is named and not
- * counted, one that passes is counted.
+ * counted, one that passes is counted. A file no runner takes here is named as not checked, and the help says what green
+ * does not notice.
  */
 import { MOVED_BASE_NOW } from '../../test/moved-base-lot.constants.ts'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../../test/moved-base-lot.ts'
 import { testFileOf } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { TDD_DEFINITION } from '../lib/command-map/definitions/tdd.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { runTdd } from './tdd.ts'
@@ -84,7 +86,12 @@ const PASSING = [
 ].join('\n')
 
 const NOT_OF_A_RUNNER =
-	'not a test file of a known runner (no vitest config includes it, no node:test import)'
+	"not a test file of a known runner (no vitest config includes it, no node:test import); green did not check whether this lot's change caused it"
+
+const OF_ANOTHER_CONFIG =
+	"ran no case: the file belongs to vitest.e2e.config.ts, which the default config does not list (projects); green did not check whether this lot's change caused it"
+
+const NOT_NOTICED = 'a case the lot stops from running is not noticed yet'
 
 type Counts = { files: number; passed: number; refused: number; baseFails: number }
 
@@ -162,9 +169,7 @@ const ROWS: Row[] = [
 			'e2e/second.test.ts': PASSING,
 		},
 		exitCode: 0,
-		lines: [
-			'outside  e2e/second.test.ts  ran no case: the file belongs to vitest.e2e.config.ts, which the default config does not list (projects)',
-		],
+		lines: [`outside  e2e/second.test.ts  ${OF_ANOTHER_CONFIG}`],
 		counts: { files: 1, passed: 0, refused: 0, baseFails: 0 },
 	},
 ]
@@ -207,3 +212,13 @@ describe(
 		})
 	},
 )
+
+describe('tdd help on the arrived test files', () => {
+	it('H1 the green note says a case the lot stops from running is not noticed yet', () => {
+		const note = TDD_DEFINITION.entry.notes?.find((each) =>
+			each.startsWith('green - runs every case'),
+		)
+
+		expect(note).toContain(NOT_NOTICED)
+	})
+})

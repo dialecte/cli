@@ -19,6 +19,7 @@ export const MOVED_BASE_LINES = {
 		"route: the lot's change breaks a test that arrived with the base, and that test is now the lot's to change: in a test-writer station edit each case to the lot's behaviour (a file that cannot run: its imports), record lot revised <file>::<case> \"<reason>\" for each (a file: lot revised <file>), run tdd red (each is recorded revised: a case the base holds owes no red), then tdd green",
 	arrivedUnjudgedRoute:
 		'route: the arrived run or its base judge did not finish (the reason on each line): a timeout or a busy machine, run tdd green again; a base copy that cannot be made, an input the base copy lacks (a git-ignored file), or a cut the identity does not record, report the line: the lot cannot fix it',
+	arrivedOutsideEnd: "; green did not check whether this lot's change caused it",
 	arrivedSummary:
 		'; arrived with the base since {from}: {files} file(s), {passed} passed, {refused} refused, {baseFails} failing on the base too',
 } as const
