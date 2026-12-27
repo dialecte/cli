@@ -34,3 +34,17 @@ describe('signerKindOf - a whole word of the closed list is a session, a person 
 		]).toEqual([kind, kind !== 'session'])
 	})
 })
+
+describe('signerKindOf - a name holding the word orchestrator is an agent label', () => {
+	it.each([
+		{ by: 'orchestrator-4', kind: 'session' },
+		{ by: 'cli-orchestrator', kind: 'session' },
+	])('$by -> $kind', ({ by, kind }) => {
+		const root = createScratchRepository()
+
+		expect([
+			signerKindOf({ by }),
+			signerRefusalOf({ form: 'plan.mark', by, cwd: root, root }) === undefined,
+		]).toEqual([kind, kind !== 'session'])
+	})
+})

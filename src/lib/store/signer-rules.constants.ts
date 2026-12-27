@@ -76,6 +76,7 @@ export const AGENT_SIGNER_WORDS: readonly string[] = [
 	'agent',
 	'claude',
 	'orch',
+	'orchestrator',
 	'critic',
 	'verifier',
 	...STATION_NAMES.flatMap((station) => station.split('-')),
