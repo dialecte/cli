@@ -195,7 +195,7 @@ import {
 	readLedger,
 	readSyncOutputs,
 } from '../lib/tdd/tdd-files.ts'
-import { recordedTddRun } from '../lib/tdd/tdd-runs.ts'
+import { recordedTddRun, tddLogResultOf } from '../lib/tdd/tdd-runs.ts'
 import {
 	bodyOfCases,
 	caseHashCurrentsOf,
@@ -384,12 +384,13 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		return resultOf({
 			exitCode: 2,
 			lines: [
-				'tdd: red | green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json] [--flags] | status --legend',
+				'tdd: red | green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json] [--flags] | status --legend | log [<run>] [--json]',
 			],
 		})
 	// the legend needs no package: printed before any is looked up
 	if (subcommand === 'status' && hasFlag(argv, 'legend'))
 		return legendResultOf(params.columns ?? DEFAULT_CARD_COLUMNS)
+	if (subcommand === 'log') return tddLogResultOf({ cwd: root, argv, words })
 	if (subcommand === 'status' && words.length > 0)
 		return resultOf({ exitCode: 2, lines: [TDD_STATUS_TAKES_NO_WORD] })
 	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })

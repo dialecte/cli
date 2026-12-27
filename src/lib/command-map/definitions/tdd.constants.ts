@@ -12,6 +12,7 @@ export const TDD_DEFINITION = defineCommand({
 			'dialecte tdd red [<test file>]... [--base <ref>] [--json]',
 			'dialecte tdd green [<test file> | <test file>::<case name>]... [--base <ref>]',
 			'dialecte tdd status [--base <ref>] [--json] [--flags] | tdd status --legend',
+			'dialecte tdd log [<run>] [--json]',
 		],
 		notes: [
 			"floor - the cli floor of lot (see lot's help) guards tdd too, read before any live output opens: a cli older than the package's floor runs nothing (exit 2, the refusal and its fix on standard error; --json { schema, error, next: null }); results print on standard output when they exit 0, on standard error otherwise, after the progress already written",
@@ -36,6 +37,7 @@ export const TDD_DEFINITION = defineCommand({
 			'--base - measure from where HEAD left the ref given instead of the lot base; a base verdict (passes on the lot base, written after the code, passes on the base too) is recorded only when that merge-base is the lot base: elsewhere a case that passes proves nothing',
 			'declarations - a gone or moved entry of the lot file naming a path the change leaves unchanged, or one known nowhere (not at the base, not now, not in the receipts), is refused before any run, naming its lot gone --remove or lot moved --remove; a test file deleted on disk is a deleted file, never read; a test file git reports renamed is read at the base at its old path (its untouched cases unchanged), a moved entry may name that old path, a gone entry naming it is refused (a case removed in the rename is gone at the new path), and a file-level moved entry on a pair tdd matches itself is listed not needed, never unused',
 			"carried - in a lot started with lot start --from <lot>, a passing case of the change nothing else proves (no receipt but refusals, no accept, revised or moved entry) carries the canceled lot's red when its test call, test file, the test code it depends on and the production slice of that lot's green are byte-identical now: a red flagged carried (that red's flags kept, carried from <lot>: its red of <time>), whose green runs again; else refused not carried from <lot>: <why>, or carried from <lot>, but it passes on the base production; carry.json or a copy of it unreadable or changed since the start refuses the whole red run (exit 2, nothing recorded)",
+			"log - each red and green run of a lot's own worktree is kept, one file per run, in tdd-runs in the lot folder: its arguments, exit, duration, each runner call and its whole output (outside a lot and in a review throwaway nothing is written; a run that cannot be recorded answers the same, with one warning line); tdd log lists the runs, tdd log <run> prints one, --json gives the records; no verdict reads it",
 			'--legend - the tdd terms of the hand-over card',
 		],
 		exitCodes: [],
