@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { readEvents } from '../events/read-events.ts'
 import { listWorkingChanges } from '../gate-records/state-hash.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readManifest } from '../package-json.ts'
 import { fileFreezeOf } from '../tdd/file-freeze.ts'
 import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { hashTestCode, hashText, isPackageTestCode, readLedger } from '../tdd/tdd-files.ts'
@@ -21,6 +22,7 @@ import { stationCheckOf, unreadRefusalLines } from './station-check.ts'
 import { STORE_FILES } from './store.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { TddLedger } from '../tdd/tdd.types.ts'
 import type {
 	FrozenComparison,
@@ -192,10 +194,10 @@ function changedTestFiles(comparison: FrozenComparison): FrozenEditFile[] | Unre
 	if (changed.length === 0) return []
 	const read = comparison.declaration
 		? { declaration: comparison.declaration }
-		: readPackageDeclaration({ root: worktree })
-	if ('unread' in read) {
+		: readDeclarationOrProblem(worktree)
+	if ('problem' in read) {
 		const lot = comparison.input.identity.name
-		const problem = read.unread.text
+		const { problem } = read
 		return {
 			kind: 'unread',
 			lines: unreadFrozenLinesOf({ ...comparison, lot, root: worktree, problem }),
@@ -205,6 +207,16 @@ function changedTestFiles(comparison: FrozenComparison): FrozenEditFile[] | Unre
 	return changed
 		.filter((file) => isPackageTestCode({ root: worktree, file, declaration }))
 		.map((file) => ({ state: 'changed', file }))
+}
+
+/** A manifest that does not read is named without a way out: the refusal's own route says it. */
+function readDeclarationOrProblem(
+	root: string,
+): { declaration: PackageDeclaration } | { problem: string } {
+	const manifest = readManifest({ root })
+	if ('unread' in manifest) return { problem: manifest.unread.text }
+	const read = readPackageDeclaration({ root })
+	return 'unread' in read ? { problem: read.unread.text } : read
 }
 
 /** The files a reason names: the first ones, then the count of the rest. */

@@ -157,15 +157,12 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
 	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
 	// the declaration, read once at the lot base: every step that judges a file takes it
+	// an unread one is refused after the guards, which judge by the work tree manifest until then
 	const read =
 		base === undefined
 			? { declaration: declarationOfManifest(packageJson) }
 			: readPackageDeclaration({ root: params.cwd })
-	if ('unread' in read) {
-		const line = nothingRunLine({ command: 'gate', why: read.unread.text })
-		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
-	}
-	const { declaration } = read
+	const declaration = 'unread' in read ? declarationOfManifest(packageJson) : read.declaration
 	const guards = runHookGuards({
 		cwd: params.cwd,
 		declaration,
@@ -177,6 +174,10 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	})
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
+	if ('unread' in read) {
+		const line = nothingRunLine({ command: 'gate', why: read.unread.text })
+		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
+	}
 	const prepared = prepareHookRun({
 		...params,
 		tree,

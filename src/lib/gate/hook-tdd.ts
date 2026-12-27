@@ -8,6 +8,7 @@
  * of production alone can make an earlier commit's proof stale. It also fails when the running edit station wrote a file it may not write. When the frozen test code could not be fully checked against the lot's last station end, one
  * `!` line saying why goes under whatever the step then answers.
  */
+import { realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
@@ -15,6 +16,7 @@ import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { JUDGE_ARGUMENTS } from '../hook-script.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { frozenEditRefusal, unreadFrozenLinesOf } from '../store/frozen-edit-refusal.ts'
 import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
 import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
@@ -194,7 +196,8 @@ function frozenEditCheckOf(params: {
 				...asked,
 				input,
 				lotFolder,
-				...(params.declaration && { declaration: params.declaration }),
+				// the check judges paths from the worktree top: a declaration read for a package below it is not its own
+				...(params.declaration && isWorkTreeTop(params.cwd) && { declaration: params.declaration }),
 			})
 		},
 		unreadLinesOf: (problem) =>
@@ -206,6 +209,11 @@ function frozenEditCheckOf(params: {
 				root: params.cwd,
 			}),
 	})
+}
+
+function isWorkTreeTop(folder: string): boolean {
+	const top = workTreeTopOf(folder)
+	return top !== undefined && realpathSync(top) === realpathSync(folder)
 }
 
 /** The step skipped for `reason`. */
