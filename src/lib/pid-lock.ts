@@ -222,7 +222,7 @@ export function holdsPidLock(params: { lockPath: string }): boolean {
 	return readLockBytes(params.lockPath)?.toString('utf8') === ownLockText()
 }
 
-/** Renames the lock at `lockPath` to `aside`: the caught bytes, or undefined when none was there. */
+/** Renames the lock at `lockPath` to `aside`: the caught bytes, or undefined when none was there to move or read back. */
 export function moveLockAside(params: { lockPath: string; aside: string }): Buffer | undefined {
 	try {
 		renameSync(params.lockPath, params.aside)
@@ -230,7 +230,7 @@ export function moveLockAside(params: { lockPath: string; aside: string }): Buff
 		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
 		return undefined
 	}
-	return readFileSync(params.aside)
+	return readLockBytes(params.aside)
 }
 
 /** Links the lock at `aside` back to `lockPath` unless one is in place; the aside is removed either way. */
