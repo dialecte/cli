@@ -55,6 +55,16 @@ describe('planStationAgents', () => {
 		expect(toolsOf('reviewer')).not.toContain('Edit')
 	})
 
+	it('independent-reviewer -> its own file on the strong model, the station line naming its section', () => {
+		const content = fileOf('independent-reviewer')
+
+		expect(frontmatterLine({ content, key: 'name' })).toBe('dialecte-independent-reviewer')
+		expect(frontmatterLine({ content, key: 'model' })).toBe('opus')
+		expect(content.split('\n')).toContain(
+			'You play the `independent-reviewer` station of `dialecte-lot`: its definition is .claude/skills/dialecte-lot/references/stations.md, section `independent-reviewer`.',
+		)
+	})
+
 	it('every station -> a file named dialecte-<station>.md whose name field matches', () => {
 		const files = planFiles()
 		expect(files.map((file) => file.name)).toEqual([
@@ -63,6 +73,7 @@ describe('planStationAgents', () => {
 			'dialecte-implementer.md',
 			'dialecte-implementer-strong.md',
 			'dialecte-reviewer.md',
+			'dialecte-independent-reviewer.md',
 			'dialecte-fixer.md',
 			'dialecte-eval-runner.md',
 			'dialecte-grader.md',
@@ -212,6 +223,7 @@ describe('planStationAgents', () => {
 			['implementer', 'edit'],
 			['implementer-strong', 'edit'],
 			['reviewer', 'review'],
+			['independent-reviewer', 'review'],
 			['fixer', 'edit'],
 			['eval-runner', 'edit'],
 			['grader', 'read'],

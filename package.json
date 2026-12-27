@@ -52,7 +52,8 @@
 		"schema:generate": "node src/lib/release/schema-types-main.ts",
 		"schema:check": "node src/lib/release/schema-types-main.ts --check",
 		"host:refresh": "node src/lib/host/refresh-host-contract-main.ts",
-		"host:drift": "node src/lib/host/refresh-host-contract-main.ts --drift"
+		"host:drift": "node src/lib/host/refresh-host-contract-main.ts --drift",
+		"runner:live": "node src/commands/runner-live-check-main.ts"
 	},
 	"dependencies": {
 		"jsonc-parser": "3.3.1",

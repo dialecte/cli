@@ -9,8 +9,8 @@ export type EndWordGroup = { words: readonly string[]; fact?: string }
 
 /** The one end of a run's start: written once, by whichever of the interrupt hook and the run's own end comes first. */
 export type RunEnding = {
-	/** The start is recorded: its run id, and the session whose facts the end carries. */
-	begin(params: { run: string; session: RunnerSession }): void
+	/** The start is recorded: its run id, and the session whose facts the end carries; a print run has none. */
+	begin(params: { run: string; session?: RunnerSession }): void
 	/** The relay listens: `outside` answers what its readers have sent so far, for the end the interrupt hook writes. */
 	heard(params: { outside: () => StationRunResult['outside'] }): void
 	/** The interrupt hook ran: the run is to stop, and its end is written now when the start is recorded. */

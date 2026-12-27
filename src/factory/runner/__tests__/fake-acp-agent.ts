@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { text } from 'node:stream/consumers'
 
 import { lineReaderOf } from '../line-reader.ts'
 import { CLAUDE_META_KEY } from '../profiles/claude-code-profile.constants.ts'
@@ -13,13 +14,18 @@ import type {
 	FakeAcpScript,
 	FakeLogEntry,
 	FakeModelScript,
+	FakePrintScript,
 	FakeTurnStep,
 } from './fake-acp-script.types.ts'
 
 type Message = Record<string, unknown>
 
-const SCRIPT = JSON.parse(readFileSync(process.env.FAKE_ACP_SCRIPT ?? '', 'utf8')) as FakeAcpScript
 const LOG = process.env.FAKE_ACP_LOG ?? ''
+
+// the print form is one command, not a session: it plays its own script and exits before any of the rest
+if (process.argv.includes('-p')) await playPrint()
+
+const SCRIPT = JSON.parse(readFileSync(process.env.FAKE_ACP_SCRIPT ?? '', 'utf8')) as FakeAcpScript
 const METHOD_NOT_FOUND = -32601
 const AUTH_REQUIRED = -32000
 
@@ -40,6 +46,34 @@ const waiting = new Map<number, (result: Message) => void>()
 
 function log(entry: FakeLogEntry): void {
 	appendFileSync(LOG, `${JSON.stringify(entry)}\n`)
+}
+
+/** Writes `lines` to a stream, resolved once they are flushed. */
+function written(params: { stream: NodeJS.WriteStream; lines: readonly string[] }): Promise<void> {
+	const { stream, lines } = params
+	const chunk = lines.map((line) => `${line}\n`).join('')
+	return new Promise<void>(function flushed(resolve) {
+		stream.write(chunk, () => resolve())
+	})
+}
+
+/** The print form (`-p`): logs its words and its input, waits, prints the script's lines and exits. */
+async function playPrint(): Promise<never> {
+	const script = JSON.parse(
+		readFileSync(process.env.FAKE_PRINT_SCRIPT ?? '', 'utf8'),
+	) as FakePrintScript
+	const stdin = await text(process.stdin)
+	log({
+		kind: 'print',
+		cwd: process.cwd(),
+		argv: process.argv.slice(2),
+		stdin,
+		runnerAgent: process.env.DIALECTE_RUNNER_AGENT,
+	})
+	await new Promise<void>((resolve) => setTimeout(resolve, script.delayMs ?? 0))
+	await written({ stream: process.stderr, lines: script.stderrLines ?? [] })
+	await written({ stream: process.stdout, lines: script.stdoutLines })
+	process.exit(script.exitCode ?? 0)
 }
 
 function send(message: Message): void {

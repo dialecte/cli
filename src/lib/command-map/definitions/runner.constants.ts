@@ -9,6 +9,7 @@ export const RUNNER_DEFINITION = defineCommand({
 		summary: 'Run the station a lot names next as one session of the pinned agent',
 		usage: [
 			'dialecte runner run <lot> [--json]',
+			'dialecte runner run <lot> --fallback print [--json]',
 			'dialecte runner list [--json]',
 			'dialecte runner attach <session> [--json]',
 			'dialecte runner send <session> <text> [--json]',
@@ -17,7 +18,9 @@ export const RUNNER_DEFINITION = defineCommand({
 			'dialecte runner stop <session> [--json]',
 		],
 		notes: [
-			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row; a refusal before the start records nothing",
+			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row (a --fallback print run's are not); a refusal before the start records nothing",
+			"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no relay, start and end recorded without the attestation",
+			"a --fallback print run's tokens show as a lower bound in lot report: its start names the command executor and its end carries no runner record",
 			'list - the sessions that run now, each with its lot and station',
 			'attach - the history of a live session then its events as they come, until its end; an interrupt detaches and sends nothing',
 			'a reader that falls 1 MiB of live events behind is dropped: attach again to replay',

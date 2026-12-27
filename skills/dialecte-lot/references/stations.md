@@ -30,8 +30,8 @@ or `--round` - and ends it with the command that start prints. A judging station
 read there, never restated from memory. A run that failed ends with a non-zero `--exit` and no verdict word (or
 `failed` / `limit`), and the walk runs the station again. An edit station takes the one route word its row holds:
 an implementer that finds a test wrong ends `--verdict back`, and the walk names the test writer; a fixer ends
-`fixed`, or `disagreed`, which makes the walk ask an adjudicator after a review round (after an independent review it asks none). The walk's `adjudicator` and
-`independent-reviewer` have no section of their own: the `reviewer` agent below plays them, spawned fresh.
+`fixed`, or `disagreed`, which makes the walk ask an adjudicator after a review round (after an independent review it asks none). The walk's `adjudicator` has no
+section of its own: the `reviewer` agent below plays it, spawned fresh.
 
 **Never, every station**: commit, stage (`git add`), push, merge, `git stash`, `git reset`, `git restore`,
 `git checkout --`, `rm`; nothing outside the worktree the brief names. The brief is the agent's whole context. In a
@@ -90,9 +90,18 @@ the implementer).
 
 Reviews one round, a different agent from the implementer, fresh each round. It modifies nothing: it reads the
 diff and runs the tests. It answers with the review report shape of the skill (both passes, a verdict). The same
-agent, spawned fresh, plays the walk's `independent-reviewer` (the whole lot diff against the base, an agent that
-played no other station of the lot) and its `adjudicator` (a fixer's disagreement: the finding, the fixer's one
-line and the code, a ruling).
+agent, spawned fresh, plays the walk's `adjudicator` (a fixer's disagreement: the finding, the fixer's one line and
+the code, a ruling).
+
+### independent-reviewer
+
+- Tier: strong
+- Access: review
+
+Reviews the whole lot after the review rounds, an agent that played no other station of the lot, spawned fresh. It
+modifies nothing: it reads the whole lot diff against the base and runs the tests. It runs both passes, blind to
+the rounds' verdicts, and answers with the review report shape of the skill and a verdict, `approve` or
+`fix-then-repass`.
 
 ### fixer
 

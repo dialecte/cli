@@ -1,14 +1,26 @@
+import { printObservationOf } from '../fallback/print-observation.ts'
 import { END_FACTS_LEFT_OUT_LINE } from './end-facts.constants.ts'
 import { keptEndWordsOf } from './end-facts.ts'
 import { runnerAttestationOf } from './run-outcome.ts'
-import { runResultOf } from './run-result.ts'
+import { printResultOf, runResultOf } from './run-result.ts'
+import { stationRefusalOf } from './station-refusal.ts'
 import { END_REFUSED_LINE } from './station-run.constants.ts'
 import { stationEndWordsOf } from './station-words.ts'
 import { filledOf } from './template-fill.ts'
 
-import type { RunnerSession } from '../runner.types.ts'
+import type { Clock, RunnerSession } from '../runner.types.ts'
 import type { RunEnding } from './run-ending.types.ts'
-import type { RunnerDeps, StationPlan, StationRunResult } from './station-run.types.ts'
+import type {
+	RunnerDeps,
+	StationPlan,
+	StationRunRefusal,
+	StationRunResult,
+} from './station-run.types.ts'
+
+/** The refusal of a run an interrupt stopped before its start was recorded. */
+export function interruptedRefusalOf(): StationRunRefusal {
+	return stationRefusalOf({ refusal: 'interrupted-before-start', values: {} })
+}
 
 /**
  * The end of a run's start, written through `deps.station` at most once (`endOnce`): the first of the interrupt
@@ -17,12 +29,12 @@ import type { RunnerDeps, StationPlan, StationRunResult } from './station-run.ty
  */
 export function endingOf(params: {
 	plan: StationPlan
-	/** The pinned agent row id the attestation names. */
+	/** The pinned agent row id the attestation names; a print run has none to attest. */
 	agent: string
 	deps: RunnerDeps
 }): RunEnding {
 	const { plan, agent, deps } = params
-	let started: { run: string; session: RunnerSession } | undefined
+	let started: { run: string; session?: RunnerSession; at: number } | undefined
 	let outside: (() => StationRunResult['outside']) | undefined
 	let hookRan = false
 	let written = false
@@ -51,7 +63,9 @@ export function endingOf(params: {
 		const answer = deps.station({
 			cwd: plan.worktree,
 			words: kept.words,
-			runner: runnerAttestationOf({ session: session.sessionId, agent, result }),
+			...(session !== undefined && {
+				runner: runnerAttestationOf({ session: session.sessionId, agent, result }),
+			}),
 		})
 		// a refusal is held for the report; a recorded end says what it left unchecked now
 		if (answer.exitCode !== 0) refused = answer.lines
@@ -60,11 +74,7 @@ export function endingOf(params: {
 
 	function endStopped(): StationRunResult | undefined {
 		if (started === undefined || written) return undefined
-		const result = runResultOf({
-			reading: { outcome: { kind: 'stopped', by: 'interrupt' } },
-			observation: started.session.observation(),
-			...(outside !== undefined && { outside: outside() }),
-		})
+		const result = stoppedResultOf({ ...started, outside: outside?.(), clock: deps.clock })
 		end({ result })
 		return result
 	}
@@ -78,7 +88,7 @@ export function endingOf(params: {
 
 	return {
 		begin(each) {
-			started = each
+			started = { ...each, at: deps.clock.now() }
 		},
 		heard(each) {
 			outside = each.outside
@@ -95,4 +105,27 @@ export function endingOf(params: {
 		sayRefusal,
 		refusal: () => (said ? undefined : refused),
 	}
+}
+
+/** The result of a run an interrupt stops; a print run has no session, so nothing is reported yet but the time it took. */
+function stoppedResultOf(params: {
+	session?: RunnerSession
+	at: number
+	outside: StationRunResult['outside'] | undefined
+	clock: Clock
+}): StationRunResult {
+	const { session, at, outside, clock } = params
+	const reading = { outcome: { kind: 'stopped', by: 'interrupt' } } as const
+	if (session !== undefined) {
+		return runResultOf({
+			reading,
+			observation: session.observation(),
+			...(outside !== undefined && { outside }),
+		})
+	}
+	const durationMs = Math.round(clock.now() - at)
+	return printResultOf({
+		reading,
+		observation: printObservationOf({ output: '', exitCode: undefined, durationMs }),
+	})
 }

@@ -176,8 +176,8 @@ Max ~80 lines, most severe first, file:line for each finding.
 ```
 You review lot <id> as its independent reviewer, a station of the dialecte-lot skill: a fresh agent that played
 no other station of the lot. Read-only: modify nothing, no git command that writes in the lot's worktree.
-Tier: strong, effort high, for both passes - never lower. Agent: reviewer (references/stations.md); station:
-  independent-reviewer.
+Tier: strong, effort high, for both passes - never lower. Agent: independent-reviewer (references/stations.md);
+  station: independent-reviewer.
 
 The reviewer brief's round 1, over the whole lot: the diff of the lot against its base (`git -C <worktree> diff
   <base>` and the untracked files), every angle of the round-1 checklist answered, both passes, every severity;

@@ -36,14 +36,17 @@ function reportOf(params: { events: LotEvent[] }): LotReport {
 	})
 }
 
-/** A test-writer step 1 run ended with the fields given. */
-function endedRun(params: { endFields: Record<string, unknown> }): LotEvent[] {
+/** A test-writer step 1 run ended with the fields given, its start holding the extra fields given. */
+function endedRun(params: {
+	startFields?: Record<string, unknown>
+	endFields: Record<string, unknown>
+}): LotEvent[] {
 	return stationRun({
 		run: 'tw',
 		station: 'test-writer',
 		start: '10:00',
 		end: '10:06',
-		startFields: { step: 1 },
+		startFields: { step: 1, ...params.startFields },
 		endFields: params.endFields,
 	})
 }
@@ -57,6 +60,7 @@ const PARTS = { input: 100, output: 20, cacheRead: 3000, cacheWrite: 400 }
 
 type TokenRow = {
 	name: string
+	startFields?: Record<string, unknown>
 	endFields: Record<string, unknown>
 	value: number
 	exactness: 'exact' | 'atLeast'
@@ -97,12 +101,41 @@ const TOKEN_ROWS: TokenRow[] = [
 		exact: false,
 		notExact: 1,
 	},
+	{
+		name: 'F-9c: executor command and a runner saying exact -> an agent run stays exact',
+		startFields: { executor: 'command' },
+		endFields: { tokens: PARTS, runner: runnerOf({ tokenExactness: 'exact' }) },
+		value: 3520,
+		exactness: 'exact',
+		exact: true,
+		notExact: 0,
+	},
+	{
+		name: 'F-9a: four parts, executor command, no runner -> the run and the lot total are a lower bound',
+		startFields: { executor: 'command' },
+		endFields: { tokens: PARTS },
+		value: 3520,
+		exactness: 'atLeast',
+		exact: false,
+		notExact: 1,
+	},
+	{
+		name: 'F-9b: four parts, executor host, no runner -> the run and the lot total are exact',
+		startFields: { executor: 'host' },
+		endFields: { tokens: PARTS },
+		value: 3520,
+		exactness: 'exact',
+		exact: true,
+		notExact: 0,
+	},
 ]
 
 describe('buildLotReport: the tokens of a run the runner made', () => {
 	for (const row of TOKEN_ROWS)
 		it(row.name, () => {
-			const report = reportOf({ events: endedRun({ endFields: row.endFields }) })
+			const events = endedRun({ startFields: row.startFields, endFields: row.endFields })
+
+			const report = reportOf({ events })
 
 			expect({ run: report.runs[0]?.tokens, total: report.totals.tokens.total }).toEqual({
 				run: { value: row.value, exactness: row.exactness },

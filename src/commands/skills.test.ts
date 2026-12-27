@@ -1161,56 +1161,6 @@ describe('skills check and generate, package exports', { timeout: EXPORTS_COMMAN
 	})
 })
 
-describe('checkPages, the dialecte-lot station definitions', () => {
-	const LOT_PAGE = `---\nname: dialecte-lot\ndescription: Use it.\n---\n`
-	const STATION_PINS: [string, string, string][] = [
-		['test-writer', 'standard', 'edit'],
-		['test-reviewer', 'strong', 'review'],
-		['implementer', 'standard', 'edit'],
-		['implementer-strong', 'strong', 'edit'],
-		['reviewer', 'strong', 'review'],
-		['fixer', 'standard', 'edit'],
-		['eval-runner', 'standard', 'edit'],
-		['grader', 'strong', 'read'],
-		['standard-reader', 'standard', 'read'],
-		['searcher', 'fast', 'read'],
-	]
-	const STATIONS_MD = `# Stations\n\n${STATION_PINS.map(
-		([name, tier, access]) =>
-			`### ${name}\n\n- Tier: ${tier}\n- Access: ${access}\n\nWhat it does.\n`,
-	).join('\n')}`
-
-	beforeEach(() => {
-		write('package.json', JSON.stringify({ name: '@acme/lot' }))
-		write('skills/dialecte-lot/SKILL.md', LOT_PAGE)
-	})
-
-	it('references/stations.md with every station, tier and access as the cli has them -> exit 0', () => {
-		write('skills/dialecte-lot/references/stations.md', STATIONS_MD)
-
-		expect(checkPages({ cwd: root, methods: [], workspace: undefined })).toBe(0)
-	})
-
-	it('references/stations.md missing -> exit 1', () => {
-		expect(checkPages({ cwd: root, methods: [], workspace: undefined })).toBe(1)
-	})
-
-	it('a wrong Access line -> exit 1, the error names the station, expected and found', () => {
-		const wrong = STATIONS_MD.replace(
-			'### grader\n\n- Tier: strong\n- Access: read',
-			'### grader\n\n- Tier: strong\n- Access: edit',
-		)
-		expect(wrong).not.toBe(STATIONS_MD)
-		write('skills/dialecte-lot/references/stations.md', wrong)
-
-		expect(checkPages({ cwd: root, methods: [], workspace: undefined })).toBe(1)
-		const errors = linesWritten(streams.stderr).join('\n')
-		expect(errors).toContain('grader')
-		expect(errors).toContain('read')
-		expect(errors).toContain('edit')
-	})
-})
-
 describe('checkPages, a package that does not ship dialecte-lot', () => {
 	it('no references/stations.md needed -> exit 0', () => {
 		write('package.json', JSON.stringify({ name: '@acme/other' }))

@@ -9,6 +9,7 @@ export const STATION_NAMES = [
 	'implementer',
 	'implementer-strong',
 	'reviewer',
+	'independent-reviewer',
 	'fixer',
 	'eval-runner',
 	'grader',
@@ -87,6 +88,14 @@ export const STATIONS: readonly StationDefinition[] = [
 		writes: [],
 		description:
 			'Dialecte lot, independent reviewer: pass 1 correctness, pass 2 fit, read-only. Give it the brief and the diff, not the implementer conclusions.',
+	},
+	{
+		name: 'independent-reviewer',
+		tier: 'strong',
+		access: 'review',
+		writes: [],
+		description:
+			'Dialecte lot, independent reviewer of the whole lot: the lot diff against its base, an agent that played no other station of the lot; read-only.',
 	},
 	{
 		name: 'fixer',

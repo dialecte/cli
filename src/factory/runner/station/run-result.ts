@@ -2,6 +2,7 @@ import { NO_OUTSIDE } from './run-result.constants.ts'
 import { RUN_EXIT_CODES } from './station-run.constants.ts'
 import { exitRowOf } from './station-words.ts'
 
+import type { PrintObservation } from '../fallback/print-agent.types.ts'
 import type { RunObservation } from '../runner.types.ts'
 import type { StationOutcomeReading, StationRunResult } from './station-run.types.ts'
 
@@ -29,15 +30,37 @@ export function runResultOf(params: {
 	outside?: StationRunResult['outside']
 }): StationRunResult {
 	const { reading, observation, outside = NO_OUTSIDE } = params
-	const { outcome, verdict, verdictFrom } = reading
 	return {
 		via: 'acp',
+		...readingResultOf({ reading }),
+		observation,
+		outside,
+		partial: observation.partial,
+	}
+}
+
+/** The result of a run in the print form: its tokens are never exact, and nobody outside reaches it. */
+export function printResultOf(params: {
+	reading: StationOutcomeReading
+	observation: PrintObservation
+}): StationRunResult {
+	const { reading, observation } = params
+	return {
+		via: 'print',
+		...readingResultOf({ reading }),
+		observation,
+		outside: NO_OUTSIDE,
+		partial: true,
+	}
+}
+
+/** The outcome with its exit code, and the verdict with whose turn gave it. */
+function readingResultOf(params: { reading: StationOutcomeReading }) {
+	const { outcome, verdict, verdictFrom } = params.reading
+	return {
 		outcome,
 		...(verdict !== undefined && { verdict }),
 		...(verdictFrom !== undefined && { verdictFrom }),
 		exit: RUN_EXIT_CODES[exitRowOf({ outcome })].exit,
-		observation,
-		outside,
-		partial: observation.partial,
 	}
 }

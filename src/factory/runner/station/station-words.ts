@@ -1,5 +1,9 @@
 import { RUN_EXIT_CODES } from './station-run.constants.ts'
-import { DURATION_DECIMALS, RUNNER_AGENT_PREFIX } from './station-words.constants.ts'
+import {
+	DURATION_DECIMALS,
+	PRINT_AGENT_LIMITS,
+	RUNNER_AGENT_PREFIX,
+} from './station-words.constants.ts'
 
 import type { RunObservation } from '../runner.types.ts'
 import type {
@@ -16,9 +20,7 @@ export function stationStartWordsOf(params: {
 }): readonly string[] {
 	const { plan, observation } = params
 	return [
-		...(plan.step !== null ? ['--step', String(plan.step)] : []),
-		...(plan.step === null && plan.round !== null ? ['--round', String(plan.round)] : []),
-		...(plan.attempt === null ? [] : ['--attempt', String(plan.attempt)]),
+		...keyWordsOf({ plan }),
 		'--executor',
 		'command',
 		'--tier',
@@ -30,6 +32,38 @@ export function stationStartWordsOf(params: {
 		observation.sessionId,
 		'--agent',
 		agentTextOf({ observation }),
+	]
+}
+
+/** The start words of a run in the agent's print form: no session, the print row and its limits in `--agent`. */
+export function printStartWordsOf(params: {
+	plan: StationPlan
+	agentId: string
+}): readonly string[] {
+	const { plan, agentId } = params
+	const { tier, model, effort } = plan.open.resolved
+	return [
+		...keyWordsOf({ plan }),
+		'--executor',
+		'command',
+		'--tier',
+		tier,
+		'--model',
+		model,
+		...(effort === undefined ? [] : ['--effort', effort]),
+		...(plan.vendor === undefined ? [] : ['--vendor', plan.vendor]),
+		'--agent',
+		`${RUNNER_AGENT_PREFIX} ${agentId}; ${PRINT_AGENT_LIMITS}`,
+	]
+}
+
+/** The words that key a station: its step or round, and its attempt. */
+function keyWordsOf(params: { plan: StationPlan }): readonly string[] {
+	const { plan } = params
+	return [
+		...(plan.step !== null ? ['--step', String(plan.step)] : []),
+		...(plan.step === null && plan.round !== null ? ['--round', String(plan.round)] : []),
+		...(plan.attempt === null ? [] : ['--attempt', String(plan.attempt)]),
 	]
 }
 
@@ -45,9 +79,9 @@ export function stationEndWordsOf(params: {
 }): readonly string[] {
 	const { run, result, vocabulary } = params
 	const { observation } = result
-	if ('via' in observation) throw new Error('the end words of a print run are not written yet')
 	const verdict = endVerdictOf({ result })
 	const model = modelOf({ observation, vocabulary })
+	const { input, output, cacheRead, cacheWrite } = observation.tokens
 	return [
 		'--run',
 		run,
@@ -55,14 +89,10 @@ export function stationEndWordsOf(params: {
 		String(result.exit),
 		...(verdict === undefined ? [] : ['--verdict', verdict]),
 		...(model === undefined ? [] : ['--model', model]),
-		'--tokens-in',
-		String(observation.tokens.input),
-		'--tokens-out',
-		String(observation.tokens.output),
-		'--tokens-cache-read',
-		String(observation.tokens.cacheRead),
-		'--tokens-cache-write',
-		String(observation.tokens.cacheWrite),
+		...(input === undefined ? [] : ['--tokens-in', String(input)]),
+		...(output === undefined ? [] : ['--tokens-out', String(output)]),
+		...(cacheRead === undefined ? [] : ['--tokens-cache-read', String(cacheRead)]),
+		...(cacheWrite === undefined ? [] : ['--tokens-cache-write', String(cacheWrite)]),
 		...(observation.cost === undefined
 			? []
 			: [
@@ -81,7 +111,7 @@ function agentTextOf(params: { observation: RunObservation }): string {
 
 /** The served models: one as it is, several joined by `+` while the word fits, none left out. */
 function modelOf(params: {
-	observation: RunObservation
+	observation: { servedModels: readonly string[] }
 	vocabulary: RunnerVocabulary
 }): string | undefined {
 	const joined = params.observation.servedModels.join('+')

@@ -1,4 +1,5 @@
 /** The script a fake ACP agent plays (design SO4-A section 13): what it answers, and what each turn does. */
+import type { PrintAgent } from '../fallback/print-agent.types.ts'
 
 export type FakeEffortScript = { values: readonly string[]; current: string }
 
@@ -127,6 +128,24 @@ export type FakeAcpScript = {
 	closeAfterMs?: number
 }
 
+/** What the fake plays as the agent's print form (`-p`). */
+export type FakePrintScript = {
+	stdoutLines: readonly string[]
+	stderrLines?: readonly string[]
+	/** Default 0. */
+	exitCode?: number
+	/** Held this long after the log line, before anything is printed. */
+	delayMs?: number
+}
+
+/** A print fake ready to run: its row, what it logged, and its removal. */
+export type FakePrintAgent = {
+	agent: PrintAgent
+	/** What the fake logged so far, in order. */
+	log(): readonly FakeLogEntry[]
+	dispose(): void
+}
+
 /** One line of the fake's log: its start, or a message it received. */
 export type FakeLogEntry =
 	| { kind: 'start'; pid: number; env: Readonly<Record<string, string | undefined>> }
@@ -134,3 +153,11 @@ export type FakeLogEntry =
 	| { kind: 'child'; pid: number }
 	/** A `session/prompt` is about to be answered (result, error or cancelled); `turn` counts from 0. */
 	| { kind: 'turn-ended'; turn: number }
+	/** The fake ran in print form: its folder, the words after its script, its input, the runner marker of its environment. */
+	| {
+			kind: 'print'
+			cwd: string
+			argv: readonly string[]
+			stdin: string
+			runnerAgent: string | undefined
+	  }

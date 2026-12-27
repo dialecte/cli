@@ -21,8 +21,8 @@ export type StationVerdicts = { words: readonly string[]; required: boolean }
 
 export type StationRunRefusalId = keyof typeof STATION_RUN_REFUSALS
 
-/** A refusal of a station run is data: an id and its filled line. */
-export type StationRunRefusal = { refusal: StationRunRefusalId; line: string }
+/** A refusal of a station run is data: an id and its filled line; `printRoute` when the print form can answer it. */
+export type StationRunRefusal = { refusal: StationRunRefusalId; line: string; printRoute?: true }
 
 /** What the factory may not import: handed in by `defaultRunnerDeps`, or a fixture in the tests. */
 export type RunnerVocabulary = {
@@ -141,6 +141,8 @@ export type StationRunRequest = {
 	fallback?: 'none' | 'print'
 	/** Called once, after the start is recorded and the relay listens, before the first turn. */
 	onStarted(started: StationStarted): void
+	/** Called once before a print run starts, with the refusal line that led to it; a print run never calls `onStarted`. */
+	onFallback?(fallback: { line: string; agentId: string }): void
 	deps: RunnerDeps
 }
 

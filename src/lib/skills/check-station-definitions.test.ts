@@ -9,6 +9,7 @@ const PINS: [string, string, string][] = [
 	['implementer', 'standard', 'edit'],
 	['implementer-strong', 'strong', 'edit'],
 	['reviewer', 'strong', 'review'],
+	['independent-reviewer', 'strong', 'review'],
 	['fixer', 'standard', 'edit'],
 	['eval-runner', 'standard', 'edit'],
 	['grader', 'strong', 'read'],
