@@ -1,4 +1,4 @@
-/** The usage faults of `dialecte runner` (S-1, S-2) and the dispatcher's key for it (S-6). */
+/** The usage faults of `dialecte runner` (S-1, S-2), the dispatcher's key for it (S-6), and what `judge` refuses. */
 import { COMMANDS_BY_NAME } from '../cli.constants.ts'
 import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
 import { commandSurfaceOf } from '../lib/command-map/command-surface.ts'
@@ -35,5 +35,45 @@ describe('dialecte runner: usage faults', () => {
 describe('the dispatcher: runner', () => {
 	it('S-6 COMMANDS_BY_NAME.runner -> the runner module run', () => {
 		expect(COMMANDS_BY_NAME.runner).toBe(run)
+	})
+})
+
+const JUDGE_USAGE = 'runner judge takes <kind> <file> [--json]'
+
+describe('dialecte runner judge: other than a kind and a file -> the usage line, exit 2', () => {
+	it.each<{ name: string; words: string[] }>([
+		{ name: 'no word', words: [] },
+		{ name: 'one word', words: ['design-facts'] },
+		{ name: 'three words', words: ['design-facts', 'a.md', 'b.md'] },
+		{ name: 'one word and --json', words: ['design-facts', '--json'] },
+		{ name: 'the flag of run', words: ['design-facts', 'a.md', '--fallback', 'print'] },
+	])('$name', async ({ words }) => {
+		await expect(runRunner({ argv: ['judge', ...words], cwd: '/', env: {} })).resolves.toEqual({
+			exitCode: 2,
+			output: JUDGE_USAGE,
+		})
+	})
+})
+
+const AGENT_LINE = 'a runner agent cannot drive a runner session: this command runs inside one'
+
+describe('dialecte runner judge inside a runner agent -> the refusal every runner verb gives there', () => {
+	it.each<{ name: string; flags: string[]; output: string }>([
+		{ name: 'as text', flags: [], output: `runner: refused: ${AGENT_LINE}` },
+		{
+			name: 'with --json',
+			flags: ['--json'],
+			output: JSON.stringify(
+				{ schema: 1, kind: 'refusal', refusal: 'answer-from-agent', line: AGENT_LINE },
+				null,
+				2,
+			),
+		},
+	])('$name, exit 2', async ({ flags, output }) => {
+		const argv = ['judge', 'design-facts', 'no-such-file.md', ...flags]
+
+		await expect(
+			runRunner({ argv, cwd: '/', env: { DIALECTE_RUNNER_AGENT: '1' } }),
+		).resolves.toEqual({ exitCode: 2, output })
 	})
 })

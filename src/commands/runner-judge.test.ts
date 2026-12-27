@@ -1,6 +1,6 @@
 /**
  * The readers a judgement is given: the shipped kinds, the judged file with its hash from one read or why it cannot
- * be judged, and the work tree of a folder.
+ * be judged, and the work tree of a folder. Then `runner judge` itself: its two streams and its exits.
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -13,12 +13,22 @@ import {
 	writeFiles,
 } from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { claimOf, shippedKindBytesOf } from '../factory/judgement/__tests__/judgement-kit.ts'
+import { answerTextOf, messageTurnOf } from '../factory/judgement/__tests__/judgement-run-kit.ts'
+import { fakeClaudeRowOf } from '../factory/runner/__tests__/fake-agent-row.ts'
+import { shortStateHome } from '../factory/runner/__tests__/relay-kit.ts'
+import { vocabularyFixtureOf } from '../factory/runner/__tests__/station-kit.ts'
+import { RUN_BUDGET } from '../factory/runner/run-budget.constants.ts'
+import { JSON_RPC_RATE_LIMITED } from '../factory/runner/runner.constants.ts'
+import { runnerFaultsOf } from './__tests__/runner-verb-case.ts'
+import { printedRunOf } from './__tests__/runner-verb-print.ts'
 import { defaultRunnerDeps } from './runner-deps.ts'
 import { judgementDepsOf } from './runner-judge-deps.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
 import type { JudgementDeps } from '../factory/judgement/judgement.types.ts'
+import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
 
 const SHIPPED = join(import.meta.dirname, '..', '..', 'kinds', 'design-facts.md')
 
@@ -165,6 +175,190 @@ describe(
 			expect(readOf({ cwd, read: (deps) => ({ tree: deps.treeOf({ cwd }) }) })).toEqual({
 				tree: undefined,
 			})
+		})
+	},
+)
+
+const JUDGED = 'first\nsecond\nthird\n'
+const HOLDS = claimOf({ claim: 'a is so', at: 'src/ended.ts:2' })
+const DIFFERS = claimOf({
+	line: 2,
+	claim: 'b is so',
+	result: 'differs',
+	at: 'src/ended.ts:1',
+	note: 'it is not',
+})
+const SOUND_TURN = messageTurnOf({ text: answerTextOf([HOLDS, DIFFERS]) })
+const NO_JSON_TURN = messageTurnOf({ text: 'All of it holds.' })
+const LIMITED_TURN: FakeTurn = {
+	steps: [],
+	end: { kind: 'error', code: JSON_RPC_RATE_LIMITED, message: 'no' },
+}
+const STARTED =
+	'runner: judgement design-facts started, session session-claude on claude-agent-acp@1.2.3 (tier standard, model sonnet)\n'
+
+/** A committed repository holding the judged file, and `runner` run in it on the fake agent. */
+function judgeCaseOf(turns: readonly FakeTurn[]) {
+	const root = realpathSync.native(
+		initializeRepository({
+			root: join(folderOf(), 'repository'),
+			files: { 'DESIGN-A.md': JUDGED, 'src/ended.ts': 'one\ntwo\nthree\n' },
+		}),
+	)
+	const head = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+	const home = shortStateHome()
+	const fake = fakeClaudeRowOf({ script: { turns: [...turns] } })
+	onTestFinished(function removeAgent() {
+		fake.dispose()
+		home.dispose()
+	})
+	function run(params: { argv: string[]; cwd?: string }) {
+		const { argv, cwd = root } = params
+		const env = { ...process.env, ...home.env, DIALECTE_RUNNER_AGENT: undefined }
+		const base = defaultRunnerDeps({ env, cwd, out: () => undefined })
+		const deps = {
+			...base,
+			vocabulary: vocabularyFixtureOf(),
+			tiersAt: () => vocabularyFixtureOf().tiers,
+			findExecutable: ({ word }: { word: string }) => word,
+			rows: { acp: [fake.row], print: [] },
+			bounds: { stallMs: 5_000, budget: RUN_BUDGET },
+			onInterrupt: () => () => undefined,
+			interrupted: () => false,
+		}
+		return printedRunOf({ argv, cwd, env, deps })
+	}
+	return { run, root, head, fake }
+}
+
+describe.skipIf(process.platform === 'win32')(
+	'runner judge: an answer -> the output on standard output, the started line on standard error, exit 0',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it('claims that differ included', async () => {
+			const { run, root, head } = judgeCaseOf([SOUND_TURN])
+			const fileHash = createHash('sha256').update(JUDGED).digest('hex')
+			const kindHash = createHash('sha256')
+				.update(shippedKindBytesOf({ name: 'design-facts' }) ?? '')
+				.digest('hex')
+
+			const shown = await run({ argv: ['judge', 'design-facts', 'DESIGN-A.md'] })
+
+			expect({ ...shown, stdout: shown.stdout.replace(/[\d.]+ s\n$/u, 'N s\n') }).toEqual({
+				exitCode: 0,
+				stderr: STARTED,
+				stdout: [
+					`Facts of DESIGN-A.md (${fileHash}), read against ${root} at ${head.slice(0, 12)}`,
+					'2 claims: 1 hold, 0 absent as said, 1 differ, 0 not found, 0 unproven',
+					'',
+					'- line 2, differs: b is so: it is not (src/ended.ts:1)',
+					'',
+					'A check of facts, not a review: it approves nothing.',
+					`Checked by design-facts (${kindHash.slice(0, 12)}): tier standard, model model-s, tokens 100 (exact), N s`,
+					'',
+				].join('\n'),
+			})
+		})
+
+		it('with --json -> one object on standard output', async () => {
+			const { run } = judgeCaseOf([SOUND_TURN])
+
+			const shown = await run({ argv: ['judge', 'design-facts', 'DESIGN-A.md', '--json'] })
+
+			expect({
+				exitCode: shown.exitCode,
+				stderr: shown.stderr,
+				faults: runnerFaultsOf(shown.stdout),
+			}).toEqual({ exitCode: 0, stderr: STARTED, faults: [] })
+			expect(JSON.parse(shown.stdout)).toMatchObject({ kind: 'judgement', state: 'answered' })
+		})
+	},
+)
+
+describe.skipIf(process.platform === 'win32')(
+	'runner judge: no answer -> exit 1, still on standard output',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it.each<{ name: string; turns: readonly FakeTurn[]; flags: string[]; said: string }>([
+			{
+				name: 'two answers of a wrong form',
+				turns: [NO_JSON_TURN, NO_JSON_TURN],
+				flags: [],
+				said: '\nNo answer: the answer holds no JSON that can be read: end with one fenced json block\n',
+			},
+			{ name: 'a failed run', turns: [LIMITED_TURN], flags: [], said: '\nNo answer: ' },
+			{
+				name: 'two answers of a wrong form, with --json',
+				turns: [NO_JSON_TURN, NO_JSON_TURN],
+				flags: ['--json'],
+				said: '"state": "invalid-answer"',
+			},
+			{
+				name: 'a failed run, with --json',
+				turns: [LIMITED_TURN],
+				flags: ['--json'],
+				said: '"state": "failed"',
+			},
+		])('$name', async ({ turns, flags, said }) => {
+			const { run } = judgeCaseOf(turns)
+
+			const shown = await run({ argv: ['judge', 'design-facts', 'DESIGN-A.md', ...flags] })
+
+			expect(shown).toEqual({
+				exitCode: 1,
+				stderr: STARTED,
+				stdout: expect.stringContaining(said),
+			})
+		})
+	},
+)
+
+describe.skipIf(process.platform === 'win32')(
+	'runner judge: a refusal before the start -> exit 2 on standard error, no agent started',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it.each<{ name: string; words: string[]; refusal: string; line: string }>([
+			{
+				name: 'a file that is not there',
+				words: ['design-facts', 'nope.md'],
+				refusal: 'judgement-file-refused',
+				line: 'the file nope.md cannot be judged: it cannot be read',
+			},
+			{
+				name: 'an unknown kind',
+				words: ['nope', 'DESIGN-A.md'],
+				refusal: 'judgement-kind-unknown',
+				line: 'there is no judgement kind nope: the kinds are design-facts',
+			},
+		])('$name, as text and with --json', async ({ words, refusal, line }) => {
+			const { run, fake } = judgeCaseOf([SOUND_TURN])
+
+			const text = await run({ argv: ['judge', ...words] })
+			const json = await run({ argv: ['judge', ...words, '--json'] })
+
+			expect(text).toEqual({ exitCode: 2, stdout: '', stderr: `runner: refused: ${line}\n` })
+			expect({ ...json, stderr: runnerFaultsOf(json.stderr) }).toEqual({
+				exitCode: 2,
+				stdout: '',
+				stderr: [],
+			})
+			expect(JSON.parse(json.stderr)).toEqual({ schema: 1, kind: 'refusal', refusal, line })
+			expect(fake.log()).toEqual([])
+		})
+
+		it('a folder in no work tree', async () => {
+			const { run, fake } = judgeCaseOf([SOUND_TURN])
+			const cwd = folderOf()
+			writeFileSync(join(cwd, 'A.md'), JUDGED)
+
+			const shown = await run({ argv: ['judge', 'design-facts', 'A.md'], cwd })
+
+			expect(shown).toEqual({
+				exitCode: 2,
+				stdout: '',
+				stderr: `runner: refused: ${cwd} is in no git work tree: a judgement reads the code of one\n`,
+			})
+			expect(fake.log()).toEqual([])
 		})
 	},
 )

@@ -8,6 +8,7 @@ import { printCommandResult } from '../lib/print/command-output.ts'
 import { printLines, textOf } from '../lib/print/print.ts'
 import { attachVerb } from './runner-attach.ts'
 import { defaultRunnerDeps } from './runner-deps.ts'
+import { judgeVerb } from './runner-judge.ts'
 import { listVerb } from './runner-list.ts'
 import { refusedOf } from './runner-render.ts'
 import { runVerb } from './runner-run.ts'
@@ -64,6 +65,7 @@ function dispatched(params: {
 	if (verb === 'run') return runVerb(call)
 	if (verb === 'list') return listVerb(call)
 	if (verb === 'attach') return attachVerb(call)
+	if (verb === 'judge') return judgeVerb(call)
 	return frameVerb({ ...call, verb })
 }
 

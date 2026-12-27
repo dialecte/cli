@@ -76,6 +76,24 @@ describe('judgementAnswerOf: no JSON -> one fault, in its own words', () => {
 	})
 })
 
+describe('judgementAnswerOf: a fault no schema names -> its whole wording', () => {
+	it.each<{ name: string; cut: boolean; fault: string }>([
+		{
+			name: 'a cut message',
+			cut: true,
+			fault:
+				'the answer is too long and its start was lost: give a shorter one, with shorter claims and notes',
+		},
+		{
+			name: 'no JSON',
+			cut: false,
+			fault: 'the answer holds no JSON that can be read: end with one fenced json block',
+		},
+	])('$name', ({ cut, fault }) => {
+		expect(answerFaultsOf({ text: 'prose', cut })).toEqual([fault])
+	})
+})
+
 function claimsText(...claims: unknown[]): string {
 	return fenced({ claims })
 }

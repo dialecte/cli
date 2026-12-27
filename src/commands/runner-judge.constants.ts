@@ -13,8 +13,11 @@ export const JUDGED_FILE_FAULTS = {
 	tooLarge: `it is over ${JUDGED_FILE_MAX_BYTES} bytes`,
 } as const
 
-/** The lines `runner judge` prints of a run; each `{name}` is filled. */
+/** The lines `runner judge` prints; each `{name}` is filled. */
 export const JUDGEMENT_LINES = {
+	/** Said on standard error once the session is open. */
+	started:
+		'runner: judgement {kind} started, session {session} on {agentPin} (tier {tier}, model {model})',
 	header: 'Facts of {file} ({fileHash}), read against {repository} at {head}{changed}',
 	changed: ', with local changes',
 	counts:

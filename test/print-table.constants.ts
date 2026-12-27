@@ -473,6 +473,11 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['stop', FORGED_WORD, '--json'],
 	},
+	'runner judge': {
+		argv: ['judge', 'design-facts', FORGED_WORD],
+		quotes: true,
+		json: ['judge', 'design-facts', FORGED_WORD, '--json'],
+	},
 }
 
 /**
