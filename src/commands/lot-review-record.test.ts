@@ -67,7 +67,11 @@ describe('review.jsonl - findings', { timeout: STORE_CASE_TIMEOUT }, () => {
 		finding({ lot, severity: 'blocking', at: `${TREE_FILE}:3` })
 		mkdirSync(join(lot.lotFolder, roundNames(2).folder))
 
-		lotVerb({ lot, verb: 'decide', words: ['R1-1', 'fixed', '2', PRIVATE_TEXT] })
+		lotVerb({
+			lot,
+			verb: 'decide',
+			words: ['R1-1', 'fixed', '2', PRIVATE_TEXT, '--by', 'person-a'],
+		})
 
 		expect({
 			rows: reviewRowsOf(lot.lotFolder),

@@ -13,7 +13,7 @@ import { lotRefusalExit } from '../store/lot-exits.ts'
 import { resolveLot } from '../store/resolve-lot.ts'
 import { SIGNER_POLICY } from '../store/signer-policy.constants.ts'
 import { signerFormOf } from '../store/signer-policy.ts'
-import { LOT_SESSION_SIGNER } from '../store/signer-rules.constants.ts'
+import { LOT_SESSION_SIGNER, PERSON_PLACEHOLDER } from '../store/signer-rules.constants.ts'
 import {
 	isLotWorkplace,
 	mainCheckoutPlaceOf,
@@ -220,6 +220,18 @@ function lineWordsOf(params: { argv: readonly string[]; lotFolder?: string }): s
 		.join(' ')
 }
 
+/** The line to run of a signed `fixed` typed with no `--by`: a person's signature is put on it. */
+function signedWordsOf(params: {
+	argv: readonly string[]
+	lotFolder: string
+	row: VerbPlaceRow
+}): string {
+	const words = lineWordsOf(params)
+	const unsigned =
+		params.row.verb === 'decide' && params.row.form === 'fixed' && wordsOf(params).by === undefined
+	return unsigned ? `${words} ${BY_OPTION} ${PERSON_PLACEHOLDER}` : words
+}
+
 /** The refusal of a verb that writes into the lot's worktree, run from anywhere else. */
 function workplaceLineOf(params: {
 	cwd: string
@@ -264,7 +276,7 @@ function mainLineOf(params: {
 				verb,
 				lot: basename(lotFolder),
 				main: shellWord(place.main),
-				words: lineWordsOf({ argv, lotFolder }),
+				words: signedWordsOf({ argv, lotFolder, row }),
 			},
 		})
 	}

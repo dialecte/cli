@@ -37,8 +37,10 @@ import {
 	CHOICE_OPTIONS,
 	CHOICE_NOT_A_LOT_REFUSAL,
 	CHOICE_REFUSALS,
+	DECIDE_FIXED_DECISION,
 	DECIDE_LINES,
 	DECIDE_REFUSALS,
+	DECIDE_UNSIGNED_REFUSAL,
 	DECISIONS_FILE,
 	FINDING_LINES,
 	FINDING_REFUSALS,
@@ -46,6 +48,7 @@ import {
 	LEDGER_HOLDS_NONE,
 	LINE_BREAK_PATTERN,
 	CHOICE_USAGE,
+	DECIDE_OPTIONS,
 	DECIDE_USAGE,
 	FINDING_OPTIONS,
 	FINDING_USAGE,
@@ -106,7 +109,7 @@ export function runRecordVerb(params: {
 	try {
 		if (verb === 'choice') return recordChoice({ cwd, argv, now, afterTemporaryWritten })
 		if (verb === 'finding') return recordFinding({ cwd, argv, afterTemporaryWritten })
-		if (verb === 'decide') return recordDecision({ cwd, argv, afterTemporaryWritten })
+		if (verb === 'decide') return recordDecision({ cwd, argv, now, afterTemporaryWritten })
 		if (verb === 'snapshot') return recordSnapshot({ cwd, argv, now, afterTemporaryWritten })
 		return recordStandard({ cwd, argv, now, afterTemporaryWritten })
 	} catch (error) {
@@ -236,9 +239,10 @@ function recordFinding(params: {
 function recordDecision(params: {
 	cwd: string
 	argv: string[]
+	now?: Date
 	afterTemporaryWritten?: TemporaryFileSeam
 }): CommandResult {
-	const read = readArguments({ argv: params.argv, valueOptions: [] })
+	const read = readArguments({ argv: params.argv, valueOptions: DECIDE_OPTIONS })
 	if (typeof read === 'string') return answerOf({ exitCode: 2, line: `${DECIDE_USAGE} (${read})` })
 	const [folderWord, id, ...stateWords] = read.words
 	if (!folderWord || !id || stateWords.length === 0)
@@ -246,9 +250,14 @@ function recordDecision(params: {
 	const decision = parseDecision(stateWords)
 	if (typeof decision === 'string')
 		return answerOf({ exitCode: 2, line: `${verbPrefix('decide')}: ${decision}` })
+	const by = read.values.get('by')
+	const usageLine = decideByUsageLine({ by, round: decision.fixedRound })
+	if (usageLine !== undefined) return answerOf({ exitCode: 2, line: usageLine })
 	const folder = resolve(params.cwd, folderWord)
 	const refusal = handoverFolderRefusal(folder)
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('decide')}: ${refusal}` })
+	const signerRefusal = fixedSignerRefusal({ folder, cwd: params.cwd, argv: params.argv, by })
+	if (signerRefusal !== undefined) return answerOf({ exitCode: 2, line: signerRefusal })
 	const ledger = join(folder, LEDGER_FILE)
 	if (!existsSync(ledger))
 		return answerOf({
@@ -279,6 +288,9 @@ function recordDecision(params: {
 			? undefined
 			: fixedRoundRefusal({ folder, round: decision.fixedRound })
 	if (fixedLine) return answerOf({ exitCode: 2, line: fixedLine })
+	// the signer's row first: a ledger write that fails leaves a row without its cell, never a fixed without its signer
+	if (by !== undefined && decision.fixedRound !== undefined)
+		appendFixedDecision({ folder, id, round: decision.fixedRound, by, now: params.now })
 	const unchanged = updateReviewFile({
 		path: ledger,
 		afterTemporaryWritten: params.afterTemporaryWritten,
@@ -297,6 +309,65 @@ function recordDecision(params: {
 			values: { verb: verbPrefix('decide'), id, written: decision.written, path: ledger },
 		}),
 		warning: refreshReviewRecord({ folder }),
+	})
+}
+
+/** The usage line of a `--by` that does not fit the decision: `fixed` needs one line of it, the others take none. */
+function decideByUsageLine(params: {
+	by: string | undefined
+	round: number | undefined
+}): string | undefined {
+	const { by, round } = params
+	if (round !== undefined) return isOneLine(by) ? undefined : DECIDE_USAGE
+	if (by === undefined) return undefined
+	return fillMessage({
+		template: DECIDE_UNSIGNED_REFUSAL,
+		values: { verb: verbPrefix('decide') },
+	})
+}
+
+/**
+ * The refusal of a `fixed`'s `--by` (SGN-1 D3b): a person or the orchestrator; in no store lot the cwd's forbidden words
+ * apply. Undefined without a signer.
+ */
+function fixedSignerRefusal(params: {
+	folder: string
+	cwd: string
+	argv: readonly string[]
+	by: string | undefined
+}): string | undefined {
+	const { cwd, by } = params
+	if (by === undefined) return undefined
+	const lotFolder = lotFolderOf({ folder: params.folder })
+	return signerRefusalOf({
+		form: 'decide.fixed',
+		verb: verbPrefix('decide'),
+		by,
+		cwd,
+		root: cwd,
+		lotFolder,
+		line: { words: ['lot', 'decide', ...params.argv], cwd, lotFolder },
+	})
+}
+
+/** Appends the row naming who signed a `fixed` to the folder's `decisions.md`. */
+function appendFixedDecision(params: {
+	folder: string
+	id: string
+	round: number
+	by: string
+	now?: Date
+}): void {
+	const { folder, id, round, by } = params
+	appendDecision({
+		path: join(folder, DECISIONS_FILE),
+		title: basename(folder),
+		decision: fillMessage({
+			template: DECIDE_FIXED_DECISION,
+			values: { id, round: String(round) },
+		}),
+		by,
+		when: dayOf(params.now ?? new Date()),
 	})
 }
 

@@ -15,6 +15,7 @@ import { basename, join, resolve } from 'node:path'
 
 import { stableJson } from '../factory/stable-json.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { textOf } from '../lib/print/print.ts'
 import { storedLotByRefusal } from '../lib/review-rounds/option-checks.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
@@ -127,7 +128,7 @@ function textSignerRefusalOf(params: { lotFolder: string; by: string }): string 
 		refuseWrongBy(by)
 	} catch (error) {
 		if ((error as Error).name !== STORE_REFUSAL) throw error
-		return LOT_BRIEF_LINES.refused.replace('{detail}', () => (error as Error).message)
+		return LOT_BRIEF_LINES.refused.replace('{detail}', () => errorTextOf(error))
 	}
 	return (
 		signerRefusalOf({ form: 'brief', verb: 'lot brief', by }) ??

@@ -36,7 +36,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot moved <case> <case> <reason> | lot moved <file> <file|glob> <reason> | lot moved --remove <from> <to>
   dialecte lot mutation <off|changed|audit|gate>
   dialecte lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>
-  dialecte lot decide <id|folder> <finding> <open | fix-to-verify | fixed <round> [note] | accepted <reason> | logged <where>>
+  dialecte lot decide <id|folder> <finding> <open | fix-to-verify | fixed <round> [note] --by <who> | accepted <reason> | logged <where>>
   dialecte lot snapshot <id|folder> --round <n> [--beyond-cap --by <who> --reason <text>]
   dialecte lot choice <id|folder> --by <who> <decision>
   dialecte lot standard <id|folder> consulted <note> | not-consulted <reason> | outside <note>
@@ -505,8 +505,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   land - before anything is written (after the committed-entry check, before the stack move, the
          forecast and any entry), the lot's committed work (its lot base to HEAD) must lie inside
          its effective scope, as gate --hook's scope step holds it: a path outside refuses (exit 1)
-         naming every such path and the lot scope <lot> --add ... --by lot-session to run, no entry,
-         no move, nothing pushed, no change request; a lot base that cannot be read refuses
+         naming every such path and the lot scope <lot> --add ... --by <who> line to run from the
+         main checkout (a person or the orchestrator signs it), no entry, no move, nothing pushed,
+         no change request; a lot base that cannot be read refuses
   land - then, still before anything is written, the lot's tests.json is held: a failing test on
          record refuses (exit 1, no entry, no move, nothing pushed, no change request) whatever tree
          it was seen on, naming each failing key and its cases, the gate mode and head that saw it,
@@ -917,8 +918,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     not be read
   --by orchestrator - refused (exit 2, nothing run) for every verb that signs, run from a lot's
     workplace (its own worktree, a -round-<n> or -verify throwaway beside it), whichever --by of the
-    line names it, in any casing and spacing: a lot signs --by lot-session; the orchestrator signs
-    from the main checkout
+    line names it, in any casing and spacing: on a form any signer takes, a lot signs --by
+    lot-session; on a form a person or the orchestrator signs (or a person alone), the refusal names
+    the main checkout line to run, and lot brief is told both; the orchestrator signs from the main
+    checkout
   <id> - an index (171 = 0171), a full name, a lot folder or .dialecte/lot; a write verb needs an
          index unique across every store of the store list, a word naming an existing folder is that
          folder
@@ -999,6 +1002,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             round of the independent review (one past the last snapshot round per independent pass)
             and the reopen round of each reopen
   decide - rewrites that finding's state cell, every other byte kept
+  decide - fixed is signed: --by a person or the orchestrator, from the main checkout (a lot
+           session, a station, the independent reviewer included, and an agent label are refused,
+           nothing written), and decisions.md takes the row fixed <id> round <n> naming the signer
+           before the cell is rewritten; --by on open, fix-to-verify, accepted or logged is refused
   decide - fixed <n> names a snapshot round of the folder or one of the independent rounds after the
            last one: else refused (exit 2) naming the rounds; a ledger row naming no such round is
            flagged fixed <n> (no such round) on the card's review line

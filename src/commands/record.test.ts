@@ -484,16 +484,34 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 
 	for (const [words, written] of [
 		[['fix-to-verify'], 'fix to verify'],
-		[['fixed', '2'], 'fixed 2'],
-		[['fixed', '3', 'with R3-1'], 'fixed 3 (with R3-1)'],
 		[['accepted', 'out of scope'], 'accepted (out of scope)'],
 		[['logged', 'CORE_BACKLOG'], 'logged (CORE_BACKLOG)'],
 	] as const)
 		it(`${words.join(' ')} → state cell "${written}", every other byte kept`, () => {
 			const folder = folderWithLedger(TWO_ROWS)
-			if (words[0] === 'fixed') withSnapshotRound({ folder, round: words[1] })
-
 			expect(runRecord(decisionCall({ folder, words: ['R1-2', ...words] }))).toEqual({
+				exitCode: 0,
+				output: `lot decide: R1-2 ${written} - ${ledgerOf(folder)}`,
+			})
+			expect(readFileSync(ledgerOf(folder), 'utf8')).toBe(
+				TWO_ROWS.replace(
+					'| R1-2 | 1 | nit | src/b.ts:9 | the second | open |',
+					`| R1-2 | 1 | nit | src/b.ts:9 | the second | ${written} |`,
+				),
+			)
+		})
+
+	for (const [words, written] of [
+		[['fixed', '2'], 'fixed 2'],
+		[['fixed', '3', 'with R3-1'], 'fixed 3 (with R3-1)'],
+	] as const)
+		it(`${words.join(' ')} → state cell "${written}", every other byte kept`, () => {
+			const folder = folderWithLedger(TWO_ROWS)
+			withSnapshotRound({ folder, round: words[1] })
+
+			expect(
+				runRecord(decisionCall({ folder, words: ['R1-2', ...words, '--by', 'person-a'] })),
+			).toEqual({
 				exitCode: 0,
 				output: `lot decide: R1-2 ${written} - ${ledgerOf(folder)}`,
 			})
@@ -533,10 +551,10 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 	})
 
 	for (const [label, words] of [
-		['fixed in the round that raised it', ['fixed', '1']],
-		['fixed 0', ['fixed', '0']],
-		['fixed x', ['fixed', 'x']],
-		['fixed without a round', ['fixed']],
+		['fixed in the round that raised it', ['fixed', '1', '--by', 'person-a']],
+		['fixed 0', ['fixed', '0', '--by', 'person-a']],
+		['fixed x', ['fixed', 'x', '--by', 'person-a']],
+		['fixed without a round', ['fixed', '--by', 'person-a']],
 		['accepted without a reason', ['accepted']],
 		['accepted with an empty reason', ['accepted', '']],
 		['logged without where', ['logged']],
@@ -591,7 +609,9 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 		])
 		const folder = withSnapshotRound({ folder: folderWithLedger(text), round: '2' })
 
-		expect(runRecord(decisionCall({ folder, words: ['R1-1', 'fixed', '2'] }))).toEqual({
+		expect(
+			runRecord(decisionCall({ folder, words: ['R1-1', 'fixed', '2', '--by', 'person-a'] })),
+		).toEqual({
 			exitCode: 0,
 			output: `lot decide: R1-1 fixed 2 - ${ledgerOf(folder)}`,
 		})
@@ -604,9 +624,12 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 		const text = freshLedger(['| R12-1 | 12 | nit | src/a.ts:1 | late | open |'])
 		const folder = folderWithLedger(text)
 
-		expect(runRecord(decisionCall({ folder, words: ['R12-1', 'fixed', '3'] }))).toEqual({
+		expect(
+			runRecord(decisionCall({ folder, words: ['R12-1', 'fixed', '3', '--by', 'person-a'] })),
+		).toEqual({
 			exitCode: 2,
-			output: expect.stringMatching(/^lot decide[^\n]*$/),
+			output:
+				'lot decide: R12-1 was raised in round 12: the round that verified its fix comes after it',
 		})
 		expect(readFileSync(ledgerOf(folder), 'utf8')).toBe(text)
 	})
@@ -615,7 +638,9 @@ describe('dialecte record decision', { timeout: 60_000 }, () => {
 		const text = freshLedger(['| R12-1 | 12 | nit | src/a.ts:1 | late | open |'])
 		const folder = withSnapshotRound({ folder: folderWithLedger(text), round: '13' })
 
-		expect(runRecord(decisionCall({ folder, words: ['R12-1', 'fixed', '13'] }))).toEqual({
+		expect(
+			runRecord(decisionCall({ folder, words: ['R12-1', 'fixed', '13', '--by', 'person-a'] })),
+		).toEqual({
 			exitCode: 0,
 			output: `lot decide: R12-1 fixed 13 - ${ledgerOf(folder)}`,
 		})
@@ -695,7 +720,10 @@ describe('dialecte record - a hand-over folder inside a git folder', { timeout: 
 		writeFileSync(ledgerOf(folder), TWO_ROWS)
 
 		expect(
-			runRecord({ cwd: repository, argv: ['decision', folder, 'R1-1', 'fixed', '2'] }),
+			runRecord({
+				cwd: repository,
+				argv: ['decision', folder, 'R1-1', 'fixed', '2', '--by', 'person-a'],
+			}),
 		).toEqual({
 			exitCode: 1,
 			output: `lot decide: ${folder} is inside the git folder ${gitFolder}: a hand-over folder stays outside every repository`,
@@ -729,7 +757,12 @@ describe('dialecte record - a CRLF ledger', { timeout: 60_000 }, () => {
 	it('record decision on a CRLF ledger → only the state cell changes, every \\r kept', () => {
 		const folder = withSnapshotRound({ folder: folderWithLedger(CRLF_LEDGER), round: '2' })
 
-		expect(runRecord({ cwd: folder, argv: ['decision', folder, 'R1-1', 'fixed', '2'] })).toEqual({
+		expect(
+			runRecord({
+				cwd: folder,
+				argv: ['decision', folder, 'R1-1', 'fixed', '2', '--by', 'person-a'],
+			}),
+		).toEqual({
 			exitCode: 0,
 			output: `lot decide: R1-1 fixed 2 - ${ledgerOf(folder)}`,
 		})

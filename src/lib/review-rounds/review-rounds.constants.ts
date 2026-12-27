@@ -31,7 +31,7 @@ export const LINE_BREAK_PATTERN = /[\r\n]/
 export const DECISION_STATES = [
 	'open',
 	'fix-to-verify',
-	'fixed <round> [note]',
+	'fixed <round> [note] --by <who>',
 	'accepted <reason>',
 	'logged <where>',
 ] as const
@@ -60,6 +60,15 @@ export const FINDING_USAGE =
 	'lot finding: expected <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>'
 
 export const DECIDE_USAGE = `lot decide: expected <id|folder> <finding> <state...>; states: ${DECISION_STATES.join(', ')}`
+
+/** The options `lot decide` takes followed by a value, without the dashes. */
+export const DECIDE_OPTIONS = ['by'] as const
+
+/** The refusal of `--by` on a decision nobody signs (every state but `fixed`): `{verb}` the verb's words. */
+export const DECIDE_UNSIGNED_REFUSAL = '{verb}: unknown option --by: only fixed is signed'
+
+/** The row `decisions.md` holds for a signed `fixed`: the finding and the round, never its note. */
+export const DECIDE_FIXED_DECISION = 'fixed {id} round {round}'
 
 export const SNAPSHOT_USAGE =
 	'lot snapshot: expected <id|folder> --round <n> [--beyond-cap --by <who> --reason <text>]'
