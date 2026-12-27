@@ -10,6 +10,7 @@ import { writeFiles } from '../../test/scratch-repository.ts'
 import {
 	acceptOnEvidence,
 	createLotVitestPackage,
+	handToImplementer,
 	reviseInStation,
 } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
@@ -100,6 +101,7 @@ async function movedCasePackage(params: {
 		},
 	})
 	await reviseInStation({ root, lot, entries: [{ case: TARGET_LABEL, reason: REVISION_REASON }] })
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }
@@ -136,6 +138,7 @@ async function movedFilePackage(params: { revised: boolean }): Promise<string> {
 	})
 	if (params.revised)
 		await reviseInStation({ root, lot, entries: [{ case: X_LABEL, reason: REVISION_REASON }] })
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }
@@ -170,6 +173,7 @@ async function skippedFilePackage(): Promise<string> {
 		},
 	})
 	await reviseInStation({ root, lot, entries: [{ case: X_LABEL, reason: REVISION_REASON }] })
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }
@@ -230,6 +234,7 @@ async function acceptedTargetPackage(): Promise<string> {
 		lot,
 		entries: [{ case: PROOF_TARGET_LABEL, reason: REVISION_REASON }],
 	})
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }
@@ -268,6 +273,7 @@ async function unchangedTargetPackage(): Promise<string> {
 		lot,
 		entries: [{ case: PROOF_TARGET_LABEL, reason: REVISION_REASON }],
 	})
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }
@@ -311,6 +317,7 @@ async function editedUnchangedTargetPackage(): Promise<string> {
 		lot,
 		entries: [{ case: PROOF_TARGET_LABEL, reason: REVISION_REASON }],
 	})
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }

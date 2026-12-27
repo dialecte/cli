@@ -8,7 +8,11 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { createLotVitestPackage, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import {
+	createLotVitestPackage,
+	handToImplementer,
+	reviseInStation,
+} from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { GREEN_BALANCE_REASONS } from '../lib/tdd/green-books.constants.ts'
@@ -110,6 +114,7 @@ async function movedPackage(params: { source: SourceFile; revision: Revision }):
 				},
 			],
 		})
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }

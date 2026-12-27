@@ -11,7 +11,11 @@ import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { A4B_ACCEPT_AT, A4B_ACCEPTED_AT, A4B_REFUSED_AT } from '../../test/retire-lot.constants.ts'
 import { writeFiles } from '../../test/scratch-repository.ts'
-import { personAcceptIn, reviseInStation } from '../../test/tdd-store-lot-package.ts'
+import {
+	handToImplementer,
+	personAcceptIn,
+	reviseInStation,
+} from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { GREEN_BALANCE_REASONS } from '../lib/tdd/green-books.constants.ts'
 import { MOVED_OWN_CODE_DIFFERS, RED_ON_BASE_FLAG } from '../lib/tdd/tdd.constants.ts'
@@ -118,6 +122,7 @@ describe(
 				lot: { name: basename(lot.lotFolder) },
 				entries: [{ case: C_LABEL, reason: REVISION_REASON }],
 			})
+			await handToImplementer({ root })
 			writeFileSync(join(root, 'src/add.ts'), DONE)
 
 			const red = await tddIn({ cwd: root, argv: ['red'] })
@@ -140,6 +145,7 @@ describe(
 				lot: { name: basename(lot.lotFolder) },
 				entries: [{ case: C_LABEL, reason: REVISION_REASON }],
 			})
+			await handToImplementer({ root })
 			writeFileSync(join(root, 'src/add.ts'), DONE)
 
 			const red = await tddIn({ cwd: root, argv: ['red'] })
@@ -191,6 +197,7 @@ async function ownCodeLot(params: { how: 'accepted' | 'revised' }): Promise<stri
 		const exitCode = await personAcceptIn({ lot, testCase: C_LABEL, reason: ACCEPT_REASON })
 		if (exitCode !== 0) throw new Error(`the person accept of ${C_LABEL} failed (${exitCode})`)
 	}
+	await handToImplementer({ root })
 	writeFileSync(join(root, 'src/add.ts'), DONE)
 	return root
 }

@@ -10,7 +10,13 @@ import { rebuiltLot, tddIn } from './carry-tdd-workspace.ts'
 import { refusedLineOf } from './orphaned-reds-lot.ts'
 import { ADD_FILE, ADD_IMPORT, MOVE_REASON, REVISE_REASON } from './red-passed-to-lot.constants.ts'
 import { writeFiles } from './scratch-repository.ts'
-import { lotVerbIn, reviseEntries, startTestWriter } from './tdd-store-lot-package.ts'
+import {
+	handToImplementer,
+	lotVerbIn,
+	reviseEntries,
+	startTestWriter,
+	stationStartOf,
+} from './tdd-store-lot-package.ts'
 
 import type { RedPassedLot, TestFileParams } from './red-passed-to-lot.types.ts'
 
@@ -51,6 +57,24 @@ export async function lotWith(params: {
 
 export function write(params: { lot: RedPassedLot; files: Record<string, string> }): void {
 	writeFiles({ root: params.lot.root, files: params.files })
+}
+
+/**
+ * `files`, production only, written by the lot's implementer: a running test-writer is handed over first, and the
+ * implementer that call started is ended after, so the test files the scenario writes next are no station's.
+ */
+export async function writeProduction(params: {
+	lot: RedPassedLot
+	files: Record<string, string>
+}): Promise<void> {
+	const { root } = params.lot
+	const before = stationStartOf(root).run
+	await handToImplementer({ root })
+	const { name, run } = stationStartOf(root)
+	write(params)
+	if (run === before) return
+	const argv = ['station', name, 'end', 'implementer', '--run', run]
+	await lotVerbIn({ root, argv, now: new Date() })
 }
 
 export function remove(params: { lot: RedPassedLot; file: string }): void {

@@ -49,6 +49,7 @@ import {
 	tdd,
 	testFileOf,
 	write,
+	writeProduction,
 } from '../../test/red-passed-to-lot.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { reviseEntries } from '../../test/tdd-store-lot-package.ts'
@@ -167,7 +168,7 @@ async function answeredLot(): Promise<RedPassedLot> {
 /** `lot`'s productions made right, then `tdd green`. */
 async function fixAndGreen(params: { lot: RedPassedLot }): Promise<void> {
 	const { lot } = params
-	write({ lot, files: { [ADD_FILE]: ADD_DONE, [SUB_FILE]: SUB_DONE } })
+	await writeProduction({ lot, files: { [ADD_FILE]: ADD_DONE, [SUB_FILE]: SUB_DONE } })
 	await tdd({ lot, words: ['green'] })
 }
 
@@ -448,7 +449,8 @@ describe('a red of C that answered for A, before C turned green on it', TIMEOUT,
 		const lot = await rewrittenBeforeGreenLot()
 		await reviseC({ lot, text: fileOf('C', NOT_SUB_ASSERTION) })
 		const edited = await endOf({ lot })
-		write({ lot, files: { [ADD_FILE]: ADD_DONE, [C_FILE]: fileOf('C', SUM_ASSERTION) } })
+		await writeProduction({ lot, files: { [ADD_FILE]: ADD_DONE } })
+		write({ lot, files: { [C_FILE]: fileOf('C', SUM_ASSERTION) } })
 
 		const back = await endOf({ lot })
 
@@ -583,7 +585,9 @@ describe('A restored after C answered for it, then deleted again', TIMEOUT, () =
 		alone?: boolean
 	}): Promise<boolean> {
 		const { lot, files, alone } = params
-		write({ lot, files })
+		const { [ADD_FILE]: add, ...testFiles } = files
+		await writeProduction({ lot, files: add === undefined ? {} : { [ADD_FILE]: add } })
+		write({ lot, files: testFiles })
 		const red = await tdd({ lot, words: alone ? ['red', A_FILE] : ['red'] })
 		await fixAndGreen({ lot })
 		remove({ lot, file: A_FILE })
@@ -616,7 +620,7 @@ describe('A restored after C answered for it, then deleted again', TIMEOUT, () =
 		const lot = await answeredLot()
 		const named = namedRedsOf({ lot })
 		if (greenFirst) {
-			write({ lot, files: { [ADD_FILE]: ADD_DONE } })
+			await writeProduction({ lot, files: { [ADD_FILE]: ADD_DONE } })
 			await tdd({ lot, words: ['green'] })
 		}
 		const again = await redAgain({
@@ -636,7 +640,7 @@ describe('A restored after C answered for it, then deleted again', TIMEOUT, () =
 
 	it('with a stronger helper, C keeping the text of its own red → A not owed', async () => {
 		const lot = await answeredLot()
-		write({ lot, files: { [ADD_FILE]: ADD_DONE } })
+		await writeProduction({ lot, files: { [ADD_FILE]: ADD_DONE } })
 		await tdd({ lot, words: ['green'] })
 		const again = await redAgain({
 			lot,
