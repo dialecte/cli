@@ -236,9 +236,19 @@ export function isProvenNow(params: {
 	retired: readonly RetiredRed[]
 	productionHash: string
 }): boolean {
-	const last = lastRunOf(params)
+	return isPassAt({ lastRun: lastRunOf(params), productionHash: params.productionHash })
+}
+
+/** A case's last run (`lastRunOf`) is a pass taken at `productionHash`. */
+export function isPassAt(params: {
+	lastRun: TddReceipt | undefined
+	productionHash: string
+}): boolean {
+	const { lastRun } = params
 	return (
-		last !== undefined && last.kind !== 'refused' && last.productionHash === params.productionHash
+		lastRun !== undefined &&
+		lastRun.kind !== 'refused' &&
+		lastRun.productionHash === params.productionHash
 	)
 }
 
