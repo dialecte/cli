@@ -223,6 +223,8 @@ const GENERATOR_LINE =
 	"a file the gate's own generators wrote is not counted; a gate still running may have written one: wait for its end, then run this call again"
 
 const UNREAD_ROUTE = 'route: repair what that line names, then run this call again'
+const PERMISSION_LINE =
+	'git may not read what it names: restore the permissions, then run the call again'
 
 const NO_START_TREE = `the start of run run-test-writer (${AT}) recorded no tree`
 const START_TREE_GONE = `git no longer holds the tree of the start of run run-test-writer (${AT})`
@@ -374,8 +376,7 @@ function unreadable(): Given {
 	chmodSync(looseObjectOf({ root: lot.worktree, revision: `${tree}:src` }), 0)
 	const prefix = `^tdd red: whether the test-writer station of ${lot.name} wrote only what it may is not known: `
 	const head = expect.stringMatching(new RegExp(`${prefix}[\\s\\S]*Permission denied`))
-	// linux git also calls the blocked object corrupt, which adds the object route
-	const lines = expect.arrayContaining([head, UNREAD_ROUTE])
+	const lines = [head, UNREAD_ROUTE, PERMISSION_LINE]
 	return { lot, expected: { kind: 'unread', lines } }
 }
 function folderGone(): Given {

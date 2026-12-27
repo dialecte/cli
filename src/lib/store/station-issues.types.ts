@@ -1,6 +1,7 @@
 import type { LotEvent } from '../events/event.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { SyncOutputs } from '../tdd/tdd.types.ts'
+import type { ObjectFolders } from './object-route.types.ts'
 import type { StationFileKind } from './station-kind-refusal.types.ts'
 import type { LotStateInput } from './store.types.ts'
 
@@ -35,6 +36,15 @@ export type StationIssuesCheckParams = {
 	/** The lines of a frozen-test refusal: a file they name is not named again. */
 	named?: readonly string[]
 }
+
+/** What the refusal of a station check over a failed read is made of. */
+export type UnreadStationParams = {
+	verb: string
+	station?: string
+	lot: string
+	/** The words of the read that failed. */
+	problem: string
+} & ObjectFolders
 
 /** What `tdd red`, `tdd green` and the hook are answered for the lot's running station, their lines ready to print. */
 export type RunningStationCheck =

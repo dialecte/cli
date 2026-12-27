@@ -89,6 +89,7 @@ import type {
 	StationRequest,
 } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { UnreadStationLinesParams } from '../lib/store/object-route.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
 import type { StationCheck } from '../lib/store/station-check.types.ts'
@@ -429,19 +430,31 @@ function startChecksOf(params: {
 			return { reopen, ordered, runner, state, unchecked }
 		},
 		unreadLinesOf: (problem) =>
-			unreadStartLines({ problem, station: request.station, lot: input.identity.name }),
+			unreadStartLines({
+				problem,
+				station: request.station,
+				lot: input.identity.name,
+				lotFolder,
+				root: input.identity.worktree,
+			}),
 	})
 	return 'kind' in checked ? { exit: lotRefusalExit({ lines: checked.lines, json }) } : checked
 }
 
 /** The refusal of a start whose checks could not read what they need: the read and the route. */
-function unreadStartLines(params: { problem: string; station: string; lot: string }): string[] {
-	const { problem } = params
+function unreadStartLines(params: UnreadStationLinesParams): string[] {
+	const { problem, lotFolder, root } = params
 	const head = fillMessage({
 		template: STATION_CHECK_LINES.unreadStart,
 		values: { verb: STATION_VERB, station: params.station, lot: params.lot, problem },
 	})
-	return unreadRefusalLines({ head, route: STATION_CHECK_LINES.routeStart, problem })
+	return unreadRefusalLines({
+		head,
+		route: STATION_CHECK_LINES.routeStart,
+		problem,
+		lotFolder,
+		root,
+	})
 }
 
 /**
@@ -465,7 +478,13 @@ function endChecksOf(params: {
 	const read = stationCheckOf({
 		make: () => ({ state: stateOf({ worktree: input.identity.worktree }) }),
 		unreadLinesOf: (problem) =>
-			unreadStateLines({ problem, station: request.station, lot: input.identity.name }),
+			unreadStateLines({
+				problem,
+				station: request.station,
+				lot: input.identity.name,
+				lotFolder,
+				root: input.identity.worktree,
+			}),
 	})
 	if ('kind' in read) return { exit: lotRefusalExit({ lines: read.lines, json }) }
 	const checked = endStationChecks({
@@ -564,13 +583,19 @@ function uncheckedOf(notes: readonly UncheckedNote[]): Unchecked | undefined {
 }
 
 /** The refusal of an end that cannot read what it hands over: the read and the route. */
-function unreadStateLines(params: { problem: string; station: string; lot: string }): string[] {
-	const { problem } = params
+function unreadStateLines(params: UnreadStationLinesParams): string[] {
+	const { problem, lotFolder, root } = params
 	const head = fillMessage({
 		template: STATION_CHECK_LINES.unreadState,
 		values: { verb: STATION_VERB, station: params.station, lot: params.lot, problem },
 	})
-	return unreadRefusalLines({ head, route: FROZEN_EDIT_LINES.unreadRouteEnd, problem })
+	return unreadRefusalLines({
+		head,
+		route: FROZEN_EDIT_LINES.unreadRouteEnd,
+		problem,
+		lotFolder,
+		root,
+	})
 }
 
 /** The attestation a call carries checked (every fault at once), as its event records it; none for a call without one. */

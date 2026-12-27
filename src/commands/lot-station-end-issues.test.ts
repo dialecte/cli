@@ -6,7 +6,12 @@
 import { appendFileSync, chmodSync, rmSync } from 'node:fs'
 
 import { createGeneratorLot, passingGate, setInputs } from '../../test/gate-generator-lot.ts'
-import { eventsOf, looseObjectOf } from '../../test/lot-station-workspace.ts'
+import {
+	damageObject,
+	eventsOf,
+	looseObjectOf,
+	moveLineOf,
+} from '../../test/lot-station-workspace.ts'
 import { eventOf } from '../../test/report-events.ts'
 import { ATTESTED_AGENT, ATTESTED_SESSION } from '../../test/runner-attestation.constants.ts'
 import { attestationOf, attestedStation, judgingStation } from '../../test/runner-attestation.ts'
@@ -30,6 +35,9 @@ const REAL = 'export const a = 2\n'
 const STUB = "export function s(): never {\n\tthrow new Error('not implemented: s')\n}\n"
 const TEST = "import { a } from './a.ts'\nvoid a\nvoid 'new'\n"
 const DAMAGED = '1 line(s) of events.jsonl cannot be read, one of them may be the last end'
+const UNREAD_ROUTE = 'route: repair what that line names, then run this call again'
+const PERMISSION_LINE =
+	'git may not read what it names: restore the permissions, then run the call again'
 
 const PRODUCTION_ROUTE =
 	"route: production is the implementer's: a file you changed reads as it was at the start with `git show {tree}:./<file>` (resolved from the package root), a file you added moves out of the worktree; the test-writer writes only stubs (a new function, method or class whose body is `throw new Error('not implemented: <name>')`) and types"
@@ -634,9 +642,37 @@ describe(
 				exitCode: 2,
 				output: expect.stringMatching(
 					new RegExp(
-						`${head}[\\s\\S]*Permission denied[\\s\\S]*\\nroute: repair what that line names, then run this call again(\\nan object git calls empty or corrupt [^\\n]*)?$`,
+						`${head}[\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}\\n${PERMISSION_LINE}$`,
 					),
 				),
+				written: 0,
+			})
+		})
+
+		it('a damaged start subtree nothing holds, the station check refuses with the move line', () => {
+			const lot = anchoredLot()
+			const root = lot.worktree
+			write({ lot, file: 'src/a.ts', text: 'export const a = 3\n' })
+			const tree = start({ lot, station: 'implementer' })
+			write({ lot, file: 'src/a.ts', text: REAL })
+			const id = damageObject({ root, revision: `${tree}:src` })
+
+			const ended = endOf({ lot, station: 'implementer' })
+
+			const lines = ended.output.split('\n')
+			expect({
+				exitCode: ended.exitCode,
+				head: lines[0],
+				routes: lines.slice(1),
+				written: ended.written,
+			}).toEqual({
+				exitCode: 2,
+				head: expect.stringMatching(
+					new RegExp(
+						`^lot station: whether the implementer station of ${lot.name} wrote only what it may is not known: [\\s\\S]*corrupt`,
+					),
+				),
+				routes: [UNREAD_ROUTE, moveLineOf({ root, id })],
 				written: 0,
 			})
 		})

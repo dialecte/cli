@@ -6,7 +6,8 @@ import { appendFileSync, chmodSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runHookIn } from '../../test/gate-hook.ts'
-import { looseObjectOf } from '../../test/lot-station-workspace.ts'
+import { damageObject, looseObjectOf, moveLineOf } from '../../test/lot-station-workspace.ts'
+import { eventOf } from '../../test/report-events.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
 	createLotVitestPackage,
@@ -19,6 +20,7 @@ import {
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { GATE_DEFINITION } from '../lib/command-map/definitions/gate.constants.ts'
 import { TDD_DEFINITION } from '../lib/command-map/definitions/tdd.constants.ts'
+import { computeStateTree } from '../lib/gate-records/state-hash.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,6 +37,8 @@ const STUB =
 
 const DAMAGED = '1 line(s) of events.jsonl cannot be read, one of them may be the last end'
 const UNREAD_ROUTE = 'route: repair what that line names, then run this call again'
+const PERMISSION_LINE =
+	'git may not read what it names: restore the permissions, then run the call again'
 
 /** A lot package under `src/` whose hook runs one passing step; its files are committed. */
 function hookLot(files: Record<string, string> = {}) {
@@ -170,9 +174,47 @@ describe('gate --hook over a running station', { timeout: LOT_TDD_SCENARIO_TIMEO
 			step: expect.stringMatching(/^FAIL {2}tdd {2}/),
 			head: expect.stringMatching(
 				new RegExp(
-					`^gate --hook: whether the test-writer station of ${lot.name} wrote only what it may is not known: [\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}(\\nan object git calls empty or corrupt [^\\n]*)?$`,
+					`^gate --hook: whether the test-writer station of ${lot.name} wrote only what it may is not known: [\\s\\S]*Permission denied[\\s\\S]*\\n${UNREAD_ROUTE}\\n${PERMISSION_LINE}$`,
 				),
 			),
+		})
+	})
+
+	it('a damaged subtree of the last end nothing holds, the commit refused with the move line', async () => {
+		const { root, lot } = hookLot()
+		writeFiles({ root, files: { 'src/only.ts': STUB } })
+		const tree = computeStateTree(root)
+		rmSync(join(root, 'src/only.ts'))
+		const end = eventOf({
+			id: 'ev-run-end',
+			at: AT,
+			kind: 'station.end',
+			lot: lot.name,
+			run: 'run-end',
+			station: 'test-reviewer',
+			step: 1,
+			stateTree: tree,
+		})
+		appendFileSync(lot.eventsFile, `${JSON.stringify(end)}\n`)
+		const id = damageObject({ root, revision: `${tree}:src` })
+		writeFiles({ root, files: { 'src/add.ts': REORDERED_ADD } })
+		stage(root)
+
+		const result = await runHookIn({ cwd: root })
+
+		const lines = fromTddStep(result.output).slice(3)
+		expect({
+			exitCode: result.exitCode,
+			problem: lines.slice(0, -2).join('\n'),
+			routes: lines.slice(-2),
+		}).toEqual({
+			exitCode: 1,
+			problem: expect.stringMatching(
+				new RegExp(
+					`^gate --hook: the commit of ${lot.name} is refused: whether frozen test code changed is not known: [\\s\\S]*corrupt`,
+				),
+			),
+			routes: ['route: repair what that line names, then commit again', moveLineOf({ root, id })],
 		})
 	})
 
