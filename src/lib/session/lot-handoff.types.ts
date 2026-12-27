@@ -21,7 +21,12 @@ export type RecordHandoffParams = {
 	run: string
 	note: HandoffNote
 	now: Date | undefined
+	/** True when the call writes no event: the run is ended already. */
+	ended: boolean
 }
+
+/** Why a record was not appended; `retries` when the same command may then succeed. */
+export type HandoffFailure = { why: string; ended: boolean; retries: boolean }
 
 /** Recorded, refused (the note's words: exit 2) or failed (the store: exit 1). */
 export type RecordedHandoff =

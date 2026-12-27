@@ -199,7 +199,14 @@ function recordStationEvent(args: {
 		// before the hand-off's record: an end whose event is refused leaves none
 		const over = write && overLimitExit({ event: write, json })
 		if (over !== undefined) return { exit: over }
-		const handed = handoffStep({ request, identity, lotFolder, now: params.now, json })
+		const handed = handoffStep({
+			request,
+			identity,
+			lotFolder,
+			ended: write === undefined,
+			now: params.now,
+			json,
+		})
 		if ('exit' in handed) return handed
 		if (handed.outcome !== undefined) outcome = { ...outcome, handoff: handed.outcome }
 		if (write !== undefined) {
@@ -356,10 +363,12 @@ function handoffStep(params: {
 	request: StationRequest
 	identity: LotIdentity
 	lotFolder: string
+	/** True when the call writes no event: the run is ended already. */
+	ended: boolean
 	now: Date | undefined
 	json: boolean
 }): { exit: CommandResult } | { outcome?: HandoffOutcome } {
-	const { request, identity, lotFolder, now, json } = params
+	const { request, identity, lotFolder, ended, now, json } = params
 	if (request.handoff === undefined) return {}
 	const recorded = recordHandoff({
 		root: identity.repository,
@@ -368,6 +377,7 @@ function handoffStep(params: {
 		station: request.station,
 		run: request.run,
 		note: request.handoff,
+		ended,
 		now,
 	})
 	if ('refused' in recorded) return { exit: lotRefusalExit({ lines: recorded.refused, json }) }

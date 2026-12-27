@@ -12,7 +12,11 @@ import { composeRecord } from '../../factory/records/compose-record.ts'
 import { HANDOFF_KIND, RECORD_KINDS } from '../../factory/records/kinds/record-kinds.constants.ts'
 import { readForDisplay } from '../../factory/records/read-records.ts'
 import { readStream, refNameOf, streamNameFaultOf } from '../../factory/records/read-stream.ts'
-import { LOT_STREAM } from '../../factory/records/record-store.constants.ts'
+import {
+	LOT_STREAM,
+	MOST_RECORD_BYTES,
+	STORE_WHYS,
+} from '../../factory/records/record-store.constants.ts'
 import { REFUSAL_WHYS } from '../../factory/records/records.constants.ts'
 import { recordStampOf } from '../../factory/records/ulid.ts'
 import { STATION_END_KIND } from '../events/station-reviews.constants.ts'
@@ -30,13 +34,20 @@ import {
 	HANDOFF_ENTRY_KEYS,
 	HANDOFF_FILE_KEYS,
 	HANDOFF_LINES,
+	HANDOFF_LINK_LABEL,
+	HANDOFF_LINK_PATTERN,
 	HANDOFF_ON_BEHALF_OF,
 	HANDOFF_OUTCOMES,
 } from './lot-handoff.constants.ts'
 
-import type { FactoryRecord, RecordFault } from '../../factory/records/records.types.ts'
+import type {
+	DisplayEntry,
+	FactoryRecord,
+	RecordFault,
+} from '../../factory/records/records.types.ts'
 import type {
 	HandoffBody,
+	HandoffFailure,
 	HandoffFileRead,
 	HandoffNote,
 	HandoffStreamFault,
@@ -94,16 +105,18 @@ export function readHandoffFile(params: { file: string }): HandoffFileRead {
 
 /**
  * The hand-off `lot prime` shows: the current record of the run that ended last and left one, with the stations
- * ended since without one; nothing when no run left one or the lot's id names no stream.
+ * ended since without one; nothing when no run left one or the lot's id names no stream. A damaged hand-off record,
+ * or a last run whose records are all superseded, is answered as unreadable: no older note stands in for it.
  */
 export function readHandoff(params: ReadHandoffParams): ShownHandoff | undefined {
 	const { root, lot, events } = params
 	const named = handoffStreamFaultOf({ root, lot })
 	if (named !== undefined) return named.unnameable ? undefined : { unreadable: named.why }
 	const read = readStream({ root, stream: handoffStreamOf({ lot }), visibility: 'shared' })
-	if (!read.ok)
-		return { unreadable: read.faults.map((fault) => `${fault.field}: ${fault.why}`).join('; ') }
+	if (!read.ok) return { unreadable: whyOf(read.faults) }
 	const entries = readForDisplay({ records: read.records, registry: RECORD_KINDS })
+	const damaged = damagedWhyOf(entries)
+	if (damaged !== undefined) return { unreadable: damaged }
 	const newer = entries.some((entry) => entry.type === 'card' && entry.card === 'newer')
 	const current = new Map(
 		entries.flatMap(function currentByRun(entry): [unknown, FactoryRecord][] {
@@ -112,8 +125,14 @@ export function readHandoff(params: ReadHandoffParams): ShownHandoff | undefined
 			return [[entry.record.body.run, entry.record]]
 		}),
 	)
+	const hidden = new Set<unknown>(
+		entries.flatMap(function hiddenRun(entry) {
+			if (entry.type !== 'record' || entry.record.kind !== HANDOFF_KIND) return []
+			return current.has(entry.record.body.run) ? [] : [entry.record.body.run]
+		}),
+	)
 	const ends = events.filter((event) => event.kind === STATION_END_KIND).reverse()
-	const position = ends.findIndex((end) => current.has(end.run))
+	const position = ends.findIndex((end) => current.has(end.run) || hidden.has(end.run))
 	const record = current.get(ends[position]?.run)
 	if (record === undefined) return newer ? { unreadable: HANDOFF_LINES.newer } : undefined
 	const { fromStation, summary, left } = record.body as HandoffBody
@@ -173,17 +192,19 @@ function textFaults(params: { value: unknown; field: string }): string[] {
  * record of the run.
  */
 export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
-	const { root, station, run, note } = params
+	const { root, station, run, note, ended } = params
 	const stream = handoffStreamOf(params)
 	const body = { fromStation: station, run, summary: note.summary, left: note.left }
 	const read = readStream({ root, stream, visibility: 'shared' })
-	if (!read.ok) return failedOn(read.faults)
-	const held = readForDisplay({ records: read.records, registry: RECORD_KINDS }).flatMap(
-		function currentOfRun(entry) {
-			if (entry.type !== 'record' || entry.superseded) return []
-			return isOfRun({ record: entry.record, run }) ? [entry.record] : []
-		},
-	)
+	if (!read.ok) return failedOn({ why: whyOf(read.faults), ended, retries: true })
+	const entries = readForDisplay({ records: read.records, registry: RECORD_KINDS })
+	// before anything is composed: the store refuses the append, and the caller's file is not at fault
+	const damaged = damagedWhyOf(entries)
+	if (damaged !== undefined) return failedOn({ why: damaged, ended, retries: false })
+	const held = entries.flatMap(function currentOfRun(entry) {
+		if (entry.type !== 'record' || entry.superseded) return []
+		return isOfRun({ record: entry.record, run }) ? [entry.record] : []
+	})
 	if (held.some((record) => isDeepStrictEqual(record.body, body)))
 		return { outcome: HANDOFF_OUTCOMES.already }
 
@@ -192,11 +213,12 @@ export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
 		text: (text: string) => publicTextLabel({ text, root, ids }),
 		// a path keeps the path check off, so the plan entry ids are asked for apart
 		path: (text: string) =>
+			(HANDOFF_LINK_PATTERN.test(text) ? HANDOFF_LINK_LABEL : undefined) ??
 			referenceLabelIn({ text, root }) ??
 			(holdsPlanEntryId({ text, ids }) ? PLAN_ENTRY_ID_LABEL : undefined),
 	}
 	// the record's body and author take the station's name as a plain string: no kind rule checks its words
-	const label = checks.text(station)
+	const label = stationLabelOf({ station, check: checks.text })
 	if (label !== undefined)
 		return {
 			refused: [fillMessage({ template: HANDOFF_LINES.station, values: { station, label } })],
@@ -239,8 +261,49 @@ export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
 	})
 	if (appended.ok)
 		return { outcome: replaced ? HANDOFF_OUTCOMES.replaced : HANDOFF_OUTCOMES.recorded }
+	const tooLarge = appended.faults.find(isTooLarge)
+	if (tooLarge !== undefined)
+		return {
+			refused: [fillMessage({ template: HANDOFF_LINES.tooLarge, values: { why: tooLarge.why } })],
+		}
 	const isOfTheNote = appended.faults.every((fault) => fault.field.startsWith(HANDOFF_BODY_FIELD))
-	return isOfTheNote ? { refused: appended.faults.map(refusalLineOf) } : failedOn(appended.faults)
+	if (isOfTheNote) return { refused: appended.faults.map(refusalLineOf) }
+	const retries = !appended.faults.some((fault) => fault.why === REFUSAL_WHYS.newer)
+	return failedOn({ why: whyOf(appended.faults), ended, retries })
+}
+
+/** The label the station's name holds; a check that cannot be made says so in its place, never passes. */
+function stationLabelOf(params: {
+	station: string
+	check: (text: string) => string | undefined
+}): string | undefined {
+	try {
+		return params.check(params.station)
+	} catch {
+		return REFUSAL_WHYS.notChecked
+	}
+}
+
+/** The store measures the whole record; its size is the note's doing. */
+function isTooLarge(fault: RecordFault): boolean {
+	const why = STORE_WHYS.tooLarge.replace('{bytes}', String(MOST_RECORD_BYTES))
+	return fault.field === 'record' && fault.why === why
+}
+
+/** Each fault of each damaged hand-off record, by the record's id; nothing without one. */
+function damagedWhyOf(entries: readonly DisplayEntry[]): string | undefined {
+	const lines = entries.flatMap(function faultLines(entry) {
+		if (entry.type !== 'card' || entry.card !== 'damaged' || entry.kind !== HANDOFF_KIND) return []
+		const { id } = entry
+		return entry.faults.map(({ field, why }) =>
+			fillMessage({ template: HANDOFF_LINES.damaged, values: { id, field, why } }),
+		)
+	})
+	return lines.length > 0 ? lines.join('; ') : undefined
+}
+
+function whyOf(faults: readonly RecordFault[]): string {
+	return faults.map((fault) => `${fault.field}: ${fault.why}`).join('; ')
 }
 
 function isOfRun(params: { record: FactoryRecord; run: string }): boolean {
@@ -260,9 +323,13 @@ function refusalLineOf(fault: RecordFault): string {
 	return isPathInText ? `${line}${HANDOFF_LINES.pathHint}` : line
 }
 
-function failedOn(faults: readonly RecordFault[]): { failed: string } {
-	const why = faults.map((fault) => `${fault.field}: ${fault.why}`).join('; ')
-	return {
-		failed: fillMessage({ template: HANDOFF_LINES.failed, values: { verb: STATION_VERB, why } }),
-	}
+/** The failure's line: what is said after the why follows what the call and a retry can still do. */
+function failedOn(params: HandoffFailure): { failed: string } {
+	const { why, ended, retries } = params
+	const line = fillMessage({ template: HANDOFF_LINES.failed, values: { verb: STATION_VERB, why } })
+	const after = [
+		...(ended ? [] : [HANDOFF_LINES.notEnded]),
+		...(retries ? [HANDOFF_LINES.again] : []),
+	].join(', ')
+	return { failed: after === '' ? line : `${line}; ${after}` }
 }
