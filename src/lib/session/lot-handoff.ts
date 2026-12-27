@@ -13,6 +13,7 @@ import { HANDOFF_KIND, RECORD_KINDS } from '../../factory/records/kinds/record-k
 import { readForDisplay } from '../../factory/records/read-records.ts'
 import { readStream, refNameOf, streamNameFaultOf } from '../../factory/records/read-stream.ts'
 import {
+	DAMAGE_WHYS,
 	LOT_STREAM,
 	MOST_RECORD_BYTES,
 	STORE_WHYS,
@@ -196,17 +197,18 @@ export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
 	const stream = handoffStreamOf(params)
 	const body = { fromStation: station, run, summary: note.summary, left: note.left }
 	const read = readStream({ root, stream, visibility: 'shared' })
-	if (!read.ok) return failedOn({ why: whyOf(read.faults), ended, retries: true })
+	if (!read.ok)
+		return failedOn({ why: whyOf(read.faults), ended, retries: mayPassAgain(read.faults) })
 	const entries = readForDisplay({ records: read.records, registry: RECORD_KINDS })
-	// before anything is composed: the store refuses the append, and the caller's file is not at fault
-	const damaged = damagedWhyOf(entries)
-	if (damaged !== undefined) return failedOn({ why: damaged, ended, retries: false })
 	const held = entries.flatMap(function currentOfRun(entry) {
 		if (entry.type !== 'record' || entry.superseded) return []
 		return isOfRun({ record: entry.record, run }) ? [entry.record] : []
 	})
 	if (held.some((record) => isDeepStrictEqual(record.body, body)))
 		return { outcome: HANDOFF_OUTCOMES.already }
+	// before anything is composed: the store refuses the append, and the caller's file is not at fault
+	const damaged = damagedWhyOf(entries)
+	if (damaged !== undefined) return failedOn({ why: damaged, ended, retries: false })
 
 	const ids = folderPlanEntryIds({ folder: params.lotFolder })
 	const checks = {
@@ -268,8 +270,14 @@ export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
 		}
 	const isOfTheNote = appended.faults.every((fault) => fault.field.startsWith(HANDOFF_BODY_FIELD))
 	if (isOfTheNote) return { refused: appended.faults.map(refusalLineOf) }
-	const retries = !appended.faults.some((fault) => fault.why === REFUSAL_WHYS.newer)
-	return failedOn({ why: whyOf(appended.faults), ended, retries })
+	const { faults } = appended
+	return failedOn({ why: whyOf(faults), ended, retries: mayPassAgain(faults) })
+}
+
+/** Whether the same command may pass later: not over a damaged stream, nor over a newer cli's record. */
+function mayPassAgain(faults: readonly RecordFault[]): boolean {
+	const lasting: readonly string[] = [REFUSAL_WHYS.newer, ...Object.values(DAMAGE_WHYS)]
+	return !faults.some((fault) => lasting.includes(fault.why))
 }
 
 /** The label the station's name holds; a check that cannot be made says so in its place, never passes. */

@@ -1,6 +1,6 @@
 /**
  * What `lot prime` and `lot station end --handoff` say about a hand-off stays true when a record is newer, damaged,
- * too large or unchecked, and when a text reads as a link (REC-0b T1-T8).
+ * too large or unchecked, and when a text reads as a link (REC-0b T1-T10).
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { createStationLot, eventsOf, station } from '../../test/lot-station-workspace.ts'
 import { git } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
-import { commitRecordByHand } from '../factory/records/__tests__/record-repository.ts'
+import { commitByHand, commitRecordByHand } from '../factory/records/__tests__/record-repository.ts'
 import { readStream } from '../factory/records/read-stream.ts'
 import { lotPrime } from './lot-prime.ts'
 
@@ -254,6 +254,39 @@ describe('a hand-off the cli cannot read or record', { timeout: STORE_CASE_TIMEO
 			running: { exitCode: 1, upgrade: true, notEnded: true, retries: false },
 			ended: { exitCode: 1, upgrade: true, notEnded: false, retries: false },
 		})
+	})
+
+	it('T9: a file of the stream that is not JSON → exit 1 naming it, no retry advice', () => {
+		const lot = createStationLot()
+		ranStation({ lot, note: NOTE })
+		const path = `records/handoff/${DAMAGED_ID.slice(0, 4)}/${DAMAGED_ID}.json`
+		commitByHand({
+			root: lot.workspace.repository,
+			ref: refOf(lot),
+			files: { [path]: 'not json' },
+		})
+		const run = runOfStart({ lot, name: 'second' })
+		const ended = endOf({ lot, run, name: 'second', note: LATER })
+
+		expect({
+			exitCode: ended.exitCode,
+			named: ended.output.includes(`${path}: damaged: not JSON`),
+			notEnded: ended.output.includes('the station is not ended'),
+			retries: ended.output.includes('run the same command again'),
+		}).toEqual({ exitCode: 1, named: true, notEnded: true, retries: false })
+	})
+
+	it('T10: the same end again beside a damaged record → hand-off already', () => {
+		const lot = createStationLot()
+		const run = ranStation({ lot, note: NOTE })
+		const held = heldRecordsOf(lot)[0] as FactoryRecord
+		addDamagedRecord({ lot, over: { body: { ...held.body, summary: 5 } } })
+		const again = endOf({ lot, run, note: NOTE })
+
+		expect({
+			exitCode: again.exitCode,
+			already: again.output.includes('hand-off: already'),
+		}).toEqual({ exitCode: 0, already: true })
 	})
 
 	it('T5: a note over 64 KiB → exit 2, no event, no record', () => {
