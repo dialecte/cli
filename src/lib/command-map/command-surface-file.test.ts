@@ -1,4 +1,7 @@
-/** `doc/commands/surface.json`: the command and station lists, written beside the reference pages and checked as data. */
+/**
+ * `doc/commands/surface.json`: the command and station lists, written beside the reference pages and checked as data.
+ * @guard
+ */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'

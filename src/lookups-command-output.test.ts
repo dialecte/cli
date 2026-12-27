@@ -1,6 +1,7 @@
 /**
  * R4-1: the `CommandOutput` of the library entry holds a plain string: a consumer that builds one with a string
  * type-checks, and `PrintedText` is still exported. Proven by compiling a consumer's snippet against the entry.
+ * @guard
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

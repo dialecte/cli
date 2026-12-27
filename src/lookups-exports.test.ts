@@ -1,6 +1,7 @@
 /**
  * R1-A6: the library entry exports every type its functions answer with: `CommandOutput.output` is a `PrintedText`,
  * so a consumer must be able to name it.
+ * @guard
  */
 import { join } from 'node:path'
 

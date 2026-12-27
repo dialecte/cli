@@ -1,6 +1,7 @@
 /**
  * The cli's workflows: `ci.yml` runs the checks of pull requests and the merge queue, `publish.yml` publishes on the
  * push to main (the workflow file npm trusted publishing names). Both call the same reusables.
+ * @guard
  */
 import { spawnSync } from 'node:child_process'
 import {

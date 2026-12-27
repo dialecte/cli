@@ -21,7 +21,7 @@ The gate runs the package's Definition of Done with the real counts. `gate --fas
 steps and the tests of the change; `gate --full` adds the build and the whole suite. `gate --hook` runs in a commit
 hook: on a commit of a lot's branch it first holds the commit to the lot's scope and design. Then, when the package
 declares its hook steps (a package whose suite CI runs on every push), it checks the lot's receipts and runs those
-steps, with no test suite; without a declaration it runs every step of `gate --full`, the suite included.
+steps, with no whole test suite; without a declaration it runs every step of `gate --full`, the suite included.
 
 A step marked scoped judges only the change since the gate base, such as the `rules` step that ends the default
 lists. A green record of the same tree, install and steps answers a later run of the gate instead of running the

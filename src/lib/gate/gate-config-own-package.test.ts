@@ -2,6 +2,7 @@
  * The gate this package runs on itself: its package.json declares `dialecte.gate`, read here through the gate's own
  * resolution (never restated): `fast` runs the check, the scoped tests, the rules and the skills check; `full` runs today's defaults
  * and the rules.
+ * @guard
  */
 import { PACKAGE_ROOT } from '../../../test/step4-cases.constants.ts'
 import { readPackageJson } from '../package-json.ts'

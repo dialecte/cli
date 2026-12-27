@@ -1,4 +1,7 @@
-/** Every `*.schema.json` the cli ships stays inside the validator's subset (T-4). */
+/**
+ * Every `*.schema.json` the cli ships stays inside the validator's subset (T-4).
+ * @guard
+ */
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 

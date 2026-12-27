@@ -24,8 +24,8 @@ refuses a package.json naming any dependency by a local folder, one line per dep
 entry whose absolute path `DIALECTE_JUDGE` holds, else the main checkout's build), and `npm run test:hook` runs the
 same script. The cli that judges the commit is never the change's own source: `npm run build` in the main checkout
 comes first, and a missing build, or a `DIALECTE_JUDGE` that names a missing file, refuses. It checks the lot's tdd
-receipts, then `check` and `rules` on the touched files. It runs no test suite: CI runs the whole suite on every
-push. `worktree add` copies the hooks folder into each new worktree.
+receipts, then `check`, the guard tests and `rules` on the touched files. It runs no whole test suite: CI runs the whole
+suite on every push. `worktree add` copies the hooks folder into each new worktree.
 
 In a linked worktree of the cli's own repository, the judging build reads the data it ships from that worktree: `ci
 check` and `ci sync` use its CI templates, and `skills check` its `doc/commands/surface.json`. The code that judges
@@ -57,8 +57,12 @@ A commit or an amend that touches `src/` or `tsup.config.ts` also leaves `dist/`
 
 The cli gates itself with its own `dialecte.gate` in package.json. `--fast` runs `check`, a scoped `tests` step
 (`node src/scoped-tests.ts`, the tests the change can reach) and a scoped `rules` step. `--full` runs `check`,
-`skills`, `build`, the whole suite and the scoped `rules` step. The commit hook runs `check` and the scoped `rules`
-step after the receipts.
+`skills`, `build`, the whole suite and the scoped `rules` step. The commit hook runs `check`, the guard tests and the
+scoped `rules` step after the receipts.
+
+A guard test reads the whole tree or a whole table of the cli, so a change elsewhere can turn it red. A test file joins
+by a `// @guard` or ` * @guard` line of its own in its head comment; `node src/guard-tests.ts` runs the tagged files.
+Tag only tests that take seconds and spawn no cli. An untagged guard is found only by CI.
 
 ## The suite
 

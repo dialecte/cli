@@ -2,6 +2,7 @@
  * The completeness of `VERB_PLACES`: every verb of the command map's `lot` usage has a row, a row names
  * only a verb the map lists, no verb form is listed twice, and a row the guard enforces names a verb `runLot`
  * dispatches (the guard runs there: `accept`, `revised` and `wait` take other paths and stay `anywhere`).
+ * @guard
  */
 import { LOT_CASE_LIST_VERBS } from '../../commands/lot.constants.ts'
 import { COMMAND_MAP } from '../command-map/command-map.constants.ts'

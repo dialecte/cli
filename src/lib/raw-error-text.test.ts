@@ -1,4 +1,7 @@
-/** No source reads a raw error message past the places still pending: an error's text has one reader. */
+/**
+ * No source reads a raw error message past the places still pending: an error's text has one reader.
+ * @guard
+ */
 import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 

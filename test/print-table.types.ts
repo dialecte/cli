@@ -72,3 +72,6 @@ export type PrintTableReport = {
 	/** Rows whose text or JSON form answered the run lock's busy refusal: run while the shared repository's lock is held, such a row takes that lock and is not isolated. */
 	lockRefused: string[]
 }
+
+/** The fields of the report a table shows without running anything. */
+export type PrintTableGaps = Pick<PrintTableReport, 'missingRows' | 'staleRows' | 'jsonUnaccounted'>

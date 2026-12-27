@@ -146,7 +146,7 @@ gate - The package's Definition of Done with the real counts
     (amend is the route); any other commit (whole, refused by gate --hook, no lot, a throwaway, a
     terminal or simulated lot, a first commit, a merge) exits 0 whatever the title; an unreadable
     file exits 2; runs alone, not with --hook, --fast, --full or --release (exit 2)
-  --hook - in a commit hook, no test suite (CI runs it on every push): on a commit of a lot's
+  --hook - in a commit hook, no whole test suite (CI runs it on every push): on a commit of a lot's
            branch, from any worktree, the scope step comes first, whatever dialecte.gate.hook
            declares: the lot's whole work up to the commit (its lot base against the index tree
            being committed, both sides of a rename, deletions included) must lie inside its
@@ -180,10 +180,10 @@ gate - The package's Definition of Done with the real counts
            base), or unproven (no proof receipt: a case moved into a file a red ran before the move)
            naming a tdd red run; a case skipped as written is never listed; a test file moved with
            its bytes lists its cases too; a first or merge commit skips it), then the declared steps
-           (the cli: check, then rules on the touched files); without one, every step of --full, a
-           scoped one against the hook base; each step answered by a green record (any mode) of the
-           committed tree and install that ran it as it is now, else run; the running line names the
-           steps it runs
+           (the cli: check, the guard tests, then rules on the touched files); without one, every
+           step of --full, a scoped one against the hook base; each step answered by a green record
+           (any mode) of the committed tree and install that ran it as it is now, else run; the
+           running line names the steps it runs
   --hook - with dialecte.gate.hook declared, in a lot's own worktree the tdd step also fails while a
            test-code file differs from the freeze the lot's ledger held at its last station end (an
            edit after the last end, before the next station end could check it), unless a
@@ -336,7 +336,7 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
 - `dialecte gate --hook [--no-reuse]` runs in a commit hook: when the package declares `dialecte.gate.hook` (a package
   whose full suite runs on CI on every push), the tdd receipts of the lot first - every new or changed case since the
   lot base proven red then green (or unchanged, accepted, revised), its newest green taken at the production as
-  committed, the working files the commit for every test or production path - then the declared steps; no test suite.
+  committed, the working files the commit for every test or production path - then the declared steps; no whole test suite.
   A stale green fails naming the cases and `dialecte tdd green` (it measures from the lot base, as the hook does), files left out of the commit fail
   naming them, a first commit and a merge commit skip the tdd step with their reason, and a failed tdd step runs no
   declared step. When the frozen test code cannot be fully checked against the lot's last station end, one
