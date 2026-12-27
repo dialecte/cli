@@ -44,14 +44,27 @@ export function permissionDeskOf(params: {
 		request({ params: requestParams }) {
 			const request = permissionRequestOf({ sessionId, params: requestParams })
 			const requestId = `permission-${++counter}`
-			const decision = rule({ request })
+			const { decision, because } = rule({ request })
 			if (decision !== 'ask') {
 				const outcome = permissionOptionOf({ options: request.options, decision })
-				return Promise.resolve(answeredWith({ emit, requestId, request, outcome, by: 'rule' }))
+				const answer = answeredWith({
+					emit,
+					requestId,
+					request,
+					outcome,
+					by: 'rule',
+					because,
+				})
+				return Promise.resolve(answer)
 			}
 			return new Promise<JsonRpcAnswer>(function hold(resolve) {
 				held.set(requestId, { request, resolve })
-				emit({ kind: 'permission-asked', requestId, request })
+				emit({
+					kind: 'permission-asked',
+					requestId,
+					request,
+					...(because !== undefined && { because }),
+				})
 			})
 		},
 		answer({ requestId, decision }): AnswerResult {
@@ -84,13 +97,15 @@ function answeredWith(params: {
 	request: PermissionRequest
 	outcome: PermissionOutcome
 	by: 'rule' | 'outside' | 'runner'
+	because?: string
 }): JsonRpcAnswer {
-	const { emit, requestId, request, outcome, by } = params
+	const { emit, requestId, request, outcome, by, because } = params
 	emit({
 		kind: 'permission-answered',
 		requestId,
 		decision: permissionDecisionOf({ options: request.options, outcome }),
 		by,
+		...(because !== undefined && { because }),
 	})
 	return { result: { outcome } }
 }

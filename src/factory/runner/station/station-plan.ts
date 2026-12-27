@@ -6,7 +6,11 @@ import { permissionRuleOf } from './permission-rule.ts'
 import { resolveTier } from './resolve-tier.ts'
 import { stationPromptOf } from './station-prompt.ts'
 import { isStationRefusal, stationRefusalOf } from './station-refusal.ts'
-import { RUNNABLE_STATIONS, VERDICTS_BY_STATION } from './station-run.constants.ts'
+import {
+	RUNNABLE_STATIONS,
+	STATION_DENIED_COMMANDS,
+	VERDICTS_BY_STATION,
+} from './station-run.constants.ts'
 
 import type { VendorId } from '../../../lib/models/model-tiers.types.ts'
 import type { Prime } from '../../json-schema/generated/prime.schema.generated.ts'
@@ -23,8 +27,10 @@ export function stationPlanOf(params: {
 	prime: Prime
 	row: PinnedAgent
 	vocabulary: RunnerVocabulary
+	/** Every place a protected path is met at (`protectedFoldersOf`). */
+	protectedFolders: readonly string[]
 }): StationPlan | StationRunRefusal {
-	const { prime, row, vocabulary } = params
+	const { prime, row, vocabulary, protectedFolders } = params
 	const walk = prime.station
 	if (walk?.kind !== 'station' || walk.station === null) return walkRefusalOf({ prime })
 	const { station } = walk
@@ -63,22 +69,32 @@ export function stationPlanOf(params: {
 				sandbox: 'none',
 				mcpServers: [],
 				allow: [],
-				deny: [],
+				deny: stationDenyPatternsOf(),
 			},
 			resolved,
 			requires: [],
 			budget: RUN_BUDGET,
 			permissionRule: permissionRuleOf({
 				access: envelope.access,
+				station,
+				protectedFolders,
 				worktree: prime.worktree,
 				lotFolder: dirname(prime.files.brief),
 			}),
 		},
-		prompt: stationPromptOf({ prime, station, definition, verdicts }),
+		prompt: stationPromptOf({ prime, station, definition, verdicts, form: 'session' }),
+		printPrompt: stationPromptOf({ prime, station, definition, verdicts, form: 'print' }),
 		verdicts,
 		judges: vocabulary.judges(station),
 		...(vendor !== undefined && { vendor }),
 	}
+}
+
+/** The denied words of every station as the tool patterns of a session. */
+export function stationDenyPatternsOf(): readonly string[] {
+	return STATION_DENIED_COMMANDS.map(function patternOf(words) {
+		return `Bash(${words}:*)`
+	})
 }
 
 /** The refusal of a walk that names no station to run: a running one, or none. */

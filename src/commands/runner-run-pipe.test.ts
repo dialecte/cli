@@ -71,7 +71,7 @@ async function closedPipeRunOf(params: { stream: ChildStream; argv: string[] }) 
 							toolCall: {
 								kind: 'execute',
 								title: 'Print the folder',
-								rawInput: { command: 'pwd' },
+								rawInput: { command: 'echo done' },
 							},
 						},
 						{ kind: 'chunk', text: 'verdict: approve' },

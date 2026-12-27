@@ -24,6 +24,7 @@ export const STATION_RUN_REFUSALS = {
 	'station-without-definition':
 		"the running cli's stations page {path} has no section {station}: reinstall the cli",
 	'no-worktree': 'the lot {lot} has no worktree to run a station in',
+	'hooks-folder-unreadable': 'the hooks folder of the worktree {worktree} could not be read: {why}',
 	'tier-unresolved':
 		'the profile {profile} cannot resolve the tier {tier} to a model it offers (the personal key models may name it)',
 	'settings-refused': '{line}',
@@ -55,6 +56,19 @@ export const STATION_RUN_REFUSALS = {
 		'the station {station} judges, and the print form has no session to attest its verdict: run it on the agent',
 	'profile-cannot-carry': '{line}',
 } as const
+
+/** The words no station runs, denied at its session. */
+export const STATION_DENIED_COMMANDS: readonly string[] = [
+	'git add',
+	'git commit',
+	'git push',
+	'git merge',
+	'git stash',
+	'git reset',
+	'git restore',
+	'git checkout --',
+	'rm',
+]
 
 /** The verdict words each station ends its last message with; `required` says whether a missing one fails the run. */
 export const VERDICTS_BY_STATION: Readonly<

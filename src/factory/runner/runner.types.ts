@@ -62,7 +62,10 @@ export type PermissionRequest = {
 /** What the client answers `session/request_permission` with: a chosen option, or `cancelled` (the fail-closed answer). */
 export type PermissionOutcome = { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' }
 
-export type PermissionRule = (params: { request: PermissionRequest }) => 'allow' | 'reject' | 'ask'
+/** What a permission rule answers, with why when it says so. */
+export type PermissionDecision = { decision: 'allow' | 'reject' | 'ask'; because?: string }
+
+export type PermissionRule = (params: { request: PermissionRequest }) => PermissionDecision
 
 export type ExitFact = { code: number | null; signal: string | null; stderrTail: string }
 
@@ -94,12 +97,13 @@ export type RunObservation = {
 export type RunnerEvent =
 	| { kind: 'update'; update: AcpSessionUpdate }
 	| { kind: 'notice'; method: string; params: unknown }
-	| { kind: 'permission-asked'; requestId: string; request: PermissionRequest }
+	| { kind: 'permission-asked'; requestId: string; request: PermissionRequest; because?: string }
 	| {
 			kind: 'permission-answered'
 			requestId: string
 			decision: 'allow' | 'reject' | 'cancelled'
 			by: 'rule' | 'outside' | 'runner'
+			because?: string
 	  }
 	| { kind: 'prompt-started'; promptId: string; from: 'runner' | 'outside' }
 	| { kind: 'prompt-ended'; promptId: string; outcome: PromptOutcome }

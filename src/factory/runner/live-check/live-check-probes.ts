@@ -1,18 +1,24 @@
 /** The probes of the live check: each a fresh agent in a temporary folder of its own, recorded for the judge. */
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { runPrint } from '../fallback/run-print.ts'
 import { printWordsOf } from '../profiles/claude-code-print.ts'
-import { RUN_BUDGET } from '../run-budget.constants.ts'
-import { startAgent } from '../start-agent.ts'
 import { runStationSession } from '../station/run-station-session.ts'
-import { DIALECTE_RUNNER_AGENT_ENV } from '../station/run-station.constants.ts'
-import { closeFollowUpOf } from '../station/stall-watch.ts'
 import { runRefusalOf } from '../station/start-refusal.ts'
 import { stationPlanOf } from '../station/station-plan.ts'
 import { isStationRefusal, stationRefusalOf } from '../station/station-refusal.ts'
 import { verdictOf } from '../station/verdict-line.ts'
+import { commandListProbe } from './live-check-command-probe.ts'
+import {
+	BOUNDS,
+	failedOf,
+	inFolder,
+	onAgent,
+	openOf,
+	rowsOf,
+	sessionOf,
+} from './live-check-session.ts'
 import {
 	LIVE_BRIEF_LINES,
 	LIVE_PROBE_BOUND_MILLISECONDS,
@@ -26,128 +32,15 @@ import {
 } from './live-check.constants.ts'
 
 import type { Prime } from '../../json-schema/generated/prime.schema.generated.ts'
-import type {
-	AgentConnection,
-	OpenSession,
-	PinnedAgent,
-	RunnerEvent,
-	RunnerRefusal,
-	StationAccess,
-} from '../runner.types.ts'
-import type { McpServerSpec, SessionConfig } from '../session-options.types.ts'
+import type { PinnedAgent, RunnerRefusal } from '../runner.types.ts'
+import type { McpServerSpec } from '../session-options.types.ts'
 import type { StationRunRefusal } from '../station/station-run.types.ts'
 import type {
 	LiveContext,
-	LiveFailed,
 	LiveFileSession,
 	LiveProbeRecord,
 	LiveSession,
 } from './live-check.types.ts'
-
-const BOUNDS = { stallMs: LIVE_PROBE_BOUND_MILLISECONDS, budget: RUN_BUDGET }
-
-/** The pinned row the probes run, and the same agent with its own defaults: the control. */
-function rowsOf(context: LiveContext): { profile: PinnedAgent; control: PinnedAgent } {
-	const [row] = context.rows.acp
-	if (row === undefined) throw new Error('no pinned agent row to check')
-	return { profile: row, control: { ...row, profile: 'acp-generic', expects: [] } }
-}
-
-function failedOf(refusal: RunnerRefusal): LiveFailed {
-	return { kind: 'failed', line: refusal.line, refusalId: refusal.refusal }
-}
-
-/** `use` in a new scratch folder, removed after. */
-async function inFolder<Value>(
-	context: LiveContext,
-	use: (folder: string) => Promise<Value>,
-): Promise<Value> {
-	const folder = realpathSync(context.makeFolder())
-	try {
-		return await use(folder)
-	} finally {
-		rmSync(folder, { recursive: true, force: true })
-	}
-}
-
-/** `use` on a freshly started agent of `row`, stopped after; a start refused is the refusal. */
-async function onAgent<Value>(params: {
-	context: LiveContext
-	row: PinnedAgent
-	folder: string
-	use(connection: AgentConnection): Promise<Value>
-}): Promise<Value | RunnerRefusal> {
-	const { context, row, folder } = params
-	const connection = await startAgent({
-		agent: { ...row, env: { ...row.env, [DIALECTE_RUNNER_AGENT_ENV]: '1' } },
-		cwd: folder,
-		clock: context.clock,
-		stateHome: context.stateHome,
-	})
-	if ('refusal' in connection) return connection
-	try {
-		return await params.use(connection)
-	} finally {
-		await connection.stop()
-	}
-}
-
-/** A session on the cheapest model that answers no permission: every request is rejected, and recorded. */
-function openOf(params: {
-	folder: string
-	access: StationAccess
-	mcpServers?: SessionConfig['mcpServers']
-}): OpenSession {
-	const { folder, access, mcpServers = [] } = params
-	return {
-		how: 'new',
-		config: { access, writeRoots: [folder], sandbox: 'none', mcpServers, allow: [], deny: [] },
-		resolved: LIVE_TIER,
-		requires: [],
-		budget: RUN_BUDGET,
-		permissionRule: () => 'reject',
-	}
-}
-
-/** One turn of one session, everything it said kept; a turn past the bound is cancelled, then its agent stopped. */
-async function sessionOf(params: {
-	context: LiveContext
-	row: PinnedAgent
-	folder: string
-	open: OpenSession
-	prompt: string
-}): Promise<LiveSession> {
-	const { context, row, folder, open, prompt } = params
-	const { clock } = context
-	const answer = await onAgent<LiveSession>({
-		context,
-		row,
-		folder,
-		async use(connection) {
-			const session = await connection.openSession(open)
-			if ('refusal' in session) return failedOf(session)
-			const events: RunnerEvent[] = []
-			session.subscribe({ listener: (event) => events.push(event) })
-			const followUp = closeFollowUpOf({ connection, clock })
-			const bound = clock.setTimeout({
-				callback() {
-					followUp.arm()
-					void session.cancel()
-				},
-				milliseconds: LIVE_PROBE_BOUND_MILLISECONDS,
-			})
-			try {
-				const outcome = await session.prompt({ text: prompt, from: 'runner' })
-				return { kind: 'ran', events, outcome }
-			} finally {
-				clock.clearTimeout(bound)
-				followUp.clear()
-				await session.close()
-			}
-		},
-	})
-	return 'refusal' in answer ? failedOf(answer) : answer
-}
 
 /**
  * What refuses the whole check before any probe: the agent not on PATH, another version, or its own sign-in asked.
@@ -287,7 +180,9 @@ async function stationProbe(context: LiveContext): Promise<LiveProbeRecord> {
 		return { probe: 'P4', profile }
 	}
 	return await inFolder(context, async function station(folder) {
-		const plan = stationPlanOf({ prime: primeOf(folder), row, vocabulary: context.vocabulary })
+		const prime = primeOf(folder)
+		// a scratch folder that is no repository: no hooks folder to protect
+		const plan = stationPlanOf({ prime, row, vocabulary: context.vocabulary, protectedFolders: [] })
 		if (isStationRefusal(plan)) return record({ kind: 'failed', line: plan.line })
 		const answer = await onAgent({
 			context,
@@ -373,5 +268,6 @@ export async function liveRecordsOf(context: LiveContext): Promise<readonly Live
 		await stationProbe(context),
 		await printProbe(context),
 		await commandProbe(context),
+		await commandListProbe(context),
 	]
 }

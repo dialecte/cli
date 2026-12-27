@@ -51,6 +51,8 @@ export type StationPlan = {
 	worktree: string
 	open: OpenSession
 	prompt: string
+	/** The prompt of the same station in the print form. */
+	printPrompt: string
 	verdicts: StationVerdicts
 	judges: boolean
 	/** The `hosts` entry whose `agent` is the row's profile id, when it serves one vendor. */
@@ -116,6 +118,8 @@ export type RunnerDeps = {
 	vocabulary: RunnerVocabulary
 	/** The tier map of the person's settings at the lot's `worktree` (the release's when no folder is there), or the refusal of those settings. */
 	tiersAt(params: { worktree: string }): ModelTierMap | StationRunRefusal
+	/** The hooks folder git runs the worktree's hooks from; undefined only when the worktree's folder does not exist. */
+	hooksFolderAt(params: { worktree: string }): string | undefined | StationRunRefusal
 	/** The faults the station verb finds in the words after `lot station`, by its own field rules; none when fine. */
 	stationFaults(params: { cwd: string; words: readonly string[] }): readonly string[]
 	findExecutable(params: { word: string }): string | undefined

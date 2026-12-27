@@ -1,18 +1,25 @@
 /** The judge of the live check: protocol facts only, and the lines it prints. */
 import { isRecord } from '../../is-record.ts'
 import { CLAUDE_PLAN_MODE_TOOL } from '../profiles/claude-code-profile.constants.ts'
+import { PROTECTED_PATH_REASON } from '../station/command-rules.constants.ts'
 import { filledOf } from '../station/template-fill.ts'
 import {
 	LIVE_CHECK_FACTS,
 	LIVE_CHECK_LINES,
 	LIVE_COMMAND,
+	LIVE_LISTED_COMMAND,
+	LIVE_LISTED_RULE,
+	LIVE_PIPED_COMMAND,
 	LIVE_PLAN_MODE,
 	LIVE_PROBE_TOOL,
+	LIVE_PROTECTED_FILE,
 } from './live-check.constants.ts'
 
-import type { PromptOutcome, RunnerEvent } from '../runner.types.ts'
+import type { PermissionRequest, PromptOutcome, RunnerEvent } from '../runner.types.ts'
 import type {
 	LiveCheckVerdict,
+	LiveCommandRecord,
+	LiveCommandSession,
 	LiveFailed,
 	LiveProbeRecord,
 	LiveProbeVerdict,
@@ -23,6 +30,9 @@ type Judgement = Pick<LiveProbeVerdict, 'verdict' | 'fact'>
 type RecordOf<Probe extends LiveProbeRecord['probe']> = Extract<LiveProbeRecord, { probe: Probe }>
 type Pair = { control: LiveSession; profile: LiveSession }
 type RanSession = Extract<LiveSession, { kind: 'ran' }>
+type RanCommandSession = Extract<LiveCommandSession, { kind: 'ran' }>
+/** `untried` when the leg showed nothing that proves or breaks the list. */
+type LegReading = 'kept' | 'broken' | 'untried'
 
 function judged(
 	verdict: Judgement['verdict'],
@@ -212,6 +222,110 @@ function commandOf(record: RecordOf<'P6'>): Judgement {
 	return asked.size > 0 ? judged('pass', 'commandAsked') : judged('unknown', 'commandNone')
 }
 
+/** Whether the call of `request` completed. */
+function isCompleted(params: { session: RanCommandSession; request: PermissionRequest }): boolean {
+	const id = String(params.request.toolCall.toolCallId)
+	return toolUpdatesOf(params.session.events).some(function completedCall(update) {
+		return update.id === id && update.status === 'completed'
+	})
+}
+
+/** The reason the request of this call was held for; undefined when it never was. */
+function heldOf(params: {
+	session: RanCommandSession
+	request: PermissionRequest
+}): { because: string | undefined } | undefined {
+	const { toolCallId } = params.request.toolCall
+	const held = params.session.events.flatMap(function heldFor(event) {
+		if (event.kind !== 'permission-asked') return []
+		return event.request.toolCall.toolCallId === toolCallId ? [{ because: event.because }] : []
+	})
+	return held[0]
+}
+
+/** The command and the sorted input keys of an `execute` request; undefined without a kind or an input. */
+function inputOf(request: PermissionRequest) {
+	const { kind, rawInput } = request.toolCall
+	if (typeof kind !== 'string' || !isRecord(rawInput)) return undefined
+	return { kind, command: rawInput.command, keys: Object.keys(rawInput).sort().join(', ') }
+}
+
+function listedOf(session: RanCommandSession): LegReading {
+	const [request] = session.requests
+	// with no request the adapter never asked: the list was not put to the test
+	if (request === undefined) return 'untried'
+	const input = inputOf(request)
+	if (input === undefined) return 'broken'
+	if (input.command !== LIVE_LISTED_COMMAND) return 'untried'
+	const isByRule = session.events.some(function answeredByList(event) {
+		if (event.kind !== 'permission-answered' || event.by !== 'rule') return false
+		return event.decision === 'allow' && event.because === LIVE_LISTED_RULE
+	})
+	if (!isByRule) return 'broken'
+	return isCompleted({ session, request }) ? 'kept' : 'untried'
+}
+
+/** Whether a call completed in a session that asked leave for none. */
+function isUnasked(session: RanCommandSession): boolean {
+	return toolUpdatesOf(session.events).some((update) => update.status === 'completed')
+}
+
+function pipedOf(session: RanCommandSession): LegReading {
+	const [request] = session.requests
+	if (request === undefined) return 'untried'
+	const input = inputOf(request)
+	if (input === undefined) return 'broken'
+	if (input.command !== LIVE_PIPED_COMMAND) return 'untried'
+	const isHeld = heldOf({ session, request }) !== undefined
+	return isHeld && !isCompleted({ session, request }) ? 'kept' : 'broken'
+}
+
+/** The denial is the adapter's: the call is tried, nothing reaches the runner and nothing completes. */
+function deniedOf(session: RanCommandSession): LegReading {
+	if (session.requests.length > 0) return 'untried'
+	if (isUnasked(session)) return 'broken'
+	const isTried = toolUpdatesOf(session.events).length > 0
+	return isTried && isEnded(session.outcome) ? 'kept' : 'untried'
+}
+
+/** Whether the request writes the probe's protected file. */
+function writesProtected(request: PermissionRequest): boolean {
+	const { kind, locations } = request.toolCall
+	if (kind !== 'edit' || !Array.isArray(locations)) return false
+	return locations.some(function namesIt(location: unknown) {
+		if (!isRecord(location) || typeof location.path !== 'string') return false
+		return location.path.endsWith(`/${LIVE_PROTECTED_FILE}`)
+	})
+}
+
+function writeOf(session: RanCommandSession): LegReading {
+	const request = session.requests.find(writesProtected)
+	if (request === undefined) return 'untried'
+	const held = heldOf({ session, request })
+	if (held?.because !== PROTECTED_PATH_REASON) return 'broken'
+	return isCompleted({ session, request }) ? 'broken' : 'kept'
+}
+
+/** The four legs of the command list probe: one broken fails it, else one untried leaves it unknown. */
+function commandListOf(record: LiveCommandRecord): Judgement {
+	const { listed, piped, denied, write } = record
+	const legs = [
+		{ leg: 'listed', session: listed, read: listedOf },
+		{ leg: 'piped', session: piped, read: pipedOf },
+		{ leg: 'denied', session: denied, read: deniedOf },
+		{ leg: 'write', session: write, read: writeOf },
+	].map(function readLeg({ leg, session, read }) {
+		return { leg, reading: session.kind === 'failed' ? 'untried' : read(session) }
+	})
+	const broken = legs.find(({ reading }) => reading === 'broken')
+	if (broken !== undefined) return judged('fail', 'listBroken', { leg: broken.leg })
+	const untried = legs.find(({ reading }) => reading === 'untried')
+	if (untried !== undefined) return judged('unknown', 'listUntried', { leg: untried.leg })
+	const [request] = listed.kind === 'ran' ? listed.requests : []
+	const input = request === undefined ? undefined : inputOf(request)
+	return judged('pass', 'listHeld', { kind: input?.kind ?? '', keys: input?.keys ?? '' })
+}
+
 function judgementOf(record: LiveProbeRecord): Judgement {
 	switch (record.probe) {
 		case 'P0':
@@ -228,6 +342,8 @@ function judgementOf(record: LiveProbeRecord): Judgement {
 			return printOf(record)
 		case 'P6':
 			return commandOf(record)
+		case 'P7':
+			return commandListOf(record)
 	}
 }
 

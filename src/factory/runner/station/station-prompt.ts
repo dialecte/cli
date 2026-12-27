@@ -1,5 +1,6 @@
-import { NEVER_LINE } from '../../../lib/stations/station-agents.constants.ts'
-import { STATION_PROMPT_LINES } from './station-prompt.constants.ts'
+import { NEVER_LINE, STATIONS } from '../../../lib/stations/station-agents.constants.ts'
+import { commandListLinesOf } from './command-list-lines.ts'
+import { STATION_PROMPT_LINES, STATION_REVIEW_LINES } from './station-prompt.constants.ts'
 import { filledOf } from './template-fill.ts'
 
 import type { Prime } from '../../json-schema/generated/prime.schema.generated.ts'
@@ -12,8 +13,10 @@ export function stationPromptOf(params: {
 	/** The lines of the station's section of the running cli's stations page. */
 	definition: readonly string[]
 	verdicts: StationVerdicts
+	/** How the run goes: the print form has no shell, so it is told of no command. */
+	form: 'session' | 'print'
 }): string {
-	const { prime, station, definition, verdicts } = params
+	const { prime, station, definition, verdicts, form } = params
 	const lines = STATION_PROMPT_LINES
 	const indent = lines.entryIndent
 	return [
@@ -61,11 +64,24 @@ export function stationPromptOf(params: {
 			}),
 			count: prime.questions.length,
 		}),
-		lines.wait,
+		...shellLinesOf({ station, form }),
 		lines.record,
 		NEVER_LINE,
 		...verdictLinesOf({ verdicts }),
 	].join('\n')
+}
+
+/** What the run is told of the shell: the station's commands, or that there is none. */
+function shellLinesOf(params: {
+	station: RunnableStation
+	form: 'session' | 'print'
+}): readonly string[] {
+	const { station, form } = params
+	if (form === 'print') return [STATION_PROMPT_LINES.shellDenied]
+	const isReview = STATIONS.some(function reviewsAs(definition) {
+		return definition.name === station && definition.access === 'review'
+	})
+	return [...commandListLinesOf({ station }), ...(isReview ? STATION_REVIEW_LINES : [])]
 }
 
 function positionOf(params: { prime: Prime }): string {

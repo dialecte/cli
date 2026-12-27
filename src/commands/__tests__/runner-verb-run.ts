@@ -39,7 +39,7 @@ export const ASKING_TURN: FakeTurn = {
 		{
 			kind: 'permission',
 			options: OPTIONS,
-			toolCall: { kind: 'execute', title: 'Print the folder', rawInput: { command: 'pwd' } },
+			toolCall: { kind: 'execute', title: 'Print the folder', rawInput: { command: 'echo done' } },
 		},
 	],
 	end: END_TURN,

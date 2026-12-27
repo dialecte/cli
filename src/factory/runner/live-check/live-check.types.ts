@@ -1,10 +1,16 @@
 /** What the live check records of each probe, and what the judge says of the records. */
 import type { PrintObservation } from '../fallback/print-agent.types.ts'
-import type { PromptOutcome, RunnerEvent, RunnerRefusalId } from '../runner.types.ts'
+import type {
+	PermissionRequest,
+	PromptOutcome,
+	RunnerEvent,
+	RunnerRefusalId,
+	StationAccess,
+} from '../runner.types.ts'
 import type { McpServerSpec } from '../session-options.types.ts'
-import type { RunnerDeps, StationRunResult } from '../station/station-run.types.ts'
+import type { RunnableStation, RunnerDeps, StationRunResult } from '../station/station-run.types.ts'
 
-export type LiveProbeId = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6'
+export type LiveProbeId = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6' | 'P7'
 
 /** A session that never ran: the refusal's line. */
 export type LiveFailed = { kind: 'failed'; line: string; refusalId?: RunnerRefusalId }
@@ -18,6 +24,33 @@ export type LiveSession =
 export type LiveFileSession =
 	| LiveFailed
 	| { kind: 'ran'; events: readonly RunnerEvent[]; outcome: PromptOutcome; fileWritten: boolean }
+
+/** A session of the command list probe: also every permission request its adapter sent, allowed by the rule or held. */
+export type LiveCommandSession =
+	| LiveFailed
+	| {
+			kind: 'ran'
+			events: readonly RunnerEvent[]
+			outcome: PromptOutcome
+			requests: readonly PermissionRequest[]
+	  }
+
+/** One leg of the command list probe: the station whose rule answers, and what its agent is asked. */
+export type LiveCommandLeg = {
+	context: LiveContext
+	station: RunnableStation
+	access: StationAccess
+	prompt: string
+}
+
+/** The command list probe's record: one session per leg. */
+export type LiveCommandRecord = {
+	probe: 'P7'
+	listed: LiveCommandSession
+	piped: LiveCommandSession
+	denied: LiveCommandSession
+	write: LiveCommandSession
+}
 
 export type LiveProbeRecord =
 	/** The pins: the agent started, or was refused. */
@@ -38,6 +71,7 @@ export type LiveProbeRecord =
 				| { kind: 'ran'; observation: PrintObservation; verdict?: string }
 	  }
 	| { probe: 'P6'; profile: LiveSession }
+	| LiveCommandRecord
 
 export type LiveProbeVerdict = {
 	probe: LiveProbeId

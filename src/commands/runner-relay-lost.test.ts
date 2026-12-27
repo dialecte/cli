@@ -39,7 +39,7 @@ const OPTIONS = [
 const HELD = {
 	kind: 'permission' as const,
 	options: OPTIONS,
-	toolCall: { kind: 'execute', title: 'Print the folder', rawInput: { command: 'pwd' } },
+	toolCall: { kind: 'execute', title: 'Print the folder', rawInput: { command: 'echo done' } },
 }
 
 const CHUNKS = 12

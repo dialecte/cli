@@ -126,7 +126,7 @@ async function printStationOf(params: {
 			agent,
 			cwd: plan.worktree,
 			words,
-			prompt: plan.prompt,
+			prompt: plan.printPrompt,
 			clock: deps.clock,
 			bounds: deps.bounds,
 			runChild: deps.runChild,

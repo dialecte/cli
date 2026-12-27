@@ -81,7 +81,7 @@ const OPEN_NEW_SESSION: OpenSession = {
 	requires: [],
 	budget: RUN_BUDGET,
 	permissionRule: function rejectAll() {
-		return 'reject'
+		return { decision: 'reject' }
 	},
 }
 
