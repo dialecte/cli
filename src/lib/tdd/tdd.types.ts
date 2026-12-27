@@ -4,6 +4,7 @@ import type { PackageJson } from '../package-json.types.ts'
 import type { Clock } from '../progress/clock.types.ts'
 import type { Watchdog } from '../progress/run-child.types.ts'
 import type { StepProgress } from '../progress/step-progress.types.ts'
+import type { CaseProof } from './case-proof.types.ts'
 import type { UnaccountedRed } from './green-books.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type { MovedEntryUseLine } from './moved-entry-use.types.ts'
@@ -691,11 +692,10 @@ export type TddCheck = {
 	status: 'passed' | 'failed' | 'skipped'
 	/** `tdd base: <short sha> (<source>)`, the base the step measured from (the whole-branch form only). */
 	baseNote?: string
-	/**
-	 * The cases of the change the step judged; empty when it judged none (exempt, no test code changed);
-	 * absent when it stopped before listing them or skipped.
-	 */
+	/** The cases judged; empty: none (exempt, no test code changed); absent: stopped before listing them, or skipped. */
 	cases?: JudgedCase[]
+	/** Each case's proof by label, when a state listed `cases`. */
+	proofs?: ReadonlyMap<string, CaseProof>
 	note?: string
 	reason?: string
 	lines?: string[]

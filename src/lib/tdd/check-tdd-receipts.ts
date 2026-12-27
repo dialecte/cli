@@ -61,7 +61,12 @@ import {
 	readAtBase,
 	readLedger,
 } from './tdd-files.ts'
-import { findingLine, movesLines, readTddState, skippedReceiptsLine } from './tdd-state.ts'
+import {
+	findingLine,
+	movesLines,
+	readTddStateWithProofs,
+	skippedReceiptsLine,
+} from './tdd-state.ts'
 import {
 	DUPLICATE_GATE_REASON,
 	DUPLICATE_LABEL,
@@ -180,13 +185,15 @@ async function judgeTddReceipts(params: {
 		listMovedTestFiles({ root, base, presence }).length === 0
 	)
 		return { status: 'passed', cases: [], note: 'no test code new or changed since the base' }
-	const state = await readTddState({ root, packageJson, ledger, base, presence, syncOutputs })
-	if ('failure' in state)
+	const asked = { root, packageJson, ledger, base, presence, syncOutputs }
+	const read = await readTddStateWithProofs(asked)
+	if ('failure' in read)
 		return {
 			status: 'failed',
-			reason: state.failure,
-			...(state.tail && { lines: [...state.tail] }),
+			reason: read.failure,
+			...(read.tail && { lines: [...read.tail] }),
 		}
+	const { state, proofs } = read
 	const { acceptances, revisions } = state
 	const counted = {
 		acceptances: verifiedEntriesOf(acceptances),
@@ -202,6 +209,7 @@ async function judgeTddReceipts(params: {
 		...(line.movedFile && { movedFile: line.movedFile }),
 		...(line.skippedAsWritten && { skippedAsWritten: line.skippedAsWritten }),
 	}))
+	const listed = { cases, proofs }
 	// the grouped moved lines, kept in the gate record for the hand-over card
 	const moved = state.moves ? movedLines(state.moves).grouped : []
 	const open = state.cases.filter(
@@ -362,7 +370,7 @@ async function judgeTddReceipts(params: {
 		const files = [...new Set(state.duplicates.map((duplicate) => duplicate.file))]
 		return {
 			status: 'failed',
-			cases,
+			...listed,
 			duplicates: state.duplicates,
 			reason: DUPLICATE_GATE_REASON.replace('{count}', () => String(files.length)).replace(
 				'{files}',
@@ -388,7 +396,7 @@ async function judgeTddReceipts(params: {
 	if (state.openFiles.length) {
 		return {
 			status: 'failed',
-			cases,
+			...listed,
 			reason: [
 				...(missing ? [missingReason] : []),
 				fillMessage({
@@ -420,7 +428,7 @@ async function judgeTddReceipts(params: {
 	if (state.unfrozen.length)
 		return {
 			status: 'failed',
-			cases,
+			...listed,
 			reason: unfrozenReason,
 			lines: [
 				...caseLines,
@@ -435,7 +443,7 @@ async function judgeTddReceipts(params: {
 	if (missing)
 		return {
 			status: 'failed',
-			cases,
+			...listed,
 			reason: missingReason,
 			lines: [...caseLines, ...unlisted, ...orphaned, ...evidence, TDD_NEXT_STEPS],
 		}
@@ -455,7 +463,7 @@ async function judgeTddReceipts(params: {
 	].filter(Boolean)
 	return {
 		status: 'passed',
-		cases,
+		...listed,
 		note: state.cases.length
 			? `${state.cases.length} case(s) of the change: ${counts.join(', ')}`
 			: 'no test case of the change',

@@ -152,7 +152,7 @@ export function readAcceptances(
 		const source = chainReadingOf({ written: entry.case, known })
 		const body = params.bodyOf(target)
 		const readAt = namedByEntry({ named: params.current, entry: caseLabel(target) })?.current
-		// a reader that knows only the file's bytes (the hook, the card) reads the source's lines at the target's file
+		// a reader that knows only the file's bytes (the card) reads the source's lines at the target's file
 		const current: AcceptCurrent | undefined =
 			body === undefined
 				? readAt !== undefined && 'fileHash' in readAt
@@ -190,7 +190,7 @@ export function readAcceptances(
 	})
 }
 
-/** The lookup of the test call of a case for a reader that knows no call (the hook, the card). */
+/** The lookup of the test call of a case for a reader that knows no call (the card). */
 export function noBodyOf(): undefined {
 	return undefined
 }
@@ -429,7 +429,7 @@ export function fileHashCurrentsOf(params: {
 	known: readonly TestCaseId[]
 	/** The lot's `moved` entries: an accept of a case that left the change is read at the file of the case it moved to. */
 	moves: readonly LotMovedEntry[]
-	/** The cases of the change now (the hook's judged cases); `CHANGE_UNKNOWN` when no listing is known. */
+	/** The cases of the change now (the card's judged cases); `CHANGE_UNKNOWN` when no listing is known. */
 	inChange: ReadAcceptancesParams['inChange']
 }): AcceptCurrents {
 	const currents = new Map<string, { testCase: TestCaseId; current: { fileHash: string } }>()

@@ -3,8 +3,8 @@ import type { TddLedger, TestCaseId } from './tdd.types.ts'
 
 /**
  * The case as it is now: its `caseHash` when the caller reads its cases through the tdd case reader (`judgeRed`,
- * `tdd green`, `tdd status`, the gate's `tdd` step), else the sha256 of its test file's bytes now (the commit hook's
- * `tdd` step, the hand-over card).
+ * `tdd green`, `tdd status`, the `tdd` step of the gate and the commit hook), else the sha256 of its test file's bytes
+ * now (the hand-over card).
  */
 export type AcceptCurrent = { caseHash: string } | { fileHash: string }
 

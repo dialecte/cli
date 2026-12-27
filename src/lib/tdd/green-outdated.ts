@@ -6,34 +6,18 @@
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { shellWord } from '../shell-quote.ts'
 import { caseLabel } from './case-id.ts'
-import { outdatingFreezeOf } from './case-status.ts'
 import { RED_OUTDATED, UNNAMED_LOT } from './tdd.constants.ts'
 
-import type { RunCase, TddContext, TddReceipt } from './tdd.types.ts'
+import type { OutdatingFreeze, RunCase } from './tdd.types.ts'
 
-/** Why a green is refused over an outdated red; undefined when the proof is no red or no freeze outdated it. */
+/** Why a green is refused over an outdated red; undefined when no freeze outdated the case's proof. */
 export function redOutdatedRefusalOf(params: {
-	root: string
 	testCase: RunCase
-	ledger: TddContext['ledger']
-	/** The case's counted receipts, oldest first. */
-	counted: readonly TddReceipt[]
-	/** The last counted proof of the case. */
-	proof: TddReceipt
-	/** The test code its file depends on. */
-	dependencies: readonly string[]
+	/** The freeze that outdated the case's red (`CaseProof.outdatedBy`). */
+	outdating: OutdatingFreeze | undefined
 	lot: string | undefined
 }): string | undefined {
-	const { testCase, proof } = params
-	if (proof.kind !== 'red') return undefined
-	const outdating = outdatingFreezeOf({
-		root: params.root,
-		entries: params.ledger.entries,
-		counted: params.counted,
-		proof,
-		file: testCase.file,
-		dependencies: params.dependencies,
-	})
+	const { testCase, outdating } = params
 	if (outdating === undefined) return undefined
 	return fillMessage({
 		template: RED_OUTDATED,

@@ -15,11 +15,11 @@ import {
 } from '../store/carry-source.constants.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
 import { NOT_CARRIED, NOT_CARRIED_REASONS, CARRY_RECORD_FAILURES } from './carry-over.constants.ts'
-import { caseStatusOf, frozenHashOf, lastIndexOf, lastInvalidatingFreeze } from './case-status.ts'
-import { countingReceipts } from './counting-receipts.ts'
+import { caseProofOf } from './case-proof.ts'
+import { frozenHashOf, lastIndexOf, lastInvalidatingFreeze } from './case-status.ts'
 import { readDeclaredCases } from './lot-declaration.ts'
 import { hashTestCodeText, ledgerOfText } from './tdd-files.ts'
-import { DELETED_PRODUCTION_FILE, PROOF_KINDS, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
+import { DELETED_PRODUCTION_FILE, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
 
 import type { CarryFile } from '../store/carry-source.types.ts'
 import type {
@@ -29,7 +29,7 @@ import type {
 	CarryProof,
 	LotCarryParams,
 } from './carry-over.types.ts'
-import type { LotCaseEntry, MovedCarry, TddEntry, TddFreeze, TddReceipt } from './tdd.types.ts'
+import type { LotCaseEntry, MovedCarry, TddEntry, TddFreeze } from './tdd.types.ts'
 
 /**
  * The red of the source lot a passing case carries, or why it carries none: the case must stand as the source's green
@@ -67,16 +67,18 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 	const { carry, testCase, root, dependencies } = params
 	const { ledger, acceptances, revisions } = carry
 	const { entries } = ledger
-	const counting = new Set<TddEntry>(
-		countingReceipts({ ledger, testCase, acceptances, revisions, retired: [] }).counting,
-	)
-	const proofIndex = lastIndexOf({
-		entries,
-		matches: (entry) =>
-			counting.has(entry) && entry.kind !== 'freeze' && PROOF_KINDS.includes(entry.kind),
+	const read = caseProofOf({
+		root,
+		ledger,
+		testCase,
+		current: { testFileHash: params.testFileHash, caseHash: params.caseHash, dependencies },
+		// another lot's ledger: its retirements are not read
+		declared: { acceptances, revisions, retired: [] },
 	})
-	if (proofIndex < 0) return { why: NOT_CARRIED_REASONS.noGreen }
-	const proof = entries[proofIndex] as TddReceipt
+	const { proof } = read
+	if (!proof) return { why: NOT_CARRIED_REASONS.noGreen }
+	const proofIndex = entries.indexOf(proof)
+	const counting = new Set<TddEntry>(read.counting)
 	if (proof.caseHash !== params.caseHash) return { why: NOT_CARRIED_REASONS.callDiffers }
 	if (frozenHashOf({ ledger, file: testCase.file }) !== params.testFileHash)
 		return {
@@ -89,8 +91,7 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 		return {
 			why: fillMessage({ template: NOT_CARRIED_REASONS.notRed, values: { kind: proof.kind } }),
 		}
-	const status = caseStatusOf({ ...params, ledger, acceptances, revisions, retired: [] })
-	if (status !== 'green') return { why: NOT_CARRIED_REASONS.noGreen }
+	if (read.status !== 'green') return { why: NOT_CARRIED_REASONS.noGreen }
 	const lastFreeze = lastInvalidatingFreeze({ root, entries, file: testCase.file, dependencies })
 	const greens = entries.flatMap((entry, index): CarryGreen[] =>
 		counting.has(entry) &&

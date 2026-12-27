@@ -1,11 +1,11 @@
 /** The one reader of where a case stands: its status, proof and last run, from its ledger and declarations. */
-import { caseStatusOf, isPassAt, lastRunOf, outdatingFreezeOf } from './case-status.ts'
+import { caseStatusOf, isPassAt, outdatingFreezeOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
 import { verifiedEntriesOf } from './lot-declaration.ts'
-import { PROOF_KINDS } from './tdd.constants.ts'
+import { PASS_KINDS, PROOF_KINDS } from './tdd.constants.ts'
 
 import type { CaseProof, ProofCurrent, ProofDeclarations } from './case-proof.types.ts'
-import type { TddLedger, TestCaseId } from './tdd.types.ts'
+import type { TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
 
 /**
  * Where the case stands, read once: the only answer to "is this case proven".
@@ -35,7 +35,7 @@ export function caseProofOf(params: {
 	return {
 		status: caseStatusOf({ ...verified, ...current, root }),
 		proof,
-		lastRun: lastRunOf({ ...verified, testFileHash: current.testFileHash }),
+		lastRun: lastRunAt({ counting, testFileHash: current.testFileHash }),
 		counting,
 		skipped,
 		shownCounting: shown.counting,
@@ -62,4 +62,22 @@ export function caseProofOf(params: {
  */
 export function isProvenAt(params: { proof: CaseProof; productionHash: string }): boolean {
 	return isPassAt({ lastRun: params.proof.lastRun, productionHash: params.productionHash })
+}
+
+/**
+ * The newest counting receipt taken at the test file as it is now, of a run that passed the case (`PASS_KINDS`) or
+ * refused it; undefined when no run at these bytes of the file judged it. A receipt taken at other bytes of the file
+ * (edited since, or edited then put back) proves nothing now.
+ */
+function lastRunAt(params: {
+	counting: readonly TddReceipt[]
+	testFileHash: string
+}): TddReceipt | undefined {
+	return params.counting
+		.filter(
+			(receipt) =>
+				receipt.testFileHash === params.testFileHash &&
+				(PASS_KINDS.includes(receipt.kind) || receipt.kind === 'refused'),
+		)
+		.at(-1)
 }
