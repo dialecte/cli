@@ -230,7 +230,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     test file pytest collects (...)`, never refused nor frozen. A case's name joins its class and function with
     `>`, parameter ids kept (`TestRows > test_row[2]`). `NotImplementedError` is the stub; an `assert`
     statement or the body of `with pytest.raises(...)` / `pytest.warns(...)` is inside an assertion (a stub
-    result asserted later is refused, as in TS); a `pytest.raises` / `pytest.warns` miss is an assertion;
+    result asserted later is refused, as in TS); a `pytest.raises` / `pytest.warns` miss is an assertion; a case
+    with a failed subtest (the `subtests` fixture, `self.subTest`) is failed, whatever its body then does, and is
+    judged on its first failed subtest, and a subtest that passes never hides its case's failure (a subtest run by
+    a conftest's own `tryfirst` phase wrapper is not seen);
     `ImportError: cannot import name ...` or a missing attribute of the package's own module is a missing
     export. A row added to a parametrize table is a change of that row only; the case's other decorators must
     stay as the base holds them, in order and count. The conftest files, the helpers a test or a conftest
