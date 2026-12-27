@@ -10,6 +10,7 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
   dialecte tdd red [<test file>]... [--base <ref>] [--json]
   dialecte tdd green [<test file> | <test file>::<case name>]... [--base <ref>]
   dialecte tdd status [--base <ref>] [--json] [--flags] | tdd status --legend
+  dialecte tdd log [<run>] [--json]
 
   floor - the cli floor of lot (see lot's help) guards tdd too, read before any live output opens: a
           cli older than the package's floor runs nothing (exit 2, the refusal and its fix on
@@ -190,12 +191,17 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
             not carried from <lot>: <why>, or carried from <lot>, but it passes on the base
             production; carry.json or a copy of it unreadable or changed since the start refuses the
             whole red run (exit 2, nothing recorded)
+  log - each red and green run of a lot's own worktree is kept, one file per run, in tdd-runs in the
+        lot folder: its arguments, exit, duration, each runner call and its whole output (outside a
+        lot and in a review throwaway nothing is written; a run that cannot be recorded answers the
+        same, with one warning line); tdd log lists the runs, tdd log <run> prints one, --json gives
+        the records; no verdict reads it
   --legend - the tdd terms of the hand-over card
 
 e.g. dialecte tdd green
 ```
 
-Verbs: `red`, `green`, `status`
+Verbs: `red`, `green`, `status`, `log`
 
 Flags: `--base`, `--json`, `--flags`, `--legend`
 <!-- /dialecte-reference -->
@@ -569,13 +575,21 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `green` and the gate's tdd step: `accepted, receipt not written: run dialecte tdd red <file>` when the
     store backs the entry and no run wrote the `accepted` receipt (the gate's `test code changed outside tdd
     red` failure says it once per file, before its tail); `accept of another version of the case: ...` when
-    the test edit changed the case and no accept line stands at it, with the person route
+    the test edit changed the case and no accept line stands at it, with both routes: the lane's, when `tdd red`
+    says the case passes on the lot base (`dialecte lot accept <case> "<reason>"`), else the person's
     (`from the main checkout: dialecte lot accept <case> "<reason>" --by <who> --lot <lot>`); `accept of
     <case> retired: revised` when a counted revision of the case replaced the accepted text; an entry the
     store does not back for another reason keeps `accept without evidence: <why>`. The notes name the verbs,
     nothing runs them, and no status, verdict or exit code moves. `status --json` adds `unverifiedKind` to
     each declared accept the store does not back (`no-lot-store`, `no-accept-line`, `not-read`,
     `other-version`, `file-changed`, `no-evidence`, `retired`), beside its unchanged `unverified` text.
+  - An accept counts for the version of the case it names. A line at another version counts nowhere, even when the
+    case still passes on the lot base. What limits it: an accept that stands is not checked against the base again
+    when a helper or the base changes, until a later run records a verdict at its version; with the ledger lost, an
+    accept a red or a later base failure had voided counts again, and one that stands by its line alone is not
+    judged again when the base moves. When a re-judge recorded that an accepted case fails on the lot base, and the
+    base moves or a helper is edited so that it passes there again, the first `tdd red` refuses the case and the next
+    one accepts it.
   - A case whose proof stands at its file's bytes while the file is open there (the red that judged it refused another case of the file) reads `test edited after red`; its line carries the open note, and the file's `open  <file>` block names each refused case once: settle each, then `tdd red`.
   - `status --flags` prints only the cases whose receipts carry a flag, with their flags.
   - `status --legend` prints the tdd terms of the hand-over card, each in two lines: what it means, and

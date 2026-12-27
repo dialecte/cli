@@ -188,6 +188,7 @@ export type StoreFileNames = Readonly<
 		| 'scopeChanges'
 		| 'review'
 		| 'tests'
+		| 'tddRuns'
 		| 'overlaps'
 		| 'planEntry'
 		| 'approvals'

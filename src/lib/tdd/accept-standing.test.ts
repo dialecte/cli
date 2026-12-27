@@ -146,37 +146,20 @@ describe('the notes of an accept that does not count', () => {
 		lot: LOT,
 	}
 
-	it('other-version in the case-hash readers is otherVersionRed with the person route', () => {
+	it('other-version in the case-hash readers is otherVersionRed with the lane and person routes', () => {
 		expect(acceptStandingNoteOf(caseHashNote)).toBe(
 			fillMessage({
 				template: ACCEPT_STANDING_NOTES.otherVersionRed,
-				values: { file: FILE, personRoute },
+				values: { file: FILE, laneRoute, personRoute },
 			}),
 		)
+		expect(acceptStandingNoteOf(caseHashNote)).toContain(`, ${laneRoute};`)
 	})
 
 	for (const part of ['from the main checkout', quotedCase, '--by <who>', `--lot ${LOT}`])
 		it(`the person route of the case-hash note holds ${part}`, () => {
 			expect(acceptStandingNoteOf(caseHashNote)).toContain(part)
 		})
-
-	it('the hook note is otherVersion: the lane route first, then the person fallback', () => {
-		expect(acceptStandingNoteOf({ ...caseHashNote, reader: 'hook' })).toBe(
-			fillMessage({
-				template: ACCEPT_STANDING_NOTES.otherVersion,
-				values: { laneRoute, personRoute },
-			}),
-		)
-	})
-
-	it('the lane route of the hook note names the quoted case and no --by', () => {
-		expect(laneRoute).not.toContain('--by')
-		expect(acceptStandingNoteOf({ ...caseHashNote, reader: 'hook' })).toContain(laneRoute)
-	})
-
-	it('the person fallback of the hook note holds --by <who> and the lot', () => {
-		expect(acceptStandingNoteOf({ ...caseHashNote, reader: 'hook' })).toContain(personRoute)
-	})
 
 	it('receipt-not-written names the case file and the tdd red route', () => {
 		expect(

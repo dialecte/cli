@@ -27,7 +27,6 @@ import {
 	appendAcceptLine,
 	caseHashAtFile,
 	fileHashOf,
-	hasConfirmedOfOtherVersion,
 	lastRedReceiptOf,
 	readAcceptLines,
 } from './accept-evidence.ts'
@@ -241,7 +240,12 @@ function acceptCheckedAt(params: {
 		params.revisedCase === undefined
 			? undefined
 			: lastRedReceiptOf({ ledger, testCase: params.revisedCase, retired })
-	if ('evidence' in evidence && targetRed === undefined)
+	// an accept counts only at a version an accept line of it names
+	const changed =
+		targetRed === undefined &&
+		'caseHash' in current &&
+		!lines.some((line) => line.kind === 'accept' && line.caseHash === current.caseHash)
+	if ('evidence' in evidence && targetRed === undefined && !changed)
 		return { ...entry, evidence: evidence.evidence }
 	const none =
 		targetRed === undefined && 'none' in evidence
@@ -250,10 +254,6 @@ function acceptCheckedAt(params: {
 					template: ACCEPT_EVIDENCE_NONE.hasRed,
 					values: { case: label, at: targetRed?.at ?? '', lot: UNNAMED_LOT },
 				})
-	const changed =
-		targetRed === undefined &&
-		'caseHash' in current &&
-		!lines.some((line) => line.kind === 'accept' && line.caseHash === current.caseHash)
 	const hasRed =
 		targetRed !== undefined || lastRedReceiptOf({ ledger, testCase, retired }) !== undefined
 	const unverifiedKind = unverifiedKindOf({ lines, current, hasRed, changed })
@@ -302,8 +302,8 @@ export function isRevisedCase(params: {
 }
 
 /**
- * Why the store does not back an accept entry, as a value: another version of the case (the case hash changed, or the
- * file's bytes carry a `confirmed` line of a case hash no accept line has), the file's bytes changed, or no evidence.
+ * Why the store does not back an accept entry, as a value: another version of the case (the case hash changed), the
+ * file's bytes changed, or no evidence.
  * A case with a red receipt has no evidence to give: `no-evidence`, whatever else changed.
  */
 function unverifiedKindOf(params: {
@@ -316,9 +316,7 @@ function unverifiedKindOf(params: {
 	if (params.hasRed) return 'no-evidence'
 	if ('caseHash' in current) return params.changed ? 'other-version' : 'no-evidence'
 	if (caseHashAtFile({ lines, fileHash: current.fileHash }) !== undefined) return 'no-evidence'
-	return hasConfirmedOfOtherVersion({ lines, fileHash: current.fileHash })
-		? 'other-version'
-		: 'file-changed'
+	return 'file-changed'
 }
 
 /**

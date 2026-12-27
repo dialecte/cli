@@ -936,7 +936,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           case), a loop is refused; the accept of a from carries along the move to the last case (a
           file entry is one hop and carries reds only), and an accept of a revised case the store no
           longer backs reads retired: revised
-  accept - a case is <file>::<name>
+  accept - a case is <file>::<name>; an accept counts for the version of the case it names: an
+           edited case needs a new one
   accept|revised|gone|moved <case> - the case id is read among the cases the verb knows (accept,
     revised and moved <to>: the change's cases now; gone and moved <from>: the package's cases with
     a red receipt in the ledger), quotes folded, the printed label first (the title and its

@@ -232,7 +232,7 @@
 		},
 		{
 			"name": "tdd",
-			"verbs": ["red", "green", "status"],
+			"verbs": ["red", "green", "status", "log"],
 			"flags": ["--base", "--json", "--flags", "--legend"]
 		},
 		{

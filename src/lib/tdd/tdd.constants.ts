@@ -512,7 +512,7 @@ export const NO_RED_RECEIPT = 'no red receipt: the test station runs tdd red fir
 export const CUT_TITLE_RED_RECEIPT =
 	'no red receipt under this title, its red sits under a cut title: lot moved {cut} {whole} "<reason>", then tdd red, then tdd green'
 
-export const TDD_SUBCOMMANDS = ['red', 'green', 'status'] as const
+export const TDD_SUBCOMMANDS = ['red', 'green', 'status', 'log'] as const
 
 /** The gate step that checks the receipts, after the hygiene. */
 export const TDD_STEP = { name: 'tdd', run: '' } as const

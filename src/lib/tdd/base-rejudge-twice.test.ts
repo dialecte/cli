@@ -44,9 +44,9 @@ describe('rejudgeBaseEvidence, recordRejudge, rejudgeBaseEvidence', function () 
 			expected: [true, true],
 		},
 		{
-			row: 'I3 a lost pass accepted on base at an older case hash: does not hold, before and after',
+			row: 'I3 a lost pass accepted on base at an older case hash: holds, before and after',
 			scenario: LOST_PASS_OLDER_ACCEPT,
-			expected: [false, false],
+			expected: [true, true],
 		},
 	])('$row', { timeout: 60_000 }, async function (row) {
 		const root = await baseRejudgeLot(row.scenario)

@@ -58,21 +58,14 @@ export function acceptStandingNoteOf(params: AcceptStandingNoteParams): string |
 		template: ACCEPT_PERSON_ROUTE,
 		values: { case: shellWord(label), lot: params.lot ?? UNNAMED_LOT },
 	})
-	return params.reader === 'hook'
-		? fillMessage({
-				template: ACCEPT_STANDING_NOTES.otherVersion,
-				values: {
-					laneRoute: fillMessage({
-						template: ACCEPT_LANE_ROUTE,
-						values: { case: shellWord(label) },
-					}),
-					personRoute,
-				},
-			})
-		: fillMessage({
-				template: ACCEPT_STANDING_NOTES.otherVersionRed,
-				values: { file: testCase.file, personRoute },
-			})
+	const laneRoute = fillMessage({
+		template: ACCEPT_LANE_ROUTE,
+		values: { case: shellWord(label) },
+	})
+	return fillMessage({
+		template: ACCEPT_STANDING_NOTES.otherVersionRed,
+		values: { file: testCase.file, laneRoute, personRoute },
+	})
 }
 
 /**

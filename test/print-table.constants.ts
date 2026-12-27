@@ -181,6 +181,12 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 	},
 	'tdd green': { argv: ['green', '--base', FORGED_WORD], quotes: true, isolated: true },
 	'tdd status': { argv: ['status', '--base', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
+	'tdd log': {
+		argv: ['log', FORGED_WORD],
+		quotes: true,
+		json: ['log', '--json'],
+		ownLot: true,
+	},
 	'new verb': { argv: ['verb', FORGED_WORD, 'query', 'name'], quotes: true },
 	'handover write': { argv: ['write', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },
 	'handover show': { argv: ['show', FORGED_WORD], quotes: true, noJson: PLAIN_TEXT },

@@ -150,8 +150,8 @@ describe('dialecte --help --json, verbs and flags of the real map', () => {
 		expect(commandOf('api')?.verbs).toEqual(['find', 'show'])
 	})
 
-	it('tdd → red, green, status', () => {
-		expect(commandOf('tdd')?.verbs).toEqual(['red', 'green', 'status'])
+	it('tdd → red, green, status, log', () => {
+		expect(commandOf('tdd')?.verbs).toEqual(['red', 'green', 'status', 'log'])
 	})
 
 	it('handover → write, show, review, run, abandon, list', () => {

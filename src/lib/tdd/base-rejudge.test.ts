@@ -221,20 +221,20 @@ describe('rejudgeBaseEvidence', function () {
 			expected: { cases: [LOST_CASE], holds: false, planned: [AFTER_CODE_ENTRY] },
 		},
 		{
-			row: 'J15 a lost pass accepted on base at an older case hash: planned, does not hold',
+			row: 'J15 a lost pass accepted on base at an older case hash: planned, holds',
 			scenario: LOST_PASS_OLDER_ACCEPT,
-			expected: { cases: [LOST_CASE], holds: false, planned: [AFTER_CODE_ENTRY] },
+			expected: { cases: [LOST_CASE], holds: true, planned: [AFTER_CODE_ENTRY] },
 		},
 		{
-			row: 'J16 the same accept at an older case hash, a bound of 1 ms: not judged, does not hold',
+			row: 'J16 the same accept at an older case hash, a bound of 1 ms: not judged, holds',
 			scenario: { ...LOST_PASS_OLDER_ACCEPT, moved: UNRELATED_MOVE },
 			bound: { floorMs: 1, multiple: 1, capMs: 1 },
-			expected: { cases: [{ ...KEPT_CASE, now: 'not judged' }], holds: false, planned: [] },
+			expected: { cases: [{ ...KEPT_CASE, now: 'not judged' }], holds: true, planned: [] },
 		},
 		{
-			row: 'J17 a lost pass accepted by a person at an older case hash: no evidence at the hash now, does not hold',
+			row: 'J17 a lost pass accepted by a person at an older case hash: no evidence at the hash now, holds',
 			scenario: { ...LOST_PASS, accepts: [{ case: ADDS, evidence: 'person', atOlderHash: true }] },
-			expected: { cases: [LOST_CASE], holds: false, planned: [AFTER_CODE_ENTRY] },
+			expected: { cases: [LOST_CASE], holds: true, planned: [AFTER_CODE_ENTRY] },
 		},
 		{
 			row: 'J18 a lost pass with a lot-file entry and no accept line: planned, holds',

@@ -38,6 +38,8 @@ export const STORE_FILES: StoreFileNames = {
 	planEntry: 'plan-entry.json',
 	// the tests' public record, its tdd part written by `tdd green`, its gate part by the gate
 	tests: 'tests.json',
+	// `tdd red` and `tdd green` keep each run here, one file per run (DET-1)
+	tddRuns: 'tdd-runs',
 	// `lot start` / `lot scope --overlap-ok` append the overlaps the lot accepted, with who and why (FIX-overlap-ok)
 	overlaps: 'overlaps.jsonl',
 	// `lot approve` appends each approval here: who, why, the head and change request approved

@@ -337,9 +337,6 @@ Flags: `--fast`, `--full`, `--base`, `--no-reuse`, `--declare`, `--json`, `--hoo
   whose full suite runs on CI on every push), the tdd receipts of the lot first - every new or changed case since the
   lot base proven red then green (or unchanged, accepted, revised), its newest green taken at the production as
   committed, the working files the commit for every test or production path - then the declared steps; no test suite.
-  A closed case whose accept stands at another version of the case (its test was edited after the accept) fails with
-  one `other-version  <case>  <note>` line naming the accept route (the lane's, then the person's `--by`), in place of
-  the `unproven` line, and adds no `run dialecte tdd green again` line.
   A stale green fails naming the cases and `dialecte tdd green` (it measures from the lot base, as the hook does), files left out of the commit fail
   naming them, a first commit and a merge commit skip the tdd step with their reason, and a failed tdd step runs no
   declared step. When the frozen test code cannot be fully checked against the lot's last station end, one

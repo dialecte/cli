@@ -10,6 +10,8 @@ export type TddRunParams = {
 	now: () => Date
 	/** The width `status --legend` wraps its lines to. Default: 80. */
 	columns?: number
+	/** Takes the warning of a red or green whose run record could not be written. Default: standard error. */
+	warn?: (line: string) => void
 }
 
 /** What a red or green answers when its tree moved before its ledger write: the tree-moved line; nothing was recorded. */

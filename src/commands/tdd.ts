@@ -195,6 +195,7 @@ import {
 	readLedger,
 	readSyncOutputs,
 } from '../lib/tdd/tdd-files.ts'
+import { recordedTddRun, tddLogResultOf } from '../lib/tdd/tdd-runs.ts'
 import {
 	bodyOfCases,
 	caseHashCurrentsOf,
@@ -285,6 +286,7 @@ import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
 import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
+import type { TddRunSteps } from '../lib/tdd/tdd-runs.types.ts'
 import type {
 	CountingReceipts,
 	DeclaredCaseEntry,
@@ -366,25 +368,29 @@ export async function runTdd(params: TddRunParams): Promise<CommandResult> {
 	const lock = takeWorktreeRunLock({ worktree: params.cwd, json: hasFlag(params.argv, 'json') })
 	if ('refusal' in lock) return lock.refusal
 	try {
-		return await runTddHeld(params)
+		function run(steps: TddRunSteps): Promise<CommandResult> {
+			return runTddHeld({ ...params, ...steps })
+		}
+		return await recordedTddRun({ params, verb: subcommand, run })
 	} finally {
 		lock.release()
 	}
 }
 
-async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
+async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandResult> {
 	const { cwd: root, argv } = params
 	const [subcommand, ...words] = positionalArguments({ argv, valueOptions: ['base'] })
 	if (!isSubcommand(subcommand))
 		return resultOf({
 			exitCode: 2,
 			lines: [
-				'tdd: red | green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json] [--flags] | status --legend',
+				'tdd: red | green [<test file> | <test file>::<case name>]... [--base <ref>] [--json] | status [--base <ref>] [--json] [--flags] | status --legend | log [<run>] [--json]',
 			],
 		})
 	// the legend needs no package: printed before any is looked up
 	if (subcommand === 'status' && hasFlag(argv, 'legend'))
 		return legendResultOf(params.columns ?? DEFAULT_CARD_COLUMNS)
+	if (subcommand === 'log') return tddLogResultOf({ cwd: root, argv, words })
 	if (subcommand === 'status' && words.length > 0)
 		return resultOf({ exitCode: 2, lines: [TDD_STATUS_TAKES_NO_WORD] })
 	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })
@@ -397,12 +403,13 @@ async function runTddHeld(params: TddRunParams): Promise<CommandResult> {
 	const change = readChange({ root, packageJson, ledger, ref: getArg(argv, 'base') })
 	if ('failure' in change)
 		return resultOf({ exitCode: 1, lines: [`tdd ${subcommand}: ${change.failure}`] })
-	const context: TddContext = {
+	const context: TddContext & TddRunSteps = {
 		root,
 		packageJson,
 		...change,
 		syncOutputs: readSyncOutputs(root),
 		json: hasFlag(argv, 'json'),
+		onStep: params.onStep,
 		flagsOnly: hasFlag(argv, 'flags'),
 		now: params.now,
 		targets,
@@ -3416,7 +3423,10 @@ async function announcedRun(params: {
 }
 
 /** Each runner's run shown as a progress step `<name>: <runner>`: a running line, then its mark and duration. */
-function runnerObserverOf(params: { context: TddContext; name: string }): RunnerObserver {
+function runnerObserverOf(params: {
+	context: TddContext & TddRunSteps
+	name: string
+}): RunnerObserver {
 	const { context } = params
 	const clock = createSystemClock()
 	return {
@@ -3426,8 +3436,10 @@ function runnerObserverOf(params: { context: TddContext; name: string }): Runner
 			const running = context.progress?.start({ name, detail: `${fileCount} test file(s)` })
 			return {
 				finish: function finishRunnerStep({ failed }) {
+					const durationMs = clock.now() - startedAt
+					context.onStep?.({ name, files: fileCount, failed, durationMs })
 					running?.finish(
-						`${failed ? '✗' : '✓'} ${name} ran ${fileCount} test file(s)  ${formatDuration(clock.now() - startedAt)}`,
+						`${failed ? '✗' : '✓'} ${name} ran ${fileCount} test file(s)  ${formatDuration(durationMs)}`,
 					)
 				},
 			}

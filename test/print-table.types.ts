@@ -14,6 +14,8 @@ export type PrintRow = {
 	noJson?: string
 	/** The row runs in a scratch repository of its own (its invocation may write there, or takes the run lock). */
 	isolated?: boolean
+	/** The row runs in a lot's own worktree that holds one recorded tdd run with the forged value. */
+	ownLot?: boolean
 	/** The row's cli gets `DIALECTE_STANDARD` naming a scratch root of its own that holds one decoy standard: the host's standards folder is never read and the forged `--standard` value is quoted as unknown. */
 	emptyStandard?: boolean
 }
