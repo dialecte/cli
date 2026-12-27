@@ -9,12 +9,12 @@
  * forms gives it.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { errorTextOf } from '../lib/error-reason.ts'
-import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
+import { removeMadeFolders } from '../lib/handover/clone-lot-tree.ts'
 import { readsAsNotALotGoAhead } from '../lib/handover/store-lot-guard.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
@@ -430,7 +430,7 @@ function recordSnapshot(params: {
 	} finally {
 		lock.release()
 		// only the levels this call made (`firstMade` the highest), deepest first, each while empty
-		if (firstMade !== undefined) removeEmptiedFolders({ clone: dirname(firstMade), folder })
+		if (firstMade !== undefined) removeMadeFolders({ firstMade, folder })
 	}
 }
 

@@ -90,6 +90,16 @@ export function removeEmptiedFolders(params: { clone: string; folder: string }):
 	}
 }
 
+/** Tidies the folders a call made: one filled or removed meanwhile is left, any other error is thrown. */
+export function removeMadeFolders(params: { firstMade: string; folder: string }): void {
+	try {
+		removeEmptiedFolders({ clone: dirname(params.firstMade), folder: params.folder })
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException
+		if (code !== 'ENOTEMPTY' && code !== 'ENOENT') throw error
+	}
+}
+
 /** The paths (changed and deleted) of the lots after lot `number`, numbered from 1. */
 function laterLotPaths(params: { lots: readonly ResolvedLot[]; number: number }): string[] {
 	return params.lots.slice(params.number).flatMap((lot) => [...lot.files, ...lot.deletedFiles])
