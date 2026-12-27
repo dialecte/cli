@@ -6,6 +6,7 @@ import { ADD_TEST_FILES, LOST_PASS } from '../../../test/base-rejudge-lot.consta
 import { baseRejudgeLot, countingObserver } from '../../../test/base-rejudge-lot.ts'
 import { git, initializeRepository, writeFiles } from '../../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
+import { manifestRefusalOf, readManifest } from '../package-json.ts'
 import { rejudgeBaseEvidence } from './base-rejudge.ts'
 import { ledgerPath } from './tdd-files.ts'
 
@@ -21,7 +22,7 @@ type Row = {
 	row: string
 	/** The package's root, as the row's refusal needs it. */
 	setUp: () => Promise<string> | string
-	/** `{ledger}` stands for the ledger's path. */
+	/** `{ledger}` stands for the ledger's path, `{unread}` for the unread `package.json`'s refusal. */
 	refused: string
 }
 
@@ -52,6 +53,19 @@ async function lotWithUnknownAcceptKey(): Promise<string> {
 		files: { '.dialecte/lot.json': '{"accept":[{"case":"a","reason":"b","x":"c"}]}\n' },
 	})
 	return root
+}
+
+/** A lot with a base-evidence case whose worktree `package.json` does not parse. */
+async function lotWithUnreadDeclaration(): Promise<string> {
+	const root = await baseRejudgeLot(LOST_PASS)
+	writeFiles({ root, files: { 'package.json': '{' } })
+	return root
+}
+
+/** The refusal of the unread `package.json` at `root`. */
+function unreadTextOf(root: string): string {
+	const read = readManifest({ root })
+	return 'unread' in read ? manifestRefusalOf(read) : ''
 }
 
 describe('rejudgeBaseEvidence, refused', function () {
@@ -88,6 +102,11 @@ describe('rejudgeBaseEvidence, refused', function () {
 			setUp: lotWithUnknownAcceptKey,
 			refused: '.dialecte/lot.json: unknown key "x" in an "accept" entry (known: case, reason)',
 		},
+		{
+			row: 'K6 an unread declaration',
+			setUp: lotWithUnreadDeclaration,
+			refused: '{unread}',
+		},
 	])('$row', { timeout: 60_000 }, async function (row) {
 		const root = await row.setUp()
 		const path = ledgerPath(root)
@@ -95,14 +114,22 @@ describe('rejudgeBaseEvidence, refused', function () {
 
 		const { observer, starts } = countingObserver()
 
-		const answer = await rejudgeBaseEvidence({ root, now: () => NOW, observer })
+		const answer = await rejudgeBaseEvidence({ root, now: () => NOW, observer }).catch(
+			function thrown(error: Error) {
+				return { threw: error.message }
+			},
+		)
 
 		expect({
 			answer,
 			starts: starts(),
 			ledgerBytesUnchanged: (existsSync(path) ? readFileSync(path, 'utf8') : undefined) === ledger,
 		}).toEqual({
-			answer: { refused: row.refused.replace('{ledger}', path) },
+			answer: {
+				refused: row.refused
+					.replace('{ledger}', path)
+					.replace('{unread}', () => unreadTextOf(root)),
+			},
 			starts: 0,
 			ledgerBytesUnchanged: true,
 		})

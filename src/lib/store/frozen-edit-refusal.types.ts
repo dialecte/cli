@@ -1,3 +1,4 @@
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { LastEnd } from './last-end.types.ts'
 import type { ObjectFolders } from './object-route.types.ts'
 import type { LotStateInput } from './store.types.ts'
@@ -10,6 +11,8 @@ export type FrozenEditParams = {
 	input: LotStateInput
 	lotFolder: string
 	verb: string
+	/** The declaration the caller's run already read: else read here. */
+	declaration?: PackageDeclaration
 } & FrozenEditMoment
 
 /** What the lines of a failed read are made of: known before the lot's records are read. */

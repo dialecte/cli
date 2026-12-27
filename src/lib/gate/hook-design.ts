@@ -13,6 +13,7 @@ import { realPathOf } from '../file-system.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../store/lot-records.ts'
 import { listLotIdentities, locateStore } from '../store/store-folder.ts'
+import { declarationOfManifest } from '../tdd/package-declaration.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { isProductionPath } from '../tdd/tdd-files.ts'
 import {
@@ -24,6 +25,7 @@ import {
 import { hasHead, isMergeInProgress } from './hook-tdd.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { HookLot } from './hook-design.types.ts'
@@ -60,6 +62,8 @@ export function runHookDesignStep(params: {
 	base: TddBase | { failure: string }
 	/** The sync outputs the run read once: never production. */
 	syncOutputs: SyncOutputs
+	/** The declaration the run read once. */
+	declaration?: PackageDeclaration
 }): StepResult | undefined {
 	const { cwd, packageJson, base, syncOutputs } = params
 	const held = params.lot
@@ -73,8 +77,9 @@ export function runHookDesignStep(params: {
 	const staged = readGit({ root: cwd, args: ['diff', '--cached', '--name-only', '--relative'] })
 		.split('\n')
 		.filter(Boolean)
+	const declaration = params.declaration ?? declarationOfManifest(packageJson)
 	const production = staged.some(function isProduction(file) {
-		return isProductionPath({ root: cwd, file, packageJson, syncOutputs })
+		return isProductionPath({ root: cwd, file, declaration, syncOutputs })
 	})
 	if (!production) return resultOf({ status: 'passed', reason: HOOK_DESIGN_TEXTS.noProduction })
 	if ('failure' in base) return resultOf({ status: 'failed', reason: base.failure })

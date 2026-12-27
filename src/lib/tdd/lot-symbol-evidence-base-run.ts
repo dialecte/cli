@@ -6,13 +6,13 @@ import { createModuleResolver } from './module-resolver.ts'
 import { isProductionPath, readSyncOutputs } from './tdd-files.ts'
 import { LOT_SYMBOL_KINDS, SOURCE_FILE_PATTERN } from './tdd.constants.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay } from './base-red.types.ts'
 import type {
 	LotSymbolEvidence,
 	SharedEvidenceInputs,
 	TextFile,
 } from './lot-symbol-evidence.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { CaseFailure } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
@@ -27,12 +27,12 @@ export function createBaseRunEvidenceReader(params: {
 	/** The base copy folder, after the overlay is laid. */
 	folder: string
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	overlay: BaseOverlay
 	/** The test code a test file reaches, whatever the walk loads. Default: the file alone. */
 	dependenciesOf?: (file: string) => readonly string[]
 }): (file: string, text?: string) => LotSymbolEvidence | undefined {
-	const { root, folder, presence, packageJson, overlay } = params
+	const { root, folder, presence, declaration, overlay } = params
 	const cache = new Map<string, LotSymbolEvidence | undefined>()
 	const baseTexts = new Map<string, string | undefined>()
 	const lotTexts = new Map<string, string>()
@@ -43,7 +43,7 @@ export function createBaseRunEvidenceReader(params: {
 		shared = {
 			targets: targetsOf({
 				paths: presence.paths,
-				isProduction: (path) => isProductionPath({ root, file: path, packageJson, syncOutputs }),
+				isProduction: (path) => isProductionPath({ root, file: path, declaration, syncOutputs }),
 				overlay,
 			}),
 			resolveModule: createModuleResolver({ root }),

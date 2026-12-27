@@ -6,13 +6,14 @@ import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
 import { operationInProgressOf } from '../git-operation.ts'
 import { readGit } from '../git.ts'
 import { readPackageJson } from '../package-json.ts'
+import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { damagedReasonOf, heldTreeOf, readLastEnd } from './last-end.ts'
 import { FREE_FILE_PATTERN } from './station-kind-refusal.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
 import type { GeneratedTrees } from '../gate/gate-config.types.ts'
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs } from '../tdd/tdd.types.ts'
 import type { ListedFile, StationDrift, UncheckedDrift } from './station-kind-refusal.types.ts'
 
@@ -25,6 +26,8 @@ import type { ListedFile, StationDrift, UncheckedDrift } from './station-kind-re
 export function readDrift(params: {
 	worktree: string
 	lotFolder: string
+	/** The declaration the caller's run already read: else read here. */
+	declaration?: PackageDeclaration
 }): StationDrift | UncheckedDrift | undefined {
 	const { worktree, lotFolder } = params
 	const last = readLastEnd({ lotFolder, worktree })
@@ -36,10 +39,15 @@ export function readDrift(params: {
 	if (operationInProgressOf({ root: worktree }) !== undefined) return { midMerge: true }
 	const files = driftedOutsideGenerators({ root: worktree, tree, events: last.later })
 	if (files.length === 0) return damaged
-	const packageJson = readPackageJson(worktree)
+	const declaration =
+		params.declaration ??
+		declarationOrManifest({
+			read: readPackageDeclaration({ root: worktree }),
+			packageJson: readPackageJson(worktree),
+		})
 	const syncOutputs = readSyncOutputs(worktree)
 	const listed = files.flatMap(function listedOf(file) {
-		const kind = kindOfFile({ root: worktree, file, packageJson, syncOutputs })
+		const kind = kindOfFile({ root: worktree, file, declaration, syncOutputs })
 		return kind === undefined ? [] : [{ kind, file }]
 	})
 	if (listed.length === 0) return damaged
@@ -157,12 +165,12 @@ function driftedBetween(params: { root: string; tree: string; now: string }): st
 export function kindOfFile(params: {
 	root: string
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }): ListedFile['kind'] | undefined {
-	const { root, file, packageJson, syncOutputs } = params
-	if (isPackageTestCode({ root, file, packageJson })) return 'test'
-	if (isProductionPath({ root, file, packageJson, syncOutputs }) && !FREE_FILE_PATTERN.test(file))
+	const { root, file, declaration, syncOutputs } = params
+	if (isPackageTestCode({ root, file, declaration })) return 'test'
+	if (isProductionPath({ root, file, declaration, syncOutputs }) && !FREE_FILE_PATTERN.test(file))
 		return 'production'
 	return undefined
 }

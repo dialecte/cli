@@ -1,6 +1,7 @@
 /** The types of the hook's tdd step (`hook-tdd.ts`). */
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 
@@ -16,6 +17,8 @@ export type ReceiptsStepParams = {
 	packageJson: PackageJson
 	base: TddBase | { failure: string }
 	syncOutputs: SyncOutputs
+	/** The declaration the run read once. */
+	declaration: PackageDeclaration
 	/** The working state the commit check already read. */
 	working: WorkingState
 }

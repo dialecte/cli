@@ -58,10 +58,10 @@ import {
 } from './tdd.constants.ts'
 import { baseLacksProjects } from './vitest-selection.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
 import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types.ts'
 import type { CaseRow } from './case-reach.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	CaseFailure,
 	ModuleResolver,
@@ -81,7 +81,7 @@ import type { TestCodePresence } from './test-code-presence.types.ts'
  */
 export function selectBaseOverlay(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	changed: readonly string[]
 	deleted: readonly string[]
 	added?: readonly string[]
@@ -91,11 +91,11 @@ export function selectBaseOverlay(params: {
 	baseRoot?: string
 	syncOutputs?: SyncOutputs
 }): BaseOverlay {
-	const { root, packageJson } = params
+	const { root, declaration } = params
 	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
 	function isOverlaidRole(file: string): boolean {
 		return (
-			OVERLAID_ROLE_PATTERN.test(file) && isProductionPath({ root, file, packageJson, syncOutputs })
+			OVERLAID_ROLE_PATTERN.test(file) && isProductionPath({ root, file, declaration, syncOutputs })
 		)
 	}
 	const added = (params.added ?? []).filter(isOverlaidRole)
@@ -109,10 +109,10 @@ export function selectBaseOverlay(params: {
 	const overlaid = [...added, ...additive]
 	return {
 		write: [
-			...params.changed.filter((file) => isPackageTestCode({ root, file, packageJson })),
+			...params.changed.filter((file) => isPackageTestCode({ root, file, declaration })),
 			...overlaid,
 		],
-		remove: params.deleted.filter((file) => isPackageTestCode({ root, file, packageJson })),
+		remove: params.deleted.filter((file) => isPackageTestCode({ root, file, declaration })),
 		...(overlaid.length > 0 && { overlaid }),
 		...(additive.length > 0 && { additive }),
 		...(declined.length > 0 && { declined }),
@@ -178,7 +178,7 @@ export async function runCaseOnBase(params: {
 	base: string
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	testCase: RunCase
 	/** Told of the runner's start and end (a progress step). Default: nobody. */
 	observer?: RunnerObserver
@@ -206,7 +206,7 @@ export async function runCasesOnBase(params: {
 	base: string
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	testCases: readonly TestCaseId[]
 	/** Told of the runner's start and end (a progress step). Default: nobody. */
 	observer?: RunnerObserver
@@ -221,7 +221,7 @@ export async function runCasesOnBase(params: {
 	/** False: the plain base tree, nothing of the lot laid over it. Default: true. */
 	overlay?: boolean
 }): Promise<Map<string, BaseRedVerdict>> {
-	const { root, base, packageJson, testCases } = params
+	const { root, base, declaration, testCases } = params
 	const verdicts = new Map<string, BaseRedVerdict>()
 	if (testCases.length === 0) return verdicts
 	/** Every case refused for the same reason. */
@@ -256,7 +256,7 @@ export async function runCasesOnBase(params: {
 		const productionHash = hashProductionTree({
 			root,
 			tree: base,
-			isProduction: (file) => isProductionPath({ root: folder, file, packageJson, syncOutputs }),
+			isProduction: (file) => isProductionPath({ root: folder, file, declaration, syncOutputs }),
 		})
 		if (typeof productionHash !== 'string') return refuseAll({ reason: productionHash.refusal })
 		const overlay =
@@ -289,7 +289,7 @@ export async function runCasesOnBase(params: {
 				: refuseAll({ reason: modules.failure })
 		const run = readRunCases({
 			root: folder,
-			packageJson,
+			declaration,
 			syncOutputs,
 			modules: withoutFailedMatchers(modules),
 			files: files.map((file) => ({
@@ -304,7 +304,7 @@ export async function runCasesOnBase(params: {
 			folder,
 			overlay,
 			presence: params.presence,
-			packageJson: params.packageJson,
+			declaration: params.declaration,
 			dependenciesOf: params.dependenciesOf,
 		})
 		// the declined reads resolve a specifier as the evidence does (an alias too); built once, only when a file is declined
@@ -371,14 +371,14 @@ export async function runCasesOnBase(params: {
 function overlayTheLot(params: {
 	root: string
 	base: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	presence: TestCodePresence
 	folder: string
 }): BaseOverlay {
-	const { root, packageJson, presence, folder } = params
+	const { root, declaration, presence, folder } = params
 	const overlay = selectBaseOverlay({
 		root,
-		packageJson,
+		declaration,
 		changed: listChangedSince(params),
 		deleted: listDeletedSince(params),
 		added: listAdded(presence),

@@ -21,6 +21,7 @@ import {
 } from './base-verdict-fields.ts'
 import { caseLabel } from './case-id.ts'
 import { findCaseEntry, readDeclaredCases } from './lot-declaration.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import { readProductionState } from './production-states.ts'
 import { readRetiredRedsOf } from './retired-reds.ts'
 import {
@@ -78,13 +79,16 @@ export async function rejudgeBaseEvidence(params: {
 	const { root } = params
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return { refused: ledger.failure }
+	const read = readPackageDeclaration({ root })
+	if ('unread' in read) return { refused: read.unread.text }
+	const { declaration } = read
 	const packageJson = readPackageJson(root)
 	const change = readChange({ root, packageJson, ledger, ref: undefined })
 	if ('failure' in change) return { refused: change.failure }
 	if (!change.atLotBase) return { refused: REJUDGE_REFUSALS.notAtLotBase }
 	const { base, presence } = change
 
-	const listing = await readCaseHashes({ root })
+	const listing = await readCaseHashes({ root, declaration })
 	if ('failure' in listing) return { refused: listing.failure }
 	const retired = readRetiredRedsOf({ root })
 	const inputs = readHoldsInputs({ root })
@@ -92,13 +96,19 @@ export async function rejudgeBaseEvidence(params: {
 	const candidates = baseEvidenceCasesOf({ ledger, retired, hashes: listing.hashes })
 	if (candidates.length === 0) return { base, cases: [], holds: true }
 
-	const production = readProductionState({ root, base, presence, packageJson })
+	const production = readProductionState({
+		root,
+		base,
+		presence,
+		packageJson,
+		declaration,
+	})
 	if ('refusal' in production) return { refused: production.refusal }
 	const verdicts = await runCasesOnBase({
 		root,
 		base,
 		presence,
-		packageJson,
+		declaration,
 		testCases: candidates.map((candidate) => candidate.testCase),
 		vitestSelection: createVitestSelectionReader({
 			root,

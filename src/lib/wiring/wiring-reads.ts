@@ -15,6 +15,7 @@ import { normaliseScopeEntry } from '../store/brief-scope.ts'
 import { readIdentity } from '../store/identity.ts'
 import { briefEntriesOf, briefValueOf, readLotScope } from '../store/lot-records.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { declarationOrManifest, packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { wiringFaultsOf, scopeFileOf } from './wiring-faults.ts'
 import { hasWiringHeading, wiringTableOf } from './wiring-sites.ts'
@@ -101,13 +102,16 @@ export function wiringPathsOf(params: {
 		params.head === undefined
 			? undefined
 			: readTextsAt({ root, commit: params.head, files: oldFiles })
-	const packageJson = readPackageJson(root)
+	const declaration = declarationOrManifest({
+		read: packageDeclarationAt({ root, commit: params.commit }),
+		packageJson: readPackageJson(root),
+	})
 	const syncOutputs = readSyncOutputs(root)
 	return {
 		existsAtBase: (file) => atBase.has(file),
 		isFolderAtBase: (path) => foldersAtBase.has(path),
 		textAtBase: (file) => atBase.get(file),
-		isProduction: (file) => isProductionPath({ root, file, packageJson, syncOutputs }),
+		isProduction: (file) => isProductionPath({ root, file, declaration, syncOutputs }),
 		...(atHead === undefined ? {} : { textAtHead: (file: string) => atHead.get(file) }),
 	}
 }

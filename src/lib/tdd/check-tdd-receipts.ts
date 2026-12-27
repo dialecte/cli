@@ -30,6 +30,7 @@ import {
 import { movedLines } from './moved-cases.ts'
 import { supersededLinesOf } from './moved-entry-use.ts'
 import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
+import { declarationOrManifest, readPackageDeclaration } from './package-declaration.ts'
 import { namesRedOnBaseCase } from './red-on-base-entries.ts'
 /**
  * The `tdd` step of `dialecte gate`: every test-code file changed since the base (HEAD: the uncommitted
@@ -85,6 +86,7 @@ import { readVitestConfigs } from './vitest-configs.ts'
 import { zeroCaseLines } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	CaseStatusLine,
 	JudgedCase,
@@ -111,6 +113,8 @@ export async function checkTddReceipts(params: {
 	base?: TddBase
 	/** The sync outputs the caller already read for its run (the hook's own): else read here, once for the check. */
 	syncOutputs?: SyncOutputs
+	/** The declaration the caller already read for its run: else read here, once for the check. */
+	declaration?: PackageDeclaration
 }): Promise<TddCheck> {
 	const { root, packageJson } = params
 	const head = params.measureLot || params.ref !== undefined ? undefined : readHeadOrNone(root)
@@ -124,6 +128,12 @@ export async function checkTddReceipts(params: {
 		packageJson,
 		base: resolved.commit,
 		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
+		declaration:
+			params.declaration ??
+			declarationOrManifest({
+				read: readPackageDeclaration({ root, ref: params.ref }),
+				packageJson,
+			}),
 	})
 	if (!params.measureLot || !('source' in resolved)) return check
 	return { ...check, baseNote: baseNoteOf({ root, base: resolved }) }
@@ -143,12 +153,13 @@ async function judgeTddReceipts(params: {
 	base: string
 	/** The check's sync outputs: never production. */
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
 }): Promise<TddCheck> {
-	const { root, packageJson, base, syncOutputs } = params
+	const { root, packageJson, base, syncOutputs, declaration } = params
 	const exemption = readTddExemption(root)
 	if (exemption.kind === 'invalid') return { status: 'failed', reason: exemption.reason }
 	if (exemption.kind === 'exempt') {
-		const changed = countChangedFiles({ root, base, packageJson, syncOutputs })
+		const changed = countChangedFiles({ root, base, declaration, syncOutputs })
 		return {
 			status: 'passed',
 			cases: [],
@@ -160,7 +171,7 @@ async function judgeTddReceipts(params: {
 	if ('unread' in presence) return { status: 'failed', reason: presence.unread.text }
 	if (
 		!testsWithVitest(packageJson) &&
-		!changesTestsOfOtherRunner({ root, base, presence, packageJson })
+		!changesTestsOfOtherRunner({ root, base, presence, declaration })
 	)
 		return { status: 'skipped', reason: 'the package does not test with vitest' }
 	const ledger = readLedger(root)
@@ -174,7 +185,7 @@ async function judgeTddReceipts(params: {
 	if ('failure' in gone) return { status: 'failed', reason: gone.failure }
 	const moves = readMovedEntries(root)
 	if ('failure' in moves) return { status: 'failed', reason: moves.failure }
-	const testCode = hashChangedTestCode({ root, base, presence, packageJson })
+	const testCode = hashChangedTestCode({ root, base, presence, declaration })
 	// a change that only deletes test files still lists their cases, as deleted; one that only moves them with their
 	// bytes lists theirs, as the base's (the hook proves them at the production committed)
 	// a red whose file left the change is read by the state, so no early pass while the ledger holds a red
@@ -185,7 +196,7 @@ async function judgeTddReceipts(params: {
 		listMovedTestFiles({ root, base, presence }).length === 0
 	)
 		return { status: 'passed', cases: [], note: 'no test code new or changed since the base' }
-	const asked = { root, packageJson, ledger, base, presence, syncOutputs }
+	const asked = { root, packageJson, ledger, base, presence, syncOutputs, declaration }
 	const read = await readTddStateWithProofs(asked)
 	if ('failure' in read)
 		return {
@@ -511,9 +522,9 @@ function changesTestsOfOtherRunner(params: {
 	root: string
 	base: string
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 }): boolean {
-	const { root, base, presence, packageJson } = params
+	const { root, base, presence, declaration } = params
 	const configs = readVitestConfigs({ root })
 	if (
 		listChangedTestFiles({ root, base, presence }).some((changed) =>
@@ -530,7 +541,7 @@ function changesTestsOfOtherRunner(params: {
 	const touchesOtherTestCode = [
 		...listChangedSince({ root, base, presence }),
 		...listDeletedSince({ root, base, presence }),
-	].some((file) => !isTestFile({ root, file }) && isPackageTestCode({ root, file, packageJson }))
+	].some((file) => !isTestFile({ root, file }) && isPackageTestCode({ root, file, declaration }))
 	return touchesOtherTestCode && holdsOtherRunnerFile({ root, configs })
 }
 

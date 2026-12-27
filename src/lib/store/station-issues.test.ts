@@ -19,6 +19,7 @@ import { createStationTreeLot } from '../../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { STATIONS } from '../stations/station-agents.constants.ts'
+import { declarationOfManifest } from '../tdd/package-declaration.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { readLotStateInput, registryOfLotFolder } from './lot-records.ts'
 import { runningStationCheck, stationIssuesCheck, stationIssuesOf } from './station-issues.ts'
@@ -52,6 +53,7 @@ const testA = issue('src/a.test.ts', 'test', 'kind')
 function asked(root: string, station: string, fromTree: string, more: Partial<Input> = {}): Input {
 	const read = {
 		packageJson: readPackageJson(root),
+		declaration: declarationOfManifest(readPackageJson(root)),
 		syncOutputs: readSyncOutputs(root),
 	}
 	return { root, station, fromTree, events: [], ...read, ...more }

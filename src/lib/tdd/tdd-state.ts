@@ -44,6 +44,7 @@ import {
 } from './moved-cases.ts'
 import { askedTargetsOf, movedEntryReadsOf } from './moved-entry-use.ts'
 import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
+import { declarationOrManifest, readPackageDeclaration } from './package-declaration.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
@@ -81,6 +82,7 @@ import type { ReadAcceptancesParams } from './accept-chain.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
 import type { CaseProof, TddStateWithProofs } from './case-proof.types.ts'
 import type { MovedEntryReadsParams, MovedEntryUseLine } from './moved-entry-use.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	CaseHashes,
@@ -123,9 +125,17 @@ export async function readTddStateWithProofs(params: {
 	presence: TestCodePresence
 	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for the state. */
 	syncOutputs?: SyncOutputs
+	/** The run's declaration, when its entry read it; else read here, once for the state. */
+	declaration?: PackageDeclaration
 }): Promise<TddStateWithProofs | TestRunFailure> {
 	const { root, ledger, base, presence } = params
-	const testCode = hashChangedTestCode({ root, base, presence, packageJson: params.packageJson })
+	const declaration =
+		params.declaration ??
+		declarationOrManifest({
+			read: readPackageDeclaration({ root }),
+			packageJson: params.packageJson,
+		})
+	const testCode = hashChangedTestCode({ root, base, presence, declaration })
 	// one reader of each file's freeze: an open file (edited since or not) is listed open, never unfrozen
 	const freezeOf = freezeReaderOf({ ledger, testCode })
 	const freezes = [...testCode.keys()].map((file) => ({ file, freeze: freezeOf(file) }))
@@ -212,7 +222,7 @@ export async function readTddStateWithProofs(params: {
 	const reported: readonly ReportedModule[] = modules
 	const { cases, unlisted } = readRunCases({
 		root,
-		packageJson: params.packageJson,
+		declaration,
 		modules,
 		files: listed,
 		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
@@ -272,7 +282,7 @@ export async function readTddStateWithProofs(params: {
 		root,
 		base,
 		presence,
-		packageJson: params.packageJson,
+		declaration,
 		files: changed,
 		cases: cases.filter((testCase) => !isDuplicateMember({ testCase, duplicates })),
 		vitestSelection,
@@ -284,7 +294,7 @@ export async function readTddStateWithProofs(params: {
 		root,
 		changedTestCode: [...testCode.keys()],
 		resolveModule,
-		packageJson: params.packageJson,
+		declaration,
 		modules: reported,
 	})
 	/** The test code a test file depends on, read once per file. */
@@ -587,6 +597,8 @@ export function unlistedZeroCaseFiles(zeroCases: readonly ZeroCaseRefusal[]): st
  */
 export async function readCaseHashes(params: {
 	root: string
+	/** The run's declaration, when its caller read it; else read here. */
+	declaration?: PackageDeclaration
 }): Promise<CaseListing | TestRunFailure> {
 	const { root } = params
 	const packageJson = readPackageJson(root)
@@ -594,7 +606,13 @@ export async function readCaseHashes(params: {
 	if ('failure' in ledger) return ledger
 	const change = readChange({ root, packageJson, ledger, ref: undefined })
 	if ('failure' in change) return change
-	const state = await readTddState({ root, packageJson, ledger, ...change })
+	const state = await readTddState({
+		root,
+		packageJson,
+		ledger,
+		...change,
+		...(params.declaration && { declaration: params.declaration }),
+	})
 	if ('failure' in state) return state
 	const notListed = [
 		...state.unlisted.map(({ file }) => file),

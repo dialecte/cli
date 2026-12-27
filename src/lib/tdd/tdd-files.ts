@@ -47,6 +47,7 @@ import { testCodeTokens } from './test-code-tokens.ts'
 
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	ChangedTestFile,
 	HashedEntry,
@@ -100,14 +101,14 @@ export function hashTestCodeText(params: { file: string; text: string }): string
  */
 export function hashProduction(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 	working?: WorkingState
 }): string | { refusal: string } {
-	const { root, packageJson, syncOutputs } = params
+	const { root, declaration, syncOutputs } = params
 	const working = params.working ?? computeWorkingState(root)
 	function isProduction(file: string): boolean {
-		return isProductionPath({ root, file, packageJson, syncOutputs })
+		return isProductionPath({ root, file, declaration, syncOutputs })
 	}
 	const nested = working.nested.find(isProduction)
 	if (nested !== undefined)
@@ -189,7 +190,7 @@ function isTestSupport(file: string): boolean {
 export function isPackageTestCode(params: {
 	root: string
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 }): boolean {
 	const { file } = params
 	if (
@@ -213,10 +214,10 @@ export function isPackageTestCode(params: {
 /** The folder the package declares production (`dialecte.tdd.production`) that holds the file; undefined when none. */
 export function productionFolderOf(params: {
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 }): string | undefined {
 	// `./src/test`, `src/test/` and `src/test` name the same folder
-	return (params.packageJson.dialecte?.tdd?.production ?? [])
+	return params.declaration.productionFolders
 		.map((folder) => folder.replace(/^(\.\/)+/, '').replace(/\/+$/, ''))
 		.find((folder) => folder !== '' && params.file.startsWith(`${folder}/`))
 }
@@ -229,15 +230,14 @@ export function productionFolderOf(params: {
 export function isProductionPath(params: {
 	root: string
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }): boolean {
 	const { file, syncOutputs } = params
-	const generated = params.packageJson.dialecte?.generatedDocs ?? []
 	return (
 		!isSyncOutput({ file, syncOutputs }) &&
 		!isPackageTestCode(params) &&
-		!generated.includes(file) &&
+		!params.declaration.generatedDocs.includes(file) &&
 		!LOT_FILE_PATTERN.test(file) &&
 		!file.startsWith('node_modules/')
 	)
@@ -376,19 +376,19 @@ export function listChangedSince(params: ChangeQuery): string[] {
  * (a source file's by its tokens).
  */
 export function hashChangedTestCode(
-	params: ChangeQuery & { packageJson: PackageJson },
+	params: ChangeQuery & { declaration: PackageDeclaration },
 ): Map<string, string> {
-	const { root, packageJson, presence } = params
+	const { root, declaration, presence } = params
 	const moved = listMovedFiles({
 		...params,
 		kindOf: function testCodeKind(file) {
-			if (!isPackageTestCode({ root, file, packageJson })) return undefined
+			if (!isPackageTestCode({ root, file, declaration })) return undefined
 			return isTestFile({ root, file }) ? TEST_FILE_KIND : TEST_CODE_KIND
 		},
 	})
 	return new Map(
 		listChangedSince(params)
-			.filter((file) => !moved.has(file) && isPackageTestCode({ root, file, packageJson }))
+			.filter((file) => !moved.has(file) && isPackageTestCode({ root, file, declaration }))
 			.map((file) => [
 				file,
 				hashTestCodeText({ file, text: presentTextOf({ root, presence, file }) ?? '' }),
@@ -558,7 +558,7 @@ export function readAtBase(params: {
 export function countChangedFiles(params: {
 	root: string
 	base: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }): { production: number; test: number } {
 	const changed = readGit({
@@ -572,10 +572,10 @@ export function countChangedFiles(params: {
 	const files = [...new Set(`${changed}\n${untracked}`.split('\n').filter(Boolean))].filter(
 		(file) => !LOT_FILE_PATTERN.test(file),
 	)
-	const { root, packageJson, syncOutputs } = params
-	const test = files.filter((file) => isPackageTestCode({ root, file, packageJson })).length
+	const { root, declaration, syncOutputs } = params
+	const test = files.filter((file) => isPackageTestCode({ root, file, declaration })).length
 	const production = files.filter((file) =>
-		isProductionPath({ root, file, packageJson, syncOutputs }),
+		isProductionPath({ root, file, declaration, syncOutputs }),
 	).length
 	return { production, test }
 }

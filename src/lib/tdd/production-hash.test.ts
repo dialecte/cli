@@ -15,6 +15,7 @@ import {
 import { SYNC_SKILLS_FOLDER, SYNCED_SKILL } from '../../../test/sync-outputs-workspace.constants.ts'
 import { writeManifest } from '../../../test/sync-outputs-workspace.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import { hashProduction, isProductionPath, readSyncOutputs } from './tdd-files.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -64,7 +65,7 @@ function commitAll(root: string): void {
 function hashOfPackage(root: string): string {
 	const result = hashProduction({
 		root,
-		packageJson: PACKAGE_JSON,
+		declaration: declarationOfManifest(PACKAGE_JSON),
 		syncOutputs: readSyncOutputs(root),
 	})
 	return typeof result === 'string' ? result : `refusal: ${result.refusal}`
@@ -73,7 +74,12 @@ function hashOfPackage(root: string): string {
 function isProductionIn(root: string) {
 	const syncOutputs = readSyncOutputs(root)
 	return function isProduction(file: string): boolean {
-		return isProductionPath({ root, file, packageJson: PACKAGE_JSON, syncOutputs })
+		return isProductionPath({
+			root,
+			file,
+			declaration: declarationOfManifest(PACKAGE_JSON),
+			syncOutputs,
+		})
 	}
 }
 
@@ -340,7 +346,11 @@ describe(
 			git({ root, args: ['commit', '-q', '-m', 'chore: gitlink'] })
 
 			expect(
-				hashProduction({ root, packageJson: PACKAGE_JSON, syncOutputs: readSyncOutputs(root) }),
+				hashProduction({
+					root,
+					declaration: declarationOfManifest(PACKAGE_JSON),
+					syncOutputs: readSyncOutputs(root),
+				}),
 			).toEqual({
 				refusal: expect.stringMatching(/^src\/sub is a folder git lists as one entry/),
 			})
@@ -369,7 +379,11 @@ describe(
 			spawned.count = 0
 			counted.armed = true
 			spawned.armed = true
-			const hash = hashProduction({ root, packageJson: PACKAGE_JSON, syncOutputs })
+			const hash = hashProduction({
+				root,
+				declaration: declarationOfManifest(PACKAGE_JSON),
+				syncOutputs,
+			})
 			counted.armed = false
 			spawned.armed = false
 			return {

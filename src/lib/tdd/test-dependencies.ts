@@ -17,12 +17,13 @@ import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path'
 
 import { realPathOf } from '../file-system.ts'
 import { matchesGlob } from './match-glob.ts'
+import { NO_DECLARATION } from './package-declaration.constants.ts'
 import { modulesOf } from './select-cases.ts'
 import { isPackageTestCode } from './tdd-files.ts'
 import { NEGATED_GLOB_PREFIX, PYTHON_FILE_PATTERN, SOURCE_FILE_PATTERN } from './tdd.constants.ts'
 import { metaGlobs, moduleSpecifiers } from './test-source.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	MetaGlob,
 	ModuleResolver,
@@ -99,7 +100,13 @@ function typescriptDependencies(params: TestDependenciesParams): TestDependencie
 				if (resolution.kind !== 'local') continue
 				const resolved = resolution.file
 				if (resolved === params.file || found.has(resolved)) continue
-				if (isPackageTestCode({ root, file: resolved, packageJson: params.packageJson ?? {} })) {
+				if (
+					isPackageTestCode({
+						root,
+						file: resolved,
+						declaration: params.declaration ?? NO_DECLARATION,
+					})
+				) {
 					found.add(resolved)
 					followed.add(resolved)
 					queue.push(resolved)
@@ -139,7 +146,7 @@ function pythonDependencies(params: {
 	root: string
 	file: string
 	modules: readonly ReportedModule[]
-	packageJson?: PackageJson
+	declaration?: PackageDeclaration
 }): string[] {
 	const realRoot = realPathOf(params.root)
 	const used = modulesOf(params).flatMap((testModule) => testModule.dependencies ?? [])
@@ -150,7 +157,11 @@ function pythonDependencies(params: {
 				file !== params.file &&
 				!file.startsWith('..') &&
 				!isAbsolute(file) &&
-				isPackageTestCode({ root: params.root, file, packageJson: params.packageJson ?? {} }),
+				isPackageTestCode({
+					root: params.root,
+					file,
+					declaration: params.declaration ?? NO_DECLARATION,
+				}),
 		)
 	return [...new Set(files)].sort()
 }

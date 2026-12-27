@@ -153,6 +153,7 @@ import { chainKnownOf } from '../lib/tdd/moved-chain.ts'
 import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
 import { holdsCallOf, sourceVerdictOf } from '../lib/tdd/moved-source-verdict.ts'
 import { listOwnCode, targetResolverOf } from '../lib/tdd/own-code.ts'
+import { readPackageDeclaration } from '../lib/tdd/package-declaration.ts'
 import {
 	filesMovedBack,
 	readProductionState,
@@ -418,6 +419,11 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		const template = MOVED_BASE_LINES[operation === 'squash' ? 'midSquash' : 'midOperation']
 		return resultOf({ exitCode: 2, lines: [fillMessage({ template, values: { subcommand } })] })
 	}
+	// read once, at the lot base, and handed to every judge of the run
+	const read = readPackageDeclaration({ root, ref: getArg(argv, 'base') })
+	if ('unread' in read)
+		return resultOf({ exitCode: 1, lines: [`tdd ${subcommand}: ${read.unread.text}`] })
+	const { declaration, note } = read
 	const packageJson = readPackageJson(root)
 	const ledger = readLedger(root)
 	if ('failure' in ledger)
@@ -428,6 +434,7 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 	const context: TddContext & TddRunSteps = {
 		root,
 		packageJson,
+		declaration,
 		...change,
 		syncOutputs: readSyncOutputs(root),
 		json: hasFlag(argv, 'json'),
@@ -448,10 +455,9 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		// the state this run judges: its record is written only while the tree is still it
 		const startHash = stepEndStateHashOf(root)
 		const { unchecked, ...admission } = admitRun({ context, subcommand })
-		/** The result with the `!` line of the station check not made under it; `--json` stays as it is. */
+		/** The result with the `!` line of the station check not made, and the declaration's note, under it. */
 		function underStationLine(result: CommandResult): CommandResult {
-			if (unchecked === undefined || context.json) return result
-			return { ...result, output: joinedOf([result.output, textOf([unchecked])]) }
+			return underRunLines({ result, lines: [unchecked, note], json: context.json })
 		}
 		const narrowed = subcommand === 'green' && namesTestTarget(context)
 		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
@@ -503,7 +509,20 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 			throw error
 		}
 	}
-	return await runStatus(context)
+	const status = await runStatus(context)
+	return underRunLines({ result: status, lines: [note], json: context.json })
+}
+
+/** The result with the lines of the run under it; `--json` stays as it is. */
+function underRunLines(params: {
+	result: CommandResult
+	lines: ReadonlyArray<string | undefined>
+	json: boolean
+}): CommandResult {
+	const { result, json } = params
+	const lines = params.lines.filter((line): line is string => line !== undefined)
+	if (json || lines.length === 0) return result
+	return { ...result, output: joinedOf([result.output, textOf(lines)]) }
 }
 
 /**
@@ -588,7 +607,11 @@ function admitRun(params: {
 	subcommand: 'red' | 'green'
 }): (TddRunAdmission | { refusal: CommandResult; noTestFile?: true }) & { unchecked?: string } {
 	const { context, subcommand } = params
-	const check = runningStationCheck({ cwd: context.root, verb: `tdd ${subcommand}` })
+	const check = runningStationCheck({
+		cwd: context.root,
+		verb: `tdd ${subcommand}`,
+		declaration: context.declaration,
+	})
 	if (check.kind === 'refused') return { refusal: resultOf({ exitCode: 1, lines: check.lines }) }
 	const admission = admitChange(params)
 	return check.kind === 'unchecked' ? { ...admission, unchecked: check.line } : admission
@@ -687,7 +710,7 @@ function admitChange(params: {
 			root,
 			base: context.base,
 			presence: context.presence,
-			packageJson: context.packageJson,
+			declaration: context.declaration,
 			syncOutputs: context.syncOutputs,
 			resolveModule,
 			ledger,
@@ -817,7 +840,7 @@ async function runAndResolveRed(params: {
 		return { result: runFailureResult({ subcommand: 'red', failure: modules }) }
 	const listed = readRunCases({
 		root,
-		packageJson: admitted.packageJson,
+		declaration: admitted.declaration,
 		syncOutputs: admitted.syncOutputs,
 		modules,
 		files: runnable,
@@ -923,7 +946,7 @@ async function runRed(params: {
 		root,
 		changedTestCode,
 		resolveModule,
-		packageJson: admitted.packageJson,
+		declaration: admitted.declaration,
 		modules: reported,
 	})
 	// the head run's time bounds every base run of this red (a derived context: the run's own is never changed)
@@ -989,7 +1012,7 @@ async function runRed(params: {
 		root,
 		base: context.base,
 		presence: context.presence,
-		packageJson: context.packageJson,
+		declaration: context.declaration,
 		files: runnable,
 		cases: run.cases.filter((testCase) => !isDuplicateMember({ testCase, duplicates })),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
@@ -1555,7 +1578,7 @@ async function runGuardCases(params: {
 	if ('failure' in modules) return { failure: modules }
 	return readRunCases({
 		root: context.root,
-		packageJson: context.packageJson,
+		declaration: context.declaration,
 		syncOutputs: context.syncOutputs,
 		modules,
 		files: params.changed.filter((file) => files.includes(file.file)),
@@ -2010,7 +2033,7 @@ async function runOnBase(params: {
 		root: context.root,
 		base: context.base,
 		presence: context.presence,
-		packageJson: context.packageJson,
+		declaration: context.declaration,
 		testCases: params.testCases,
 		observer: runnerObserverOf({ context, name: params.name }),
 		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
@@ -2801,7 +2824,7 @@ async function judgeOnBase(params: {
 		root: context.root,
 		base: context.base,
 		presence: context.presence,
-		packageJson: context.packageJson,
+		declaration: context.declaration,
 		testCase,
 		observer: runnerObserverOf({ context, name: 'tdd red on the base' }),
 		...(context.headRunMs !== undefined && { headRunMs: context.headRunMs }),
@@ -2851,7 +2874,7 @@ async function runAndResolveGreen(params: {
 		return { result: runFailureResult({ subcommand: 'green', failure: modules }) }
 	const { cases, unlisted } = readRunCases({
 		root,
-		packageJson: admitted.packageJson,
+		declaration: admitted.declaration,
 		syncOutputs: admitted.syncOutputs,
 		modules,
 		files,
@@ -2925,7 +2948,7 @@ async function runGreen(params: {
 		root,
 		changedTestCode: [...testCode.keys()],
 		resolveModule: params.admission.resolveModule,
-		packageJson: context.packageJson,
+		declaration: context.declaration,
 		modules,
 	})
 	const at = context.now().toISOString()
@@ -3169,7 +3192,7 @@ async function arrivedPartOf(params: {
 	lotFolder: string | undefined
 }): Promise<{ lines: string[]; suffix: string }> {
 	const { context } = params
-	const { root, base, presence, packageJson } = context
+	const { root, base, presence, declaration } = context
 	const arrived = arrivedTestFilesOf({
 		root,
 		base,
@@ -3189,7 +3212,7 @@ async function arrivedPartOf(params: {
 				root,
 				base,
 				presence,
-				packageJson,
+				declaration,
 				testCases,
 				overlay: false,
 				observer: runnerObserverOf({ context, name: 'tdd green on the base' }),
@@ -3232,8 +3255,8 @@ async function runArrivedFiles(params: {
 		refusesOutsideErrors: true,
 	})
 	if ('failure' in modules) return modules
-	const { root, packageJson, syncOutputs } = context
-	const listed = readRunCases({ root, packageJson, syncOutputs, modules, files })
+	const { root, packageJson, declaration, syncOutputs } = context
+	const listed = readRunCases({ root, declaration, syncOutputs, modules, files })
 	const zeroCases = judgeZeroCaseFiles({
 		root,
 		configs: readVitestConfigs({ root }),
@@ -3277,6 +3300,7 @@ async function recordTddPart(params: {
 		folder,
 		root: context.root,
 		packageJson: context.packageJson,
+		declaration: context.declaration,
 		base: context.base,
 		presence: context.presence,
 		at: params.at,

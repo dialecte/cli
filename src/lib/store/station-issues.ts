@@ -11,6 +11,7 @@ import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { STATIONS } from '../stations/station-agents.constants.ts'
 import { createModuleResolver } from '../tdd/module-resolver.ts'
+import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { stubOnlyChange } from '../tdd/stub-shape.ts'
 import {
 	isPackageTestCode,
@@ -36,6 +37,7 @@ import { STORE_FILES } from './store.constants.ts'
 
 import type { LotEvent } from '../events/event.types.ts'
 import type { StationDefinition } from '../stations/station-agents.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { LastEnd } from './last-end.types.ts'
 import type { StationCheck } from './station-check.types.ts'
 import type {
@@ -118,8 +120,10 @@ export function runningStationCheck(params: {
 	cwd: string
 	verb: string
 	toTree?: string
+	/** The declaration the caller's run already read. */
+	declaration?: PackageDeclaration
 }): RunningStationCheck {
-	const { cwd, verb, toTree } = params
+	const { cwd, verb, toTree, declaration } = params
 	const lotFolder = ownLotFolderOf({ cwd })
 	if (lotFolder === undefined) return { kind: 'clear' }
 	const lot = basename(lotFolder)
@@ -127,7 +131,14 @@ export function runningStationCheck(params: {
 		make: function check() {
 			const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 			if (input === undefined) return { kind: 'clear' }
-			const made = stationIssuesCheck({ input, lotFolder, verb, toTree, packageRoot: cwd })
+			const made = stationIssuesCheck({
+				input,
+				lotFolder,
+				verb,
+				toTree,
+				packageRoot: cwd,
+				...(declaration && { declaration }),
+			})
 			if (made.kind === 'clear') return made
 			if (made.kind !== 'unchecked') return { kind: 'refused', lines: made.lines }
 			const station =
@@ -164,7 +175,7 @@ function judgedCheckOf(args: {
 	const last = readLastEnd({ lotFolder: params.lotFolder, worktree: root })
 	const { stretches, lost, startTree } = stretchesOf({ params, root, events, start, last })
 	// read only when a file differs: with nothing to judge, a package.json that does not read refuses nothing
-	let read: Pick<StationIssuesInput, 'packageJson' | 'syncOutputs'> | undefined
+	let read: Pick<StationIssuesInput, 'declaration' | 'syncOutputs'> | undefined
 	const issues = new Map<string, StationIssue>()
 	const changedSince = new Set<string>()
 	const textGone = new Set<string>()
@@ -176,7 +187,10 @@ function judgedCheckOf(args: {
 			: packagesBelow({ root, tree: startTree ?? stretches[0].fromTree })
 	for (const stretch of stretches) {
 		if (treeDiffOf({ root, ...stretch }).length === 0) continue
-		read ??= { packageJson: readPackageJson(root), syncOutputs: readSyncOutputs(root) }
+		read ??= {
+			declaration: judgedDeclarationOf({ given: params.declaration, root }),
+			syncOutputs: readSyncOutputs(root),
+		}
 		const input = { root, station, ...read, ...stretch }
 		const foreign = foreignFilesOf({ ...input, isUnjudged: below?.holds })
 		const gone = goneTextsOf({ root, tree: stretch.fromTree, foreign })
@@ -353,17 +367,32 @@ function startTreeOf(params: {
 		: { lost: fillMessage({ template: STATION_ISSUES_LINES.startTreeGone, values }) }
 }
 
+/** The declaration the check judges by: the caller's, else the package's at its lot base. */
+function judgedDeclarationOf(params: {
+	given: PackageDeclaration | undefined
+	root: string
+}): PackageDeclaration {
+	const { root } = params
+	return (
+		params.given ??
+		declarationOrManifest({
+			read: readPackageDeclaration({ root }),
+			packageJson: readPackageJson(root),
+		})
+	)
+}
+
 /** The differing files of a kind the station does not write, less what a generator run made. */
 function foreignFilesOf(
 	input: StationIssuesInput & { toTree: string; isUnjudged?: (file: string) => boolean },
 ): ForeignFile[] {
-	const { root, station, fromTree, toTree, events, packageJson, syncOutputs, isUnjudged } = input
+	const { root, station, fromTree, toTree, events, declaration, syncOutputs, isUnjudged } = input
 	const writes = definitionOf(station)?.writes ?? []
 	const files = treeDiffOf({ root, fromTree, toTree })
 	return outsideGenerators({ root, fromTree, toTree, files, events }).flatMap(
 		function foreignOf(file) {
 			if (isUnjudged?.(file)) return []
-			const kind = kindOfFile({ root, file, packageJson, syncOutputs })
+			const kind = kindOfFile({ root, file, declaration, syncOutputs })
 			return kind === undefined || writes.includes(kind) ? [] : [{ file, kind }]
 		},
 	)
@@ -438,7 +467,7 @@ function objectIdOf(content: string): string {
  * file changed since then imports and no production file imports: test helpers in the wrong folder.
  */
 function testHelpersOf(params: HelperSearch): ReadonlySet<string> {
-	const { root, fromTree, toTree, packageJson, syncOutputs } = params
+	const { root, fromTree, toTree, declaration, syncOutputs } = params
 	const started = new Set(filesOfTree({ root, tree: fromTree }))
 	const recorded = recordedProductionOf(root)
 	const added = params.files.filter((file) => !started.has(file) && !recorded.has(file))
@@ -459,13 +488,13 @@ function testHelpersOf(params: HelperSearch): ReadonlySet<string> {
 		)
 	}
 	const changedTests = treeDiffOf({ root, fromTree, toTree }).filter((file) =>
-		isPackageTestCode({ root, file, packageJson }),
+		isPackageTestCode({ root, file, declaration }),
 	)
 	const byTests = importedBy(changedTests)
 	const named = added.filter((file) => byTests.has(file))
 	if (named.length === 0) return new Set()
 	const production = filesOfTree({ root, tree: toTree }).filter((file) =>
-		isProductionPath({ root, file, packageJson, syncOutputs }),
+		isProductionPath({ root, file, declaration, syncOutputs }),
 	)
 	const byProduction = importedBy(production)
 	return new Set(named.filter((file) => !byProduction.has(file)))

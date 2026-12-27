@@ -8,6 +8,7 @@ import type { CaseProof } from './case-proof.types.ts'
 import type { UnaccountedRed } from './green-books.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type { MovedEntryUseLine } from './moved-entry-use.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
 import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
@@ -719,6 +720,8 @@ export type TddExemption =
 export type TddContext = {
 	root: string
 	packageJson: PackageJson
+	/** The run's declaration, read once at the lot base: what every judge takes. */
+	declaration: PackageDeclaration
 	json: boolean
 	/** `status --flags`: only the cases whose receipts carry a flag. */
 	flagsOnly: boolean
@@ -952,7 +955,7 @@ export type TestDependenciesParams = {
 	changedTestCode: readonly string[]
 	resolveModule: ModuleResolver
 	/** Its declared production folders; none when not given. */
-	packageJson?: PackageJson
+	declaration?: PackageDeclaration
 	/** The modules the run reported: a pytest test file's dependencies are the ones its run used. */
 	modules?: readonly ReportedModule[]
 }

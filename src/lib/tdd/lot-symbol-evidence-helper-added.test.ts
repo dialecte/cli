@@ -22,6 +22,7 @@ import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
 import { BASE_RED_SCENARIO_TIMEOUT } from '../../../test/tdd-runners-base-red-workspace.constants.ts'
 import { readPackageJson } from '../package-json.ts'
 import { runCaseOnBase } from './base-red.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -60,7 +61,7 @@ describe('a lot-added helper reaching a lot-added production module', () => {
 				root,
 				base: 'HEAD',
 				presence: presenceOf({ root, base: 'HEAD' }),
-				packageJson: readPackageJson(root),
+				declaration: declarationOfManifest(readPackageJson(root)),
 				testCase: {
 					file: ADD_TEST_FILE,
 					name: ONE_CASE_NAME,

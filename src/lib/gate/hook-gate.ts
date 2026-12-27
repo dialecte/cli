@@ -42,6 +42,11 @@ import { createStepProgress } from '../progress/step-progress.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
+import {
+	declarationOfManifest,
+	declarationOrManifest,
+	readPackageDeclaration,
+} from '../tdd/package-declaration.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { testsRecordFolderOf } from '../tdd/tests-record.ts'
@@ -91,6 +96,7 @@ import type { GateStore } from '../gate-records/gate-sequence.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { Refusal } from '../refusal.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { GateRunBase, HandoverBase, UsedGateBase } from './gate-base.types.ts'
 import type { BasedGateSteps, GateStep, GeneratorChange } from './gate-config.types.ts'
@@ -154,8 +160,17 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// commit before any other step
 	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
 	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
+	// the declaration, read once at the lot base: every step that judges a file takes it
+	const declaration =
+		base === undefined
+			? declarationOfManifest(packageJson)
+			: declarationOrManifest({
+					read: readPackageDeclaration({ root: params.cwd }),
+					packageJson,
+				})
 	const guards = runHookGuards({
 		cwd: params.cwd,
+		declaration,
 		packageJson,
 		lot,
 		base,
@@ -183,6 +198,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// a declared hook list (a package whose suite runs on CI) commits on the tdd receipts of the lot first
 	const own = await runOwnHookSteps({
 		cwd: params.cwd,
+		declaration,
 		prepared,
 		live: params.live,
 		recorder,
@@ -726,6 +742,7 @@ async function runOwnHookSteps(params: {
 	/** The line naming why the lot's own tier runs, shown once after the guards. */
 	fallbackLine: string | undefined
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
 }): Promise<OwnHookSteps> {
 	const { packageJson, tree } = params.prepared
 	const { results: guardParts, durations: guardDurations } = params.guards
@@ -743,7 +760,7 @@ async function runOwnHookSteps(params: {
 	// a declared partial commit skips the tdd step: the receipts prove the lot's last commit, never an earlier one's
 	if (declared !== undefined) {
 		// the skip is no cover for a frozen test edited in an entry: the check runs before it (FRZ-W)
-		const frozen = frozenEditStepOf({ cwd: params.cwd })
+		const frozen = frozenEditStepOf({ cwd: params.cwd, declaration: params.declaration })
 		const skipped =
 			'step' in frozen
 				? frozen.step
@@ -768,6 +785,7 @@ async function runOwnHookSteps(params: {
 		tree,
 		base: params.base,
 		syncOutputs: params.syncOutputs,
+		declaration: params.declaration,
 	})
 	const duration = finishPart()
 	running?.finish(...renderStepLines(result).map((line) => textOf([line])))
@@ -802,6 +820,7 @@ function runHookGuards(params: {
 	base: TddBase | { failure: string } | undefined
 	tree: string
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
 }): OwnHookSteps {
 	const { cwd, packageJson, lot, base } = params
 	const results: StepResult[] = []
@@ -815,7 +834,14 @@ function runHookGuards(params: {
 	}
 	if (base === undefined) return { results, durations }
 	const designStarted = performance.now()
-	const design = runHookDesignStep({ cwd, packageJson, lot, base, syncOutputs: params.syncOutputs })
+	const design = runHookDesignStep({
+		cwd,
+		packageJson,
+		lot,
+		base,
+		syncOutputs: params.syncOutputs,
+		declaration: params.declaration,
+	})
 	if (design !== undefined) {
 		results.push(design)
 		durations.set(design, performance.now() - designStarted)

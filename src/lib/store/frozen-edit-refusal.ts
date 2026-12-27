@@ -6,6 +6,7 @@ import { listWorkingChanges } from '../gate-records/state-hash.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readManifest } from '../package-json.ts'
 import { fileFreezeOf } from '../tdd/file-freeze.ts'
+import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { hashTestCode, hashText, isPackageTestCode, readLedger } from '../tdd/tdd-files.ts'
 import { REVISING_STATION } from '../tdd/tdd.constants.ts'
 import { FROZEN_EDIT_AGAIN, FROZEN_EDIT_LINES } from './frozen-edit-refusal.constants.ts'
@@ -186,8 +187,14 @@ function changedTestFiles(comparison: FrozenComparison): FrozenEditFile[] {
 			: listWorkingChanges(worktree)
 					.filter((file) => existsSync(join(worktree, file)))
 					.sort()
+	const declaration =
+		comparison.declaration ??
+		declarationOrManifest({
+			read: readPackageDeclaration({ root: worktree }),
+			packageJson: manifest.manifest,
+		})
 	return changed
-		.filter((file) => isPackageTestCode({ root: worktree, file, packageJson: manifest.manifest }))
+		.filter((file) => isPackageTestCode({ root: worktree, file, declaration }))
 		.map((file) => ({ state: 'changed', file }))
 }
 

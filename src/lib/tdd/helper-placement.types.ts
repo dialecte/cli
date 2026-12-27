@@ -1,10 +1,10 @@
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { ModuleResolver, SyncOutputs, TddLedger } from './tdd.types.ts'
 import type { ChangeQuery } from './test-code-presence.types.ts'
 
 /** What the check reads: the change since the base, the package, the run's module resolver, and the ledger's production states (every base). */
 export type MisplacedHelperQuery = ChangeQuery & {
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 	resolveModule: ModuleResolver
 	ledger: TddLedger

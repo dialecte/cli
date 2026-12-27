@@ -8,6 +8,7 @@ import {
 	LISTING_PACKAGE_JSON,
 } from '../../../test/case-listing-failure.constants.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import { readRunCases } from './select-cases.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -44,7 +45,7 @@ describe('readRunCases: a file whose module in one project holds errors and no c
 
 		const read = readRunCases({
 			root,
-			packageJson: LISTING_PACKAGE_JSON,
+			declaration: declarationOfManifest(LISTING_PACKAGE_JSON),
 			modules,
 			files: [changed],
 			syncOutputs: { owned: [], tracked: new Set() },
