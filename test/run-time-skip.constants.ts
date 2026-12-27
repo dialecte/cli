@@ -135,6 +135,18 @@ export const GATED_WITH_OPTIONS_TODO_TEXT = [
 	'',
 ].join('\n')
 
+/** A gated case in a suite whose options skip it: the source skips it. */
+export const SUITE_OPTIONS_SKIP_TEXT = [
+	"import { describe, expect, it } from 'vitest'",
+	'',
+	"describe('s', { skip: true }, () => {",
+	`\tit.skipIf(process.env.${RUN_SKIP_VARIABLE})('a', () => {`,
+	'\t\texpect(1).toBe(1)',
+	'\t})',
+	'})',
+	'',
+].join('\n')
+
 /** A pytest file of two cases skipped by a true `skipif` mark. */
 export const PYTEST_SKIPPED_TEXT = [
 	'import pytest',

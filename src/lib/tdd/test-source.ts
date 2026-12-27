@@ -326,12 +326,16 @@ export function conditionGatedReader(params: {
 /** The test call is gated by run-time conditions only, and nothing in its source skips it. */
 function isRunTimeGated(indexed: ts.CallExpression): boolean {
 	const node = outermostCallOf(indexed)
-	const gates = gatesOnPath(node)
+	const suites = suiteCallsOf(node)
+	const gates = [
+		gatesOnChain(node),
+		...suites.map((suite) => gatesOnChain(suite.expression)),
+	].flat()
 	return (
 		gates.length > 0 &&
 		gates.every(reachesRunTimeGate) &&
 		!isSkippedAsWritten(node) &&
-		!hasSkipOption(node)
+		![node, ...suites].some(hasSkipOption)
 	)
 }
 
@@ -361,9 +365,9 @@ function reachesRunTimeGate(gate: ts.CallExpression): boolean {
 	return gate.arguments.length > 0 && reachesRunTimeLeaf(gate.arguments[0])
 }
 
-/** The `skipIf` / `runIf` calls on the callee chain of a test call and of the suite calls whose arguments hold it. */
-function gatesOnPath(node: ts.CallExpression): ts.CallExpression[] {
-	const gates = gatesOnChain(node)
+/** The suite calls around a case call, the nearest first. */
+function suiteCallsOf(node: ts.CallExpression): ts.CallExpression[] {
+	const suites: ts.CallExpression[] = []
 	for (
 		let child: ts.Node = node, parent = node.parent;
 		parent;
@@ -374,8 +378,8 @@ function gatesOnPath(node: ts.CallExpression): ts.CallExpression[] {
 			parent.arguments.some((argument) => argument === child) &&
 			isSuiteCallee(parent.expression)
 		)
-			gates.push(...gatesOnChain(parent.expression))
-	return gates
+			suites.push(parent)
+	return suites
 }
 
 function gatesOnChain(callee: ts.Expression): ts.CallExpression[] {
@@ -389,7 +393,7 @@ function gatesOnChain(callee: ts.Expression): ts.CallExpression[] {
 	return []
 }
 
-/** The case call's options object literal holds `skip: true` or `todo: true`. */
+/** The options object literal of a case or suite call holds `skip: true` or `todo: true`. */
 function hasSkipOption(node: ts.CallExpression): boolean {
 	return node.arguments.some(
 		(argument) =>
@@ -426,10 +430,15 @@ function reachesRunTimeLeaf(node: ts.Expression): boolean {
 	)
 		return reachesRunTimeLeaf(node.expression)
 	if (ts.isPrefixUnaryExpression(node))
-		return PASS_THROUGH_PREFIX_OPERATORS.includes(node.operator) && reachesRunTimeLeaf(node.operand)
+		return (
+			PASS_THROUGH_PREFIX_OPERATORS.includes(ts.tokenToString(node.operator) ?? '') &&
+			reachesRunTimeLeaf(node.operand)
+		)
 	if (ts.isBinaryExpression(node))
 		return (
-			!NON_PASS_THROUGH_BINARY_OPERATORS.includes(node.operatorToken.kind) &&
+			!NON_PASS_THROUGH_BINARY_OPERATORS.includes(
+				ts.tokenToString(node.operatorToken.kind) ?? '',
+			) &&
 			(reachesRunTimeLeaf(node.left) || reachesRunTimeLeaf(node.right))
 		)
 	if (ts.isConditionalExpression(node))

@@ -22,6 +22,7 @@ import {
 	RUN_SKIP_TEXT,
 	RUN_TIME_FORMS,
 	SKIP_AROUND_GATED_TEXT,
+	SUITE_OPTIONS_SKIP_TEXT,
 } from '../../../test/run-time-skip.constants.ts'
 import { everyCaseSelected } from './run-time-skip.constants.ts'
 import { unlistedZeroCaseFiles } from './tdd-state.ts'
@@ -260,6 +261,13 @@ const ROWS: { id: string; title: string; actual: () => unknown; expected: unknow
 					file === TEST_FILE && name === 'case 1' && project === 'unit',
 			}),
 		expected: refusal(EXPECTED_SKIPPED_AT_RUN_REASON),
+	},
+	{
+		id: 'Z17',
+		title:
+			'a gated case in a suite whose options hold `skip: true` → the reason true for every skip',
+		actual: () => refusalsOf({ text: SUITE_OPTIONS_SKIP_TEXT }),
+		expected: refusal(ZERO_CASE_REASONS.allSkipped),
 	},
 ]
 

@@ -333,9 +333,9 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing` (a run that skipped every case, at least one case the run selected going through `skipIf(<expression>)`
     or `runIf(<expression>)` whose argument reaches a name, a call or a member access a run decides, and no
     `skipIf` / `runIf` on its path with a source-decided argument such as a literal, no `.skip` / `.todo`, no
-    `{ skip: true }` / `{ todo: true }`: every other all-skipped file keeps `every case is skipped`; the
+    `{ skip: true }` / `{ todo: true }` on the case or a suite around it: every other all-skipped file keeps `every case is skipped`; the
     cases are listed with hashes, so a person accept reaches them). A refused file is never frozen, and the
-    gate's tdd step fails on `every case is skipped` with the same reason; for a run-time skip the gate's
+    gate's tdd step fails on it with the same reason, except for a run-time skip: the gate's
     collect gives no zero-case refusal (a collect cannot tell a skip at this run): it fails on `test code
     changed outside tdd red` and `missing receipt`. A file no runner holds (a Playwright spec, a type test)
     is no test file: it leaves the selection with `outside  <file>  not a test file of a known runner (no
