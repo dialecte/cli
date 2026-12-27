@@ -880,18 +880,6 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     the call before any check (exit 1, nothing written, the event could not be written); every end
     records the ledger's entry count and the fingerprint of its last entry, a retry never compares
     them
-  station end - a review reads one content: every end records change and tests (sha256 over the mode
-    and content id before and after of each file differing from the lot base, all files and test
-    code alone), and the end of a judging station with a word of its own is refused (exit 2, nothing
-    written), after the checks above, when change differs from its start's: the refusal names the
-    files that differ from the start's tree (none when git no longer holds it) and two routes, put
-    them back or end with --verdict failed and review again; a file a gate generator rewrote during
-    the review counts; when the fingerprints cannot be read, such an end is refused, and any other
-    end (failed and limit too) is written without them with one line, ! lot station: not checked:
-    the content this end hands over: ...; a judging end whose start recorded no change is written
-    with neither, and with a word of its own says that this review covers nothing; these lines are
-    in uncheckedLines under --json and no event records them; a simulated lot with no worktree, or
-    one whose worktree folder is gone, records neither
   station end - also refused (exit 2, nothing written, the station left open), whatever its end
     word, after the frozen test code, while the station wrote a file it may not write: a start
     records stateHash and stateTree, the worktree's tree as it starts (a start that cannot read it
@@ -914,6 +902,18 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     checks, each once (unchecked); --json holds the printed lines as uncheckedLines, with the line
     of an end written without its fingerprints (next note); a read it needs that fails refuses the
     end (exit 2, nothing written), naming the read and the route
+  station end - a review reads one content: every end records change and tests (sha256 over the mode
+    and content id before and after of each file differing from the lot base, all files and test
+    code alone), and the end of a judging station with a word of its own is refused (exit 2, nothing
+    written), after the checks above, when change differs from its start's: the refusal names the
+    files that differ from the start's tree (none when git no longer holds it) and two routes, put
+    them back or end with --verdict failed and review again; a file a gate generator rewrote during
+    the review counts; when the fingerprints cannot be read, such an end is refused, and any other
+    end (failed and limit too) is written without them with one line, ! lot station: not checked:
+    the content this end hands over: ...; a judging end whose start recorded no change is written
+    with neither, and with a word of its own says that this review covers nothing; these lines are
+    in uncheckedLines under --json and no event records them; a simulated lot with no worktree, or
+    one whose worktree folder is gone, records neither
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and

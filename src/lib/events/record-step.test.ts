@@ -651,3 +651,62 @@ describe('a step end that ran generators', { timeout: SCRATCH_REPOSITORY_TIMEOUT
 		}).toEqual({ generated: GENERATED, unknownFields: 0 })
 	})
 })
+
+describe('the tests fingerprint of an end', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
+	function endOf(params: { lot: StepLot; tests: () => string }) {
+		const warnings = warningCollector()
+		const handle = startStep({
+			cwd: params.lot.worktree,
+			step: 'tdd-red',
+			heavy: false,
+			warn: warnings.warn,
+		})
+		handle.end({ exit: 0, stateHash: 'state-hash', tests: params.tests })
+		const [end] = stepEventsOf(params.lot).filter((event) => event.kind === 'step.end')
+
+		return { stateHash: end?.stateHash, tests: end?.tests, lines: warnings.lines }
+	}
+
+	it('one given → written on the end', () => {
+		const lot = createStepLot()
+
+		expect(endOf({ lot, tests: () => 'tests-fingerprint' })).toEqual({
+			stateHash: 'state-hash',
+			tests: 'tests-fingerprint',
+			lines: [],
+		})
+	})
+
+	it('one that cannot be read → the end written without it, with one line', () => {
+		const lot = createStepLot()
+		function unreadable(): string {
+			throw new Error('git cannot answer')
+		}
+
+		expect(endOf({ lot, tests: unreadable })).toEqual({
+			stateHash: 'state-hash',
+			tests: undefined,
+			lines: ['events: tests fingerprint not recorded: git cannot answer'],
+		})
+	})
+
+	it('a step outside every lot → never asked', () => {
+		let asked = 0
+		const handle = startStep({
+			cwd: temporaryFolder('dialecte-no-lot-'),
+			step: 'tdd-red',
+			heavy: false,
+			warn: () => undefined,
+		})
+		handle.end({
+			exit: 0,
+			stateHash: null,
+			tests: () => {
+				asked += 1
+				return 'tests-fingerprint'
+			},
+		})
+
+		expect(asked).toBe(0)
+	})
+})

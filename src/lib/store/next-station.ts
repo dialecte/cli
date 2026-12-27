@@ -1,5 +1,6 @@
 import { isOwnWord } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { reviewCoverageOf } from '../review-rounds/review-coverage.ts'
 import {
 	AGAIN_VERDICTS,
 	EDIT_STATIONS,
@@ -145,7 +146,12 @@ function indexEntry(params: {
 	if (entry.kind === 'check') {
 		if (entry.throwaway || isNarrowedGreen(entry)) return
 		const points = index.checks.get(entry.check) ?? []
-		points.push({ position, passed: entry.passed, stateHash: entry.stateHash })
+		points.push({
+			position,
+			passed: entry.passed,
+			stateHash: entry.stateHash,
+			tests: entry.tests,
+		})
 		index.checks.set(entry.check, points)
 		return
 	}
@@ -202,6 +208,7 @@ function placeEnd(params: {
 		exit: entry.exit,
 		start,
 		stateHash: entry.stateHash,
+		tests: entry.tests,
 	}
 	if (station === 'independent-reviewer') index.independentEnds.push(end)
 	else if (station === 'fixer' && followsIndependentFix(index)) index.independentFixerEnds.push(end)
@@ -354,6 +361,18 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 			why: whyOf({ name: 'notImplementedLow', values: { step } }),
 		})
 	const review = lastEndOf({ ends, station: 'test-reviewer', after: red })
+	const tests = walk.index.checks.get('tdd-red')?.find((point) => point.position === red)?.tests
+	// a person's skip is an end recorded alone: it read nothing and keeps the order rule
+	const skipped = review?.start === null && review.verdict === 'approve'
+	const approval = tests === undefined || skipped ? undefined : approvalOfTests({ ends, tests })
+	if (approval !== undefined)
+		return implementationNext({
+			walk,
+			ends,
+			step,
+			after: Math.max(red, approval.position),
+			why: whyOf({ name: 'notImplemented', values: { step } }),
+		})
 	if (review === undefined)
 		return stationNext({
 			walk,
@@ -365,6 +384,14 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 	if (!isOwnWord({ station: review.station, verdict: review.verdict }))
 		return judgedAgainNext({ walk, end: review, subject: `${review.station} step ${step}`, step })
 	if (review.verdict === 'back') return testReviewBackNext({ walk, ends, step, review })
+	// with a fingerprinted red, an approve that did not read its tests is no review of them
+	if (tests !== undefined && !skipped)
+		return stationNext({
+			walk,
+			station: 'test-reviewer',
+			step,
+			why: whyOf({ name: 'testsNotReviewed', values: { step } }),
+		})
 	return implementationNext({
 		walk,
 		ends,
@@ -372,6 +399,33 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 		after: review.position,
 		why: whyOf({ name: 'notImplemented', values: { step } }),
 	})
+}
+
+/**
+ * The step's test review that approves the red's tests: the last one that read exactly them decides, before or after the
+ * red; `undefined` when it does not approve. The implementer's last `back` says a test is wrong: no earlier one stands.
+ */
+function approvalOfTests(params: { ends: PlacedEnd[]; tests: string }): PlacedEnd | undefined {
+	const { ends, tests } = params
+	const wrong = [...ends]
+		.reverse()
+		.find((end) => end.station === 'implementer' && end.verdict === 'back')
+	const reviews = ends.filter(
+		(end) =>
+			end.station === 'test-reviewer' &&
+			end.position > (wrong?.position ?? -1) &&
+			isOwnWord({ station: end.station, verdict: end.verdict }),
+	)
+	const coverage = reviewCoverageOf({
+		readings: reviews.map((end) => ({
+			content: end.tests,
+			word: end.verdict === 'approve' ? 'approve' : 'asks-fixes',
+			by: String(end.position),
+		})),
+		content: tests,
+	})
+	if (coverage.kind !== 'covered') return undefined
+	return reviews.find((review) => String(review.position) === coverage.by)
 }
 
 /** Row 6 after a `back`: the test-writer again, or the person at the limit; the count resets on an approval. */

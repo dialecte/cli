@@ -33,6 +33,10 @@ export type TimelineEntry =
 			exit?: number
 			/** The hash of the worktree's state the station handed over (D29); absent in older events. */
 			stateHash?: string
+			/** The fingerprint of the lot's own change the end hands over; absent in older events. */
+			change?: string
+			/** The same over the test code alone. */
+			tests?: string
 			/** When it ended: the event's `at`. The walk ignores it. */
 			at?: string
 	  }
@@ -45,6 +49,8 @@ export type TimelineEntry =
 			narrowed?: boolean
 			/** The hash of the state the check ran on (D29). */
 			stateHash?: string
+			/** The fingerprint of the test code a `tdd red` ran; absent when it could not be read. */
+			tests?: string
 			/** When it ended: the event's `at`, or a gate record's `result.at`. The walk ignores it. */
 			at?: string
 	  }
@@ -94,13 +100,21 @@ export type PlacedEnd = {
 	start: number | null
 	/** The state hash of the tree the station handed over (D29); undefined in older events. */
 	stateHash: string | undefined
+	/** The fingerprint of the test code the end hands over; undefined in older events. */
+	tests: string | undefined
 }
 
 /** Who makes a claim a check proves: an implementer, or a fixer (a review round's or the independent review's). */
 export type ClaimRole = 'implementer' | 'fixer'
 
 /** A check entry that may count: never a throwaway; with the state hash it ran on, when known (D29). */
-export type CheckPoint = { position: number; passed: boolean; stateHash: string | undefined }
+export type CheckPoint = {
+	position: number
+	passed: boolean
+	stateHash: string | undefined
+	/** A `tdd red`'s: the fingerprint of the test code it ran. */
+	tests: string | undefined
+}
 
 /** A start with no end anywhere in the timeline. */
 export type OpenStart = Extract<TimelineEntry, { kind: 'station.start' }>

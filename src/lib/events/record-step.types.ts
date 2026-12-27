@@ -83,6 +83,11 @@ export type EndStepParams = {
 	 * outside any lot does no hash work (R3-2).
 	 */
 	stateHash: string | null | (() => string | null)
+	/**
+	 * The fingerprint of the test code the end carries, asked only when the end is written; it throws when it cannot
+	 * be read: the end is then written without it, with its own line.
+	 */
+	tests?: () => string
 	/** The check key of the record the run wrote (a gate, contrib or commit-hook run); left out by a step with none. */
 	key?: CheckKey
 	/** A rehearsal's lots: each lot's tree and its decision; left out by every other step. */

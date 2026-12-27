@@ -103,6 +103,8 @@ const STEP_FIELDS: readonly string[] = [
 	'outcome',
 	'durationMs',
 	'stateHash',
+	// a `tdd red`: the fingerprint of the test code it ran
+	'tests',
 	'reuse',
 	'parts',
 	'partsTotal',

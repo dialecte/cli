@@ -5,6 +5,7 @@
  */
 import { join } from 'node:path'
 
+import { errorTextOf } from '../error-reason.ts'
 import { realPathOf } from '../file-system.ts'
 import { printOut, textOf } from '../print/print.ts'
 import { onSignalExit } from '../progress/interrupt-forwarding.ts'
@@ -22,6 +23,7 @@ import {
 	FOREIGN_STEP_LINE,
 	MARKERS_NOT_WRITTEN_PREFIX,
 	NOT_RECORDED_PREFIX,
+	TESTS_NOT_RECORDED_PREFIX,
 } from './record-step.constants.ts'
 import { worktreeCliOf } from './worktree-cli.ts'
 import { cutEvent, makeEnvelope, writeEvent } from './write-event.ts'
@@ -51,6 +53,17 @@ export function startStep(params: StartStepParams): StepHandle {
 	const warnOnce = onceWarner(warn)
 	// the markers have their own line and their own once-slot: a marker failure never hides an events one
 	const warnMarkersOnce = onceWarner(warn)
+	const warnTestsOnce = onceWarner(warn)
+	/** The `tests` field of an end, asked of `tests`; none, with its own line, when it cannot be read. */
+	function testsFieldOf(tests: EndStepParams['tests']): { tests?: string } {
+		if (tests === undefined) return {}
+		try {
+			return { tests: tests() }
+		} catch (error) {
+			warnTestsOnce(`${TESTS_NOT_RECORDED_PREFIX}${errorTextOf(error)}`)
+			return {}
+		}
+	}
 	/** Runs `work`; a failure becomes the one events warning line, and the answer is undefined. */
 	function safely<Value>(work: () => Value): Value | undefined {
 		try {
@@ -132,6 +145,7 @@ export function startStep(params: StartStepParams): StepHandle {
 				...(ending.outcome === undefined ? { exit: ending.exit } : { outcome: ending.outcome }),
 				durationMs: Date.now() - startedAt,
 				stateHash: typeof ending.stateHash === 'function' ? ending.stateHash() : ending.stateHash,
+				...testsFieldOf(ending.tests),
 				...(ending.reuse === undefined ? {} : { reuse: ending.reuse }),
 				...(ending.key === undefined ? {} : { key: ending.key }),
 				...(ending.lots === undefined ? {} : { lots: ending.lots }),

@@ -135,7 +135,65 @@ const TIME_CASES: Case[] = [
 			{ kind: 'check', check: 'gate-fast', passed: true, throwaway: false, at: timeAtSecond(3) },
 		],
 	},
+	{
+		title: 'a red carries its tests fingerprint, a station end its change and tests',
+		build: (lot) => {
+			appendLotEvents({
+				lot,
+				events: [
+					...stationMove({ lot, station: 'test-writer', step: 1, start: 1, end: 2 }),
+					...withFields(checkMove({ lot, check: 'tdd-red', start: 3, end: 4 }), 'step.end', {
+						tests: 'tests-of-the-red',
+					}),
+					...withFields(
+						stationMove({ lot, station: 'test-reviewer', step: 1, start: 5, end: 6 }),
+						'station.end',
+						{ change: 'change-read', tests: 'tests-read' },
+					),
+				],
+			})
+		},
+		expected: [
+			START_OF_TEST_WRITER,
+			{
+				kind: 'station.end',
+				run: 'run-test-writer-1',
+				station: 'test-writer',
+				step: 1,
+				at: timeAtSecond(2),
+			},
+			{
+				kind: 'check',
+				check: 'tdd-red',
+				passed: true,
+				throwaway: false,
+				tests: 'tests-of-the-red',
+				at: timeAtSecond(4),
+			},
+			{
+				kind: 'station.start',
+				run: 'run-test-reviewer-5',
+				station: 'test-reviewer',
+				step: 1,
+				at: timeAtSecond(5),
+			},
+			{
+				kind: 'station.end',
+				run: 'run-test-reviewer-5',
+				station: 'test-reviewer',
+				step: 1,
+				change: 'change-read',
+				tests: 'tests-read',
+				at: timeAtSecond(6),
+			},
+		],
+	},
 ]
+
+/** The events with `fields` added to each one of `kind`. */
+function withFields(events: LotEvent[], kind: string, fields: Record<string, string>): LotEvent[] {
+	return events.map((event) => (event.kind === kind ? { ...event, ...fields } : event))
+}
 
 describe('runPositionOf', () => {
 	for (const row of POSITION_ROWS)
