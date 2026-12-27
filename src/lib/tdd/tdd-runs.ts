@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { resultOf } from '../command-result.ts'
 import { hasFlag } from '../config.ts'
 import { ownLotFolderOf } from '../design/design-gate.ts'
+import { errorTextOf } from '../error-reason.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackagePrefix } from '../package-path.ts'
 import { jsonOf } from '../print/print.ts'
@@ -62,7 +63,7 @@ export async function recordedTddRun(params: {
 			},
 		})
 	} catch (error) {
-		const cause = error instanceof Error ? error.message : String(error)
+		const cause = errorTextOf(error)
 		warn(fillMessage({ template: TDD_RUN_NOT_RECORDED, values: { cause } }))
 	}
 	return result
