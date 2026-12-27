@@ -19,7 +19,7 @@ export type RemovableIgnoredParameters = {
 	 */
 	archivedDeclarations?: readonly CountedArchive[]
 	/**
-	 * The hooks folder the repository configures (`core.hooksPath` as written, such as `.husky/_`); `null` when
+	 * The hooks folder the repository configures (`core.hooksPath` as git reads a path, such as `.husky/_`); `null` when
 	 * it configures none. Default: read from git config.
 	 */
 	hooksFolder?: string | null
