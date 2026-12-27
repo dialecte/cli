@@ -1,7 +1,7 @@
 /**
  * The base run of a case that fails at the base on a name the lot adds (rows U1-U7): refused and
  * `cannotJudge` with the evidence when the failure is of a kind a missing name explains; refused as today otherwise;
- * a red kind never converted.
+ * a red kind never converted. A case the base ran and failed says so, never beside `cannotJudge` (row U9).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -230,6 +230,18 @@ describe(
 			expect(verdict).toMatchObject({ kind: 'refused' })
 			expect(verdict).not.toHaveProperty('cannotJudge')
 			expect(verdict).not.toHaveProperty('evidence')
+		})
+
+		it('U9 a case the base ran and failed says so, one it cannot judge does not', async () => {
+			const unjudged = await runOnBase({ written: HELPER_WRITTEN, dependencies: [HELPER_FILE] })
+			const judged = await runOnBase({
+				written: { [ADD_FILE]: ADD_KEPT_AND_MULTIPLY_TEXT, [ADD_TEST_FILE]: OLD_NAMES_TEST_TEXT },
+			})
+
+			expect(unjudged).toMatchObject({ kind: 'refused', cannotJudge: true })
+			expect(unjudged).not.toHaveProperty('failedOnBase')
+			expect(judged).toMatchObject({ kind: 'refused', failedOnBase: true })
+			expect(judged).not.toHaveProperty('cannotJudge')
 		})
 	},
 )

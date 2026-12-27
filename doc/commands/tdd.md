@@ -72,7 +72,9 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
         names and the file the lot adds; a name is an export or a key of an exported object, also in
         a file whose change is not additive. Only a constants or types file is held back that way; a
         case failing by assertion that itself reads a new export of such a file is refused: write
-        the value in the test
+        the value in the test; refused (exit 2, nothing run, no receipt) while a merge, a squash
+        merge or a rebase is in progress in the worktree: finish it and commit it first (a squash
+        merge: undo it, merge without --squash)
   green - a case whose red a sibling's freeze outdated (its red no longer proves its test code: its
           test code changed since) is refused, not finished: in a test-writer station (lot station
           <lot> start test-writer --step <n>) declare it with lot revised <case> <reason>, then run
@@ -99,7 +101,17 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           case with no receipt whose file holds a counted red under a cut title of it (a title
           vitest cut with an ellipsis, quotes folded on both names) is refused with one line per cut
           and whole pair, giving the route lot moved <cut> <whole> "<reason>", then tdd red, then
-          tdd green
+          tdd green; refused (exit 2, nothing run, no receipt) while a merge, a squash merge or a
+          rebase is in progress in the worktree: finish it and commit it first (a squash merge: undo
+          it, merge without --squash); an untargeted green at a lot base that moved since the lot's
+          cut also runs the test files the base changed since then (not those the lot changed): a
+          case that fails here and passes on the plain base is refused with the route (in a
+          test-writer station: edit it, lot revised <file>::<case>, tdd red, which records it
+          revised, tdd green), a case that fails on the base too is named arrived and not counted,
+          one the base cannot judge, a file that cannot load, a run that fails or a cut that cannot
+          be read is refused; an arrived file that runs no case is named outside and not counted; a
+          case the lot stops from running is not noticed yet; no receipt is written for an arrived
+          case; the summary ends with the arrived counts
   parts - a green naming no test file or case, in a lot's own worktree whose package declares
           dialecte.gate.hook, first runs that list's steps that do not count tests (the green judges
           the tests itself), scoped to the base as the commit hook runs them: a failing step refuses
@@ -617,6 +629,13 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     or a lot base git cannot read, fails the command. The first details line of the gate's tdd step (none when
     the step is skipped) reads `tdd base: <short sha> (<source>)`, the source one of `--base`,
     `lot base <ref>`, `HEAD (no base branch found)`.
+  - While a merge, a squash merge or a rebase is in progress in the worktree, `red` and `green` refuse (exit 2,
+    nothing run, no receipt): finish it and commit it first (a squash merge: undo it, merge without `--squash`).
+  - Once the base has moved since the lot's cut, an untargeted `green` also runs the test files the base changed
+    since then (not those the lot changed). A case that fails here and passes on the plain base is refused with the
+    route; one that fails on the base too is named `arrived` and not counted; one the base cannot judge, a file that
+    cannot load, a run that fails or a cut that cannot be read is refused. A file that runs no case is named `outside`
+    and not counted. A case the lot stops from running is not noticed yet. No receipt is written for an arrived case.
   - Test code is read through one presence map of the change since the base (`git status` and
     `git diff --name-status` against the base, git's rename pairs included): each path is added, changed,
     renamed or deleted, and a test file deleted on disk (plain `rm` or `mv`, staged or not) is a deleted file,

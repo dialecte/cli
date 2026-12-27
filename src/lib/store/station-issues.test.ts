@@ -340,6 +340,14 @@ function rebasing(): Given {
 	return midMerge((folder) => void mkdirSync(join(folder, 'rebase-merge')))
 }
 
+/** A squash message left behind while a test-writer changed production: the check still judges. */
+function squashed(): Given {
+	const { lot, tree } = running(WRITER)
+	write(lot, 'src/a.ts', REAL)
+	writeFileSync(join(lot.worktree, '.git', 'SQUASH_MSG'), 'Squashed commit of the following:\n')
+	return { lot, expected: edited(lot, tree) }
+}
+
 /** A test-writer running, then production changed, a damaged line added, or both. */
 function ran(params: { change?: true; damaged?: true; noWorktree?: true }): Given {
 	const { lot, tree } = running(WRITER)
@@ -463,6 +471,7 @@ const checks: [string, () => Given | Promise<Given>][] = [
 	['K6 a start subtree unreadable', unreadable],
 	['K7 a merge in progress', merging],
 	['K7b a rebase in progress', rebasing],
+	['K7c a squash merge left behind, still judged', squashed],
 	['K8 production start text gone', () => textGone(WRITER, 'src/a.ts')],
 	['K9 damaged line, nothing changed', () => ran({ damaged: true })],
 	['K10 damaged line and an issue', () => ran({ change: true, damaged: true })],

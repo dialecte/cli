@@ -63,6 +63,7 @@ import type { BaseOverlay, BaseRedVerdict, BaseRunBound } from './base-red.types
 import type { CaseRow } from './case-reach.types.ts'
 import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type {
+	CaseFailure,
 	ModuleResolver,
 	ReportedError,
 	ReportedModule,
@@ -217,6 +218,8 @@ export async function runCasesOnBase(params: {
 	dependenciesOf?: (file: string) => readonly string[]
 	/** Internal: the bound's floor, multiple and cap (tests use a short bound). Default: the constants. */
 	bound?: BaseRunBound
+	/** False: the plain base tree, nothing of the lot laid over it. Default: true. */
+	overlay?: boolean
 }): Promise<Map<string, BaseRedVerdict>> {
 	const { root, base, packageJson, testCases } = params
 	const verdicts = new Map<string, BaseRedVerdict>()
@@ -256,17 +259,8 @@ export async function runCasesOnBase(params: {
 			isProduction: (file) => isProductionPath({ root: folder, file, packageJson, syncOutputs }),
 		})
 		if (typeof productionHash !== 'string') return refuseAll({ reason: productionHash.refusal })
-		const overlay = selectBaseOverlay({
-			root,
-			packageJson,
-			changed: listChangedSince(params),
-			deleted: listDeletedSince(params),
-			added: listAdded(params.presence),
-			modified: listModified(params.presence),
-			baseRoot: folder,
-			syncOutputs: readSyncOutputs(root),
-		})
-		layOverlay({ root, folder, overlay })
+		const overlay =
+			params.overlay === false ? { write: [], remove: [] } : overlayTheLot({ ...params, folder })
 		// the base runs the head's CI projects: a name its config lacks fails the run, naming it
 		const files = [...new Set(testCases.map((testCase) => testCase.file))]
 		const lacking = await baseLacksProjects({
@@ -373,6 +367,29 @@ export async function runCasesOnBase(params: {
 	}
 }
 
+/** Selects the lot's overlay and lays it over the base copy in `folder`. */
+function overlayTheLot(params: {
+	root: string
+	base: string
+	packageJson: PackageJson
+	presence: TestCodePresence
+	folder: string
+}): BaseOverlay {
+	const { root, packageJson, presence, folder } = params
+	const overlay = selectBaseOverlay({
+		root,
+		packageJson,
+		changed: listChangedSince(params),
+		deleted: listDeletedSince(params),
+		added: listAdded(presence),
+		modified: listModified(presence),
+		baseRoot: folder,
+		syncOutputs: readSyncOutputs(root),
+	})
+	layOverlay({ root, folder, overlay })
+	return overlay
+}
+
 /**
  * The run's modules with no error naming a failed matcher: a base run does not believe it, since a helper's matcher
  * may read `undefined` for a name the lot adds and answer "no", a red that proves nothing.
@@ -439,6 +456,16 @@ function readOwnerFile(folder: string): number | undefined {
 	return Number.isInteger(pid) && pid > 0 ? pid : undefined
 }
 
+/**
+ * Whether a failure on the base copy is the base's own judgement of the case: it ran and failed there, neither out of
+ * time nor for an input the copy lacks because git ignores it.
+ */
+export function failedOnBaseOf(failure: CaseFailure | undefined): boolean {
+	if (!failure) return true
+	const lacksInput = failure.missingInput === true && MISSING_INPUT_KINDS.includes(failure.kind)
+	return failure.kind !== 'timeout' && !lacksInput
+}
+
 /** What the case did on the base: red for a real reason, passing, or a run that proves nothing. */
 function verdictOf(params: {
 	onBase: RunCase | undefined
@@ -457,7 +484,8 @@ function verdictOf(params: {
 	}
 	if (onBase?.state === 'passed') return { kind: 'passes', ...overlaid }
 	if (onBase?.state !== 'failed') return { kind: 'refused', reason: DID_NOT_RUN_ON_BASE }
-	if (!onBase.failure) return { kind: 'refused', reason: FAILED_ON_BASE_WITHOUT_ERROR }
+	if (!onBase.failure)
+		return { kind: 'refused', reason: FAILED_ON_BASE_WITHOUT_ERROR, failedOnBase: true }
 	// the copy holds what git tracks: a file it misses is an input git ignores, the environment, not production
 	// a thrown error only (never an assertion or a stub's red, whatever its message says), told by its code or name
 	if (onBase.failure.missingInput && MISSING_INPUT_KINDS.includes(onBase.failure.kind))
@@ -467,7 +495,9 @@ function verdictOf(params: {
 		return {
 			kind: 'refused',
 			reason: notARed(onBase.failure),
-			...(evidence && { cannotJudge: true as const, evidence }),
+			...(evidence
+				? { cannotJudge: true as const, evidence }
+				: failedOnBaseOf(onBase.failure) && { failedOnBase: true as const }),
 		}
 	}
 	// a red read against a declined file may be an `undefined` against an assertion: proof of nothing

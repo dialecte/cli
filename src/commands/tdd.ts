@@ -43,6 +43,7 @@ import { designGateOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
 import { startStep } from '../lib/events/record-step.ts'
 import { realPathOf } from '../lib/file-system.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
+import { operationInProgressOf } from '../lib/git-operation.ts'
 import { tryReadGit } from '../lib/git.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
@@ -68,6 +69,7 @@ import { isWholeGreenAsked } from '../lib/store/whole-green-asked.ts'
 import { lastRedReceiptOf } from '../lib/tdd/accept-evidence.ts'
 import { ACCEPT_PERSON_ROUTE } from '../lib/tdd/accept-standing.constants.ts'
 import { acceptNoteOf } from '../lib/tdd/accept-standing.ts'
+import { arrivedTestFilesOf, judgeArrived } from '../lib/tdd/arrived-tests.ts'
 import { runCaseOnBase, runCasesOnBase, trashBaseRunLeftovers } from '../lib/tdd/base-red.ts'
 import { ranGreenVerdictFieldsOf } from '../lib/tdd/base-verdict-fields.ts'
 import {
@@ -144,6 +146,7 @@ import {
 } from '../lib/tdd/lot-declaration.ts'
 import { evidenceLinesOf } from '../lib/tdd/lot-symbol-evidence-lines.ts'
 import { createModuleResolver } from '../lib/tdd/module-resolver.ts'
+import { MOVED_BASE_LINES } from '../lib/tdd/moved-base.constants.ts'
 import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
 import { chainKnownOf } from '../lib/tdd/moved-chain.ts'
 import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
@@ -293,6 +296,7 @@ import { testStationRouteOf } from './test-station-route.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
+import type { ArrivedRun } from '../lib/tdd/arrived-tests.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
 import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
@@ -407,6 +411,12 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })
 	if ('refusal' in targets)
 		return resultOf({ exitCode: 2, lines: [`tdd ${subcommand}: ${targets.refusal}`] })
+	// before the change is read: mid-operation it would be read against the old base
+	const operation = subcommand === 'status' ? undefined : operationInProgressOf({ root })
+	if (operation !== undefined) {
+		const template = MOVED_BASE_LINES[operation === 'squash' ? 'midSquash' : 'midOperation']
+		return resultOf({ exitCode: 2, lines: [fillMessage({ template, values: { subcommand } })] })
+	}
 	const packageJson = readPackageJson(root)
 	const ledger = readLedger(root)
 	if ('failure' in ledger)
@@ -468,7 +478,7 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 			}
 			const result =
 				'refusal' in admission
-					? { exitCode: 0, output: textOf([GREEN_HOOK_PARTS_TEXTS.noCases]) }
+					? await noCasesResultOf(context)
 					: subcommand === 'red'
 						? await runRed({ context, admission, carry: admitted.carry, startHash })
 						: await runGreen({ context, admission, startHash })
@@ -3115,7 +3125,13 @@ async function runGreen(params: {
 		known: chainKnownOf({ ledger: context.ledger, cases }),
 		now: context.now(),
 	})
-	const summary = `tdd green: ${countLines({ lines, label: 'green' })} green, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(rollbackLabels.size)}`
+	// after the ledger write: the lot's receipts stand whatever the arrived files answer
+	const arrived = await arrivedPartOf({
+		context: params.context,
+		lotFolder: params.admission.lotFolder,
+	})
+	lines.push(...arrived.lines)
+	const summary = `tdd green: ${countLines({ lines, label: 'green' })} green, ${countLines({ lines, label: 'unchanged' })} unchanged, ${countLines({ lines, label: 'refused' })} refused${duplicateCountOf(lines)}${notCountedOf(rollbackLabels.size)}${arrived.suffix}`
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
@@ -3138,6 +3154,92 @@ async function runGreen(params: {
 		warning,
 		note,
 	})
+}
+
+/**
+ * The lines and the summary's suffix of the test files that arrived with the base since the lot's cut
+ * (`arrivedTestFilesOf`, `judgeArrived`); empty for a run that has none to judge.
+ */
+async function arrivedPartOf(params: {
+	context: TddContext
+	lotFolder: string | undefined
+}): Promise<{ lines: string[]; suffix: string }> {
+	const { context } = params
+	const { root, base, presence, packageJson } = context
+	const arrived = arrivedTestFilesOf({
+		root,
+		base,
+		atLotBase: context.atLotBase,
+		targets: context.targets,
+		presence,
+		lotFolder: params.lotFolder,
+	})
+	if ('skip' in arrived) return { lines: [], suffix: '' }
+	const files = 'files' in arrived ? arrived.files.map((file) => testFileOf({ root, file })) : []
+	const reading = withSelectionReader({ context, files })
+	const { statuses, routes, suffix } = await judgeArrived({
+		arrived,
+		runFiles: () => runArrivedFiles({ context: reading, files }),
+		runOnBase: (testCases) =>
+			runCasesOnBase({
+				root,
+				base,
+				presence,
+				packageJson,
+				testCases,
+				overlay: false,
+				observer: runnerObserverOf({ context, name: 'tdd green on the base' }),
+				...(reading.vitestSelection && { vitestSelection: reading.vitestSelection }),
+			}),
+	})
+	return { lines: [...statuses.map(statusLine), ...routes], suffix }
+}
+
+/**
+ * The answer of a whole green whose hook parts passed with no test file of the change: the files that arrived with the
+ * base are still judged, their lines before the one summary line. `--json` answers JSON, files arrived or not.
+ */
+async function noCasesResultOf(context: TddContext): Promise<CommandResult> {
+	const lotFolder = ownLotFolderOf({ cwd: context.root })
+	const { lines, suffix } = await arrivedPartOf({ context, lotFolder })
+	const summary = `${GREEN_HOOK_PARTS_TEXTS.noCases}${suffix}`
+	if (lines.length === 0 && !context.json) return { exitCode: 0, output: textOf([summary]) }
+	return finish({
+		context,
+		lines,
+		summary,
+		refused: countLines({ lines, label: 'refused' }),
+		notCounted: 0,
+		unjudgedMembers: 0,
+		duplicates: [],
+	})
+}
+
+/** The arrived files run as a green runs its own, and the cases they list. */
+async function runArrivedFiles(params: {
+	context: TddContext
+	files: readonly ChangedTestFile[]
+}): Promise<ArrivedRun> {
+	const { context, files } = params
+	const modules = await announcedRun({
+		context,
+		subcommand: 'green',
+		files: files.map((file) => file.file),
+		refusesOutsideErrors: true,
+	})
+	if ('failure' in modules) return modules
+	const { root, packageJson, syncOutputs } = context
+	const listed = readRunCases({ root, packageJson, syncOutputs, modules, files })
+	const zeroCases = judgeZeroCaseFiles({
+		root,
+		configs: readVitestConfigs({ root }),
+		modules,
+		files,
+		unlisted: listed.unlisted,
+		collectOnly: false,
+		selected: everyCaseSelected,
+	})
+	return { ...listed, zeroCases }
 }
 
 /** The line of a green that named its tests while its lot's walk asks a whole one; none otherwise. */

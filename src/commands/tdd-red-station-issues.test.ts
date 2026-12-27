@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { setInputs } from '../../test/gate-generator-lot.ts'
 import { lotCommand } from '../../test/lot-command.ts'
 import { looseObjectOf } from '../../test/lot-station-workspace.ts'
+import { MID_OPERATION_LINE } from '../../test/moved-base-lot.constants.ts'
 import { runGateIn } from '../../test/scratch-checks.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
@@ -21,9 +22,9 @@ import {
 	startTestWriter,
 	stationRefusalLines,
 	stationStartOf,
-	stationUncheckedLine,
 } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -302,20 +303,16 @@ describe('tdd red over a running test-writer', { timeout: LOT_TDD_SCENARIO_TIMEO
 		})
 	})
 
-	it('R8 a merge in progress, a ! line', async () => {
-		const { root, lot } = await writerPackage()
+	it('R8 a merge in progress, refused', async () => {
+		const { root } = await writerPackage()
 		writeFiles({ root, files: { 'src/add.ts': REORDERED_ADD, [TEST_FILE]: FAILING } })
 		writeFileSync(join(root, '.git', 'MERGE_HEAD'), git({ root, args: ['rev-parse', 'HEAD'] }))
 
 		const answered = await red(root)
 
-		expect({ exitCode: answered.exitCode, last: answered.output.split('\n').at(-1) }).toEqual({
-			exitCode: 0,
-			last: stationUncheckedLine({
-				verb: 'tdd red',
-				lot: lot.name,
-				reason: 'a merge or a rebase is in progress in the worktree',
-			}),
+		expect({ exitCode: answered.exitCode, output: answered.output }).toEqual({
+			exitCode: 2,
+			output: fillMessage({ template: MID_OPERATION_LINE, values: { subcommand: 'red' } }),
 		})
 	})
 
