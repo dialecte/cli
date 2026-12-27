@@ -1,6 +1,11 @@
 /** Questions about a test file's source, answered from its syntax tree (never from lines or greps). */
 
 import {
+	CONSTANT_GLOBALS,
+	NON_PASS_THROUGH_BINARY_OPERATORS,
+	PASS_THROUGH_PREFIX_OPERATORS,
+} from './run-time-skip.constants.ts'
+import {
 	ASSERTION_CALLEE,
 	CASE_FUNCTIONS,
 	CONDITION_MODIFIERS,
@@ -292,6 +297,138 @@ export function skippedAsWrittenReader(params: {
 		const node = call === undefined ? undefined : nodeByStart.get(call.start)
 		return node !== undefined && isSkippedAsWritten(node)
 	}
+}
+
+/**
+ * Whether the case at a location sits under a run-time condition: a `skipIf` / `runIf` gate on its callee chain or on a
+ * suite call around it whose argument reaches a run-time leaf, no gate on that path with a source-decided argument, no
+ * skip written in the source (`.skip`, `.todo`, `{ skip: true }`, `{ todo: true }`). The file is parsed once for every
+ * location asked. No call at the location, or no positive evidence, is false.
+ *
+ * @intent tell a case a run skipped by a run-time condition from one the source skips
+ * @internal
+ */
+export function conditionGatedReader(params: {
+	text: string
+	file: string
+}): (location: SourceLocation | undefined) => boolean {
+	const source = parseTestSource({ text: params.text, kind: scriptKindOf(params.file) })
+	return function isGatedAt(location) {
+		// the call taking the title, wherever in its chain the run locates the case
+		const node = location === undefined ? undefined : testCallNodeAt({ source, location })
+		return node !== undefined && isRunTimeGated(node)
+	}
+}
+
+/** The call is a case call gated by run-time conditions only, and nothing in its source skips it. */
+function isRunTimeGated(node: ts.CallExpression): boolean {
+	if (!CASE_FUNCTIONS.includes(chainRootOf(node.expression) ?? '')) return false
+	const suites = suiteCallsOf(node)
+	const gates = [
+		gatesOnChain(node),
+		...suites.map((suite) => gatesOnChain(suite.expression)),
+	].flat()
+	return (
+		gates.length > 0 &&
+		gates.every(reachesRunTimeGate) &&
+		!isSkippedAsWritten(node) &&
+		![node, ...suites].some(hasSkipOption)
+	)
+}
+
+/** `it` of `it.skipIf(x).each(table)`: the identifier a chain of accesses and calls starts from. */
+function chainRootOf(expression: ts.Expression): string | undefined {
+	return ts.isCallExpression(expression) || ts.isPropertyAccessExpression(expression)
+		? chainRootOf(expression.expression)
+		: rootIdentifierOf(expression)
+}
+
+/** The first argument of a gate reaches a run-time leaf; a gate with no argument is no evidence. */
+function reachesRunTimeGate(gate: ts.CallExpression): boolean {
+	return gate.arguments.length > 0 && reachesRunTimeLeaf(gate.arguments[0])
+}
+
+/** The suite calls around a case call, the nearest first. */
+function suiteCallsOf(node: ts.CallExpression): ts.CallExpression[] {
+	const suites: ts.CallExpression[] = []
+	for (
+		let child: ts.Node = node, parent = node.parent;
+		parent;
+		child = parent, parent = parent.parent
+	)
+		if (
+			ts.isCallExpression(parent) &&
+			parent.arguments.some((argument) => argument === child) &&
+			isSuiteCallee(parent.expression)
+		)
+			suites.push(parent)
+	return suites
+}
+
+function gatesOnChain(callee: ts.Expression): ts.CallExpression[] {
+	if (ts.isCallExpression(callee)) {
+		const isGate =
+			ts.isPropertyAccessExpression(callee.expression) &&
+			CONDITION_MODIFIERS.includes(callee.expression.name.text)
+		return [...(isGate ? [callee] : []), ...gatesOnChain(callee.expression)]
+	}
+	if (ts.isPropertyAccessExpression(callee)) return gatesOnChain(callee.expression)
+	return []
+}
+
+/** The options object literal of a case or suite call holds `skip: true` or `todo: true`. */
+function hasSkipOption(node: ts.CallExpression): boolean {
+	return node.arguments.some(
+		(argument) =>
+			ts.isObjectLiteralExpression(argument) &&
+			argument.properties.some(
+				(property) =>
+					ts.isPropertyAssignment(property) &&
+					property.initializer.kind === ts.SyntaxKind.TrueKeyword &&
+					(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+					SKIP_MARKERS.includes(property.name.text),
+			),
+	)
+}
+
+/** The expression names something the run decides: a leaf, or a pass-through node over one (D5). */
+function reachesRunTimeLeaf(node: ts.Expression): boolean {
+	if (ts.isIdentifier(node)) return !CONSTANT_GLOBALS.includes(node.text)
+	if (ts.isCallExpression(node)) return node.expression.kind !== ts.SyntaxKind.ImportKeyword
+	if (
+		ts.isTaggedTemplateExpression(node) ||
+		ts.isPropertyAccessExpression(node) ||
+		ts.isElementAccessExpression(node) ||
+		ts.isAwaitExpression(node)
+	)
+		return true
+	if (node.kind === ts.SyntaxKind.ThisKeyword) return true
+	if (
+		ts.isParenthesizedExpression(node) ||
+		ts.isAsExpression(node) ||
+		ts.isSatisfiesExpression(node) ||
+		ts.isTypeAssertionExpression(node) ||
+		ts.isNonNullExpression(node) ||
+		ts.isSpreadElement(node)
+	)
+		return reachesRunTimeLeaf(node.expression)
+	if (ts.isPrefixUnaryExpression(node))
+		return (
+			PASS_THROUGH_PREFIX_OPERATORS.includes(ts.tokenToString(node.operator) ?? '') &&
+			reachesRunTimeLeaf(node.operand)
+		)
+	if (ts.isBinaryExpression(node))
+		return (
+			!NON_PASS_THROUGH_BINARY_OPERATORS.includes(
+				ts.tokenToString(node.operatorToken.kind) ?? '',
+			) &&
+			(reachesRunTimeLeaf(node.left) || reachesRunTimeLeaf(node.right))
+		)
+	if (ts.isConditionalExpression(node))
+		return [node.condition, node.whenTrue, node.whenFalse].some(reachesRunTimeLeaf)
+	if (ts.isTemplateExpression(node))
+		return node.templateSpans.some((span) => reachesRunTimeLeaf(span.expression))
+	return false
 }
 
 /** The test call goes through `.skip` / `.todo`, itself or through a suite call whose arguments hold it. */
@@ -615,6 +752,9 @@ function describePathOf(node: ts.Node): (string | undefined)[] {
  */
 export function isSuiteCallee(callee: ts.Expression): boolean {
 	if (ts.isCallExpression(callee)) return isSuiteCallee(callee.expression) && isModifierCall(callee)
+	// a modifier after a gate: `describe.skipIf(condition).each`
+	if (ts.isPropertyAccessExpression(callee) && ts.isCallExpression(callee.expression))
+		return isSuiteCallee(callee.expression)
 	const root = rootIdentifierOf(callee)
 	return root !== undefined && SUITE_FUNCTIONS.includes(root)
 }

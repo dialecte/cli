@@ -1,4 +1,5 @@
 import { RETIRED_SKIP_REASON } from './retired-reds.constants.ts'
+import { SKIPPED_AT_RUN_REASON } from './run-time-skip.constants.ts'
 
 import type { FailureKind } from './tdd.types.ts'
 
@@ -938,7 +939,14 @@ export const ZERO_CASE_REASONS = {
 		'ran no case: the file belongs to {config}, which the default config does not list (projects)',
 	noCase: 'ran no case of the file',
 	allSkipped: 'every case is skipped',
+	skippedAtRun: SKIPPED_AT_RUN_REASON,
 } as const
+
+/** The zero-case refusals whose cases the state lists with hashes (a person accept reaches them). */
+export const LISTED_ZERO_CASE_REASONS: readonly string[] = [
+	ZERO_CASE_REASONS.allSkipped,
+	ZERO_CASE_REASONS.skippedAtRun,
+]
 
 /**
  * The line of a selected file no runner takes (no vitest config includes it, it imports no `node:test`): it leaves

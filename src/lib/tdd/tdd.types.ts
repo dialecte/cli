@@ -18,6 +18,9 @@ import type { TestCodePath, TestCodePresence } from './test-code-presence.types.
  */
 export type TestCaseId = { file: string; name: string; project: string }
 
+/** Which cases a run selected (a name filter leaves the others out, reported skipped). */
+export type CaseSelection = (testCase: TestCaseId) => boolean
+
 /** A counted red recorded under the cut title of a case (`cut`) and the whole case it belongs to (`whole`). */
 export type CutTitlePair = { cut: TestCaseId; whole: TestCaseId }
 
