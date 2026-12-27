@@ -48,7 +48,7 @@ const WHO_SLOT = '<who>'
 
 /** What the line ends with in a lot. */
 function routeNote(params: { testCase: string; lot: string }): string {
-	return `with no red of it in a review round, ${PERSON_ROUTE_MARK} ${ROUTE_HEAD} '${params.testCase}' ${REASON_SLOT} --by ${WHO_SLOT} --lot ${params.lot}`
+	return `in a test-writer station (dialecte lot station ${params.lot} start test-writer --step <n>) run dialecte lot revised '${params.testCase}' ${REASON_SLOT}, then dialecte tdd red judges it on the lot base; else, with no red of it in a review round, ${PERSON_ROUTE_MARK} ${ROUTE_HEAD} '${params.testCase}' ${REASON_SLOT} --by ${WHO_SLOT} --lot ${params.lot}`
 }
 
 /** The receipts of the case in the worktree's ledger, oldest first. */

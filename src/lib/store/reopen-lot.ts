@@ -139,7 +139,7 @@ function refusedWith(params: { template: string; values: Record<string, string> 
  * The tip the lot merged at as git reads it, no tip when it is not merged; `unknown`, with why, when the landing cannot
  * be read (a throw included).
  */
-function mergedTipOf(params: { lotFolder: string }): { tip?: string } | { unknown: string } {
+export function mergedTipOf(params: { lotFolder: string }): { tip?: string } | { unknown: string } {
 	try {
 		const landing = readLotLanding(params)
 		if ('refusal' in landing) return { unknown: landing.refusal }

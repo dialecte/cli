@@ -58,6 +58,8 @@ import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
+import { answerNextOf } from '../lib/store/lot-next.ts'
+import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { runningStationCheck } from '../lib/store/station-issues.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
@@ -164,8 +166,13 @@ import {
 import {
 	ACCEPTED_ONLY_HELPER_ROUTE,
 	GREEN_HELPER_ROUTE_POINTER,
+	ANSWERS_RECORDED_FIRST,
+	ANSWERS_SEPARATOR,
 	NAMED_GREEN_NOTE,
+	STATION_ENDED_FIRST,
 	WRITTEN_AFTER_CODE_PERSON_NOTE,
+	WRITTEN_AFTER_CODE_STATION_NOTE,
+	WRITTEN_AFTER_CODE_WHERE,
 } from '../lib/tdd/route-notes.constants.ts'
 import {
 	acceptedOnlyHelpersOf,
@@ -282,6 +289,7 @@ import {
 } from '../lib/tdd/vitest-selection.ts'
 import { judgeZeroCaseFiles, zeroCaseLines } from '../lib/tdd/zero-case-verdict.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
+import { testStationRouteOf } from './test-station-route.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
@@ -1093,7 +1101,7 @@ async function runRed(params: {
 	const ranGreenOnBase = await judgeRanGreenOnBase({
 		context: baseContext,
 		judgements,
-		lot: lotNameOf(params.admission.lotFolder),
+		lotFolder: params.admission.lotFolder,
 	})
 	const covered = await judgeCoveredOnBase({
 		context: baseContext,
@@ -1868,9 +1876,16 @@ function lotNameOf(lotFolder: string | undefined): string | undefined {
 async function judgeRanGreenOnBase(params: {
 	context: TddContext
 	judgements: readonly RedJudgement[]
-	lot: string | undefined
+	lotFolder: string | undefined
 }): Promise<Map<RedJudgement, RedJudgement>> {
-	const { context, lot } = params
+	const { context, lotFolder } = params
+	const lot = lotNameOf(lotFolder)
+	// the lot's state is read at most once a run, and only for a line that needs it
+	let stationRoute: { words: string | undefined } | undefined
+	function stationWords(folder: string): string | undefined {
+		stationRoute ??= { words: stationWordsOf({ lotFolder: folder }) }
+		return stationRoute.words
+	}
 	const ranGreen = params.judgements.filter((judgement) => judgement.ranGreen)
 	if (ranGreen.length === 0) return new Map()
 	if (!context.atLotBase)
@@ -1899,7 +1914,9 @@ async function judgeRanGreenOnBase(params: {
 					...(verdict?.kind === 'refused' && verdict.evidence && { evidence: verdict.evidence }),
 					// on the line only: the recorded reason is compared whole by its readers
 					...(reason === WRITTEN_AFTER_CODE &&
-						lot !== undefined && { notes: personNotesOf({ context, judgement, lot }) }),
+						lotFolder !== undefined && {
+							notes: personNotesOf({ context, judgement, lotFolder, stationWords }),
+						}),
 				},
 			]
 		}),
@@ -1907,15 +1924,18 @@ async function judgeRanGreenOnBase(params: {
 }
 
 /**
- * The notes of a case written after the code, with the accept a person signs. Not for a case holding a standing red,
- * whose accept is refused, nor when a note of the line already names that route.
+ * The notes of a case written after the code, with the test-writer station route the lot's state takes, then the
+ * accept a person signs. Not for a case holding a standing red, whose accept is refused, nor when a note of the line
+ * already names that route.
  */
 function personNotesOf(params: {
 	context: TddContext
 	judgement: RedJudgement
-	lot: string
+	lotFolder: string
+	stationWords: (lotFolder: string) => string | undefined
 }): string[] {
-	const { context, judgement, lot } = params
+	const { context, judgement, lotFolder } = params
+	const lot = basename(lotFolder)
 	const notes = judgement.notes ?? []
 	const testCase = idOf(judgement.testCase)
 	const red = lastRedReceiptOf({ ledger: context.ledger, testCase, retired: context.retired })
@@ -1924,10 +1944,45 @@ function personNotesOf(params: {
 		values: { case: shellWord(caseLabel(testCase)), lot },
 	})
 	if (red !== undefined || notes.some((note) => note.includes(personRoute))) return notes
-	return [
-		...notes,
-		fillMessage({ template: WRITTEN_AFTER_CODE_PERSON_NOTE, values: { personRoute } }),
-	]
+	const personNote = fillMessage({
+		template: WRITTEN_AFTER_CODE_PERSON_NOTE,
+		values: { personRoute },
+	})
+	const where = params.stationWords(lotFolder)
+	if (where === undefined) return [...notes, personNote]
+	const stationNote = fillMessage({
+		template: WRITTEN_AFTER_CODE_STATION_NOTE,
+		values: { where, case: shellWord(caseLabel(testCase)) },
+	})
+	return [...notes, `${stationNote}${personNote}`]
+}
+
+/** Where the lot's tests are revised, as `{where}` words it; undefined when no station takes them or it does not read. */
+function stationWordsOf(params: { lotFolder: string }): string | undefined {
+	const { lotFolder } = params
+	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
+	if (input === undefined) return undefined
+	const lot = input.identity.name
+	const route = testStationRouteOf({ lotFolder, input })
+	if (route.kind === 'fresh' || route.kind === 'closed') return undefined
+	const answered = route.kind === 'answer' ? route.answered : route
+	const answers =
+		route.kind === 'answer'
+			? fillMessage({
+					template: ANSWERS_RECORDED_FIRST,
+					values: {
+						answers: route.questions
+							.map((question) => answerNextOf({ name: lot, question }))
+							.join(ANSWERS_SEPARATOR),
+					},
+				})
+			: ''
+	const waits =
+		answered.kind !== 'running' && answered.station !== undefined
+			? fillMessage({ template: STATION_ENDED_FIRST, values: { station: answered.station } })
+			: ''
+	const where = fillMessage({ template: WRITTEN_AFTER_CODE_WHERE[answered.kind], values: { lot } })
+	return `${answers}${waits}${where}`
 }
 
 /** One run of the cases on the base's production with the lot's test code (`runCasesOnBase`), shown as the step `name`. */

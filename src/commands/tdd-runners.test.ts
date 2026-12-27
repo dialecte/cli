@@ -166,8 +166,11 @@ const NOW = new Date('2026-11-16T12:00:00.000Z')
 const PASSES_ON_LOT_BASE = 'it ran green and passes on the lot base: existing behaviour'
 const FAILS_ON_LOT_BASE = 'it ran green and fails on the lot base: written after the code'
 
-function acceptRouteOf(testCase: string): string {
-	return `with no red of it in a review round, a person accepts it from the main checkout: dialecte lot accept '${testCase}' "<reason>" --by <who> --lot ${LOT_NAME}`
+function acceptRouteOf(
+	testCase: string,
+	where = `in a test-writer station (dialecte lot station ${LOT_NAME} start test-writer --step <n>)`,
+): string {
+	return `${where} run dialecte lot revised '${testCase}' "<reason>", then dialecte tdd red judges it on the lot base; else, with no red of it in a review round, a person accepts it from the main checkout: dialecte lot accept '${testCase}' "<reason>" --by <who> --lot ${LOT_NAME}`
 }
 
 afterEach(function restoreEnvironment() {
@@ -1389,7 +1392,7 @@ describe(
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
 				`refused  ${ADD_CASE}  ${PASSES_ON_BASE_TOO}`,
-				`refused  ${ADD_SECOND_CASE}  ${FAILS_ON_LOT_BASE}  ${acceptRouteOf(ADD_SECOND_CASE)}`,
+				`refused  ${ADD_SECOND_CASE}  ${FAILS_ON_LOT_BASE}  ${acceptRouteOf(ADD_SECOND_CASE, 'in this test-writer station')}`,
 			])
 			expect(receiptLines(root)).toEqual(['refused add > one', 'refused add > two'])
 			expect(receiptsOf(root).map((receipt) => receipt.kind)).not.toContain('red')
