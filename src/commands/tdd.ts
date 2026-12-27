@@ -43,6 +43,7 @@ import { designGateOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
 import { startStep } from '../lib/events/record-step.ts'
 import { realPathOf } from '../lib/file-system.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
+import { operationInProgressOf } from '../lib/git-operation.ts'
 import { tryReadGit } from '../lib/git.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
@@ -144,6 +145,7 @@ import {
 } from '../lib/tdd/lot-declaration.ts'
 import { evidenceLinesOf } from '../lib/tdd/lot-symbol-evidence-lines.ts'
 import { createModuleResolver } from '../lib/tdd/module-resolver.ts'
+import { MOVED_BASE_LINES } from '../lib/tdd/moved-base.constants.ts'
 import { movedCaseLabels } from '../lib/tdd/moved-cases.ts'
 import { chainKnownOf } from '../lib/tdd/moved-chain.ts'
 import { supersededLinesOf } from '../lib/tdd/moved-entry-use.ts'
@@ -407,6 +409,12 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 	const targets = parseTargets({ words, root, prefix: readPackagePrefix({ root }) })
 	if ('refusal' in targets)
 		return resultOf({ exitCode: 2, lines: [`tdd ${subcommand}: ${targets.refusal}`] })
+	// before the change is read: mid-operation it would be read against the old base
+	const operation = subcommand === 'status' ? undefined : operationInProgressOf({ root })
+	if (operation !== undefined) {
+		const template = MOVED_BASE_LINES[operation === 'squash' ? 'midSquash' : 'midOperation']
+		return resultOf({ exitCode: 2, lines: [fillMessage({ template, values: { subcommand } })] })
+	}
 	const packageJson = readPackageJson(root)
 	const ledger = readLedger(root)
 	if ('failure' in ledger)

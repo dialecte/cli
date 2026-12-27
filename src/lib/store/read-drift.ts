@@ -3,9 +3,8 @@ import { join } from 'node:path'
 
 import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash.ts'
 import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
+import { operationInProgressOf } from '../git-operation.ts'
 import { readGit } from '../git.ts'
-import { commitOf } from '../handover/merge-lot.ts'
-import { isRebasing } from '../landing/rebase-onto.ts'
 import { readPackageJson } from '../package-json.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { damagedReasonOf, heldTreeOf, readLastEnd } from './last-end.ts'
@@ -18,7 +17,7 @@ import type { SyncOutputs } from '../tdd/tdd.types.ts'
 import type { ListedFile, StationDrift, UncheckedDrift } from './station-kind-refusal.types.ts'
 
 /**
- * The drift of a worktree since the last station end: a merge or rebase in progress, or the test and production files
+ * The drift of a worktree since the last station end: a merge, squash merge or rebase in progress, or the test and production files
  * that changed outside any station (`driftedOutsideGenerators`); `unchecked`, with why, when the end's tree is lost, or
  * when nothing is listed and a line of the events cannot be read; undefined when there is nothing to report. Throws when
  * a git read of the worktree fails.
@@ -34,7 +33,7 @@ export function readDrift(params: {
 	if (last.kind === 'none') return damaged
 	if ('lost' in last.tree) return { unchecked: last.tree.lost }
 	const tree = last.tree.held
-	if (isMidMerge(worktree)) return { midMerge: true }
+	if (operationInProgressOf({ root: worktree }) !== undefined) return { midMerge: true }
 	const files = driftedOutsideGenerators({ root: worktree, tree, events: last.later })
 	if (files.length === 0) return damaged
 	const packageJson = readPackageJson(worktree)
@@ -47,10 +46,13 @@ export function readDrift(params: {
 	return { midMerge: false, run: last.end.run, at: last.end.at, tree, listed }
 }
 
-/** True while a merge (`MERGE_HEAD`) or a rebase (`rebase-merge`, `rebase-apply`) is in progress in the worktree. */
+/**
+ * True while a merge or a rebase is in progress in the worktree; a squash merge is not one here, as git keeps its
+ * message after the squash is undone, until the next commit.
+ */
 export function isMidMerge(root: string): boolean {
-	if (commitOf({ root, revision: 'MERGE_HEAD' }) !== undefined) return true
-	return isRebasing({ worktree: root })
+	const operation = operationInProgressOf({ root })
+	return operation === 'merge' || operation === 'rebase'
 }
 
 /** The uncommitted files, still on disk, that differ between the tree of the last end and the tree now; sorted. */
