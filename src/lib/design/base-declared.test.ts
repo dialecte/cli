@@ -78,3 +78,37 @@ describe(
 		})
 	},
 )
+
+describe(
+	"lotGitDeclaredHighOf: the lot's worktree is gone",
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it('main moved past the recorded base and dropped the area → the area still held, the note naming the recorded base', () => {
+			const workspace = createBriefWorkspace()
+			const { repository } = workspace
+			commitFiles({
+				root: repository,
+				files: { 'package.json': manifestOf([SHARED_GLOB]) },
+				message: 'chore: package',
+			})
+			const cut = git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+			commitFiles({
+				root: repository,
+				files: { 'package.json': manifestOf([]) },
+				message: 'chore: main drops the area',
+			})
+			const lotFolder = writeStoreLot({
+				workspace,
+				name: LOT_NAME,
+				scope: ['src/'],
+				repository,
+				base: { ref: 'main', commit: cut },
+			})
+
+			expect(lotGitDeclaredHighOf({ lotFolder })).toEqual({
+				globs: [SHARED_GLOB],
+				note: `! the worktree is gone: the shared areas are read at the base recorded at the start, ${cut.slice(0, 12)}`,
+			})
+		})
+	},
+)
