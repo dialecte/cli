@@ -327,11 +327,20 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     config cannot be fully read - an `include`, `exclude` or `projects` entry that is no string literal or
     inline object, such as an imported constant, a spread, a call or a glob of config files - and may hold
     it), `every case is skipped` (only `.skip` / `.todo` / `.skipIf(true)` cases; the gate, which only
-    collects, maps each case the run reports to its test call, so a case a helper registers counts as run). A
-    refused file is never frozen, and the gate's tdd step fails on it with the same reason. A file no runner
-    holds (a Playwright spec, a type test) is no test file: it leaves the selection with `outside  <file>  not
-    a test file of a known runner (no vitest config includes it, no node:test import)`, is never refused nor
-    frozen, and never fails the gate. A case the same as at the base is marked unchanged; a case the lot
+    collects, maps each case the run reports to its test call, so a case a helper registers counts as run),
+    `every case was skipped at this run by a run-time condition, not by the source: make the cases run here
+    (sync the data they read, set what their condition reads), then run it again; a skipped case proves
+    nothing` (a run that skipped every case, at least one case the run selected going through `skipIf(<expression>)`
+    or `runIf(<expression>)` whose argument reaches a name, a call or a member access a run decides, and no
+    `skipIf` / `runIf` on its path with a source-decided argument such as a literal, no `.skip` / `.todo`, no
+    `{ skip: true }` / `{ todo: true }`: every other all-skipped file keeps `every case is skipped`; the
+    cases are listed with hashes, so a person accept reaches them). A refused file is never frozen, and the
+    gate's tdd step fails on `every case is skipped` with the same reason; for a run-time skip the gate's
+    collect gives no zero-case refusal (a collect cannot tell a skip at this run): it fails on `test code
+    changed outside tdd red` and `missing receipt`. A file no runner holds (a Playwright spec, a type test)
+    is no test file: it leaves the selection with `outside  <file>  not a test file of a known runner (no
+    vitest config includes it, no node:test import)`, is never refused nor frozen, and never fails the gate.
+    A case the same as at the base is marked unchanged; a case the lot
     accepts is marked accepted (an `accept` entry counts only with its evidence in the lot store, written by
     `lot accept`: a passing case `tdd red` judges on the lot base records its verdict - existing behaviour
     (passes on the lot base), written after the code, or no verdict - which `lot accept` reads; a run measured

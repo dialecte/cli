@@ -173,8 +173,10 @@ import {
 	unfrozenHelpersNoteOf,
 } from '../lib/tdd/route-notes.ts'
 import { runTestCases, testFileOf } from '../lib/tdd/run-test-cases.ts'
+import { everyCaseSelected } from '../lib/tdd/run-time-skip.constants.ts'
 import {
 	caseHashOfBody,
+	isTargeted,
 	modulesOf,
 	parseTargets,
 	resolveTargets,
@@ -990,6 +992,7 @@ async function runRed(params: {
 		files: runnable,
 		unlisted,
 		collectOnly: false,
+		selected: (testCase) => isSelectedByRed({ testCase, targets: context.targets }),
 	})
 	lines.push(...zeroCaseLines(zeroCases))
 	for (const refusal of zeroCases.refused)
@@ -2865,6 +2868,7 @@ async function runGreen(params: {
 		files: files.filter((file) => !movedFiles.has(file.file)),
 		unlisted,
 		collectOnly: false,
+		selected: everyCaseSelected,
 	})
 	lines.push(...zeroCaseLines(zeroCases))
 	const duplicates = findDuplicateCaseIds(cases)
@@ -3368,6 +3372,11 @@ function runFailureResult(params: {
 function targetedFilter(targets: TddTargets): RunnerParams['filter'] {
 	if (targets.cases.length === 0 || targets.files.length > 0) return 'all'
 	return { names: targetedNames(targets) }
+}
+
+/** The case is one a red run selected: every case without a name filter, else one the command line names. */
+function isSelectedByRed(params: { testCase: TestCaseId; targets: TddTargets }): boolean {
+	return targetedFilter(params.targets) === 'all' || isTargeted(params)
 }
 
 /**

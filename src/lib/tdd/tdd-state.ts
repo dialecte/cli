@@ -48,6 +48,7 @@ import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
 import { acceptedOnlyHelpersOf, helperNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
+import { everyCaseSelected } from './run-time-skip.constants.ts'
 import { readRunCases } from './select-cases.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import {
@@ -63,9 +64,9 @@ import {
 } from './tdd-files.ts'
 import {
 	CHANGE_LISTING_FAILED_NOTE,
+	LISTED_ZERO_CASE_REASONS,
 	SKIPPED_RECEIPTS_LABEL,
 	UNTITLED_CALL_GONE,
-	ZERO_CASE_REASONS,
 } from './tdd.constants.ts'
 import { changedTestCodeOf, declaredPathRefusalOf } from './test-code-presence.ts'
 import { testDependenciesReaderOf } from './test-dependencies.ts'
@@ -99,6 +100,7 @@ import type {
 	TddState,
 	TestCaseId,
 	TestRunFailure,
+	ZeroCaseRefusal,
 } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
@@ -225,6 +227,7 @@ export async function readTddState(params: {
 		files: changed,
 		unlisted,
 		collectOnly: true,
+		selected: everyCaseSelected,
 	})
 	const movedFiles = new Set(moved.map((file) => file.file))
 	const isSkippedAsWritten = createSkippedAsWrittenReader({
@@ -561,6 +564,13 @@ function isLotBase(params: { root: string; packageJson: PackageJson; resolved: T
 	return !('failure' in lotBase) && lotBase.kind === 'lot' && lotBase.commit === resolved.commit
 }
 
+/** The files of the zero-case refusals whose reason is not a listed one (their cases are not listed with hashes). */
+export function unlistedZeroCaseFiles(zeroCases: readonly ZeroCaseRefusal[]): string[] {
+	return zeroCases
+		.filter(({ reason }) => !LISTED_ZERO_CASE_REASONS.includes(reason))
+		.map(({ file }) => file)
+}
+
 /**
  * The cases of the change in the package at `root` (each with its case hash, by its label) and the test files of the
  * change: read in process by the reader `tdd status` uses (its ledger, its change at the lot base, `readTddState`); or
@@ -579,9 +589,7 @@ export async function readCaseHashes(params: {
 	if ('failure' in state) return state
 	const notListed = [
 		...state.unlisted.map(({ file }) => file),
-		...(state.zeroCases ?? [])
-			.filter(({ reason }) => reason !== ZERO_CASE_REASONS.allSkipped)
-			.map(({ file }) => file),
+		...unlistedZeroCaseFiles(state.zeroCases ?? []),
 	]
 	if (notListed.length)
 		return {

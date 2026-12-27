@@ -1,6 +1,11 @@
 /** Questions about a test file's source, answered from its syntax tree (never from lines or greps). */
 
 import {
+	CONSTANT_GLOBALS,
+	NON_PASS_THROUGH_BINARY_OPERATORS,
+	PASS_THROUGH_PREFIX_OPERATORS,
+} from './run-time-skip.constants.ts'
+import {
 	ASSERTION_CALLEE,
 	CASE_FUNCTIONS,
 	CONDITION_MODIFIERS,
@@ -292,6 +297,146 @@ export function skippedAsWrittenReader(params: {
 		const node = call === undefined ? undefined : nodeByStart.get(call.start)
 		return node !== undefined && isSkippedAsWritten(node)
 	}
+}
+
+/**
+ * Whether the case at a location sits under a run-time condition: a `skipIf` / `runIf` gate on its callee chain or on a
+ * suite call around it whose argument reaches a run-time leaf, no gate on that path with a source-decided argument, no
+ * skip written in the source (`.skip`, `.todo`, `{ skip: true }`, `{ todo: true }`). The file is parsed once for every
+ * location asked. No call at the location, or no positive evidence, is false.
+ *
+ * @intent tell a case a run skipped by a run-time condition from one the source skips
+ * @internal
+ */
+export function conditionGatedReader(params: {
+	text: string
+	file: string
+}): (location: SourceLocation | undefined) => boolean {
+	const source = parseTestSource({ text: params.text, kind: scriptKindOf(params.file) })
+	const nodes = testCallNodesOf(source)
+	const index = testCallIndexOf({ source, nodes })
+	const nodeByStart = new Map(nodes.map((node) => [node.getStart(source), node]))
+	return function isGatedAt(location) {
+		const call = location === undefined ? undefined : testCallSpanning({ index, location })
+		const node = call === undefined ? undefined : nodeByStart.get(call.start)
+		return node !== undefined && isRunTimeGated(node)
+	}
+}
+
+/** The test call is gated by run-time conditions only, and nothing in its source skips it. */
+function isRunTimeGated(indexed: ts.CallExpression): boolean {
+	const node = outermostCallOf(indexed)
+	const gates = gatesOnPath(node)
+	return (
+		gates.length > 0 &&
+		gates.every(reachesRunTimeGate) &&
+		!isSkippedAsWritten(node) &&
+		!hasSkipOption(node)
+	)
+}
+
+/**
+ * The outermost call of a chain the test call index stops short of: `it.skipIf(x).each(table)('a', fn)` and
+ * `it.skipIf(x).runIf(y)('a', fn)` are indexed by their inner `it.skipIf(x)`, a call whose callee continues through a
+ * call; the call that takes the title is the one whose options and gates are read.
+ */
+function outermostCallOf(node: ts.CallExpression): ts.CallExpression {
+	let current = node
+	for (;;) {
+		const { parent } = current
+		if (ts.isCallExpression(parent) && parent.expression === current) current = parent
+		else if (
+			ts.isPropertyAccessExpression(parent) &&
+			parent.expression === current &&
+			ts.isCallExpression(parent.parent) &&
+			parent.parent.expression === parent
+		)
+			current = parent.parent
+		else return current
+	}
+}
+
+/** The first argument of a gate reaches a run-time leaf; a gate with no argument is no evidence. */
+function reachesRunTimeGate(gate: ts.CallExpression): boolean {
+	return gate.arguments.length > 0 && reachesRunTimeLeaf(gate.arguments[0])
+}
+
+/** The `skipIf` / `runIf` calls on the callee chain of a test call and of the suite calls whose arguments hold it. */
+function gatesOnPath(node: ts.CallExpression): ts.CallExpression[] {
+	const gates = gatesOnChain(node)
+	for (
+		let child: ts.Node = node, parent = node.parent;
+		parent;
+		child = parent, parent = parent.parent
+	)
+		if (
+			ts.isCallExpression(parent) &&
+			parent.arguments.some((argument) => argument === child) &&
+			isSuiteCallee(parent.expression)
+		)
+			gates.push(...gatesOnChain(parent.expression))
+	return gates
+}
+
+function gatesOnChain(callee: ts.Expression): ts.CallExpression[] {
+	if (ts.isCallExpression(callee)) {
+		const isGate =
+			ts.isPropertyAccessExpression(callee.expression) &&
+			CONDITION_MODIFIERS.includes(callee.expression.name.text)
+		return [...(isGate ? [callee] : []), ...gatesOnChain(callee.expression)]
+	}
+	if (ts.isPropertyAccessExpression(callee)) return gatesOnChain(callee.expression)
+	return []
+}
+
+/** The case call's options object literal holds `skip: true` or `todo: true`. */
+function hasSkipOption(node: ts.CallExpression): boolean {
+	return node.arguments.some(
+		(argument) =>
+			ts.isObjectLiteralExpression(argument) &&
+			argument.properties.some(
+				(property) =>
+					ts.isPropertyAssignment(property) &&
+					property.initializer.kind === ts.SyntaxKind.TrueKeyword &&
+					(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+					SKIP_MARKERS.includes(property.name.text),
+			),
+	)
+}
+
+/** The expression names something the run decides: a leaf, or a pass-through node over one (D5). */
+function reachesRunTimeLeaf(node: ts.Expression): boolean {
+	if (ts.isIdentifier(node)) return !CONSTANT_GLOBALS.includes(node.text)
+	if (ts.isCallExpression(node)) return node.expression.kind !== ts.SyntaxKind.ImportKeyword
+	if (
+		ts.isTaggedTemplateExpression(node) ||
+		ts.isPropertyAccessExpression(node) ||
+		ts.isElementAccessExpression(node) ||
+		ts.isAwaitExpression(node)
+	)
+		return true
+	if (node.kind === ts.SyntaxKind.ThisKeyword) return true
+	if (
+		ts.isParenthesizedExpression(node) ||
+		ts.isAsExpression(node) ||
+		ts.isSatisfiesExpression(node) ||
+		ts.isTypeAssertionExpression(node) ||
+		ts.isNonNullExpression(node) ||
+		ts.isSpreadElement(node)
+	)
+		return reachesRunTimeLeaf(node.expression)
+	if (ts.isPrefixUnaryExpression(node))
+		return PASS_THROUGH_PREFIX_OPERATORS.includes(node.operator) && reachesRunTimeLeaf(node.operand)
+	if (ts.isBinaryExpression(node))
+		return (
+			!NON_PASS_THROUGH_BINARY_OPERATORS.includes(node.operatorToken.kind) &&
+			(reachesRunTimeLeaf(node.left) || reachesRunTimeLeaf(node.right))
+		)
+	if (ts.isConditionalExpression(node))
+		return [node.condition, node.whenTrue, node.whenFalse].some(reachesRunTimeLeaf)
+	if (ts.isTemplateExpression(node))
+		return node.templateSpans.some((span) => reachesRunTimeLeaf(span.expression))
+	return false
 }
 
 /** The test call goes through `.skip` / `.todo`, itself or through a suite call whose arguments hold it. */
