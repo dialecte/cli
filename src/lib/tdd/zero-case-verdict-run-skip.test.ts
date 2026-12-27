@@ -13,6 +13,8 @@ import {
 	EXPECTED_SKIPPED_AT_RUN_REASON,
 	GATED_WITH_OPTIONS_SKIP_TEXT,
 	GATED_WITH_OPTIONS_TODO_TEXT,
+	HOOK_THROWS_TEXT,
+	LOCATED_FORMS,
 	MIXED_TEXT,
 	NO_EVIDENCE_FORMS,
 	OPTIONS_SKIP_TEXT,
@@ -31,8 +33,14 @@ import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ConditionForm } from '../../../test/run-time-skip.constants.ts'
-import type { CaseSelection, ReportedCase, SourceLocation, TestRunner } from './tdd.types.ts'
+import type { ConditionForm, LocatedForm } from '../../../test/run-time-skip.constants.ts'
+import type {
+	CaseSelection,
+	OutsideError,
+	ReportedCase,
+	SourceLocation,
+	TestRunner,
+} from './tdd.types.ts'
 
 const TEST_FILE = 'src/a.test.ts'
 const PYTEST_FILE = 'tests/test_a.py'
@@ -61,6 +69,8 @@ function refusalsOf(params: {
 	selected?: CaseSelection
 	/** The project every case is reported in; the unnamed one by default. */
 	project?: string
+	/** The errors of the run no case holds (a suite's hook), as the module reports them; none by default. */
+	outsideErrors?: OutsideError[]
 }) {
 	const file = params.file ?? TEST_FILE
 	const cases: ReportedCase[] = (params.locations ?? caseLocationsOf(params.text)).map(
@@ -77,7 +87,15 @@ function refusalsOf(params: {
 			judgeZeroCaseFiles({
 				root: ROOT,
 				configs: { configs: [], defaultConfig: undefined },
-				modules: [{ file: join(ROOT, file), runner: params.runner ?? 'vitest', errors: [], cases }],
+				modules: [
+					{
+						file: join(ROOT, file),
+						runner: params.runner ?? 'vitest',
+						errors: [],
+						cases,
+						...(params.outsideErrors && { outsideErrors: params.outsideErrors }),
+					},
+				],
 				files: [{ file, text: params.text, baseText: undefined }],
 				unlisted: [],
 				collectOnly: params.collectOnly ?? false,
@@ -108,9 +126,27 @@ function reasonsOfForms(forms: readonly ConditionForm[]): Record<string, string 
 	)
 }
 
+/** The places a run reports the cases of a located form at: each the start of the form's `at` in its text. */
+function locationsOfForm(form: LocatedForm): SourceLocation[] {
+	const lines = form.text.split('\n')
+	const index = lines.findIndex((line) => line.includes(form.at))
+	const location = { line: index + 1, column: lines[index].indexOf(form.at) + 1 }
+	return Array.from({ length: form.cases }, () => location)
+}
+
+/** `form → reason` of every located form, each run reporting its cases skipped where vitest locates them. */
+function reasonsOfLocatedForms(forms: readonly LocatedForm[]): Record<string, string | undefined> {
+	return Object.fromEntries(
+		forms.map((form) => [
+			form.form,
+			refusalsOf({ text: form.text, locations: locationsOfForm(form) })[0]?.reason,
+		]),
+	)
+}
+
 /** `form → reason` of one expected reason for every form. */
 function everyFormReason(params: {
-	forms: readonly ConditionForm[]
+	forms: readonly Pick<ConditionForm, 'form'>[]
 	reason: string
 }): Record<string, string> {
 	return Object.fromEntries(params.forms.map((form) => [form.form, params.reason]))
@@ -268,6 +304,33 @@ const ROWS: { id: string; title: string; actual: () => unknown; expected: unknow
 			'a gated case in a suite whose options hold `skip: true` → the reason true for every skip',
 		actual: () => refusalsOf({ text: SUITE_OPTIONS_SKIP_TEXT }),
 		expected: refusal(ZERO_CASE_REASONS.allSkipped),
+	},
+	{
+		id: 'Z18',
+		title:
+			'a gated suite whose `beforeAll` threw, its case reported skipped → the reason true for every skip: the hook failed, not the condition',
+		actual: () =>
+			refusalsOf({
+				text: HOOK_THROWS_TEXT,
+				outsideErrors: [
+					{
+						where: `${join(ROOT, TEST_FILE)} > synced data`,
+						error: {
+							name: 'Error',
+							message: 'no data',
+							frames: [{ file: join(ROOT, TEST_FILE), line: 5, column: 9 }],
+						},
+					},
+				],
+			}),
+		expected: refusal(ZERO_CASE_REASONS.allSkipped),
+	},
+	{
+		id: 'Z19',
+		title:
+			'gated `each` / `for` / two-gate chains and a gated suite `each`, located where vitest reports them → the run-time reason for each form',
+		actual: () => reasonsOfLocatedForms(LOCATED_FORMS),
+		expected: everyFormReason({ forms: LOCATED_FORMS, reason: EXPECTED_SKIPPED_AT_RUN_REASON }),
 	},
 ]
 

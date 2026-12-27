@@ -8,7 +8,8 @@
  * skipped or a todo -> refused, a skipped case proves nothing
  * (in a collect, the skip marks pytest read, or the TypeScript source), with `skippedAtRun` when a run skipped them
  * under a `skipIf` / `runIf` condition the run decides and the source skips nothing otherwise, `allSkipped` for every
- * other shape. Only the cases the run selected are evidence of it: a name filter reports the others skipped too.
+ * other shape. Only the cases the run selected are evidence of it: a name filter reports the others skipped too, and a
+ * module with errors no case holds gives none.
  */
 import { modulesOf } from './select-cases.ts'
 import {
@@ -99,6 +100,7 @@ export function judgeZeroCaseFiles(params: {
 					file,
 					cases,
 					selected: params.selected,
+					modules,
 					collectOnly: params.collectOnly,
 				}),
 			})
@@ -106,14 +108,20 @@ export function judgeZeroCaseFiles(params: {
 	return verdicts
 }
 
-/** A run's all-skipped refusal names the run-time condition when a selected case sits under one; a collect never does. */
+/**
+ * A run's all-skipped refusal names the run-time condition when a selected case sits under one; a collect never does.
+ * Nor does a module with errors no case holds: a suite hook that threw reports its cases skipped. The run-wide
+ * unhandled errors are among them: the safe direction, the reason true for every skip.
+ */
 function skippedReasonOf(params: {
 	file: ChangedTestFile
 	cases: readonly ReportedCase[]
 	selected: CaseSelection
+	modules: readonly ReportedModule[]
 	collectOnly: boolean
 }): string {
-	if (params.collectOnly) return ZERO_CASE_REASONS.allSkipped
+	if (params.collectOnly || params.modules.some((testModule) => testModule.outsideErrors?.length))
+		return ZERO_CASE_REASONS.allSkipped
 	const { file } = params.file
 	const isGated = conditionGatedReader({ text: params.file.text, file })
 	const selected = params.cases.filter(({ name, project }) =>

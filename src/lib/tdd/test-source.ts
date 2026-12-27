@@ -313,19 +313,16 @@ export function conditionGatedReader(params: {
 	file: string
 }): (location: SourceLocation | undefined) => boolean {
 	const source = parseTestSource({ text: params.text, kind: scriptKindOf(params.file) })
-	const nodes = testCallNodesOf(source)
-	const index = testCallIndexOf({ source, nodes })
-	const nodeByStart = new Map(nodes.map((node) => [node.getStart(source), node]))
 	return function isGatedAt(location) {
-		const call = location === undefined ? undefined : testCallSpanning({ index, location })
-		const node = call === undefined ? undefined : nodeByStart.get(call.start)
+		// the call taking the title, wherever in its chain the run locates the case
+		const node = location === undefined ? undefined : testCallNodeAt({ source, location })
 		return node !== undefined && isRunTimeGated(node)
 	}
 }
 
-/** The test call is gated by run-time conditions only, and nothing in its source skips it. */
-function isRunTimeGated(indexed: ts.CallExpression): boolean {
-	const node = outermostCallOf(indexed)
+/** The call is a case call gated by run-time conditions only, and nothing in its source skips it. */
+function isRunTimeGated(node: ts.CallExpression): boolean {
+	if (!CASE_FUNCTIONS.includes(chainRootOf(node.expression) ?? '')) return false
 	const suites = suiteCallsOf(node)
 	const gates = [
 		gatesOnChain(node),
@@ -339,25 +336,11 @@ function isRunTimeGated(indexed: ts.CallExpression): boolean {
 	)
 }
 
-/**
- * The outermost call of a chain the test call index stops short of: `it.skipIf(x).each(table)('a', fn)` and
- * `it.skipIf(x).runIf(y)('a', fn)` are indexed by their inner `it.skipIf(x)`, a call whose callee continues through a
- * call; the call that takes the title is the one whose options and gates are read.
- */
-function outermostCallOf(node: ts.CallExpression): ts.CallExpression {
-	let current = node
-	for (;;) {
-		const { parent } = current
-		if (ts.isCallExpression(parent) && parent.expression === current) current = parent
-		else if (
-			ts.isPropertyAccessExpression(parent) &&
-			parent.expression === current &&
-			ts.isCallExpression(parent.parent) &&
-			parent.parent.expression === parent
-		)
-			current = parent.parent
-		else return current
-	}
+/** `it` of `it.skipIf(x).each(table)`: the identifier a chain of accesses and calls starts from. */
+function chainRootOf(expression: ts.Expression): string | undefined {
+	return ts.isCallExpression(expression) || ts.isPropertyAccessExpression(expression)
+		? chainRootOf(expression.expression)
+		: rootIdentifierOf(expression)
 }
 
 /** The first argument of a gate reaches a run-time leaf; a gate with no argument is no evidence. */
@@ -769,6 +752,9 @@ function describePathOf(node: ts.Node): (string | undefined)[] {
  */
 export function isSuiteCallee(callee: ts.Expression): boolean {
 	if (ts.isCallExpression(callee)) return isSuiteCallee(callee.expression) && isModifierCall(callee)
+	// a modifier after a gate: `describe.skipIf(condition).each`
+	if (ts.isPropertyAccessExpression(callee) && ts.isCallExpression(callee.expression))
+		return isSuiteCallee(callee.expression)
 	const root = rootIdentifierOf(callee)
 	return root !== undefined && SUITE_FUNCTIONS.includes(root)
 }

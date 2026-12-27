@@ -147,6 +147,78 @@ export const SUITE_OPTIONS_SKIP_TEXT = [
 	'',
 ].join('\n')
 
+/** A gated suite whose `beforeAll` throws: when its condition holds, vitest reports its case skipped all the same. */
+export const HOOK_THROWS_TEXT = [
+	"import { beforeAll, describe, expect, it } from 'vitest'",
+	'',
+	`describe.skipIf(!process.env.${RUN_SKIP_VARIABLE})('synced data', () => {`,
+	'\tbeforeAll(() => {',
+	"\t\tthrow new Error('no data')",
+	'\t})',
+	"\tit('a', () => {",
+	'\t\texpect(1).toBe(1)',
+	'\t})',
+	'})',
+	'',
+].join('\n')
+
+/**
+ * One gated text whose cases vitest locates elsewhere than at a line's `it`: `at` is the part of the text every case
+ * of the run is located at the start of (for a chain, the parenthesis before the title), `cases` how many it reports.
+ */
+export type LocatedForm = { form: string; text: string; at: string; cases: number }
+
+/** A whole file of one gated `each` / `for` / two-gate chain call. */
+function chainTextOf(call: string): string {
+	return [
+		"import { expect, it } from 'vitest'",
+		'',
+		`${call} => {`,
+		'\texpect(1).toBe(1)',
+		'})',
+		'',
+	].join('\n')
+}
+
+/** The gated forms at the places vitest reports their cases. */
+export const LOCATED_FORMS: readonly LocatedForm[] = [
+	{
+		form: 'each after a gate',
+		text: chainTextOf(`it.skipIf(!process.env.${RUN_SKIP_VARIABLE}).each([1, 2])('n %s', (n)`),
+		at: "('n %s'",
+		cases: 2,
+	},
+	{
+		form: 'for after a gate',
+		text: chainTextOf(`it.runIf(process.env.${RUN_SKIP_VARIABLE}).for([1, 2])('n %s', (n)`),
+		at: "('n %s'",
+		cases: 2,
+	},
+	{
+		form: 'gate after a gate',
+		text: chainTextOf(
+			`it.skipIf(!process.env.${RUN_SKIP_VARIABLE}).runIf(process.env.${RUN_SKIP_VARIABLE})('a', ()`,
+		),
+		at: "('a'",
+		cases: 1,
+	},
+	{
+		form: 'suite each after a gate',
+		text: [
+			"import { describe, expect, it } from 'vitest'",
+			'',
+			`describe.skipIf(!process.env.${RUN_SKIP_VARIABLE}).each([1, 2])('s %s', () => {`,
+			"\tit('a', () => {",
+			'\t\texpect(1).toBe(1)',
+			'\t})',
+			'})',
+			'',
+		].join('\n'),
+		at: "it('a'",
+		cases: 2,
+	},
+]
+
 /** A pytest file of two cases skipped by a true `skipif` mark. */
 export const PYTEST_SKIPPED_TEXT = [
 	'import pytest',
