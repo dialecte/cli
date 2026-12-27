@@ -8,6 +8,7 @@ import { commandSurfaceOf } from '../src/lib/command-map/command-surface.ts'
 import { STANDARD_ENVIRONMENT_VARIABLE } from '../src/lib/standard/standard.constants.ts'
 import { runCliProcess } from './forged-cli-run.ts'
 import { printFaultsOf } from './print-faults.ts'
+import { lotWithForgedRun } from './print-table-lot.ts'
 import {
 	FIXED_KEY_PREFIX,
 	FIXED_ROWS,
@@ -145,7 +146,7 @@ async function runRow(params: {
 	cwdOf: (row: PrintRow) => string
 }): Promise<RowRuns> {
 	const { scheduled } = params
-	const cwd = params.cwdOf(scheduled.row)
+	const cwd = scheduled.row.ownLot ? lotWithForgedRun() : params.cwdOf(scheduled.row)
 	const standardFolder = scheduled.row.emptyStandard ? scratchStandardRoot() : undefined
 	try {
 		return await runRowIn({ scheduled, cwd, standardFolder })

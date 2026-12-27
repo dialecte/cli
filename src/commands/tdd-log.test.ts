@@ -13,6 +13,8 @@ import {
 } from '../../test/tdd-runs.constants.ts'
 import { createLotVitestPackage } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { ownLotFolderOf } from '../lib/design/design-gate.ts'
+import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runTdd } from './tdd.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -134,6 +136,22 @@ describe('tdd log', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 		const log = await ran({ cwd: root, argv: ['log', '--json'] })
 
 		expect(jsonOrNone(log.lines)).toMatchObject({ runs: [{ argv: ['red', marked] }] })
+	})
+
+	it('a run file that holds no record → skipped, the other runs listed', async () => {
+		const root = logLot()
+		await ran({ cwd: root, argv: ['red'] })
+		writeFiles({
+			root: join(`${ownLotFolderOf({ cwd: root })}`, STORE_FILES.tddRuns),
+			files: { '2.json': 'null\n', '3.json': '{}\n' },
+		})
+
+		const log = await ran({ cwd: root, argv: ['log'] }).catch(() => ({ lines: [] }))
+
+		expect(log).toEqual({
+			exit: 0,
+			lines: [expect.stringMatching(listLine({ run: 1, exit: 0, argv: 'red' }))],
+		})
 	})
 
 	it.each(['7', 'seven'])('an unknown run %s → exit 2, naming the list', async (word) => {

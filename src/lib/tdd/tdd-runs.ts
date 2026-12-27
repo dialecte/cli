@@ -8,7 +8,7 @@ import { ownLotFolderOf } from '../design/design-gate.ts'
 import { errorTextOf } from '../error-reason.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackagePrefix } from '../package-path.ts'
-import { jsonOf } from '../print/print.ts'
+import { jsonOf, printLines } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { publishOnce } from '../store/publish.ts'
@@ -70,7 +70,7 @@ export async function recordedTddRun(params: {
 }
 
 function warnOnStandardError(line: string): void {
-	process.stderr.write(`${line}\n`)
+	printLines({ stream: 'stderr', lines: [line] })
 }
 
 /** Published under the first free number after the newest: a number taken meanwhile gives the next one. */
@@ -131,7 +131,7 @@ function runListResultOf(params: { runs: TddRunRecord[]; json: boolean }): Comma
 	return resultOf({ exitCode: 0, lines })
 }
 
-/** The records of the folder, oldest first: by number, as numbers. A file that does not parse is skipped. */
+/** The records of the folder, oldest first: by number, as numbers. A file that holds no record is skipped. */
 function readRuns(folder: string): TddRunRecord[] {
 	if (!existsSync(folder)) return []
 	return runNumbersIn(folder)
@@ -139,12 +139,19 @@ function readRuns(folder: string): TddRunRecord[] {
 		.flatMap(function readRun(number) {
 			const file = join(folder, `${number}${TDD_RUN_FILE_SUFFIX}`)
 			try {
-				const record: TddRunRecord = JSON.parse(readFileSync(file, 'utf8'))
-				return [record]
+				const record: unknown = JSON.parse(readFileSync(file, 'utf8'))
+				return isRunRecord(record) ? [record] : []
 			} catch {
 				return []
 			}
 		})
+}
+
+/** The fields `tdd log` reads: a file of another shape is not a record. */
+function isRunRecord(value: unknown): value is TddRunRecord {
+	if (typeof value !== 'object' || value === null) return false
+	const { run, argv, steps, output } = value as Partial<TddRunRecord>
+	return typeof run === 'number' && [argv, steps, output].every((list) => Array.isArray(list))
 }
 
 function runLineOf(record: TddRunRecord): string {
