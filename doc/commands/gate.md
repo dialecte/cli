@@ -47,6 +47,9 @@ gate - The package's Definition of Done with the real counts
   steps from package.json "dialecte": { "gate", "generatedDocs" } or the defaults; --full then runs
     npm run type-narrowing when the package has that script and no step runs it (a skip line when it
     lacks it); refuses while a hand-over script holds the repository
+  what a package declares as production, generated or test code is read at the lot base, for the tdd
+    step (--fast too) and the commit hook (see dialecte tdd); one that does not read refuses with
+    its text
   --fast - the default; starts with the worktree's hygiene (nothing staged, no stash on its branch,
            new files declared)
   in a lot's own worktree, --fast and --full end with the lot's conflict forecast against main and

@@ -202,6 +202,7 @@ import {
 	hashTestCode,
 	hashTestCodeText,
 	isTestFile,
+	leftOutOnlyPatternOf,
 	listChangedTestFiles,
 	listDeletedTestFiles,
 	listMovedTestFiles,
@@ -225,6 +226,7 @@ import {
 	CHANGED_AND_PASSES,
 	DUPLICATE_LABEL,
 	FROZEN_AFTER_RED,
+	LEFT_OUT_BY_NAME,
 	GUARD_FLAKY_LINE,
 	HELPER_DEPENDENT_OUTSIDE_RUN,
 	HELPER_DEPENDENTS_LIMIT,
@@ -629,6 +631,13 @@ function admitChange(params: {
 	const { context, subcommand } = params
 	const { root, ledger } = context
 	const testCode = hashChangedTestCode(context)
+	/** The file, with the pattern when the build config alone makes it test code. */
+	function named(file: string): string {
+		const pattern = leftOutOnlyPatternOf({ root, file, declaration: context.declaration })
+		return pattern === undefined
+			? file
+			: fillMessage({ template: LEFT_OUT_BY_NAME, values: { file, pattern } })
+	}
 	if (subcommand === 'green') {
 		const changedHelpers = [...testCode]
 			.filter(
@@ -640,7 +649,7 @@ function admitChange(params: {
 				refusal: resultOf({
 					exitCode: 1,
 					lines: [
-						`tdd green: test code changed since the last red run: ${changedHelpers.join(', ')} - ${FROZEN_AFTER_RED}`,
+						`tdd green: test code changed since the last red run: ${changedHelpers.map(named).join(', ')} - ${FROZEN_AFTER_RED}`,
 						GREEN_HELPER_ROUTE_POINTER,
 					],
 				}),

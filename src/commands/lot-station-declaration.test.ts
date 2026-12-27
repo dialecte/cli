@@ -10,10 +10,15 @@ import { unreadTextOf, unresolveBase } from '../../test/package-declaration-lot.
 import { writeFiles } from '../../test/scratch-repository.ts'
 import { STATION_TREE_ANCHOR_STATION } from '../../test/station-tree-lot.constants.ts'
 import { createStationTreeLot, recordAnchorEnd, snapshotLot } from '../../test/station-tree-lot.ts'
+import {
+	createLotVitestPackage,
+	handToImplementer,
+	startTestWriter,
+} from '../../test/tdd-store-lot-package.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { frozenEditRefusal } from '../lib/store/frozen-edit-refusal.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
-import { stationIssuesCheck } from '../lib/store/station-issues.ts'
+import { runningStationCheck, stationIssuesCheck } from '../lib/store/station-issues.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -120,5 +125,45 @@ describe('a station check over an unread declaration', { timeout: STORE_CASE_TIM
 
 		const line = expect.stringContaining(unreadTextOf(lot.worktree))
 		expect(check).toEqual({ kind: 'unread', lines: expect.arrayContaining([line]) })
+	})
+})
+
+type LeftOutRow = {
+	name: string
+	/** What moves the running test-writer on, before the write. */
+	arrange: (made: { root: string }) => Promise<void>
+	kind: 'clear' | 'refused'
+}
+
+async function stayWithTestWriter(): Promise<void> {}
+
+const LEFT_OUT_ROWS: LeftOutRow[] = [
+	{
+		name: 'a test-writer changed a file left out by name → test code, clear',
+		arrange: stayWithTestWriter,
+		kind: 'clear',
+	},
+	{
+		name: 'an implementer changed a file left out by name → test code, refused',
+		arrange: handToImplementer,
+		kind: 'refused',
+	},
+]
+
+describe('the station write check over a file left out by name', () => {
+	it.each(LEFT_OUT_ROWS)('$name', { timeout: STORE_CASE_TIMEOUT }, async (row) => {
+		const made = createLotVitestPackage({
+			files: {
+				'tsconfig.build.json': '{ "include": ["src"], "exclude": ["**/*.fixtures.ts"] }\n',
+				'src/sum.fixtures.ts': 'export const SUM = 3\n',
+			},
+		})
+		await startTestWriter(made)
+		await row.arrange({ root: made.root })
+		writeFiles({ root: made.root, files: { 'src/sum.fixtures.ts': 'export const SUM = 4\n' } })
+
+		const check = runningStationCheck({ cwd: made.root, verb: 'tdd red' })
+
+		expect(check.kind).toBe(row.kind)
 	})
 })

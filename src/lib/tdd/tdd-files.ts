@@ -22,6 +22,7 @@ import {
 import { lockFolderOf } from '../store/lock-folder.ts'
 import { updateRecord } from '../store/update-record.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
+import { matchesGlob } from './match-glob.ts'
 import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
@@ -31,6 +32,7 @@ import {
 	CONFTEST_FILE_PATTERN,
 	FIXTURE_FOLDER_PATTERN,
 	FOLDER_ENTRY_REFUSAL,
+	INCLUDE_FILE_PATTERN,
 	LEDGER_LOCK_REFUSAL,
 	LEDGER_VERSION,
 	SCRIPT_FILE_PATTERN,
@@ -193,9 +195,10 @@ export function isPackageTestCode(params: {
 	declaration: PackageDeclaration
 }): boolean {
 	const { file } = params
+	const leftOut = leftOutPatternOf(params) !== undefined
 	if (
 		!TEST_FILE_PATTERN.test(file) &&
-		isTestSupport(file) &&
+		(isTestSupport(file) || leftOut) &&
 		listSuiteInfrastructure({ root: params.root, isTestSupport }).has(file)
 	)
 		return false
@@ -208,7 +211,53 @@ export function isPackageTestCode(params: {
 			SNAPSHOT_FILE_PATTERN.test(file) ||
 			SCRIPT_FILE_PATTERN.test(file)
 		)
-	return isTestFile(params) || isTestSupport(file)
+	return isTestFile(params) || isTestSupport(file) || leftOut
+}
+
+/**
+ * The pattern by which `tsconfig.build.json` leaves the file out by name: `include` matches the file and a name
+ * pattern of `exclude` does too, both as full paths; undefined when none does.
+ */
+function leftOutPatternOf(params: {
+	file: string
+	declaration: PackageDeclaration
+}): string | undefined {
+	const { leftOut } = params.declaration
+	if (leftOut === undefined) return undefined
+	const { folder, include, exclude } = leftOut
+	const folders = folder.split('/')
+	/** Whether the pattern, climbing from the package's folder or not, matches the file. */
+	function matches(pattern: string): boolean {
+		const segments = pattern.split('/').filter((segment) => segment !== '' && segment !== '.')
+		let climbed = 0
+		while (segments[climbed] === '..') climbed++
+		const glob = segments.slice(climbed).join('/')
+		// the folders climbed out of are taken literally: they are part of the path, never of the pattern
+		const above = climbed === 0 ? [] : folders.slice(-climbed)
+		const path = [...above, params.file].join('/')
+		const last = segments.at(-1) ?? ''
+		// a pattern naming a folder stands for everything under it
+		const namesFolder = !INCLUDE_FILE_PATTERN.test(last)
+		return (
+			matchesGlob({ path, glob }) ||
+			(namesFolder && matchesGlob({ path, glob: glob === '' ? '**/*' : `${glob}/**/*` }))
+		)
+	}
+	return include.some(matches) ? exclude.find(matches) : undefined
+}
+
+/**
+ * The pattern that alone makes the test code `file` test code: none for a test file, a file in a test or fixture
+ * folder, a snapshot or a file of a declared production folder.
+ */
+export function leftOutOnlyPatternOf(params: {
+	root: string
+	file: string
+	declaration: PackageDeclaration
+}): string | undefined {
+	if (isTestFile(params) || isTestSupport(params.file)) return undefined
+	if (productionFolderOf(params) !== undefined) return undefined
+	return leftOutPatternOf(params)
 }
 
 /** The folder the package declares production (`dialecte.tdd.production`) that holds the file; undefined when none. */
