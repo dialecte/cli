@@ -258,7 +258,8 @@ async function judgeTddReceipts(params: {
 				unusedEntryLine({
 					head: 'unused accept',
 					list: 'accept',
-					entry: acceptance.case,
+					// a carried entry is not in the lot file: the entry it came from is, the one `--remove` drops
+					entry: acceptance.carriedFrom ?? acceptance.case,
 					why: 'no case of the change has that name',
 					reason: acceptance.reason,
 					candidates: labels,

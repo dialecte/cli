@@ -11,6 +11,7 @@ import { frozenHashOf } from './case-status.ts'
 import { countingReceipts } from './counting-receipts.ts'
 import { fileFreezeOf } from './file-freeze.ts'
 import { GREEN_BALANCE_DETAILS } from './green-books.constants.ts'
+import { isCaseJudgedByGreen } from './judged-by-green.ts'
 import { movedEntryReadsOf } from './moved-entry-use.ts'
 import { isTargeted } from './select-cases.ts'
 import { hashTestCodeText, readAtBase } from './tdd-files.ts'
@@ -26,25 +27,55 @@ import type {
 import type { FileFreeze, TddLedger, TestCaseId } from './tdd.types.ts'
 
 /**
+ * The cases this green judges, as a lookup by case: the run's own rule over its cases, targets and moved files, read
+ * once. A case of a moved file the run skipped is judged only where its source does not skip it, which the books
+ * cannot read: it counts as not judged here (its source stays owed).
+ */
+function judgedOf(
+	params: Pick<UnaccountedRedsParams, 'cases' | 'targets' | 'files'>,
+): (params: { testCase: TestCaseId }) => boolean {
+	const movedFiles = new Set(params.files.filter((file) => file.movedFile).map(({ file }) => file))
+	return judgedAmong(
+		params.cases.filter((testCase) =>
+			isCaseJudgedByGreen({
+				testCase,
+				targets: params.targets,
+				movedFiles,
+				isSkippedAtThisRun: () => false,
+			}),
+		),
+	)
+}
+
+/** The judged lookup over the cases a run gives a verdict. */
+export function judgedAmong(
+	cases: readonly TestCaseId[],
+): (params: { testCase: TestCaseId }) => boolean {
+	const labels = new Set(cases.map(caseLabel))
+	return ({ testCase }) => labels.has(caseLabel(testCase))
+}
+
+/**
  * The red-receipted cases of the run that the run gave no verdict in their project, each with its reason: the files in
  * the run's order, within a file the cases in the order of their first receipt.
  */
 export function unaccountedRedsOf(params: UnaccountedRedsParams): UnaccountedRed[] {
 	const { ledger, cases, accounted } = params
 	const known = ledgerCasesOf({ ledger })
-	// the cases a `moved` entry retires through its target (carried, or superseded by the target's own red): their red
-	// is not owed again; an entry nothing carries retires nothing, the red stays owed with the `lot moved` route
+	// the cases whose red a `moved` entry's target takes (`isRedPassedTo`): not owed again; the others stay owed with
+	// the `lot moved` route
 	const moved = movedEntryReadsOf({
 		moves: params.moves,
 		ledger,
 		cases,
+		judged: params.judged ?? judgedOf(params),
 		files: params.files,
 		acceptances: params.acceptances,
 		revisions: params.revisions,
 		retired: params.retired,
 	})
 	const movedFrom = new Set(moved.flatMap(({ retiredLabels }) => retiredLabels))
-	// the sources of an entry nothing carries: gone from their file, their red is owed through that entry
+	// the sources no target of their entry takes: gone from their file, their red is owed through that entry
 	const movedOwed = new Set(moved.flatMap(({ owedLabels }) => owedLabels))
 	// the run's files, then the ledger files that left the change: no run case holds theirs, so none is accounted
 	const judged: JudgedFile[] = [

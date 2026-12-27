@@ -5,8 +5,9 @@ export const ACCEPT_LANE_ROUTE = 'dialecte lot accept {case} "<reason>"'
 export const ACCEPT_PERSON_ROUTE =
 	'from the main checkout: dialecte lot accept {case} "<reason>" --by <who> --lot {lot}'
 
-/** The notes of an accept that does not count: `{file}`, `{personRoute}`, `{laneRoute}` filled from the routes above. */
+/** The notes of an accept that does not count: `{file}`, `{case}`, `{personRoute}`, `{laneRoute}` filled from the routes above. */
 export const ACCEPT_STANDING_NOTES = {
+	retired: 'accept of {case} retired: revised',
 	receiptNotWritten: 'accepted, receipt not written: run dialecte tdd red {file}',
 	otherVersionRed:
 		'accept of another version of the case: tdd red {file} supplies base evidence when the case passes on the lot base, else a person accepts this version: {personRoute}',

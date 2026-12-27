@@ -57,3 +57,22 @@ export const BROKEN_LEDGER_TEXT = '{ "version": 3, "entries": ['
 
 /** The form the lot usage line gains: `renderLotUsage` holds it once the verb exists. */
 export const RETIRE_USAGE_FRAGMENT = 'lot gone <case> <reason> --by'
+
+/** A third case beside A4 and A4b (a chain's last case), and the reason a move is declared with. */
+export const THIRD_CALL =
+	"\tit('minus two plus one → minus one', () => { expect(add(-2, 1)).toBe(-1) })"
+export const THIRD_LABEL = `${RETIRE_FILE}::add > minus two plus one → minus one`
+export const MOVE_REASON = 'the test-rule split'
+
+/** An accepted case split into its own file, then moved to another file (its file deleted): the files and labels. */
+export const SPLIT_FROM_FILE = 'src/dataflow/add-one.test.ts'
+export const SPLIT_TO_FILE = 'src/dataflow/add-two.test.ts'
+export const SPLIT_FROM_LABEL = `${SPLIT_FROM_FILE}::add > minus one plus two → positive`
+/** C sits under another describe title, so its name differs from A's. */
+export const SPLIT_TO_TITLE = 'sum'
+export const SPLIT_TO_LABEL = `${SPLIT_TO_FILE}::${SPLIT_TO_TITLE} > minus one plus two → positive`
+/** A line C's file holds besides the case: its bytes differ from A's file. */
+export const SPLIT_TO_COMMENT = '// split from add-one.test.ts'
+/** C's call edited: A's accept, signed at A's call, does not verify for it; it passes on the right production and fails on the buggy one. */
+export const A4B_EDITED_CALL =
+	"\tit('minus one plus two → positive', () => { expect(add(-1, 2)).toBe(1) })"

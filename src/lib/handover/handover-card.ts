@@ -61,6 +61,8 @@ import { shellQuote, shellWord } from '../shell-quote.ts'
 import { readRecordedStandardLine, readStandardLine } from '../standard/read-standard-line.ts'
 import { STACK_CARD_LINE_NAME } from '../store/stack.constants.ts'
 import { readStack, stackTextOf } from '../store/stack.ts'
+import { CHANGE_UNKNOWN } from '../tdd/accept-chain.constants.ts'
+import { ACCEPT_STANDING_NOTES } from '../tdd/accept-standing.constants.ts'
 import { caseLabel, ledgerCasesOf } from '../tdd/case-id.ts'
 import { countingReceipts, describeSkippedReceipts } from '../tdd/counting-receipts.ts'
 import { writtenLinesOf } from '../tdd/duplicate-case-ids.ts'
@@ -71,9 +73,11 @@ import {
 	listRevisedHelpers,
 	namesRevisedHelper,
 	personFlagOf,
+	noBodyOf,
 	readAcceptances,
 	readDeclaredCases,
 	readGoneEntries,
+	readMovedEntries,
 	readRevisions,
 	readTddExemption,
 	verifiedEntriesOf,
@@ -642,13 +646,7 @@ function tddSection(params: {
 		}),
 	)
 	// an accept the lot store does not back: shown where its group would be, never counted
-	lines.push(
-		...accepted.unverified.map((entry) =>
-			plainLine(
-				`${entry.case}  ${fillMessage({ template: UNVERIFIED_ACCEPT_LINE, values: { why: entry.unverified ?? '' } })}`,
-			),
-		),
-	)
+	lines.push(...accepted.unverified.map((entry) => plainLine(unverifiedAcceptLineOf(entry))))
 	const earlier = [
 		accepted.earlier ? `${accepted.earlier} accepted` : '',
 		revised.earlier ? `${revised.earlier} revised` : '',
@@ -708,11 +706,16 @@ function checkedDeclarationsOf(params: { root: string; ledger: TddLedger | { fai
 } {
 	const { root, ledger } = params
 	const lotFolder = ownLotFolderOf({ cwd: root })
+	const readMoves = readMovedEntries(root)
+	const moves = 'failure' in readMoves ? [] : readMoves
 	const written = readDeclaredCases({ path: join(root, LOT_FILE), list: 'accept' })
+	// the card judges no cases: no listing of the change is known, so no accept travels (fail closed)
 	const current = fileHashCurrentsOf({
 		root,
 		entries: 'failure' in written ? [] : written,
 		known: 'failure' in ledger ? [] : ledgerCasesOf({ ledger }),
+		moves,
+		inChange: CHANGE_UNKNOWN,
 	})
 	return {
 		acceptances: readAcceptances({
@@ -720,6 +723,9 @@ function checkedDeclarationsOf(params: { root: string; ledger: TddLedger | { fai
 			lotFolder,
 			current,
 			...('failure' in ledger ? {} : { ledger }),
+			moves,
+			bodyOf: noBodyOf,
+			inChange: CHANGE_UNKNOWN,
 		}),
 		revisions: readRevisions({ root, lotFolder }),
 	}
@@ -777,6 +783,16 @@ function skippedReceiptsOf(params: {
 		const { skipped } = countingReceipts({ ...params, testCase })
 		return skipped.length ? [{ testCase, skipped }] : []
 	})
+}
+
+/**
+ * The card's text for an accept the lot store does not back: `<case>  accept without evidence: <why>`, or, for an accept
+ * that reads retired, the status note itself (`ACCEPT_STANDING_NOTES.retired`, which names the case).
+ */
+export function unverifiedAcceptLineOf(entry: DeclaredCaseEntry): string {
+	if (entry.unverifiedKind === 'retired')
+		return fillMessage({ template: ACCEPT_STANDING_NOTES.retired, values: { case: entry.case } })
+	return `${entry.case}  ${fillMessage({ template: UNVERIFIED_ACCEPT_LINE, values: { why: entry.unverified ?? '' } })}`
 }
 
 /** A tdd line that wraps under its first column. */
