@@ -9,6 +9,7 @@ import {
 	BASE_DIALECTE,
 	BASE_UNREAD_NOTE,
 	LOT_DECLARATION,
+	LOT_DIALECTE,
 } from '../../../test/package-declaration-lot.constants.ts'
 import {
 	baseUnreadLot,
@@ -25,7 +26,7 @@ import {
 	unreadTextOf,
 	unresolveBase,
 } from '../../../test/package-declaration-lot.ts'
-import { git, writeFiles } from '../../../test/scratch-repository.ts'
+import { git, temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import { createHandoverLot } from '../../../test/step-events-handover.ts'
 import {
 	LOT_TDD_SCENARIO_TIMEOUT,
@@ -68,6 +69,13 @@ function loseBaseBlob(params: { root: string; path: string }): void {
 	const { root, path } = params
 	const id = git({ root, args: ['rev-parse', `main:${path}`] }).trim()
 	rmSync(join(root, '.git', 'objects', id.slice(0, 2), id.slice(2)), { force: true })
+}
+
+/** A package in a folder no git repository holds. */
+function outsideGit(): DeclarationLot {
+	const root = temporaryFolder('dialecte-no-git-')
+	writeFiles({ root, files: { 'package.json': manifestText(LOT_DIALECTE) } })
+	return { root }
 }
 
 describe('readPackageDeclaration', () => {
@@ -113,6 +121,11 @@ describe('readPackageDeclaration', () => {
 			read: { declaration: LOT_DECLARATION },
 		},
 		{
+			row: 'a folder outside any git repository → the worktree declaration',
+			setUp: outsideGit,
+			read: { declaration: LOT_DECLARATION },
+		},
+		{
 			row: 'a worktree package.json that does not parse → unread, naming the file',
 			setUp: brokenWorktreeLot,
 			read: { unread: { text: expect.stringContaining('package.json') } },
@@ -153,23 +166,89 @@ describe('readPackageDeclaration', () => {
 	})
 })
 
-describe('the build config the lot base holds', () => {
-	it('git cannot read its blob → the base does not read: the worktree declaration, with a line saying so', () => {
-		const root = lotBranch({
-			files: {
-				'package.json': manifestText(BASE_DIALECTE),
-				[CONFIG]: configLeavingOut('**/*.fixtures.ts'),
-			},
-		})
-		writeFiles({ root, files: { [CONFIG]: configLeavingOut('**/*.doubles.ts') } })
+type LostRow = {
+	/** The file or folder of `main` whose git object is removed. */
+	lost: string
+	base: Record<string, string>
+	/** What the lot commits over `base`: its own objects, so the worktree still reads. */
+	lot: Record<string, string>
+}
+
+const PAGE = 'skills/demo/references/api.md'
+const PARENT = 'tsconfig.parent.json'
+/** A package the gate infers its steps for, with no `package.json`. */
+const PYTHON_FILES = { 'pyproject.toml': '[project]\n', 'uv.lock': 'version = 1\n' }
+const PYTHON_LOT_FILES = {
+	'pyproject.toml': '[project]\nname = "demo"\n',
+	'uv.lock': 'version = 2\n',
+	'package.json': manifestText(LOT_DIALECTE),
+}
+const BASE_FILES = {
+	'package.json': manifestText(BASE_DIALECTE),
+	[CONFIG]: configLeavingOut('**/*.fixtures.ts'),
+	[PAGE]: API_PAGE,
+}
+const LOT_FILES = {
+	'package.json': manifestText(LOT_DIALECTE),
+	[CONFIG]: configLeavingOut('**/*.doubles.ts'),
+	[PAGE]: `${API_PAGE}More.\n`,
+}
+
+const LOST_ROWS: LostRow[] = [
+	{ lost: CONFIG, base: BASE_FILES, lot: LOT_FILES },
+	{ lost: 'package.json', base: BASE_FILES, lot: LOT_FILES },
+	{
+		lost: 'dialecte.json',
+		base: { 'dialecte.json': '{}\n' },
+		lot: { 'dialecte.json': '{ }\n', 'package.json': manifestText(LOT_DIALECTE) },
+	},
+	{ lost: 'skills', base: BASE_FILES, lot: LOT_FILES },
+	{ lost: PAGE, base: BASE_FILES, lot: LOT_FILES },
+	{
+		lost: PARENT,
+		base: {
+			'package.json': manifestText(BASE_DIALECTE),
+			[CONFIG]: `{ "extends": "./${PARENT}", "include": ["src"] }\n`,
+			[PARENT]: '{ "exclude": ["**/*.fixtures.ts"] }\n',
+		},
+		lot: {
+			'package.json': manifestText(LOT_DIALECTE),
+			[PARENT]: '{ "exclude": ["**/*.doubles.ts"] }\n',
+		},
+	},
+	{ lost: 'pyproject.toml', base: PYTHON_FILES, lot: PYTHON_LOT_FILES },
+	{ lost: 'uv.lock', base: PYTHON_FILES, lot: PYTHON_LOT_FILES },
+]
+
+/** The refusal over git failing to read `what`, its reason matched whatever git says. */
+function lostTextOf(what: string): RegExp {
+	const literal = what.replaceAll('.', '\\.')
+	return new RegExp(
+		`^git cannot read ${literal} \\(git .+\\): repair the repository, then run the command again$`,
+		's',
+	)
+}
+
+describe('what the lot base holds that git cannot read', () => {
+	it.each(LOST_ROWS)('$lost → unread, naming it, the commit and what to do', (row) => {
+		const root = lotBranch({ files: row.base })
+		writeFiles({ root, files: row.lot })
 		commitAll(root)
-		loseBaseBlob({ root, path: CONFIG })
+		const commit = git({ root, args: ['rev-parse', '--short', 'main'] }).trim()
+		loseBaseBlob({ root, path: row.lost })
 
-		const read = readPackageDeclaration({ root })
+		expect(readPackageDeclaration({ root })).toEqual({
+			unread: { text: expect.stringMatching(lostTextOf(`${row.lost} at the lot base ${commit}`)) },
+		})
+	})
 
-		expect(read).toMatchObject({
-			declaration: { leftOut: { exclude: ['**/*.doubles.ts'] } },
-			note: expect.stringMatching(BASE_UNREAD_NOTE),
+	it('the commit HEAD names → unread, never the worktree declaration', () => {
+		const { root } = editedLot({ committed: true })
+		const head = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+		rmSync(join(root, '.git', 'objects', head.slice(0, 2), head.slice(2)), { force: true })
+
+		expect(readPackageDeclaration({ root })).toEqual({
+			unread: { text: expect.stringMatching(lostTextOf('the commit HEAD names')) },
 		})
 	})
 })

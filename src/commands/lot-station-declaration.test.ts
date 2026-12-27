@@ -116,6 +116,20 @@ describe('a station verb over an unread declaration', { timeout: STORE_CASE_TIME
 	})
 })
 
+describe(
+	'a snapshot over a lot base that cannot be resolved',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		it('lot snapshot → the verb, then the whole refusal', async () => {
+			const { said } = await takeSnapshot()
+
+			expect(said).toBe(
+				'lot snapshot: dialecte.baseBranch names nowhere, but there is no such branch, local or on origin; dialecte tdd red --base <ref> names the commit the declaration is read at',
+			)
+		})
+	},
+)
+
 describe('a station check over an unread declaration', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it.each<CheckRow>([
 		{ name: 'the check of the running station', run: checkRunningStation },

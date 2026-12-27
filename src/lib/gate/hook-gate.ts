@@ -169,6 +169,9 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 			? { declaration: declarationOfManifest(packageJson) }
 			: readPackageDeclaration({ root: params.cwd })
 	const declaration = 'unread' in read ? declarationOfManifest(packageJson) : read.declaration
+	const note = 'note' in read ? read.note : undefined
+	// with a hook list the line goes under the tdd step; without one it is a notice
+	if (note !== undefined && packageJson.dialecte?.gate?.hook === undefined) notices.push(note)
 	const guards = runHookGuards({
 		cwd: params.cwd,
 		declaration,
@@ -181,14 +184,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
 	const unreadRefused =
-		'unread' in read &&
-		judgesByDeclaration({
-			cwd: params.cwd,
-			packageJson,
-			lot,
-			base,
-			declared: guards.declared !== undefined,
-		})
+		'unread' in read && judgesByDeclaration({ cwd: params.cwd, packageJson, lot, base })
 	if (unreadRefused) {
 		const line = nothingRunLine({ command: 'gate', why: read.unread.text })
 		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
@@ -213,7 +209,6 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	const own = await runOwnHookSteps({
 		cwd: params.cwd,
 		declaration,
-		unread: 'unread' in read,
 		prepared,
 		live: params.live,
 		recorder,
@@ -221,7 +216,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		guards,
 		fallbackLine,
 		syncOutputs,
-		...('note' in read && { note: read.note }),
+		note,
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
@@ -743,19 +738,16 @@ function endHookRun(params: {
 
 /**
  * True when a step of this hook run judges a file by the declaration: the tdd step of a declared hook list, or the
- * design step of a lot's commit over a resolved base. Neither does on a first commit or a merge, and a declared partial
- * commit goes through (its frozen check reads the declaration itself).
+ * design step of a lot's commit over a resolved base. Neither does on a first commit or a merge.
  */
 function judgesByDeclaration(params: {
 	cwd: string
 	packageJson: PackageJson
 	lot: HookLot | undefined
 	base: TddBase | { failure: string } | undefined
-	/** True for a declared partial commit. */
-	declared: boolean
 }): boolean {
 	const { cwd, packageJson, lot, base } = params
-	if (params.declared || !hasHead(cwd) || isMergeInProgress(cwd)) return false
+	if (!hasHead(cwd) || isMergeInProgress(cwd)) return false
 	if (packageJson.dialecte?.gate?.hook !== undefined) return true
 	return lot?.kind === 'lot' && base !== undefined && !('failure' in base)
 }
@@ -778,8 +770,6 @@ async function runOwnHookSteps(params: {
 	fallbackLine: string | undefined
 	syncOutputs: SyncOutputs
 	declaration: PackageDeclaration
-	/** True when the declaration did not read: `declaration` is the work tree manifest's. */
-	unread: boolean
 	/** The line saying whose declaration counts, when it is not the lot base's: shown under the tdd step. */
 	note?: string
 }): Promise<OwnHookSteps> {
@@ -799,11 +789,7 @@ async function runOwnHookSteps(params: {
 	// a declared partial commit skips the tdd step: the receipts prove the lot's last commit, never an earlier one's
 	if (declared !== undefined) {
 		// the skip is no cover for a frozen test edited in an entry: the check runs before it (FRZ-W)
-		// an unread declaration is not handed on: the check reads it itself, and refuses when it has a file to judge
-		const frozen = frozenEditStepOf({
-			cwd: params.cwd,
-			...(!params.unread && { declaration: params.declaration }),
-		})
+		const frozen = frozenEditStepOf({ cwd: params.cwd, declaration: params.declaration })
 		const answered =
 			'step' in frozen
 				? frozen.step

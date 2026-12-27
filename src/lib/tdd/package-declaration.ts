@@ -4,7 +4,7 @@ import { join, posix } from 'node:path'
 
 import { apiJsonFilesOf, isSkillPagePath } from '../api/api-json-files.ts'
 import { DIALECTE_JSON_FILE, INFERRED_TOOLS } from '../gate/step-source.constants.ts'
-import { probeFileAtRef, readFilesAtRevision, readGit, readHeadOrNone } from '../git.ts'
+import { probeFileAtRef, probeGit, readFilesAtRevision } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { NO_MANIFEST, PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import {
@@ -20,12 +20,14 @@ import {
 	DECLARATION_TEXTS,
 	FILE_EXTENSION_PATTERN,
 	NAMED_KIND_PATTERN,
+	NO_REPOSITORY_PATTERN,
 	UNREAD_EXTENDS_CODES,
 } from './package-declaration.constants.ts'
 import { resolveTddBase, shortCommitOf } from './tdd-base.ts'
 
 import ts from 'typescript'
 
+import type { GitProbe } from '../git-probe.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type {
 	BuildConfigSource,
@@ -34,6 +36,7 @@ import type {
 	LeftOutRead,
 	PackageDeclaration,
 	PackageDeclarationRead,
+	UnreadFile,
 	WorkTree,
 	WorkTreeRead,
 } from './package-declaration.types.ts'
@@ -52,7 +55,9 @@ export function readPackageDeclaration(params: {
 	const work = readWorkTree(root)
 	if ('unread' in work) return work
 	const { packageJson } = work
-	if (readHeadOrNone(root) === undefined) return workTreeReadOf({ root, work })
+	const head = probeHeadCommit(root)
+	if ('failed' in head) return gitUnreadOf({ what: DECLARATION_TEXTS.headCommit, why: head.read })
+	if ('no' in head) return workTreeReadOf({ root, work })
 	const lotBase = resolveTddBase({ root, packageJson })
 	const base =
 		'failure' in lotBase && ref !== undefined ? resolveTddBase({ root, packageJson, ref }) : lotBase
@@ -65,6 +70,16 @@ export function readPackageDeclaration(params: {
 		return { unread: { text } }
 	}
 	return declarationAtCommit({ root, commit: base.commit, work })
+}
+
+/** The commit HEAD names; `no` for an unborn HEAD and a folder outside git. */
+function probeHeadCommit(root: string): GitProbe<string> {
+	const args = ['rev-parse', '--verify', '--quiet', 'HEAD']
+	const named = probeGit({ root, args, noExit: [1], clean: true })
+	if ('failed' in named) return NO_REPOSITORY_PATTERN.test(named.read) ? { no: true } : named
+	if ('no' in named) return named
+	// `rev-parse` answers the id of a commit git cannot read: only reading it tells
+	return probeGit({ root, args: ['cat-file', 'commit', named.yes.trim()], clean: true })
 }
 
 /** The declaration of the package at `root` (the package's root) as `commit` holds it. */
@@ -121,7 +136,7 @@ function workTreeReadOf(params: { root: string; work: WorkTree }): {
 
 /**
  * The declaration at `commit`, nothing declared for a package the commit holds without a package.json; the worktree's
- * when the commit holds no such package or its manifest or build config does not read.
+ * when the commit holds no such package or its manifest or build config does not parse; unread when git fails a read.
  */
 function declarationAtCommit(params: {
 	root: string
@@ -129,15 +144,20 @@ function declarationAtCommit(params: {
 	work: WorkTree
 }): PackageDeclarationRead {
 	const { root, commit, work } = params
-	const probe = probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE })
+	const probe = probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE, clean: true })
+	if ('failed' in probe) {
+		const unreadFile = { file: PACKAGE_MANIFEST_FILE, why: probe.read }
+		return lotBaseUnreadOf({ root, commit, unreadFile })
+	}
 	if ('no' in probe) {
-		if (!holdsStepSourceAt({ root, commit })) return workTreeReadOf({ root, work })
+		const source = probeStepSourceAt({ root, commit })
+		if ('unreadFile' in source) return lotBaseUnreadOf({ root, commit, ...source })
+		if (!source.holds) return workTreeReadOf({ root, work })
 		return readingAtCommit({ ...params, packageJson: NO_MANIFEST })
 	}
-	if ('failed' in probe) return unreadBaseOf({ ...params, why: probe.read })
-	const path = `${shortCommitOf({ root, commit })}:${PACKAGE_MANIFEST_FILE}`
+	const path = `${shortOrFullOf({ root, commit })}:${PACKAGE_MANIFEST_FILE}`
 	const atCommit = manifestOfText({ text: probe.yes, path })
-	if ('unread' in atCommit) return unreadBaseOf({ ...params, why: atCommit.unread.text })
+	if ('unread' in atCommit) return unparsedBaseOf({ ...params, why: atCommit.unread.text })
 	return readingAtCommit({ ...params, packageJson: atCommit.manifest })
 }
 
@@ -150,24 +170,31 @@ function readingAtCommit(params: {
 	packageJson: PackageJson
 }): PackageDeclarationRead {
 	const { root, commit, packageJson } = params
-	let failedRead: string | undefined
+	const prefix = probeGit({ root, args: ['rev-parse', '--show-prefix'], clean: true })
+	if ('failed' in prefix) {
+		const unreadFile = { file: DECLARATION_TEXTS.packageFolder, why: prefix.read }
+		return lotBaseUnreadOf({ root, commit, unreadFile })
+	}
+	let unreadFile: UnreadFile | undefined
 	const readFile = commitReaderOf({
 		root,
 		commit,
-		onFailed: (read) => {
-			failedRead ??= read
+		prefix: 'yes' in prefix ? prefix.yes.trim() : '',
+		onFailed: (failed) => {
+			unreadFile ??= failed
 		},
 	})
 	const build = readLeftOutKinds({ root, readFile })
 	// a file git could not read is no missing file: its kinds would drop out in silence
-	if (failedRead !== undefined) return unreadBaseOf({ ...params, why: failedRead })
+	if (unreadFile !== undefined) return lotBaseUnreadOf({ root, commit, unreadFile })
 	if ('unread' in build) {
 		const values = { file: BUILD_CONFIG_FILE, why: build.unread.why }
 		const why = fillMessage({ template: DECLARATION_TEXTS.configWhy, values })
-		return unreadBaseOf({ ...params, why })
+		return unparsedBaseOf({ ...params, why })
 	}
-	const pages = readPagesAt({ root, commit })
-	return { declaration: declarationOf({ packageJson, pages, ...build }) }
+	const read = readPagesAt({ root, commit })
+	if ('unreadFile' in read) return lotBaseUnreadOf({ root, commit, ...read })
+	return { declaration: declarationOf({ packageJson, pages: read.pages, ...build }) }
 }
 
 function readDiskFile(path: string): string | undefined {
@@ -181,16 +208,17 @@ function readDiskFile(path: string): string | undefined {
 function commitReaderOf(params: {
 	root: string
 	commit: string
-	onFailed: (read: string) => void
+	/** The package's folder from the repository's top. */
+	prefix: string
+	onFailed: (unreadFile: UnreadFile) => void
 }): ConfigReader {
-	const { root, commit, onFailed } = params
-	const prefix = readGit({ root, args: ['rev-parse', '--show-prefix'] }).trim()
+	const { root, commit, prefix, onFailed } = params
 	return function readAtCommit(path) {
 		const fromRoot = posix.relative(root, path)
 		const [first, ...rest] = posix.join(prefix, fromRoot).split('/')
 		if (first === '..' || [first, ...rest].includes('node_modules')) return readDiskFile(path)
-		const probe = probeFileAtRef({ root, ref: commit, path: fromRoot })
-		if ('failed' in probe) onFailed(probe.read)
+		const probe = probeFileAtRef({ root, ref: commit, path: fromRoot, clean: true })
+		if ('failed' in probe) onFailed({ file: fromRoot, why: probe.read })
 		return 'yes' in probe ? probe.yes : undefined
 	}
 }
@@ -250,26 +278,56 @@ function namesKind(pattern: string): boolean {
 }
 
 /**
- * The commit holds what the gate reads a package without package.json from (`readStepSource`): a `dialecte.json`,
- * which declares a gate only, or the files of an inferred tool.
+ * Whether the commit holds what the gate reads a package without package.json from (`readStepSource`): a
+ * `dialecte.json`, which declares a gate only, or the files of an inferred tool.
  */
-function holdsStepSourceAt(params: { root: string; commit: string }): boolean {
+function probeStepSourceAt(params: {
+	root: string
+	commit: string
+}): { holds: boolean } | { unreadFile: UnreadFile } {
 	const { root, commit } = params
-	function holds(path: string): boolean {
-		return 'yes' in probeFileAtRef({ root, ref: commit, path })
+	const sources = [[DIALECTE_JSON_FILE], ...INFERRED_TOOLS.map((tool) => tool.files)]
+	for (const files of sources) {
+		let held = true
+		for (const file of files) {
+			const probe = probeFileAtRef({ root, ref: commit, path: file, clean: true })
+			if ('failed' in probe) return { unreadFile: { file, why: probe.read } }
+			held = 'yes' in probe
+			if (!held) break
+		}
+		if (held) return { holds: true }
 	}
-	return holds(DIALECTE_JSON_FILE) || INFERRED_TOOLS.some((tool) => tool.files.every(holds))
+	return { holds: false }
 }
 
-/** The worktree's declaration with the line saying why the base's does not count. */
-function unreadBaseOf(params: {
+/** The refusal over a read git failed. */
+function gitUnreadOf(params: { what: string; why: string }): { unread: { text: string } } {
+	return {
+		unread: { text: fillMessage({ template: DECLARATION_TEXTS.gitUnread, values: params }) },
+	}
+}
+
+/** The refusal over a file or folder of the lot base that git cannot read. */
+function lotBaseUnreadOf(params: {
+	root: string
+	commit: string
+	unreadFile: UnreadFile
+}): PackageDeclarationRead {
+	const { file, why } = params.unreadFile
+	const values = { file, commit: shortOrFullOf(params) }
+	const what = fillMessage({ template: DECLARATION_TEXTS.atLotBase, values })
+	return gitUnreadOf({ what, why })
+}
+
+/** The worktree's declaration with the line saying why the base's, which does not parse, does not count. */
+function unparsedBaseOf(params: {
 	root: string
 	commit: string
 	work: WorkTree
 	why: string
 }): PackageDeclarationRead {
-	const { root, commit, why } = params
-	const values = { commit: shortOrFullOf({ root, commit }), why }
+	const { why } = params
+	const values = { commit: shortOrFullOf(params), why }
 	return {
 		...workTreeReadOf(params),
 		note: fillMessage({ template: DECLARATION_TEXTS.baseUnread, values }),
@@ -294,13 +352,28 @@ function readWorkTreePages(root: string): Page[] {
 		.map((file) => ({ file, markdown: readFileSync(join(root, file), 'utf8') }))
 }
 
-function readPagesAt(params: { root: string; commit: string }): Page[] {
+/** The skill pages `commit` holds, or the one git cannot read. */
+function readPagesAt(params: {
+	root: string
+	commit: string
+}): { pages: Page[] } | { unreadFile: UnreadFile } {
 	const { root, commit } = params
-	const listing = readGit({
-		root,
-		args: ['ls-tree', '-r', '-z', '--name-only', commit, '--', SKILLS_FOLDER],
-	})
-	const files = listing.split('\0').filter(isSkillPagePath)
+	const args = ['ls-tree', '-r', '-z', '--name-only', commit, '--', SKILLS_FOLDER]
+	const listing = probeGit({ root, args, clean: true })
+	if ('failed' in listing) return { unreadFile: { file: SKILLS_FOLDER, why: listing.read } }
+	const files = 'yes' in listing ? listing.yes.split('\0').filter(isSkillPagePath) : []
 	const texts = readFilesAtRevision({ root, revision: commit, files })
-	return files.map((file) => ({ file, markdown: texts.get(file) ?? '' }))
+	const pages: Page[] = []
+	for (const file of files) {
+		const markdown = texts.get(file)
+		if (markdown !== undefined) {
+			pages.push({ file, markdown })
+			continue
+		}
+		// the batch read leaves out what it cannot read: read alone, the page says why
+		const alone = probeGit({ root, args: ['show', `${commit}:./${file}`], clean: true })
+		if ('failed' in alone) return { unreadFile: { file, why: alone.read } }
+		if ('yes' in alone) pages.push({ file, markdown: alone.yes })
+	}
+	return { pages }
 }

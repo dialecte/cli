@@ -129,15 +129,19 @@ export function probeFileAtRef(params: {
 	root: string
 	ref: string
 	path: string
+	/** As `probeGit`'s: `failed` ends with git's words. */
+	clean?: boolean
 }): GitProbe<string> {
+	const { root, clean } = params
 	// `show` exits 128 for a missing path and a bad commit alike: the listing tells them apart
 	const listed = probeGit({
-		root: params.root,
+		root,
+		clean,
 		args: ['ls-tree', '--name-only', params.ref, '--', params.path],
 	})
 	if (!('yes' in listed)) return listed
 	if (listed.yes === '') return { no: true }
-	return probeGit({ root: params.root, args: ['show', `${params.ref}:./${params.path}`] })
+	return probeGit({ root, clean, args: ['show', `${params.ref}:./${params.path}`] })
 }
 
 /** `readGit`, undefined instead of a throw when git fails (an unknown ref, a missing object). */

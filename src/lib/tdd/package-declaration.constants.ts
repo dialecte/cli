@@ -13,7 +13,14 @@ export const DECLARATION_TEXTS = {
 	unreadCard: 'declaration unread: {text}',
 	configUnread: '{file} does not read ({why}): repair it',
 	configWhy: '{file}: {why}',
+	gitUnread: 'git cannot read {what} ({why}): repair the repository, then run the command again',
+	headCommit: 'the commit HEAD names',
+	atLotBase: '{file} at the lot base {commit}',
+	packageFolder: "the package's folder",
 } as const
+
+/** git's words for a folder no repository holds. */
+export const NO_REPOSITORY_PATTERN = /not a git repository \(or any /
 
 /** The build config whose `exclude` names the kinds of file that are test code. */
 export const BUILD_CONFIG_FILE = 'tsconfig.build.json'

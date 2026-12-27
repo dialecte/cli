@@ -42,6 +42,9 @@ export type PackageDeclarationRead =
 	| { declaration: PackageDeclaration; note?: string }
 	| { unread: { text: string } }
 
+/** A file or folder of a commit git cannot read, by its path from the package's root, with git's reason. */
+export type UnreadFile = { file: string; why: string }
+
 /** What the worktree holds that must always read. */
 export type WorkTree = { packageJson: PackageJson; leftOut?: LeftOutKinds }
 

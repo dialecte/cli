@@ -256,3 +256,22 @@ describe(
 		})
 	},
 )
+
+describe(
+	'tdd over a lot base that cannot be resolved',
+	{ timeout: TDO_GUARD_SCENARIO_TIMEOUT },
+	() => {
+		it('tdd red → the verb, then the whole refusal', async () => {
+			const root = createVitestPackage({})
+			unresolveBase(root)
+
+			const red = await tdd({ cwd: root, argv: ['red'] })
+
+			expect({ exitCode: red.exitCode, output: red.output }).toEqual({
+				exitCode: 1,
+				output:
+					'tdd red: dialecte.baseBranch names nowhere, but there is no such branch, local or on origin; dialecte tdd red --base <ref> names the commit the declaration is read at',
+			})
+		})
+	},
+)
