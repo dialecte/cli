@@ -144,22 +144,22 @@ describe("judgementLinesOf: an unproven claim -> the engine's reason; after a re
 			unproven: [
 				{ line: 6, at: 'src/none.ts:1' },
 				{ line: 7, at: 'src/a.ts:3-900' },
-				{ line: 8, result: 'differs', at: 'src/a.ts:9-3' },
 			],
 			listed: [
 				'- line 6, unproven: a name is so: the place named is not in the repository (src/none.ts:1)',
 				'- line 7, unproven: a name is so: the place named is not in the repository (src/a.ts:3-900)',
-				'- line 8, unproven: a name is so: the place named is not in the repository (src/a.ts:9-3)',
 			],
 		},
 		{
 			name: 'a place that reads as neither form -> not a file and a line',
 			unproven: [
+				{ line: 8, result: 'differs', at: 'src/a.ts:9-3' },
 				{ line: 9, at: 'src/a.ts' },
 				{ line: 10, at: 'src/a.ts:1,3' },
 				{ line: 11, result: 'differs', at: 'src/a.ts:x' },
 			],
 			listed: [
+				'- line 8, unproven: a name is so: the place named is not a file and a line (src/a.ts:9-3)',
 				'- line 9, unproven: a name is so: the place named is not a file and a line (src/a.ts)',
 				'- line 10, unproven: a name is so: the place named is not a file and a line (src/a.ts:1,3)',
 				'- line 11, unproven: a name is so: the place named is not a file and a line (src/a.ts:x)',

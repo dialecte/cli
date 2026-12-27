@@ -207,7 +207,7 @@ export function settledOfClaims(params: {
 
 /** A permission request as an agent sends it: each part only when given. */
 export function lookOf(params: {
-	kind?: string
+	kind?: string | null
 	rawInput?: unknown
 	locations?: readonly string[]
 }): PermissionRequest {

@@ -110,11 +110,21 @@ function isBackedBy(params: {
 	}
 }
 
+/** The file and lines `path:line` or `path:from-to` names; undefined for any other form and a backwards range. */
+export function placeOf(params: {
+	place: string
+}): { path: string; from: number; to: number } | undefined {
+	const [, path, from, to = from] = PLACE_PATTERN.exec(params.place) ?? []
+	if (path === undefined || from === undefined || Number(from) > Number(to)) return undefined
+	return { path, from: Number(from), to: Number(to) }
+}
+
 /** Whether `path:line` or `path:from-to` names lines of a file that is really inside the repository. */
 function isPlaceInside(params: { place: string; repository: string }): boolean {
-	const { place, repository } = params
-	const [, path, from, to = from] = PLACE_PATTERN.exec(place) ?? []
-	if (path === undefined || from === undefined || Number(from) > Number(to)) return false
+	const { repository } = params
+	const place = placeOf({ place: params.place })
+	if (place === undefined) return false
+	const { path, from, to } = place
 	try {
 		// not joined: that would fold a `..` before the link in front of it is followed
 		const file = realpathSync.native(isAbsolute(path) ? path : `${repository}${sep}${path}`)
@@ -122,7 +132,7 @@ function isPlaceInside(params: { place: string; repository: string }): boolean {
 		if (inner === '..' || inner.startsWith(`..${sep}`) || isAbsolute(inner)) return false
 		if (!statSync(file).isFile()) return false
 		const count = lineCountOf({ text: readFileSync(file, 'utf8') })
-		return isLineOf({ line: Number(from), count }) && isLineOf({ line: Number(to), count })
+		return isLineOf({ line: from, count }) && isLineOf({ line: to, count })
 	} catch {
 		return false
 	}

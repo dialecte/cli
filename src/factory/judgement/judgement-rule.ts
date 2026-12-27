@@ -1,4 +1,4 @@
-import { isAbsolute } from 'node:path'
+import { isAbsolute, sep } from 'node:path'
 
 import { isRecord } from '../is-record.ts'
 import { permissionRuleOf } from '../runner/station/permission-rule.ts'
@@ -33,16 +33,20 @@ export function judgementRuleOf(params: { repository: string }): {
 		if (typeof kind !== 'string' || !ALLOWED_KINDS.includes(kind)) return false
 		if (holdsCommand(rawInput)) return false
 
+		if (!LOOK_KINDS.includes(kind)) return stationRule({ request }).decision === 'allow'
+
 		const namesNoPath =
 			locations === undefined ||
 			locations === null ||
 			(Array.isArray(locations) && locations.length === 0)
-		if (LOOK_KINDS.includes(kind) && namesNoPath) {
-			return (
-				isRecord(rawInput) && textsOf(rawInput).every((text) => !leadsOutside({ text, request }))
-			)
-		}
-		return stationRule({ request }).decision === 'allow'
+		if (namesNoPath) return isRecord(rawInput) && staysInside({ rawInput, request })
+		return stationRule({ request }).decision === 'allow' && staysInside({ rawInput, request })
+	}
+
+	/** Whether no text of a raw input leads outside the repository; a missing one holds no text. */
+	function staysInside(given: { rawInput: unknown; request: PermissionRequest }): boolean {
+		const { rawInput, request } = given
+		return textsOf(rawInput).every((text) => !leadsOutside({ text, request }))
 	}
 
 	/** Whether a text of a raw input, read as a path or a pattern of paths, may reach outside the repository. */
@@ -50,9 +54,10 @@ export function judgementRuleOf(params: { repository: string }): {
 		const { text, request } = given
 		if (LEADING_OUTSIDE_PATTERN.test(text)) return true
 		if (text.split(STEP_SEPARATOR_PATTERN).includes('..')) return true
-		if (!isAbsolute(text)) return false
 
-		const toolCall = { kind: 'read', locations: [{ path: text }] }
+		// not joined: the walk must meet each link as the text names it
+		const path = isAbsolute(text) ? text : `${repository}${sep}${text}`
+		const toolCall = { kind: 'read', locations: [{ path }] }
 		return stationRule({ request: { ...request, toolCall } }).decision !== 'allow'
 	}
 
@@ -60,7 +65,9 @@ export function judgementRuleOf(params: { repository: string }): {
 		rule({ request }) {
 			if (isAllowed(request)) return { decision: 'allow' }
 			const { kind } = request.toolCall
-			if (typeof kind === 'string' && LOOK_KINDS.includes(kind)) refused += 1
+			// a request that states no kind may be a look: counted, so that no absence rests on it
+			const isLook = kind === undefined || kind === null
+			if (isLook || (typeof kind === 'string' && LOOK_KINDS.includes(kind))) refused += 1
 			return { decision: 'reject' }
 		},
 		refusedLooks: () => refused,
