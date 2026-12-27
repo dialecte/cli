@@ -83,14 +83,14 @@ import {
 	isCaseForm,
 	ledgerCasesOf,
 } from '../lib/tdd/case-id.ts'
-import { createSkippedAsWrittenReader, frozenHashOf, isProvenNow } from '../lib/tdd/case-status.ts'
+import { caseProofOf, isProvenAt } from '../lib/tdd/case-proof.ts'
+import { createSkippedAsWrittenReader, frozenHashOf } from '../lib/tdd/case-status.ts'
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
 import {
 	cannotJudgeReasonOf,
 	coveredVerdictOf,
 	coveringEntryOf,
-	outdatedFilesOf,
 	overlayFieldsOf,
 	testCodeChangedRefusal,
 } from '../lib/tdd/covered-on-base.ts'
@@ -298,6 +298,7 @@ import type {
 	ModuleResolver,
 	MovedFrom,
 	ModuleMockRefusal,
+	OutdatingFreeze,
 	ProductionState,
 	OwnCodeStatement,
 	OwnCodeVerdict,
@@ -1070,6 +1071,7 @@ async function runRed(params: {
 				context: baseContext,
 				productionHash,
 				movedBack: movedBack.length > 0,
+				testFileHash: testCode.get(file.file) ?? '',
 				changedTestCode: changedOfFile,
 				dependencies,
 				declarations,
@@ -1711,6 +1713,8 @@ async function judgeRed(params: {
 	productionHash: string
 	/** A production file moved back from the newest content the lot reached to an earlier one. */
 	movedBack: boolean
+	/** The case's test file now, as its receipts record it. */
+	testFileHash: string
 	/** The case's test file and the test code it depends on that differ from their last freeze, the file first. */
 	changedTestCode: readonly string[]
 	/** The test code the case's file depends on (an outdating freeze of it outdates the case's red). */
@@ -1736,11 +1740,17 @@ async function judgeRed(params: {
 		(receipt) => receipt.kind !== 'refused',
 	)
 	// the receipts the read rule counts: a stale acceptance or revision is no prior proof, a flagged receipt no proof
-	const reading = countingOfCase({
-		context: params.context,
+	const { root, retired } = params.context
+	const reading = caseProofOf({
+		root,
+		ledger,
 		testCase: idOf(testCase),
-		acceptances,
-		revisions,
+		current: {
+			testFileHash: params.testFileHash,
+			caseHash: testCase.caseHash,
+			dependencies: params.dependencies,
+		},
+		declared: { ...declared, retired },
 	})
 	const counted = reading.counting.filter((receipt) => receipt.kind !== 'refused')
 	// the green a bent test follows: the last receipt that counts or is skipped only as a rollback (a flagged green
@@ -1799,7 +1809,8 @@ async function judgeRed(params: {
 			reason: acceptance.reason,
 			flags: [],
 		}
-	const judged = await judgePass({ ...params, revisions, counted })
+	const { outdatedBy } = reading
+	const judged = await judgePass({ ...params, revisions, counted, outdatedBy })
 	// a case its own red and green prove is judged by its receipts: its accept entry, checked or not, is not needed
 	if (proven && findCaseEntry({ entries: declared.acceptances, testCase, list: 'accept' }))
 		return { ...judged, detail: joinParts([judged.detail, ACCEPTANCE_NOT_NEEDED]) }
@@ -2582,7 +2593,8 @@ async function judgePass(params: {
 	testCase: RunCase
 	context: TddContext
 	changedTestCode: readonly string[]
-	dependencies: readonly string[]
+	/** The freeze that outdated the case's red (`CaseProof.outdatedBy`). */
+	outdatedBy: OutdatingFreeze | undefined
 	/** The run's lot, named by its folder; undefined when no lot store is reachable. */
 	lot: string | undefined
 	revisions: readonly LotCaseEntry[]
@@ -2592,14 +2604,7 @@ async function judgePass(params: {
 	const { testCase, counted } = params
 	// as frozen but outdated by a sibling's freeze after its red: judged like test code changed around it (J14b/J14c)
 	const changedTestCode =
-		params.changedTestCode.length > 0
-			? params.changedTestCode
-			: outdatedFilesOf({
-					context: params.context,
-					testCase,
-					counted,
-					dependencies: params.dependencies,
-				})
+		params.changedTestCode.length > 0 ? params.changedTestCode : (params.outdatedBy?.files ?? [])
 	const testCodeChanged = changedTestCode.length > 0
 	const prior = counted.at(-1)
 	const revision = findCaseEntry({ entries: params.revisions, testCase, list: 'revised' })
@@ -2890,13 +2895,18 @@ async function runGreen(params: {
 		const movedFile = movedFiles.has(testCase.file)
 		const testFileHash = testCode.get(testCase.file) ?? ''
 		// the last proof the read rule counts: a stale acceptance or revision never stands in for the red
-		const { counting } = countingOfCase({
-			context,
+		const reading = caseProofOf({
+			root,
+			ledger,
 			testCase: idOf(testCase),
-			acceptances,
-			revisions,
+			current: {
+				testFileHash,
+				caseHash: testCase.caseHash,
+				dependencies: listDependencies(testCase.file).dependencies,
+			},
+			declared: { ...declared, retired: context.retired },
 		})
-		const counted = counting.filter((receipt) => PROOF_KINDS.includes(receipt.kind)).at(-1)
+		const counted = reading.proof
 		// a case of a file moved with its bytes holds the base's proof, unless its own stands at the file's bytes now
 		const proof =
 			movedFile && counted?.testFileHash !== testFileHash
@@ -2924,19 +2934,15 @@ async function runGreen(params: {
 					productionHash,
 					movedFile,
 					outdated: (red) =>
-						!counting.includes(red)
+						!reading.counting.includes(red)
 							? undefined
 							: redOutdatedRefusalOf({
-									root,
 									testCase,
-									ledger,
-									counted: counting,
-									proof: red,
-									dependencies: listDependencies(testCase.file).dependencies,
+									outdating: reading.outdatedBy,
 									lot: lotNameOf(params.admission.lotFolder),
 								}),
 				}))
-		return { testCase, proof, refusal }
+		return { testCase, proof, refusal, reading }
 	})
 	const proven = verdicts
 		.filter(({ proof, refusal }) => refusal === undefined && !isTestOnlyProof(proof))
@@ -2945,7 +2951,7 @@ async function runGreen(params: {
 	const rollbackLabels = new Set(
 		rollbackCasesOf({ ledger, cases: proven, movedBack }).map(caseLabel),
 	)
-	for (const { testCase, proof, refusal } of verdicts) {
+	for (const { testCase, proof, refusal, reading } of verdicts) {
 		const base = {
 			...idOf(testCase),
 			testFileHash: testCode.get(testCase.file) ?? '',
@@ -2958,8 +2964,7 @@ async function runGreen(params: {
 			declared,
 			testCase,
 			caseHash: testCase.caseHash,
-			counting: countingOfCase({ context, testCase: idOf(testCase), acceptances, revisions })
-				.counting,
+			counting: reading.counting,
 			lot: lotNameOf(params.admission.lotFolder),
 			proven: refusal === undefined && !isTestOnlyProof(proof),
 		})
@@ -2977,16 +2982,7 @@ async function runGreen(params: {
 			)
 		} else if (proof && isTestOnlyProof(proof)) {
 			// a pass needing no red: recorded again when the production or the test file moved on since its last run
-			if (
-				!isProvenNowInRun({
-					context,
-					testCase: idOf(testCase),
-					testFileHash: base.testFileHash,
-					acceptances,
-					revisions,
-					productionHash,
-				})
-			)
+			if (!isProvenAt({ proof: reading, productionHash }))
 				entries.push({ ...base, kind: proof.kind, ...(proof.reason && { reason: proof.reason }) })
 			lines.push(
 				statusLine({
@@ -3744,19 +3740,6 @@ function countingOfCase(params: {
 }): CountingReceipts {
 	const { context, ...asked } = params
 	return countingReceipts({ ledger: context.ledger, retired: context.retired, ...asked })
-}
-
-/** Whether the case is proven now, read with the run's ledger and the lot store's retirements. */
-function isProvenNowInRun(params: {
-	context: TddContext
-	testCase: TestCaseId
-	testFileHash: string
-	acceptances: readonly LotCaseEntry[]
-	revisions: readonly LotCaseEntry[]
-	productionHash: string
-}): boolean {
-	const { context, ...asked } = params
-	return isProvenNow({ ledger: context.ledger, retired: context.retired, ...asked })
 }
 
 function idOf(testCase: TestCaseId): TestCaseId {

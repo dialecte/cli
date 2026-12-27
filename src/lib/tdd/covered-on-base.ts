@@ -8,12 +8,10 @@ import { shellWord } from '../shell-quote.ts'
 import { lastRedReceiptOf } from './accept-evidence.ts'
 import { revisedVerdictFieldsOf } from './base-verdict-fields.ts'
 import { caseLabel, isCaseForm } from './case-id.ts'
-import { outdatingFreezeOf } from './case-status.ts'
 import { firstLine } from './classify-failure.ts'
 import { coveringRevisionOf, findCaseEntry } from './lot-declaration.ts'
 import {
 	BASE_CANNOT_JUDGE_ROUTE,
-	PROOF_KINDS,
 	TEST_CODE_CHANGED_AFTER_GREEN,
 	TEST_CODE_CHANGED_AFTER_GREEN_DETAIL,
 	TEST_CODE_CHANGED_DETAIL,
@@ -22,7 +20,7 @@ import {
 } from './tdd.constants.ts'
 
 import type { BaseRedVerdict } from './base-red.types.ts'
-import type { LotCaseEntry, RedJudgement, RunCase, TddContext, TddReceipt } from './tdd.types.ts'
+import type { LotCaseEntry, RedJudgement, RunCase, TddContext } from './tdd.types.ts'
 
 /**
  * The entry that covers a red case awaiting its green whose test code changed around it: the exact entry naming the
@@ -39,31 +37,6 @@ export function coveringEntryOf(params: {
 		list: 'revised',
 	})
 	return named && isCaseForm(named.case) ? named : coveringRevisionOf(params)
-}
-
-/**
- * The files a sibling's red run froze after the case's proof red that outdate it (design D4, J14b/J14c): none when the
- * case's last counted proof is no red, or no freeze outdated it.
- */
-export function outdatedFilesOf(params: {
-	context: TddContext
-	testCase: RunCase
-	/** The case's counted receipts, oldest first. */
-	counted: readonly TddReceipt[]
-	dependencies: readonly string[]
-}): readonly string[] {
-	const proof = params.counted.filter((receipt) => PROOF_KINDS.includes(receipt.kind)).at(-1)
-	if (proof?.kind !== 'red' || proof.caseHash !== params.testCase.caseHash) return []
-	return (
-		outdatingFreezeOf({
-			root: params.context.root,
-			entries: params.context.ledger.entries,
-			counted: params.counted,
-			proof,
-			file: params.testCase.file,
-			dependencies: params.dependencies,
-		})?.files ?? []
-	)
 }
 
 /**

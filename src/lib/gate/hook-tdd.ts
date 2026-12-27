@@ -3,46 +3,27 @@
  * runs no test. A first commit and a merge commit skip it. Otherwise it fails when the working files are not the
  * commit for a path tdd reads (the receipts were taken on the working files), when a case of the lot (measured from
  * the lot base, as `gate --full` measures it) lacks its red then green, or when a closed case (green, unchanged,
- * accepted, revised) is not proven passing at the production committed (`isProvenNow`): its last run at its test file
- * now refused it, none ran it there, or it ran at another production. A commit of production alone can make an earlier
- * commit's proof stale. It also fails when the running edit station wrote a file it may not write. When the frozen test code could not be fully checked against the lot's last station end, one
+ * accepted, revised) is not proven passing at the production committed (`isProvenAt` of the proof the step read at its
+ * case hash): its last run at its test file now refused it, none ran it there, or it ran at another production. A commit
+ * of production alone can make an earlier commit's proof stale. It also fails when the running edit station wrote a file it may not write. When the frozen test code could not be fully checked against the lot's last station end, one
  * `!` line saying why goes under whatever the step then answers.
  */
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { JUDGE_ARGUMENTS } from '../hook-script.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { readPackagePrefix } from '../package-path.ts'
 import { frozenEditRefusal, unreadFrozenLinesOf } from '../store/frozen-edit-refusal.ts'
 import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
 import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
 import { stationCheckOf } from '../store/station-check.ts'
 import { runningStationCheck } from '../store/station-issues.ts'
-import { isProvenNow, lastRunOf } from '../tdd/case-status.ts'
+import { isProvenAt } from '../tdd/case-proof.ts'
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
-import { countingReceipts } from '../tdd/counting-receipts.ts'
-import {
-	fileHashCurrentsOf,
-	noBodyOf,
-	readAcceptances,
-	readDeclaredCases,
-	readMovedEntries,
-	readRevisions,
-	verifiedEntriesOf,
-} from '../tdd/lot-declaration.ts'
-import { chainKnownOf } from '../tdd/moved-chain.ts'
-import { readRetiredReds } from '../tdd/retired-reds.ts'
-import {
-	hashProduction,
-	isPackageTestCode,
-	isProductionPath,
-	readLedger,
-} from '../tdd/tdd-files.ts'
+import { hashProduction, isPackageTestCode, isProductionPath } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
-import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import {
 	HOOK_TDD_FIRST_COMMIT_REASON,
 	HOOK_TDD_FROZEN_EDIT_REASON,
@@ -64,7 +45,8 @@ import { tddStepResultOf } from './tdd-step.ts'
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { StationCheck } from '../store/station-check.types.ts'
-import type { JudgedCase, SyncOutputs, TddBase, TestCaseId } from '../tdd/tdd.types.ts'
+import type { CaseProof } from '../tdd/case-proof.types.ts'
+import type { JudgedCase, SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { FrozenEditStep, ReceiptsStepParams, StaleCase } from './hook-tdd.types.ts'
 
@@ -131,6 +113,7 @@ async function judgeReceipts(params: ReceiptsStepParams): Promise<StepResult> {
 		syncOutputs,
 		working,
 		cases: check.cases ?? [],
+		proofs: check.proofs ?? new Map(),
 	})
 	// a folder among the production paths: no production hash, so no case is proven now
 	if ('refusal' in unproven) return failed({ reason: unproven.refusal })
@@ -274,11 +257,11 @@ function listDifferingTddPaths(params: {
 }
 
 /**
- * The line of each closed case not proven passing at the production now (`isProvenNow`), in order: `unproven` when it
+ * The line of each closed case not proven passing at the production now (`isProvenAt`), in order: `unproven` when it
  * holds no proof receipt and its file is not moved with its bytes (a red gives it one), `refused` when its last run at
- * its test file now refused it, `stale` otherwise. A case skipped as written is never judged. A folder among the
- * production paths (`hashProduction`'s refusal) is that refusal. The lot store's retirements are read once, as
- * `tdd green` and the gate's tdd step read them.
+ * its test file now refused it, `stale` otherwise. A case skipped as written is never judged; a case the step handed no
+ * proof for is `unproven`. A folder among the production paths (`hashProduction`'s refusal) is that refusal. Nothing of
+ * the ledger or the lot is read again: the proofs are the step's, at the case hashes.
  */
 function listStaleCases(params: {
 	cwd: string
@@ -287,82 +270,30 @@ function listStaleCases(params: {
 	/** The working state the commit check already read. */
 	working: WorkingState
 	cases: readonly JudgedCase[]
+	/** Each case's proof by label, as the step read it. */
+	proofs: ReadonlyMap<string, CaseProof>
 }): StaleCase[] | { refusal: string } {
 	const closed = params.cases.filter(
 		(judged) => HOOK_TDD_PROVEN_STATUSES.includes(judged.status) && !judged.skippedAsWritten,
 	)
 	if (closed.length === 0) return []
-	const { cwd } = params
-	const ledger = readLedger(cwd)
-	// the hook lists no case: an accept is checked at its test file's bytes now (nit N6)
-	const declared = readDeclaredCases({ path: join(cwd, LOT_FILE), list: 'accept' })
-	const lotFolder = ownLotFolderOf({ cwd })
-	// the lot file's moves: a failing read is the step's own refusal, here none travels
-	const readMoves = readMovedEntries(cwd)
-	const moves = 'failure' in readMoves ? [] : readMoves
-	// the judged cases are the change's listing: an accept travels only from a case absent from them
-	const inChange = params.cases.map(idOfJudged)
-	const known = 'failure' in ledger ? [] : chainKnownOf({ ledger, cases: inChange })
-	const read = {
-		acceptances:
-			'failure' in declared
-				? declared
-				: readAcceptances({
-						root: cwd,
-						lotFolder,
-						current: fileHashCurrentsOf({
-							root: cwd,
-							entries: declared,
-							known,
-							moves,
-							inChange,
-						}),
-						known,
-						moves,
-						// the hook reads no test call: a carried accept is read at the file's bytes
-						bodyOf: noBodyOf,
-						inChange,
-					}),
-		revisions: readRevisions({ root: cwd, lotFolder }),
-	}
-	// the step passed: its ledger and lot file were read
-	if ('failure' in ledger || 'failure' in read.acceptances || 'failure' in read.revisions) return []
-	const declaredAcceptances = read.acceptances
-	const acceptances = verifiedEntriesOf(declaredAcceptances)
-	const revisions = verifiedEntriesOf(read.revisions)
-	const retired = readRetiredReds({ lotFolder, package: readPackagePrefix({ root: cwd }) })
 	const productionHash = hashProduction({
-		root: cwd,
+		root: params.cwd,
 		packageJson: params.packageJson,
 		syncOutputs: params.syncOutputs,
 		working: params.working,
 	})
 	if (typeof productionHash !== 'string') return productionHash
 	return closed.flatMap(function staleCaseOf(judged): StaleCase[] {
-		const testCase = idOfJudged(judged)
-		const asked = {
-			ledger,
-			testCase,
-			testFileHash: judged.testFileHash ?? '',
-			acceptances,
-			revisions,
-			retired,
-		}
-		if (isProvenNow({ ...asked, productionHash })) return []
-		const holdsProof = countingReceipts(asked).counting.some(
-			(receipt) => receipt.kind !== 'refused',
-		)
-		const needsRed = !holdsProof && !judged.movedFile
+		const proof = params.proofs.get(judged.label)
+		if (proof !== undefined && isProvenAt({ proof, productionHash })) return []
+		const holdsProof = proof?.counting.some((receipt) => receipt.kind !== 'refused') === true
+		const needsRed = proof === undefined || (!holdsProof && !judged.movedFile)
 		const template = needsRed
 			? HOOK_TDD_UNPROVEN_LINE
-			: lastRunOf(asked)?.kind === 'refused'
+			: proof.lastRun?.kind === 'refused'
 				? HOOK_TDD_REFUSED_LINE
 				: HOOK_TDD_STALE_LINE
 		return [{ line: template.replace('{label}', () => judged.label), needsRed }]
 	})
-}
-
-/** The identity of the judged case, empty parts where the record names none. */
-function idOfJudged(judged: JudgedCase): TestCaseId {
-	return { file: judged.file ?? '', name: judged.name ?? '', project: judged.project ?? '' }
 }

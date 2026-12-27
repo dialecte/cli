@@ -15,7 +15,7 @@
 import { countingReceipts, receiptsOf } from './counting-receipts.ts'
 import { modulesOf } from './select-cases.ts'
 import { isTestFile } from './tdd-files.ts'
-import { PASS_KINDS, PROOF_KINDS, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
+import { PROOF_KINDS, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
 import { skippedAsWrittenReader } from './test-source.ts'
 
 import type { RetiredRed } from './retired-reds.types.ts'
@@ -195,50 +195,18 @@ export function lastIndexOf(params: {
 }
 
 /**
- * The newest receipt of the case that counts (`countingReceipts`), taken at its test file as it is now
- * (`testFileHash`), of a run that passed it (`PASS_KINDS`) or refused it; undefined when no run at these bytes of the
- * file judged it. A receipt taken at other bytes of the file (edited since, or edited then put back) proves nothing now.
- *
- * @intent read the last verdict on a case at the test code it holds now
- * @internal
+ * A case's last run (`CaseProof.lastRun`) is a pass taken at `productionHash`: one rule for `tdd green`, which records a
+ * passing case when it is not, and for the hook, which refuses a commit holding a case that is not.
  */
-export function lastRunOf(params: {
-	ledger: TddLedger
-	testCase: TestCaseId
-	/** The hash of the case's test file now, as tdd records it (`hashTestCodeText`). */
-	testFileHash: string
-	acceptances: readonly LotCaseEntry[]
-	revisions: readonly LotCaseEntry[]
-	retired: readonly RetiredRed[]
-}): TddReceipt | undefined {
-	return countingReceipts(params)
-		.counting.filter(
-			(receipt) =>
-				receipt.testFileHash === params.testFileHash &&
-				(PASS_KINDS.includes(receipt.kind) || receipt.kind === 'refused'),
-		)
-		.at(-1)
-}
-
-/**
- * The case's last run at its test file now (`lastRunOf`) passed it at `productionHash`: one rule for `tdd green`,
- * which records a passing case when it is not, and for the hook, which refuses a commit holding a case that is not.
- *
- * @intent tell whether a case is proven passing at the production now
- * @internal
- */
-export function isProvenNow(params: {
-	ledger: TddLedger
-	testCase: TestCaseId
-	testFileHash: string
-	acceptances: readonly LotCaseEntry[]
-	revisions: readonly LotCaseEntry[]
-	retired: readonly RetiredRed[]
+export function isPassAt(params: {
+	lastRun: TddReceipt | undefined
 	productionHash: string
 }): boolean {
-	const last = lastRunOf(params)
+	const { lastRun } = params
 	return (
-		last !== undefined && last.kind !== 'refused' && last.productionHash === params.productionHash
+		lastRun !== undefined &&
+		lastRun.kind !== 'refused' &&
+		lastRun.productionHash === params.productionHash
 	)
 }
 

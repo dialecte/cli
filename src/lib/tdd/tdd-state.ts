@@ -17,8 +17,9 @@ import { acceptNoteOf } from './accept-standing.ts'
 import { caseLabel, isCaseForm } from './case-id.ts'
 import { CASES_NOT_LISTED_FAILURE } from './case-listing.constants.ts'
 import { isWrittenAsString } from './case-of-change.ts'
-import { caseStatusOf, createSkippedAsWrittenReader, flagsOf } from './case-status.ts'
-import { countingReceipts, describeSkippedReceipts } from './counting-receipts.ts'
+import { caseProofOf } from './case-proof.ts'
+import { createSkippedAsWrittenReader, flagsOf } from './case-status.ts'
+import { describeSkippedReceipts } from './counting-receipts.ts'
 import { findDuplicateCaseIds, isDuplicateMember } from './duplicate-case-ids.ts'
 import { freezeReaderOf, openFileReadOf, openNoteOf } from './file-freeze.ts'
 import { booksFilesOf, judgedAmong, unaccountedRedsOf } from './green-books.ts'
@@ -78,6 +79,7 @@ import { judgeZeroCaseFiles } from './zero-case-verdict.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { ReadAcceptancesParams } from './accept-chain.types.ts'
 import type { AcceptCurrents } from './accept-evidence.types.ts'
+import type { CaseProof, TddStateWithProofs } from './case-proof.types.ts'
 import type { MovedEntryReadsParams, MovedEntryUseLine } from './moved-entry-use.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
 import type {
@@ -104,7 +106,15 @@ import type {
 } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
-export async function readTddState(params: {
+export async function readTddState(
+	params: Parameters<typeof readTddStateWithProofs>[0],
+): Promise<TddState | TestRunFailure> {
+	const read = await readTddStateWithProofs(params)
+	return 'failure' in read ? read : read.state
+}
+
+/** The state of the change (`readTddState`) with each listed case's proof, by its label, for the commit hook. */
+export async function readTddStateWithProofs(params: {
 	root: string
 	packageJson: PackageJson
 	ledger: TddLedger
@@ -113,7 +123,7 @@ export async function readTddState(params: {
 	presence: TestCodePresence
 	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for the state. */
 	syncOutputs?: SyncOutputs
-}): Promise<TddState | TestRunFailure> {
+}): Promise<TddStateWithProofs | TestRunFailure> {
 	const { root, ledger, base, presence } = params
 	const testCode = hashChangedTestCode({ root, base, presence, packageJson: params.packageJson })
 	// one reader of each file's freeze: an open file (edited since or not) is listed open, never unfrozen
@@ -146,7 +156,7 @@ export async function readTddState(params: {
 			cases: [],
 		})
 		if ('failure' in declared) return declared
-		return {
+		const state: TddState = {
 			cases: [],
 			duplicates: [],
 			unfrozen,
@@ -181,6 +191,7 @@ export async function readTddState(params: {
 				retired: declared.retired,
 			}),
 		}
+		return { state, proofs: new Map() }
 	}
 	// the projects CI runs the files in: read once, on first use, every run of the state (the base collect too)
 	const vitestSelection = createVitestSelectionReader({
@@ -280,12 +291,26 @@ export async function readTddState(params: {
 	function dependenciesOf(file: string): string[] {
 		return listDependencies(file).dependencies
 	}
+	const proofs = new Map<string, CaseProof>()
 	const statusLines = cases.map(function statusLine(testCase): CaseStatusLine {
 		const id = { file: testCase.file, name: testCase.name, project: testCase.project }
 		const shown = {
 			testFileHash: movedHashes.get(testCase.file) ?? testCode.get(testCase.file) ?? '',
 			...(isSkippedAsWritten(testCase) && { skippedAsWritten: true as const }),
 		}
+		// one read per case: its line takes the status and the shown receipts, the commit hook the rest
+		const proof = caseProofOf({
+			root,
+			ledger,
+			testCase: id,
+			current: {
+				testFileHash: shown.testFileHash,
+				caseHash: testCase.caseHash,
+				dependencies: dependenciesOf(testCase.file),
+			},
+			declared,
+		})
+		proofs.set(caseLabel(id), proof)
 		if (movedFiles.has(testCase.file))
 			return {
 				...id,
@@ -295,24 +320,7 @@ export async function readTddState(params: {
 				movedFile: true as const,
 			}
 		// an entry the store does not back is shown by its note, never again as receipts it no longer declares
-		const { counting, skipped } = countingReceipts({
-			ledger,
-			testCase: id,
-			acceptances: declared.acceptances,
-			revisions: declared.revisions,
-			retired,
-		})
-		const status = caseStatusOf({
-			root,
-			ledger,
-			testCase: id,
-			testFileHash: testCode.get(testCase.file) ?? '',
-			caseHash: testCase.caseHash,
-			dependencies: dependenciesOf(testCase.file),
-			acceptances,
-			revisions,
-			retired,
-		})
+		const { status, shownCounting: counting, shownSkipped: skipped } = proof
 		const allNotes = caseNotesOf({
 			freeze: freezeOf(testCase.file),
 			declared,
@@ -330,7 +338,7 @@ export async function readTddState(params: {
 					? 'unchanged'
 					: status,
 			flags: flagsOf({ ledger, testCase: id }),
-			...(skipped.length && { skipped }),
+			...(skipped.length && { skipped: [...skipped] }),
 			...shown,
 			caseHash: testCase.caseHash,
 			dependencies: dependenciesOf(testCase.file),
@@ -352,7 +360,7 @@ export async function readTddState(params: {
 		})),
 		dependenciesOf,
 	})
-	return {
+	const state: TddState = {
 		cases: statusLines.map((line) => {
 			const dependsOn = helpers.filter((helper) => dependenciesOf(line.file).includes(helper))
 			return dependsOn.length
@@ -397,6 +405,7 @@ export async function readTddState(params: {
 		revisions: declared.revisions,
 		movedUses: movedUsesOf(moveReads),
 	}
+	return { state, proofs }
 }
 
 /** The use of each `moved` entry of the lot, read for the state: the gate and `lot status` print the same. */
