@@ -91,7 +91,7 @@ import { writePlanEntry } from '../lib/store/plan-entry.ts'
 import { lotPlanEntryIds } from '../lib/store/public-text.ts'
 import { recordText, removeDeadLeftovers, temporaryPidOf } from '../lib/store/publish.ts'
 import { SCENARIO_SCHEMA, SCENARIOS } from '../lib/store/scenarios.constants.ts'
-import { recordedByOf } from '../lib/store/signer-rules.ts'
+import { recordedByOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { STACK_SCHEMA } from '../lib/store/stack.constants.ts'
 import { readStackRecord, writeStack } from '../lib/store/stack.ts'
 import { locateStore, publishLotFolder, removeStoreLeftovers } from '../lib/store/store-folder.ts'
@@ -158,6 +158,7 @@ import type {
 import type { KeepLine } from '../lib/store/keep-decisions.types.ts'
 import type { LotOverlapRecord } from '../lib/store/lot-overlaps.types.ts'
 import type { ScenarioFile } from '../lib/store/scenarios.types.ts'
+import type { SignerLine } from '../lib/store/signer-policy.types.ts'
 import type {
 	LotIdentity,
 	LotOverlap,
@@ -304,7 +305,13 @@ function prepareStartChecks(params: {
 	if (carry !== undefined && 'refusals' in carry)
 		return { exit: lotRefusalExit({ lines: carry.refusals, json }), settle: checked.settle }
 	const { brief, stack } = stackedBriefOf(checked.checked)
+	const line = {
+		words: ['lot', START_VERB, ...params.argv],
+		cwd: params.cwd,
+		root: brief.repository,
+	}
 	const wordRefusal = goAheadRefusalOf({
+		line,
 		brief,
 		goAhead,
 		overlapOk,
@@ -350,6 +357,7 @@ function prepareStartChecks(params: {
 			seams,
 			effortFlag: effortFlag as BriefEffort | undefined,
 			goAhead,
+			line,
 			derivation,
 			declaredHigh,
 			stack,
@@ -443,7 +451,8 @@ function stackedBriefOf(brief: CheckedBrief): {
 }
 
 /**
- * Why the go-ahead may not be recorded: a person's forbidden word in `--by` or `--reason`; with accepted overlaps (they
+ * Why the go-ahead may not be recorded: with `--overlap-ok`, a `--by` that may not sign it (`signerRefusalOf`, first); a
+ * person's forbidden word in `--by` or `--reason`; with accepted overlaps (they
  * reach the public records), a path, a link, a reference or a plan entry id in either, or records over the limit of
  * one append. Undefined without a go-ahead, or when it passes.
  */
@@ -452,11 +461,21 @@ function goAheadRefusalOf(params: {
 	goAhead: StartGoAhead | undefined
 	overlapOk: boolean
 	now: Date
+	line: SignerLine
 	/** The brief file's absolute path: its plan's entry ids are among those refused. */
 	briefFile: string
 }): string | undefined {
 	const { brief, goAhead } = params
 	if (goAhead === undefined) return undefined
+	if (params.overlapOk) {
+		const signerRefusal = signerRefusalOf({
+			form: 'start.overlap',
+			verb: `lot ${START_VERB}`,
+			by: goAhead.by,
+			line: params.line,
+		})
+		if (signerRefusal !== undefined) return signerRefusal
+	}
 	if (!params.overlapOk || brief.acceptedOverlaps.length === 0)
 		return forbiddenWordRefusal({
 			root: brief.repository,
@@ -593,10 +612,17 @@ function finishStartChecked(params: {
 	const { prepared } = params
 	const { brief, json, derivation } = prepared
 	const effort = effortOf({ flag: prepared.effortFlag, brief, asked: params.asked, derivation })
-	if (
-		prepared.goAhead === undefined &&
-		isEffortBelow({ effort: effort.level, riskClass: derivation.class })
-	)
+	const below = isEffortBelow({ effort: effort.level, riskClass: derivation.class })
+	if (below && prepared.goAhead !== undefined) {
+		const signerRefusal = signerRefusalOf({
+			form: 'start.effort-below',
+			verb: `lot ${START_VERB}`,
+			by: prepared.goAhead.by,
+			line: prepared.line,
+		})
+		if (signerRefusal !== undefined) return lotRefusalExit({ lines: [signerRefusal], json })
+	}
+	if (below && prepared.goAhead === undefined)
 		return lotRefusalExit({
 			lines: [
 				fillMessage({

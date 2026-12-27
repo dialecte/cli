@@ -30,7 +30,7 @@ const JUST_AFTER_RECORD = new Date(Date.parse(RECORD_TIME) + 60_000)
 /** A lot that publishes while the start runs, its worktree not made yet. */
 const RACER_LOT = '0099-repo-racer'
 
-const GO_AHEAD = ['--overlap-ok', '--by', 'reviewer', '--reason', 'lines apart in one file']
+const GO_AHEAD = ['--overlap-ok', '--by', 'person-a', '--reason', 'lines apart in one file']
 
 /** Writes the brief of `feature` with `scope` and starts it with the extra words; the output and the new lot's folder. */
 function startBrief(params: {

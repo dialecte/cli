@@ -1,10 +1,10 @@
 /** The name the scope guard goes by, as the hook's step and the hand-over's guard line name it. */
 export const SCOPE_GUARD_NAME = 'scope'
 
-/** The texts of the scope guard (`scope-guard.ts`): `{lot}` the lot's name, `{signer}` the signer a lot signs as. */
+/** The texts of the scope guard (`scope-guard.ts`): `{lot}` the lot's name, `{main}` its main checkout. */
 export const SCOPE_GUARD_TEXTS = {
 	outside: "{count} path(s) outside lot {lot}'s scope: {paths}",
-	next: 'dialecte lot scope {lot} {adds} --by {signer} --reason "<why>"',
+	next: 'cd {main} && npx --no-install dialecte lot scope {lot} {adds} --by <who> --reason "<why>"',
 	unreadable:
 		'{lot}: scope-changes.jsonl has {count} unreadable line(s): repair it before committing',
 	damaged: '{lot} is damaged ({reason}): repair its records by hand; nothing to add',

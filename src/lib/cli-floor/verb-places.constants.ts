@@ -1,3 +1,4 @@
+import type { SignerForm, SignerPolicy } from '../store/signer-policy.types.ts'
 import type { VerbPlace, VerbPlaceRow } from './verb-places.types.ts'
 
 /**
@@ -21,7 +22,7 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'standard', place: 'workplace' },
 	{ command: 'lot', verb: 'decide', form: 'open', place: 'workplace' },
 	{ command: 'lot', verb: 'decide', form: 'fix-to-verify', place: 'workplace' },
-	{ command: 'lot', verb: 'decide', form: 'fixed', place: 'workplace' },
+	{ command: 'lot', verb: 'decide', form: 'fixed', place: 'main' },
 	{ command: 'lot', verb: 'decide', form: 'accepted', place: 'main' },
 	{ command: 'lot', verb: 'decide', form: 'logged', place: 'main' },
 	{ command: 'lot', verb: 'delta', form: '--worktree', place: 'workplace' },
@@ -60,6 +61,7 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'design', place: 'anywhere' },
 	{ command: 'lot', verb: 'unkeep', place: 'outside' },
 	{ command: 'lot', verb: 'answer', place: 'outside' },
+	{ command: 'lot', verb: 'scope', form: '--add', place: 'main' },
 	{ command: 'lot', verb: 'scope', place: 'signer' },
 	{ command: 'lot', verb: 'brief', place: 'signerOrMain' },
 	{ command: 'lot', verb: 'choice', place: 'signer' },
@@ -96,6 +98,18 @@ export const VERB_PLACES = [
  * it; a `signerOrMain` verb's own main-checkout rule is the verb's to check.
  */
 export const SIGNER_PLACES: readonly VerbPlace[] = ['signer', 'signerOrMain']
+
+/** The policies under which the guard refuses a lot session or a station before it prints any place line. */
+export const GUARDED_SIGNER_POLICIES: readonly SignerPolicy[] = [
+	'person-or-orchestrator',
+	'person-orchestrator-or-independent',
+]
+
+/**
+ * The forms the guard never refuses by signer: they are known only once the verb has read the effort or the class, so
+ * the verb checks them.
+ */
+export const VERB_CHECKED_SIGNER_FORMS: readonly SignerForm[] = ['start.effort-below', 'risk.below']
 
 /** The verbs whose form is a positional word, and which positional it is (the lot word is the first, 0). */
 export const FORM_WORD_POSITIONS: Readonly<Record<string, number | undefined>> = {

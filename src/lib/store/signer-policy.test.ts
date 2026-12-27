@@ -1,0 +1,108 @@
+/**
+ * The signer policy table (SGN-1 D1): every verb form of the command map usage that takes `--by` has one row of
+ * `SIGNER_POLICY`, and the one validator reads it, a placeholder signer refused on every form.
+ */
+import { createScratchRepository } from '../../../test/scratch-repository.ts'
+import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { COMMAND_MAP } from '../command-map/command-map.constants.ts'
+import { SIGNER_POLICY } from './signer-policy.constants.ts'
+import { signerRefusalOf } from './signer-rules.ts'
+
+import { describe, expect, it } from 'vitest'
+
+import type { SignerForm, SignerPolicy } from './signer-policy.types.ts'
+
+const PLACEHOLDER = '<your name>'
+
+/** Per command and verb of the usage lines that take `--by`: the forms the verb's flag shapes make, with their policy. */
+const FORMS_OF_USAGE: Record<string, Partial<Record<SignerForm, SignerPolicy>>> = {
+	'ask answer': { 'ask.answer': 'person' },
+	'handover run': { 'not-a-lot': 'person-or-orchestrator' },
+	'lot start': {
+		'start.overlap': 'person-or-orchestrator',
+		'start.effort-below': 'person-or-orchestrator',
+		'start.keep': 'any',
+	},
+	'lot risk': {
+		'risk.raise': 'person',
+		'risk.below': 'person-or-orchestrator',
+		'risk.at-or-above': 'any',
+	},
+	'lot answer': { 'answer.person': 'person', 'answer.caller': 'any' },
+	'lot stop': { stop: 'any' },
+	'lot scope': { 'scope.add': 'person-or-orchestrator', 'scope.drop': 'any' },
+	'lot keep': { keep: 'any' },
+	'lot unkeep': { unkeep: 'person-or-orchestrator' },
+	'lot station': { 'station.skip': 'person' },
+	'lot accept': { accept: 'person' },
+	'lot gone': { gone: 'person' },
+	'lot snapshot': { 'beyond-cap': 'person' },
+	'lot choice': { choice: 'any' },
+	'lot verify': { verify: 'person-orchestrator-or-independent' },
+	'lot brief': { brief: 'any' },
+	'lot approve': { approve: 'person-or-orchestrator' },
+	'lot design': {
+		'design.approve': 'person-or-orchestrator',
+		'design.waive': 'person-or-orchestrator',
+	},
+	'lot decide': { 'decide.fixed': 'person-or-orchestrator' },
+	'plan mark': { 'plan.mark': 'person-or-orchestrator' },
+}
+
+/** Every usage line of the command map that names `--by`. */
+const BY_USAGE_LINES: string[] = Object.values(COMMAND_MAP).flatMap(function usageLinesOf(entry) {
+	return 'usage' in entry ? entry.usage.filter((line) => line.includes('--by')) : []
+})
+
+/** The command and verb a usage line starts with (`lot scope`). */
+function verbKeyOf(line: string): string {
+	return line.split(' ').slice(1, 3).join(' ')
+}
+
+/** The policy each usage-named form is decided to have, over every verb. */
+const DECIDED: Partial<Record<string, SignerPolicy>> = Object.assign(
+	{},
+	...Object.values(FORMS_OF_USAGE),
+)
+
+/** One row per usage line (its forms), and one for the whole table (decide.fixed: its --by joins the usage in step 7). */
+const ROWS: { title: string; known: boolean; forms: string[] }[] = [
+	...BY_USAGE_LINES.map((line) => ({
+		title: line,
+		known: verbKeyOf(line) in FORMS_OF_USAGE,
+		forms: Object.keys(FORMS_OF_USAGE[verbKeyOf(line)] ?? {}),
+	})),
+	{ title: 'every form the table holds', known: true, forms: Object.keys(SIGNER_POLICY) },
+]
+
+describe('the signer policy table', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(ROWS)(
+		'$title -> a mapped verb, a row per form, the policy as decided, a placeholder signer refused by name',
+		({ title, known, forms }) => {
+			const root = createScratchRepository()
+
+			expect({
+				title,
+				known,
+				rows: forms.map((form) => ({
+					form,
+					policy: SIGNER_POLICY[form as SignerForm],
+					refusal: signerRefusalOf({
+						form: form as SignerForm,
+						by: PLACEHOLDER,
+						cwd: root,
+						root,
+					}),
+				})),
+			}).toEqual({
+				title,
+				known: true,
+				rows: forms.map((form) => ({
+					form,
+					policy: DECIDED[form],
+					refusal: expect.stringContaining(PLACEHOLDER),
+				})),
+			})
+		},
+	)
+})

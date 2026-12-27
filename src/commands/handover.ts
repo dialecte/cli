@@ -521,9 +521,14 @@ export async function runHandoverRun(params: {
 		runClocks: params.runClocks,
 	})
 	// a go-ahead holding a forbidden word: refused, nothing written (U3), the list of the repository committed into
+	const root = handover.lotsFile.repository
 	const wordRefusal =
 		notALot.goAhead &&
-		notALotWordRefusal({ root: handover.lotsFile.repository, goAhead: notALot.goAhead })
+		notALotWordRefusal({
+			root,
+			goAhead: notALot.goAhead,
+			line: { words: ['handover', 'run', ...argv], cwd, root, operand: handover.folder },
+		})
 	if (wordRefusal) return resultOf({ exitCode: 2, lines: [wordRefusal] })
 	if (readAbandonedMarker(handover.folder))
 		return resultOf({

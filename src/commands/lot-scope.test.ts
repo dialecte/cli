@@ -49,7 +49,7 @@ const BRIEF_SCOPE = 'src/dataflow, src/dataflow/**/*.test.ts'
 /** `lot scope <lot> <extra...>` from the lot's main checkout. */
 function scopeOf(params: { lot: LotHandoverWorkspace; extra: string[] }) {
 	return runLot({
-		cwd: params.lot.start.cwd,
+		cwd: params.lot.start.repository,
 		argv: ['scope', params.lot.lotName, ...params.extra],
 		now: NOW,
 	})
@@ -362,7 +362,7 @@ describe(
 				start,
 				lotFolder,
 				scope: (extra: string[]) =>
-					runLot({ cwd: start.cwd, argv: ['scope', lotFolder, ...extra], now: NOW }),
+					runLot({ cwd: start.repository, argv: ['scope', lotFolder, ...extra], now: NOW }),
 			}
 		}
 

@@ -25,6 +25,8 @@ import { landedLotsOf, readPlanFacts } from '../lib/plan/read-plan-facts.ts'
 import { renderPlanNext } from '../lib/plan/render-plan-next.ts'
 import { jsonOf, printOut } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
+import { workTreeTopOf } from '../lib/review-rounds/worktree-state.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { stateFolder } from '../lib/store/state-folder.ts'
 import {
 	PLAN_CHECK_FLAGS,
@@ -40,6 +42,7 @@ import type { CommandResult } from '../lib/command-result.types.ts'
 import type { PlanBlock, PlanEntry, PlanFault } from '../lib/plan/plan-block.types.ts'
 import type { LandedCommit, PlanMarkState } from '../lib/plan/plan.types.ts'
 import type { RoundArguments } from '../lib/review-rounds/review-rounds.types.ts'
+import type { SignerLine } from '../lib/store/signer-policy.types.ts'
 import type { StateFolderLocation } from '../lib/store/store.types.ts'
 import type { PlanSeams, RunPlanParams } from './plan.types.ts'
 
@@ -147,9 +150,9 @@ function runMark(params: RunPlanParams): CommandResult {
 		return usageOf({
 			problem: `mark takes a plan file, an id and ${PLAN_MARK_STATES.done} or ${PLAN_MARK_STATES.superseded}`,
 		})
-	const optionFault = markOptionFaultOf({ read, state })
-	if (optionFault !== undefined)
-		return refusalOf({ lines: [`${PLAN_COMMAND_NAME} mark: ${optionFault}`] })
+	const line = { words: ['plan', PLAN_VERBS.mark, ...params.argv], cwd: params.cwd }
+	const optionRefusal = markOptionFaultOf({ read, state, line })
+	if (optionRefusal !== undefined) return refusalOf({ lines: [optionRefusal] })
 	const loaded = loadBlock({ cwd: params.cwd, plan, verb: PLAN_VERBS.mark, json: false })
 	if ('refusal' in loaded) return loaded.refusal
 	const entry = loaded.block.lots.find((candidate) => candidate.id === id)
@@ -340,10 +343,31 @@ function landedOfEntry(params: {
 }
 
 /**
+ * The refusal of the options: what is wrong with their text (`markTextFaultOf`), else a `--by` that may not sign a mark
+ * (`signerRefusalOf`: a lot session, a station, a placeholder or a forbidden word).
+ */
+function markOptionFaultOf(params: {
+	read: RoundArguments
+	state: PlanMarkState
+	line: SignerLine
+}): string | undefined {
+	const { read, line } = params
+	const textFault = markTextFaultOf(params)
+	if (textFault !== undefined) return `${PLAN_COMMAND_NAME} mark: ${textFault}`
+	return signerRefusalOf({
+		form: 'plan.mark',
+		verb: `${PLAN_COMMAND_NAME} mark`,
+		by: read.values.get(PLAN_MARK_OPTIONS.by) as string,
+		root: workTreeTopOf(line.cwd) ?? line.cwd,
+		line,
+	})
+}
+
+/**
  * What is wrong with the options: `--by` given, not empty, one line; `--reason` one line; `superseded` needs
  * `--reason` and takes no `--landed`; `--replaced-by` only with `superseded`.
  */
-function markOptionFaultOf(params: {
+function markTextFaultOf(params: {
 	read: RoundArguments
 	state: PlanMarkState
 }): string | undefined {

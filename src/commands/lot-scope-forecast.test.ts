@@ -31,7 +31,7 @@ afterEach(function restoreEnvironment() {
 })
 
 const NOW = new Date('2026-11-17T13:00:00.000Z')
-const GO_AHEAD = ['--by', 'reviewer', '--reason', 'the shared file is needed']
+const GO_AHEAD = ['--by', 'person-a', '--reason', 'the shared file is needed']
 
 /** Two lots: the first holds `src/shared.ts`, the second `src/other.ts`; each rewrites the shared file as given. */
 function twoLots(params: { first: string; second: string }): {

@@ -185,11 +185,11 @@ function writeRevised(lot: LandedLot): void {
 	})
 }
 
-/** `lot approve --by reviewer` on an approvable host: exit, output and whether an approval was written. */
+/** `lot approve --by person-a` on an approvable host: exit, output and whether an approval was written. */
 function approveOf(lot: LandedLot) {
 	const result = runLotApprove({
 		cwd: lot.workspace.repository,
-		argv: [LOT_NAME, '--by', 'reviewer'],
+		argv: [LOT_NAME, '--by', 'person-a'],
 		host: reopenHost({ head: lot.head, draft: false, approvable: true }).host,
 		now: APPROVE_NOW,
 	})

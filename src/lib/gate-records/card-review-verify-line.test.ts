@@ -34,7 +34,7 @@ type Case = {
 	folder: 'hand-over' | 'lot'
 	/** The review round snapshots, each `.state` at its second. */
 	snapshots: { round: number; second: number }[]
-	/** The `lot verify` runs, each at its second, by `reviewer` unless it names its `--by`. */
+	/** The `lot verify` runs, each at its second, by `person-a` unless it names its `--by`. */
 	verifies?: (number | { second: number; by: string })[]
 	/** The station runs of a lot folder (its events). */
 	moves?: Move[]
@@ -62,7 +62,7 @@ function folderOf(row: Case): string {
 		writeSnapshot({ lot: target, round: snapshot.round, state: snapshot.second })
 	if (row.ledger) writeLedger({ lot: target, findings: row.ledger })
 	for (const verify of row.verifies ?? []) {
-		const { second, by } = typeof verify === 'number' ? { second: verify, by: 'reviewer' } : verify
+		const { second, by } = typeof verify === 'number' ? { second: verify, by: 'person-a' } : verify
 		const verified = runLotVerify({
 			cwd: lot.cwd,
 			argv: [target.lotFolder, '--by', by, '--note', 'round 2 verified, no finding'],
@@ -94,7 +94,7 @@ const CASES: Case[] = [
 		expected: line({
 			status: 'passed',
 			detail:
-				'2 review rounds (no effort recorded) · independent review: verified by reviewer · approved',
+				'2 review rounds (no effort recorded) · independent review: verified by person-a · approved',
 		}),
 	},
 	{
@@ -140,7 +140,7 @@ const CASES: Case[] = [
 		verifies: [10],
 		expected: line({
 			status: 'passed',
-			detail: '1 review round of 1 · independent review: verified by reviewer · approved',
+			detail: '1 review round of 1 · independent review: verified by person-a · approved',
 		}),
 	},
 	{

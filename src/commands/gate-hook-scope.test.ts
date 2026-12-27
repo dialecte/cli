@@ -78,9 +78,7 @@ function refusedView(params: { lot: ScopeGuardLot; paths: string[] }) {
 			`FAIL  scope  ${paths.length} path(s) outside lot ${lot.name}'s scope: ${paths.join(', ')}`,
 		],
 		adds: [
-			expect.stringContaining(
-				`dialecte lot scope ${lot.name} ${adds} --by lot-session --reason "<why>"`,
-			),
+			expect.stringContaining(`dialecte lot scope ${lot.name} ${adds} --by <who> --reason "<why>"`),
 		],
 		design: [],
 		failedAt: ['gate --hook: failed at scope'],

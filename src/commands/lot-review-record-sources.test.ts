@@ -231,7 +231,7 @@ describe(
 	'review.jsonl - the words of the plan that holds the lot',
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
-		for (const by of ['RX7', 'rx7-lot'])
+		for (const by of ['RX7', 'rx7-ann'])
 			it(`lot verify --by "${by}", an entry id of the plan that holds the lot -> exit 2, nothing written`, () => {
 				const lot = lotWithStory([{ snapshot: 1 }])
 				markLotPlan(lot)

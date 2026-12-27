@@ -36,7 +36,7 @@ import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-recor
 import { isTerminalState, lotState } from '../lib/store/lot-state.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { UNKNOWN_EFFORT_CAP } from '../lib/store/next-station.constants.ts'
-import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import {
 	LOT_RISK_ALREADY,
 	LOT_RISK_BELOW_REFUSAL,
@@ -64,7 +64,13 @@ import type { RiskEffortLine, RiskReason } from '../lib/risk/risk.types.ts'
 import type { LotRiskAnswer, LotRiskEffortOptions } from './lot-risk.types.ts'
 
 /** `lot risk` on its words, the folder word already resolved; run from a work tree. */
-export function runLotRisk(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
+export function runLotRisk(params: {
+	cwd: string
+	argv: string[]
+	/** The verb's words as typed, before the folder word was resolved; default `argv`. */
+	typed?: readonly string[]
+	now?: Date
+}): CommandResult {
 	const read = readArguments({
 		argv: params.argv,
 		valueOptions: LOT_RISK_VALUE_OPTIONS,
@@ -82,7 +88,8 @@ export function runLotRisk(params: { cwd: string; argv: string[]; now?: Date }):
 	}
 	const options = effortOptionsOf({ read })
 	if (options === undefined) return answerOf({ exitCode: 2, line: LOT_RISK_USAGE })
-	return recordEffort({ cwd: params.cwd, folder, options, now: params.now ?? new Date() })
+	const words = ['lot', LOT_RISK_VERB, ...(params.typed ?? params.argv)]
+	return recordEffort({ cwd: params.cwd, folder, options, words, now: params.now ?? new Date() })
 }
 
 /** The checked options of a write; undefined for a usage fault (a value out of its list, a blank or broken text). */
@@ -196,6 +203,7 @@ function recordEffort(params: {
 	cwd: string
 	folder: string
 	options: LotRiskEffortOptions
+	words: readonly string[]
 	now: Date
 }): CommandResult {
 	const { folder, options } = params
@@ -251,6 +259,7 @@ function writeRefusal(params: {
 	cwd: string
 	folder: string
 	options: LotRiskEffortOptions
+	words: readonly string[]
 }): string | undefined {
 	const { folder, options } = params
 	const storeRefusal = storeLotRefusal({ folder, refuseTerminal: true })
@@ -270,16 +279,21 @@ function writeRefusal(params: {
 	const comparedClass = highestRiskClass({
 		classes: [derivation?.class ?? LOT_RISK_CLASS_NOT_DERIVED, options.class],
 	})
-	if (
-		options.reason !== undefined ||
-		comparedClass === undefined ||
-		!isEffortBelow({ effort: options.effort, riskClass: comparedClass })
-	)
-		return undefined
-	if (derivation === undefined) return notDerivedRefusal({ ...params, warning })
-	return fillMessage({
-		template: LOT_RISK_BELOW_REFUSAL,
-		values: { effort: options.effort, class: comparedClass },
+	const below =
+		comparedClass !== undefined &&
+		isEffortBelow({ effort: options.effort, riskClass: comparedClass })
+	if (below && options.reason === undefined) {
+		if (derivation === undefined) return notDerivedRefusal({ ...params, warning })
+		return fillMessage({
+			template: LOT_RISK_BELOW_REFUSAL,
+			values: { effort: options.effort, class: comparedClass },
+		})
+	}
+	return signerRefusalOf({
+		form: below ? 'risk.below' : 'risk.at-or-above',
+		verb: `lot ${LOT_RISK_VERB}`,
+		by: options.by,
+		line: { words: params.words, cwd: params.cwd, lotFolder: lotFolderOf({ folder }) },
 	})
 }
 
@@ -316,7 +330,7 @@ function noTreeReasonOf(params: { cwd: string; folder: string }): string {
 
 /**
  * The refusal of an effort line that raises a store lot's cap of review rounds (LEH-SKW A4, N4): raising the cap is a
- * person's signature from the main checkout of the lot's repository (`personSignerRefusal`); a line that keeps or lowers
+ * person's signature from the main checkout of the lot's repository (`signerRefusalOf`); a line that keeps or lowers
  * it, and a hand-over folder that is no store lot (D2), are not refused. The cap after the line is the one `riskCapOf`
  * would read with it appended: its effort and class beside the last derived line's class.
  */
@@ -336,7 +350,8 @@ function capRaiseRefusal(params: {
 			}) ?? effortClass,
 	})
 	if (after <= riskCapOf({ folder }).cap) return undefined
-	return personSignerRefusal({
+	return signerRefusalOf({
+		form: 'risk.raise',
 		by: options.by,
 		cwd: params.cwd,
 		verb: LOT_RISK_VERB,

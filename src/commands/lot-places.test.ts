@@ -195,20 +195,6 @@ describe('the cli global signer check and the verb places', { timeout: STORE_CAS
 			title: 'lot stop',
 			argv: (lot) => ['lot', 'stop', lot.name, '--reason', 'r', '--by', 'orchestrator'],
 		},
-		{
-			title: 'lot scope, a signer row the guard would also refuse',
-			argv: (lot) => [
-				'lot',
-				'scope',
-				lot.name,
-				'--add',
-				'src/y.ts',
-				'--by',
-				'orchestrator',
-				'--reason',
-				'r',
-			],
-		},
 	]
 
 	for (const row of STILL_REFUSED)
@@ -222,9 +208,22 @@ describe('the cli global signer check and the verb places', { timeout: STORE_CAS
 			})
 		})
 
-	it("lot unkeep of another lot --by orchestrator from a lot's own worktree -> the workplace signer line naming the worktree's lot", async () => {
+	it("lot scope --add --by orchestrator from the lot's worktree -> the guard's main line", async () => {
+		const lot = landingLotOf()
+		const main = realpathSync(lot.repository.root)
+		const words = `lot scope ${lot.name} --add src/y.ts --by orchestrator --reason r`
+
+		await expect(spawned({ argv: words.split(' '), cwd: lot.worktree })).resolves.toEqual({
+			exitCode: 2,
+			stdout: '',
+			stderr: `lot scope --add runs from the main checkout of lot ${lot.name}'s repository: cd ${main} && npx --no-install dialecte ${words}`,
+		})
+	})
+
+	it("lot unkeep of another lot --by orchestrator from a lot's own worktree -> the main-checkout line naming the worktree's lot", async () => {
 		const lot = landingLotOf()
 		const other = addLandingLot({ lot, name: '0002-repo-y', branch: 'feat/y' })
+		const main = realpathSync(lot.repository.root)
 
 		await expect(
 			spawned({
@@ -234,7 +233,7 @@ describe('the cli global signer check and the verb places', { timeout: STORE_CAS
 		).resolves.toEqual({
 			exitCode: 2,
 			stdout: '',
-			stderr: workplaceSignerLine({ name: lot.name }),
+			stderr: `lot unkeep: refused: --by orchestrator signs this from the main checkout, never from lot ${lot.name}'s worktree: cd ${main} && npx --no-install dialecte lot unkeep ${other.name} --by <person> --reason r`,
 		})
 	})
 })

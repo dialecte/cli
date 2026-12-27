@@ -72,7 +72,7 @@ import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { takeRunLock } from '../lib/store/run-lock.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
-import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { placeholderRefusalOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
 import { snapshotTreeRefusal } from '../lib/store/station-kind-refusal.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
@@ -521,24 +521,19 @@ function roundCapRefusal(params: {
 }
 
 /**
- * The refusal of a go-ahead's `--by` in a store lot's folder: a person's signature from the main checkout of the lot's
- * repository (LEH-SKW A4, `personSignerRefusal`); a hand-over folder that is no store lot keeps the forbidden-word
- * check alone (D2). Undefined without a go-ahead.
+ * The refusal of a go-ahead's `--by` in a store lot's folder: a person's, from the lot's main checkout (LEH-SKW A4,
+ * `signerRefusalOf`); no store lot keeps the placeholder and word checks alone (D2). Undefined without a go-ahead.
  */
 function goAheadSignerRefusal(params: {
 	folder: string
 	cwd: string
 	goAhead: SnapshotGoAhead | undefined
 }): string | undefined {
-	const { goAhead } = params
+	const by = params.goAhead?.by
+	if (by === undefined) return undefined
 	const lotFolder = lotFolderOf({ folder: params.folder })
-	if (goAhead === undefined || lotFolder === undefined) return undefined
-	return personSignerRefusal({
-		by: goAhead.by,
-		cwd: params.cwd,
-		verb: 'snapshot',
-		lotFolder,
-	})
+	if (lotFolder === undefined) return placeholderRefusalOf({ verb: 'snapshot', by })
+	return signerRefusalOf({ form: 'beyond-cap', verb: 'snapshot', by, cwd: params.cwd, lotFolder })
 }
 
 /** The refusal of a go-ahead whose `--by` or `--reason` holds a forbidden word; undefined without a go-ahead. */

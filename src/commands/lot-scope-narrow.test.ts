@@ -51,7 +51,7 @@ const WHO = ['--by', 'person-a', '--reason', 'hand back the folder']
 /** `lot scope <lot> <extra...>` from the lot's main checkout. */
 function scopeOf(params: { lot: LotHandoverWorkspace; extra: string[] }) {
 	return runLot({
-		cwd: params.lot.start.cwd,
+		cwd: params.lot.start.repository,
 		argv: ['scope', params.lot.lotName, ...params.extra],
 		now: NOW,
 	})

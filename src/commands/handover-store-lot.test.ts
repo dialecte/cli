@@ -51,7 +51,7 @@ const REFUSED_LINE = lotLine({ mark: '✗', detail: NOT_A_LOT_REFUSAL })
 const GO_AHEAD_LINE = lotLine({ mark: '!', detail: GO_AHEAD_DETAIL })
 
 /** The row `--not-a-lot --by reviewer --reason r` writes, dated by the system date the cases fix. */
-const GO_AHEAD_ROW = { decision: 'not a store lot: r', by: 'reviewer', when: GO_AHEAD_DAY }
+const GO_AHEAD_ROW = { decision: 'not a store lot: r', by: 'person-a', when: GO_AHEAD_DAY }
 
 /** The system date (only `Date`: the run's processes and timers stay real) a case that writes a row runs at. */
 function fixTheDate(): void {
@@ -90,7 +90,7 @@ describe(
 			).resolves.toEqual(refusedAtTheGuard({ line: REFUSED_LINE }))
 		})
 
-		it('--not-a-lot --by reviewer --reason r -> the row is written before a later guard refuses, the guard is ! with the go-ahead', async () => {
+		it('--not-a-lot --by person-a --reason r -> the row is written before a later guard refuses, the guard is ! with the go-ahead', async () => {
 			await expect(
 				(async function goAheadThenLaterRefusal() {
 					const plain = plainHandover()
@@ -332,7 +332,7 @@ describe(
 				userFileLines: undefined,
 				configure: configureGitList,
 				option: '--reason',
-				argv: ['--not-a-lot', '--by', 'reviewer', '--reason', `needs ${FIRST_WORD} here`],
+				argv: ['--not-a-lot', '--by', 'person-a', '--reason', `needs ${FIRST_WORD} here`],
 			},
 			{
 				title: '--by holding a word of the user file list',
@@ -346,7 +346,7 @@ describe(
 				userFileLines: [FIRST_WORD],
 				configure: leaveGitList,
 				option: '--reason',
-				argv: ['--not-a-lot', '--by', 'reviewer', '--reason', FIRST_WORD.toUpperCase()],
+				argv: ['--not-a-lot', '--by', 'person-a', '--reason', FIRST_WORD.toUpperCase()],
 			},
 		]
 

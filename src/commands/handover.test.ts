@@ -2337,7 +2337,7 @@ describe('handover list', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
 			if (name === 'committed') {
 				const ran = await runFolder({
 					out: folder,
-					argv: ['--not-a-lot', '--by', 'reviewer', '--reason', 'a plain folder listed'],
+					argv: ['--not-a-lot', '--by', 'person-a', '--reason', 'a plain folder listed'],
 				})
 				expect(ran.exitCode).toBe(0)
 			}

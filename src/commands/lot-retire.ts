@@ -15,7 +15,7 @@ import { caseFileHashOf, caseFileMovedRefusalOf } from '../lib/store/case-file-h
 import { readIdentity } from '../lib/store/identity.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { requireLot } from '../lib/store/resolve-lot.ts'
-import { mainCheckoutPlaceOf, personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { mainCheckoutPlaceOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
 import {
 	caseIdRefusalOf,
@@ -59,7 +59,7 @@ export async function runLotRetire(params: {
 	const required = requireLot({ argument: parsed.lot, cwd, mode: 'write' })
 	if ('exitCode' in required) return required
 	const lotFolder = required.lot
-	const refusal = personSignerRefusal({ by, cwd, verb: RETIRE_VERB, lotFolder })
+	const refusal = signerRefusalOf({ form: 'gone', verb: RETIRE_VERB, by, cwd, lotFolder })
 	if (refusal !== undefined) return resultOf({ exitCode: 2, lines: [refusal] })
 	const seat = seatOf({ cwd, lotFolder })
 	if (seat === undefined) return failureResultOf({ failure: RETIRE_NO_WORKTREE_FAILURE })

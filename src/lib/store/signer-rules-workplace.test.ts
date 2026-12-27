@@ -96,51 +96,6 @@ describe('workplaceSignerRefusal', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 	const REFUSED: Row[] = [
 		{
-			title: "lot scope --by orchestrator from the lot's worktree",
-			place: 'worktree',
-			command: 'lot',
-			argv: (name) => ['scope', name, '--add', 'src/y.ts', '--by', 'orchestrator', '--reason', 'r'],
-		},
-		{
-			title: 'the same from its -round-1 throwaway',
-			place: 'round',
-			command: 'lot',
-			argv: (name) => ['scope', name, '--add', 'src/y.ts', '--by', 'orchestrator', '--reason', 'r'],
-		},
-		{
-			title: 'the same from its -verify throwaway',
-			place: 'verify',
-			command: 'lot',
-			argv: (name) => ['scope', name, '--add', 'src/y.ts', '--by', 'orchestrator', '--reason', 'r'],
-		},
-		{
-			title: '--by Orchestrator from the worktree',
-			place: 'worktree',
-			command: 'lot',
-			argv: (name) => ['scope', name, '--add', 'src/y.ts', '--by', 'Orchestrator', '--reason', 'r'],
-		},
-		{
-			title: "--by ' ORCHESTRATOR ' from the worktree",
-			place: 'worktree',
-			command: 'lot',
-			argv: (name) => [
-				'scope',
-				name,
-				'--add',
-				'src/y.ts',
-				'--by',
-				' ORCHESTRATOR ',
-				'--reason',
-				'r',
-			],
-		},
-		{
-			title: 'handover run --not-a-lot --by orchestrator --reason r --by x (the first value)',
-			place: 'worktree',
-			command: 'handover',
-			argv: () => ['run', '--not-a-lot', '--by', 'orchestrator', '--reason', 'r', '--by', 'x'],
-		},
-		{
 			title: 'lot scope x --by x --by orchestrator (the last value)',
 			place: 'worktree',
 			command: 'lot',
@@ -158,30 +113,6 @@ describe('workplaceSignerRefusal', { timeout: STORE_CASE_TIMEOUT }, () => {
 			place: 'worktree',
 			command: 'lot',
 			argv: (name) => ['scope', name, '--reason', '--reason', '--by', 'orchestrator'],
-		},
-		{
-			title: 'lot verify --by orchestrator from the -verify throwaway, no lot argument',
-			place: 'verify',
-			command: 'lot',
-			argv: () => ['verify', '--by', 'orchestrator', '--note', 'n'],
-		},
-		{
-			title: 'ask answer a1 "t" --quote --by --by orchestrator (fails closed)',
-			place: 'worktree',
-			command: 'ask',
-			argv: () => ['answer', 'a1', 't', '--quote', '--by', '--by', 'orchestrator'],
-		},
-		{
-			title: '--by=orchestrator',
-			place: 'worktree',
-			command: 'lot',
-			argv: (name) => ['scope', name, '--add', 'src/y.ts', '--by=orchestrator', '--reason', 'r'],
-		},
-		{
-			title: 'lot unkeep <id> --by orchestrator',
-			place: 'worktree',
-			command: 'lot',
-			argv: (name) => ['unkeep', name, '--by', 'orchestrator', '--reason', 'r'],
 		},
 	]
 

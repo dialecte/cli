@@ -20,7 +20,7 @@ import { forbiddenWordRefusal } from '../lib/review-rounds/option-checks.ts'
 import { commonFolderOfLotFolder } from '../lib/store/lot-records.ts'
 import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
-import { recordedByOf } from '../lib/store/signer-rules.ts'
+import { recordedByOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { DESIGN_VERB, LOT_DESIGN_LINES, REVIEW_FILE_REFUSAL_LINES } from './lot-design.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -52,12 +52,14 @@ export function designApprovalReadinessOf(params: {
 	place: DesignLotPlace
 	roots: DesignFileRoots
 	by: string
-	reason: string | undefined
+	reason?: string
 	verdicts: readonly string[]
 	at: string
+	/** The verb's words as typed, for the line a refused session hands a person. */
+	words?: readonly string[]
 }): DesignApprovalReadiness {
 	const { place, roots } = params
-	const byProblem = byRefusal({ place, by: params.by, reason: params.reason })
+	const byProblem = byRefusal({ ...params, form: 'design.approve', cwd: roots.cwd })
 	if (byProblem !== undefined) return { refusal: lineOf({ exitCode: 2, line: byProblem }) }
 	const recordedLines = readDesignLines({ lotFolder: place.lotFolder }).filter(isRecorded)
 	const last = recordedLines.at(-1)
@@ -289,15 +291,30 @@ export function fileRefusalLine(params: {
 }
 
 /**
- * The refusal of a `--by` or `--reason` holding a forbidden word, or of a `--by` holding what a public record never
- * holds (it reaches `review.jsonl` by kind, and the card); undefined when none.
+ * The refusal of a `--by` that may not sign the form (`signerRefusalOf`, first), of a `--by` or `--reason` holding a
+ * forbidden word, or of a `--by` holding what a public record never holds (it reaches `review.jsonl` by kind, and the
+ * card); undefined when none.
  */
 export function byRefusal(params: {
 	place: DesignLotPlace
 	by: string
-	reason: string | undefined
+	reason?: string
+	form: 'design.approve' | 'design.waive'
+	cwd: string
+	words?: readonly string[]
 }): string | undefined {
 	const { place, by } = params
+	const signerRefusal = signerRefusalOf({
+		form: params.form,
+		verb: `lot ${DESIGN_VERB}`,
+		by,
+		line: params.words && {
+			words: ['lot', DESIGN_VERB, ...params.words],
+			cwd: params.cwd,
+			lotFolder: place.lotFolder,
+		},
+	})
+	if (signerRefusal !== undefined) return signerRefusal
 	const words = forbiddenWordRefusal({
 		root: commonFolderOfLotFolder(place.lotFolder),
 		verb: DESIGN_VERB,

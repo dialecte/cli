@@ -29,7 +29,7 @@ import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { PUBLIC_TEXT_REFUSAL } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
 import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
-import { approvalSignerRefusal, recordedByOf } from '../lib/store/signer-rules.ts'
+import { approvalSignerRefusal, recordedByOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { commitFirstRefusal } from '../lib/worktree/uncommitted.ts'
 import { approvalReadinessOf } from './lot-approve-readiness.ts'
@@ -128,7 +128,7 @@ export function approvePreHostOf(params: { cwd: string; argv: string[] }):
 		mode: 'write',
 	})
 	if ('exitCode' in place) return place
-	const optionRefusal = approverRefusal({ place, by, reason })
+	const optionRefusal = approverRefusal({ place, by, reason, cwd: params.cwd, argv: params.argv })
 	if (optionRefusal !== undefined) return lineOf({ exitCode: 2, line: optionRefusal })
 	// a lot no longer at work is refused before the host is asked (approvalReadinessOf names it too, for lot review)
 	if (!APPROVABLE_STATES.includes(place.state))
@@ -182,18 +182,33 @@ function optionalLine(line: string | undefined): string[] {
 }
 
 /**
- * The refusal of an approver the lot does not take: `--by orchestrator` on a package other than the cli, a forbidden
+ * The refusal of an approver the lot does not take: `--by orchestrator` on a package other than the cli, a lot session,
+ * a station or a placeholder (`signerRefusalOf`), a forbidden
  * word in `--by` or `--reason`, a `--by` holding what a public record never holds (it is copied to `review.jsonl`).
  */
 function approverRefusal(params: {
 	place: LotPlace
 	by: string
 	reason: string | undefined
+	cwd: string
+	/** The verb's words as typed, for the line a refused session hands a person. */
+	argv: readonly string[]
 }): string | undefined {
 	const { place, by } = params
 	const packageName = readPackageJson(place.worktree).name ?? place.worktree
 	const signerRefusal = approvalSignerRefusal({ by, packageName })
 	if (signerRefusal !== undefined) return signerRefusal
+	const kindRefusal = signerRefusalOf({
+		form: 'approve',
+		verb: 'lot approve',
+		by,
+		line: {
+			words: ['lot', 'approve', ...params.argv],
+			cwd: params.cwd,
+			lotFolder: place.lotFolder,
+		},
+	})
+	if (kindRefusal !== undefined) return kindRefusal
 	const wordRefusal = forbiddenWordRefusal({
 		root: place.worktree,
 		verb: 'approve',

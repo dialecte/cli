@@ -29,6 +29,8 @@ import { rewriteLotNote } from '../lib/knowledge/ask/write-standard-note.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { endedOf, jsonOf, printLines, textOf } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
+import { workTreeHolding } from '../lib/store/store-folder.ts'
 import { askVerbRefused } from './ask-refused.ts'
 import {
 	ANSWER_CITE_PATTERN,
@@ -65,6 +67,13 @@ export async function runAskAnswer(params: RunAskAnswerParams): Promise<CommandO
 	const environment = params.environment ?? process.env
 	const options = answerOptionsOf({ argv: params.argv })
 	if ('usage' in options) return refused({ message: options.usage, usage: true })
+	const signerRefusal = signerRefusalOf({
+		form: 'ask.answer',
+		verb: 'ask answer',
+		by: options.by,
+		root: workTreeHolding({ from: params.cwd }),
+	})
+	if (signerRefusal !== undefined) return refused({ message: signerRefusal })
 	const place = askFolderOf({ cwd: params.cwd, lot: options.lot, environment })
 	if ('refused' in place) return refused({ message: place.refused })
 	const target = personAnswerTargetOf({ asksFolder: place.folder, ask: options.ask })

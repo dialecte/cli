@@ -93,18 +93,18 @@ export function runLotDesign(params: {
 	if (request.kind === 'record') return recordDesign({ place, roots, file: request.file, at })
 	if (request.kind === 'approve') {
 		const readiness = designApprovalReadinessOf({
+			...request,
 			place,
 			roots,
-			by: request.by,
-			reason: request.reason,
-			verdicts: request.verdicts,
 			at,
+			words: params.argv,
 		})
 		return 'refusal' in readiness
 			? readiness.refusal
 			: approveDesign({ place, roots, ready: readiness.ready })
 	}
-	const refusal = byRefusal({ place, by: request.by, reason: request.reason })
+	const signed = { ...request, place, cwd: params.cwd, words: params.argv }
+	const refusal = byRefusal({ ...signed, form: 'design.waive' })
 	if (refusal !== undefined) return lineOf({ exitCode: 2, line: refusal })
 	return waiveDesign({ place, roots, by: request.by, reason: request.reason, at })
 }

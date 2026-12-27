@@ -3,7 +3,7 @@
  * worktree is refused before any verb runs (exit 2, nothing written); from the main checkout the orchestrator signs,
  * `lot verify` included, which reads the lot's own worktree.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { runCliProcess } from '../test/forged-cli-run.ts'
@@ -47,7 +47,7 @@ describe('the cli - --by orchestrator at dispatch', { timeout: STORE_CASE_TIMEOU
 				return {
 					exitCode: run.exitCode,
 					refused: `${run.stdout}${run.stderr}`.includes(
-						`--by orchestrator is signed from the main checkout: from lot ${lot.name}'s worktree, sign --by lot-session`,
+						`lot scope --add runs from the main checkout of lot ${lot.name}'s repository: cd ${realpathSync(lot.repository.root)} && npx --no-install dialecte lot scope ${lot.name} --add src/y.ts --by orchestrator --reason r`,
 					),
 					changes: existsSync(changes),
 				}
@@ -90,7 +90,7 @@ describe(
 	'the cli - the main checkout signs as the orchestrator (kept as today)',
 	{ timeout: STORE_CASE_TIMEOUT },
 	() => {
-		it('handover run --not-a-lot --by orchestrator --reason r from the main checkout -> no signer refusal', async () => {
+		it('handover run --not-a-lot --by orchestrator --reason r from the main checkout -> past the signer check, to the verb: no hand-over to run', async () => {
 			const lot = landingLotOf()
 
 			await expect(
@@ -98,12 +98,14 @@ describe(
 					argv: ['handover', 'run', '--not-a-lot', '--by', 'orchestrator', '--reason', 'r'],
 					cwd: lot.repository.root,
 					timeout: SPAWN_TIMEOUT,
-				}).then(function signerRefused(run) {
-					return `${run.stdout}${run.stderr}`.includes(
-						'--by orchestrator is signed from the main checkout',
-					)
+				}).then(function reachedVerb(run) {
+					return { exitCode: run.exitCode, stdout: run.stdout, stderr: run.stderr }
 				}),
-			).resolves.toBe(false)
+			).resolves.toEqual({
+				exitCode: 1,
+				stdout: '',
+				stderr: expect.stringContaining('handover run: no hand-over to run in '),
+			})
 		})
 	},
 )

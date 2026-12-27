@@ -1218,19 +1218,20 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           one was kept
   places - station: skip from the main checkout, start | end | --from in the lot's worktree;
            finding: in the lot's worktree; renew: in the lot's worktree; standard: in the lot's
-           worktree; decide: open | fix-to-verify | fixed in the lot's worktree, accepted | logged
+           worktree; decide: open | fix-to-verify in the lot's worktree, fixed | accepted | logged
            from the main checkout; delta: --worktree in the lot's worktree, anywhere; review:
            --comments in the lot's worktree, anywhere; land: in the lot's worktree; approve: from
            the main checkout; verify: from the main checkout; close: from the main checkout; prune:
            from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
            --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
            outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
-           the lot's worktree; scope: where --by says; brief: where --by says (a path move or an
-           appended lot from the main checkout); choice: where --by says; start: anywhere; stop:
-           anywhere; keep: anywhere; describe: anywhere; recap: anywhere; status: anywhere; session:
-           anywhere; report: anywhere; prime: anywhere; result: anywhere; wait: anywhere; forecast:
-           anywhere; export: anywhere; exempt: anywhere; revised: anywhere; gone: --by from the main
-           checkout, anywhere; moved: anywhere; mutation: anywhere
+           the lot's worktree; scope: --add from the main checkout, where --by says; brief: where
+           --by says (a path move or an appended lot from the main checkout); choice: where --by
+           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
+           anywhere; status: anywhere; session: anywhere; report: anywhere; prime: anywhere; result:
+           anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt: anywhere;
+           revised: anywhere; gone: --by from the main checkout, anywhere; moved: anywhere;
+           mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -1271,7 +1272,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot standard`              | in the lot's worktree                                                   |
 | `lot decide open`           | in the lot's worktree                                                   |
 | `lot decide fix-to-verify`  | in the lot's worktree                                                   |
-| `lot decide fixed`          | in the lot's worktree                                                   |
+| `lot decide fixed`          | from the main checkout                                                  |
 | `lot decide accepted`       | from the main checkout                                                  |
 | `lot decide logged`         | from the main checkout                                                  |
 | `lot delta --worktree`      | in the lot's worktree                                                   |
@@ -1296,6 +1297,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot design`                | anywhere                                                                |
 | `lot unkeep`                | outside the lot's worktree                                              |
 | `lot answer`                | outside the lot's worktree                                              |
+| `lot scope --add`           | from the main checkout                                                  |
 | `lot scope`                 | where --by says                                                         |
 | `lot brief`                 | where --by says (a path move or an appended lot from the main checkout) |
 | `lot choice`                | where --by says                                                         |
@@ -2185,8 +2187,8 @@ meant to be committed; a path the lot's branch committed already goes into the l
 lots appended at the end. An equal-length rewrite of entries that own no committed work passes; a move touching
 committed work is refused by the rules below, not by the field check. The new brief passes the field checks of a rewrite
 (every start check but the scope coverage pair) and the start's public-text checks. A move is signed by a person or the
-orchestrator, from the main checkout, each moved path inside the effective scope (a path added with `lot scope --add`
-first), and is judged against the paths the lot's worktree committed since its lot base: a committed path keeps the
+orchestrator, from the main checkout, each moved path inside the effective scope (a path added with
+`lot scope --add` first), and is judged against the paths the lot's worktree committed since its lot base: a committed path keeps the
 entry that owns it, a committed path in no entry goes only into the last existing entry, an append waits until every
 committed path sits in an entry, and a path not committed never moves into or out of an entry owning committed work.
 Each moved path prints one line, entries counted from 1: `moved <path>: entry <i> → entry <j>`, `placed <path>: entry

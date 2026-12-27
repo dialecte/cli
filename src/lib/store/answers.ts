@@ -6,6 +6,7 @@ import { answerPathOf } from './answer-files.ts'
 import { runAnswerHooks } from './answer-hooks.ts'
 import { publishOnce, recordText, storeRefusal } from './publish.ts'
 import { foldedOf, readLotTaking, refuseUnlessOneLine, refuseWrongBy } from './record-rules.ts'
+import { signerRefusalOf } from './signer-rules.ts'
 import { ANSWER_LIMIT, CALLER } from './store.constants.ts'
 
 import type { RecordAnswerParams, RecordedAnswer } from './answers.types.ts'
@@ -59,15 +60,22 @@ function canonicalAnswerOf(params: { question: QuestionRecord; answer: string })
 	return option
 }
 
-/** Who answers: `by`, `caller` when a caller question leaves it out; a person's answer names who gave it. */
+/**
+ * Who answers: `by`, `caller` when a caller question leaves it out; a person's answer names who gave it, and only a
+ * person signs it (no place check: the store has no cwd; the forbidden words are `lot answer`'s own check).
+ */
 function answererOf(params: { question: QuestionRecord; by: string | undefined }): string {
 	const { question, by } = params
-	if (question.audience !== 'person') return by ?? CALLER
-	if (by === undefined || by === CALLER)
+	const asksPerson = question.audience === 'person'
+	if (asksPerson && (by === undefined || by === CALLER))
 		throw storeRefusal(
 			`${question.id} asks a person: name who answers with --by <who> (not ${CALLER})`,
 		)
-	return by
+	const signer = by ?? CALLER
+	const form = asksPerson ? 'answer.person' : 'answer.caller'
+	const refusal = signerRefusalOf({ form, by: signer, verb: 'answer' })
+	if (refusal !== undefined) throw storeRefusal(refusal)
+	return signer
 }
 
 /** Publishes the record; when another answer won the name meanwhile, that one decides (already or refused). */

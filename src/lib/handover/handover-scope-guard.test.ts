@@ -55,7 +55,7 @@ async function runOf(params: { lot: LotHandoverWorkspace; argv?: string[]; path?
 		exitCode: run.exitCode,
 		reason: run.text.includes(`1 path(s) outside lot ${lot.lotName}'s scope: ${path}`),
 		add: run.text.includes(
-			`dialecte lot scope ${lot.lotName} --add '${path}' --by lot-session --reason "<why>"`,
+			`dialecte lot scope ${lot.lotName} --add '${path}' --by <who> --reason "<why>"`,
 		),
 		committed: headOf(lot.worktree) !== head,
 		rehearsed: run.text.includes('rehearsed:'),
