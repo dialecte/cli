@@ -3,9 +3,10 @@
  * its value, and says it once before the end is recorded. The child is a fake that makes the change while it runs.
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
+import { RUNNER_DEFINITION } from '../lib/command-map/definitions/runner.constants.ts'
 import { readHooksFolder } from '../lib/git-hooks.ts'
 import { RESULT_LINE, withPrintRun } from './__tests__/print-run-kit.ts'
 import { runnerFaultsOf } from './__tests__/runner-verb-case.ts'
@@ -348,5 +349,28 @@ describe('runner run: what git and npm load cannot be read, or is not asked for'
 				expect(fingerprintAt).not.toHaveBeenCalled()
 			},
 		})
+	})
+})
+
+describe('RUNNER_DEFINITION: the notes on a changed program and on held requests', () => {
+	const printNote =
+		"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting ends failed and names it"
+	const answerNote =
+		"answer - of the requests the agent sends, those the station's rule does not answer are held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled"
+
+	it.each([
+		{ name: 'the print note -> a changed run ends failed and is named', note: printNote },
+		{ name: 'the answer note -> only what the rule does not answer is held', note: answerNote },
+	])('$name', ({ note }) => {
+		expect(RUNNER_DEFINITION.entry.notes).toContain(note)
+	})
+
+	it('doc/commands/runner.md -> both notes', () => {
+		const path = resolve(import.meta.dirname, '../../doc/commands/runner.md')
+		// the page wraps its notes: compared with every run of blanks as one space
+		const page = readFileSync(path, 'utf8').replace(/\s+/gu, ' ')
+
+		expect([printNote, answerNote].filter((note) => !page.includes(note))).toEqual([])
+		expect(RUNNER_DEFINITION.entry.notes).toEqual(expect.arrayContaining([printNote, answerNote]))
 	})
 })

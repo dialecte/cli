@@ -27,7 +27,7 @@ export const PERMISSION_RULES: Readonly<Record<string, Record<StationAccess, Per
 	move: CHANGE,
 }
 
-/** The answer for `execute`, any other kind, and a path-bound cell whose paths are not all inside: a person decides. */
+/** The answer for any other kind, and a path-bound cell whose paths are not all inside: a person decides. */
 export const PERMISSION_FALLBACK = 'ask'
 
 /** What splits a path into its names, by the platform's separator: win32 takes both, others the slash alone. */
