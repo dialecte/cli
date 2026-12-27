@@ -60,7 +60,7 @@ describe('verbPlaceOf', () => {
 		{ argv: ['standard', LOT_WORD, 'consulted', 'note'], place: 'workplace' },
 		{ argv: ['decide', LOT_WORD, 'R1-1', 'open'], place: 'workplace' },
 		{ argv: ['decide', LOT_WORD, 'R1-1', 'fix-to-verify'], place: 'workplace' },
-		{ argv: ['decide', LOT_WORD, 'R1-1', 'fixed', '1'], place: 'workplace' },
+		{ argv: ['decide', LOT_WORD, 'R1-1', 'fixed', '1'], place: 'main' },
 		{ argv: ['decide', LOT_WORD, 'R1-1', 'accepted', 'reason'], place: 'main' },
 		{ argv: ['decide', LOT_WORD, 'R1-1', 'logged', 'where'], place: 'main' },
 		{ argv: ['delta', LOT_WORD, '--round', '2', '--worktree'], place: 'workplace' },
@@ -125,7 +125,7 @@ describe('verbPlaceOf', () => {
 		{ argv: ['unkeep', LOT_WORD, '--by', 'person-a', '--reason', 'r'], place: 'outside' },
 		{ argv: ['answer', LOT_WORD, 'q1', 'fix'], place: 'outside' },
 		{
-			argv: ['scope', LOT_WORD, '--add', 'src/y.ts', '--by', 'person-a', '--reason', 'r'],
+			argv: ['scope', LOT_WORD, '--drop', 'src/y.ts', '--by', 'person-a', '--reason', 'r'],
 			place: 'signer',
 		},
 		{
@@ -396,15 +396,13 @@ describe('placeRefusalOf: main verbs', { timeout: STORE_CASE_TIMEOUT }, () => {
 		)
 	})
 
-	it('lot decide fixed from the main checkout -> refused: that form writes in the worktree', () => {
+	it('lot decide fixed from the main checkout -> no refusal', () => {
 		const lot = landingLotOf()
 		const cwd = placeOf({ lot, place: 'main' })
 
-		expect(placeRefusalOf({ cwd, argv: ['decide', lot.name, 'R1-1', 'fixed', '1'] })).toEqual(
-			refused({
-				line: `lot decide fixed writes into lot ${lot.name}: run it in its worktree: cd ${lot.worktree} && npx --no-install dialecte lot decide ${lot.name} R1-1 fixed 1`,
-			}),
-		)
+		expect(
+			placeRefusalOf({ cwd, argv: ['decide', lot.name, 'R1-1', 'fixed', '1'] }),
+		).toBeUndefined()
 	})
 
 	it('lot snapshot --beyond-cap and lot accept --by are the verb own checks: no place refusal from the worktree', () => {
@@ -580,7 +578,7 @@ describe('placeRefusalOf: outside and signer verbs', { timeout: STORE_CASE_TIMEO
 				).toBeUndefined()
 			})
 
-	const SCOPE = ['scope', LOT_WORD, '--add', 'src/y.ts', '--by', 'BY', '--reason', 'r']
+	const SCOPE = ['scope', LOT_WORD, '--drop', 'src/y.ts', '--by', 'BY', '--reason', 'r']
 
 	function scopeOf(params: { by: string }): string[] {
 		return SCOPE.map((word) => (word === 'BY' ? params.by : word))
@@ -646,7 +644,7 @@ describe('placeRefusalOf: outside and signer verbs', { timeout: STORE_CASE_TIMEO
 	it('scope, brief and choice with no --by, from the main checkout, the worktree and a folder outside git -> no refusal: the verb requires --by and answers its usage first', () => {
 		const lot = landingLotOf()
 		const rows = [
-			['scope', LOT_WORD, '--add', 'src/y.ts', '--reason', 'r'],
+			['scope', LOT_WORD, '--drop', 'src/y.ts', '--reason', 'r'],
 			['brief', LOT_WORD, '--from', 'brief.json', '--reason', 'r'],
 			['choice', LOT_WORD, 'decision'],
 		]
@@ -800,9 +798,9 @@ describe(
 			},
 			{
 				title:
-					'lot scope --by lot-session <lot> --add src/y.ts --reason r, the signer before the id',
+					'lot scope --by lot-session <lot> --drop src/y.ts --reason r, the signer before the id',
 				verb: 'scope',
-				argv: ['scope', '--by', 'lot-session', LOT_WORD, '--add', 'src/y.ts', '--reason', 'r'],
+				argv: ['scope', '--by', 'lot-session', LOT_WORD, '--drop', 'src/y.ts', '--reason', 'r'],
 			},
 		]
 
@@ -836,9 +834,9 @@ describe(
 			},
 			{
 				title:
-					'lot decide <lot> R1-1 fixed 2 -- --json, --json after the end of the options is a word',
-				verb: 'decide fixed',
-				argv: ['decide', LOT_WORD, 'R1-1', 'fixed', '2', '--', '--json'],
+					'lot decide <lot> R1-1 fix-to-verify -- --json, --json after the end of the options is a word',
+				verb: 'decide fix-to-verify',
+				argv: ['decide', LOT_WORD, 'R1-1', 'fix-to-verify', '--', '--json'],
 			},
 		]
 
@@ -934,7 +932,7 @@ describe('placeRefusalOf: a signer row names --by twice', { timeout: STORE_CASE_
 		const argv = [
 			'scope',
 			LOT_WORD,
-			'--add',
+			'--drop',
 			'src/y.ts',
 			'--by',
 			'person-a',
@@ -957,7 +955,7 @@ describe('placeRefusalOf: a signer row names --by twice', { timeout: STORE_CASE_
 		const argv = [
 			'scope',
 			LOT_WORD,
-			'--add',
+			'--drop',
 			'src/y.ts',
 			'--by',
 			'lot-session',

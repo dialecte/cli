@@ -27,7 +27,7 @@ import {
 import { isClosedState, lotState } from '../lib/store/lot-state.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { recordedByOf } from '../lib/store/signer-rules.ts'
+import { recordedByOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	KEEP_CHANGED_KIND,
@@ -38,6 +38,7 @@ import {
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { KeepLine, KeepOp } from '../lib/store/keep-decisions.types.ts'
+import type { SignerLine } from '../lib/store/signer-policy.types.ts'
 import type { KeepRequest, KeepTarget, KeepVerbJson } from './lot-keep-decision.types.ts'
 
 /** `lot keep` or `lot unkeep` on its words (the verb first). */
@@ -57,7 +58,8 @@ export function runLotKeepDecision(params: {
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const target = targetOf({ lotFolder: required.lot })
 	if (target === undefined) return lotRefusalExit({ lines: [noLotRefusal(request.id)], json })
-	const refusal = textRefusal({ request, target })
+	const line = { words: ['lot', ...params.argv], cwd: params.cwd, lotFolder: target.lotFolder }
+	const refusal = textRefusal({ request, target, line })
 	if (refusal !== undefined) return lotRefusalExit({ lines: [refusal], json })
 	// the keep as the one lot reader read it, checked before any append: a line that does not read, or a file that
 	// cannot be read, is refused for a person to repair
@@ -104,9 +106,23 @@ function targetOf(params: { lotFolder: string }): KeepTarget | undefined {
 	}
 }
 
-/** Why `--by` or `--reason` may not be recorded: a forbidden word, a path, a link, a reference or a plan entry id. */
-function textRefusal(params: { request: KeepRequest; target: KeepTarget }): string | undefined {
-	const { request, target } = params
+/**
+ * Why `--by` or `--reason` may not be recorded: first a signer the verb does not take (`signerRefusalOf`: a placeholder
+ * on both, a lot session or a station on `unkeep`), then a forbidden word, a path, a link, a reference or a plan entry id.
+ */
+function textRefusal(params: {
+	request: KeepRequest
+	target: KeepTarget
+	line: SignerLine
+}): string | undefined {
+	const { request, target, line } = params
+	const signerRefusal = signerRefusalOf({
+		form: request.op,
+		verb: `lot ${request.op}`,
+		by: request.by,
+		line,
+	})
+	if (signerRefusal !== undefined) return signerRefusal
 	return overlapGoAheadRefusal({
 		root: target.root,
 		verb: request.op,

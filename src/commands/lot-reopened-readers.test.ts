@@ -71,7 +71,7 @@ function lotVerb(params: { lot: ReadyLot; words: string[]; host?: RecordingHost 
 	return runLot({ ...common, argv: [verb, LOT_NAME, ...rest], host })
 }
 
-/** `lot approve --by reviewer` with an approvable host; the result, whether an approval was written and the host's calls. */
+/** `lot approve --by person-a` with an approvable host; the result, whether an approval was written and the host's calls. */
 function approveFacts(lot: ReadyLot) {
 	const recording = approvableHost(lot)
 	const result = lotVerb({ lot, words: ['approve', '--by', APPROVER], host: recording })

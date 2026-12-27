@@ -11,8 +11,16 @@ import { lotsOfFeature } from '../store/feature-lots.ts'
 import { readIdentity } from '../store/identity.ts'
 import { lotRefusalExit } from '../store/lot-exits.ts'
 import { resolveLot } from '../store/resolve-lot.ts'
-import { LOT_SESSION_SIGNER } from '../store/signer-rules.constants.ts'
-import { isLotWorkplace, mainCheckoutPlaceOf, ownWorktreeRefusal } from '../store/signer-rules.ts'
+import { SIGNER_POLICY } from '../store/signer-policy.constants.ts'
+import { signerFormOf } from '../store/signer-policy.ts'
+import { LOT_SESSION_SIGNER, PERSON_PLACEHOLDER } from '../store/signer-rules.constants.ts'
+import {
+	isLotWorkplace,
+	mainCheckoutPlaceOf,
+	ownWorktreeRefusal,
+	signerKindOf,
+	signerRefusalOf,
+} from '../store/signer-rules.ts'
 import { BY_OPTION } from '../store/store.constants.ts'
 import {
 	BARE_VERB_TEXTS,
@@ -20,11 +28,13 @@ import {
 	FEATURE_FLAG,
 	FLAG_PREFIX,
 	FORM_WORD_POSITIONS,
+	GUARDED_SIGNER_POLICIES,
 	JSON_FLAG,
 	NAMELESS_VERBS,
 	OUTSIDE_COMMANDS,
 	PLACE_REFUSALS,
 	SIGNER_PLACES,
+	VERB_CHECKED_SIGNER_FORMS,
 	VERB_PLACES,
 } from './verb-places.constants.ts'
 
@@ -86,13 +96,16 @@ function formMatches(params: { row: VerbPlaceRow; argv: readonly string[] }): bo
 	return position !== undefined && read.positionals[position]?.word === form
 }
 
-/** The one line a wrong place is refused with; undefined when the verb may run. */
+/** The one line a wrong signer or place is refused with; undefined when the verb may run. */
 function refusalLineOf(params: {
 	cwd: string
 	argv: readonly string[]
 	row: VerbPlaceRow
 }): string | undefined {
 	const { row, argv } = params
+	// the signer first: no place line carries a --by its own verb would refuse
+	const signerLine = signerLineOf(params)
+	if (signerLine !== undefined) return signerLine
 	if (row.place === 'main') return mainLineOf(params)
 	const signer = SIGNER_PLACES.includes(row.place)
 	// a signer row's verb requires --by: with none it is a usage error the verb answers, never a place refusal
@@ -101,6 +114,32 @@ function refusalLineOf(params: {
 		return workplaceLineOf(params)
 	if (row.place === 'outside' || signer) return outsideLineOf(params)
 	return undefined
+}
+
+/**
+ * The refusal of a lot session, a station or an agent label signing a form a person or the orchestrator signs, in
+ * every place; undefined for any other signer or form.
+ */
+function signerLineOf(params: {
+	cwd: string
+	argv: readonly string[]
+	row: VerbPlaceRow
+}): string | undefined {
+	const { cwd, argv, row } = params
+	const { by } = wordsOf({ argv })
+	const form = signerFormOf({ command: row.command, argv })
+	if (by === undefined || form === undefined || signerKindOf({ by }) !== 'session') return undefined
+	if (VERB_CHECKED_SIGNER_FORMS.includes(form)) return undefined
+	if (!GUARDED_SIGNER_POLICIES.includes(SIGNER_POLICY[form])) return undefined
+	const lotFolder = lotOf(params)
+	return signerRefusalOf({
+		form,
+		verb: `${row.command} ${row.verb}`,
+		by,
+		cwd,
+		lotFolder,
+		line: { words: [row.command, ...argv], cwd, lotFolder },
+	})
 }
 
 /** Whether `--by` names someone other than the lot's own session: the signer rows then run outside the workplace. */
@@ -181,6 +220,18 @@ function lineWordsOf(params: { argv: readonly string[]; lotFolder?: string }): s
 		.join(' ')
 }
 
+/** The line to run of a signed `fixed` typed with no `--by`: a person's signature is put on it. */
+function signedWordsOf(params: {
+	argv: readonly string[]
+	lotFolder: string
+	row: VerbPlaceRow
+}): string {
+	const words = lineWordsOf(params)
+	const unsigned =
+		params.row.verb === 'decide' && params.row.form === 'fixed' && wordsOf(params).by === undefined
+	return unsigned ? `${words} ${BY_OPTION} ${PERSON_PLACEHOLDER}` : words
+}
+
 /** The refusal of a verb that writes into the lot's worktree, run from anywhere else. */
 function workplaceLineOf(params: {
 	cwd: string
@@ -225,7 +276,7 @@ function mainLineOf(params: {
 				verb,
 				lot: basename(lotFolder),
 				main: shellWord(place.main),
-				words: lineWordsOf({ argv, lotFolder }),
+				words: signedWordsOf({ argv, lotFolder, row }),
 			},
 		})
 	}

@@ -50,7 +50,7 @@ import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import {
 	lotWorkplaceOf,
 	mainCheckoutPlaceOf,
-	personSignerRefusal,
+	signerRefusalOf,
 	signerKindOf,
 } from '../lib/store/signer-rules.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from '../lib/store/store-folder.ts'
@@ -384,7 +384,7 @@ export function runLot(params: {
 	if (verb === 'verify') {
 		const resolved = resolveFolderWord({ cwd: params.cwd, words, mode: 'write' })
 		if ('exitCode' in resolved) return resolved
-		const result = runLotVerify({ cwd: params.cwd, argv: resolved.words, now: params.now })
+		const result = runLotVerify({ ...params, argv: resolved.words, typed: words })
 		if (resolved.note === undefined) return result
 		return { ...result, output: textOf([resolved.note, ...linesOf(result.output)]) }
 	}
@@ -1007,7 +1007,7 @@ async function writePersonAccept(params: {
 		reason: params.reason,
 	})
 	if (route !== undefined) return resultOf({ exitCode: 2, lines: [route] })
-	const refusal = personSignerRefusal({ by, cwd, verb: LOT_ACCEPT_VERB, lotFolder })
+	const refusal = signerRefusalOf({ form: 'accept', by, cwd, lotFolder, verb: LOT_ACCEPT_VERB })
 	if (refusal !== undefined) return resultOf({ exitCode: 2, lines: [refusal] })
 	const worktree = readIdentity({ lotFolder })?.worktree
 	const packageRoot = packageRootOf(cwd)
@@ -1512,7 +1512,7 @@ function runRiskVerb(params: { cwd: string; words: string[]; now?: Date }): Comm
 		if ('exitCode' in required) return required
 		resolvedWords = resolvedWords.map((word, index) => (index === position ? required.lot : word))
 	}
-	const result = runLotRisk({ cwd, argv: resolvedWords, now: params.now })
+	const result = runLotRisk({ cwd, argv: resolvedWords, typed: words, now: params.now })
 	if (resolved.note === undefined) return result
 	return { ...result, output: textOf([resolved.note, ...linesOf(result.output)]) }
 }

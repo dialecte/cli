@@ -98,11 +98,18 @@ export function requiredLotOf(params: {
 	const damaged = damagedLotOf({ ...params, folder: resolved.folder })
 	if (damaged !== undefined) return damaged
 	const { argument } = params
-	const named =
-		isPathArgument(argument) || isFolder(resolved.folder)
-			? `${argument} is no lot folder (${resolved.folder})`
-			: noLotRefusal(argument)
+	const named = isFolderOperand({ argument, cwd: params.cwd })
+		? `${argument} is no lot folder (${resolved.folder})`
+		: noLotRefusal(argument)
 	return { exitCode: 2, lines: resolved.note === undefined ? [named] : [resolved.note, named] }
+}
+
+/**
+ * Whether the verbs read `argument` as a folder of `cwd` and not as a lot id: a path, or a bare word naming a folder
+ * there (a folder comes before an id).
+ */
+export function isFolderOperand(params: { argument: string; cwd: string }): boolean {
+	return isPathArgument(params.argument) || isFolder(resolve(params.cwd, params.argument))
 }
 
 /**

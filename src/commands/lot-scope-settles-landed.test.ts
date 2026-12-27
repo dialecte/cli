@@ -39,7 +39,7 @@ describe(
 					'--add',
 					LOCK_FILE,
 					'--by',
-					'reviewer',
+					'person-a',
 					'--reason',
 					'the lock moves',
 				],
@@ -53,7 +53,7 @@ describe(
 					`^settled ${merged.name}: merged on main at ${merged.tip.slice(0, SHORT_SHA_LENGTH)} \\(`,
 					'm',
 				).test(result.output),
-				added: result.output.includes(`lot scope: ${other.name} added ${LOCK_FILE} by reviewer`),
+				added: result.output.includes(`lot scope: ${other.name} added ${LOCK_FILE} by person-a`),
 				landed: existsSync(join(merged.lotFolder, 'landed.json')),
 			}).toEqual({ exitCode: 0, settled: true, added: true, landed: true })
 		})

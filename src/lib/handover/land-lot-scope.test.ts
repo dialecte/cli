@@ -84,7 +84,7 @@ describe('lot land - the scope hold', { timeout: SCRATCH_GIT_CASE_TIMEOUT }, () 
 			lines: expect.arrayContaining([
 				expect.stringContaining(`1 path(s) outside lot ${lot.name}'s scope: src/out.ts`),
 				expect.stringContaining(
-					`dialecte lot scope ${lot.name} --add 'src/out.ts' --by lot-session --reason "<why>"`,
+					`dialecte lot scope ${lot.name} --add 'src/out.ts' --by <who> --reason "<why>"`,
 				),
 			]),
 		})

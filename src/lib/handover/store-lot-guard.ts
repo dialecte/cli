@@ -9,11 +9,13 @@ import { hasFlag } from '../config.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { appendDecision } from '../review-rounds/decisions-file.ts'
 import { dayOf, readDecisions } from '../review-rounds/decisions-table.ts'
+import { escapeCell, tableCells, unescapeCell } from '../review-rounds/ledger-table.ts'
 import { forbiddenWordRefusal, isOneLine } from '../review-rounds/option-checks.ts'
 import { DECISIONS_FILE } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
 import { lotFolderOf, storeEntryOf } from '../store/lot-folder.ts'
 import { readCheckedLotState, registryOfLotFolder } from '../store/lot-records.ts'
+import { signerRefusalOf } from '../store/signer-rules.ts'
 import {
 	NOT_A_LOT_CARD_DETAIL,
 	NOT_A_LOT_DECISION_PREFIX,
@@ -28,6 +30,7 @@ import {
 
 import type { CardGateLine } from '../gate-records/gate-records.types.ts'
 import type { DecisionRow } from '../review-rounds/review-rounds.types.ts'
+import type { SignerLine } from '../store/signer-policy.types.ts'
 import type { GuardVerdict } from './handover.types.ts'
 import type {
 	NotALotGoAhead,
@@ -107,13 +110,22 @@ export function readNotALotOptions(argv: string[]): NotALotOptions {
 }
 
 /**
- * The refusal of a go-ahead whose `--by` or `--reason` holds a word of the machine's forbidden list (U3), the list
- * read from the git config of `root`; undefined when neither holds one.
+ * The refusal of a go-ahead whose `--by` may not sign it (`signerRefusalOf`, first), or whose `--by` or `--reason` holds
+ * a word of the machine's forbidden list (U3), the list read from the git config of `root`; undefined otherwise.
  */
 export function notALotWordRefusal(params: {
 	root: string
 	goAhead: NotALotGoAhead
+	/** The run's line as typed, for the line a refused session hands a person. */
+	line: SignerLine
 }): string | undefined {
+	const signerRefusal = signerRefusalOf({
+		form: 'not-a-lot',
+		verb: NOT_A_LOT_VERB,
+		by: params.goAhead.by,
+		line: params.line,
+	})
+	if (signerRefusal !== undefined) return signerRefusal
 	return forbiddenWordRefusal({
 		root: params.root,
 		verb: NOT_A_LOT_VERB,
@@ -186,6 +198,15 @@ function storeLotStandingOf(lotFolder: string): StoreLotStanding {
 			}),
 		}
 	return { kind: 'storeLot', name }
+}
+
+/**
+ * Whether the guard would read `decision`, written as a cell, as a not-a-lot go-ahead: judged on the cell as
+ * `readDecisions` reads it, so a blank or an escape around it hides nothing.
+ */
+export function readsAsNotALotGoAhead(decision: string): boolean {
+	const [asRead = ''] = (tableCells(`| ${escapeCell(decision)} |`) ?? []).map(unescapeCell)
+	return asRead.startsWith(NOT_A_LOT_DECISION_PREFIX)
 }
 
 /** The go-ahead row of the folder's decisions file: the first whose decision starts `not a store lot:`. */

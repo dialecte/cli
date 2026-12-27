@@ -26,7 +26,7 @@ export const LANDED_HEAD = 'a'.repeat(40)
 export const LANDED_AT = '2026-11-07T09:00:00.000Z'
 
 /** The one person who approves in these tests. */
-export const APPROVER = 'reviewer'
+export const APPROVER = 'person-a'
 
 /** The queue the fake host offers a change request into. */
 export const MERGE_QUEUE: QueueSupport = { kind: 'queue', noun: 'merge queue' }

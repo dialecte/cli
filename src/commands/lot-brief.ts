@@ -15,7 +15,9 @@ import { basename, join, resolve } from 'node:path'
 
 import { stableJson } from '../factory/stable-json.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { textOf } from '../lib/print/print.ts'
+import { storedLotByRefusal } from '../lib/review-rounds/option-checks.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { briefTextFaults, checkBriefFields } from '../lib/store/brief.ts'
 import { readIdentity } from '../lib/store/identity.ts'
@@ -23,8 +25,10 @@ import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-recor
 import { lotState } from '../lib/store/lot-state.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
 import { replaceWhole } from '../lib/store/publish.ts'
+import { refuseWrongBy } from '../lib/store/record-rules.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { NEXT_BRIEF_SUFFIX, STORE_FILES } from '../lib/store/store.constants.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
+import { NEXT_BRIEF_SUFFIX, STORE_FILES, STORE_REFUSAL } from '../lib/store/store.constants.ts'
 import { appendTransition } from '../lib/store/transitions.ts'
 import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
 import { wiringBriefChangeOf } from '../lib/wiring/wiring-reads.ts'
@@ -68,6 +72,9 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 	const { state } = lotState(checked.input)
 	if (state !== 'working' && state !== 'ready')
 		return refused(LOT_BRIEF_LINES.notWorking.replace('{lot}', () => lot).replace('{state}', state))
+	// the signer of the text first: the new brief is read only for a `--by` that may sign it
+	const signerRefusal = textSignerRefusalOf({ lotFolder, by })
+	if (signerRefusal !== undefined) return refused(signerRefusal)
 	const briefPath = join(lotFolder, STORE_FILES.brief)
 	const oldText = readFileSync(briefPath, 'utf8')
 	const newText = readTextOf(resolve(params.cwd, from))
@@ -109,6 +116,24 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 				.replace('{by}', () => by),
 		]),
 	}
+}
+
+/**
+ * Why `by` cannot sign the brief's text (SGN-1 D7): blank or of several lines, a placeholder, or a forbidden word;
+ * undefined for any other signer.
+ */
+function textSignerRefusalOf(params: { lotFolder: string; by: string }): string | undefined {
+	const { lotFolder, by } = params
+	try {
+		refuseWrongBy(by)
+	} catch (error) {
+		if ((error as Error).name !== STORE_REFUSAL) throw error
+		return LOT_BRIEF_LINES.refused.replace('{detail}', () => errorTextOf(error))
+	}
+	return (
+		signerRefusalOf({ form: 'brief', verb: 'lot brief', by }) ??
+		storedLotByRefusal({ lotFolder, verb: 'brief', by })
+	)
 }
 
 /**

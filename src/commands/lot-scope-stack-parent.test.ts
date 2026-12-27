@@ -39,7 +39,7 @@ function lotBesideDocsLot(params: { stacked: boolean }): LotHandoverWorkspace {
 /** The arguments of `lot scope <lot> --add <ADDED>` from the main checkout. */
 function addArgumentsOf(lot: LotHandoverWorkspace) {
 	return {
-		cwd: lot.start.cwd,
+		cwd: lot.start.repository,
 		argv: ['scope', lot.lotName, '--add', ADDED, '--by', 'person-a', '--reason', 'its docs'],
 		now: NOW,
 	}

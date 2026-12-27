@@ -44,7 +44,7 @@ function decideFixed(params: { lot: StationLot; id: string; round: number }) {
 	return runRecordVerb({
 		verb: 'decide',
 		cwd: params.lot.cwd,
-		argv: [params.lot.lotFolder, params.id, 'fixed', String(params.round)],
+		argv: [params.lot.lotFolder, params.id, 'fixed', String(params.round), '--by', 'person-a'],
 	})
 }
 

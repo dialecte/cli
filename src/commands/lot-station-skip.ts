@@ -14,7 +14,7 @@ import { overlapGoAheadRefusal } from '../lib/store/lot-overlaps.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
-import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { positionOf, walkStationOf } from '../lib/store/station-order.ts'
 import { readStationNext } from '../lib/store/station-records.ts'
 import {
@@ -52,7 +52,13 @@ export function lotStationSkip(params: {
 	const required = requiredLotOf({ argument: request.id, cwd: params.cwd, mode: 'write' })
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const lotFolder = required.lot
-	const signer = personSignerRefusal({ by, cwd: params.cwd, verb: SKIP_VERB, lotFolder })
+	const signer = signerRefusalOf({
+		form: 'station.skip',
+		verb: SKIP_VERB,
+		by,
+		cwd: params.cwd,
+		lotFolder,
+	})
 	if (signer !== undefined) return lotRefusalExit({ lines: [signer], json })
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 	if (input === undefined) return lotRefusalExit({ lines: [noLotRefusal(request.id)], json })

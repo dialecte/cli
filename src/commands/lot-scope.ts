@@ -68,6 +68,7 @@ import {
 	scopeChangesBufferOf,
 	scopeChangesFileOf,
 } from '../lib/store/scope-changes.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { readStackRecord } from '../lib/store/stack.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { resolveTddBase } from '../lib/tdd/tdd-base.ts'
@@ -105,6 +106,17 @@ export function runLotScope(params: {
 	if ('exitCode' in required) return answerOf({ exitCode: 2, lines: required.lines })
 	const target = targetOf({ lotFolder: required.lot, id: request.id })
 	if (typeof target === 'string') return answerOf({ exitCode: 2, lines: [target] })
+	const signerRefusal = signerRefusalOf({
+		form: request.adds.length > 0 ? 'scope.add' : 'scope.drop',
+		verb: `lot ${LOT_SCOPE_VERB}`,
+		by: request.by,
+		line: {
+			words: ['lot', LOT_SCOPE_VERB, ...params.argv],
+			cwd: params.cwd,
+			lotFolder: target.lotFolder,
+		},
+	})
+	if (signerRefusal !== undefined) return answerOf({ exitCode: 2, lines: [signerRefusal] })
 	const wordRefusal = forbiddenWordRefusal({
 		root: commonFolderOfLotFolder(target.lotFolder),
 		verb: LOT_SCOPE_VERB,

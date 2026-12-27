@@ -57,7 +57,7 @@ export function startForecastLot(params: {
 			briefPath,
 			'--overlap-ok',
 			'--by',
-			'reviewer',
+			'person-a',
 			'--reason',
 			'forecast test lots share src',
 		],

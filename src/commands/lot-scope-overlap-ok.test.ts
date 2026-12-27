@@ -44,7 +44,7 @@ function lotBesideDocsLot(): LotHandoverWorkspace {
 /** `lot scope <lot> --add <ADDED> --by --reason` with the extra words, from the main checkout. */
 function addWith(params: { lot: LotHandoverWorkspace; extra: string[] }) {
 	return runLot({
-		cwd: params.lot.start.cwd,
+		cwd: params.lot.start.repository,
 		argv: [
 			'scope',
 			params.lot.lotName,
@@ -271,7 +271,7 @@ describe(
 			const lot = lotBesideDocsLot()
 
 			const result = runLot({
-				cwd: lot.start.cwd,
+				cwd: lot.start.repository,
 				argv: [
 					'scope',
 					lot.lotName,

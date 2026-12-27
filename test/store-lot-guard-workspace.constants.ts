@@ -5,8 +5,8 @@ export const READ_CHANGES: Readonly<Record<string, string>> = {
 	'src/read.ts': 'export function read() {\n\treturn 1\n}\n',
 }
 
-/** The go-ahead the cases give: `--not-a-lot --by reviewer --reason r`. */
-export const GO_AHEAD_ARGV: readonly string[] = ['--not-a-lot', '--by', 'reviewer', '--reason', 'r']
+/** The go-ahead the cases give: `--not-a-lot --by person-a --reason r`. */
+export const GO_AHEAD_ARGV: readonly string[] = ['--not-a-lot', '--by', 'person-a', '--reason', 'r']
 
 /** What the printed folder is shown as in a guard line. */
 export const FOLDER_PLACEHOLDER = '<folder>'
@@ -19,7 +19,7 @@ export const GUARD_DURATION = '0.0 s'
 export const NOT_A_LOT_REFUSAL = `${FOLDER_PLACEHOLDER} is not a lot of the store: start lots with dialecte lot start (LOT-RULES)`
 
 /** The go-ahead's reading, by `reviewer` for `r`. */
-export const GO_AHEAD_DETAIL = 'not a store lot (by reviewer: r)'
+export const GO_AHEAD_DETAIL = 'not a store lot (by person-a: r)'
 
 /** The identity another lot's folder holds. */
 export const OTHER_LOT_NAME = '0099-repo-other'

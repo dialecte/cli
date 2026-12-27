@@ -15,6 +15,7 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { errorTextOf } from '../lib/error-reason.ts'
 import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
+import { readsAsNotALotGoAhead } from '../lib/handover/store-lot-guard.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
 import { dayOf } from '../lib/review-rounds/decisions-table.ts'
@@ -34,9 +35,12 @@ import {
 	CAP_REFUSALS,
 	CHOICE_LINES,
 	CHOICE_OPTIONS,
+	CHOICE_NOT_A_LOT_REFUSAL,
 	CHOICE_REFUSALS,
+	DECIDE_FIXED_DECISION,
 	DECIDE_LINES,
 	DECIDE_REFUSALS,
+	DECIDE_UNSIGNED_REFUSAL,
 	DECISIONS_FILE,
 	FINDING_LINES,
 	FINDING_REFUSALS,
@@ -44,6 +48,7 @@ import {
 	LEDGER_HOLDS_NONE,
 	LINE_BREAK_PATTERN,
 	CHOICE_USAGE,
+	DECIDE_OPTIONS,
 	DECIDE_USAGE,
 	FINDING_OPTIONS,
 	FINDING_USAGE,
@@ -72,7 +77,7 @@ import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import { takeRunLock } from '../lib/store/run-lock.ts'
 import { runningEditRefusal } from '../lib/store/running-edit-refusal.ts'
-import { personSignerRefusal } from '../lib/store/signer-rules.ts'
+import { placeholderRefusalOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
 import { snapshotTreeRefusal } from '../lib/store/station-kind-refusal.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
@@ -104,7 +109,7 @@ export function runRecordVerb(params: {
 	try {
 		if (verb === 'choice') return recordChoice({ cwd, argv, now, afterTemporaryWritten })
 		if (verb === 'finding') return recordFinding({ cwd, argv, afterTemporaryWritten })
-		if (verb === 'decide') return recordDecision({ cwd, argv, afterTemporaryWritten })
+		if (verb === 'decide') return recordDecision({ cwd, argv, now, afterTemporaryWritten })
 		if (verb === 'snapshot') return recordSnapshot({ cwd, argv, now, afterTemporaryWritten })
 		return recordStandard({ cwd, argv, now, afterTemporaryWritten })
 	} catch (error) {
@@ -142,6 +147,8 @@ function recordChoice(params: {
 			exitCode: 2,
 			line: fillMessage({ template: CHOICE_REFUSALS.notOneLine, values: { usage: CHOICE_USAGE } }),
 		})
+	const signerRefusal = signerRefusalOf({ form: 'choice', verb: verbPrefix('choice'), by })
+	if (signerRefusal !== undefined) return answerOf({ exitCode: 2, line: signerRefusal })
 	const wordRefusal = forbiddenWordRefusal({
 		root: params.cwd,
 		verb: 'choice',
@@ -157,6 +164,9 @@ function recordChoice(params: {
 			exitCode: 2,
 			line: fillMessage({ template: CAP_REFUSALS.choiceGoAhead, values: { folder } }),
 		})
+	// likewise the not-a-lot row, which `handover run --not-a-lot` alone writes (SGN-1)
+	if (readsAsNotALotGoAhead(decision))
+		return answerOf({ exitCode: 2, line: CHOICE_NOT_A_LOT_REFUSAL })
 	mkdirSync(folder, { recursive: true })
 	const path = join(folder, DECISIONS_FILE)
 	appendDecision({
@@ -229,9 +239,10 @@ function recordFinding(params: {
 function recordDecision(params: {
 	cwd: string
 	argv: string[]
+	now?: Date
 	afterTemporaryWritten?: TemporaryFileSeam
 }): CommandResult {
-	const read = readArguments({ argv: params.argv, valueOptions: [] })
+	const read = readArguments({ argv: params.argv, valueOptions: DECIDE_OPTIONS })
 	if (typeof read === 'string') return answerOf({ exitCode: 2, line: `${DECIDE_USAGE} (${read})` })
 	const [folderWord, id, ...stateWords] = read.words
 	if (!folderWord || !id || stateWords.length === 0)
@@ -239,9 +250,14 @@ function recordDecision(params: {
 	const decision = parseDecision(stateWords)
 	if (typeof decision === 'string')
 		return answerOf({ exitCode: 2, line: `${verbPrefix('decide')}: ${decision}` })
+	const by = read.values.get('by')
+	const usageLine = decideByUsageLine({ by, round: decision.fixedRound })
+	if (usageLine !== undefined) return answerOf({ exitCode: 2, line: usageLine })
 	const folder = resolve(params.cwd, folderWord)
 	const refusal = handoverFolderRefusal(folder)
 	if (refusal) return answerOf({ exitCode: 1, line: `${verbPrefix('decide')}: ${refusal}` })
+	const signerRefusal = fixedSignerRefusal({ folder, cwd: params.cwd, argv: params.argv, by })
+	if (signerRefusal !== undefined) return answerOf({ exitCode: 2, line: signerRefusal })
 	const ledger = join(folder, LEDGER_FILE)
 	if (!existsSync(ledger))
 		return answerOf({
@@ -272,6 +288,9 @@ function recordDecision(params: {
 			? undefined
 			: fixedRoundRefusal({ folder, round: decision.fixedRound })
 	if (fixedLine) return answerOf({ exitCode: 2, line: fixedLine })
+	// the signer's row first: a ledger write that fails leaves a row without its cell, never a fixed without its signer
+	if (by !== undefined && decision.fixedRound !== undefined)
+		appendFixedDecision({ folder, id, round: decision.fixedRound, by, now: params.now })
 	const unchanged = updateReviewFile({
 		path: ledger,
 		afterTemporaryWritten: params.afterTemporaryWritten,
@@ -290,6 +309,65 @@ function recordDecision(params: {
 			values: { verb: verbPrefix('decide'), id, written: decision.written, path: ledger },
 		}),
 		warning: refreshReviewRecord({ folder }),
+	})
+}
+
+/** The usage line of a `--by` that does not fit the decision: `fixed` needs one line of it, the others take none. */
+function decideByUsageLine(params: {
+	by: string | undefined
+	round: number | undefined
+}): string | undefined {
+	const { by, round } = params
+	if (round !== undefined) return isOneLine(by) ? undefined : DECIDE_USAGE
+	if (by === undefined) return undefined
+	return fillMessage({
+		template: DECIDE_UNSIGNED_REFUSAL,
+		values: { verb: verbPrefix('decide') },
+	})
+}
+
+/**
+ * The refusal of a `fixed`'s `--by` (SGN-1 D3b): a person or the orchestrator; in no store lot the cwd's forbidden words
+ * apply. Undefined without a signer.
+ */
+function fixedSignerRefusal(params: {
+	folder: string
+	cwd: string
+	argv: readonly string[]
+	by: string | undefined
+}): string | undefined {
+	const { cwd, by } = params
+	if (by === undefined) return undefined
+	const lotFolder = lotFolderOf({ folder: params.folder })
+	return signerRefusalOf({
+		form: 'decide.fixed',
+		verb: verbPrefix('decide'),
+		by,
+		cwd,
+		root: cwd,
+		lotFolder,
+		line: { words: ['lot', 'decide', ...params.argv], cwd, lotFolder },
+	})
+}
+
+/** Appends the row naming who signed a `fixed` to the folder's `decisions.md`. */
+function appendFixedDecision(params: {
+	folder: string
+	id: string
+	round: number
+	by: string
+	now?: Date
+}): void {
+	const { folder, id, round, by } = params
+	appendDecision({
+		path: join(folder, DECISIONS_FILE),
+		title: basename(folder),
+		decision: fillMessage({
+			template: DECIDE_FIXED_DECISION,
+			values: { id, round: String(round) },
+		}),
+		by,
+		when: dayOf(params.now ?? new Date()),
 	})
 }
 
@@ -521,24 +599,19 @@ function roundCapRefusal(params: {
 }
 
 /**
- * The refusal of a go-ahead's `--by` in a store lot's folder: a person's signature from the main checkout of the lot's
- * repository (LEH-SKW A4, `personSignerRefusal`); a hand-over folder that is no store lot keeps the forbidden-word
- * check alone (D2). Undefined without a go-ahead.
+ * The refusal of a go-ahead's `--by` in a store lot's folder: a person's, from the lot's main checkout (LEH-SKW A4,
+ * `signerRefusalOf`); no store lot keeps the placeholder and word checks alone (D2). Undefined without a go-ahead.
  */
 function goAheadSignerRefusal(params: {
 	folder: string
 	cwd: string
 	goAhead: SnapshotGoAhead | undefined
 }): string | undefined {
-	const { goAhead } = params
+	const by = params.goAhead?.by
+	if (by === undefined) return undefined
 	const lotFolder = lotFolderOf({ folder: params.folder })
-	if (goAhead === undefined || lotFolder === undefined) return undefined
-	return personSignerRefusal({
-		by: goAhead.by,
-		cwd: params.cwd,
-		verb: 'snapshot',
-		lotFolder,
-	})
+	if (lotFolder === undefined) return placeholderRefusalOf({ verb: 'snapshot', by })
+	return signerRefusalOf({ form: 'beyond-cap', verb: 'snapshot', by, cwd: params.cwd, lotFolder })
 }
 
 /** The refusal of a go-ahead whose `--by` or `--reason` holds a forbidden word; undefined without a go-ahead. */

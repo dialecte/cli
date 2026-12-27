@@ -168,7 +168,7 @@ describe('the lot verbs replace their folder file whole', { timeout: STORE_CASE_
 			runRecordVerb({
 				verb: 'decide',
 				cwd: folder,
-				argv: [folder, 'R1-1', 'fixed', '2'],
+				argv: [folder, 'R1-1', 'fixed', '2', '--by', 'person-a'],
 				afterTemporaryWritten: observer.seam,
 			}),
 		).toMatchObject({ exitCode: 0 })

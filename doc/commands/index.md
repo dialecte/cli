@@ -79,15 +79,15 @@
 
 ## Renamed commands
 
-| Now                                                                                                                                 | Before                     |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `dialecte lot finding <id\|folder> --round <n> --severity <blocking\|should-fix\|nit> --at <file:line> <finding>`                   | `dialecte record review`   |
-| `dialecte lot decide <id\|folder> <finding> <open \| fix-to-verify \| fixed <round> [note] \| accepted <reason> \| logged <where>>` | `dialecte record decision` |
-| `dialecte lot snapshot <id\|folder> --round <n> [--beyond-cap --by <who> --reason <text>]`                                          | `dialecte record snapshot` |
-| `dialecte lot choice <id\|folder> --by <who> <decision>`                                                                            | `dialecte record choice`   |
-| `dialecte lot standard <id\|folder> consulted <note> \| not-consulted <reason> \| outside <note>`                                   | `dialecte record standard` |
-| `dialecte lot delta <id\|folder> --round <n> [--worktree] [--json]`                                                                 | `dialecte review delta`    |
-| `dialecte lot recap <id\|folder>`                                                                                                   | `dialecte recap`           |
+| Now                                                                                                                                            | Before                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `dialecte lot finding <id\|folder> --round <n> --severity <blocking\|should-fix\|nit> --at <file:line> <finding>`                              | `dialecte record review`   |
+| `dialecte lot decide <id\|folder> <finding> <open \| fix-to-verify \| fixed <round> [note] --by <who> \| accepted <reason> \| logged <where>>` | `dialecte record decision` |
+| `dialecte lot snapshot <id\|folder> --round <n> [--beyond-cap --by <who> --reason <text>]`                                                     | `dialecte record snapshot` |
+| `dialecte lot choice <id\|folder> --by <who> <decision>`                                                                                       | `dialecte record choice`   |
+| `dialecte lot standard <id\|folder> consulted <note> \| not-consulted <reason> \| outside <note>`                                              | `dialecte record standard` |
+| `dialecte lot delta <id\|folder> --round <n> [--worktree] [--json]`                                                                            | `dialecte review delta`    |
+| `dialecte lot recap <id\|folder>`                                                                                                              | `dialecte recap`           |
 
 <!-- /dialecte-reference -->
 

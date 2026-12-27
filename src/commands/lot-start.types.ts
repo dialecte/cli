@@ -10,6 +10,7 @@ import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type { CarrySource } from '../lib/store/carry-source.types.ts'
 import type { KeepLine } from '../lib/store/keep-decisions.types.ts'
 import type { ScenarioStep, ScenarioTable } from '../lib/store/scenarios.types.ts'
+import type { SignerLine } from '../lib/store/signer-policy.types.ts'
 import type { SynchronousPause } from '../lib/store/store.types.ts'
 import type { BackgroundSpawner, ProcessFolder } from '../lib/worktree/worktree.types.ts'
 
@@ -103,6 +104,8 @@ export type PreparedStart = {
 	seams: StartSeams
 	effortFlag: BriefEffort | undefined
 	goAhead: StartGoAhead | undefined
+	/** The start's words as typed, for the line a refused session hands a person. */
+	line: SignerLine
 	/** The class of the brief's scope over the repository's declared list. */
 	derivation: RiskDerivation
 	/** The shared areas the start read once (the base's through git, the main checkout's): class and design need use them. */

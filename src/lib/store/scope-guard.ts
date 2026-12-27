@@ -4,19 +4,21 @@
  */
 import { basename } from 'node:path'
 
+import { realPathOf } from '../file-system.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
-import { shellQuote } from '../shell-quote.ts'
+import { shellQuote, shellWord } from '../shell-quote.ts'
 import { LOT_FOLDER_EXCLUDE } from '../worktree/worktree.constants.ts'
 import { literalPartOf } from './brief-scope.ts'
 import {
 	briefEntriesOf,
+	commonFolderOfLotFolder,
 	lotScopeOf,
 	readCheckedLotState,
 	registryOfLotFolder,
 } from './lot-records.ts'
 import { isCoveredBy } from './scope-changes.ts'
 import { SCOPE_GUARD_TEXTS, SCOPE_REFUSAL_LINES } from './scope-guard.constants.ts'
-import { LOT_SESSION_SIGNER } from './signer-rules.constants.ts'
+import { mainCheckoutPlaceOf } from './signer-rules.ts'
 import { RECORD_DAMAGE_REASONS } from './store.constants.ts'
 
 import type { ScopeGuard, ScopeRefusal } from './scope-guard.types.ts'
@@ -82,7 +84,7 @@ export function scopeGuardOf(params: {
 		...(params.packagePaths !== undefined && { packagePaths: params.packagePaths }),
 	})
 	if (outside.length === 0) return undefined
-	return refusalOf({ lot, outside })
+	return refusalOf({ lotFolder, outside })
 }
 
 /** The lines of a refusal outside a gate step (`lot land`, the hand-over guards): its reason, the add, the glob lines. */
@@ -99,8 +101,9 @@ export function scopeRefusalLinesOf(refusal: ScopeRefusal): string[] {
 }
 
 /** The refusal naming every outside path: one `--add` per literal path, the glob guidance for the others. */
-function refusalOf(params: { lot: string; outside: string[] }): ScopeGuard {
-	const { lot, outside } = params
+function refusalOf(params: { lotFolder: string; outside: string[] }): ScopeGuard {
+	const { lotFolder, outside } = params
+	const lot = basename(lotFolder)
 	// an add reads a glob character as a glob: such a path is no literal entry
 	const literal = outside.filter((path) => literalPartOf(path) === path)
 	const globbed = outside.filter((path) => literalPartOf(path) !== path)
@@ -114,9 +117,9 @@ function refusalOf(params: { lot: string; outside: string[] }): ScopeGuard {
 			next: fillMessage({
 				template: SCOPE_GUARD_TEXTS.next,
 				values: {
+					main: shellWord(mainCheckoutOf({ lotFolder })),
 					lot,
 					adds: literal.map((path) => `--add ${shellQuote(path)}`).join(' '),
-					signer: LOT_SESSION_SIGNER,
 				},
 			}),
 		}),
@@ -126,6 +129,13 @@ function refusalOf(params: { lot: string; outside: string[] }): ScopeGuard {
 			),
 		}),
 	}
+}
+
+/** The main checkout of the lot's repository, where an add is run from. */
+function mainCheckoutOf(params: { lotFolder: string }): string {
+	const { lotFolder } = params
+	const place = mainCheckoutPlaceOf({ cwd: lotFolder, lotFolder })
+	return place?.main ?? commonFolderOfLotFolder(realPathOf(lotFolder))
 }
 
 /**

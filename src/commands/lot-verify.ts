@@ -22,19 +22,27 @@ import {
 } from '../lib/review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { snapshotRounds } from '../lib/review-rounds/round-names.ts'
+import { lotFolderOf } from '../lib/store/lot-folder.ts'
 import { lotTreeOf } from '../lib/store/lot-tree.ts'
 import {
 	PUBLIC_TEXT_REFUSAL,
 	PUBLIC_TEXT_UNCHECKED_REFUSAL,
 } from '../lib/store/public-text.constants.ts'
 import { folderPlanEntryIds, publicTextLabel } from '../lib/store/public-text.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { VerifyLine } from '../lib/review-rounds/review-rounds.types.ts'
 
 /** `lot verify` on its words, the folder word already resolved; a store lot's own worktree hashed, from anywhere. */
-export function runLotVerify(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
+export function runLotVerify(params: {
+	cwd: string
+	argv: string[]
+	/** The verb's words as typed, before the folder word was resolved; default `argv`. */
+	typed?: readonly string[]
+	now?: Date
+}): CommandResult {
 	const read = readArguments({ argv: params.argv, valueOptions: VERIFY_OPTIONS })
 	if (typeof read === 'string') return answerOf({ exitCode: 2, line: VERIFY_USAGE })
 	const by = read.values.get('by')
@@ -51,7 +59,8 @@ export function runLotVerify(params: { cwd: string; argv: string[]; now?: Date }
 		})
 	if ('refusal' in tree) return answerOf({ exitCode: 1, line: `lot verify: ${tree.refusal}` })
 	const { root } = tree
-	const textRefusal = optionTextRefusal({ root, folder, by, note })
+	const words = ['lot', 'verify', ...(params.typed ?? params.argv)]
+	const textRefusal = optionTextRefusal({ root, folder, by, note, cwd: params.cwd, words })
 	if (textRefusal) return answerOf({ exitCode: 2, line: textRefusal })
 	if (snapshotRounds(folder).length === 0)
 		return answerOf({ exitCode: 2, line: NOTHING_LATE_REFUSAL })
@@ -79,8 +88,8 @@ export function runLotVerify(params: { cwd: string; argv: string[]; now?: Date }
 }
 
 /**
- * The refusal of a `--by` or `--note` holding a forbidden word, or of a `--by` holding what a public record never
- * holds, an entry id of the plans that hold the lot included (it is copied to `review.jsonl`; the note stays private),
+ * The refusal of a `--by` that may not sign a verify (`signerRefusalOf`, first), of a `--by` or `--note` holding a
+ * forbidden word, or of a `--by` holding what a public record never holds, an entry id of the plans that hold the lot included (it is copied to `review.jsonl`; the note stays private),
  * or whose lists cannot be read; undefined when none.
  */
 function optionTextRefusal(params: {
@@ -88,8 +97,18 @@ function optionTextRefusal(params: {
 	folder: string
 	by: string
 	note: string
+	cwd: string
+	words: readonly string[]
 }): string | undefined {
-	const { root, by } = params
+	const { root, by, cwd, words } = params
+	const lotFolder = lotFolderOf({ folder: params.folder })
+	const signerRefusal = signerRefusalOf({
+		form: 'verify',
+		verb: 'lot verify',
+		by,
+		line: { words, cwd, lotFolder },
+	})
+	if (signerRefusal !== undefined) return signerRefusal
 	const wordRefusal = forbiddenWordRefusal({
 		root,
 		verb: 'verify',
