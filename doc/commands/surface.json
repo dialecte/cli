@@ -326,7 +326,6 @@
 				"--contributing",
 				"--no-contributing",
 				"--vendor",
-				"--no-session-check",
 				"--agents-file",
 				"--no-agents-file",
 				"--namespace",

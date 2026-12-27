@@ -345,9 +345,6 @@ export function syncSkills(params: {
 					vendor: params.vendor ?? previous.vendor,
 					...(params.contributing ? { contributing: true as const } : {}),
 					stationAgents: previous.stationAgents,
-					sessionCheck: previous.sessionCheck,
-					settingsCreated: previous.settingsCreated,
-					sessionCheckInserted: previous.sessionCheckInserted,
 				},
 			})
 		}
@@ -409,9 +406,6 @@ export function readSyncManifest(targetFolder: string): SyncManifest {
 		vendor?: unknown
 		contributing?: unknown
 		stationAgents?: unknown
-		sessionCheck?: unknown
-		settingsCreated?: unknown
-		sessionCheckInserted?: unknown
 	} = JSON.parse(readFileSync(path, 'utf8'))
 	const installed = Array.isArray(manifest.installed)
 		? manifest.installed.filter(
@@ -431,11 +425,6 @@ export function readSyncManifest(targetFolder: string): SyncManifest {
 		...(typeof manifest.vendor === 'string' ? { vendor: manifest.vendor } : {}),
 		...(manifest.contributing === true ? { contributing: true as const } : {}),
 		...(stationAgents ? { stationAgents } : {}),
-		...(manifest.sessionCheck === true ? { sessionCheck: true as const } : {}),
-		...(manifest.settingsCreated === true ? { settingsCreated: true as const } : {}),
-		...(typeof manifest.sessionCheckInserted === 'string'
-			? { sessionCheckInserted: manifest.sessionCheckInserted }
-			: {}),
 	}
 }
 
@@ -444,25 +433,13 @@ export function writeSyncManifest(params: {
 	folder: string
 	manifest: Omit<SyncManifest, 'versions'> & Partial<Pick<SyncManifest, 'versions'>>
 }): void {
-	const {
-		versions,
-		vendor,
-		contributing,
-		stationAgents,
-		sessionCheck,
-		settingsCreated,
-		sessionCheckInserted,
-		installed,
-	} = params.manifest
+	const { versions, vendor, contributing, stationAgents, installed } = params.manifest
 	const written = {
 		installed,
 		...(versions && Object.keys(versions).length ? { versions } : {}),
 		...(vendor === undefined ? {} : { vendor }),
 		...(contributing ? { contributing } : {}),
 		...(stationAgents?.length ? { stationAgents } : {}),
-		...(sessionCheck ? { sessionCheck } : {}),
-		...(settingsCreated ? { settingsCreated } : {}),
-		...(sessionCheckInserted ? { sessionCheckInserted } : {}),
 	}
 	writeFileSync(join(params.folder, MANIFEST_FILE), `${JSON.stringify(written, null, '\t')}\n`)
 }

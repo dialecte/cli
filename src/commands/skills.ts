@@ -3,10 +3,9 @@
  * package).
  *
  *   sync      install the skills of the app's dependencies (or of a local workspace) for the agents, and for
- *             Claude Code the station agents and the session-start check (`--no-session-check` leaves it out);
- *             the AGENTS.md section is written only when the check is on, a missing AGENTS.md created only
- *             on a yes or with `--agents-file`, the section never removed (`--no-session-check` leaves it in
- *             place, `--no-agents-file` leaves the file alone)
+ *             Claude Code the station agents; the session-start check is a section of AGENTS.md, a missing
+ *             AGENTS.md created only on a yes or with `--agents-file`, the section never removed
+ *             (`--no-agents-file` leaves the file alone); an unknown option is refused
  *   generate  rewrite the generated blocks of the package's skills from its source
  *   changed   which skills the change touches, and whether their evals are due (hand-written text) or not
  *             (generated blocks only)
@@ -83,14 +82,6 @@ import {
 import { syncAgentsFileCheck } from '../lib/stations/agents-file-check.ts'
 import { askCreateAgentsFile } from '../lib/stations/ask-create-agents-file.ts'
 import { planStationAgents } from '../lib/stations/render-station-agent.ts'
-import {
-	CLAUDE_SETTINGS_FILE,
-	SESSION_CHECK_KEPT_OLDER_LINE,
-	SESSION_CHECK_NOT_UPDATED_LINE,
-	SESSION_CHECK_RUN,
-	SESSION_CHECK_UPDATED_LINE,
-} from '../lib/stations/session-check.constants.ts'
-import { syncSessionCheck } from '../lib/stations/session-check.ts'
 import { CLAUDE_AGENTS_FOLDER, LOT_SKILL } from '../lib/stations/station-agents.constants.ts'
 import { syncStationAgents } from '../lib/stations/sync-station-agents.ts'
 import { runSkillsChanged } from './skills-changed.ts'
@@ -101,6 +92,8 @@ import {
 	ignoredSkillLine,
 	METHOD_DISCOVERY_DEPTH,
 	SUBCOMMAND_NAMES,
+	SYNC_OPTIONS,
+	unknownOptionRefusal,
 } from './skills.constants.ts'
 
 import type { CommandOutput } from '../lib/command-output.types.ts'
@@ -178,6 +171,7 @@ export async function runSyncCommand(params: {
 	runningPackage?: string
 }): Promise<CommandOutput> {
 	// refused before the vendor is asked: a person never answers a prompt for a sync that does not run
+	refuseUnknownOption(params.argv)
 	refuseNoContributing({ argv: params.argv, cwd: params.cwd })
 	refuseAgentsFileClash(params.argv)
 	const choice = await chooseVendor(params)
@@ -261,6 +255,7 @@ export function runSync(params: {
 	runningPackage?: string
 }): SyncResult {
 	const { argv, cwd } = params
+	refuseUnknownOption(argv)
 	const agents = getArg(argv, 'agent')?.split(',') ?? [...DEFAULT_AGENTS]
 	const unknownAgents = agents.filter((agent) => !AGENT_SKILL_FOLDERS[agent])
 	if (unknownAgents.length)
@@ -319,7 +314,6 @@ export function runSync(params: {
 			`contributor skills not installed: ${notInstalled.join(', ')} (to change a dialecte package: --contributing)`,
 		)
 	syncClaudeCodeExtras({
-		argv,
 		cwd,
 		claudeIsTarget: agents.includes('claude'),
 		vendor: params.vendor,
@@ -340,6 +334,14 @@ export function runSync(params: {
 	if (sources.length === 0 && missingDependencies.length === 0)
 		printInfo('No dependency ships skills (look for skills/<name>/SKILL.md).')
 	return { agentsFile }
+}
+
+/** An option `skills sync` does not know throws, so it is never ignored in silence. */
+function refuseUnknownOption(argv: string[]): void {
+	const unknown = argv.find(
+		(argument) => argument.startsWith('--') && !SYNC_OPTIONS.includes(argument),
+	)
+	if (unknown !== undefined) throw new Error(unknownOptionRefusal(unknown))
 }
 
 /** `--agents-file` with `--no-agents-file` throws. */
@@ -372,21 +374,20 @@ function isContributingSync(params: {
 }
 
 /**
- * What `sync` adds for Claude Code next to the skills: the station agents and the session-start check, both
- * owned through the claude skills manifest. Without the claude target, what an earlier sync wrote is removed.
+ * What `sync` adds for Claude Code next to the skills: the station agents, owned through the claude skills
+ * manifest. Without the claude target, what an earlier sync wrote is removed. A settings file is the user's own.
  */
 function syncClaudeCodeExtras(params: {
-	argv: string[]
 	cwd: string
 	claudeIsTarget: boolean
 	vendor: VendorId | undefined
 	/** `dialecte-lot` is shipped but this consumer sync left it out. */
 	lotLeftOut: boolean
 }): void {
-	const { argv, cwd, claudeIsTarget } = params
+	const { cwd, claudeIsTarget } = params
 	const manifest = readSyncManifest(join(cwd, AGENT_SKILL_FOLDERS.claude))
 	const vendor = params.vendor ?? manifest.vendor
-	// agents and hook point at the skills: without dialecte-lot installed for Claude Code there is nothing to point at
+	// the agents point at the skills: without dialecte-lot installed for Claude Code there is nothing to point at
 	const hasLot = claudeIsTarget && manifest.installed.includes(LOT_SKILL)
 	const plan = hasLot
 		? planStationAgents({ vendor: vendor !== undefined && isVendorId(vendor) ? vendor : undefined })
@@ -404,29 +405,6 @@ function syncClaudeCodeExtras(params: {
 				: `no station agents: no dependency ships the ${LOT_SKILL} skill`,
 		)
 	if (hasLot && agents.skippedReason) printInfo(agents.skippedReason)
-
-	const session = syncSessionCheck({
-		cwd,
-		enabled: hasLot && !hasFlag(argv, 'no-session-check'),
-	})
-	if (session === 'added')
-		printInfo(`✅ ${CLAUDE_SETTINGS_FILE}: session-start check (${SESSION_CHECK_RUN})`)
-	if (session === 'updated') printInfo(SESSION_CHECK_UPDATED_LINE)
-	if (session === 'not-updated') printProblem(SESSION_CHECK_NOT_UPDATED_LINE)
-	if (session === 'kept-older') printProblem(SESSION_CHECK_KEPT_OLDER_LINE)
-	if (session === 'removed') printInfo(`🗑  ${CLAUDE_SETTINGS_FILE}: session-start check removed`)
-	if (session === 'invalid')
-		printProblem(
-			`⚠️  ${CLAUDE_SETTINGS_FILE} is not valid JSON: session-start check not added or removed`,
-		)
-	if (session === 'not-removed')
-		printProblem(
-			`⚠️  ${CLAUDE_SETTINGS_FILE} was edited: the session-start check could not be removed cleanly, left as it is - remove its hook by hand`,
-		)
-	if (session === 'invalid-hooks')
-		printProblem(
-			`⚠️  ${CLAUDE_SETTINGS_FILE}: "hooks" is not an object or "hooks.SessionStart" is not a list: session-start check not added or removed`,
-		)
 }
 
 /** The session-start check in the project's `AGENTS.md`, for every agent: independent of the claude target. */
@@ -441,7 +419,7 @@ function syncAgentsCheck(params: {
 	}
 	const state = syncAgentsFileCheck({
 		cwd: params.cwd,
-		enabled: params.enabled && !hasFlag(params.argv, 'no-session-check'),
+		enabled: params.enabled,
 		create: hasFlag(params.argv, 'agents-file'),
 	})
 	printAgentsFileState(state)

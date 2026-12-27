@@ -43,7 +43,7 @@ type Outcome = {
 function SKILL(name: string): string {
 	return `---\nname: ${name}\ndescription: Use it.\n---\n`
 }
-const SYNC_ARGV = ['--agent', 'claude', '--no-agents-file', '--no-session-check']
+const SYNC_ARGV = ['--agent', 'claude', '--no-agents-file']
 const COPY_PREFIX = 'copied, not linked: the running @dialecte/cli supplies '
 const COPY_SUFFIX = ' (no installed package ships them); the whole sync is in copy mode'
 const COPY_SENTENCE = `${COPY_PREFIX}<names>${COPY_SUFFIX}`

@@ -3,7 +3,7 @@ export const DIALECTE_SCOPE = '@dialecte/'
 
 export const CORE_PACKAGE = '@dialecte/core'
 
-export const SYNC_COMMAND = 'npx @dialecte/cli skills sync'
+export const SYNC_COMMAND = 'npx --no-install dialecte skills sync'
 
 export const INSTALL_COMMAND = 'npm install'
 

@@ -7,7 +7,6 @@ import {
 	AGENTS_CHECK_LINE,
 	AGENTS_CHECK_START,
 } from '../stations/agents-file-check.constants.ts'
-import { SESSION_CHECK_COMMAND } from '../stations/session-check.constants.ts'
 import { detectProjectVendor, resolveSyncVendor } from './resolve-sync-vendor.ts'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -96,7 +95,7 @@ describe('resolveSyncVendor', () => {
 		expect(resolve({})).toEqual({ kind: 'set', vendor: 'anthropic' })
 	})
 
-	it('.claude holding only what a sync wrote (skills, station agents, its session check) is no evidence; a key of the user in settings.json is', () => {
+	it('.claude holding only the skills and station agents a sync wrote is no evidence; a settings.json beside them is, whatever hook it holds', () => {
 		mkdirSync(join(root, '.claude/skills'), { recursive: true })
 		writeFileSync(
 			join(root, '.claude/skills/.dialecte-skills.json'),
@@ -104,12 +103,14 @@ describe('resolveSyncVendor', () => {
 		)
 		mkdirSync(join(root, '.claude/agents'), { recursive: true })
 		writeFileSync(join(root, '.claude/agents/dialecte-reviewer.md'), 'x')
-		const check = { hooks: { command: SESSION_CHECK_COMMAND } }
+		expect(detectProjectVendor(root)).toEqual({ kind: 'none' })
+
+		const hook = { command: 'npx --no-install @dialecte/cli doctor --brief' }
 		writeFileSync(
 			join(root, '.claude/settings.json'),
-			JSON.stringify({ hooks: { SessionStart: [{ hooks: [check.hooks] }] } }),
+			JSON.stringify({ hooks: { SessionStart: [{ hooks: [hook] }] } }),
 		)
-		expect(detectProjectVendor(root)).toEqual({ kind: 'none' })
+		expect(detectProjectVendor(root)).toMatchObject({ kind: 'one', vendor: 'anthropic' })
 
 		writeFileSync(join(root, '.claude/settings.json'), JSON.stringify({ permissions: {} }))
 		expect(detectProjectVendor(root)).toMatchObject({ kind: 'one', vendor: 'anthropic' })

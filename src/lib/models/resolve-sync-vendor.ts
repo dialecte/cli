@@ -6,8 +6,6 @@ import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.consta
 import { readSyncManifest } from '../skills/sync-skills.ts'
 import { AGENTS_FILE } from '../stations/agents-file-check.constants.ts'
 import { holdsOnlyTheAgentsCheck } from '../stations/agents-file-check.ts'
-import { CLAUDE_SETTINGS_FILE } from '../stations/session-check.constants.ts'
-import { holdsOnlyTheCheck } from '../stations/session-check.ts'
 import { CLAUDE_AGENTS_FOLDER } from '../stations/station-agents.constants.ts'
 import { detectVendor } from './detect-vendor.ts'
 import { VENDOR_HOSTS, VENDOR_IDS } from './model-tiers.constants.ts'
@@ -91,15 +89,13 @@ function holdsOnlySyncedSkills(params: { cwd: string; path: string }): boolean {
 	)
 }
 
-/** `.claude/agents` holding only the station agents a sync wrote, `.claude/settings.json` only its check. */
+/** `.claude/agents` holding only the station agents a sync wrote. */
 function isSyncedClaudeExtra(params: { cwd: string; folder: string; entry: string }): boolean {
 	if (params.folder !== dirname(AGENT_SKILL_FOLDERS.claude)) return false
 	const manifest = readManifestOrNothing(join(params.cwd, AGENT_SKILL_FOLDERS.claude))
 	const path = join(params.cwd, params.folder, params.entry)
 	if (path === join(params.cwd, CLAUDE_AGENTS_FOLDER))
 		return readdirSync(path).every((file) => manifest.stationAgents?.includes(file))
-	if (path === join(params.cwd, CLAUDE_SETTINGS_FILE))
-		return manifest.sessionCheck === true && holdsOnlyTheCheck(readFileSync(path, 'utf8'))
 	return false
 }
 

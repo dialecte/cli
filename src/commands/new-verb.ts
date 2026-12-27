@@ -75,7 +75,7 @@ export function runNewVerb(params: { cwd: string; argv: string[] }): CommandResu
 			...result.written.map((path) => `written  ${path}`),
 			...result.edited.map((path) => `edited   ${path}`),
 			...findPlaceholders({ root: cwd, paths: result.written }).map((place) => `fill     ${place}`),
-			`Then: fill the case, prove it red (npx dialecte tdd red ${result.written.find((path) => path.endsWith('.test.ts'))}; while iterating, npx vitest run <file> -t "<case>"), implement until npx dialecte tdd green, and \`dialecte gate\`.`,
+			`Then: fill the case, prove it red (npx --no-install dialecte tdd red ${result.written.find((path) => path.endsWith('.test.ts'))}; while iterating, npx --no-install vitest run <file> -t "<case>"), implement until npx --no-install dialecte tdd green, and \`dialecte gate\`.`,
 		],
 	})
 }

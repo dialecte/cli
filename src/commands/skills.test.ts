@@ -16,7 +16,6 @@ import { linesWritten, spyStreams } from '../../test/stream-spies.ts'
 import { CLI_SURFACE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { diagnose } from '../lib/doctor/diagnose.ts'
 import { AGENTS_CREATE_QUESTION } from '../lib/stations/agents-file-check.constants.ts'
-import { SESSION_CHECK_COMMAND } from '../lib/stations/session-check.constants.ts'
 import { chooseVendor, checkPages, generatePages, run, runSync, runSyncCommand } from './skills.ts'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -38,15 +37,6 @@ function read(path: string): string {
 
 /** What the AGENTS.md sentence and the print lines name: the project's own bin. */
 const AGENTS_RUN = 'node_modules/.bin/dialecte doctor --brief'
-
-function sessionCommands(): string[] {
-	// a settings.json sync created is deleted with its hook
-	if (!existsSync(join(root, '.claude/settings.json'))) return []
-	const hooks = JSON.parse(read('.claude/settings.json')).hooks
-	return (hooks?.SessionStart ?? []).flatMap((group: { hooks: { command: string }[] }) =>
-		group.hooks.map((hook) => hook.command),
-	)
-}
 
 const FRONTMATTER = '---\nname: demo\ndescription: Use it.\n---\n'
 const API_START = '<!-- dialecte-skills:generated api -->'
@@ -338,15 +328,6 @@ describe('runSync audience', () => {
 		expect(lines).not.toContain('🗑  AGENTS.md: session-start check removed')
 	})
 
-	it('--contributing then --no-session-check -> AGENTS.md still there byte for byte', () => {
-		runSync({ argv: ['--agent', 'agents', '--contributing', '--agents-file'], cwd: root })
-		const before = read('AGENTS.md')
-
-		runSync({ argv: ['--agent', 'agents', '--no-session-check'], cwd: root })
-
-		expect(existsSync(join(root, 'AGENTS.md')) ? read('AGENTS.md') : undefined).toBe(before)
-	})
-
 	it('a consumer sync for Claude Code -> the station agents line says they come with --contributing', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
 
@@ -461,7 +442,6 @@ describe('runSync profile', () => {
 
 		expect(manifestOf('.claude/skills').installed).toEqual(['dialecte', 'dialecte-lot'])
 		expect(existsSync(join(root, '.claude/agents/dialecte-reviewer.md'))).toBe(true)
-		expect(sessionCommands()).toEqual([SESSION_CHECK_COMMAND])
 	})
 
 	it('consumer without flags, dialecte-lot shipped as a contributor skill → left out with today’s line', () => {
@@ -488,81 +468,10 @@ describe('runSync station agents and the session check', () => {
 		write('node_modules/@dialecte/core/skills/dialecte-lot/SKILL.md', FRONTMATTER)
 	})
 
-	it('claude target, anthropic -> the reviewer agent on the strong model and the SessionStart hook', () => {
+	it('claude target, anthropic -> the reviewer agent on the strong model', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
 
 		expect(read('.claude/agents/dialecte-reviewer.md')).toContain('model: opus')
-		expect(sessionCommands()).toEqual([SESSION_CHECK_COMMAND])
-	})
-
-	it('a fresh project, claude target -> the added line names the project own bin, not the shell line', () => {
-		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-
-		expect(linesWritten(streams.stdout)).toContain(
-			'✅ .claude/settings.json: session-start check (node_modules/.bin/dialecte doctor --brief)',
-		)
-	})
-
-	describe('a hook an older release wrote', () => {
-		const OLDER_HOOK =
-			'{"matcher":"startup|resume","hooks":[{"type":"command","command":"npx --no-install @dialecte/cli doctor --brief","timeout":30}]}'
-		const MINE = '{"matcher":"x","hooks":[{"type":"command","command":"echo mine"}]}'
-		const recorded = '{"installed":[],"sessionCheck":true}'
-		const rows = {
-			'recorded older hook -> the updated line on standard output': {
-				settings: `{"hooks":{"SessionStart":[${OLDER_HOOK}]}}`,
-				manifest: recorded,
-				stream: 'stdout' as const,
-				line: '✅ .claude/settings.json: session-start check updated (node_modules/.bin/dialecte doctor --brief)',
-			},
-			'recorded older hook in a file with duplicate hooks keys -> the not-updated line on standard error':
-				{
-					settings: `{"hooks":{"SessionStart":[${MINE}]},"hooks":{"SessionStart":[${OLDER_HOOK}]}}`,
-					manifest: recorded,
-					stream: 'stderr' as const,
-					line: '⚠️  .claude/settings.json was edited: the older session-start check could not be replaced cleanly, left as it is - remove its hook by hand, then run skills sync again',
-				},
-			'older hook the user wrote, not recorded -> the kept-older line on standard error': {
-				settings: `{"hooks":{"SessionStart":[${OLDER_HOOK}]}}`,
-				manifest: '{"installed":[]}',
-				stream: 'stderr' as const,
-				line: '⚠️  .claude/settings.json: a SessionStart hook you wrote runs npx, which may start a cached or parent-folder cli: remove it, then run skills sync again',
-			},
-		}
-		for (const [title, row] of Object.entries(rows))
-			it(title, () => {
-				write('.claude/settings.json', row.settings)
-				write('.claude/skills/.dialecte-skills.json', row.manifest)
-
-				runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-
-				expect(linesWritten(streams[row.stream])).toContain(row.line)
-			})
-	})
-
-	it('a second sync -> the hook is not duplicated', () => {
-		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-		runSync({ argv: ['--agent', 'claude'], cwd: root })
-
-		expect(sessionCommands()).toEqual([SESSION_CHECK_COMMAND])
-	})
-
-	it('an existing settings.json -> the hook merged, the other keys unchanged', () => {
-		write('.claude/settings.json', JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }))
-
-		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-
-		expect(JSON.parse(read('.claude/settings.json')).permissions).toEqual({ allow: ['Bash(ls)'] })
-		expect(sessionCommands()).toEqual([SESSION_CHECK_COMMAND])
-	})
-
-	it('--no-session-check -> the hook a sync added is removed, the agents stay', () => {
-		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-
-		runSync({ argv: ['--agent', 'claude', '--no-session-check'], cwd: root })
-
-		expect(sessionCommands()).toEqual([])
-		expect(existsSync(join(root, '.claude/agents/dialecte-reviewer.md'))).toBe(true)
 	})
 
 	describe('the AGENTS.md session check', () => {
@@ -573,8 +482,6 @@ describe('runSync station agents and the session check', () => {
 		const NOT_CREATED_LINE =
 			'AGENTS.md: none here, not created (skills sync --agents-file creates it)'
 		const LEFT_ALONE_LINE = 'AGENTS.md: left alone (--no-agents-file)'
-		const LEFT_IN_PLACE_LINE =
-			'AGENTS.md: session-start check left in place (sync never removes it; delete it by hand if you do not want it)'
 
 		function agentsText(): string | undefined {
 			return existsSync(join(root, 'AGENTS.md')) ? read('AGENTS.md') : undefined
@@ -602,12 +509,11 @@ describe('runSync station agents and the session check', () => {
 			return { interactive: true, input, output, asked: () => asked.join('') }
 		}
 
-		it('a contributing sync with the claude target, --agents-file -> AGENTS.md holds the section, the created line is printed, the Claude hook stays', () => {
+		it('a contributing sync with the claude target, --agents-file -> AGENTS.md holds the section, the created line is printed', () => {
 			runSync({ argv: ['--agent', 'claude', '--agents-file'], cwd: root, vendor: 'anthropic' })
 
 			expect(agentsText()).toBe(AGENTS_SECTION)
 			expect(agentsLines()).toEqual([CREATED_LINE])
-			expect(sessionCommands()).toEqual([SESSION_CHECK_COMMAND])
 		})
 
 		it('--agent agents only (no claude target), --agents-file -> AGENTS.md still written, no Claude settings', () => {
@@ -676,7 +582,6 @@ describe('runSync station agents and the session check', () => {
 
 		const nothingToWrite = {
 			'no dependency ships dialecte-lot': { argv: [] as string[], lot: false },
-			'--no-session-check': { argv: ['--no-session-check'], lot: true },
 		}
 		for (const [title, testCase] of Object.entries(nothingToWrite))
 			it(`no AGENTS.md, on a terminal, the sync would not write the section (${title}) -> no question, no file, no AGENTS.md line`, async () => {
@@ -808,30 +713,6 @@ describe('runSync station agents and the session check', () => {
 			expect(agentsLines()).toEqual(['AGENTS.md: session-start check unchanged'])
 		})
 
-		it('--no-session-check after it was added (a file holding only the section) -> the file byte for byte, the left-in-place line printed', () => {
-			runSync({ argv: ['--agent', 'claude', '--agents-file'], cwd: root, vendor: 'anthropic' })
-			const before = read('AGENTS.md')
-			streams.stdout.mockClear()
-
-			runSync({ argv: ['--agent', 'claude', '--no-session-check'], cwd: root })
-
-			expect(agentsText()).toBe(before)
-			expect(agentsLines()).toEqual([LEFT_IN_PLACE_LINE])
-			expect(sessionCommands()).toEqual([])
-		})
-
-		it('--no-session-check on a file with user text -> the file byte for byte, the left-in-place line printed', () => {
-			write('AGENTS.md', '# Mine\n')
-			runSync({ argv: ['--agent', 'agents'], cwd: root })
-			expect(agentsText()).toBe(`# Mine\n\n${AGENTS_SECTION}`)
-			streams.stdout.mockClear()
-
-			runSync({ argv: ['--agent', 'agents', '--no-session-check'], cwd: root })
-
-			expect(read('AGENTS.md')).toBe(`# Mine\n\n${AGENTS_SECTION}`)
-			expect(agentsLines()).toEqual([LEFT_IN_PLACE_LINE])
-		})
-
 		it('an older body between the markers -> replaced, the update line printed', () => {
 			write('AGENTS.md', `${AGENTS_START}\nAn older sentence.\n${AGENTS_END}\n`)
 
@@ -861,13 +742,12 @@ describe('runSync station agents and the session check', () => {
 		})
 	})
 
-	it('the claude target removed -> the agents and the hook sync wrote are removed', () => {
+	it('the claude target removed -> the agents sync wrote are removed', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
 
 		runSync({ argv: ['--agent', 'agents'], cwd: root })
 
 		expect(existsSync(join(root, '.claude/agents/dialecte-reviewer.md'))).toBe(false)
-		expect(sessionCommands()).toEqual([])
 	})
 
 	it('no dependency ships dialecte-lot -> no agent, no hook', () => {
@@ -879,7 +759,7 @@ describe('runSync station agents and the session check', () => {
 		expect(existsSync(join(root, '.claude/settings.json'))).toBe(false)
 	})
 
-	it('dialecte-lot no longer installed -> the agents and the hook sync added are removed', () => {
+	it('dialecte-lot no longer installed -> the agents sync added are removed', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
 		write('package.json', JSON.stringify({ dependencies: {} }))
 
@@ -896,15 +776,6 @@ describe('runSync station agents and the session check', () => {
 		const lines = diagnose({ cwd: root, dialecteRoot: undefined, cliVersion: '0.2.0', brief: true })
 
 		expect(lines.filter((line) => line.subject === 'station agents')).toEqual([])
-	})
-
-	it('a settings.json whose hooks is not an object -> left as it is, one line says why', () => {
-		write('.claude/settings.json', '{"hooks": []}')
-
-		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
-
-		expect(read('.claude/settings.json')).toBe('{"hooks": []}')
-		expect(linesWritten(streams.stderr).join('\n')).toMatch(/hooks/)
 	})
 
 	it('another vendor -> no Claude Code agent file, one line saying why', () => {

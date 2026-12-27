@@ -68,3 +68,15 @@ export const UNKNOWN_BUILD_COMMIT = 'an unknown commit'
 
 /** The start of an option word: never a lot, a brief or a folder. */
 export const OPTION_PREFIX = '-'
+
+/** A cli that is not the project's own install: `{started}` how it was started, `{place}` one of the two below. */
+export const FOREIGN_CLI_LINE =
+	'{command}: this cli was started from {started}, {place}, and {root} installs its own: run npm install in {root}, then npx --no-install dialecte {command} …; nothing done'
+export const FOREIGN_PLACE_NPX_CACHE = 'in the npx cache'
+export const FOREIGN_PLACE_ABOVE = 'above the repository'
+
+/** The folder a package's installed dependencies live in. */
+export const MODULES_FOLDER = 'node_modules'
+
+/** The folder npx keeps the packages it downloads in. */
+export const NPX_CACHE_FOLDER = '_npx'

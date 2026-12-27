@@ -143,7 +143,7 @@
 				},
 				{
 					"name": "tests",
-					"run": "npx vitest run",
+					"run": "npx --no-install vitest run",
 					"counts": "tests"
 				},
 				{

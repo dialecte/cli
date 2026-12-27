@@ -8,6 +8,8 @@
  * Bundled with tsup; the shebang is injected by the tsup banner.
  */
 import { COMMANDS, COMMANDS_BY_NAME } from './cli.constants.ts'
+import { foreignCliAnswerOf } from './lib/cli-floor/foreign-cli.ts'
+import { runningCliOf } from './lib/cli-floor/running-cli.ts'
 import { globalSignerCheckSkipped } from './lib/cli-floor/verb-places.ts'
 import { answerRenamed, isRenamedCommand, renamedJson } from './lib/command-map/renamed-answer.ts'
 import {
@@ -58,6 +60,18 @@ async function main(): Promise<void> {
 		})
 		printOut({ stream: 'stdout', text: renderGlobalHelp() })
 		process.exit(1)
+	}
+	// a cli that is not the project's own install runs no command
+	const foreign = foreignCliAnswerOf({
+		command: invocation.command,
+		argv: invocation.argv,
+		cwd: process.cwd(),
+		running: runningCliOf({ invokedPath: process.argv[1] }),
+	})
+	if (foreign !== undefined) {
+		// written whole before the exit: a pipe gets the line
+		printOut({ stream: foreign.stream, text: textOf([foreign.line]), synchronous: true })
+		process.exit(foreign.exitCode)
 	}
 	// one signer rule for every verb that signs, checked once before any runs: no orchestrator from a lot's workplace
 	// the verb places answer first for the rows whose guard names a line that works from where the person is

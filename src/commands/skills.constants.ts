@@ -5,6 +5,23 @@ export const METHOD_DISCOVERY_DEPTH = 3
 
 export const SUBCOMMAND_NAMES = ['sync', 'generate', 'check', 'changed'] as const
 
+/** The options of `skills sync`; any other `--` word is refused. */
+export const SYNC_OPTIONS: readonly string[] = [
+	'--agent',
+	'--copy',
+	'--from',
+	'--contributing',
+	'--no-contributing',
+	'--vendor',
+	'--agents-file',
+	'--no-agents-file',
+]
+
+/** `skills sync` with an option it does not know. */
+export function unknownOptionRefusal(option: string): string {
+	return `skills sync: unknown option ${option} (known: ${SYNC_OPTIONS.join(', ')})`
+}
+
 /** `skills sync --agents-file --no-agents-file`. */
 export const AGENTS_FILE_FLAGS_REFUSAL =
 	'skills sync: --agents-file and --no-agents-file exclude each other'
