@@ -9,6 +9,7 @@ import { RUN_BOUNDS } from '../factory/runner/station/station-run.constants.ts'
 import { ConfigRefusal } from '../lib/config/config-refusal.ts'
 import { configRootOf } from '../lib/config/config-root-of.ts'
 import { findExecutable } from '../lib/editor/find-executable.ts'
+import { errorTextOf } from '../lib/error-reason.ts'
 import { DECIMAL_PATTERN, STATION_WORD_LIMIT } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { isJudging } from '../lib/events/station-words.ts'
@@ -58,7 +59,7 @@ export function hooksFolderAt(params: {
 	try {
 		return readHooksFolder(worktree).folder
 	} catch (error) {
-		const why = error instanceof Error ? error.message : String(error)
+		const why = errorTextOf(error)
 		return stationRefusalOf({ refusal: 'hooks-folder-unreadable', values: { worktree, why } })
 	}
 }
