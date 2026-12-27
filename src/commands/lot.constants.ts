@@ -70,15 +70,33 @@ export const PERSON_ACCEPT_RED_REFUSALS = {
 } as const
 
 /**
- * The refusals of `lot revised` (design LEH-SKW A2): `{lot}` the lot's name, `{running}` its running station (or
- * `none`), `{path}` the lot's worktree.
+ * The refusals of `lot revised` (design LEH-SKW A2, CF-1 D3): `{lot}` the lot's name, `{running}` its running station
+ * (or `none`), `{path}` the lot's worktree; `{waits}` the station to end first (or empty), `{answers}` the answer lines
+ * of the open questions, `{start}` the start before `lot revised` (or empty), `{from}` the `--from` of a fresh start
+ * (or empty), `{state}` the state of a lot no station starts on.
  */
 export const LOT_REVISED_REFUSALS = {
 	station:
 		'lot revised: the running station of {lot} is {running}; tests are revised by the test station: lot station {lot} start test-writer --step <n>, then lot revised',
+	reopen:
+		'lot revised: {lot} is ready; tests are revised by the test station, whose start reopens it: {waits}lot station {lot} start test-writer --step <n> --reopen "<why>", then lot revised',
+	answer:
+		'lot revised: {lot} holds an open question: once {answers} (run from the main checkout) is recorded, {start}lot revised',
+	fresh:
+		'lot revised: {lot} is ready and holds no landed change request, so no station reopens it: lot stop {lot} --reason "<why>", then lot start <brief.json>{from} with another branch in the brief',
+	closed: 'lot revised: {lot} is {state}: no station starts on it, so its tests are not revised',
 	worktree: "lot revised changes a lot's tests: run it in the lot's worktree {path}",
 	noLot: "lot revised changes a lot's tests: run it in a lot worktree",
 } as const
+
+/** `{start}` of the `answer` refusal, by how the lot takes its test-writer station once answered: `{waits}`, `{lot}`. */
+export const LOT_REVISED_ANSWERED_STARTS = {
+	start: '{waits}lot station {lot} start test-writer --step <n>, then ',
+	reopen: '{waits}lot station {lot} start test-writer --step <n> --reopen "<why>", then ',
+} as const
+
+/** `{from}` of the `fresh` refusal of a lot whose worktree holds a tdd ledger: `{lot}`. */
+export const LOT_REVISED_FROM = ' --from {lot}'
 
 /** The running station a `lot revised` refusal names when none runs. */
 export const NO_RUNNING_STATION = 'none'

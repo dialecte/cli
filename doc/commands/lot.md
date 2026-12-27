@@ -985,9 +985,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             is refused, naming the exact entry); a name is an export or a key of an exported object,
             also in a file whose change is not additive
   revised - only in the lot's worktree while a test-writer station of the lot runs (lot station
-            <lot> start test-writer --step <n>): else refused naming the running station, nothing
-            written; the revision is appended to the lot store's revisions.jsonl, and an entry
-            without its store line or its station run is shown and never counted
+            <lot> start test-writer --step <n>): else refused naming the running station or on a
+            waiting, ready or closed lot the route its state takes, nothing written; the revision is
+            appended to the lot store's revisions.jsonl, and an entry without its store line or its
+            station run is shown and never counted
   --remove - drops the accept, revised, gone or moved entry written exactly so (a list left empty
              leaves the file); an entry its list does not hold is refused, naming the closest ones,
              nothing written
@@ -1551,7 +1552,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   (an edit that makes the case fail when it passes on the lot base too). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
   another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
   revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
-  test-writer --step <n>`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
+  test-writer --step <n>`): otherwise it is refused naming the running station, or, on a waiting, ready or closed
+  lot, the route its state takes (the answers of its open questions, a start that reopens a landed lot, a stop then a
+  fresh lot, or none on a lot no station starts on). Each verb also appends its evidence to the lot
   store (`accepts.jsonl`, `revisions.jsonl` under the git folder): an entry of `lot.json` counts only with its store
   line, still holding now; a hand-written entry is shown on its case's line and never counted by `tdd red`, `green`,
   `status`, the gate, the commit hook or the card.

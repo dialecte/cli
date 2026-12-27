@@ -24,8 +24,6 @@ import { closestNames } from '../lib/closest-names.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { approvalDesignOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
-import { startsOf } from '../lib/events/paired-key.ts'
-import { readEvents } from '../lib/events/read-events.ts'
 import { isFolder, realPathOf } from '../lib/file-system.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
@@ -45,6 +43,7 @@ import { caseFileHashOf, caseFileMovedRefusalOf } from '../lib/store/case-file-h
 import { readIdentity } from '../lib/store/identity.ts'
 import { lockFolderOf } from '../lib/store/lock-folder.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
+import { answerNextOf } from '../lib/store/lot-next.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { requireLot, resolveLot } from '../lib/store/resolve-lot.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
@@ -54,9 +53,7 @@ import {
 	personSignerRefusal,
 	signerKindOf,
 } from '../lib/store/signer-rules.ts'
-import { readStationNext } from '../lib/store/station-records.ts'
 import { listLotIdentities, locateStore, workTreeHolding } from '../lib/store/store-folder.ts'
-import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { updateRecord } from '../lib/store/update-record.ts'
 import {
 	acceptEvidenceOf,
@@ -92,6 +89,7 @@ import {
 } from '../lib/tdd/moved-chain.ts'
 import { readRetiredReds } from '../lib/tdd/retired-reds.ts'
 import { findRoundRed } from '../lib/tdd/round-red.ts'
+import { ANSWERS_SEPARATOR, STATION_ENDED_FIRST } from '../lib/tdd/route-notes.constants.ts'
 import { isTestFile, readLedger } from '../lib/tdd/tdd-files.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 import {
@@ -101,7 +99,6 @@ import {
 	LEDGER_VERSION,
 	LOT_VERBS,
 	PASSES_ON_BASE_TOO_AFTER_RED,
-	REVISING_STATION,
 	ROUND_EVIDENCE_PREFIX,
 } from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -158,6 +155,8 @@ import {
 	LOT_WRITTEN_LINE,
 	LOT_REMOVE_OPTION,
 	LOT_REVISED_LISTING_FAILURE,
+	LOT_REVISED_ANSWERED_STARTS,
+	LOT_REVISED_FROM,
 	LOT_REVISED_REFUSALS,
 	NO_RUNNING_STATION,
 	PERSON_ACCEPT_RED_REFUSALS,
@@ -165,6 +164,7 @@ import {
 import { runRecap } from './recap.ts'
 import { runRecordVerb } from './record.ts'
 import { runDelta } from './review.ts'
+import { testStationRouteOf } from './test-station-route.ts'
 
 import type { DeclaredRenamedForm } from '../lib/command-map/command-map.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
@@ -195,6 +195,7 @@ import type {
 	RemovableList,
 	RunLotCommandParams,
 } from './lot.types.ts'
+import type { TestStationRoute } from './test-station-route.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
 	const [verb, ...words] = argv
@@ -1140,8 +1141,8 @@ function personAcceptRedRefusalOf(params: {
 
 /**
  * The lot whose own worktree holds `cwd` and the start time of its running `test-writer` station (design LEH-SKW A2);
- * else the refusal: outside a lot's own worktree or in a simulated lot (no stations), or another station (or none)
- * running.
+ * else the refusal: outside a lot's own worktree or in a simulated lot (no stations), or the route the lot's state
+ * takes to that station (`testStationRouteOf`).
  */
 function runningTestWriterOf(params: {
 	cwd: string
@@ -1164,26 +1165,64 @@ function runningTestWriterOf(params: {
 	})
 	if (lotFolder === undefined) return worktreeRefusal
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
-	const station = input === undefined ? null : readStationNext({ lotFolder, input })
-	if (station === null) return worktreeRefusal
-	const running = station.next.kind === 'running' ? station.next.station : null
-	const start =
-		running === REVISING_STATION && station.run !== null
-			? startsOf({ events: readEvents({ file: join(lotFolder, STORE_FILES.events) }).events }).get(
-					station.run,
-				)?.at
-			: undefined
-	if (typeof start !== 'string')
-		return resultOf({
-			exitCode: 2,
-			lines: [
-				fillMessage({
-					template: LOT_REVISED_REFUSALS.station,
-					values: { lot: basename(lotFolder), running: running ?? NO_RUNNING_STATION },
-				}),
-			],
+	// a simulated lot has no stations; a damaged one reads no state
+	if (input === undefined || input.identity.simulated) return worktreeRefusal
+	const route = testStationRouteOf({ lotFolder, input })
+	if (route.kind === 'running') return { lotFolder, start: route.start }
+	return resultOf({
+		exitCode: 2,
+		lines: [revisedRouteRefusalOf({ lot: basename(lotFolder), route })],
+	})
+}
+
+/** The line of `lot revised` on a lot whose test-writer station does not run: what its state takes. */
+function revisedRouteRefusalOf(params: {
+	lot: string
+	route: Exclude<TestStationRoute, { kind: 'running' }>
+}): string {
+	const { lot, route } = params
+	if (route.kind === 'start')
+		return fillMessage({
+			template: LOT_REVISED_REFUSALS.station,
+			values: { lot, running: route.station ?? NO_RUNNING_STATION },
 		})
-	return { lotFolder, start }
+	if (route.kind === 'reopen')
+		return fillMessage({
+			template: LOT_REVISED_REFUSALS.reopen,
+			values: { lot, waits: stationEndedFirstOf(route.station) },
+		})
+	if (route.kind === 'fresh')
+		return fillMessage({
+			template: LOT_REVISED_REFUSALS.fresh,
+			values: {
+				lot,
+				from: route.carries ? fillMessage({ template: LOT_REVISED_FROM, values: { lot } }) : '',
+			},
+		})
+	if (route.kind === 'closed')
+		return fillMessage({
+			template: LOT_REVISED_REFUSALS.closed,
+			values: { lot, state: route.state },
+		})
+	const answers = route.questions
+		.map((question) => answerNextOf({ name: lot, question }))
+		.join(ANSWERS_SEPARATOR)
+	const { answered } = route
+	const start =
+		answered.kind === 'running'
+			? ''
+			: fillMessage({
+					template: LOT_REVISED_ANSWERED_STARTS[answered.kind],
+					values: { lot, waits: stationEndedFirstOf(answered.station) },
+				})
+	return fillMessage({ template: LOT_REVISED_REFUSALS.answer, values: { lot, answers, start } })
+}
+
+/** The words before a start while `station` must end first; empty when none runs. */
+function stationEndedFirstOf(station: string | undefined): string {
+	return station === undefined
+		? ''
+		: fillMessage({ template: STATION_ENDED_FIRST, values: { station } })
 }
 
 /**

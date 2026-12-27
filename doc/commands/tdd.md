@@ -346,7 +346,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     (passes on the lot base), written after the code, or no verdict - which `lot accept` reads; a run measured
     from another base (a `--base <ref>` off the lot base, HEAD without a base branch) may already hold the
     code, so a case passing there records no base verdict: it proves nothing. In a lot, the line of a case refused
-    as written after the code also names the accept a person signs, `with no red of it in a review round, a person
+    as written after the code names the route that proves it, `lot revised` in a test-writer station (by the lot's
+    state: in the running one, after a start, or one that reopens a landed lot, the answers of open questions first),
+    then `tdd red`, which judges it on the lot base; a lot no station takes names none. It then names the accept a
+    person signs, `with no red of it in a review round, a person
     accepts it from the main checkout: dialecte lot accept <case> "<reason>" --by <who> --lot <lot>`, unless the
     case holds a red, which leaves an accept no evidence; an entry without its evidence is
     shown on its case's line and not counted), unless it is proven red then green at its current test call (an

@@ -24,3 +24,23 @@ export const NAMED_RED_UNNAMED_NOTE =
 /** The note on the line of a case refused as written after the code, in a lot: `{personRoute}`. */
 export const WRITTEN_AFTER_CODE_PERSON_NOTE =
 	'with no red of it in a review round, a person accepts it {personRoute}'
+
+/** Put before the person note of a case written after the code: `{where}` a test-writer station, `{case}`. */
+export const WRITTEN_AFTER_CODE_STATION_NOTE =
+	'{where} run dialecte lot revised {case} "<reason>", then dialecte tdd red judges it on the lot base; else, '
+
+/** `{where}` by how the lot takes its test-writer station: `{lot}`. */
+export const WRITTEN_AFTER_CODE_WHERE = {
+	running: 'in this test-writer station',
+	start: 'in a test-writer station (dialecte lot station {lot} start test-writer --step <n>)',
+	reopen:
+		'in a test-writer station (dialecte lot station {lot} start test-writer --step <n> --reopen "<why>")',
+} as const
+
+/** Before `{where}` while another station must end first: `{station}`. */
+export const STATION_ENDED_FIRST = 'once the {station} station has ended, '
+
+/** Before `{where}` on a lot with open questions: `{answers}` their answer lines, joined by `ANSWERS_SEPARATOR`. */
+export const ANSWERS_RECORDED_FIRST = 'once {answers} (run from the main checkout) is recorded, '
+
+export const ANSWERS_SEPARATOR = ', then '
