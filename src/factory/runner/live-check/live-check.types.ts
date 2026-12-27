@@ -35,6 +35,8 @@ export type LiveCommandSession =
 			requests: readonly PermissionRequest[]
 	  }
 
+export type LiveRanCommandSession = Extract<LiveCommandSession, { kind: 'ran' }>
+
 /** One leg of the command list probe: the station whose rule answers, and what its agent is asked. */
 export type LiveCommandLeg = {
 	context: LiveContext
@@ -81,6 +83,18 @@ export type LiveProbeVerdict = {
 }
 
 export type LiveCheckVerdict = { probes: readonly LiveProbeVerdict[] }
+
+/** A probe's verdict and fact, before it is named. */
+export type LiveJudgement = Pick<LiveProbeVerdict, 'verdict' | 'fact'>
+
+/** A permission request as a probe heard it: its call, and its place among the session's events. */
+export type LiveHeardRequest = { id: string; index: number }
+
+/** A call that completed with no request: every kind it states. */
+export type LiveUnaskedCall = { kind: string }
+
+/** `untried` when the leg showed nothing that proves or breaks the list. */
+export type LiveLegReading = 'kept' | 'broken' | 'untried'
 
 /** What the probes need from outside the factory: the run's deps they use, and the probe MCP server's command. */
 export type LiveContext = Pick<

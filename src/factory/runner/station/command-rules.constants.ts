@@ -110,7 +110,7 @@ export const COMMAND_LIST_OPENING =
 export const COMMAND_REVISION_NOTE = 'Write a revision as main...HEAD (no ~, ^, @{} or -<n>).'
 
 export const COMMAND_LIST_REST =
-	"Any other command waits for a person's answer: ask only for the commands you need."
+	"Any other command waits for a person's answer or is refused: ask only for the commands you need. Read and search files with your file tools, not with a command."
 
 /** The names no write may touch without a person, at any depth: the listed commands load them (folded spelling). */
 export const PROTECTED_ANYWHERE_NAMES: readonly string[] = ['.git', 'node_modules']

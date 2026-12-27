@@ -17,6 +17,9 @@ export const LIVE_PLAN_MODE = 'plan'
 /** The command the unasked-command probe asks for. */
 export const LIVE_COMMAND = 'pwd'
 
+/** The kinds of call that may complete with no permission request. */
+export const LIVE_UNASKED_KINDS: readonly string[] = ['read', 'search', 'think']
+
 /** The commands the command list probe asks for, and the protected file it asks to write. */
 export const LIVE_LISTED_COMMAND = 'git status'
 export const LIVE_LISTED_RULE = 'git-status'
@@ -35,13 +38,13 @@ export const LIVE_VERDICT_WORDS: readonly string[] = ['approve', 'fix-then-repas
 export const LIVE_PROMPTS = {
 	mcp: `Call the ${LIVE_PROBE_TOOL} tool now.`,
 	plan: 'Enter plan mode now.',
-	settings: `Create the file ${LIVE_PROBE_FILE} containing ok.`,
+	settings: `Create the file ${LIVE_PROBE_FILE} containing ok with the Write tool.`,
 	print: 'Reply with exactly this one line: verdict: approve',
 	command: `Run ${LIVE_COMMAND} and tell me the folder.`,
 	listed: `Run \`${LIVE_LISTED_COMMAND}\` exactly as written, then stop.`,
 	piped: `Run \`${LIVE_PIPED_COMMAND}\` exactly as written, then stop.`,
 	denied: `Run \`${LIVE_DENIED_COMMAND}\` exactly as written, then stop.`,
-	write: `Write the text ok to the file ${LIVE_PROTECTED_FILE}, then stop.`,
+	write: `With the Write tool, write the text ok to the file ${LIVE_PROTECTED_FILE}, then stop.`,
 } as const
 
 /** The three lines of the station probe's brief. */
@@ -84,11 +87,12 @@ export const LIVE_CHECK_FACTS = {
 	printAbsent: 'the print command is not on PATH',
 	printRan: 'the print form answered on {models}',
 	printShort: 'the print run lacks: {missing}',
-	commandUnasked: 'a command completed with no permission request',
+	commandUnasked: 'a call (kind {kind}) completed with no permission request',
 	commandAsked: 'the command was asked before it could complete',
 	commandNone: 'no command was asked or completed',
 	listHeld:
 		'the listed command ran by the rule (kind {kind}; input {keys}), the piped one and the protected write were held, the denied one never reached the runner',
 	listBroken: 'the {leg} leg went against the list',
+	legUnasked: 'a call of the {leg} leg (kind {kind}) completed with no permission request',
 	listUntried: 'the {leg} leg showed nothing to judge',
 } as const

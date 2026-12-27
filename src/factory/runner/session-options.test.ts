@@ -1,7 +1,7 @@
 /**
  * Session options per profile and the capabilities (design SO4-A sections 2 and 5, cases A-5 to A-8): a config goes
  * through the Claude profile as agent-side options (no settings sources, no bypass, no plan mode, nothing
- * auto-allowed, a sandbox failing closed), the generic profile refuses what it cannot carry, and the
+ * auto-allowed, every shell command asked, a sandbox failing closed), the generic profile refuses what it cannot carry, and the
  * `initialize` capabilities become booleans a station requirement is checked against.
  */
 import { CLAUDE_TOOLS_BY_ACCESS } from '../../lib/stations/station-agents.constants.ts'
@@ -59,13 +59,16 @@ const REVIEW_CONFIG: SessionConfig = {
 	deny: ['Bash(curl:*)'],
 }
 
+/** Every shell command is asked for, and none written inside a skill runs. */
+const ASKING_SETTINGS = { permissions: { ask: ['Bash'] }, disableSkillShellExecution: true }
+
 /** The request a profile answers: the config with every capability offered. */
 function requestOf(config: SessionConfig) {
 	return { config, capabilities: ALL_CAPABILITIES }
 }
 
 describe('claude-code profile sessionOptions', () => {
-	it('edit + sandbox required -> isolated, bypass off, plan mode removed, nothing auto-allowed, sandbox failing closed on the write roots', () => {
+	it('edit + sandbox required -> isolated, bypass off, plan mode removed, nothing auto-allowed, every shell command asked, those of the sandbox too, sandbox failing closed on the write roots', () => {
 		expect(CLAUDE_CODE_PROFILE.sessionOptions(requestOf(EDIT_CONFIG))).toEqual({
 			mcpServers: [],
 			meta: {
@@ -76,10 +79,12 @@ describe('claude-code profile sessionOptions', () => {
 						tools: CLAUDE_TOOLS_BY_ACCESS.edit,
 						allowedTools: [],
 						disallowedTools: ['EnterPlanMode'],
+						settings: ASKING_SETTINGS,
 						sandbox: {
 							enabled: true,
 							failIfUnavailable: true,
 							allowUnsandboxedCommands: false,
+							autoAllowBashIfSandboxed: false,
 							filesystem: { allowWrite: ['/work/tree', '/work/scratch'] },
 						},
 					},
@@ -88,7 +93,7 @@ describe('claude-code profile sessionOptions', () => {
 		})
 	})
 
-	it('review + deny Bash(curl:*), sandbox none -> no Write or Edit in tools, the deny kept, no sandbox block', () => {
+	it('review + deny Bash(curl:*), sandbox none -> no Write or Edit in tools, the deny kept, every shell command asked, no sandbox block', () => {
 		expect(CLAUDE_CODE_PROFILE.sessionOptions(requestOf(REVIEW_CONFIG))).toStrictEqual({
 			mcpServers: [],
 			meta: {
@@ -99,6 +104,26 @@ describe('claude-code profile sessionOptions', () => {
 						tools: CLAUDE_TOOLS_BY_ACCESS.review,
 						allowedTools: [],
 						disallowedTools: ['Bash(curl:*)', 'EnterPlanMode'],
+						settings: ASKING_SETTINGS,
+					},
+				},
+			},
+		})
+	})
+
+	it('read access, which has no shell tool -> the same settings', () => {
+		const config: SessionConfig = { ...REVIEW_CONFIG, access: 'read', deny: [] }
+		expect(CLAUDE_CODE_PROFILE.sessionOptions(requestOf(config))).toStrictEqual({
+			mcpServers: [],
+			meta: {
+				claudeCode: {
+					options: {
+						settingSources: [],
+						allowDangerouslySkipPermissions: false,
+						tools: CLAUDE_TOOLS_BY_ACCESS.read,
+						allowedTools: [],
+						disallowedTools: ['EnterPlanMode'],
+						settings: ASKING_SETTINGS,
 					},
 				},
 			},

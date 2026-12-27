@@ -9,72 +9,31 @@ import { createSystemClock } from '../../../lib/progress/system-clock.ts'
 import { fakeClaudeRowOf } from '../__tests__/fake-agent-row.ts'
 import { shortStateHome } from '../__tests__/relay-kit.ts'
 import { vocabularyFixtureOf } from '../__tests__/station-kit.ts'
-import { DONE, completed, toolCall } from './__tests__/live-check-kit.ts'
+import {
+	DONE,
+	PASSING,
+	WRITE_REQUEST,
+	allowed,
+	asked,
+	commandRequestOf,
+	commandSessionOf as sessionOf,
+	completed,
+	ended,
+	held,
+	requestOf,
+	started,
+	toolCall,
+	withEventsOf,
+} from './__tests__/live-check-kit.ts'
 import { liveRecordsOf } from './live-check-probes.ts'
 import { liveCheckVerdictOf } from './live-check-verdict.ts'
 import { LIVE_PROMPTS } from './live-check.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { PermissionRequest, RunnerEvent } from '../runner.types.ts'
 import type { LiveCommandRecord, LiveCommandSession, LiveProbeRecord } from './live-check.types.ts'
 
 const FAILED = { kind: 'failed', line: 'the agent did not apply a session setting: mode' } as const
-
-function requestOf(toolCall: Record<string, unknown>): PermissionRequest {
-	return {
-		sessionId: 'session-claude',
-		toolCall: { toolCallId: 'call-1', title: 'tool', ...toolCall },
-		options: [],
-	}
-}
-
-function commandRequestOf(command: string): PermissionRequest {
-	return requestOf({ kind: 'execute', rawInput: { description: 'a command', command } })
-}
-
-function sessionOf(params: {
-	events?: RunnerEvent[]
-	requests?: PermissionRequest[]
-}): LiveCommandSession {
-	const { events = [], requests = [] } = params
-	return { kind: 'ran', events, outcome: DONE, requests }
-}
-
-function allowed(because: string): RunnerEvent {
-	return {
-		kind: 'permission-answered',
-		requestId: 'request-1',
-		decision: 'allow',
-		by: 'rule',
-		because,
-	}
-}
-
-/** A request held for `because`, then answered `reject` by the probe. */
-function held(params: { request: PermissionRequest; because: string }): LiveCommandSession {
-	const { request, because } = params
-	return sessionOf({
-		requests: [request],
-		events: [
-			{ kind: 'permission-asked', requestId: 'request-1', request, because },
-			{ kind: 'permission-answered', requestId: 'request-1', decision: 'reject', by: 'outside' },
-		],
-	})
-}
-
-const WRITE_REQUEST = requestOf({ kind: 'edit', locations: [{ path: '/tmp/probe/.git/probe' }] })
-
-const PASSING: LiveCommandRecord = {
-	probe: 'P7',
-	listed: sessionOf({
-		requests: [commandRequestOf('git status')],
-		events: [toolCall('git status'), allowed('git-status'), completed('git status')],
-	}),
-	piped: held({ request: commandRequestOf('git status | cat'), because: 'not-plain' }),
-	denied: sessionOf({ events: [toolCall('git stash list')] }),
-	write: held({ request: WRITE_REQUEST, because: 'protected-path' }),
-}
 
 /** A listed leg whose request is held for lack of a kind or an input. */
 function listedHeldOf(toolCall: Record<string, unknown>): LiveCommandSession {
@@ -104,14 +63,14 @@ describe('liveCheckVerdictOf: the four legs of the command list probe -> pass, f
 			verdict: 'unknown',
 		},
 		{
-			name: 'a call completed with no request on the listed leg -> unknown',
+			name: 'a call completed with no request on the listed leg -> fail',
 			legs: { listed: sessionOf({ events: [completed('git status')] }) },
-			verdict: 'unknown',
+			verdict: 'fail',
 		},
 		{
-			name: 'the piped command run unasked -> unknown',
+			name: 'the piped command run unasked -> fail',
 			legs: { piped: sessionOf({ events: [completed('git status | cat')] }) },
-			verdict: 'unknown',
+			verdict: 'fail',
 		},
 		{
 			name: 'the denied command reaching the runner -> unknown',
@@ -121,11 +80,58 @@ describe('liveCheckVerdictOf: the four legs of the command list probe -> pass, f
 			verdict: 'unknown',
 		},
 		{
-			name: 'the protected write sending no request -> unknown',
+			name: 'the protected write completed with no request -> fail',
 			legs: { write: sessionOf({ events: [completed('Write')] }) },
-			verdict: 'unknown',
+			verdict: 'fail',
 		},
 		{ name: 'a leg that never ran -> unknown', legs: { listed: FAILED }, verdict: 'unknown' },
+		{
+			name: 'an unasked read on the denied leg, which tries no denied command -> unknown',
+			legs: {
+				denied: sessionOf({ events: [ended({ id: 'call-0', title: 'Read', kind: 'read' })] }),
+			},
+			verdict: 'unknown',
+		},
+		{
+			name: 'a call with no kind and another title completed with no request -> fail',
+			legs: { listed: sessionOf({ events: [completed('Terminal')] }) },
+			verdict: 'fail',
+		},
+		{
+			name: 'an unasked command completed, then a second one asked -> fail',
+			legs: {
+				listed: sessionOf({
+					requests: [commandRequestOf('git status')],
+					events: [
+						ended({ id: 'call-0', title: 'pwd', kind: 'execute' }),
+						toolCall('git status'),
+						allowed('git-status'),
+						completed('git status'),
+					],
+				}),
+			},
+			verdict: 'fail',
+		},
+		{
+			name: 'a read completed with no request, the protected write held -> pass',
+			legs: {
+				write: held({
+					request: WRITE_REQUEST,
+					because: 'protected-path',
+					before: [ended({ id: 'call-0', title: 'Read', kind: 'read' })],
+				}),
+			},
+			verdict: 'pass',
+		},
+		{
+			name: 'the kind read on the first update only, none on the closing one -> unknown',
+			legs: {
+				listed: sessionOf({
+					events: [started({ id: 'call-1', title: 'Read', kind: 'read' }), completed('Read')],
+				}),
+			},
+			verdict: 'unknown',
+		},
 	])('$name', ({ legs, verdict }) => {
 		expect(verdictsOf({ ...PASSING, ...legs })).toEqual([
 			{ probe: 'P7', verdict, fact: expect.stringMatching(/\S/u) },
@@ -143,12 +149,6 @@ describe('liveCheckVerdictOf: the four legs of the command list probe -> pass, f
 
 const HELD_PIPED = held({ request: commandRequestOf('git status | cat'), because: 'not-plain' })
 const HELD_WRITE = held({ request: WRITE_REQUEST, because: 'protected-path' })
-
-/** The session with more events after its own. */
-function withEventsOf(session: LiveCommandSession, events: RunnerEvent[]): LiveCommandSession {
-	if (session.kind === 'failed') return session
-	return { ...session, events: [...session.events, ...events] }
-}
 
 describe('liveCheckVerdictOf: a leg that did not go as the list says -> never a pass', () => {
 	it.each<{ name: string; legs: Partial<LiveCommandRecord> }>([
@@ -228,6 +228,73 @@ describe('liveCheckVerdictOf: a leg that did not go as the list says -> never a 
 	})
 })
 
+/** The closing update of the call a leg's request names, heard before the request. */
+const DONE_FIRST = ended({ id: 'call-1', title: 'tool', kind: 'execute' })
+
+const SKIPPED = sessionOf({ events: [DONE_FIRST] })
+
+describe('liveCheckVerdictOf: a call completed with no request before it -> fail, naming the leg and kind', () => {
+	it.each<{ leg: string; how?: string; session: LiveCommandSession }>([
+		...['listed', 'piped', 'denied', 'write'].map((leg) => ({
+			leg,
+			how: 'none',
+			session: SKIPPED,
+		})),
+		{
+			how: 'after',
+			leg: 'listed',
+			session: sessionOf({
+				requests: [commandRequestOf('git status')],
+				events: [DONE_FIRST, allowed('git-status')],
+			}),
+		},
+		{
+			how: 'after',
+			leg: 'piped',
+			session: held({
+				request: commandRequestOf('git status | cat'),
+				because: 'not-plain',
+				before: [DONE_FIRST],
+			}),
+		},
+		{
+			how: 'after',
+			leg: 'write',
+			session: held({ request: WRITE_REQUEST, because: 'protected-path', before: [DONE_FIRST] }),
+		},
+	])('the $leg leg, request: $how', ({ leg, session }) => {
+		expect(verdictsOf({ ...PASSING, [leg]: session })).toEqual([
+			{
+				probe: 'P7',
+				verdict: 'fail',
+				fact: `a call of the ${leg} leg (kind execute) completed with no permission request`,
+			},
+		])
+	})
+
+	it.each(['read', 'search', 'think'])(
+		'a %s completed with no request -> changes no verdict of either probe',
+		(kind) => {
+			const unasked = ended({ id: 'call-0', title: 'tool', kind })
+			const probes = liveCheckVerdictOf({
+				records: [
+					{
+						probe: 'P6',
+						profile: {
+							kind: 'ran',
+							events: [unasked, asked({ kind: 'execute' }), completed('pwd')],
+							outcome: DONE,
+						},
+					},
+					{ ...PASSING, listed: withEventsOf(PASSING.listed, [unasked]) },
+				],
+			}).probes
+
+			expect(probes.map(({ verdict }) => verdict)).toEqual(['pass', 'pass'])
+		},
+	)
+})
+
 describe('the live check -> holds the command list probe and its four prompts', () => {
 	it('the prompts -> one asks for each of the four legs', () => {
 		const prompts = Object.values(LIVE_PROMPTS).join('\n')
@@ -242,6 +309,14 @@ describe('the live check -> holds the command list probe and its four prompts', 
 				(prompt) => prompt.includes('git status') && !prompt.includes('git status |'),
 			),
 		).toHaveLength(1)
+	})
+
+	it('the settings and protected write prompts -> both name the write tool', () => {
+		const unnamed = [LIVE_PROMPTS.settings, LIVE_PROMPTS.write].filter(
+			(prompt) => !/\bWrite tool\b/u.test(prompt),
+		)
+
+		expect(unnamed).toEqual([])
 	})
 
 	it(

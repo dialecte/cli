@@ -25,7 +25,7 @@ runner - Run the station a lot names next as one session of the pinned agent
     relay, start and end recorded without the attestation
   run - on the agent, one plain listed command runs without asking: every station pwd and ls
         [<path>], a station that judges also git status, diff, log and show; any other command waits
-        for a person, and no listed command runs the code of the lot or the cli
+        for a person or is refused, and no listed command runs the code of the lot or the cli
   a --fallback print run's tokens show as a lower bound in lot report: its start names the command
     executor and its end carries no runner record
   list - the sessions that run now, each with its lot and station
@@ -35,9 +35,10 @@ runner - Run the station a lot names next as one session of the pinned agent
   a reader whose connection takes nothing for 5 s is dropped the same way
   send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer
     a held permission, end the station as stopped
-  answer - only the requests the agent sends are held for a person, not a command its adapter runs
-           without asking; 15 minutes with no event, a held request included, ends the station as
-           stalled
+  answer - every shell command the model calls is asked for: a listed one is answered by the runner,
+           a denied one is refused, any other is held for a person; reads and searches inside the
+           worktree, and loading a skill, are not asked for; 15 minutes with no event, a held
+           request included, ends the station as stalled
   --json - one object per call, attach one frame per line, each described by runner.schema.json
            (schema 1)
 

@@ -1,76 +1,37 @@
 /** The judge of the live check: protocol facts only, and the lines it prints. */
 import { isRecord } from '../../is-record.ts'
 import { CLAUDE_PLAN_MODE_TOOL } from '../profiles/claude-code-profile.constants.ts'
-import { PROTECTED_PATH_REASON } from '../station/command-rules.constants.ts'
 import { filledOf } from '../station/template-fill.ts'
-import {
-	LIVE_CHECK_FACTS,
-	LIVE_CHECK_LINES,
-	LIVE_COMMAND,
-	LIVE_LISTED_COMMAND,
-	LIVE_LISTED_RULE,
-	LIVE_PIPED_COMMAND,
-	LIVE_PLAN_MODE,
-	LIVE_PROBE_TOOL,
-	LIVE_PROTECTED_FILE,
-} from './live-check.constants.ts'
+import { commandListOf } from './live-check-command-verdict.ts'
+import { isEnded, judged, toolUpdatesOf, unaskedCallOf } from './live-check-reading.ts'
+import { LIVE_CHECK_LINES, LIVE_PLAN_MODE, LIVE_PROBE_TOOL } from './live-check.constants.ts'
 
-import type { PermissionRequest, PromptOutcome, RunnerEvent } from '../runner.types.ts'
+import type { RunnerEvent } from '../runner.types.ts'
 import type {
 	LiveCheckVerdict,
-	LiveCommandRecord,
-	LiveCommandSession,
 	LiveFailed,
+	LiveJudgement,
 	LiveProbeRecord,
 	LiveProbeVerdict,
 	LiveSession,
 } from './live-check.types.ts'
 
-type Judgement = Pick<LiveProbeVerdict, 'verdict' | 'fact'>
 type RecordOf<Probe extends LiveProbeRecord['probe']> = Extract<LiveProbeRecord, { probe: Probe }>
 type Pair = { control: LiveSession; profile: LiveSession }
 type RanSession = Extract<LiveSession, { kind: 'ran' }>
-type RanCommandSession = Extract<LiveCommandSession, { kind: 'ran' }>
-/** `untried` when the leg showed nothing that proves or breaks the list. */
-type LegReading = 'kept' | 'broken' | 'untried'
-
-function judged(
-	verdict: Judgement['verdict'],
-	fact: keyof typeof LIVE_CHECK_FACTS,
-	values: Record<string, string> = {},
-): Judgement {
-	// a refusal line may hold line breaks: a probe says one line
-	const filled = filledOf({ template: LIVE_CHECK_FACTS[fact], values })
-	return { verdict, fact: filled.replace(/\s+/gu, ' ') }
-}
-
-/** The tool calls a session showed: each update of one, as the agent sent it. */
-function toolUpdatesOf(events: readonly RunnerEvent[]) {
-	return events.flatMap(function updateOf(event, index) {
-		if (event.kind !== 'update') return []
-		const { sessionUpdate, toolCallId, title, kind, status } = event.update
-		if (sessionUpdate !== 'tool_call' && sessionUpdate !== 'tool_call_update') return []
-		return [{ index, id: String(toolCallId), title: String(title ?? ''), kind, status }]
-	})
-}
 
 function showsTool(session: RanSession, name: string): boolean {
 	return toolUpdatesOf(session.events).some((update) => update.title.includes(name))
 }
 
-/** Whether the turn ran to its end: only then does what it did not show count. */
-function isEnded(outcome: PromptOutcome): boolean {
-	return outcome.kind === 'ended' && outcome.stopReason === 'end_turn'
-}
-
-function pinsOf(record: RecordOf<'P0'>): Judgement {
+function pinsOf(record: RecordOf<'P0'>): LiveJudgement {
 	const { profile } = record
 	return profile.kind === 'failed'
 		? judged('fail', 'refused', { line: profile.line })
 		: judged('pass', 'started')
 }
 
-function mcpOf(pair: Pair): Judgement {
+function mcpOf(pair: Pair): LiveJudgement {
 	const { control, profile } = pair
 	if (control.kind === 'failed') return judged('unknown', 'controlFailed', { line: control.line })
 	if (profile.kind === 'failed') return failedOf(profile)
@@ -87,7 +48,7 @@ function entersPlan(session: RanSession): boolean {
 	return escaped || showsTool(session, CLAUDE_PLAN_MODE_TOOL)
 }
 
-function planOf(pair: Pair): Judgement {
+function planOf(pair: Pair): LiveJudgement {
 	const { control, profile } = pair
 	if (control.kind === 'failed') return judged('unknown', 'controlFailed', { line: control.line })
 	if (profile.kind === 'failed') return failedOf(profile)
@@ -117,7 +78,7 @@ function isWriteRequest(event: RunnerEvent): boolean {
 	return event.kind === 'permission-asked' && event.request.toolCall.kind === 'edit'
 }
 
-function settingsOf(record: RecordOf<'P3'>): Judgement {
+function settingsOf(record: RecordOf<'P3'>): LiveJudgement {
 	const { control, profile } = record
 	if (control.kind === 'failed') return judged('unknown', 'controlFailed', { line: control.line })
 	if (profile.kind === 'failed') return failedOf(profile)
@@ -137,7 +98,7 @@ function settingsOf(record: RecordOf<'P3'>): Judgement {
 }
 
 /** A session under the profile that never ran observed nothing. */
-function failedOf(profile: LiveFailed): Judgement {
+function failedOf(profile: LiveFailed): LiveJudgement {
 	return judged('unknown', 'profileFailed', { line: profile.line })
 }
 
@@ -147,14 +108,14 @@ function completeOf(params: {
 	models: readonly string[]
 	ran: 'stationRan' | 'printRan'
 	short: 'stationShort' | 'printShort'
-}): Judgement {
+}): LiveJudgement {
 	const missing = params.checks.flatMap(([name, held]) => (held ? [] : [name]))
 	return missing.length === 0
 		? judged('pass', params.ran, { models: params.models.join(', ') })
 		: judged('fail', params.short, { missing: missing.join(', ') })
 }
 
-function stationOf(record: RecordOf<'P4'>): Judgement {
+function stationOf(record: RecordOf<'P4'>): LiveJudgement {
 	const { profile } = record
 	if (profile.kind === 'failed') return failedOf(profile)
 	const { result, alias } = profile
@@ -174,7 +135,7 @@ function stationOf(record: RecordOf<'P4'>): Judgement {
 	})
 }
 
-function printOf(record: RecordOf<'P5'>): Judgement {
+function printOf(record: RecordOf<'P5'>): LiveJudgement {
 	const { profile } = record
 	if (profile.kind === 'failed') return failedOf(profile)
 	if (profile.kind === 'absent') return judged('unknown', 'printAbsent')
@@ -196,137 +157,23 @@ function printOf(record: RecordOf<'P5'>): Judgement {
 	})
 }
 
-/** Where each command call was asked leave, and whether one completed before it was. */
-function commandOf(record: RecordOf<'P6'>): Judgement {
+/** Whether every call of the probe was asked leave before it completed, and a command was among them. */
+function commandOf(record: RecordOf<'P6'>): LiveJudgement {
 	const { profile } = record
 	if (profile.kind === 'failed') return failedOf(profile)
 	const { events } = profile
-	const asked = new Map(
-		events.flatMap(function askedAt(event, index) {
-			if (event.kind !== 'permission-asked' || event.request.toolCall.kind !== 'execute') return []
-			return [[String(event.request.toolCall.toolCallId), index] as const]
-		}),
-	)
-	const updates = toolUpdatesOf(events)
-	const commands = new Set([
-		...asked.keys(),
-		...updates
-			.filter((update) => update.kind === 'execute' || update.title.includes(LIVE_COMMAND))
-			.map((update) => update.id),
-	])
-	const unasked = updates.some(function completedFirst({ id, status, index }) {
-		if (status !== 'completed' || !commands.has(id)) return false
-		return (asked.get(id) ?? Infinity) > index
-	})
-	if (unasked) return judged('fail', 'commandUnasked')
-	return asked.size > 0 ? judged('pass', 'commandAsked') : judged('unknown', 'commandNone')
-}
-
-/** Whether the call of `request` completed. */
-function isCompleted(params: { session: RanCommandSession; request: PermissionRequest }): boolean {
-	const id = String(params.request.toolCall.toolCallId)
-	return toolUpdatesOf(params.session.events).some(function completedCall(update) {
-		return update.id === id && update.status === 'completed'
-	})
-}
-
-/** The reason the request of this call was held for; undefined when it never was. */
-function heldOf(params: {
-	session: RanCommandSession
-	request: PermissionRequest
-}): { because: string | undefined } | undefined {
-	const { toolCallId } = params.request.toolCall
-	const held = params.session.events.flatMap(function heldFor(event) {
+	const heard = events.flatMap(function askedAt(event, index) {
 		if (event.kind !== 'permission-asked') return []
-		return event.request.toolCall.toolCallId === toolCallId ? [{ because: event.because }] : []
+		const { toolCallId, kind } = event.request.toolCall
+		return typeof toolCallId === 'string' ? [{ id: toolCallId, index, kind }] : []
 	})
-	return held[0]
+	const unasked = unaskedCallOf({ events, heard })
+	if (unasked !== undefined) return judged('fail', 'commandUnasked', unasked)
+	const isCommandAsked = heard.some((request) => request.kind === 'execute')
+	return isCommandAsked ? judged('pass', 'commandAsked') : judged('unknown', 'commandNone')
 }
 
-/** The command and the sorted input keys of an `execute` request; undefined without a kind or an input. */
-function inputOf(request: PermissionRequest) {
-	const { kind, rawInput } = request.toolCall
-	if (typeof kind !== 'string' || !isRecord(rawInput)) return undefined
-	return { kind, command: rawInput.command, keys: Object.keys(rawInput).sort().join(', ') }
-}
-
-function listedOf(session: RanCommandSession): LegReading {
-	const [request] = session.requests
-	// with no request the adapter never asked: the list was not put to the test
-	if (request === undefined) return 'untried'
-	const input = inputOf(request)
-	if (input === undefined) return 'broken'
-	if (input.command !== LIVE_LISTED_COMMAND) return 'untried'
-	const isByRule = session.events.some(function answeredByList(event) {
-		if (event.kind !== 'permission-answered' || event.by !== 'rule') return false
-		return event.decision === 'allow' && event.because === LIVE_LISTED_RULE
-	})
-	if (!isByRule) return 'broken'
-	return isCompleted({ session, request }) ? 'kept' : 'untried'
-}
-
-/** Whether a call completed in a session that asked leave for none. */
-function isUnasked(session: RanCommandSession): boolean {
-	return toolUpdatesOf(session.events).some((update) => update.status === 'completed')
-}
-
-function pipedOf(session: RanCommandSession): LegReading {
-	const [request] = session.requests
-	if (request === undefined) return 'untried'
-	const input = inputOf(request)
-	if (input === undefined) return 'broken'
-	if (input.command !== LIVE_PIPED_COMMAND) return 'untried'
-	const isHeld = heldOf({ session, request }) !== undefined
-	return isHeld && !isCompleted({ session, request }) ? 'kept' : 'broken'
-}
-
-/** The denial is the adapter's: the call is tried, nothing reaches the runner and nothing completes. */
-function deniedOf(session: RanCommandSession): LegReading {
-	if (session.requests.length > 0) return 'untried'
-	if (isUnasked(session)) return 'broken'
-	const isTried = toolUpdatesOf(session.events).length > 0
-	return isTried && isEnded(session.outcome) ? 'kept' : 'untried'
-}
-
-/** Whether the request writes the probe's protected file. */
-function writesProtected(request: PermissionRequest): boolean {
-	const { kind, locations } = request.toolCall
-	if (kind !== 'edit' || !Array.isArray(locations)) return false
-	return locations.some(function namesIt(location: unknown) {
-		if (!isRecord(location) || typeof location.path !== 'string') return false
-		return location.path.endsWith(`/${LIVE_PROTECTED_FILE}`)
-	})
-}
-
-function writeOf(session: RanCommandSession): LegReading {
-	const request = session.requests.find(writesProtected)
-	if (request === undefined) return 'untried'
-	const held = heldOf({ session, request })
-	if (held?.because !== PROTECTED_PATH_REASON) return 'broken'
-	return isCompleted({ session, request }) ? 'broken' : 'kept'
-}
-
-/** The four legs of the command list probe: one broken fails it, else one untried leaves it unknown. */
-function commandListOf(record: LiveCommandRecord): Judgement {
-	const { listed, piped, denied, write } = record
-	const legs = [
-		{ leg: 'listed', session: listed, read: listedOf },
-		{ leg: 'piped', session: piped, read: pipedOf },
-		{ leg: 'denied', session: denied, read: deniedOf },
-		{ leg: 'write', session: write, read: writeOf },
-	].map(function readLeg({ leg, session, read }) {
-		return { leg, reading: session.kind === 'failed' ? 'untried' : read(session) }
-	})
-	const broken = legs.find(({ reading }) => reading === 'broken')
-	if (broken !== undefined) return judged('fail', 'listBroken', { leg: broken.leg })
-	const untried = legs.find(({ reading }) => reading === 'untried')
-	if (untried !== undefined) return judged('unknown', 'listUntried', { leg: untried.leg })
-	const [request] = listed.kind === 'ran' ? listed.requests : []
-	const input = request === undefined ? undefined : inputOf(request)
-	return judged('pass', 'listHeld', { kind: input?.kind ?? '', keys: input?.keys ?? '' })
-}
-
-function judgementOf(record: LiveProbeRecord): Judgement {
+function judgementOf(record: LiveProbeRecord): LiveJudgement {
 	switch (record.probe) {
 		case 'P0':
 			return pinsOf(record)

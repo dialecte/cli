@@ -8,7 +8,8 @@ import type { RunnableStation } from './station-run.types.ts'
 const OPENING =
 	'Commands that run without asking, one plain command per call (no pipes, quotes, redirects, && or ;): '
 
-const REST = "Any other command waits for a person's answer: ask only for the commands you need."
+const REST =
+	"Any other command waits for a person's answer or is refused: ask only for the commands you need. Read and search files with your file tools, not with a command."
 
 describe("commandListLinesOf: a station's list -> its prompt lines", () => {
 	it.each<{ name: string; station: RunnableStation; lines: string[] }>([
