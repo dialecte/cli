@@ -107,7 +107,7 @@ describe('the words of a reopen', () => {
 				template: REOPEN_FIX_NEXT,
 				values: { failing: 'lint, test (windows)', name: '0007-repo-y' },
 				sentence:
-					'fix lint, test (windows) in a reopened station: dialecte lot station 0007-repo-y start test-writer --step <n> --reopen "<why>" (implementer for a production-only fix), then follow lot status; reproduce it by hand with dialecte gate --fast or vitest on the failing files',
+					'fix lint, test (windows) in a reopened station: dialecte lot station 0007-repo-y start test-writer --step <n> --reopen "<why>" (implementer for a production-only fix), then follow lot status; reproduce it by hand with vitest on the failing files',
 			},
 		],
 	])('%s', (_name, { template, values, sentence }) => {

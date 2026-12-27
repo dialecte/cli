@@ -44,6 +44,7 @@
 		"attempt": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
 		"next": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
 		"also": { "type": "array", "items": { "type": "string" } },
+		"tests": { "type": "string" },
 		"questions": {
 			"type": "array",
 			"items": {

@@ -39,6 +39,8 @@ export type PrimeParams = {
 	files: Prime['files']
 	/** Absent when the lot shows none. */
 	handoff?: Prime['handoff']
+	/** The lot's local test set; absent when the lot is told none. */
+	tests?: string
 }
 
 /** What `attemptOf` reads: the walk's answer, the running start of the session read, the lot's events. */

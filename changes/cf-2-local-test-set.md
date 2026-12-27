@@ -1,0 +1,3 @@
+### Added
+
+- In a CI-first repository, `dialecte lot status` and `dialecte lot prime` print a `local tests:` line (`tests` in `--json`) for a lot with a worktree that is not committed, canceled or failed: `dialecte tdd red`, then `dialecte tdd green` with the hook steps a whole one runs first, and the rest (no `gate --fast`, no `gate --full`, no contrib, whole suite or mutation run) left to CI unless a next line or a refusal names it. The prompt of a `test-writer`, `implementer` or `fixer` session started by the runner says it as `Local tests of the lot:`. It is printed only: nothing is refused or recorded.

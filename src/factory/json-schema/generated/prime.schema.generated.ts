@@ -22,6 +22,7 @@ export type Prime = {
 	attempt: number | null
 	next: string | null
 	also: readonly string[]
+	tests?: string
 	questions: readonly { id: string; audience: string; text: string }[]
 	findings: readonly PrimeFinding[]
 	scope: readonly string[]

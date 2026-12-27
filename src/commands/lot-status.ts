@@ -23,6 +23,7 @@ import { snapshotRounds } from '../lib/review-rounds/round-names.ts'
 import { goAheadText } from '../lib/risk/risk-reason.ts'
 import { riskCapOf, riskStandingOf } from '../lib/risk/risk-records.ts'
 import { RISK_EFFORT_BELOW_LINE, RISK_LINE_SOURCE } from '../lib/risk/risk.constants.ts'
+import { LOCAL_TESTS_LINE } from '../lib/session/local-test-set.constants.ts'
 import { keepJsonOf } from '../lib/store/keep-decisions.ts'
 import { lotDamagedExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { keptByDecision } from '../lib/store/lot-keep.ts'
@@ -87,6 +88,8 @@ export function lotStatus(params: {
 	argv: string[]
 	/** The landing reads beyond the files (git, the host), from the caller; files only when left out. */
 	landing?: StatusLanding
+	/** The lot's local test set, from the caller (it reads git); none said when left out. */
+	localTestsOf?: (params: { status: LotStatusJson }) => string | undefined
 }): CommandResult {
 	const read = readArguments({ argv: params.argv, valueOptions: [], flags: STATUS_FLAGS })
 	if (typeof read === 'string')
@@ -107,13 +110,15 @@ export function lotStatus(params: {
 	const checked = readCheckedLotState({ lotFolder, registry, entries })
 	if (checked === undefined) return lotRefusalExit({ lines: [noLotRefusal(id)], json })
 	if ('damage' in checked) return lotDamagedExit({ lotFolder, damage: checked.damage, json })
-	const status = lotStatusOfInput({
+	const derived = lotStatusOfInput({
 		input: withMergedTip({ input: checked.input, lotFolder, landing: params.landing }),
 		keep: checked.keep,
 		lotFolder,
 		entries,
 		landing: params.landing,
 	})
+	const tests = params.localTestsOf?.({ status: derived })
+	const status: LotStatusJson = { ...derived, ...(tests !== undefined && { tests }) }
 	if (!json) return { exitCode: 0, output: textOf(lotStatusLines(status)) }
 	// this command's own JSON (33CO 4.6): the forecast read once, with the registry entries read above; the text shows
 	// none, and the readers of many lots (inbox, lot wait) share lotStatusOf and read no forecast
@@ -410,9 +415,9 @@ function otherFolderNotes(params: {
 }
 
 /**
- * The text form of a status, five lines at most, plus the session line and the skips: the state line, the next station
- * (33L1 D20.2-3), each skip a person signed (read from the lot folder, NXT-1 D3), the session (CB1 D4), the position,
- * the open questions, the checks when not all present, next and also.
+ * The text form of a status, five lines at most, plus the session line, the skips and the local tests line: the state
+ * line, the next station (33L1 D20.2-3), each skip a person signed (read from the lot folder, NXT-1 D3), the session
+ * (CB1 D4), the position, the open questions, the checks when not all present, next, also and the local tests.
  */
 export function lotStatusLines(status: LotStatusJson): string[] {
 	const { station } = status.position ?? {}
@@ -463,7 +468,12 @@ export function lotStatusLines(status: LotStatusJson): string[] {
 			: []
 	const withPosition =
 		position && head.length + scope.length + rest.length + 1 <= limit ? [position] : []
-	return [...head, ...withPosition, ...scope, ...rest]
+	// the local test set has its own slot, outside the budget: it pushes no line out (CF-2 D2)
+	const testsLine =
+		status.tests === undefined
+			? []
+			: [fillMessage({ template: LOCAL_TESTS_LINE, values: { tests: status.tests } })]
+	return [...head, ...withPosition, ...scope, ...rest, ...testsLine]
 }
 
 /**

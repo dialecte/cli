@@ -360,14 +360,14 @@ const ROWS: Row[] = [
 		},
 	},
 	{
-		name: 'N2: the CI-red next line names the manual route: gate --fast or vitest on the failing files',
+		name: 'N2: the CI-red next line names the manual route: vitest on the failing files',
 		run: function nextNamesManualRoute() {
 			const lot = reopenableLot()
 			recordFailingCi(lot)
 
 			return {
 				observed: statusNextOf(lot)?.includes(
-					'dialecte gate --fast or vitest on the failing files',
+					'fix shard 2 in a reopened station: dialecte lot station 0001-repo-x start test-writer --step <n> --reopen "<why>" (implementer for a production-only fix), then follow lot status; reproduce it by hand with vitest on the failing files',
 				),
 				expected: true,
 			}

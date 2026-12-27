@@ -148,6 +148,7 @@ export type LotStatusJson = {
 	kept: LotStatusKept
 	session: LotStatusSession | null
 	reopened?: LotStatusReopened
+	tests?: string
 	forecast?: LotStatusForecast
 }
 

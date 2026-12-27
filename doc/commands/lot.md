@@ -1399,7 +1399,11 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - `dialecte lot status <id> [--json]` derives the lot's state from its records (`working`, `input-required`,
   `ready`, `committed`, `canceled`, `failed`), with the worktree and link checks and the exact next command (the
   text form adds an `also:` line when there is one, five lines at most); it
-  reads files only, runs no git and writes nothing. A real working lot's next station is walked from its
+  reads files only, runs no git and writes nothing, except in a CI-first repository, where for a lot with a worktree
+  that is not committed, canceled or failed, `lot status` and `lot prime` also read the lot's gate config (through
+  git) and print, outside that line limit, `local tests: <what runs on the machine, the rest being CI's>` (`tests` in
+  `--json`; the prompt of a `test-writer`, `implementer` or `fixer` session the runner starts says it as `Local tests
+  of the lot:`). A real working lot's next station is walked from its
   records (`nextStation`: per step test-writer, `tdd red`, test-reviewer at medium or high effort,
   implementer, a whole `tdd green` (the claim; a worktree cli that writes no step events keeps `gate --fast` too);
   per review round its snapshot, reviewer, fixer or adjudicator and the same claim, from the highest reviewed round on: a round below it is not asked, and neither is a round

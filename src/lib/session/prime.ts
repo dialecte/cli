@@ -5,6 +5,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { runningEndCommandOf } from '../store/lot-next.ts'
 import { isTerminalState } from '../store/lot-state.ts'
 import { NEXT_COMMANDS } from '../store/store.constants.ts'
+import { LOCAL_TESTS_LINE } from './local-test-set.constants.ts'
 import { HANDOFF_LINES } from './lot-handoff.constants.ts'
 import { SESSION_LINE_STATES } from './lot-session.constants.ts'
 import { sessionLine } from './lot-session.ts'
@@ -56,6 +57,7 @@ export function primeOf(params: PrimeParams): Prime {
 		files: params.files,
 		thenLine: thenLineOf({ status, running: session.running }),
 		...(params.handoff !== undefined && { handoff: params.handoff }),
+		...(params.tests !== undefined && { tests: params.tests }),
 	}
 }
 
@@ -86,6 +88,9 @@ export function primeLines(params: { prime: Prime; status: LotStatusJson }): str
 						values: { also: prime.also.join(PRIME_TEXTS.alsoSeparator) },
 					}),
 				]),
+		...(prime.tests === undefined
+			? []
+			: [fillMessage({ template: LOCAL_TESTS_LINE, values: { tests: prime.tests } })]),
 		...questionLinesOf({ prime }),
 		...findingLinesOf({ prime }),
 		...scopeLinesOf({ prime }),

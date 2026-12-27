@@ -65,6 +65,7 @@ export function stationPromptOf(params: {
 			count: prime.questions.length,
 		}),
 		...shellLinesOf({ station, form }),
+		...localTestsLinesOf({ prime, station, form }),
 		lines.record,
 		NEVER_LINE,
 		...verdictLinesOf({ verdicts }),
@@ -78,10 +79,26 @@ function shellLinesOf(params: {
 }): readonly string[] {
 	const { station, form } = params
 	if (form === 'print') return [STATION_PROMPT_LINES.shellDenied]
-	const isReview = STATIONS.some(function reviewsAs(definition) {
-		return definition.name === station && definition.access === 'review'
-	})
+	const isReview = accessOf({ station }) === 'review'
 	return [...commandListLinesOf({ station }), ...(isReview ? STATION_REVIEW_LINES : [])]
+}
+
+/** The lot's local test set, for a station that edits and has a shell; none when the prime names no set. */
+function localTestsLinesOf(params: {
+	prime: Prime
+	station: RunnableStation
+	form: 'session' | 'print'
+}): readonly string[] {
+	const { prime, station, form } = params
+	const { tests } = prime
+	if (tests === undefined || form === 'print' || accessOf({ station }) !== 'edit') return []
+	return [filledOf({ template: STATION_PROMPT_LINES.localTests, values: { tests } })]
+}
+
+function accessOf(params: { station: RunnableStation }) {
+	return STATIONS.find(function namedAs(definition) {
+		return definition.name === params.station
+	})?.access
 }
 
 function positionOf(params: { prime: Prime }): string {

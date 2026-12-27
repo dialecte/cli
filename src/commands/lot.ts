@@ -37,6 +37,7 @@ import { linesOf, textOf } from '../lib/print/print.ts'
 import { formOfLotVerb } from '../lib/review-rounds/review-round-verbs.ts'
 import { REVIEW_ROUND_VALUE_OPTIONS } from '../lib/review-rounds/review-rounds.constants.ts'
 import { effortOfClass, isEffort } from '../lib/risk/risk-records.ts'
+import { lotLocalTestsOf } from '../lib/session/local-test-set.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
 import { caseFileHashOf, caseFileMovedRefusalOf } from '../lib/store/case-file-hash.ts'
@@ -357,6 +358,7 @@ export function runLot(params: {
 		return lotStatus({
 			cwd: params.cwd,
 			argv: words,
+			localTestsOf: lotLocalTestsOf,
 			landing: {
 				...statusLandingOf(params.host ?? createHost()),
 				designNextOf: function designNextOf(read) {
