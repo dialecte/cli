@@ -10,10 +10,10 @@ import { describe, expect, it } from 'vitest'
 import type { RunnableStation } from './station-run.types.ts'
 
 const TESTS =
-	"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one"
+	"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one"
 
 const LOCAL_TESTS_PROMPT_LINE =
-	"Local tests of the lot: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one"
+	"Local tests of the lot: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one"
 
 const LINE_OPENING = 'Local tests of the lot:'
 

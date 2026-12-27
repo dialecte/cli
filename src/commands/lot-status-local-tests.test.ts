@@ -147,16 +147,16 @@ describe('lot status says the local test set', { timeout: STORE_CASE_TIMEOUT }, 
 		{
 			name: '1.1 a hook list with check, a test step and rules → check, rules named, under also:, and `tests` in --json',
 			arrange: () => askedOf(linkedLot()),
-			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			tests:
-				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		},
 		{
 			name: '1.2 no hook list → tdd green runs no hook step: rules on the touched files',
 			arrange: () => askedOf(linkedLot({ hook: null })),
-			line: "local tests: dialecte tdd red, then dialecte tdd green; tdd green runs no hook step here, so run dialecte rules on the touched files; a commit's gate --hook may run the full gate's steps. The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green; tdd green runs no hook step here, so run dialecte rules on the touched files; a commit's gate --hook may run the full gate's steps. The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			tests:
-				"dialecte tdd red, then dialecte tdd green; tdd green runs no hook step here, so run dialecte rules on the touched files; a commit's gate --hook may run the full gate's steps. The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+				"dialecte tdd red, then a whole dialecte tdd green; tdd green runs no hook step here, so run dialecte rules on the touched files; a commit's gate --hook may run the full gate's steps. The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		},
 		{
 			name: '1.3 the lot changed its own hook list → the names of the base branch tip',
@@ -169,16 +169,16 @@ describe('lot status says the local test set', { timeout: STORE_CASE_TIMEOUT }, 
 						],
 					}),
 				),
-			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			tests:
-				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		},
 		{
 			name: '1.8 a gate config the cli refuses → exit 0, tdd green refuses until it is repaired',
 			arrange: () => askedOf(linkedLot({ hook: [{ name: 'check' }] })),
-			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it refuses until the gate config is repaired). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it refuses until the gate config is repaired). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			tests:
-				"dialecte tdd red, then a whole dialecte tdd green (it refuses until the gate config is repaired). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+				"dialecte tdd red, then a whole dialecte tdd green (it refuses until the gate config is repaired). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		},
 	])('$name', ({ arrange, line, tests }) => {
 		const answers = answersOf({ verb: 'status', lot: arrange() })
@@ -251,7 +251,7 @@ describe('lot status says the local test set', { timeout: STORE_CASE_TIMEOUT }, 
 			'step 1 of 3',
 			'next: dialecte lot station 0001-repo-x start test-writer --step 1',
 			'also: run the stations, then dialecte lot land 0001-repo-x',
-			"local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			"local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		])
 	})
 
@@ -274,7 +274,7 @@ describe('lot status says the local test set', { timeout: STORE_CASE_TIMEOUT }, 
 			line: answers.line,
 		}).toEqual({
 			next: 'next: dialecte tdd green && dialecte gate --fast',
-			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 		})
 	})
 })
@@ -291,10 +291,10 @@ describe('lot prime says the local test set', { timeout: STORE_CASE_TIMEOUT }, (
 		{
 			name: '1.7 a CI-first lot → the line under also:, and `tests` in --json',
 			arrange: () => askedOf(linkedLot()),
-			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+			line: "local tests: dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			previous: 'also:',
 			tests:
-				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib, no whole suite and no mutation run here, unless a next line or a refusal names one",
+				"dialecte tdd red, then a whole dialecte tdd green (it first runs check, rules). The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one",
 			hasTests: true,
 		},
 		{
