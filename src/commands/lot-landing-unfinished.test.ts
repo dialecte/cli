@@ -33,6 +33,8 @@ afterEach(function restoreEnvironment() {
 const NO_HEAD = { schema: 1, branch: 'feat/x' }
 /** The session line of a ready lot no driving session started: its own slot after the header. */
 const SESSION_LINE = `session (none started: dialecte lot session ${LOT_NAME} start): 0 steps, 0 review rounds (renew at 2 / 2) · tokens n/a`
+const LOCAL_TESTS_LINE =
+	"local tests: dialecte tdd red, then a whole dialecte tdd green; tdd green runs no hook step here, so run dialecte rules on the touched files; a commit's gate --hook may run the full gate's steps. The whole suite is CI's: run no gate --fast, no gate --full, no contrib and no whole suite here, unless a next line or a refusal names one, and a mutation run only when the lot's mutation switch or its brief asks for one"
 const LAND_AGAIN = `dialecte lot land ${LOT_NAME} again finishes it (it reuses an open one)`
 const GITHUB_ORIGIN = 'https://github.com/o/r.git'
 
@@ -224,6 +226,7 @@ describe(
 					'step 1 of 3',
 					'checks: link missing',
 					`next: dialecte lot land ${LOT_NAME}`,
+					LOCAL_TESTS_LINE,
 				],
 			},
 			{
@@ -239,6 +242,7 @@ describe(
 					'step 1 of 3',
 					'checks: link missing',
 					`next: dialecte lot land ${LOT_NAME}`,
+					LOCAL_TESTS_LINE,
 				],
 			},
 			{
