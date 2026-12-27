@@ -76,6 +76,7 @@ export const RUNNER_VERB_WORDS = {
 	cancel: 1,
 	answer: 3,
 	stop: 1,
+	judge: 2,
 } as const
 
 /** The decisions `answer` takes. */

@@ -1,4 +1,7 @@
-/** The command map: the `runner` entry (S-3) and its place in the registry (S-7). */
+/** The command map: the `runner` entry (S-3), its place in the registry (S-7) and its command page. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { COMMAND_DEFINITIONS, COMMAND_MAP } from './command-map.constants.ts'
 import { commandSurfaceOf } from './command-surface.ts'
 import { RUNNER_DEFINITION } from './definitions/runner.constants.ts'
@@ -10,9 +13,14 @@ import type { CommandEntry } from './command-map.types.ts'
 
 const RUN_USAGE = 'dialecte runner run <lot> [--json]'
 
+const JUDGE_USAGE = 'dialecte runner judge <kind> <file> [--json]'
+
+const JUDGE_NOTE =
+	'judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; it reviews nothing, records nothing and saves nothing'
+
 const EXIT_CODES = [
-	'0  run: the station ended with exit 0; the other verbs: done',
-	'1  run: the station ended with a failure outcome (its end recorded with verdict failed or limit), or an end the lot refused; answer: no such pending permission',
+	'0  run: the station ended with exit 0; judge: an answer was given, also when claims differ; the other verbs: done',
+	'1  run: the station ended with a failure outcome (its end recorded with verdict failed or limit), or an end the lot refused; answer: no such pending permission; judge: no answer was given',
 	'2  usage; refused before anything was recorded; a session that is not live',
 ]
 
@@ -68,7 +76,7 @@ describe('the command map: runner', () => {
 		}).toEqual({ after: 'orchestrate', isTheDefinition: true })
 	})
 
-	it('V-0 the entry -> the six sub-verb usage lines and the verbs run, list, attach, send, cancel, answer, stop', () => {
+	it('V-0 the entry -> the seven sub-verb usage lines and the verbs run, list, attach, send, cancel, answer, stop, judge', () => {
 		const entry = entryNamed('runner')
 		const usage = entry?.usage ?? []
 		const verbs = entry === undefined ? [] : commandSurfaceOf({ name: 'runner', entry }).verbs
@@ -81,9 +89,10 @@ describe('the command map: runner', () => {
 				'dialecte runner cancel <session> [--json]',
 				'dialecte runner answer <session> <request> allow|reject [--json]',
 				'dialecte runner stop <session> [--json]',
+				JUDGE_USAGE,
 			]),
 		)
-		expect(verbs).toEqual(['run', 'list', 'attach', 'send', 'cancel', 'answer', 'stop'])
+		expect(verbs).toEqual(['run', 'list', 'attach', 'send', 'cancel', 'answer', 'stop', 'judge'])
 		expect(entry?.notes).toContain(
 			'a reader that falls 1 MiB of live events behind is dropped: attach again to replay',
 		)
@@ -104,5 +113,22 @@ describe('the command map: runner', () => {
 		expect(notes).toContain(
 			'--json - one object per call, attach one frame per line, each described by runner.schema.json (schema 1)',
 		)
+	})
+})
+
+describe('the judge verb in help and on the command page', () => {
+	it('the entry -> a note saying it reviews, records and saves nothing', () => {
+		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
+
+		expect(notes.filter((note) => note.startsWith('judge - '))).toEqual([JUDGE_NOTE])
+	})
+
+	it('doc/commands/runner.md -> the usage line, the verb, its note and its exits', () => {
+		const path = resolve(import.meta.dirname, '../../../doc/commands/runner.md')
+		// the page wraps its notes: compared with every run of blanks as one space
+		const page = readFileSync(path, 'utf8').replace(/\s+/gu, ' ')
+		const wanted = [JUDGE_USAGE, JUDGE_NOTE, ...EXIT_CODES.slice(0, 2), '`stop`, `judge`']
+
+		expect(wanted.filter((text) => !page.includes(text.replace(/\s+/gu, ' ')))).toEqual([])
 	})
 })

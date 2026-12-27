@@ -298,7 +298,7 @@
 		},
 		{
 			"name": "runner",
-			"verbs": ["run", "list", "attach", "send", "cancel", "answer", "stop"],
+			"verbs": ["run", "list", "attach", "send", "cancel", "answer", "stop", "judge"],
 			"flags": ["--json", "--fallback"]
 		},
 		{

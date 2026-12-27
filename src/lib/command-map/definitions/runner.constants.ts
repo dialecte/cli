@@ -16,6 +16,7 @@ export const RUNNER_DEFINITION = defineCommand({
 			'dialecte runner cancel <session> [--json]',
 			'dialecte runner answer <session> <request> allow|reject [--json]',
 			'dialecte runner stop <session> [--json]',
+			'dialecte runner judge <kind> <file> [--json]',
 		],
 		notes: [
 			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row (a --fallback print run's are not); a refusal before the start records nothing",
@@ -28,11 +29,12 @@ export const RUNNER_DEFINITION = defineCommand({
 			'a reader whose connection takes nothing for 5 s is dropped the same way',
 			'send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer a held permission, end the station as stopped',
 			'answer - every shell command the model calls is asked for: a listed one is answered by the runner, a denied one is refused, any other is held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled',
+			'judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; it reviews nothing, records nothing and saves nothing',
 			'--json - one object per call, attach one frame per line, each described by runner.schema.json (schema 1)',
 		],
 		exitCodes: [
-			'0  run: the station ended with exit 0; the other verbs: done',
-			'1  run: the station ended with a failure outcome (its end recorded with verdict failed or limit), or an end the lot refused; answer: no such pending permission',
+			'0  run: the station ended with exit 0; judge: an answer was given, also when claims differ; the other verbs: done',
+			'1  run: the station ended with a failure outcome (its end recorded with verdict failed or limit), or an end the lot refused; answer: no such pending permission; judge: no answer was given',
 			'2  usage; refused before anything was recorded; a session that is not live',
 		],
 		example: 'dialecte runner run 0712',

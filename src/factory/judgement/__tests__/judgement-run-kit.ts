@@ -1,0 +1,249 @@
+/** What the judgement run cases share: a run ready on the fake agent, its turns, and what stops it. */
+import { join } from 'node:path'
+
+import { createSystemClock } from '../../../lib/progress/system-clock.ts'
+import { fakeClaudeRowOf } from '../../runner/__tests__/fake-agent-row.ts'
+import { shortStateHome } from '../../runner/__tests__/relay-kit.ts'
+import { vocabularyFixtureOf } from '../../runner/__tests__/station-kit.ts'
+import { FIRST_USAGE } from '../../runner/__tests__/usage-kit.ts'
+import { RUN_BUDGET } from '../../runner/run-budget.constants.ts'
+import { JSON_RPC_RATE_LIMITED } from '../../runner/runner.constants.ts'
+import { runJudgement } from '../run-judgement.ts'
+import { claimOf, judgedFoldersOf, sha256Of, shippedKindBytesOf } from './judgement-kit.ts'
+
+import { expect, onTestFinished } from 'vitest'
+
+import type {
+	FakeAcpScript,
+	FakeTurn,
+	FakeTurnStep,
+} from '../../runner/__tests__/fake-acp-script.types.ts'
+import type { JudgementDeps } from '../judgement.types.ts'
+import type { Claim } from './judgement-kit.ts'
+
+const PERMISSION_OPTIONS = [
+	{ optionId: 'yes', name: 'Allow', kind: 'allow_once' },
+	{ optionId: 'no', name: 'Reject', kind: 'reject_once' },
+]
+
+export function asked(toolCall: { kind: string; rawInput?: unknown; path?: string }): FakeTurnStep {
+	const { kind, rawInput, path } = toolCall
+	return {
+		kind: 'permission',
+		options: PERMISSION_OPTIONS,
+		toolCall: {
+			title: 'a tool',
+			kind,
+			...(rawInput !== undefined && { rawInput }),
+			...(path !== undefined && { locations: [{ path }] }),
+		},
+	}
+}
+
+export function endingTurnOf(stopReason: string): FakeTurn {
+	const claims = [claimOf({ at: 'src/ended.ts:2' })]
+	return {
+		steps: [{ kind: 'chunk', text: answerTextOf(claims) }],
+		end: { kind: 'result', stopReason },
+	}
+}
+
+export const JUDGED_TEXT = 'first\nsecond\nthird\n'
+
+/** An agent's message holding these claims as its answer. */
+export function answerTextOf(claims: readonly Claim[]): string {
+	return `Read.\n\n\`\`\`json\n${JSON.stringify({ claims })}\n\`\`\``
+}
+
+/** One turn: the steps, then the message, ending with `usage` served by `model-s`. */
+export function messageTurnOf(params: {
+	text: string
+	steps?: readonly FakeTurnStep[]
+	usage?: typeof FIRST_USAGE
+}): FakeTurn {
+	const { text, steps = [], usage = FIRST_USAGE } = params
+	return {
+		steps: [...steps, { kind: 'chunk', text }],
+		end: {
+			kind: 'result',
+			stopReason: 'end_turn',
+			usage,
+			modelUsage: [{ model: 'model-s', token_count: 1 }],
+		},
+	}
+}
+
+export type JudgedFolders = ReturnType<typeof judgedFoldersOf>
+
+export type RunCase = {
+	turns?: (folders: JudgedFolders) => readonly FakeTurn[]
+	script?: Partial<FakeAcpScript>
+	/** What the case changes of the deps. */
+	deps?: (base: JudgementDeps) => Partial<JudgementDeps>
+	kind?: string
+	file?: string
+}
+
+/** A judgement ready to run on the fake agent, from `src` of its repository; `run` turns nothing into a value. */
+export function judgementRunOf(params: RunCase = {}) {
+	const { turns, script, deps: change, kind = 'design-facts', file = 'DESIGN-A.md' } = params
+	const folders = judgedFoldersOf()
+	const home = shortStateHome()
+	const fake = fakeClaudeRowOf({ script: { ...script, turns: turns?.(folders) ?? [] } })
+	onTestFinished(function removeAgent() {
+		fake.dispose()
+		home.dispose()
+	})
+	const subject = { name: 'DESIGN-A.md', hash: sha256Of(JUDGED_TEXT), text: JUDGED_TEXT }
+	const tree = { root: folders.repository, head: 'a'.repeat(40), changed: false }
+	const bytes = shippedKindBytesOf({ name: 'design-facts' }) ?? Buffer.from('')
+	const base: JudgementDeps = {
+		vocabulary: vocabularyFixtureOf(),
+		tiersAt: () => vocabularyFixtureOf().tiers,
+		findExecutable: ({ word }) => word,
+		rows: { acp: [fake.row], print: [] },
+		clock: createSystemClock(),
+		stateHome: { environment: home.env },
+		bounds: { stallMs: 5_000, budget: RUN_BUDGET },
+		onInterrupt: () => () => undefined,
+		interrupted: () => false,
+		kindFile: ({ name }) => (name === 'design-facts' ? bytes : undefined),
+		kindNames: () => ['design-facts', 'other-kind'],
+		subjectOf: () => subject,
+		treeOf: () => tree,
+	}
+	const deps = { ...base, ...change?.(base) }
+	const started: unknown[] = []
+	function run() {
+		return runJudgement({
+			kind,
+			file,
+			cwd: join(folders.repository, 'src'),
+			deps,
+			onStarted: (each) => void started.push(each),
+		})
+	}
+	return { run, fake, folders, subject, tree, bytes, started }
+}
+
+/** Each thing that stops a run before its agent, from the last one looked at to the first. */
+export const NOT_INSTALLED: RunCase = { deps: () => ({ findExecutable: () => undefined }) }
+export function noTierDepsOf(base: JudgementDeps) {
+	const vocabulary = { ...base.vocabulary, modelAlias: () => undefined }
+	return { findExecutable: () => undefined, vocabulary }
+}
+export function noTreeDepsOf(base: JudgementDeps) {
+	return { ...noTierDepsOf(base), treeOf: () => undefined }
+}
+export function noFileDepsOf(base: JudgementDeps) {
+	return { ...noTreeDepsOf(base), subjectOf: () => ({ why: 'it is empty' }) }
+}
+
+export function brokenKindOf() {
+	return Buffer.from(
+		'---\nname: design-facts\ndescription: d\ntier: slow\naccess: read\n---\n{text}\n',
+	)
+}
+
+export const OTHER_VERSION: Partial<FakeAcpScript> = {
+	initialize: {
+		protocolVersion: 1,
+		agentInfo: { name: 'a', version: '9' },
+		agentCapabilities: {},
+	},
+}
+export const ASKS_SIGN_IN: Partial<FakeAcpScript> = {
+	session: {
+		sessionId: 's',
+		models: [],
+		model: 'x',
+		modes: ['default'],
+		mode: 'default',
+		authRequiredOnNew: 'no',
+	},
+}
+export const NO_SUCH_MODEL: Partial<FakeAcpScript> = {
+	session: {
+		sessionId: 's',
+		models: [{ value: 'haiku' }],
+		model: 'haiku',
+		modes: ['default'],
+		mode: 'default',
+	},
+}
+
+const USED_UP: FakeTurn = {
+	steps: [{ kind: 'usage', used: 2_000, size: 200_000 }],
+	end: { kind: 'result', stopReason: 'end_turn' },
+}
+
+/** The ends of a first turn that fail a run. */
+export const FIRST_PROMPT_FAILURES: {
+	name: string
+	turns: readonly FakeTurn[]
+	bounds?: Partial<JudgementDeps['bounds']>
+	outcome: Record<string, unknown>
+}[] = [
+	{
+		name: 'a turn silent past the stall bound',
+		turns: [{ steps: [{ kind: 'wait-for-cancel' }], end: { kind: 'cancelled' } }],
+		bounds: { stallMs: 200 },
+		outcome: { kind: 'stalled', silentMs: expect.any(Number) },
+	},
+	{
+		name: 'a context over the budget',
+		turns: [USED_UP],
+		bounds: { budget: { ...RUN_BUDGET, maxContextTokens: 1_000 } },
+		outcome: { kind: 'budget', stoppedBy: 'runner', limit: 'maxContextTokens' },
+	},
+	{
+		name: 'a rate limit',
+		turns: [{ steps: [], end: { kind: 'error', code: JSON_RPC_RATE_LIMITED, message: 'no' } }],
+		outcome: { kind: 'rate-limited' },
+	},
+	{
+		name: 'an agent that exits',
+		turns: [{ steps: [], end: { kind: 'exit', code: 1 } }],
+		outcome: { kind: 'exited', exit: expect.objectContaining({ code: 1 }) },
+	},
+	{
+		name: 'a sound answer on a turn that ran out of tokens',
+		turns: [endingTurnOf('max_tokens')],
+		outcome: { kind: 'ended', stopReason: 'max_tokens' },
+	},
+	{
+		name: 'a sound answer on a turn the model refused',
+		turns: [endingTurnOf('refusal')],
+		outcome: { kind: 'ended', stopReason: 'refusal' },
+	},
+]
+
+/** The ends of the second turn, after a fault of form. */
+export const SECOND_PROMPT_FAILURES: {
+	name: string
+	second: FakeTurn
+	bounds?: Partial<JudgementDeps['bounds']>
+	outcome: Record<string, unknown>
+}[] = [
+	{
+		name: 'the agent exiting',
+		second: { steps: [], end: { kind: 'exit', code: 1 } },
+		outcome: { kind: 'exited' },
+	},
+	{
+		name: 'silence past the stall bound',
+		second: { steps: [{ kind: 'wait-for-cancel' }], end: { kind: 'cancelled' } },
+		bounds: { stallMs: 200 },
+		outcome: { kind: 'stalled' },
+	},
+	{
+		name: 'a sound answer on a turn that ran out of tokens',
+		second: endingTurnOf('max_tokens'),
+		outcome: { kind: 'ended', stopReason: 'max_tokens' },
+	},
+	{
+		name: 'a sound answer on a turn the model refused',
+		second: endingTurnOf('refusal'),
+		outcome: { kind: 'ended', stopReason: 'refusal' },
+	},
+]

@@ -45,6 +45,7 @@ describe('every shipped schema against the subset (T-4)', () => {
 				'dialecterc-local.schema.json',
 				'dialecterc.schema.json',
 				'handoff-1.schema.json',
+				'judgement-answer.schema.json',
 				'keep-decision.schema.json',
 				'lot-answer.schema.json',
 				'lot-exit.schema.json',

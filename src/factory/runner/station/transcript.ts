@@ -16,11 +16,13 @@ function chunkOf(params: { event: RunnerEvent }): string | undefined {
 
 /**
  * Reads a session's prompts from its events: each prompt's outcome and the agent's last message of it (the chunks
- * since its last tool call).
+ * since its last tool call). Of that message the last `limit` characters are kept, and a prompt that lost text
+ * says `cut`.
  */
-export function transcriptOf(params: { session: RunnerSession }): Transcript {
+export function transcriptOf(params: { session: RunnerSession; limit?: number }): Transcript {
+	const { limit = TRANSCRIPT_TEXT_LIMIT } = params
 	const ended: EndedPrompt[] = []
-	let current: { from: 'runner' | 'outside'; text: string } | undefined
+	let current: Omit<EndedPrompt, 'outcome'> | undefined
 	let afterTool = false
 	const unsubscribe = params.session.subscribe({
 		listener(event) {
@@ -30,7 +32,7 @@ export function transcriptOf(params: { session: RunnerSession }): Transcript {
 				return
 			}
 			if (event.kind === 'prompt-ended' && current !== undefined) {
-				ended.push({ outcome: event.outcome, text: current.text, from: current.from })
+				ended.push({ outcome: event.outcome, ...current })
 				current = undefined
 				return
 			}
@@ -41,7 +43,9 @@ export function transcriptOf(params: { session: RunnerSession }): Transcript {
 			const chunk = chunkOf({ event })
 			if (chunk === undefined || current === undefined) return
 			const text = afterTool ? chunk : `${current.text}${chunk}`
-			current = { from: current.from, text: text.slice(-TRANSCRIPT_TEXT_LIMIT) }
+			// a new message starts afresh: what an earlier one lost is no part of it
+			const isCut = text.length > limit || (!afterTool && current.cut === true)
+			current = { from: current.from, text: text.slice(-limit), ...(isCut && { cut: true }) }
 			afterTool = false
 		},
 	})

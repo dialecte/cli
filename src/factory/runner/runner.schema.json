@@ -9,6 +9,7 @@
 		{ "$ref": "#/$defs/frame" },
 		{ "$ref": "#/$defs/ack" },
 		{ "$ref": "#/$defs/refusal" },
+		{ "$ref": "#/$defs/judgement" },
 		{ "$ref": "lot-exit.schema.json#/$defs/error" }
 	],
 	"$defs": {
@@ -419,6 +420,253 @@
 					}
 				}
 			}
+		},
+		"settledClaim": {
+			"description": "One claim of a judgement's answer, with what the engine takes it for.",
+			"type": "object",
+			"required": ["line", "claim", "result", "note", "settled"],
+			"additionalProperties": false,
+			"properties": {
+				"line": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"claim": {
+					"type": "string"
+				},
+				"result": {
+					"enum": ["holds", "differs", "not-found", "absent"]
+				},
+				"at": {
+					"type": "string"
+				},
+				"note": {
+					"type": "string"
+				},
+				"settled": {
+					"enum": ["holds", "differs", "not-found", "absent", "unproven"]
+				}
+			}
+		},
+		"judgement": {
+			"description": "`runner judge`: the kind and the file judged, the head read, how the run ended and what it observed.",
+			"oneOf": [
+				{
+					"type": "object",
+					"required": [
+						"schema",
+						"kind",
+						"judgementKind",
+						"kindHash",
+						"file",
+						"fileHash",
+						"head",
+						"changed",
+						"state",
+						"claims",
+						"refusedLooks",
+						"observation"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"schema": {
+							"const": 1
+						},
+						"kind": {
+							"const": "judgement"
+						},
+						"judgementKind": {
+							"type": "string",
+							"minLength": 1
+						},
+						"kindHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"file": {
+							"type": "string",
+							"minLength": 1
+						},
+						"fileHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"head": {
+							"type": "string",
+							"minLength": 1
+						},
+						"changed": {
+							"type": "boolean"
+						},
+						"state": {
+							"const": "answered"
+						},
+						"claims": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"$ref": "#/$defs/settledClaim"
+							}
+						},
+						"refused": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string"
+							}
+						},
+						"refusedLooks": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"observation": {
+							"$ref": "#/$defs/acpObservation"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": [
+						"schema",
+						"kind",
+						"judgementKind",
+						"kindHash",
+						"file",
+						"fileHash",
+						"head",
+						"changed",
+						"state",
+						"faults",
+						"refusedLooks",
+						"observation"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"schema": {
+							"const": 1
+						},
+						"kind": {
+							"const": "judgement"
+						},
+						"judgementKind": {
+							"type": "string",
+							"minLength": 1
+						},
+						"kindHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"file": {
+							"type": "string",
+							"minLength": 1
+						},
+						"fileHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"head": {
+							"type": "string",
+							"minLength": 1
+						},
+						"changed": {
+							"type": "boolean"
+						},
+						"state": {
+							"const": "invalid-answer"
+						},
+						"faults": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string"
+							}
+						},
+						"refused": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string"
+							}
+						},
+						"refusedLooks": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"observation": {
+							"$ref": "#/$defs/acpObservation"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"required": [
+						"schema",
+						"kind",
+						"judgementKind",
+						"kindHash",
+						"file",
+						"fileHash",
+						"head",
+						"changed",
+						"state",
+						"outcome",
+						"refusedLooks",
+						"observation"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"schema": {
+							"const": 1
+						},
+						"kind": {
+							"const": "judgement"
+						},
+						"judgementKind": {
+							"type": "string",
+							"minLength": 1
+						},
+						"kindHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"file": {
+							"type": "string",
+							"minLength": 1
+						},
+						"fileHash": {
+							"type": "string",
+							"minLength": 1
+						},
+						"head": {
+							"type": "string",
+							"minLength": 1
+						},
+						"changed": {
+							"type": "boolean"
+						},
+						"state": {
+							"const": "failed"
+						},
+						"outcome": {
+							"$ref": "#/$defs/stationOutcome"
+						},
+						"refused": {
+							"type": "array",
+							"minItems": 1,
+							"items": {
+								"type": "string"
+							}
+						},
+						"refusedLooks": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"observation": {
+							"$ref": "#/$defs/acpObservation"
+						}
+					}
+				}
+			]
 		},
 		"liveSession": {
 			"description": "A live session whose relay answered: its lot and station.",
