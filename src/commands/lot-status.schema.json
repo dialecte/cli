@@ -991,6 +991,9 @@
 				"reopened": {
 					"$ref": "#/$defs/reopened"
 				},
+				"tests": {
+					"type": "string"
+				},
 				"forecast": {
 					"$ref": "#/$defs/forecast"
 				}

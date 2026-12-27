@@ -13,6 +13,7 @@ import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readReviewLedger } from '../lib/review-rounds/ledger-rounds.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { handedOverOf } from '../lib/session/handed-over.ts'
+import { lotLocalTestsOf } from '../lib/session/local-test-set.ts'
 import { readHandoff } from '../lib/session/lot-handoff.ts'
 import { lotSessionOf } from '../lib/session/lot-session.ts'
 import { primeLines, primeOf } from '../lib/session/prime.ts'
@@ -69,6 +70,7 @@ export function lotPrime(params: LotPrimeParams): CommandResult {
 				: handedOverOf({ timeline, worktree }),
 		files: filesOf({ lotFolder }),
 		handoff: readHandoff({ root: input.identity.repository, lot: status.lot, events }),
+		tests: lotLocalTestsOf({ status }),
 	})
 	return json
 		? { exitCode: 0, output: jsonOf(prime, 2) }

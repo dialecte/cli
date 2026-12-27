@@ -16,6 +16,7 @@ export const STATION_PROMPT_LINES = {
 	questions: 'Open questions: {count}',
 	question: '{id} ({audience}): {text}',
 	entryIndent: '  ',
+	localTests: 'Local tests of the lot: {tests}',
 	shellDenied: 'Shell commands are denied in this run: use your file tools.',
 	record: "Do not run `dialecte lot station`: the runner records this station's start and end.",
 	verdictRequired: 'End your last message with one line: verdict: {words}',
