@@ -82,7 +82,8 @@ import {
 	readTddExemption,
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
-import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
+import { DECLARATION_TEXTS } from '../tdd/package-declaration.constants.ts'
+import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { readRetiredRedsOf } from '../tdd/retired-reds.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
@@ -541,11 +542,13 @@ function tddSection(params: {
 	const exemption = readTddExemption(root)
 	const packageJson = readPackageJson(root)
 	const base = resolveBase({ root, packageJson })
-	const declaration = declarationOrManifest({
-		read: readPackageDeclaration({ root }),
-		packageJson,
-	})
-	if (exemption.kind === 'exempt')
+	const read = readPackageDeclaration({ root })
+	const declaration = 'unread' in read ? undefined : read.declaration
+	if ('unread' in read) {
+		const values = { text: read.unread.text }
+		lines.push(plainLine(fillMessage({ template: DECLARATION_TEXTS.unreadCard, values })))
+	}
+	if (exemption.kind === 'exempt' && declaration)
 		lines.push(exemptLineOf({ root, declaration, base, reason: exemption.reason }))
 	const ledger = readLedger(root)
 	const { acceptances, revisions } = checkedDeclarationsOf({ root, ledger })
@@ -602,7 +605,7 @@ function tddSection(params: {
 	if (change !== undefined && 'unread' in change.presence)
 		lines.push(plainLine(change.presence.unread.text))
 	const revisedHelpers =
-		change !== undefined && !('unread' in change.presence)
+		declaration && change !== undefined && !('unread' in change.presence)
 			? listRevisedHelpers({
 					ledger,
 					testCode: hashChangedTestCode({

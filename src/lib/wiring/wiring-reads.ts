@@ -10,12 +10,11 @@ import { readDesignLines } from '../design/design-records.ts'
 import { DESIGN_COPY_EXTENSION } from '../design/design.constants.ts'
 import { CAT_FILE_HEADER_PATTERN } from '../git.constants.ts'
 import { readFilesAtRevision, readGit } from '../git.ts'
-import { readPackageJson } from '../package-json.ts'
 import { normaliseScopeEntry } from '../store/brief-scope.ts'
 import { readIdentity } from '../store/identity.ts'
 import { briefEntriesOf, briefValueOf, readLotScope } from '../store/lot-records.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
-import { declarationOrManifest, packageDeclarationAt } from '../tdd/package-declaration.ts'
+import { packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { wiringFaultsOf, scopeFileOf } from './wiring-faults.ts'
 import { hasWiringHeading, wiringTableOf } from './wiring-sites.ts'
@@ -68,7 +67,10 @@ function readTreesAtRevision(params: {
 	return trees
 }
 
-/** The answers about the scope's files in the repository at `root`, the base being `commit`, the landed head `head`. */
+/**
+ * The answers about the scope's files in the repository at `root`, the base being `commit`, the landed head `head`.
+ * Throws the refusal of an unread declaration.
+ */
 export function wiringPathsOf(params: {
 	root: string
 	commit: string
@@ -102,10 +104,9 @@ export function wiringPathsOf(params: {
 		params.head === undefined
 			? undefined
 			: readTextsAt({ root, commit: params.head, files: oldFiles })
-	const declaration = declarationOrManifest({
-		read: packageDeclarationAt({ root, commit: params.commit }),
-		packageJson: readPackageJson(root),
-	})
+	const read = packageDeclarationAt({ root, commit: params.commit })
+	if ('unread' in read) throw new Error(read.unread.text)
+	const { declaration } = read
 	const syncOutputs = readSyncOutputs(root)
 	return {
 		existsAtBase: (file) => atBase.has(file),

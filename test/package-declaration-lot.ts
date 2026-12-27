@@ -1,6 +1,8 @@
 /** Scratch lots on a branch of `main`, each with what its `package.json` declares at the base and in the lot. */
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { readPackageDeclaration } from '../src/lib/tdd/package-declaration.ts'
 import {
 	API_PAGE,
 	BASE_DIALECTE,
@@ -8,6 +10,7 @@ import {
 	ROOT_DIALECTE,
 } from './package-declaration-lot.constants.ts'
 import { createScratchRepository, git, temporaryFolder, writeFiles } from './scratch-repository.ts'
+import { createVitestPackage } from './scratch-vitest-package.ts'
 
 import type { DeclarationLot } from './package-declaration-lot.types.ts'
 
@@ -96,4 +99,43 @@ export function unresolvedBaseLot(params: { ref?: string }): DeclarationLot {
 /** A committed edit of the declaration, read with `--base HEAD`. */
 export function editedLotFromHead(): DeclarationLot {
 	return { ...editedLot({ committed: true }), ref: 'HEAD' }
+}
+
+/** Names, in the worktree's `package.json` of `root`, a base branch that does not exist: the lot base cannot be resolved. */
+export function unresolveBase(root: string): void {
+	const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+	const dialecte = { ...manifest.dialecte, baseBranch: 'nowhere' }
+	const text = `${JSON.stringify({ ...manifest, dialecte }, null, '\t')}\n`
+	writeFiles({ root, files: { 'package.json': text } })
+}
+
+/** The refusal of the declaration of `root`, as its reader words it; throws when it reads. */
+export function unreadTextOf(root: string): string {
+	const read = readPackageDeclaration({ root })
+	if (!('unread' in read)) throw new Error(`the declaration of ${root} reads`)
+	return read.unread.text
+}
+
+/** A vitest package on `lot` whose base `package.json` does not parse, repaired in the work tree with `dialecte`. */
+export function repairedVitestLot(params: { dialecte?: Record<string, unknown> } = {}): string {
+	const root = createVitestPackage({})
+	writeFiles({ root, files: { 'package.json': '{' } })
+	commitAll(root)
+	git({ root, args: ['checkout', '-q', '-b', 'lot'] })
+	const manifest = {
+		name: 'demo',
+		type: 'module',
+		devDependencies: { vitest: '^4.1.8' },
+		...(params.dialecte && { dialecte: params.dialecte }),
+	}
+	writeFiles({ root, files: { 'package.json': `${JSON.stringify(manifest, null, '\t')}\n` } })
+	return root
+}
+
+/** The line of the declaration of `root` saying whose counts; throws when its reader gives none. */
+export function declarationNoteOf(root: string): string {
+	const read = readPackageDeclaration({ root })
+	if ('unread' in read || read.note === undefined)
+		throw new Error(`the declaration of ${root} has no note`)
+	return read.note
 }

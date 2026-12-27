@@ -42,11 +42,7 @@ import { createStepProgress } from '../progress/step-progress.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
-import {
-	declarationOfManifest,
-	declarationOrManifest,
-	readPackageDeclaration,
-} from '../tdd/package-declaration.ts'
+import { declarationOfManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { testsRecordFolderOf } from '../tdd/tests-record.ts'
@@ -161,13 +157,15 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
 	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
 	// the declaration, read once at the lot base: every step that judges a file takes it
-	const declaration =
+	const read =
 		base === undefined
-			? declarationOfManifest(packageJson)
-			: declarationOrManifest({
-					read: readPackageDeclaration({ root: params.cwd }),
-					packageJson,
-				})
+			? { declaration: declarationOfManifest(packageJson) }
+			: readPackageDeclaration({ root: params.cwd })
+	if ('unread' in read) {
+		const line = nothingRunLine({ command: 'gate', why: read.unread.text })
+		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
+	}
+	const { declaration } = read
 	const guards = runHookGuards({
 		cwd: params.cwd,
 		declaration,
@@ -206,6 +204,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		guards,
 		fallbackLine,
 		syncOutputs,
+		...('note' in read && { note: read.note }),
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
@@ -743,6 +742,8 @@ async function runOwnHookSteps(params: {
 	fallbackLine: string | undefined
 	syncOutputs: SyncOutputs
 	declaration: PackageDeclaration
+	/** The line saying whose declaration counts, when it is not the lot base's: shown under the tdd step. */
+	note?: string
 }): Promise<OwnHookSteps> {
 	const { packageJson, tree } = params.prepared
 	const { results: guardParts, durations: guardDurations } = params.guards
@@ -761,10 +762,11 @@ async function runOwnHookSteps(params: {
 	if (declared !== undefined) {
 		// the skip is no cover for a frozen test edited in an entry: the check runs before it (FRZ-W)
 		const frozen = frozenEditStepOf({ cwd: params.cwd, declaration: params.declaration })
-		const skipped =
+		const answered =
 			'step' in frozen
 				? frozen.step
 				: withUncheckedLine({ result: declaredTddSkipOf(declared), unchecked: frozen.unchecked })
+		const skipped = withDetailLine({ result: answered, line: params.note })
 		if (params.live)
 			for (const line of renderStepLines(skipped)) params.live.writeLine(textOf([line]))
 		return {
@@ -779,7 +781,7 @@ async function runOwnHookSteps(params: {
 		: undefined
 	const running = progress?.start({ name: TDD_STEP.name, detail: HOOK_TDD_STEP_DETAIL })
 	const finishPart = params.recorder.startPart({ name: TDD_STEP.name, heavy: false })
-	const result = await runHookTddStep({
+	const judged = await runHookTddStep({
 		cwd: params.cwd,
 		packageJson,
 		tree,
@@ -787,6 +789,7 @@ async function runOwnHookSteps(params: {
 		syncOutputs: params.syncOutputs,
 		declaration: params.declaration,
 	})
+	const result = withDetailLine({ result: judged, line: params.note })
 	const duration = finishPart()
 	running?.finish(...renderStepLines(result).map((line) => textOf([line])))
 	return {
@@ -794,6 +797,13 @@ async function runOwnHookSteps(params: {
 		durations: new Map([...guardDurations, [result, duration]]),
 		fallback,
 	}
+}
+
+/** `result` with `line` as the first line under it; `result` itself when there is none. */
+function withDetailLine(params: { result: StepResult; line: string | undefined }): StepResult {
+	const { result, line } = params
+	if (line === undefined) return result
+	return { ...result, details: [line, ...(result.details ?? [])] }
 }
 
 /** The own steps' lines, the fallback line (the tier the hook ran) after the guards' and before the other steps'. */

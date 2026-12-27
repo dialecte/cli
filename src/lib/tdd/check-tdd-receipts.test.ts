@@ -14,6 +14,13 @@ import {
 	otherVersionLot,
 	receiptNotWrittenLot,
 } from '../../../test/accept-standing-lot.ts'
+import {
+	commitAll,
+	declarationNoteOf,
+	repairedVitestLot,
+	unreadTextOf,
+	unresolvedBaseLot,
+} from '../../../test/package-declaration-lot.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
@@ -155,4 +162,29 @@ describe('the gate tdd step: guard, a counted accept', () => {
 		},
 		LOT_TDD_SCENARIO_TIMEOUT,
 	)
+})
+
+describe('the gate tdd step over an unread declaration', () => {
+	it('gate --fast, the lot base not resolvable → failed with the refusal', async () => {
+		const { root } = unresolvedBaseLot({})
+
+		const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
+
+		expect(check).toEqual({ status: 'failed', reason: unreadTextOf(root) })
+	})
+
+	it('a base package.json that does not parse, repaired → passes, saying whose declaration counts', async () => {
+		const root = repairedVitestLot()
+		commitAll(root)
+
+		const check = await checkTddReceipts({
+			root,
+			packageJson: readPackageJson(root),
+			measureLot: true,
+		})
+
+		const said = [check.note, check.baseNote, ...(check.lines ?? []), ...(check.details ?? [])]
+		expect(check.status).toBe('passed')
+		expect(said.join('\n')).toContain(declarationNoteOf(root))
+	})
 })

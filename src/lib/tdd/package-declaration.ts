@@ -62,15 +62,6 @@ export function packageDeclarationAt(params: {
 	return declarationAtCommit({ ...params, packageJson: work.manifest })
 }
 
-/** The declaration of a reading; the manifest's own when nothing reads. */
-export function declarationOrManifest(params: {
-	read: PackageDeclarationRead
-	packageJson: PackageJson
-}): PackageDeclaration {
-	const { read } = params
-	return 'unread' in read ? declarationOfManifest(params.packageJson) : read.declaration
-}
-
 /** What a manifest itself declares, with no skill page read. */
 export function declarationOfManifest(packageJson: PackageJson): PackageDeclaration {
 	return declarationOf({ packageJson, pages: [] })

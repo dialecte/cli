@@ -12,6 +12,7 @@ import { readEvents } from '../events/read-events.ts'
 import { branchExists, mainCheckoutAt, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
+import { packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
 import { wiringTableOf } from '../wiring/wiring-sites.ts'
@@ -936,6 +937,11 @@ function wiringFaults(params: {
 	const scope = Array.isArray(params.value.scope) ? (params.value.scope as string[]) : []
 	if (planText === undefined) return []
 	const table = wiringTableOf({ text: planText })
+	const unread =
+		table.faults.length === 0 && brief && root && commit
+			? unreadDeclarationRefusals({ root, commit })
+			: []
+	if (unread.length > 0) return unread
 	const faults: WiringBriefFault[] =
 		table.faults.length > 0 || !brief || !root || !commit
 			? table.faults
@@ -955,6 +961,13 @@ function wiringFaults(params: {
 				: fault.detail
 		return refusalOf({ field, rule: 'wiring', detail })
 	})
+}
+
+/** The declaration the wiring check reads at `commit`, as a `wiring` refusal when it does not read. */
+function unreadDeclarationRefusals(params: { root: string; commit: string }): Refusal[] {
+	const read = packageDeclarationAt(params)
+	if (!('unread' in read)) return []
+	return [refusalOf({ field: 'plan', rule: 'wiring', detail: read.unread.text })]
 }
 
 /** The identities of the real (not simulated) lots of the store. */

@@ -13,10 +13,15 @@ import {
 	OFFSET_FILE,
 	OFFSET_RIGHT,
 } from '../../test/package-declaration-lot.constants.ts'
-import { commitAll } from '../../test/package-declaration-lot.ts'
+import { commitAll, unreadTextOf, unresolveBase } from '../../test/package-declaration-lot.ts'
 import { git, temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
 import { VITEST_FOLDER } from '../../test/scratch-vitest-package.constants.ts'
 import { createVitestPackage } from '../../test/scratch-vitest-package.ts'
+import {
+	createLotVitestPackage,
+	handToImplementer,
+	startTestWriter,
+} from '../../test/tdd-store-lot-package.ts'
 import {
 	TDO_ADD_IMPLEMENTED,
 	TDO_ADD_STUB,
@@ -30,9 +35,13 @@ import { findRoundRed } from '../lib/tdd/round-red.ts'
 import { readLedger } from '../lib/tdd/tdd-files.ts'
 import { WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const ADD_FILE = 'src/add.ts'
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 /** A branch `lot` of a vitest package whose `main` holds `files` and declares `dialecte`. */
 function lotPackage(params: {
@@ -225,3 +234,25 @@ describe('tdd over a declaration the lot edited', { timeout: TDO_GUARD_SCENARIO_
 		expect({ held, changed: roundRed()?.round }).toEqual({ held: 1, changed: undefined })
 	})
 })
+
+describe(
+	'tdd --base with a station open and the lot base not resolvable',
+	{ timeout: TDO_GUARD_SCENARIO_TIMEOUT },
+	() => {
+		it('guard: an implementer station open, a file changed since its start → tdd red --base main is not refused, nothing said unread', async () => {
+			const made = createLotVitestPackage()
+			const { root } = made
+			await startTestWriter(made)
+			writeFiles({ root, files: { [ADD_FILE]: TDO_ADD_STUB, [TDO_CASE.file]: TDO_ADD_TEST } })
+			await handToImplementer({ root })
+			writeFiles({ root, files: { 'src/other.ts': OFFSET_CHANGED } })
+			unresolveBase(root)
+			const text = unreadTextOf(root)
+
+			const red = await tdd({ cwd: root, argv: ['red', '--base', 'main'] })
+
+			expect(red.output).not.toContain(text)
+			expect(red.exitCode).toBe(0)
+		})
+	},
+)

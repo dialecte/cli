@@ -44,7 +44,7 @@ import {
 } from './moved-cases.ts'
 import { askedTargetsOf, movedEntryReadsOf } from './moved-entry-use.ts'
 import { EVERY_CASE_TARGETED } from './orphaned-reds.constants.ts'
-import { declarationOrManifest, readPackageDeclaration } from './package-declaration.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
@@ -129,12 +129,11 @@ export async function readTddStateWithProofs(params: {
 	declaration?: PackageDeclaration
 }): Promise<TddStateWithProofs | TestRunFailure> {
 	const { root, ledger, base, presence } = params
-	const declaration =
-		params.declaration ??
-		declarationOrManifest({
-			read: readPackageDeclaration({ root }),
-			packageJson: params.packageJson,
-		})
+	const read = params.declaration
+		? { declaration: params.declaration }
+		: readPackageDeclaration({ root })
+	if ('unread' in read) return { failure: read.unread.text }
+	const { declaration } = read
 	const testCode = hashChangedTestCode({ root, base, presence, declaration })
 	// one reader of each file's freeze: an open file (edited since or not) is listed open, never unfrozen
 	const freezeOf = freezeReaderOf({ ledger, testCode })

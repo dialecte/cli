@@ -1,6 +1,7 @@
 import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { LastEnd } from './last-end.types.ts'
 import type { ObjectFolders } from './object-route.types.ts'
+import type { StationCheck } from './station-check.types.ts'
 import type { LotStateInput } from './store.types.ts'
 
 /** The moment the check runs at: a station end (the ending station named) or the commit hook. */
@@ -29,6 +30,9 @@ export type FrozenEditFile = { state: 'frozen' | 'open' | 'changed'; file: strin
 
 /** How the ledger now stands to the one the last end read: the same, another, or an end that recorded no count. */
 export type LedgerStanding = 'same' | 'other' | 'uncounted'
+
+/** The answer of a check whose read failed. */
+export type UnreadCheck = Extract<StationCheck, { kind: 'unread' }>
 
 /** The last station end of the lot, as `readLastEnd` answers it. */
 export type EndAnchor = Extract<LastEnd, { kind: 'end' }>

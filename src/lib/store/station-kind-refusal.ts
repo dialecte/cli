@@ -21,7 +21,8 @@ import type { LotIdentity } from './store.types.ts'
 
 /**
  * The check of a start of `station`: `edited` while files of the kinds it writes changed since the last end, or while
- * other files did (the tree books); `unchecked` when that could not be told. Throws when a read it needs fails.
+ * other files did (the tree books); `unchecked` when that could not be told; `unread` when the declaration cannot be
+ * read. Throws when another read it needs fails.
  */
 export function stationKindRefusal(params: {
 	identity: LotIdentity
@@ -36,6 +37,8 @@ export function stationKindRefusal(params: {
 	if (drift === undefined) return { kind: 'clear' }
 	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
 	const values = { verb, station, lot: identity.name }
+	if ('unread' in drift)
+		return unreadCheckOf({ template: TREE_BOOK_LINES.startUnread, values, problem: drift.unread })
 	if (drift.midMerge)
 		return {
 			kind: 'edited',
@@ -57,7 +60,8 @@ export function stationKindRefusal(params: {
 
 /**
  * The tree-book check of `lot snapshot --round <round>` of a store lot, a damaged one too; `clear` when nothing is
- * listed, or when `folder` is no store lot. Throws when a read it needs fails.
+ * listed, or when `folder` is no store lot; `unread` when the declaration cannot be read. Throws when another read it
+ * needs fails.
  */
 export function snapshotTreeRefusal(params: {
 	folder: string
@@ -73,6 +77,10 @@ export function snapshotTreeRefusal(params: {
 	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
 	// the identity of a store lot names it as its folder does
 	const values = { verb, round: String(round), lot: basename(lotFolder) }
+	if ('unread' in drift) {
+		const template = TREE_BOOK_LINES.snapshotUnread
+		return unreadCheckOf({ template, values, problem: drift.unread })
+	}
 	if (drift.midMerge)
 		return {
 			kind: 'edited',
@@ -86,6 +94,19 @@ export function snapshotTreeRefusal(params: {
 		again: TREE_BOOK_LINES.snapshotAgain,
 	})
 	return { kind: 'edited', lines }
+}
+
+/** The refusal over an unread declaration: what is refused, then the reader's own text. */
+function unreadCheckOf(params: {
+	template: string
+	values: Record<string, string>
+	problem: string
+}): StationCheck {
+	const { template, values, problem } = params
+	return {
+		kind: 'unread',
+		lines: [fillMessage({ template, values: { ...values, problem } })],
+	}
 }
 
 /** The own-kind lines: the station writes every listed kind, so it makes the change inside itself. */

@@ -6,7 +6,7 @@
  */
 import { readGit } from '../git.ts'
 import { isRollbackReceipt } from './counting-receipts.ts'
-import { declarationOrManifest, readPackageDeclaration } from './package-declaration.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import {
 	hashEntry,
 	hashProduction,
@@ -44,14 +44,13 @@ export function readProductionState(params: {
 	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for both. */
 	syncOutputs?: SyncOutputs
 }): ProductionState | { refusal: string } {
-	const { root, base, packageJson } = params
+	const { root, base } = params
 	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
-	const declaration =
-		params.declaration ??
-		declarationOrManifest({
-			read: readPackageDeclaration({ root }),
-			packageJson,
-		})
+	const read = params.declaration
+		? { declaration: params.declaration }
+		: readPackageDeclaration({ root })
+	if ('unread' in read) return { refusal: read.unread.text }
+	const { declaration } = read
 	const files: Record<string, string> = {}
 	for (const file of listChangedSince(params)) {
 		if (!isProductionPath({ root, file, declaration, syncOutputs })) continue

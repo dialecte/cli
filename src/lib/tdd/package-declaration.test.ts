@@ -1,3 +1,4 @@
+import { showArguments } from '../../../test/handover-usage.ts'
 /** Which declaration counts for a lot: the lot base's, else the worktree's, or why neither reads. */
 import {
 	API_PAGE,
@@ -18,11 +19,17 @@ import {
 	newPackageLot,
 	unbornLot,
 	unresolvedBaseLot,
+	unreadTextOf,
+	unresolveBase,
 } from '../../../test/package-declaration-lot.ts'
 import { writeFiles } from '../../../test/scratch-repository.ts'
-import { readPackageDeclaration } from './package-declaration.ts'
+import { createHandoverLot } from '../../../test/step-events-handover.ts'
+import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { runHandoverShow } from '../../commands/handover.ts'
+import { wiringPathsOf } from '../wiring/wiring-reads.ts'
+import { packageDeclarationAt, readPackageDeclaration } from './package-declaration.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DeclarationLot } from '../../../test/package-declaration-lot.types.ts'
 
@@ -31,6 +38,10 @@ type Row = {
 	setUp: () => DeclarationLot
 	read: unknown
 }
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
 
 describe('readPackageDeclaration', () => {
 	it.each<Row>([
@@ -113,4 +124,37 @@ describe('readPackageDeclaration', () => {
 			},
 		})
 	})
+})
+
+describe('packageDeclarationAt', () => {
+	it('a commit given, the worktree edited since → the declaration that commit holds', () => {
+		const { root } = editedLot({ committed: true })
+
+		expect(packageDeclarationAt({ root, commit: 'main' })).toEqual({
+			declaration: BASE_DECLARATION,
+		})
+	})
+})
+
+describe('the readers of the declaration over an unread one', () => {
+	it('wiringPathsOf, a worktree package.json that does not parse → refused with the text', () => {
+		const { root } = brokenWorktreeLot()
+		const text = unreadTextOf(root)
+
+		expect(() => wiringPathsOf({ root, commit: 'main', scope: [], rows: [] })).toThrow(text)
+	})
+
+	it(
+		'the hand-over card, the lot base not resolvable → its tdd section says the declaration is unread',
+		{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+		() => {
+			const lot = createHandoverLot()
+			unresolveBase(lot.root)
+			const text = unreadTextOf(lot.root)
+
+			const shown = runHandoverShow({ ...showArguments({ lot }), columns: 600 })
+
+			expect(shown.output).toContain(text)
+		},
+	)
 })

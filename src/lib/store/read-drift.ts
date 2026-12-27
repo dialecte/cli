@@ -5,8 +5,7 @@ import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash
 import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
 import { operationInProgressOf } from '../git-operation.ts'
 import { readGit } from '../git.ts'
-import { readPackageJson } from '../package-json.ts'
-import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
+import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { damagedReasonOf, heldTreeOf, readLastEnd } from './last-end.ts'
 import { FREE_FILE_PATTERN } from './station-kind-refusal.constants.ts'
@@ -15,20 +14,25 @@ import type { LotEvent } from '../events/event.types.ts'
 import type { GeneratedTrees } from '../gate/gate-config.types.ts'
 import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs } from '../tdd/tdd.types.ts'
-import type { ListedFile, StationDrift, UncheckedDrift } from './station-kind-refusal.types.ts'
+import type {
+	ListedFile,
+	StationDrift,
+	UncheckedDrift,
+	UnreadDrift,
+} from './station-kind-refusal.types.ts'
 
 /**
  * The drift of a worktree since the last station end: a merge, squash merge or rebase in progress, or the test and production files
  * that changed outside any station (`driftedOutsideGenerators`); `unchecked`, with why, when the end's tree is lost, or
- * when nothing is listed and a line of the events cannot be read; undefined when there is nothing to report. Throws when
- * a git read of the worktree fails.
+ * when nothing is listed and a line of the events cannot be read; `unread`, with its refusal, when a file differs and the
+ * declaration cannot be read; undefined when there is nothing to report. Throws when a git read of the worktree fails.
  */
 export function readDrift(params: {
 	worktree: string
 	lotFolder: string
 	/** The declaration the caller's run already read: else read here. */
 	declaration?: PackageDeclaration
-}): StationDrift | UncheckedDrift | undefined {
+}): StationDrift | UncheckedDrift | UnreadDrift | undefined {
 	const { worktree, lotFolder } = params
 	const last = readLastEnd({ lotFolder, worktree })
 	const reason = damagedReasonOf({ damaged: last.damaged })
@@ -39,12 +43,11 @@ export function readDrift(params: {
 	if (operationInProgressOf({ root: worktree }) !== undefined) return { midMerge: true }
 	const files = driftedOutsideGenerators({ root: worktree, tree, events: last.later })
 	if (files.length === 0) return damaged
-	const declaration =
-		params.declaration ??
-		declarationOrManifest({
-			read: readPackageDeclaration({ root: worktree }),
-			packageJson: readPackageJson(worktree),
-		})
+	const read = params.declaration
+		? { declaration: params.declaration }
+		: readPackageDeclaration({ root: worktree })
+	if ('unread' in read) return { unread: read.unread.text }
+	const { declaration } = read
 	const syncOutputs = readSyncOutputs(worktree)
 	const listed = files.flatMap(function listedOf(file) {
 		const kind = kindOfFile({ root: worktree, file, declaration, syncOutputs })

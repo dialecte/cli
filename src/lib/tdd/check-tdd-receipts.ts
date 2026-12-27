@@ -30,7 +30,7 @@ import {
 import { movedLines } from './moved-cases.ts'
 import { supersededLinesOf } from './moved-entry-use.ts'
 import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
-import { declarationOrManifest, readPackageDeclaration } from './package-declaration.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import { namesRedOnBaseCase } from './red-on-base-entries.ts'
 /**
  * The `tdd` step of `dialecte gate`: every test-code file changed since the base (HEAD: the uncommitted
@@ -117,24 +117,26 @@ export async function checkTddReceipts(params: {
 	declaration?: PackageDeclaration
 }): Promise<TddCheck> {
 	const { root, packageJson } = params
+	const read = params.declaration
+		? { declaration: params.declaration }
+		: readPackageDeclaration({ root, ref: params.ref })
+	if ('unread' in read) return { status: 'failed', reason: read.unread.text }
 	const head = params.measureLot || params.ref !== undefined ? undefined : readHeadOrNone(root)
 	const resolved =
 		head !== undefined
 			? { commit: head }
 			: (params.base ?? resolveTddBase({ root, packageJson, ref: params.ref }))
 	if ('failure' in resolved) return { status: 'failed', reason: resolved.failure }
-	const check = await judgeTddReceipts({
+	const judged = await judgeTddReceipts({
 		root,
 		packageJson,
 		base: resolved.commit,
 		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
-		declaration:
-			params.declaration ??
-			declarationOrManifest({
-				read: readPackageDeclaration({ root, ref: params.ref }),
-				packageJson,
-			}),
+		declaration: read.declaration,
 	})
+	const note = 'note' in read ? read.note : undefined
+	const check =
+		note === undefined ? judged : { ...judged, details: [note, ...(judged.details ?? [])] }
 	if (!params.measureLot || !('source' in resolved)) return check
 	return { ...check, baseNote: baseNoteOf({ root, base: resolved }) }
 }

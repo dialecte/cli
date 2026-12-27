@@ -8,10 +8,9 @@ import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
-import { readPackageJson } from '../package-json.ts'
 import { STATIONS } from '../stations/station-agents.constants.ts'
 import { createModuleResolver } from '../tdd/module-resolver.ts'
-import { declarationOrManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
+import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { stubOnlyChange } from '../tdd/stub-shape.ts'
 import {
 	isPackageTestCode,
@@ -187,9 +186,18 @@ function judgedCheckOf(args: {
 			: packagesBelow({ root, tree: startTree ?? stretches[0].fromTree })
 	for (const stretch of stretches) {
 		if (treeDiffOf({ root, ...stretch }).length === 0) continue
-		read ??= {
-			declaration: judgedDeclarationOf({ given: params.declaration, root }),
-			syncOutputs: readSyncOutputs(root),
+		if (read === undefined) {
+			const declared = params.declaration
+				? { declaration: params.declaration }
+				: readPackageDeclaration({ root })
+			if ('unread' in declared) {
+				const { verb, lotFolder } = params
+				const lot = params.input.identity.name
+				const problem = declared.unread.text
+				const lines = unreadLinesOf({ verb, station, lot, problem, lotFolder, root })
+				return { kind: 'unread', lines }
+			}
+			read = { declaration: declared.declaration, syncOutputs: readSyncOutputs(root) }
 		}
 		const input = { root, station, ...read, ...stretch }
 		const foreign = foreignFilesOf({ ...input, isUnjudged: below?.holds })
@@ -365,21 +373,6 @@ function startTreeOf(params: {
 	return 'held' in tree
 		? tree
 		: { lost: fillMessage({ template: STATION_ISSUES_LINES.startTreeGone, values }) }
-}
-
-/** The declaration the check judges by: the caller's, else the package's at its lot base. */
-function judgedDeclarationOf(params: {
-	given: PackageDeclaration | undefined
-	root: string
-}): PackageDeclaration {
-	const { root } = params
-	return (
-		params.given ??
-		declarationOrManifest({
-			read: readPackageDeclaration({ root }),
-			packageJson: readPackageJson(root),
-		})
-	)
 }
 
 /** The differing files of a kind the station does not write, less what a generator run made. */
