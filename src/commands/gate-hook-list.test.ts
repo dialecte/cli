@@ -6,6 +6,7 @@ import { runHookIn } from '../../test/gate-hook.ts'
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { countRuns, countingStep, createCounter } from '../../test/scratch-checks.ts'
 import { createScratchRepository } from '../../test/scratch-repository.ts'
+import { GATE_DEFINITION } from '../lib/command-map/definitions/gate.constants.ts'
 import { hashHookGateCommand } from '../lib/gate-records/check-key.ts'
 import { hasScopedHookStep } from '../lib/gate/gate-base.ts'
 import { GateConfigError, resolveHookSteps } from '../lib/gate/gate-config.ts'
@@ -105,7 +106,7 @@ describe('resolveHookSteps', () => {
 		expect(hasScopedHookStep(packageJson)).toBe(scoped)
 	})
 
-	it("the cli's own package.json → the hook runs check and the scoped rules, no test suite (CI runs it)", () => {
+	it("the cli's own package.json → the hook runs check, the guard tests and the scoped rules, no whole test suite (CI runs it)", () => {
 		const packageJson = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'))
 
 		expect(
@@ -115,8 +116,15 @@ describe('resolveHookSteps', () => {
 			})),
 		).toEqual([
 			{ name: 'check', scoped: false },
+			{ name: 'guards', scoped: false },
 			{ name: 'rules', scoped: true },
 		])
+	})
+
+	it("the gate help → names the guard tests among the cli's hook steps", () => {
+		expect(GATE_DEFINITION.entry.notes?.join('\n')).toContain(
+			'check, the guard tests, then rules on the touched files',
+		)
 	})
 })
 

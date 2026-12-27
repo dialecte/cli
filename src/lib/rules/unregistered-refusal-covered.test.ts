@@ -1,6 +1,7 @@
 /**
  * The guard of the keyed refusals: the modules `covered-modules.json` lists, judged by `rules` at the head, hold no
  * `unregistered-refusal` finding and no `invalid-allow` finding (an allow comment cannot silence the rule).
+ * @guard
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'

@@ -1,6 +1,7 @@
 /**
  * The real factory folder held to the boundary: every module it reaches outside itself, through every import
  * channel, is on the pending list and the list holds nothing else; the list is the frozen baseline and only shrinks.
+ * @guard
  */
 import { join } from 'node:path'
 

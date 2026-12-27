@@ -29,6 +29,7 @@ import { PRINT_POOL_SIZE, PRINT_ROW_TIMEOUT } from './test-timing.constants.ts'
 import type { CliProcessRun } from './forged-cli-run.types.ts'
 import type {
 	PrintRow,
+	PrintTableGaps,
 	PrintTableReport,
 	RowKey,
 	RowRuns,
@@ -79,6 +80,27 @@ export function rowKeysOf(): RowKey[] {
 			...verbKeys,
 		]
 	})
+}
+
+/**
+ * The gaps between the rows the map asks for (`keys`) and a table (`rows`), read without running anything: a key with
+ * no row, a row no key names, and a key whose usage line has `--json` and whose row holds neither a JSON form nor a
+ * reason for none.
+ */
+export function printTableGapsOf(params: {
+	keys: readonly RowKey[]
+	rows: Readonly<Record<string, PrintRow>>
+}): PrintTableGaps {
+	const { keys, rows } = params
+	const names = keys.map((each) => each.key)
+	return {
+		missingRows: names.filter((name) => !(name in rows)),
+		staleRows: Object.keys(rows).filter((name) => !names.includes(name)),
+		jsonUnaccounted: keys
+			.filter((each) => each.hasJson && each.key in rows)
+			.filter((each) => !rows[each.key].json && !rows[each.key].noJson)
+			.map((each) => each.key),
+	}
 }
 
 /** Every string a parsed JSON value holds, at any depth, keys included. */
@@ -223,16 +245,10 @@ export async function printReportOf(params: {
 		items: [...derived, ...fixed],
 		work: (scheduled) => runRow({ scheduled, cwdOf }),
 	})
-	const names = keys.map((each) => each.key)
 	return {
-		missingRows: names.filter((name) => !(name in PRINT_ROWS)),
-		staleRows: Object.keys(PRINT_ROWS).filter((name) => !names.includes(name)),
+		...printTableGapsOf({ keys, rows: PRINT_ROWS }),
 		missingReasons: runs
 			.filter((each) => !each.row.quotes && !each.row.reason)
-			.map((each) => each.key),
-		jsonUnaccounted: keys
-			.filter((each) => each.hasJson && each.key in PRINT_ROWS)
-			.filter((each) => !PRINT_ROWS[each.key].json && !PRINT_ROWS[each.key].noJson)
 			.map((each) => each.key),
 		timedOut: runs
 			.filter((each) => each.text.timedOut || each.json?.timedOut === true)

@@ -1,6 +1,7 @@
 /**
  * The package's own lint configuration judged by oxlint itself: the overrides it prints are the ones the builder
  * makes for the package, so oxlint loads the configuration and applies the boundary.
+ * @guard
  */
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'

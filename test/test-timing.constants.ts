@@ -174,3 +174,10 @@ export const HANGING_PROBE_ELAPSED_BOUND_MS = 30_000
  * minutes is far above both, and a hang fails the case in minutes, not hours.
  */
 export const OWN_SCOPED_STEP_KILL_BOUND_MS = 180_000
+
+/**
+ * The bound of a case that runs one `npm pack --dry-run` on a scratch package: a guard against a hang, never a
+ * measure of speed. npm starts in a second or two on a quiet machine and many times that on a loaded one; two
+ * minutes is far above both.
+ */
+export const NPM_PACK_CASE_TIMEOUT = 120_000

@@ -118,6 +118,10 @@
 					"run": "npm run check"
 				},
 				{
+					"name": "guards",
+					"run": "test ! -f src/guard-tests.ts || node src/guard-tests.ts"
+				},
+				{
 					"name": "rules",
 					"run": "node src/cli.ts rules",
 					"scoped": true

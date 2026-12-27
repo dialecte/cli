@@ -2,6 +2,7 @@
  * The command pages name no vendor, model or agent harness in prose: identifiers (keys, model ids, paths, flag
  * values) are allowed as code. Names appear here only as identifiers, never in prose: the offending words are built
  * from the registries.
+ * @guard
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

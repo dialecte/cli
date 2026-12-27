@@ -1,10 +1,14 @@
-/** The schemas the build ships: found under src/, copied to dist/schemas, present in the packed file list. */
+/**
+ * The schemas the build ships: found under src/, copied to dist/schemas, present in the packed file list.
+ * @guard
+ */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { packedFilesOf } from '../../../test/npm-pack-files.ts'
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
+import { NPM_PACK_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { thrownBy } from '../../../test/thrown-by.ts'
 import { copyShippedSchemas, shippedSchemaFilesOf } from './shipped-schemas.ts'
 
@@ -83,20 +87,26 @@ describe('shippedSchemaFilesOf', () => {
 })
 
 describe('copyShippedSchemas', () => {
-	it('a scratch package with the real package.json files field → npm pack lists dist/schemas/<each>', () => {
-		const folder = temporaryFolder('dialecte-pack-')
-		copyFileSync(join(CLI_ROOT, 'package.json'), join(folder, 'package.json'))
+	it(
+		'a scratch package with the real package.json files field → npm pack lists dist/schemas/<each>',
+		{ timeout: NPM_PACK_CASE_TIMEOUT },
+		() => {
+			const folder = temporaryFolder('dialecte-pack-')
+			copyFileSync(join(CLI_ROOT, 'package.json'), join(folder, 'package.json'))
 
-		expect(() => copyShippedSchemas({ root: CLI_ROOT, outDir: join(folder, 'dist') })).not.toThrow()
-		const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-			cwd: folder,
-			encoding: 'utf8',
-			shell: process.platform === 'win32',
-		})
-		const listed = packedFilesOf(packed.stdout)
+			expect(() =>
+				copyShippedSchemas({ root: CLI_ROOT, outDir: join(folder, 'dist') }),
+			).not.toThrow()
+			const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+				cwd: folder,
+				encoding: 'utf8',
+				shell: process.platform === 'win32',
+			})
+			const listed = packedFilesOf(packed.stdout)
 
-		expect(SCHEMA_NAMES.map((name) => listed.includes(`dist/schemas/${name}`))).toEqual(
-			SCHEMA_NAMES.map(() => true),
-		)
-	})
+			expect(SCHEMA_NAMES.map((name) => listed.includes(`dist/schemas/${name}`))).toEqual(
+				SCHEMA_NAMES.map(() => true),
+			)
+		},
+	)
 })
