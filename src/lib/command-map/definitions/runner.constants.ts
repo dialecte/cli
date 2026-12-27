@@ -20,14 +20,14 @@ export const RUNNER_DEFINITION = defineCommand({
 		notes: [
 			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row (a --fallback print run's are not); a refusal before the start records nothing",
 			"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no relay, start and end recorded without the attestation",
-			'run - on the agent, one plain listed command runs without asking: every station pwd and ls [<path>], a station that judges also git status, diff, log and show; any other command waits for a person, and no listed command runs the code of the lot or the cli',
+			'run - on the agent, one plain listed command runs without asking: every station pwd and ls [<path>], a station that judges also git status, diff, log and show; any other command waits for a person or is refused, and no listed command runs the code of the lot or the cli',
 			"a --fallback print run's tokens show as a lower bound in lot report: its start names the command executor and its end carries no runner record",
 			'list - the sessions that run now, each with its lot and station',
 			'attach - the history of a live session then its events as they come, until its end; an interrupt detaches and sends nothing',
 			'a reader that falls 1 MiB of live events behind is dropped: attach again to replay',
 			'a reader whose connection takes nothing for 5 s is dropped the same way',
 			'send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer a held permission, end the station as stopped',
-			'answer - only the requests the agent sends are held for a person, not a command its adapter runs without asking; 15 minutes with no event, a held request included, ends the station as stalled',
+			'answer - every shell command the model calls is asked for: a listed one is answered by the runner, a denied one is refused, any other is held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled',
 			'--json - one object per call, attach one frame per line, each described by runner.schema.json (schema 1)',
 		],
 		exitCodes: [

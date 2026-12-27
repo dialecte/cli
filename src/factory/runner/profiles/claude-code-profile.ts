@@ -1,7 +1,11 @@
 import { CLAUDE_TOOLS_BY_ACCESS } from '../../../lib/stations/station-agents.constants.ts'
 import { isRecord } from '../../is-record.ts'
 import { refusalOf } from '../refusal.ts'
-import { CLAUDE_META_KEY, CLAUDE_PLAN_MODE_TOOL } from './claude-code-profile.constants.ts'
+import {
+	CLAUDE_ASKING_SETTINGS,
+	CLAUDE_META_KEY,
+	CLAUDE_PLAN_MODE_TOOL,
+} from './claude-code-profile.constants.ts'
 import { acpMcpServersOf } from './mcp-servers.ts'
 
 import type { AgentCapabilities, RunnerRefusal } from '../runner.types.ts'
@@ -33,11 +37,13 @@ export function claudeSessionOptions(params: {
 					tools,
 					allowedTools: [],
 					disallowedTools: [...config.deny, CLAUDE_PLAN_MODE_TOOL],
+					settings: CLAUDE_ASKING_SETTINGS,
 					...(config.sandbox === 'required' && {
 						sandbox: {
 							enabled: true,
 							failIfUnavailable: true,
 							allowUnsandboxedCommands: false,
+							autoAllowBashIfSandboxed: false,
 							filesystem: { allowWrite: config.writeRoots },
 						},
 					}),

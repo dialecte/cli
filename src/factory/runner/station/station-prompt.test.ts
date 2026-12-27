@@ -14,7 +14,7 @@ const LIST_OPENING =
 	'Commands that run without asking, one plain command per call (no pipes, quotes, redirects, && or ;): '
 
 const REST_LINE =
-	"Any other command waits for a person's answer: ask only for the commands you need."
+	"Any other command waits for a person's answer or is refused: ask only for the commands you need. Read and search files with your file tools, not with a command."
 
 const EDIT_LINES = [`${LIST_OPENING}pwd; ls [<path>].`, REST_LINE]
 

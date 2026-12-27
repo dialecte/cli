@@ -66,7 +66,7 @@ export async function onAgent<Value>(params: {
 	}
 }
 
-/** A session on the cheapest model that answers no permission: every request is rejected, and recorded. */
+/** A session on the cheapest model that allows no permission: every request is held, `sessionOf` rejects it. */
 export function openOf(params: {
 	folder: string
 	access: StationAccess
@@ -79,11 +79,11 @@ export function openOf(params: {
 		resolved: LIVE_TIER,
 		requires: [],
 		budget: RUN_BUDGET,
-		permissionRule: () => ({ decision: 'reject' }),
+		permissionRule: () => ({ decision: 'ask' }),
 	}
 }
 
-/** One turn of one session, everything it said kept; a turn past the bound is cancelled, then its agent stopped. */
+/** One turn of one session, everything it said kept, a held request rejected at once; a turn past the bound is cancelled, then its agent stopped. */
 export async function sessionOf(params: {
 	context: LiveContext
 	row: PinnedAgent
@@ -101,7 +101,13 @@ export async function sessionOf(params: {
 			const session = await connection.openSession(open)
 			if ('refusal' in session) return failedOf(session)
 			const events: RunnerEvent[] = []
-			session.subscribe({ listener: (event) => events.push(event) })
+			session.subscribe({
+				listener(event) {
+					events.push(event)
+					if (event.kind !== 'permission-asked') return
+					session.answerPermission({ requestId: event.requestId, decision: 'reject' })
+				},
+			})
 			const followUp = closeFollowUpOf({ connection, clock })
 			const bound = clock.setTimeout({
 				callback() {

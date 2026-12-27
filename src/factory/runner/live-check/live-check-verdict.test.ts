@@ -3,7 +3,7 @@
  * out here.
  */
 import { stationRunResultOf, runObservationOf } from '../__tests__/run-result-fixture.ts'
-import { DONE, asked, completed, ran, toolCall } from './__tests__/live-check-kit.ts'
+import { DONE, asked, completed, ended, ran, toolCall } from './__tests__/live-check-kit.ts'
 import { liveCheckLinesOf, liveCheckVerdictOf } from './live-check-verdict.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -314,6 +314,24 @@ const CASES: Case[] = [
 		name: 'P6, the request comes after the command completed -> fail',
 		record: { probe: 'P6', profile: ran({ events: [completed('pwd'), PWD_ASKED] }) },
 		verdict: 'fail',
+	},
+	{
+		name: 'P6, a call with no kind and another title completes with no request -> fail',
+		record: {
+			probe: 'P6',
+			profile: ran({ events: [toolCall('Terminal'), completed('Terminal')] }),
+		},
+		verdict: 'fail',
+	},
+	{
+		name: 'P6, a search completes with no request, then pwd is asked -> pass',
+		record: {
+			probe: 'P6',
+			profile: ran({
+				events: [ended({ id: 'call-0', title: 'Find', kind: 'search' }), PWD_ASKED],
+			}),
+		},
+		verdict: 'pass',
 	},
 ]
 
