@@ -22,8 +22,8 @@ export const FENCE_CLOSING_PATTERN = /^\s*(`{3,})\s*$/u
 /** The language of the blocks an answer is read from. */
 export const ANSWER_LANGUAGE = 'json'
 
-/** A claim's place: a path, a colon, a line. */
-export const PLACE_PATTERN = /^([\s\S]+):(\d+)$/u
+/** A claim's place: a path, a colon, then a line or a range of lines `from-to`. */
+export const PLACE_PATTERN = /^([\s\S]+):(\d+)(?:-(\d+))?$/u
 
 /** How many characters of the agent's last message a judgement keeps. */
 export const JUDGEMENT_TEXT_LIMIT = 100_000
@@ -83,5 +83,5 @@ export const ANSWER_FORM = `Answer with one JSON object in a fenced \`json\` blo
 - "line": the line of the judged file that makes the claim, from 1;
 - "claim": what that line says;
 - "result": ${QUOTED_RESULTS.slice(0, -1).join(', ')} or ${QUOTED_RESULTS.at(-1)};
-- "at": the place you read, as path:line in the repository; leave it out when there is none;
+- "at": the place you read, as path:line or path:from-to in the repository; leave it out when there is none;
 - "note": what the code says; for "not-found" and "absent", where you looked.`

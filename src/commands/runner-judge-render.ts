@@ -1,5 +1,6 @@
 /** What `runner judge` says of a run: its lines and its `--json` object. */
 import { isLineOf, lineCountOf } from '../factory/judgement/judgement-answer.ts'
+import { PLACE_PATTERN } from '../factory/judgement/judgement.constants.ts'
 import { outcomeTextOf } from '../factory/runner/station/outcome-text.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import {
@@ -145,7 +146,8 @@ function unprovenReasonOf(params: { claim: SettledClaim; lineCount: number }): s
 	const { claim, lineCount } = params
 	if (!isLineOf({ line: claim.line, count: lineCount })) return UNPROVEN_REASONS.noSuchLine
 	if (claim.result === 'not-found' || claim.result === 'absent') return claim.note
-	return claim.at === undefined ? UNPROVEN_REASONS.noPlace : UNPROVEN_REASONS.placeOutside
+	if (claim.at === undefined) return UNPROVEN_REASONS.noPlace
+	return PLACE_PATTERN.test(claim.at) ? UNPROVEN_REASONS.placeOutside : UNPROVEN_REASONS.notAPlace
 }
 
 /** What checked the file and what it cost. */

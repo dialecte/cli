@@ -367,7 +367,7 @@ Answer with one JSON object in a fenced \`json\` block, as the last block of you
 - "line": the line of the judged file that makes the claim, from 1;
 - "claim": what that line says;
 - "result": "holds", "differs", "not-found" or "absent";
-- "at": the place you read, as path:line in the repository; leave it out when there is none;
+- "at": the place you read, as path:line or path:from-to in the repository; leave it out when there is none;
 - "note": what the code says; for "not-found" and "absent", where you looked.
 `)
 	})

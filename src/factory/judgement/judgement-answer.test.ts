@@ -246,6 +246,14 @@ describe('settledClaimsOf: a claim whose place or line does not exist -> unprove
 			change: { result: 'differs', at: 'src/open.ts:1' },
 			settled: 'differs',
 		}),
+		...(['holds', 'differs'] as const).map((result) =>
+			caseOf({
+				name: `${result} at a range of lines of a file`,
+				change: { result, at: 'src/ended.ts:1-3' },
+				settled: result,
+			}),
+		),
+		caseOf({ name: 'a range of one line', change: { at: 'src/open.ts:3-3' }, settled: 'holds' }),
 		caseOf({ name: 'holds with no place', change: {}, settled: 'unproven' }),
 		caseOf({ name: 'differs with no place', change: { result: 'differs' }, settled: 'unproven' }),
 		...[
@@ -257,6 +265,13 @@ describe('settledClaimsOf: a claim whose place or line does not exist -> unprove
 			['a folder', 'src:1'],
 			['a path that leaves by ..', '../elsewhere/secret.txt:1'],
 			['a path that leaves by a link', 'link/secret.txt:1'],
+			['a range that ends past the file', 'src/ended.ts:2-4'],
+			['a range that runs backwards', 'src/ended.ts:3-1'],
+			['a range from line 0', 'src/ended.ts:0-2'],
+			['a range in a missing file', 'src/none.ts:1-2'],
+			['a list of lines', 'src/ended.ts:1,3'],
+			['a line that is no number', 'src/ended.ts:x'],
+			['a range with no end', 'src/ended.ts:1-'],
 		].map(([name, at]) => caseOf({ name, change: { at }, settled: 'unproven' })),
 		{
 			name: 'an absolute path outside',

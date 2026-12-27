@@ -44,6 +44,7 @@ export const UNPROVEN_REASONS = {
 	noSuchLine: 'the design has no such line',
 	noPlace: 'no place was named',
 	placeOutside: 'the place named is not in the repository',
+	notAPlace: 'the place named is not a file and a line',
 } as const
 
 /** What stands between two faults on one line. */
