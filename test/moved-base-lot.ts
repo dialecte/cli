@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { runTdd } from '../src/commands/tdd.ts'
 import { readIdentity } from '../src/lib/store/identity.ts'
 import { STORE_FILES } from '../src/lib/store/store.constants.ts'
+import { createStationLot } from './lot-station-workspace.ts'
 import {
 	BASE_FILES,
 	LOT_BRANCH,
@@ -40,8 +41,11 @@ export async function createMovedBaseLot(
 	return { root, lot, cut }
 }
 
-/** The lot's `identity.json` written again as a whole document whose `base.commit` is `commit`. */
-export function recordCut(params: { lot: Pick<StationLot, 'lotFolder'>; commit: string }): void {
+/** The lot's `identity.json` written again as a whole document whose `base.commit` is `commit` (null: no cut). */
+export function recordCut(params: {
+	lot: Pick<StationLot, 'lotFolder'>
+	commit: string | null
+}): void {
 	const { lot, commit } = params
 	const file = join(lot.lotFolder, STORE_FILES.identity)
 	const identity = JSON.parse(readFileSync(file, 'utf8')) as { base: { ref: string } }
@@ -54,13 +58,59 @@ export function recordCut(params: { lot: Pick<StationLot, 'lotFolder'>; commit: 
 		throw new Error(`the identity of ${lot.lotFolder} does not record ${commit}`)
 }
 
-/** `files` committed on `main`, then the branch checked out before again. */
-export function landOnMain(params: { root: string; files: Record<string, string> }): void {
-	const { root, files } = params
+/**
+ * A store lot on `feat/x` of a repository whose `main` holds `files`, with no runner and no proof; its identity records
+ * that commit of `main` as its cut unless `recordCut` is false.
+ */
+export function createCutLot(params: {
+	files: Record<string, string>
+	recordCut: boolean
+}): MovedBaseLot {
+	const lot = createStationLot({ repositoryIsWorktree: true })
+	const root = lot.cwd
+	writeFiles({ root, files: params.files })
+	commitAll({ root, message: 'feat: the base' })
+	const cut = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+	if (params.recordCut) recordCut({ lot, commit: cut })
+	git({ root, args: ['switch', '-q', '-c', LOT_BRANCH] })
+	return { root, lot, cut }
+}
+
+/** `files` committed and `deleted` removed on `main`, then the branch checked out before again. */
+export function landOnMain(params: {
+	root: string
+	files: Record<string, string>
+	deleted?: string[]
+}): void {
+	const { root, files, deleted = [] } = params
 	git({ root, args: ['switch', '-q', 'main'] })
 	writeFiles({ root, files })
+	for (const file of deleted) rmSync(join(root, file))
 	commitAll({ root, message: 'feat: landed on main' })
 	git({ root, args: ['switch', '-q', '-'] })
+}
+
+/**
+ * What a `tdd green` answer says of the files that arrived: every `refused`, `arrived` and `route:` line and every line
+ * naming one of `files`, each cut to the first of `prefixes` it starts with (a failure detail follows), and the
+ * summary's arrived suffix (empty without one).
+ */
+export function arrivedViewOf(params: { output: string; files: string[]; prefixes: string[] }): {
+	lines: string[]
+	suffix: string
+} {
+	const { output, files, prefixes } = params
+	const all = output.split('\n')
+	const summary = all.find((line) => line.startsWith('tdd green: ')) ?? ''
+	const at = summary.indexOf('; arrived')
+	const lines = all
+		.filter((line) => line !== summary)
+		.filter(
+			(line) =>
+				/^(refused|arrived|route:) /.test(line) || files.some((file) => line.includes(file)),
+		)
+		.map((line) => prefixes.find((prefix) => line.startsWith(prefix)) ?? line)
+	return { lines, suffix: at < 0 ? '' : summary.slice(at) }
 }
 
 /** `main` merged into the branch: committed unless `commit` is false, or squashed (which never commits). */

@@ -46,4 +46,6 @@ export type BaseRedVerdict =
 			cannotJudge?: true
 			/** What the lot adds that the case reads, which the base lacks (set with `cannotJudge` when a name explains the failure). In memory only. */
 			evidence?: LotSymbolEvidence
+			/** The case ran and failed on the base copy: the base's own judgement of it. In memory only. */
+			failedOnBase?: true
 	  }
