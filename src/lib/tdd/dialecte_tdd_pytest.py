@@ -57,6 +57,8 @@ RUN = {
     "base_texts": {},
     "base_trees": {},
     "collected_lines": {},
+    "in_phase": False,
+    "failed_subtests": set(),
 }
 
 
@@ -187,8 +189,21 @@ def pytest_runtest_logfinish(nodeid, location):
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_setup(item):
+    """Notes that a phase of a case runs: a report made meanwhile is a subtest's, the phase's own comes after it."""
+    RUN["in_phase"] = True
+    yield
+    RUN["in_phase"] = False
+
+
+pytest_runtest_call = pytest_runtest_setup
+pytest_runtest_teardown = pytest_runtest_setup
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_makereport(item, call):
-    """Reads each phase's final report into the case's state and errors (xfail -> skipped, strict xpass -> failed)."""
+    """Reads each phase's final report into the case's state and errors (xfail -> skipped, strict xpass -> failed).
+    A failed subtest fails its case for good: pytest 9 reports it first, then its case as passed or skipped."""
     outcome = yield
     record = RUN["cases"].get(item.nodeid)
     if record is None or record.get("unmappable"):
@@ -197,6 +212,10 @@ def pytest_runtest_makereport(item, call):
     if report.failed:
         record["state"] = "failed"
         record["errors"].append(phase_error(item=item, call=call, report=report))
+        if RUN["in_phase"]:
+            RUN["failed_subtests"].add(item.nodeid)
+    elif RUN["in_phase"] or item.nodeid in RUN["failed_subtests"]:
+        return
     elif report.skipped and call.when in ("setup", "call"):
         record["state"] = "skipped"
     elif report.passed and call.when == "call":
