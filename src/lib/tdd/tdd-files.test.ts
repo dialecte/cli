@@ -197,6 +197,29 @@ describe('isProductionPath on python files', () => {
 		})
 })
 
+describe('isProductionPath on generated and written-back files', () => {
+	it('a *.generated.* file → production; a generated doc, a sync output and the lot file → not', () => {
+		const root = temporaryFolder('dialecte-package-')
+		const packageJson = { dialecte: { generatedDocs: ['doc/api.generated.md'] } }
+		const syncOutputs = { owned: ['.claude/skills/demo'], tracked: new Set<string>() }
+		function isProduction(file: string): boolean {
+			return isProductionPath({ root, file, packageJson, syncOutputs })
+		}
+
+		expect({
+			generatedSource: isProduction('src/prefix.generated.ts'),
+			generatedDoc: isProduction('doc/api.generated.md'),
+			syncOutput: isProduction('.claude/skills/demo/SKILL.md'),
+			lotFile: isProduction('.dialecte/lot.json'),
+		}).toEqual({
+			generatedSource: true,
+			generatedDoc: false,
+			syncOutput: false,
+			lotFile: false,
+		})
+	})
+})
+
 describe('listChangedTestFiles', () => {
 	it(
 		'a new test_*.py, a new .test.ts, a conftest.py and a python helper → the two test files only, in name order',

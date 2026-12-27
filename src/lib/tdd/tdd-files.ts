@@ -31,7 +31,6 @@ import {
 	CONFTEST_FILE_PATTERN,
 	FIXTURE_FOLDER_PATTERN,
 	FOLDER_ENTRY_REFUSAL,
-	GENERATED_FILE_PATTERN,
 	LEDGER_LOCK_REFUSAL,
 	LEDGER_VERSION,
 	SCRIPT_FILE_PATTERN,
@@ -223,8 +222,9 @@ export function productionFolderOf(params: {
 }
 
 /**
- * A file of the package that is production: not test code, not generated, not the lot declaration, and not a sync
- * output of `syncOutputs` (`readSyncOutputs`, read once per run by its entry point and passed to every judge).
+ * A file of the package that is production: not test code, not a declared generated doc, not the lot declaration, and
+ * not a sync output of `syncOutputs` (`readSyncOutputs`, read once per run by its entry point and passed to every
+ * judge). A generated source file is production.
  */
 export function isProductionPath(params: {
 	root: string
@@ -237,7 +237,6 @@ export function isProductionPath(params: {
 	return (
 		!isSyncOutput({ file, syncOutputs }) &&
 		!isPackageTestCode(params) &&
-		!GENERATED_FILE_PATTERN.test(file) &&
 		!generated.includes(file) &&
 		!LOT_FILE_PATTERN.test(file) &&
 		!file.startsWith('node_modules/')

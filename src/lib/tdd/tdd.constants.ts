@@ -389,9 +389,6 @@ export const BROWSER_PATH_PREFIX_PATTERN = /^(?:https?:\/\/[^/]+(?:\/@fs)?|file:
 
 export const QUERY_SUFFIX_PATTERN = /[?#].*$/
 
-/** Generated files: regenerated, never written by hand. */
-export const GENERATED_FILE_PATTERN = /\.generated\./
-
 /** Separator of the describe titles and the test title in a case's full name, as vitest prints it. */
 export const CASE_NAME_SEPARATOR = ' > '
 
