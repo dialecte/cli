@@ -9,6 +9,8 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DISPLAY_ESCAPED_RANGES } from '../print/print.constants.ts'
 import { STATION_VERB } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
+import { HANDOFF_LINES } from '../session/lot-handoff.constants.ts'
+import { readHandoffFile } from '../session/lot-handoff.ts'
 import { REOPEN_REASON_LIMIT } from '../store/reopen-lot.constants.ts'
 import { REPORT_OWNER_LABELS } from './attribute-steps.constants.ts'
 import {
@@ -48,6 +50,7 @@ import {
 import { isStationVerdict, wordFaults } from './station-words.ts'
 
 import type { RoundArguments } from '../review-rounds/review-rounds.types.ts'
+import type { HandoffFileRead } from '../session/lot-handoff.types.ts'
 import type {
 	NamedSkill,
 	StationFaults,
@@ -84,8 +87,14 @@ export function readStationRequest(params: {
 			? valuesOfFlags({ read, words, money: money.money })
 			: valuesOfFile({ read, words, money: money.money, file: resolve(params.cwd, from) })
 	if ('usage' in source) return source
+	const file = from === undefined ? read.values.get('handoff') : undefined
+	const handoff =
+		file === undefined
+			? undefined
+			: handoffOf({ file: resolve(params.cwd, file), phase: source.values.phase })
 	const faults = [
 		...source.faults,
+		...(handoff !== undefined && 'faults' in handoff ? handoff.faults : []),
 		...(from === undefined ? [] : unknownKeyFaults({ values: source.values })),
 		...valueFaults({ values: source.values }),
 	]
@@ -98,7 +107,15 @@ export function readStationRequest(params: {
 		fields: fieldsOf({ phase: phase as StationPhase, values: rest }),
 		json: read.flags.has('json'),
 	}
-	return phase === 'end' ? { ...common, phase, run: run as string } : { ...common, phase: 'start' }
+	if (phase !== 'end') return { ...common, phase: 'start' }
+	const note = handoff !== undefined && 'note' in handoff ? handoff.note : undefined
+	return { ...common, phase, run: run as string, ...(note && { handoff: note }) }
+}
+
+/** The note of `--handoff <file>`: an end only takes it, and its file's faults are told with the others. */
+function handoffOf(params: { file: string; phase: unknown }): HandoffFileRead {
+	if (params.phase !== 'end') return { faults: [HANDOFF_LINES.onStart] }
+	return readHandoffFile({ file: params.file })
 }
 
 /** True when the text holds a character the display escapes (D4): a control, a line break, a direction mark. */
@@ -185,6 +202,8 @@ function valuesOfFlags(params: {
 	for (const [name, value] of read.values) {
 		if (name === 'event') values.hostEvent = value
 		else if (name === 'run') values.run = value
+		// read apart: it is no field of the event
+		else if (name === 'handoff') continue
 		else if (Object.hasOwn(TOKEN_FLAG_PARTS, name)) continue
 		else values[name] = isNumberField(name) ? numberOrText(value) : value
 	}

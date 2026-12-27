@@ -37,6 +37,8 @@ export type PrimeParams = {
 	findings: readonly ReviewLedgerRow[]
 	handedOver: HandedOver | null
 	files: Prime['files']
+	/** Absent when the lot shows none. */
+	handoff?: Prime['handoff']
 }
 
 /** What `attemptOf` reads: the walk's answer, the running start of the session read, the lot's events. */

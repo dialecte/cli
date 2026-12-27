@@ -18,6 +18,7 @@ const SCHEMA_NAMES = [
 	'config-yml.schema.json',
 	'dialecterc-local.schema.json',
 	'dialecterc.schema.json',
+	'handoff-1.schema.json',
 	'keep-decision.schema.json',
 	'lot-answer.schema.json',
 	'lot-exit.schema.json',

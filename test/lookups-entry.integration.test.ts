@@ -41,7 +41,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
  * The package as a consumer gets it, built into a folder of this run's own: the checkout's `dist/` is the one other
  * sessions run `dialecte` from, never written by a test.
  */
-const BUILT = mkdtempSync(join(tmpdir(), 'dialecte-lookups-entry-'))
+// made in beforeAll: listing the cases loads this file and runs no hook
+let BUILT = ''
 
 /** The checkout's `dist/` before the build: each file with its last write, `[]` when there is none. */
 const CHECKOUT_DIST_BEFORE = listWithTimes(join(ROOT, 'dist'))
@@ -55,6 +56,7 @@ function listWithTimes(folder: string): string[] {
 }
 
 beforeAll(() => {
+	BUILT = mkdtempSync(join(tmpdir(), 'dialecte-lookups-entry-'))
 	// always a fresh build: a stale dist would prove nothing
 	execFileSync('npx', ['tsup', '--out-dir', join(BUILT, 'dist')], { cwd: ROOT, stdio: 'ignore' })
 	copyFileSync(join(ROOT, 'package.json'), join(BUILT, 'package.json'))
@@ -149,7 +151,7 @@ describe('@dialecte/cli/lookups', () => {
 		])
 	})
 
-	it('ships the twenty-six JSON schemas the commands print in dist/schemas', () => {
+	it('ships the twenty-eight JSON schemas the commands print in dist/schemas', () => {
 		expect(
 			readdirSync(join(BUILT, 'dist', 'schemas'))
 				.filter((name) => name.endsWith('.json'))
@@ -160,6 +162,7 @@ describe('@dialecte/cli/lookups', () => {
 			'config-yml.schema.json',
 			'dialecterc-local.schema.json',
 			'dialecterc.schema.json',
+			'handoff-1.schema.json',
 			'keep-decision.schema.json',
 			'lot-answer.schema.json',
 			'lot-exit.schema.json',

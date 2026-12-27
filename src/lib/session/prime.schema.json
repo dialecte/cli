@@ -86,7 +86,10 @@
 				"design": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
 			}
 		},
-		"thenLine": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+		"thenLine": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+		"handoff": {
+			"oneOf": [{ "$ref": "#/$defs/handoff" }, { "$ref": "#/$defs/unreadable" }]
+		}
 	},
 	"$defs": {
 		"entry": {
@@ -132,6 +135,27 @@
 					]
 				},
 				"uncommitted": { "type": "integer", "minimum": 0 }
+			}
+		},
+		"handoff": {
+			"type": "object",
+			"required": ["station", "at", "summary", "left"],
+			"additionalProperties": false,
+			"properties": {
+				"station": { "type": "string" },
+				"at": { "type": "string" },
+				"summary": { "type": "string" },
+				"left": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["text"],
+						"additionalProperties": false,
+						"properties": { "text": { "type": "string" }, "at": { "type": "string" } }
+					}
+				},
+				"endedSince": { "type": "array", "items": { "type": "string" } },
+				"newer": { "type": "boolean" }
 			}
 		},
 		"unreadable": {

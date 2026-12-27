@@ -179,6 +179,7 @@
 				"--exit",
 				"--verdict",
 				"--suite",
+				"--handoff",
 				"--lot",
 				"--remove",
 				"--severity",
