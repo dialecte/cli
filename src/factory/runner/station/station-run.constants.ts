@@ -50,6 +50,10 @@ export const STATION_RUN_REFUSALS = {
 	'relay-no-ack': 'the relay of session {session} gave no answer within {ms} ms',
 	'interrupted-before-start':
 		'the run was interrupted before its start was recorded: nothing recorded',
+	'judgement-kind-unknown': 'there is no judgement kind {kind}: the kinds are {kinds}',
+	'judgement-kind-broken': 'the judgement kind {kind} cannot be read: {faults}',
+	'judgement-file-refused': 'the file {file} cannot be judged: {why}',
+	'judgement-no-work-tree': '{cwd} is in no git work tree: a judgement reads the code of one',
 	'answer-from-agent': 'a runner agent cannot drive a runner session: this command runs inside one',
 	'print-not-installed': '{command} is not on PATH: the print form cannot run either',
 	'print-cannot-judge':

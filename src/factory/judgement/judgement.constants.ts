@@ -25,6 +25,9 @@ export const ANSWER_LANGUAGE = 'json'
 /** A claim's place: a path, a colon, a line. */
 export const PLACE_PATTERN = /^([\s\S]+):(\d+)$/u
 
+/** How many characters of the agent's last message a judgement keeps. */
+export const JUDGEMENT_TEXT_LIMIT = 100_000
+
 /** The faults of an answer that no schema can name. */
 export const ANSWER_FAULTS = {
 	cut: 'the answer is too long and its start was lost: give a shorter one, with shorter claims and notes',

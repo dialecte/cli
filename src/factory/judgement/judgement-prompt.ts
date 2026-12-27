@@ -23,6 +23,12 @@ export function judgementPromptOf(params: {
 	return `${prompt.trimEnd()}\n\n${ANSWER_FORM}\n`
 }
 
+/** What a fault of form is sent back with, in the same session. */
+export function retryPromptOf(params: { faults: readonly string[] }): string {
+	const faults = params.faults.map((fault) => `- ${fault}`).join('\n')
+	return `Your last answer could not be taken:\n${faults}\n\nAnswer again, whole, in the form asked for above.\n`
+}
+
 /** The judged file, each line with its number, between two marks that hold its hash. */
 function markedTextOf(params: { subject: JudgementSubject }): string {
 	const { hash, text } = params.subject

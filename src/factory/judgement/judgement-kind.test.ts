@@ -15,6 +15,7 @@ import {
 	shippedPromptOf,
 	SOUND_BODY,
 } from './__tests__/judgement-kit.ts'
+import { retryPromptOf } from './judgement-prompt.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -270,5 +271,20 @@ describe("judgementPromptOf: after the judged file -> the answer's form", () => 
 		const { after } = markedPartsOf({ prompt, hash: SUBJECT_HASH })
 
 		expect(after).toMatch(pattern)
+	})
+})
+
+describe('retryPromptOf: the faults of an answer -> what is sent back', () => {
+	it('two faults -> a text holding each', () => {
+		const faults = ['the first fault', 'the second fault']
+		let prompt: string
+		try {
+			prompt = retryPromptOf({ faults })
+		} catch (error) {
+			prompt = String(error)
+		}
+
+		expect(prompt).toContain('the first fault')
+		expect(prompt).toContain('the second fault')
 	})
 })
