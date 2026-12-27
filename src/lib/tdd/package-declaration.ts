@@ -150,7 +150,17 @@ function readingAtCommit(params: {
 	packageJson: PackageJson
 }): PackageDeclarationRead {
 	const { root, commit, packageJson } = params
-	const build = readLeftOutKinds({ root, readFile: commitReaderOf({ root, commit }) })
+	let failedRead: string | undefined
+	const readFile = commitReaderOf({
+		root,
+		commit,
+		onFailed: (read) => {
+			failedRead ??= read
+		},
+	})
+	const build = readLeftOutKinds({ root, readFile })
+	// a file git could not read is no missing file: its kinds would drop out in silence
+	if (failedRead !== undefined) return unreadBaseOf({ ...params, why: failedRead })
 	if ('unread' in build) {
 		const values = { file: BUILD_CONFIG_FILE, why: build.unread.why }
 		const why = fillMessage({ template: DECLARATION_TEXTS.configWhy, values })
@@ -166,16 +176,21 @@ function readDiskFile(path: string): string | undefined {
 
 /**
  * Reads the files of the repository as `commit` holds them; `node_modules` and what lies outside the repository are
- * read from disk.
+ * read from disk. A read git fails answers undefined and is told to `onFailed`.
  */
-function commitReaderOf(params: { root: string; commit: string }): ConfigReader {
-	const { root, commit } = params
+function commitReaderOf(params: {
+	root: string
+	commit: string
+	onFailed: (read: string) => void
+}): ConfigReader {
+	const { root, commit, onFailed } = params
 	const prefix = readGit({ root, args: ['rev-parse', '--show-prefix'] }).trim()
 	return function readAtCommit(path) {
 		const fromRoot = posix.relative(root, path)
 		const [first, ...rest] = posix.join(prefix, fromRoot).split('/')
 		if (first === '..' || [first, ...rest].includes('node_modules')) return readDiskFile(path)
 		const probe = probeFileAtRef({ root, ref: commit, path: fromRoot })
+		if ('failed' in probe) onFailed(probe.read)
 		return 'yes' in probe ? probe.yes : undefined
 	}
 }

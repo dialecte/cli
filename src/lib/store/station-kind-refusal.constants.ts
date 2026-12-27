@@ -29,8 +29,6 @@ export const TREE_BOOK_LINES = {
 	writer: '{kind} in the {stations} station',
 	noWriter: '{kind}: no station writes it',
 	startAgain: 'run this start again',
-	startUnread: '{verb}: the {station} station of {lot} cannot start: {problem}',
-	snapshotUnread: '{verb}: round {round} of {lot} cannot be taken: {problem}',
 	startMidMerge:
 		'{verb}: the {station} station of {lot} cannot start: a merge or a rebase is in progress in its worktree; finish it and commit it, then run this start again',
 	snapshotHead:

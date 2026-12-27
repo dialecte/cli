@@ -8,7 +8,8 @@ export const NO_DECLARATION = {
 export const DECLARATION_TEXTS = {
 	baseUnread:
 		"the declaration at the lot base {commit} does not read ({why}): this worktree's counts",
-	baseUnresolved: '{failure}; --base <ref> names the commit the declaration is read at',
+	baseUnresolved:
+		'{failure}; dialecte tdd red --base <ref> names the commit the declaration is read at',
 	unreadCard: 'declaration unread: {text}',
 	configUnread: '{file} does not read ({why}): repair it',
 	configWhy: '{file}: {why}',

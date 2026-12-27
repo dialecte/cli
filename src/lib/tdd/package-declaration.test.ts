@@ -1,3 +1,6 @@
+import { realpathSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { showArguments } from '../../../test/handover-usage.ts'
 /** Which declaration counts for a lot: the lot base's, else the worktree's, or why neither reads. */
 import {
@@ -22,10 +25,15 @@ import {
 	unreadTextOf,
 	unresolveBase,
 } from '../../../test/package-declaration-lot.ts'
-import { writeFiles } from '../../../test/scratch-repository.ts'
+import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { createHandoverLot } from '../../../test/step-events-handover.ts'
-import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import {
+	LOT_TDD_SCENARIO_TIMEOUT,
+	STORE_CASE_TIMEOUT,
+} from '../../../test/test-timing.constants.ts'
+import { createWiringWorkspace } from '../../../test/wiring-fixtures.ts'
 import { runHandoverShow } from '../../commands/handover.ts'
+import { checkBrief } from '../store/brief.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
 import { packageDeclarationAt, readPackageDeclaration } from './package-declaration.ts'
 
@@ -42,6 +50,25 @@ type Row = {
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
+
+const CONFIG = 'tsconfig.build.json'
+const BROKEN_CONFIG = '{ "include": ['
+
+/** A build config leaving out the files `pattern` names. */
+function configLeavingOut(pattern: string): string {
+	return `{ "include": ["src"], "exclude": ["${pattern}"] }\n`
+}
+
+/** The refusal over a lot base that cannot be resolved, whole. */
+const BASE_UNRESOLVED_TEXT =
+	'dialecte.baseBranch names nowhere, but there is no such branch, local or on origin; dialecte tdd red --base <ref> names the commit the declaration is read at'
+
+/** Removes the loose object of `path` as `main` holds it: git lists the file and cannot read it. */
+function loseBaseBlob(params: { root: string; path: string }): void {
+	const { root, path } = params
+	const id = git({ root, args: ['rev-parse', `main:${path}`] }).trim()
+	rmSync(join(root, '.git', 'objects', id.slice(0, 2), id.slice(2)), { force: true })
+}
 
 describe('readPackageDeclaration', () => {
 	it.each<Row>([
@@ -126,6 +153,59 @@ describe('readPackageDeclaration', () => {
 	})
 })
 
+describe('the build config the lot base holds', () => {
+	it('git cannot read its blob → the base does not read: the worktree declaration, with a line saying so', () => {
+		const root = lotBranch({
+			files: {
+				'package.json': manifestText(BASE_DIALECTE),
+				[CONFIG]: configLeavingOut('**/*.fixtures.ts'),
+			},
+		})
+		writeFiles({ root, files: { [CONFIG]: configLeavingOut('**/*.doubles.ts') } })
+		commitAll(root)
+		loseBaseBlob({ root, path: CONFIG })
+
+		const read = readPackageDeclaration({ root })
+
+		expect(read).toMatchObject({
+			declaration: { leftOut: { exclude: ['**/*.doubles.ts'] } },
+			note: expect.stringMatching(BASE_UNREAD_NOTE),
+		})
+	})
+})
+
+describe('the texts of an unread declaration, whole', () => {
+	it('a lot base that cannot be resolved → the failure, then the verb that takes --base', () => {
+		const { root } = unresolvedBaseLot({})
+
+		expect(readPackageDeclaration({ root })).toEqual({
+			unread: { text: BASE_UNRESOLVED_TEXT },
+		})
+	})
+
+	it('a worktree build config that does not parse → the file, why, and the repair', () => {
+		const root = lotBranch({ files: { 'package.json': manifestText(BASE_DIALECTE) } })
+		writeFiles({ root, files: { [CONFIG]: BROKEN_CONFIG } })
+
+		expect(readPackageDeclaration({ root })).toEqual({
+			unread: { text: "tsconfig.build.json does not read (']' expected.): repair it" },
+		})
+	})
+
+	it('a base build config that does not parse, repaired → the line names the commit, the file and why', () => {
+		const root = lotBranch({
+			files: { 'package.json': manifestText(BASE_DIALECTE), [CONFIG]: BROKEN_CONFIG },
+		})
+		writeFiles({ root, files: { [CONFIG]: configLeavingOut('**/*.fixtures.ts') } })
+		commitAll(root)
+		const commit = git({ root, args: ['rev-parse', '--short', 'main'] }).trim()
+
+		expect(readPackageDeclaration({ root })).toMatchObject({
+			note: `the declaration at the lot base ${commit} does not read (tsconfig.build.json: ']' expected.): this worktree's counts`,
+		})
+	})
+})
+
 describe('packageDeclarationAt', () => {
 	it('a commit given, the worktree edited since → the declaration that commit holds', () => {
 		const { root } = editedLot({ committed: true })
@@ -155,6 +235,35 @@ describe('the readers of the declaration over an unread one', () => {
 			const shown = runHandoverShow({ ...showArguments({ lot }), columns: 600 })
 
 			expect(shown.output).toContain(text)
+		},
+	)
+
+	it(
+		'the hand-over card, the lot base not resolvable → its whole line',
+		{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+		() => {
+			const lot = createHandoverLot()
+			unresolveBase(lot.root)
+
+			const shown = runHandoverShow({ ...showArguments({ lot }), columns: 600 })
+
+			expect(shown.output).toContain(`declaration unread: ${BASE_UNRESOLVED_TEXT}`)
+		},
+	)
+
+	it(
+		'a lot start over a plan with a wiring table, the main checkout package.json not parsing → a wiring refusal on the plan',
+		{ timeout: STORE_CASE_TIMEOUT },
+		() => {
+			const { workspace, briefPath } = createWiringWorkspace()
+			writeFiles({ root: workspace.repository, files: { 'package.json': '{' } })
+			const text = unreadTextOf(realpathSync(workspace.repository))
+
+			const result = checkBrief({ briefPath, caseInsensitive: false })
+
+			expect(result.refused.filter((refusal) => refusal.rule === 'wiring')).toEqual([
+				{ rule: 'wiring', field: 'plan', detail: text },
+			])
 		},
 	)
 })

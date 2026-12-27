@@ -461,6 +461,20 @@ describe('tdd over a helper left out by name', { timeout: TDO_GUARD_SCENARIO_TIM
 		}).toEqual({ exitCode: 1, named: row.named })
 	})
 
+	it('a helper left out by name, changed after the red → the refusal names the file and the pattern, whole', async () => {
+		const root = vitestLot({ [ADD_FILE]: TDO_ADD_STUB, [FIXTURE]: SUM_HELPER, ...OWN })
+		writeFiles({ root, files: { [TDO_CASE.file]: sumTest({ from: './sum.fixtures.ts' }) } })
+		await tdd({ cwd: root, argv: ['red'] })
+		writeFileSync(join(root, FIXTURE), SUM_HELPER_CHANGED)
+		writeFileSync(join(root, ADD_FILE), TDO_ADD_IMPLEMENTED)
+
+		const green = await tdd({ cwd: root, argv: ['green'] })
+
+		expect(green.output).toContain(
+			`${FIXTURE} (left out by \`**/*.fixtures.ts\` in tsconfig.build.json at the lot base)`,
+		)
+	})
+
 	it('a left-out helper throwing inside an assertion on the base, fixed in the lot → laid over the base: passes there', async () => {
 		const root = vitestLot({
 			[ADD_FILE]: TDO_ADD_IMPLEMENTED,

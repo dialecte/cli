@@ -5,6 +5,7 @@ import { listWorkingChanges, computeStateTree } from '../gate-records/state-hash
 import { FULL_OBJECT_ID_PATTERN } from '../gate/gate-base.constants.ts'
 import { operationInProgressOf } from '../git-operation.ts'
 import { readGit } from '../git.ts'
+import { readPackageJson } from '../package-json.ts'
 import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { isPackageTestCode, isProductionPath, readSyncOutputs } from '../tdd/tdd-files.ts'
 import { damagedReasonOf, heldTreeOf, readLastEnd } from './last-end.ts'
@@ -25,13 +26,12 @@ import type {
  * The drift of a worktree since the last station end: a merge, squash merge or rebase in progress, or the test and production files
  * that changed outside any station (`driftedOutsideGenerators`); `unchecked`, with why, when the end's tree is lost, or
  * when nothing is listed and a line of the events cannot be read; `unread`, with its refusal, when a file differs and the
- * declaration cannot be read; undefined when there is nothing to report. Throws when a git read of the worktree fails.
+ * declaration cannot be read; undefined when there is nothing to report. Throws when a git read of the worktree fails,
+ * or when a file differs and its package.json cannot be read.
  */
 export function readDrift(params: {
 	worktree: string
 	lotFolder: string
-	/** The declaration the caller's run already read: else read here. */
-	declaration?: PackageDeclaration
 }): StationDrift | UncheckedDrift | UnreadDrift | undefined {
 	const { worktree, lotFolder } = params
 	const last = readLastEnd({ lotFolder, worktree })
@@ -43,9 +43,9 @@ export function readDrift(params: {
 	if (operationInProgressOf({ root: worktree }) !== undefined) return { midMerge: true }
 	const files = driftedOutsideGenerators({ root: worktree, tree, events: last.later })
 	if (files.length === 0) return damaged
-	const read = params.declaration
-		? { declaration: params.declaration }
-		: readPackageDeclaration({ root: worktree })
+	// a worktree package.json that does not read is a failed read, thrown with its own sentence
+	readPackageJson(worktree)
+	const read = readPackageDeclaration({ root: worktree })
 	if ('unread' in read) return { unread: read.unread.text }
 	const { declaration } = read
 	const syncOutputs = readSyncOutputs(worktree)
