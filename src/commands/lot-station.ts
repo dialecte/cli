@@ -14,7 +14,7 @@ import { readEvents } from '../lib/events/read-events.ts'
 import { runnerAttestationFaults, runnerRecordOf } from '../lib/events/runner-attestation.ts'
 import { ORDERED_FIELD, UNCHECKED_FIELD } from '../lib/events/station-event.constants.ts'
 import { readStationRequest } from '../lib/events/station-event.ts'
-import { verdictOptionOf } from '../lib/events/station-words.ts'
+import { isJudging, isOwnWordVerdict, verdictOptionOf } from '../lib/events/station-words.ts'
 import { worktreeCliOf } from '../lib/events/worktree-cli.ts'
 import {
 	eventLineOf,
@@ -32,6 +32,7 @@ import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { ownProcessStartTime } from '../lib/process-start-time.ts'
 import { readCliVersion } from '../lib/read-cli-version.ts'
+import { ownChangeOf } from '../lib/review-rounds/own-change.ts'
 import { REVIEW_STATIONS } from '../lib/review-rounds/review-record.constants.ts'
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
@@ -42,6 +43,7 @@ import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { FROZEN_EDIT_LINES } from '../lib/store/frozen-edit-refusal.constants.ts'
 import { frozenEditRefusal } from '../lib/store/frozen-edit-refusal.ts'
+import { heldTreeOf } from '../lib/store/last-end.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import {
 	readBriefStepCount,
@@ -62,7 +64,7 @@ import { openEditLine, openEditStart } from '../lib/store/running-edit-refusal.t
 import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
 import { stationCheckOf, unreadRefusalLines } from '../lib/store/station-check.ts'
 import { REASONS_SEPARATOR, STATION_ISSUES_LINES } from '../lib/store/station-issues.constants.ts'
-import { stationIssuesCheck } from '../lib/store/station-issues.ts'
+import { stationIssuesCheck, treeDiffOf } from '../lib/store/station-issues.ts'
 import { stationKindRefusal } from '../lib/store/station-kind-refusal.ts'
 import { underStationLock } from '../lib/store/station-lock.ts'
 import { stationOrderLineOf, stationOrderRefusalOf } from '../lib/store/station-order.ts'
@@ -75,6 +77,7 @@ import {
 	NOT_HOST_GIVEN_FIELDS,
 	SKILL_FILE_NAME,
 	SKIP_FORM,
+	STATION_CONTENT_LINES,
 	STATION_LINES,
 	STATION_REFUSALS,
 	STATION_START_REFUSED_STATES,
@@ -91,6 +94,7 @@ import type {
 	StationRequest,
 } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { OwnChange } from '../lib/review-rounds/own-change.types.ts'
 import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
 import type { UnreadStationLinesParams } from '../lib/store/object-route.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
@@ -99,6 +103,7 @@ import type { StationCheck } from '../lib/store/station-check.types.ts'
 import type { LotIdentity, LotStateInput, TransitionDraft } from '../lib/store/store.types.ts'
 import type {
 	EndChecks,
+	EndContent,
 	LotStationParams,
 	OpenEditNote,
 	StationCall,
@@ -158,6 +163,7 @@ function recordStationEvent(args: {
 			open: OpenEditNote | undefined
 			reopen: { notes: string[]; already: boolean }
 			unchecked: Unchecked | undefined
+			uncheckedLines: string[]
 	  } {
 	const { request, lotFolder, file, params, json } = args
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
@@ -190,6 +196,10 @@ function recordStationEvent(args: {
 		})
 		if ('exit' in ended) return ended
 		const unchecked = started.unchecked ?? ended.unchecked
+		const uncheckedLines = [
+			...(unchecked?.lines ?? []),
+			...(ended.contentLine === undefined ? [] : [ended.contentLine]),
+		]
 		let reopenNotes: string[] = []
 		let outcome = decision.outcome
 		const write =
@@ -234,6 +244,7 @@ function recordStationEvent(args: {
 			open,
 			reopen: { notes: reopenNotes, already: reopen.kind === 'already' },
 			unchecked,
+			uncheckedLines,
 		}
 	} catch (error) {
 		return { exit: writeFailedExit({ file, error, json }) }
@@ -310,6 +321,7 @@ function answerAfterWrite(params: {
 	open: OpenEditNote | undefined
 	reopen: { notes: string[]; already: boolean }
 	unchecked: Unchecked | undefined
+	uncheckedLines: string[]
 }): CommandResult {
 	const { request, lotFolder } = params
 	const warning = isReviewEnd(request) ? refreshReviewRecord({ folder: lotFolder }) : undefined
@@ -322,6 +334,7 @@ function answerAfterWrite(params: {
 		open: params.open,
 		reopen: params.reopen,
 		unchecked: params.unchecked,
+		uncheckedLines: params.uncheckedLines,
 	})
 }
 
@@ -496,8 +509,11 @@ function startChecksOf(params: {
 			const orderLine = ordered ? orderRefusalOf({ request, input, lotFolder, steps }) : undefined
 			if (orderLine !== undefined) return { exit: lotRefusalExit({ lines: [orderLine], json }) }
 			// read last: the other checks name their own failed reads first
-			const state = treeStateOf({ worktree: input.identity.worktree })
-			return { reopen, ordered, runner, state, unchecked }
+			const tree = treeStateOf({ worktree: input.identity.worktree })
+			// a review reads one content, and a reopen opens a round of review: their starts record it
+			const reads = !ordered || isJudging({ station: request.station })
+			const content = reads ? contentOf({ worktree: input.identity.worktree, state: tree }) : {}
+			return { reopen, ordered, runner, state: { ...tree, ...content }, unchecked }
 		},
 		unreadLinesOf: (problem) =>
 			unreadStartLines({
@@ -566,7 +582,107 @@ function endChecksOf(params: {
 		json,
 	})
 	if ('exit' in checked) return checked
-	return { ...attested, state: read.state, unchecked: checked.unchecked }
+	const content = endContentOf({
+		request,
+		input,
+		lotFolder,
+		closes: decision.closes,
+		state: read.state,
+		json,
+	})
+	if ('exit' in content) return content
+	return {
+		...attested,
+		state: { ...read.state, ...content.fields },
+		unchecked: checked.unchecked,
+		contentLine: content.line,
+	}
+}
+
+/**
+ * What an end records of the content it hands over, read last. A review's end with a word of its own stands
+ * for one content: the exit of a refusal when the change cannot be read or moved since its start.
+ */
+function endContentOf(params: {
+	request: StationRequest
+	input: LotStateInput
+	lotFolder: string
+	closes: LotEvent
+	state: StationState
+	json: boolean
+}): { exit: CommandResult } | EndContent {
+	const { request, input, lotFolder, closes, state, json } = params
+	const { station } = request
+	const { worktree } = input.identity
+	const { stateTree } = state
+	if (worktree === null || stateTree === undefined) return {}
+	const judging = isJudging({ station })
+	const binding = judging && isOwnWordVerdict({ verdict: request.fields.verdict })
+	const values = { verb: STATION_VERB, station, lot: input.identity.name, run: runOf(closes) }
+	if (judging && closes.change === undefined)
+		return binding
+			? { line: fillMessage({ template: STATION_CONTENT_LINES.noStartContent, values }) }
+			: {}
+	const read = stationCheckOf<{ fields: OwnChange } | { moved: string[] }>({
+		make: function readContent() {
+			const fields = ownChangeOf({ root: worktree })
+			if (!binding || fields.change === closes.change) return { fields }
+			const tree = String(closes.stateTree)
+			return { moved: movedLines({ root: worktree, tree, toTree: stateTree, values }) }
+		},
+		unreadLinesOf: (problem) => [problem],
+	})
+	if ('kind' in read) {
+		const problem = read.lines[0]
+		if (!binding)
+			return {
+				line: fillMessage({
+					template: STATION_CONTENT_LINES.unread,
+					values: { ...values, reason: problem },
+				}),
+			}
+		const lines = unreadStateLines({
+			problem,
+			station,
+			lot: input.identity.name,
+			lotFolder,
+			root: worktree,
+		})
+		return { exit: lotRefusalExit({ lines, json }) }
+	}
+	if ('moved' in read) return { exit: lotRefusalExit({ lines: read.moved, json }) }
+	return read
+}
+
+/** The refusal of a review whose change moved since its start: the files that differ, none when git lost the start's tree. */
+function movedLines(params: {
+	root: string
+	/** The start's tree. */
+	tree: string
+	toTree: string
+	values: Record<string, string>
+}): string[] {
+	const { root, tree, toTree } = params
+	const values = { ...params.values, tree }
+	if ('lost' in heldTreeOf({ root, tree }))
+		return [STATION_CONTENT_LINES.movedUnheld, STATION_CONTENT_LINES.movedUnheldRoute].map(
+			(template) => fillMessage({ template, values }),
+		)
+	const files = treeDiffOf({ root, fromTree: tree, toTree }).map((file) =>
+		fillMessage({ template: STATION_CONTENT_LINES.movedFile, values: { file } }),
+	)
+	return [
+		fillMessage({ template: STATION_CONTENT_LINES.moved, values }),
+		...files,
+		fillMessage({ template: STATION_CONTENT_LINES.movedRoute, values }),
+	]
+}
+
+/** The change and tests fingerprints beside `state`; none where there is no tree to read. Throws when they cannot be read. */
+function contentOf(params: { worktree: string | null; state: StationState }): Partial<OwnChange> {
+	const { worktree, state } = params
+	if (worktree === null || state.stateTree === undefined) return {}
+	return ownChangeOf({ root: worktree })
 }
 
 /**
@@ -1101,8 +1217,10 @@ function answerOf(params: {
 	reopen: { notes: string[]; already: boolean }
 	/** What this start or end could not check. */
 	unchecked: Unchecked | undefined
+	/** The `!` lines saying it, then the one of an end written without its fingerprints. */
+	uncheckedLines: string[]
 }): CommandResult {
-	const { outcome, request, warning, open, unchecked } = params
+	const { outcome, request, warning, open, unchecked, uncheckedLines } = params
 	if (params.json) {
 		const { recorded, run, next } = outcome
 		return {
@@ -1114,10 +1232,8 @@ function answerOf(params: {
 					next,
 					...(outcome.handoff !== undefined && { handoff: outcome.handoff }),
 					...(outcome.reopened !== undefined && { reopened: outcome.reopened }),
-					...(unchecked !== undefined && {
-						unchecked: unchecked.reason,
-						uncheckedLines: unchecked.lines,
-					}),
+					...(unchecked !== undefined && { unchecked: unchecked.reason }),
+					...(uncheckedLines.length > 0 && { uncheckedLines }),
 					...(warning !== undefined && { warning }),
 					...(open?.open !== undefined && { open: open.open }),
 					...(open?.unread === true && { openWarning: open.line }),
@@ -1146,7 +1262,7 @@ function answerOf(params: {
 		lines.push(fillMessage({ template: HANDOFF_LINES.line, values: { outcome: outcome.handoff } }))
 	lines.push(...reopenLinesOf({ outcome, identity: params.identity, reopen: params.reopen }))
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
-	lines.push(...(unchecked?.lines ?? []))
+	lines.push(...uncheckedLines)
 	if (open !== undefined) lines.push(open.line)
 	if (warning !== undefined) lines.push(warning)
 	return { exitCode: 0, output: textOf(lines) }

@@ -63,7 +63,7 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
-/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), the runner's `runner` attestation, why its check could not be made (`unchecked`), and the state hash of the worktree at its start with the tree id behind it. */
+/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), the runner's `runner` attestation, why its check could not be made (`unchecked`), the state hash of the worktree at its start with the tree id behind it, and, on a judging or reopening start, the change and tests fingerprints of what it reads. */
 const STATION_START_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	ORDERED_FIELD,
@@ -71,18 +71,26 @@ const STATION_START_FIELDS: readonly string[] = [
 	UNCHECKED_FIELD,
 	'stateHash',
 	'stateTree',
+	'change',
+	'tests',
 ]
 
-/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, the ledger's entry count and tail fingerprint at the end (FRZ-W), the runner's `runner` attestation, and why its check could not be made (`unchecked`). */
+/** The fields a station end may carry: a start's, the state hash of the worktree it handed over (D29) with the tree id behind it, the change and tests fingerprints of what it hands over, the ledger's entry count and tail fingerprint at the end (FRZ-W), the runner's `runner` attestation, and why its check could not be made (`unchecked`). */
 const STATION_END_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	'stateHash',
 	'stateTree',
+	'change',
+	'tests',
 	'ledgerEntries',
 	'ledgerTail',
 	RUNNER_FIELD,
 	UNCHECKED_FIELD,
 ]
+
+/** The error of a change that cannot be measured: with no base branch it would read as empty. */
+export const OWN_CHANGE_NO_BASE =
+	'no base branch is found to measure the change from: name it in "dialecte.baseBranch" of package.json'
 
 /** The fields a step event may carry beside the envelope (spec 4, "Step events"). */
 const STEP_FIELDS: readonly string[] = [

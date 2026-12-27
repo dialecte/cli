@@ -3,6 +3,7 @@ import type { LotEvent } from '../lib/events/event.types.ts'
 import type { RunnerRecord } from '../lib/events/runner-attestation.types.ts'
 import type { StationRequest } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { OwnChange } from '../lib/review-rounds/own-change.types.ts'
 import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
 import type { LotIdentity, LotStateName } from '../lib/store/store.types.ts'
@@ -60,6 +61,10 @@ export type OpenEditNote = {
 export type StationState = {
 	stateHash?: string
 	stateTree?: string
+	/** The fingerprint of what the lot changes. */
+	change?: string
+	/** The same over its test code alone. */
+	tests?: string
 	ledgerEntries?: number
 	ledgerTail?: string
 }
@@ -71,4 +76,13 @@ export type Unchecked = { lines: string[]; reason: string }
 export type UncheckedNote = { line: string; reason: string }
 
 /** What an end's checks hand on to its event and its answer. */
-export type EndChecks = { runner?: RunnerRecord; state?: StationState; unchecked?: Unchecked }
+export type EndChecks = {
+	runner?: RunnerRecord
+	state?: StationState
+	unchecked?: Unchecked
+	/** The `!` line of an end written without its change and tests fingerprints: beside `unchecked`, never in the event. */
+	contentLine?: string
+}
+
+/** What an end reads of the content it hands over: its fingerprints, or the line saying why it has none. */
+export type EndContent = { fields?: OwnChange; line?: string }

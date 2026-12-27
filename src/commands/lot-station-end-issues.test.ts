@@ -181,6 +181,14 @@ function ownLine(params: { lot: StationLot; station: string; reason: string }): 
 	return `! lot station: not checked: whether the ${station} station of ${lot.name} wrote only what it may: ${reason}`
 }
 
+/** The line of a judging end whose start, written raw here, recorded no change (RVC-1). */
+function noContentLines(station: string): string[] {
+	if (!JUDGING.includes(station)) return []
+	return [
+		`! lot station: not checked: whether the change moved during this review: its start (run run-${station}) recorded no change; this review covers nothing, review again`,
+	]
+}
+
 function noStartTree(station: string): string {
 	return `the start of run run-${station} (${AT}) recorded no tree`
 }
@@ -445,6 +453,10 @@ const passing: [string, () => Passing | Promise<Passing>][] = [
 	['E2 test-writer, stubs and a test', stubsOnly],
 	['E4 fixer, both kinds', fixerBoth],
 	['E4b fixer whose start has no tree', fixerNoTree],
+]
+
+/** Reviews that pass, their start written raw with no change (RVC-1): the end says it covers nothing. */
+const passingReviews: [string, () => Passing | Promise<Passing>][] = [
 	['E8 reviewer, a writer open', writerOpen],
 	['E8 reviewer, a writer ended', writerEnded],
 	['E8c writer ended, implementer open', thenImplementer],
@@ -512,13 +524,13 @@ function tailLost(): Unsettled {
 		lot,
 		station: 'reviewer',
 		reason,
-		marked: [ownLine({ lot, station: 'reviewer', reason })],
+		marked: [ownLine({ lot, station: 'reviewer', reason }), ...noContentLines('reviewer')],
 	}
 }
 
 /** The answer of an end of `station` that goes on with this check's line alone. */
 function ownUnsettled(params: { lot: StationLot; station: string; reason: string }): Unsettled {
-	return { ...params, marked: [ownLine(params)] }
+	return { ...params, marked: [ownLine(params), ...noContentLines(params.station)] }
 }
 
 function packageBelow(): Unsettled {
@@ -597,6 +609,15 @@ describe(
 			expect(goneOnOf({ lot, station })).toEqual(SILENT_END)
 		})
 
+		it.each(passingReviews)('%s', async (_name, given) => {
+			const { lot, station } = await given()
+
+			expect(goneOnOf({ lot, station })).toEqual({
+				...SILENT_END,
+				marked: noContentLines(station),
+			})
+		})
+
 		it.each(unsettled)('%s', (_name, given) => {
 			const { lot, station, marked, reason } = given()
 
@@ -626,7 +647,7 @@ describe(
 
 			expect({ refused: endOf({ lot, station }), followed: followedRoute() }).toEqual({
 				refused: { exitCode: 2, output, written: 0 },
-				followed: SILENT_END,
+				followed: { ...SILENT_END, marked: noContentLines(station) },
 			})
 		})
 
@@ -752,6 +773,7 @@ describe(
 			expect(stating).toContain('station end')
 			expect(stating).toContain('generator')
 			expect(notes.join('\n')).toContain('uncheckedLines')
+			expect(notes.join('\n')).not.toContain('only when unchecked is')
 		})
 	},
 )

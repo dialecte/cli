@@ -15,7 +15,7 @@ export const STATION_START_REFUSED_STATES: readonly LotStateName[] = [
 
 /**
  * The fields a retry or an `--event` repeat does not compare: the envelope the cli makes, the cli-made `run`,
- * `started` of a legacy end recorded alone, the state hash the cli reads at an end (D29), the ledger count and tail it reads there (FRZ-W), and the `ordered` mark the cli
+ * `started` of a legacy end recorded alone, the state hash the cli reads at an end (D29), the change and tests fingerprints, the ledger count and tail it reads there (FRZ-W), and the `ordered` mark the cli
  * writes on a start the walk's order accepted (NXT-1 D2), the `runner` attestation the runner's call gives, and the `unchecked` reason of a check that could not be made. Every other field is host-given.
  */
 export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
@@ -32,6 +32,8 @@ export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
 	'started',
 	'stateHash',
 	'stateTree',
+	'change',
+	'tests',
 	'ledgerEntries',
 	'ledgerTail',
 	ORDERED_FIELD,
@@ -65,4 +67,21 @@ export const STATION_LINES = {
 	already: '{verb}: {lot} {station} {phase}: already recorded, run {run}',
 	started: '{verb}: {lot} {station} started, run {run}',
 	ended: '{verb}: {lot} {station} ended, run {run}',
+} as const
+
+/** The lines of what a review read: the refusal of a review whose content moved, and the `!` lines of an end written without its fingerprints. */
+export const STATION_CONTENT_LINES = {
+	moved:
+		'{verb}: the {station} station of {lot} cannot end: the change it reviewed moved since its start (run {run}, tree {tree}):',
+	movedFile: '  {file}',
+	movedRoute:
+		'route: put each file back as it was at the start (`git show {tree}:./<file>`; a new file moves out) and end this station again, or end it with --verdict failed and review again',
+	movedUnheld:
+		'{verb}: the {station} station of {lot} cannot end: the change it reviewed moved since its start (run {run}, tree {tree}); git no longer holds that tree, so no file is named',
+	movedUnheldRoute:
+		'route: put the change back as it was at the start and end this station again, or end it with --verdict failed and review again',
+	unread:
+		'! {verb}: not checked: the content this end hands over: {reason}; this end is written without its change and tests fingerprints',
+	noStartContent:
+		'! {verb}: not checked: whether the change moved during this review: its start (run {run}) recorded no change; this review covers nothing, review again',
 } as const
