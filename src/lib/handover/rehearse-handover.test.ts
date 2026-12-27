@@ -47,6 +47,15 @@ describe('the rehearsal hook temporary folder', () => {
 		expect(seen).toEqual({ parent: root, name: true, pid: process.pid })
 	})
 
+	it('a root of its own → the folder is named dlt-hook- and six characters, nothing more', () => {
+		const name = readHookFolder({
+			root: temporaryFolder('dialecte-hook-root-'),
+			rehearsalFolder: rehearsalFolderInWorkspace(),
+			read: (folder) => basename(folder),
+		})
+		expect(name).toMatch(/^dlt-hook-.{6}$/)
+	})
+
 	it("no root → the rehearsal folder's .tmp", () => {
 		const rehearsalFolder = rehearsalFolderInWorkspace()
 		expect(readHookFolder({ root: null, rehearsalFolder, read: (folder) => folder })).toBe(
