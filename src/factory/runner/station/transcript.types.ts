@@ -5,6 +5,8 @@ export type EndedPrompt = {
 	outcome: StationRunOutcome
 	text: string
 	from: 'runner' | 'outside'
+	/** Set when the message was longer than what is kept: `text` is its end. */
+	cut?: true
 }
 
 /** What the readers of a session saw of its prompts. */

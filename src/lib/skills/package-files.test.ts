@@ -1,6 +1,9 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { packedFilesOf } from '../../../test/npm-pack-files.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -22,6 +25,31 @@ function skillPageExists(folder: string): boolean {
 function fastGateRun(stepName: string): string | undefined {
 	return readPackageJson().dialecte.gate.fast.find((step) => step.name === stepName)?.run
 }
+
+/** The files `npm pack` would put in the cli package. */
+function packedCliFiles(): readonly string[] {
+	const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+		cwd: REPOSITORY_ROOT,
+		encoding: 'utf8',
+		shell: process.platform === 'win32',
+	})
+	return packedFilesOf(packed.stdout)
+}
+
+describe('cli package judgement kinds', () => {
+	it.each([
+		[
+			'the cli package files list ships the kinds folder',
+			() => readPackageJson().files.includes('kinds'),
+		],
+		[
+			'the packed cli package holds the design-facts kind',
+			() => packedCliFiles().includes('kinds/design-facts.md'),
+		],
+	] as [string, () => boolean][])('%s', (_title, act) => {
+		expect(act()).toBe(true)
+	})
+})
 
 describe('cli package skills', () => {
 	it.each([

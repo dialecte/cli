@@ -14,6 +14,7 @@
 		"dist",
 		"templates",
 		"skills",
+		"kinds",
 		"!skills/*/evals",
 		"README.md"
 	],
