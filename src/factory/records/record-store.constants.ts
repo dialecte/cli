@@ -50,7 +50,8 @@ export const SWAP_SETTINGS: readonly string[] = [
 
 /**
  * The variables that point git at a repository, an index or an object folder, dropped from the store's git. The same
- * names as REPOSITORY_ENVIRONMENT_VARIABLES of `src/lib/git-environment.constants.ts`, which the factory may not import.
+ * names as REPOSITORY_ENVIRONMENT_VARIABLES of `src/lib/git-environment.constants.ts`, which the factory may not import,
+ * plus GIT_CONFIG.
  */
 export const DROPPED_GIT_VARIABLES: readonly string[] = [
 	'GIT_DIR',

@@ -7,6 +7,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { DROPPED_GIT_VARIABLES } from '../src/factory/records/record-store.constants.ts'
+import { REPOSITORY_ENVIRONMENT_VARIABLES } from '../src/lib/git-environment.constants.ts'
 import { CLI_PACKAGE } from '../src/lib/skills/cli-invocations.constants.ts'
 import { SUITE_NPM_PREFIX_FOLDER } from './git-environment.constants.ts'
 import {
@@ -300,5 +302,13 @@ describe('npm’s global prefix under the suite setup', () => {
 			prefix: expected,
 			exists: false,
 		})
+	})
+})
+
+describe('the variables dropped from git', () => {
+	it("the record store's list → the same names as the shared list plus GIT_CONFIG", () => {
+		expect([...DROPPED_GIT_VARIABLES].sort()).toEqual(
+			[...REPOSITORY_ENVIRONMENT_VARIABLES, 'GIT_CONFIG'].sort(),
+		)
 	})
 })
