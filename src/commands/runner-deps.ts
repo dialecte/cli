@@ -15,6 +15,7 @@ import { isJudging } from '../lib/events/station-words.ts'
 import { MONEY_DECIMAL_LIMIT } from '../lib/events/token-totals.constants.ts'
 import { stationTokenTotal } from '../lib/events/token-totals.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
+import { readHooksFolder } from '../lib/git-hooks.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
 import { personalTiersOf } from '../lib/models/personal-tiers.ts'
 import { escapeControlCharacters } from '../lib/print/print.ts'
@@ -44,6 +45,21 @@ function definitionsOf(params: { page: string }): RunnerVocabulary['definitionOf
 		return sections.find(function isNamed(section) {
 			return section.name === station
 		})?.lines
+	}
+}
+
+/** The hooks folder of a worktree, as git reads it. */
+export function hooksFolderAt(params: {
+	worktree: string
+}): ReturnType<RunnerDeps['hooksFolderAt']> {
+	const { worktree } = params
+	// no folder, no agent can start there: the run is refused further on
+	if (!existsSync(worktree)) return undefined
+	try {
+		return readHooksFolder(worktree).folder
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error)
+		return stationRefusalOf({ refusal: 'hooks-folder-unreadable', values: { worktree, why } })
 	}
 }
 
@@ -96,6 +112,7 @@ export function defaultRunnerDeps(params: {
 				return stationRefusalOf({ refusal: 'settings-refused', values: { line: error.message } })
 			}
 		},
+		hooksFolderAt,
 		stationFaults: ({ cwd: from, words }) => {
 			const read = readStationRequest({ argv: [...words], cwd: from })
 			return 'faults' in read ? read.faults : []

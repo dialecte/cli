@@ -4,6 +4,7 @@ import { relayEntryClearedOf } from '../relay/relay-folder.ts'
 import { startRelay } from '../relay/relay-server.ts'
 import { startAgent } from '../start-agent.ts'
 import { heldLineOf } from './held-line.ts'
+import { protectedFoldersOf } from './permission-rule.ts'
 import { endingOf, interruptedRefusalOf } from './run-ending.ts'
 import { runOutcomeOf, runnerAttestationOf } from './run-outcome.ts'
 import { relayFolderForRunOf, relaySocketHoldOf } from './run-relay.ts'
@@ -46,7 +47,14 @@ export async function runStation(
 	const tiers =
 		prime.worktree === null ? deps.vocabulary.tiers : deps.tiersAt({ worktree: prime.worktree })
 	if (isStationRefusal(tiers)) return tiers
-	const plan = stationPlanOf({ prime, row, vocabulary: { ...deps.vocabulary, tiers } })
+	// read once, before the plan and the agent: a folder that cannot be read ends the run here
+	const protectedFolders =
+		prime.worktree === null
+			? []
+			: protectedFoldersOf({ worktree: prime.worktree, hooksFolderAt: deps.hooksFolderAt })
+	if (isStationRefusal(protectedFolders)) return protectedFolders
+	const vocabulary = { ...deps.vocabulary, tiers }
+	const plan = stationPlanOf({ prime, row, vocabulary, protectedFolders })
 	if (isStationRefusal(plan)) return plan
 	const folder = relayFolderForRunOf({ deps })
 	if (isStationRefusal(folder)) return folder
@@ -296,6 +304,7 @@ async function promptOf(params: {
 					request: event.request,
 					session: session.sessionId,
 					escape: deps.vocabulary.escape,
+					because: event.because,
 				}),
 			)
 		},

@@ -46,7 +46,7 @@ export function stationPlanFixtureOf(params: Partial<Omit<StationPlan, 'open'>> 
 			resolved: { tier: 'standard', model: 'sonnet' },
 			requires: [],
 			budget: RUN_BUDGET,
-			permissionRule: () => 'ask',
+			permissionRule: () => ({ decision: 'ask' }),
 		},
 		prompt: 'the prompt',
 		verdicts: { words: [], required: false },

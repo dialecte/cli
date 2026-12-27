@@ -3,6 +3,9 @@
  * option (never an always one), held with a runner id for an outside answer, cancelled on cancel.
  * `permissionOptionOf` is pure: its table is direct.
  */
+import { readFileSync } from 'node:fs'
+
+import { faultLinesOf, schemaFaultsOf } from '../json-schema/schema-faults.ts'
 import {
 	eventually,
 	openedOf,
@@ -23,6 +26,7 @@ import type {
 	PermissionRule,
 	PromptOutcome,
 	RunnerEvent,
+	RunnerSession,
 } from './runner.types.ts'
 
 const kit = lifecycleKitOf()
@@ -109,11 +113,13 @@ describe('permissionOptionOf: a decision -> an option of the once kind, never an
 /** A rule that records the requests it sees and answers `answer`. */
 function ruleOf(params: {
 	answer: 'allow' | 'reject' | 'ask'
+	because?: string
 	seen?: PermissionRequest[]
 }): PermissionRule {
+	const { answer, because, seen } = params
 	return function answered({ request }) {
-		params.seen?.push(request)
-		return params.answer
+		seen?.push(request)
+		return { decision: answer, ...(because !== undefined && { because }) }
 	}
 }
 
@@ -190,9 +196,7 @@ describe('a permission request held for an outside answer', () => {
 		expect(session.subscribe({ listener: (event) => events.push(event) })).toEqual(
 			expect.any(Function),
 		)
-		const running = expect(session.prompt({ text: 'first', from: 'outside' })).resolves.toEqual(
-			ENDED,
-		)
+		const running = session.prompt({ text: 'first', from: 'outside' })
 		await expect(
 			eventually({ check: () => session.pendingPermissions().length === 1 }),
 		).resolves.toBe(true)
@@ -208,7 +212,7 @@ describe('a permission request held for an outside answer', () => {
 		expect(session.answerPermission({ requestId, decision: 'reject' })).toEqual({
 			kind: 'answered',
 		})
-		await running
+		await expect(running).resolves.toEqual(ENDED)
 
 		expect(permissionAnswersOf(fake)).toEqual([selected('reject-once-id')])
 		expect(session.pendingPermissions()).toEqual([])
@@ -227,14 +231,12 @@ describe('a permission request held for an outside answer', () => {
 			}),
 			open: { ...openOf(), permissionRule: ruleOf({ answer: 'ask' }) },
 		})
-		const running = expect(session.prompt({ text: 'first', from: 'outside' })).resolves.toEqual(
-			ENDED,
-		)
+		const running = session.prompt({ text: 'first', from: 'outside' })
 		await eventually({ check: () => session.pendingPermissions().length === 1 })
 
 		const requestId = session.pendingPermissions()[0]?.requestId ?? ''
 		expect(session.answerPermission({ requestId, decision: 'allow' })).toEqual({ kind: 'answered' })
-		await running
+		await expect(running).resolves.toEqual(ENDED)
 
 		expect(permissionAnswersOf(fake)).toEqual([selected('allow-once-id')])
 	})
@@ -260,14 +262,12 @@ describe('a permission request held for an outside answer', () => {
 		expect(session.subscribe({ listener: (event) => events.push(event) })).toEqual(
 			expect.any(Function),
 		)
-		const running = expect(session.prompt({ text: 'first', from: 'outside' })).resolves.toEqual({
-			kind: 'cancelled',
-		})
+		const running = session.prompt({ text: 'first', from: 'outside' })
 		await eventually({ check: () => session.pendingPermissions().length === 1 })
 		const requestId = session.pendingPermissions()[0]?.requestId ?? ''
 
 		await expect(session.cancel()).resolves.toBeUndefined()
-		await running
+		await expect(running).resolves.toEqual({ kind: 'cancelled' })
 
 		expect(permissionAnswersOf(fake)).toEqual([CANCELLED])
 		expect(session.pendingPermissions()).toEqual([])
@@ -279,6 +279,80 @@ describe('a permission request held for an outside answer', () => {
 			.filter((line) => line.startsWith('permission-answered') || line.startsWith('prompt-ended'))
 		expect(answered).toEqual(['permission-answered:cancelled:runner', 'prompt-ended:cancelled'])
 		expect(promptTextsOf(fake)).toEqual(['first'])
+	})
+})
+
+/** The faults of one event against the event shape of the runner schema. */
+function eventFaultsOf(event: RunnerEvent | undefined): readonly string[] {
+	const file = new URL('runner.schema.json', import.meta.url)
+	const { $defs } = JSON.parse(readFileSync(file, 'utf8')) as { $defs: unknown }
+	const schema = { $defs, $ref: '#/$defs/event' }
+	const schemas = { 'event.schema.json': schema }
+	return faultLinesOf({ faults: schemaFaultsOf({ value: event, schema, schemas }) })
+}
+
+/** No answer from outside: the rule has answered. */
+async function noOutsideAnswer(): Promise<void> {}
+
+/** Allows the one held request once it is pending. */
+async function allowHeld(session: RunnerSession): Promise<void> {
+	await eventually({ check: () => session.pendingPermissions().length === 1 })
+	const requestId = session.pendingPermissions()[0]?.requestId ?? ''
+	session.answerPermission({ requestId, decision: 'allow' })
+}
+
+describe('a permission request with a reason -> the events name it and the schema accepts them', () => {
+	it.each<{
+		name: string
+		answer: 'allow' | 'reject' | 'ask'
+		because?: string
+		events: readonly Record<string, unknown>[]
+		outside(session: RunnerSession): Promise<void>
+	}>([
+		{
+			name: 'allow by the rule with a reason -> the answered event names it',
+			answer: 'allow',
+			because: 'git-status',
+			events: [{ kind: 'permission-answered', decision: 'allow', by: 'rule' }],
+			outside: noOutsideAnswer,
+		},
+		{
+			name: 'reject by the rule with a reason -> the answered event names it',
+			answer: 'reject',
+			because: 'protected-path',
+			events: [{ kind: 'permission-answered', decision: 'reject', by: 'rule' }],
+			outside: noOutsideAnswer,
+		},
+		{
+			name: 'held with a reason -> the asked event names it, the outside answer does not',
+			answer: 'ask',
+			because: 'no-rule',
+			events: [
+				{ kind: 'permission-asked' },
+				{ kind: 'permission-answered', decision: 'allow', by: 'outside' },
+			],
+			outside: allowHeld,
+		},
+	])('$name', async ({ answer, because, events: expected, outside }) => {
+		const { session } = await openedOf({
+			kit,
+			script: scriptOf({
+				turns: [turnOf({ steps: [{ kind: 'permission', options: ALL_KINDS }] })],
+			}),
+			open: { ...openOf(), permissionRule: ruleOf({ answer, because }) },
+		})
+		const events: RunnerEvent[] = []
+		session.subscribe({ listener: (event) => events.push(event) })
+		const running = session.prompt({ text: 'first', from: 'outside' })
+		await outside(session)
+		await running
+
+		const permissions = events.filter((event) => event.kind.startsWith('permission-'))
+		expect(permissions).toEqual(expected.map((event) => expect.objectContaining(event) as unknown))
+		expect(permissions.map((event) => Reflect.get(event, 'because'))).toEqual(
+			expected.map((event) => (event.by === 'outside' ? undefined : because)),
+		)
+		expect(permissions.map(eventFaultsOf)).toEqual(expected.map(() => []))
 	})
 })
 

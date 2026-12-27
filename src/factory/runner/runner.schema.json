@@ -309,7 +309,8 @@
 					"properties": {
 						"kind": { "const": "permission-asked" },
 						"requestId": { "type": "string" },
-						"request": { "$ref": "#/$defs/permissionRequest" }
+						"request": { "$ref": "#/$defs/permissionRequest" },
+						"because": { "type": "string" }
 					}
 				},
 				{
@@ -320,7 +321,8 @@
 						"kind": { "const": "permission-answered" },
 						"requestId": { "type": "string" },
 						"decision": { "enum": ["allow", "reject", "cancelled"] },
-						"by": { "enum": ["rule", "outside", "runner"] }
+						"by": { "enum": ["rule", "outside", "runner"] },
+						"because": { "type": "string" }
 					}
 				},
 				{

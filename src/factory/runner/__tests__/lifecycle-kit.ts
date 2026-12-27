@@ -80,7 +80,7 @@ export function openOf(
 		requires: [],
 		budget: RUN_BUDGET,
 		permissionRule: function rejectAll() {
-			return 'reject'
+			return { decision: 'reject' }
 		},
 	}
 }

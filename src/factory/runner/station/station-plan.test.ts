@@ -3,13 +3,15 @@
  * (M-1); a tier the profile cannot resolve is refused (M-2); every other thing that stops a plan is refused with
  * its filled line (M-3). The lines are written out here, never read from the constants under test.
  */
+import { NEVER_LINE } from '../../../lib/stations/station-agents.constants.ts'
 import {
 	PRIME_WORKTREE,
 	VOCABULARY_DEFINITION_PAGE,
 	primeFixtureOf,
 	vocabularyFixtureOf,
 } from '../__tests__/station-kit.ts'
-import { stationPlanOf } from './station-plan.ts'
+import { stationDenyPatternsOf, stationPlanOf } from './station-plan.ts'
+import { STATION_DENIED_COMMANDS } from './station-run.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -30,6 +32,18 @@ const CLAUDE_ROW: PinnedAgent = {
 }
 
 const GENERIC_ROW: PinnedAgent = { ...CLAUDE_ROW, id: 'agent-a', profile: 'acp-generic' }
+
+const DENY_PATTERNS = [
+	'Bash(git add:*)',
+	'Bash(git commit:*)',
+	'Bash(git push:*)',
+	'Bash(git merge:*)',
+	'Bash(git stash:*)',
+	'Bash(git reset:*)',
+	'Bash(git restore:*)',
+	'Bash(git checkout --:*)',
+	'Bash(rm:*)',
+]
 
 describe('stationPlanOf: a walk station on the Claude row -> a fresh session request (M-1)', () => {
 	it.each<{
@@ -105,6 +119,7 @@ describe('stationPlanOf: a walk station on the Claude row -> a fresh session req
 				prime: primeFixtureOf(prime),
 				row: CLAUDE_ROW,
 				vocabulary: vocabularyFixtureOf(),
+				protectedFolders: [],
 			}),
 		).toEqual({
 			lot: 'lot-a',
@@ -121,7 +136,7 @@ describe('stationPlanOf: a walk station on the Claude row -> a fresh session req
 					sandbox: 'none',
 					mcpServers: [],
 					allow: [],
-					deny: [],
+					deny: DENY_PATTERNS,
 				},
 				resolved: { tier, model },
 				requires: [],
@@ -167,7 +182,9 @@ describe('stationPlanOf: a tier the profile cannot resolve -> tier-unresolved (M
 			line: 'the profile claude-code cannot resolve the tier standard to a model it offers (the personal key models may name it)',
 		},
 	])('$name', ({ row, vocabulary, line }) => {
-		expect(stationPlanOf({ prime: primeFixtureOf(), row, vocabulary })).toEqual({
+		expect(
+			stationPlanOf({ prime: primeFixtureOf(), row, vocabulary, protectedFolders: [] }),
+		).toEqual({
 			refusal: 'tier-unresolved',
 			line,
 		})
@@ -235,7 +252,79 @@ describe('stationPlanOf: what stops a plan -> its refusal with the filled line (
 				prime: primeFixtureOf(prime),
 				row: CLAUDE_ROW,
 				vocabulary: vocabulary ?? vocabularyFixtureOf(),
+				protectedFolders: [],
 			}),
 		).toEqual({ refusal, line })
+	})
+})
+
+/** The session request of a station's plan on the Claude row, or the refusal of the plan. */
+function openOfPlan(params: { prime: PrimeFixtureParams; protectedFolders: readonly string[] }) {
+	const plan = stationPlanOf({
+		prime: primeFixtureOf(params.prime),
+		row: CLAUDE_ROW,
+		vocabulary: vocabularyFixtureOf(),
+		protectedFolders: params.protectedFolders,
+	})
+	return 'refusal' in plan ? undefined : plan.open
+}
+
+describe('stationPlanOf: the session request -> the denied words, an empty allow list and the station rule', () => {
+	it('a reviewer plan -> denies the nine patterns and allows none', () => {
+		const open = openOfPlan({ prime: { station: 'reviewer', round: 1 }, protectedFolders: [] })
+
+		expect(open?.config).toMatchObject({ allow: [], deny: DENY_PATTERNS })
+	})
+
+	it.each<{
+		name: string
+		prime: PrimeFixtureParams
+		toolCall: Record<string, unknown>
+		answer: Record<string, unknown>
+	}>([
+		{
+			name: 'a reviewer plan, git status -> allowed by the reviewer list',
+			prime: { station: 'reviewer', round: 1 },
+			toolCall: { kind: 'execute', rawInput: { command: 'git status' } },
+			answer: { decision: 'allow', because: 'git-status' },
+		},
+		{
+			name: 'a test-writer plan, git status -> held, not on its list',
+			prime: { station: 'test-writer', step: 1 },
+			toolCall: { kind: 'execute', rawInput: { command: 'git status' } },
+			answer: { decision: 'ask', because: 'no-rule' },
+		},
+		{
+			name: 'a test-writer plan, a write under a protected folder -> held',
+			prime: { station: 'test-writer', step: 1 },
+			toolCall: { kind: 'edit', locations: [{ path: `${PRIME_WORKTREE}/.husky/_/x` }] },
+			answer: { decision: 'ask', because: 'protected-path' },
+		},
+	])('$name', ({ prime, toolCall, answer }) => {
+		const open = openOfPlan({ prime, protectedFolders: [`${PRIME_WORKTREE}/.husky/_`] })
+
+		expect(
+			open?.permissionRule({ request: { sessionId: 'session-a', toolCall, options: [] } }),
+		).toEqual(answer)
+	})
+})
+
+describe('the denied words -> words the stations are told never to run, one list for the session', () => {
+	it('each denied entry -> its verb word occurs as a whole word in the never line', () => {
+		expect(
+			STATION_DENIED_COMMANDS?.map(function verbFoundOf(entry) {
+				const [program, subcommand] = entry.split(' ')
+				const verb = program === 'git' ? subcommand : program
+				return { verb, isNamed: new RegExp(`\\b${verb}\\b`, 'u').test(NEVER_LINE) }
+			}),
+		).toEqual(
+			['add', 'commit', 'push', 'merge', 'stash', 'reset', 'restore', 'checkout', 'rm'].map(
+				(verb) => ({ verb, isNamed: true }),
+			),
+		)
+	})
+
+	it('the deny patterns -> each denied entry as a tool pattern, the list the plan denies', () => {
+		expect(stationDenyPatternsOf()).toEqual(DENY_PATTERNS)
 	})
 })

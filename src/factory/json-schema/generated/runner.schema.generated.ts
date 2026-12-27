@@ -78,12 +78,14 @@ export type RunnerEvent =
 			kind: 'permission-asked'
 			requestId: string
 			request: RunnerPermissionRequest
+			because?: string
 	  }
 	| {
 			kind: 'permission-answered'
 			requestId: string
 			decision: 'allow' | 'reject' | 'cancelled'
 			by: 'rule' | 'outside' | 'runner'
+			because?: string
 	  }
 	| {
 			kind: 'prompt-started'

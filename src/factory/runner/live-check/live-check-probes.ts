@@ -105,7 +105,7 @@ function openOf(params: {
 		resolved: LIVE_TIER,
 		requires: [],
 		budget: RUN_BUDGET,
-		permissionRule: () => 'reject',
+		permissionRule: () => ({ decision: 'reject' }),
 	}
 }
 
@@ -287,7 +287,9 @@ async function stationProbe(context: LiveContext): Promise<LiveProbeRecord> {
 		return { probe: 'P4', profile }
 	}
 	return await inFolder(context, async function station(folder) {
-		const plan = stationPlanOf({ prime: primeOf(folder), row, vocabulary: context.vocabulary })
+		const prime = primeOf(folder)
+		// a scratch folder that is no repository: no hooks folder to protect
+		const plan = stationPlanOf({ prime, row, vocabulary: context.vocabulary, protectedFolders: [] })
 		if (isStationRefusal(plan)) return record({ kind: 'failed', line: plan.line })
 		const answer = await onAgent({
 			context,

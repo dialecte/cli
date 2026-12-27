@@ -3,8 +3,12 @@
  * cli's own verdict words, judging stations, tiers, limits and state home (a pinned value is written out here; a
  * table the cli owns is compared with it), and the section of each station from the cli's own shipped stations page.
  */
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { initializeRepository } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { VERDICTS_BY_STATION } from '../factory/runner/station/station-run.constants.ts'
 import { createSettingsWorkspace } from '../lib/config/__tests__/settings-workspace.ts'
@@ -13,7 +17,7 @@ import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
 import { defaultRunnerDeps } from './runner-deps.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
 import type { RunnableStation } from '../factory/runner/station/station-run.types.ts'
 
@@ -139,5 +143,60 @@ describe('defaultRunnerDeps tiersAt', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const env = lot.environment as Record<string, string>
 
 		expect(tiersAnswerOf({ env, cwd: other.root, worktree: lot.root })).toEqual(answer)
+	})
+})
+
+/** A new temp folder by its real path, a git repository when asked, its `core.hooksPath` set when given. */
+function hooksWorkspaceOf(params: { isRepository: boolean; hooksPath?: string }): string {
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), 'dialecte-hooks-')))
+	if (params.isRepository) initializeRepository({ root: folder })
+	if (params.hooksPath !== undefined) {
+		execFileSync('git', ['-C', folder, 'config', 'core.hooksPath', params.hooksPath])
+	}
+	return folder
+}
+
+describe('defaultRunnerDeps hooksFolderAt', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each<{
+		name: string
+		isRepository: boolean
+		hooksPath?: string
+		worktreeOf?(folder: string): string
+		answerOf(folder: string): unknown
+	}>([
+		{
+			name: 'a relative core.hooksPath, the deps built elsewhere -> the folder under the worktree',
+			isRepository: true,
+			hooksPath: '.husky/_',
+			answerOf: (folder) => join(folder, '.husky', '_'),
+		},
+		{
+			name: 'no core.hooksPath -> the hooks folder of the repository',
+			isRepository: true,
+			answerOf: (folder) => join(folder, '.git', 'hooks'),
+		},
+		{
+			name: 'a folder that is no repository -> hooks-folder-unreadable',
+			isRepository: false,
+			answerOf: (folder) => ({
+				refusal: 'hooks-folder-unreadable',
+				line: expect.stringContaining(
+					`the hooks folder of the worktree ${folder} could not be read: `,
+				),
+			}),
+		},
+		{
+			name: 'a folder that does not exist -> undefined',
+			isRepository: false,
+			worktreeOf: (folder) => join(folder, 'none'),
+			answerOf: () => undefined,
+		},
+	])('$name', ({ isRepository, hooksPath, worktreeOf, answerOf }) => {
+		const folder = hooksWorkspaceOf({ isRepository, hooksPath })
+		onTestFinished(() => rmSync(folder, { recursive: true, force: true }))
+		const worktree = worktreeOf?.(folder) ?? folder
+
+		expect(depsOf()).toHaveProperty('hooksFolderAt', expect.any(Function))
+		expect(depsOf().hooksFolderAt({ worktree })).toEqual(answerOf(folder))
 	})
 })

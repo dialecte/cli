@@ -28,6 +28,7 @@ function planOfIndependentReviewer() {
 		prime: primeFixtureOf({ station: 'independent-reviewer', step: null }),
 		row: CLAUDE_ROW,
 		vocabulary: vocabularyFixtureOf(),
+		protectedFolders: [],
 	})
 }
 

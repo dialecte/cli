@@ -32,7 +32,7 @@ const OPTIONS = [
 	{ optionId: 'reject-once-id', name: 'No', kind: 'reject_once' },
 ]
 
-const TOOL_CALL = { kind: 'execute', title: 'Print the folder', rawInput: { command: 'pwd' } }
+const TOOL_CALL = { kind: 'execute', title: 'Print the folder', rawInput: { command: 'echo done' } }
 
 /** Whether a promise is still pending once everything already queued has run. */
 async function isPending(promise: Promise<unknown>): Promise<boolean> {

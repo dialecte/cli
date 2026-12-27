@@ -176,7 +176,7 @@ describe('relay frames: an answer frame -> the held request answered once, the r
 								toolCall: {
 									kind: 'execute',
 									title: 'Print the folder',
-									rawInput: { command: 'pwd' },
+									rawInput: { command: 'echo done' },
 								},
 							},
 							{ kind: 'chunk', text: 'Done.' },

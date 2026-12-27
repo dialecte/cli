@@ -166,13 +166,13 @@ describe('runStation: an execute request -> held for a person on one line, every
 			name: 'a command of 300 characters -> the line holds the command in full',
 			title: 'Run the tests',
 			command: `echo ${'a'.repeat(295)}`,
-			shown: `Run the tests, command: echo ${'a'.repeat(295)}`,
+			shown: `Run the tests, command: echo ${'a'.repeat(295)} [not on this station's list]`,
 		},
 		{
 			name: 'a title with a carriage return and ESC, a command with a line feed -> one line showing \\u{d}, \\u{1b} and \\u{a}',
 			title: 'Run\r\u001b[2Jtests',
 			command: 'echo one\necho two',
-			shown: 'Run\\u{d}\\u{1b}[2Jtests, command: echo one\\u{a}echo two',
+			shown: 'Run\\u{d}\\u{1b}[2Jtests, command: echo one\\u{a}echo two [not one plain command]',
 		},
 	])('$name, nobody answers, the run ends stalled', async ({ title, command, shown }) => {
 		await withStationCase({
