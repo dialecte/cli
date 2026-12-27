@@ -1,0 +1,35 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "handoff-1.schema.json",
+	"title": "The hand-off a station's end leaves about its lot",
+	"type": "object",
+	"required": ["kind", "kindVersion", "visibility", "subject", "body"],
+	"properties": {
+		"kind": { "const": "handoff" },
+		"kindVersion": { "const": 1 },
+		"visibility": { "const": "shared" },
+		"subject": { "type": "object", "properties": { "kind": { "const": "lot" } } },
+		"body": {
+			"type": "object",
+			"required": ["fromStation", "run", "summary", "left"],
+			"additionalProperties": false,
+			"properties": {
+				"fromStation": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+				"run": { "type": "string", "pattern": "^ev-[0-9]{8}T[0-9]{9}Z-[0-9]+-[0-9]+$" },
+				"summary": { "$ref": "record-envelope.schema.json#/$defs/text" },
+				"left": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["text"],
+						"additionalProperties": false,
+						"properties": {
+							"text": { "$ref": "record-envelope.schema.json#/$defs/text" },
+							"at": { "$ref": "record-envelope.schema.json#/$defs/path" }
+						}
+					}
+				}
+			}
+		}
+	}
+}

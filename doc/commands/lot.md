@@ -26,7 +26,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot keep <id> --by <who> --reason <why> [--json]
   dialecte lot unkeep <id> --by <who> --reason <why> [--json]
   dialecte lot station <id> start <station> [--step <n>] [--round <n>] [--attempt <n>] [--agent <name>] [--executor host|command] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--reopen <why>] [--json]
-  dialecte lot station <id> end <station> --run <run> [--agent <name>] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--tokens-in <n>] [--tokens-out <n>] [--tokens-cache-read <n>] [--tokens-cache-write <n>] [--tokens-total <n>] [--money <amount> <currency>] [--duration <seconds>] [--exit <n>] [--verdict <word>] [--suite <name>=<runs>]... [--json]
+  dialecte lot station <id> end <station> --run <run> [--agent <name>] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--tokens-in <n>] [--tokens-out <n>] [--tokens-cache-read <n>] [--tokens-cache-write <n>] [--tokens-total <n>] [--money <amount> <currency>] [--duration <seconds>] [--exit <n>] [--verdict <word>] [--suite <name>=<runs>]... [--handoff <file.json>] [--json]
   dialecte lot station <id> --from <file.json> [--json]
   dialecte lot station <id> skip <station> [--step <n>] [--round <n>] --by <who> --reason <text> [--json]
   dialecte lot exempt <reason>
@@ -590,10 +590,12 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           station the walk names with its attempt, next and also, the open questions and findings,
           the effective scope, what the last session did (the last 40 entries), the session line
           (steps and review rounds driven, renew due), a warning when the worktree changed since the
-          last station or check handed it over (or cannot be read), the lot folder files to read,
-          and the command to run then (lot session <id> start; while a station runs, its end
-          command); --json is the same as a document; exit 0 for any lot whose records hold, 2 for a
-          usage error or an unknown id, 6 for a damaged lot
+          last station or check handed it over (or cannot be read), the hand-off of the last ended
+          station that left one (station, time, summary, what is left; the stations ended since
+          without one; --json handoff, absent when none; a stream that cannot be read is one ! line,
+          exit 0), the lot folder files to read, and the command to run then (lot session <id>
+          start; while a station runs, its end command); --json is the same as a document; exit 0
+          for any lot whose records hold, 2 for a usage error or an unknown id, 6 for a damaged lot
   session - `lot session <id> start [--host <agent>] [--json]` records the start of a driving
             session: one lot.session-started event (by cli) naming the hosts, `--host <agent>` alone
             (an agent of the host table), else the hosts detected from the process markers of the
@@ -818,6 +820,16 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     reviewer), a station or a step or round that is not the walk's next now, its open run, and a
     --reason missing, on two lines, over 200 characters or holding a forbidden word, a path, a link
     or a reference
+  station end --handoff - leaves a note about the lot for the next session, from a JSON object file
+    holding summary and left only (left: a list of { text, at? }, empty when nothing is left): the
+    record is appended to refs/atelier/lots/<lot id in lower case> in the lot's repository, under
+    the station's name, after every check of the end and before its event; a text holds no path or
+    link, reference, forbidden word or plan entry id of the lot (a path goes in left[].at); a
+    refused note ends nothing (exit 2), a record that cannot be written leaves the station open
+    (exit 1): run the same command again; the same end again writes no second record (hand-off:
+    already), other words supersede it (hand-off: replaced), a run ended without a note takes one
+    later; refused for a start, beside --from, for a simulated lot and for a lot whose id cannot
+    name a record stream; --json adds handoff: recorded|already|replaced
   station start - refused (exit 2, nothing written) while an edit station of the lot (test-writer,
     implementer, fixer) is open, the walk's running start: the line names it and its end, dialecte
     lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
@@ -1236,7 +1248,7 @@ e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "
 
 Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
-Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--handoff`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
 
 ## Where each verb runs
 

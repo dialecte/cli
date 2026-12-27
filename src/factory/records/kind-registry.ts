@@ -203,22 +203,38 @@ function holdsObjectBranch(params: {
 	})
 }
 
-/** Whether a node may hold an object: itself, what its `$ref` names, or one of its `oneOf` or `allOf` parts. */
-function leadsToObject(params: { node: unknown; label: string; schemas: JsonSchemas }): boolean {
-	const { node, label, schemas } = params
+/**
+ * Whether a node may hold an object: itself, what its `$ref` names, one of its `oneOf` or `allOf` parts, or an item
+ * of its list. A `$ref` followed already is not followed again: a def that is a list of itself ends.
+ */
+function leadsToObject(params: {
+	node: unknown
+	label: string
+	schemas: JsonSchemas
+	followed?: ReadonlySet<string>
+}): boolean {
+	const { node, label, schemas, followed = new Set<string>() } = params
 	if (!isRecord(node)) return false
 	if (typeof node.$ref === 'string') {
+		const key = `${label} ${node.$ref}`
+		if (followed.has(key)) return false
 		const target = refTargetOf({ reference: node.$ref, label, schemas })
 		if (!target.found) throw new Error(target.cause)
-		return leadsToObject({ node: target.at.node, label: target.at.label, schemas })
+		const beyond = new Set([...followed, key])
+		return leadsToObject({
+			node: target.at.node,
+			label: target.at.label,
+			schemas,
+			followed: beyond,
+		})
 	}
 	const parts = [node.oneOf, node.allOf].flatMap(function listOf(list): unknown[] {
 		return Array.isArray(list) ? list : []
 	})
 	return (
 		isObjectNode(node) ||
-		parts.some(function holdsObject(part) {
-			return leadsToObject({ node: part, label, schemas })
+		[...parts, node.items].some(function holdsObject(part) {
+			return leadsToObject({ node: part, label, schemas, followed })
 		})
 	)
 }

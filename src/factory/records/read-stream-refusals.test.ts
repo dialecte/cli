@@ -34,6 +34,10 @@ function sharedOf(root: string) {
 	return { root, stream: STREAM, visibility: 'shared' as const }
 }
 
+function notAStreamName(stream: string): string {
+	return `${stream} is not a stream name: lower-case letters, digits, '.', '_', '-' and '/' only`
+}
+
 /** A repository whose stream holds one good record. */
 function repositoryWithARecord(): string {
 	const root = temporaryRepository()
@@ -95,6 +99,21 @@ describe('readStream refusals', () => {
 		expect(readStream(sharedOf(root))).toEqual({
 			ok: false,
 			faults: [{ field: damage.file ?? commit, why: expect.stringContaining('damaged') }],
+		})
+	})
+
+	it.each([
+		{ name: 'S1: another case of a stream that holds a record', stream: 'lots/0001-A-lot' },
+		{ name: 'S3: a NUL byte in the stream name', stream: 'lots/0001-a\0-lot' },
+	])('$name → refused at stream, never empty', ({ stream }) => {
+		const root = repositoryWithARecord()
+		let result: unknown
+		expect(function read() {
+			result = readStream({ ...sharedOf(root), stream })
+		}).not.toThrow()
+		expect(result).toEqual({
+			ok: false,
+			faults: [{ field: 'stream', why: notAStreamName(stream) }],
 		})
 	})
 

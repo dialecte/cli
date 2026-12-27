@@ -49,6 +49,10 @@ function noteOfSize(n: number, bytes: number, filler = 'a'): FactoryRecord {
 	return noteOf(n, { body: { title } })
 }
 
+function notAStreamName(stream: string): string {
+	return `${stream} is not a stream name: lower-case letters, digits, '.', '_', '-' and '/' only`
+}
+
 /** A repository whose stream holds one good record. */
 function repositoryWithARecord(): string {
 	const root = temporaryRepository()
@@ -199,6 +203,25 @@ describe('appendRecord refusals', () => {
 		).toEqual({
 			ok: false,
 			faults: [{ field: 'stream', why: expect.stringContaining('1-a..b') }],
+		})
+		expect(calls).toEqual([])
+		expect(atelierRefsOf(root)).toBe('')
+	})
+
+	it.each([
+		{ name: 'S2: a capital in the lot name', lot: '0001-A-lot' },
+		{ name: 'S3: a NUL byte in the lot name', lot: '0001-a\0-lot' },
+	])('$name → refused at stream before compose, no ref made', ({ lot }) => {
+		const root = temporaryRepository()
+		const { composed, calls } = counted(composing({ stamp: stampOf(1), lot }))
+		const stream = `lots/${lot}`
+		let result: unknown
+		expect(function append() {
+			result = appendRecord({ ...appendParamsOf(root), stream, compose: composed })
+		}).not.toThrow()
+		expect(result).toEqual({
+			ok: false,
+			faults: [{ field: 'stream', why: notAStreamName(stream) }],
 		})
 		expect(calls).toEqual([])
 		expect(atelierRefsOf(root)).toBe('')

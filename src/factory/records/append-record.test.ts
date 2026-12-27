@@ -37,14 +37,7 @@ function redirectingVariables(): string[] {
 	const file = join(import.meta.dirname, '../../lib/git-environment.constants.ts')
 	const declared = readFileSync(file, 'utf8').split('REPOSITORY_ENVIRONMENT_VARIABLES = [')[1]
 	const listed = declared.split(']')[0].match(/'GIT_[A-Z_]+'/g) ?? []
-	return [
-		...listed.map((quoted) => quoted.slice(1, -1)),
-		'GIT_REFERENCE_BACKEND',
-		'GIT_NAMESPACE',
-		'GIT_QUARANTINE_PATH',
-		'GIT_CONFIG',
-		'GIT_ATTR_SOURCE',
-	]
+	return [...listed.map((quoted) => quoted.slice(1, -1)), 'GIT_CONFIG']
 }
 
 /** The environment of every git call of one append, one block per call. */

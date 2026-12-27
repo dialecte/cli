@@ -7,6 +7,12 @@ export const REF_ROOTS = { shared: 'refs/atelier', local: 'refs/atelier-local' }
 /** The subject kind a stream is made from, and its stream's first part. */
 export const LOT_STREAM = { subjectKind: 'lot', prefix: 'lots/' } as const
 
+/**
+ * The one spelling of a stream's name. A ref is a file name: on a disk that ignores case, two cases of one name are one
+ * ref.
+ */
+export const STREAM_NAME_PATTERN = /^[0-9a-z][0-9a-z._/-]*$/
+
 /** The most bytes of one record's file, its newline included (64 KiB). */
 export const MOST_RECORD_BYTES = 65_536
 
@@ -92,6 +98,8 @@ export const RECORD_FILE_MODE = '100644'
 /** Why an append or a read is refused; never a record's value. */
 export const STORE_WHYS = {
 	streamName: 'git takes no ref for the stream {stream}',
+	streamSpelling:
+		"{stream} is not a stream name: lower-case letters, digits, '.', '_', '-' and '/' only",
 	notComposed: 'not a composed record',
 	anotherId: 'compose answered another id than at its first call',
 	otherKind: 'a record of another kind than the one appended',

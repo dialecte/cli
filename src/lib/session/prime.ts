@@ -5,6 +5,7 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { runningEndCommandOf } from '../store/lot-next.ts'
 import { isTerminalState } from '../store/lot-state.ts'
 import { NEXT_COMMANDS } from '../store/store.constants.ts'
+import { HANDOFF_LINES } from './lot-handoff.constants.ts'
 import { SESSION_LINE_STATES } from './lot-session.constants.ts'
 import { sessionLine } from './lot-session.ts'
 import { attemptOf } from './prime-attempt.ts'
@@ -54,6 +55,7 @@ export function primeOf(params: PrimeParams): Prime {
 		handedOver: params.handedOver,
 		files: params.files,
 		thenLine: thenLineOf({ status, running: session.running }),
+		...(params.handoff !== undefined && { handoff: params.handoff }),
 	}
 }
 
@@ -72,6 +74,7 @@ export function primeLines(params: { prime: Prime; status: LotStatusJson }): str
 			},
 		}),
 		...stationLinesOf({ prime, status }),
+		...handoffLinesOf({ prime }),
 		...(prime.next === null
 			? []
 			: [fillMessage({ template: PRIME_TEXTS.next, values: { next: prime.next } })]),
@@ -134,6 +137,40 @@ function stationLinesOf(params: { prime: Prime; status: LotStatusJson }): string
 			? ''
 			: fillMessage({ template: PRIME_TEXTS.attempt, values: { attempt: String(prime.attempt) } })
 	return [`${fillMessage({ template: PRIME_TEXTS.station, values: { what } })}${attempt}`]
+}
+
+function handoffLinesOf(params: { prime: Prime }): string[] {
+	const { handoff } = params.prime
+	if (handoff === undefined) return []
+	if ('unreadable' in handoff)
+		return [
+			fillMessage({
+				template: PRIME_TEXTS.handoffUnreadable,
+				values: { why: handoff.unreadable },
+			}),
+		]
+	const { station, at, summary, left, endedSince, newer } = handoff
+	return [
+		fillMessage({ template: PRIME_TEXTS.handoff, values: { station, at, summary } }),
+		...left.map(
+			(entry) =>
+				fillMessage({ template: PRIME_TEXTS.handoffLeft, values: { text: entry.text } }) +
+				(entry.at === undefined
+					? ''
+					: fillMessage({ template: PRIME_TEXTS.handoffLeftAt, values: { at: entry.at } })),
+		),
+		...(endedSince === undefined
+			? []
+			: [
+					fillMessage({
+						template: PRIME_TEXTS.handoffOlder,
+						values: { stations: endedSince.join(PRIME_TEXTS.handoffStationSeparator) },
+					}),
+				]),
+		...(newer
+			? [fillMessage({ template: PRIME_TEXTS.handoffNewer, values: { line: HANDOFF_LINES.newer } })]
+			: []),
+	]
 }
 
 function questionLinesOf(params: { prime: Prime }): string[] {

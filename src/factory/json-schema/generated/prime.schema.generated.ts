@@ -37,6 +37,7 @@ export type Prime = {
 		design: string | null
 	}
 	thenLine: string | null
+	handoff?: PrimeHandoff | PrimeUnreadable
 }
 
 export type PrimeEntry = {
@@ -63,6 +64,15 @@ export type PrimeHandedOver = {
 		station?: string
 	} | null
 	uncommitted: number
+}
+
+export type PrimeHandoff = {
+	station: string
+	at: string
+	summary: string
+	left: readonly { text: string; at?: string }[]
+	endedSince?: readonly string[]
+	newer?: boolean
 }
 
 export type PrimeUnreadable = {

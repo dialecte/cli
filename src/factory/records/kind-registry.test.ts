@@ -223,6 +223,28 @@ describe('kindRegistryFaultsOf', () => {
 			}),
 		).toEqual([])
 	})
+
+	it('K2: oneOf over a list of objects is refused; a def that is a list of itself is not, and ends', () => {
+		const listOfObjects = noteWithField({
+			oneOf: [
+				{ type: 'null' },
+				{
+					type: 'array',
+					items: { type: 'object', additionalProperties: false, properties: { a: TEXT_REF } },
+				},
+			],
+		})
+		const recursiveList = {
+			...noteWithField({ oneOf: [{ type: 'null' }, { $ref: '#/$defs/tree' }] }),
+			$defs: { tree: { type: 'array', items: { $ref: '#/$defs/tree' } } },
+		}
+
+		expect(
+			[listOfObjects, recursiveList].map((schema) =>
+				placesOf(kindRegistryFaultsOf({ registry: { note: { 1: schema } } })),
+			),
+		).toEqual([[{ schema: LABEL, pointer: '/properties/body/properties/field/oneOf' }], []])
+	})
 })
 
 describe('stringFaultsOf', () => {

@@ -16,7 +16,7 @@ import {
 } from './compose-record.ts'
 import { newestKindOf } from './kind-registry.ts'
 import { readForJudge } from './read-records.ts'
-import { readRefHead, readRefStream, refNameOf } from './read-stream.ts'
+import { readRefHead, readRefStream, refNameOf, streamNameFaultOf } from './read-stream.ts'
 import { runRecordGit } from './record-git.ts'
 import {
 	CONFIGURED_HOOK_KEYS,
@@ -56,15 +56,8 @@ export function appendRecord(params: AppendRecordParams): AppendRecordResult {
 	if (newest === undefined) return refused({ field: 'kind', why: REFUSAL_WHYS.unknownKind })
 	const visibility = visibilityOfKind(newest.schema) === 'local' ? 'local' : 'shared'
 	const ref = refNameOf({ stream, visibility })
-	const checked = runRecordGit({ root, args: ['check-ref-format', ref] })
-	if (!checked.ok) {
-		const named = STORE_WHYS.streamName.replace('{stream}', function streamName() {
-			return stream
-		})
-		// git says nothing of a name it does not take: any other failure is told after it
-		const why = checked.status === 1 ? named : `${named}: ${checked.why}`
-		return refused({ field: 'stream', why })
-	}
+	const nameFault = streamNameFaultOf({ root, ref, stream })
+	if (nameFault !== undefined) return refused(nameFault.fault)
 
 	let attempt: AppendAttempt = { ...params, newest, ref, visibility, firstId: undefined }
 	for (let turn = 0; turn < tries; turn += 1) {

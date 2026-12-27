@@ -145,6 +145,7 @@ export const STATION_FLAGS: readonly string[] = ['json']
 /** The value options of `lot station` read by `readArguments` (`--money` takes two words and is read apart). */
 export const STATION_VALUE_OPTIONS: readonly string[] = [
 	'from',
+	'handoff',
 	'run',
 	'event',
 	...STATION_COUNT_FIELDS,

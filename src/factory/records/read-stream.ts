@@ -7,7 +7,12 @@ import { dirname, resolve } from 'node:path'
 
 import { isRecord } from '../is-record.ts'
 import { runRecordGit } from './record-git.ts'
-import { DAMAGE_WHYS, REF_ROOTS, STORE_WHYS } from './record-store.constants.ts'
+import {
+	DAMAGE_WHYS,
+	REF_ROOTS,
+	STORE_WHYS,
+	STREAM_NAME_PATTERN,
+} from './record-store.constants.ts'
 import { RECORD_PATH_PATTERN } from './records.constants.ts'
 
 import type {
@@ -80,8 +85,41 @@ function whyOfRef(params: { why: string; ref: string }): string {
 /** The records of a stream in the order they were appended, of the visibility asked. */
 export function readStream(params: ReadStreamParams): ReadStreamResult {
 	const { root, stream, visibility } = params
-	const read = readRefStream({ root, ref: refNameOf({ stream, visibility }), visibility })
+	const ref = refNameOf({ stream, visibility })
+	const fault = streamNameFaultOf({ root, ref, stream })
+	if (fault !== undefined) return refused(fault.fault)
+	const read = readRefStream({ root, ref, visibility })
 	return read.ok ? { ok: true, records: read.records } : read
+}
+
+/**
+ * Why `stream` names no ref: another spelling than the one a stream has, or a name git takes no ref for. Asked before
+ * anything is read or written. `unnameable` is true when the name itself is refused, false when git could not say.
+ */
+export function streamNameFaultOf(
+	params: StreamRefParams & { stream: string },
+): { unnameable: boolean; fault: RecordFault } | undefined {
+	const { root, ref, stream } = params
+	function named(why: string): string {
+		return why.replace('{stream}', function streamName() {
+			return stream
+		})
+	}
+	// first: no git call takes a name holding a NUL byte
+	if (!STREAM_NAME_PATTERN.test(stream))
+		return {
+			unnameable: true,
+			fault: { field: 'stream', why: named(STORE_WHYS.streamSpelling) },
+		}
+	const checked = runRecordGit({ root, args: ['check-ref-format', ref] })
+	if (checked.ok) return undefined
+	const why = named(STORE_WHYS.streamName)
+	// git says nothing of a name it does not take: any other failure is told after it
+	const unnameable = checked.status === 1
+	return {
+		unnameable,
+		fault: { field: 'stream', why: unnameable ? why : `${why}: ${checked.why}` },
+	}
 }
 
 /** The ref a stream is kept on, for records of the visibility given. */

@@ -3,6 +3,7 @@ import type { LotEvent } from '../lib/events/event.types.ts'
 import type { RunnerRecord } from '../lib/events/runner-attestation.types.ts'
 import type { StationRequest } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
 import type { LotIdentity, LotStateName } from '../lib/store/store.types.ts'
 
@@ -25,6 +26,8 @@ export type StationOutcome = {
 	next: string | null
 	/** A start that reopened the lot (or found it reopened): the landing it supersedes and the reopen round. */
 	reopened?: Pick<ReopenedLanding, 'number' | 'head' | 'round'>
+	/** What an end with `--handoff` did with its record. */
+	handoff?: HandoffOutcome
 }
 
 /** What deciding a call needs: the request, the lot and its state, the event it would write, the events in the file. */

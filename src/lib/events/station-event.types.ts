@@ -1,3 +1,4 @@
+import type { HandoffNote } from '../session/lot-handoff.types.ts'
 import type { StationVerdict } from '../store/next-station.types.ts'
 
 /** A row of the station word table: the words an end of the station may carry, and whether the station judges. */
@@ -11,7 +12,10 @@ export type StationPhase = 'start' | 'end'
 
 /** What `lot station`'s words ask for, once read and checked (every fault answered at once). */
 export type StationRequest = StationRequestFields &
-	({ phase: 'start'; run?: undefined } | { phase: 'end'; run: string })
+	(
+		| { phase: 'start'; run?: undefined; handoff?: undefined }
+		| { phase: 'end'; run: string; handoff?: HandoffNote }
+	)
 
 /** What a request holds whatever its phase. */
 type StationRequestFields = {

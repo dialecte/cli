@@ -36,6 +36,8 @@ import { REVIEW_STATIONS } from '../lib/review-rounds/review-record.constants.ts
 import { refreshReviewRecord } from '../lib/review-rounds/review-record.ts'
 import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
+import { HANDOFF_LINES } from '../lib/session/lot-handoff.constants.ts'
+import { handoffStreamFaultOf, recordHandoff } from '../lib/session/lot-handoff.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { FROZEN_EDIT_LINES } from '../lib/store/frozen-edit-refusal.constants.ts'
@@ -89,6 +91,7 @@ import type {
 	StationRequest,
 } from '../lib/events/station-event.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
+import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
 import type { UnreadStationLinesParams } from '../lib/store/object-route.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
@@ -160,6 +163,8 @@ function recordStationEvent(args: {
 	const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 	if (!input) return { exit: lotRefusalExit({ lines: [noLotRefusal(request.id)], json }) }
 	const { identity } = input
+	const unfit = handoffRefusalOf({ request, identity, json })
+	if (unfit !== undefined) return { exit: unfit }
 	const { state } = lotState(input)
 	const decided = startDecisionOf({ request, identity, state, lotFolder, file, params, json })
 	if ('exit' in decided) return decided
@@ -187,9 +192,19 @@ function recordStationEvent(args: {
 		const unchecked = started.unchecked ?? ended.unchecked
 		let reopenNotes: string[] = []
 		let outcome = decision.outcome
-		if ('write' in decision) {
+		const write =
+			'write' in decision
+				? { ...decision.write, ...stampOf({ started, ended, unchecked }) }
+				: undefined
+		// before the hand-off's record: an end whose event is refused leaves none
+		const over = write && overLimitExit({ event: write, json })
+		if (over !== undefined) return { exit: over }
+		const handed = handoffStep({ request, identity, lotFolder, now: params.now, json })
+		if ('exit' in handed) return handed
+		if (handed.outcome !== undefined) outcome = { ...outcome, handoff: handed.outcome }
+		if (write !== undefined) {
 			const written = writeStation({
-				decision: { write: { ...decision.write, ...stampOf({ started, ended, unchecked }) } },
+				decision: { write },
 				reopen,
 				input,
 				lotFolder,
@@ -318,7 +333,68 @@ function faultsExit(params: { request: StationFaults; json: boolean }): CommandR
 }
 
 /**
- * The writes of a decided call, in order: the line limit, the reopen's queue step and transition, then the event. The
+ * A lot that takes no hand-off refuses the option before anything is decided: a simulated one (the record would be in
+ * the real repository) and one whose id cannot name a stream. A git that cannot say is a failure.
+ */
+function handoffRefusalOf(params: {
+	request: StationRequest
+	identity: LotIdentity
+	json: boolean
+}): CommandResult | undefined {
+	const { request, identity, json } = params
+	if (request.handoff === undefined) return undefined
+	if (identity.simulated) return lotRefusalExit({ lines: [HANDOFF_LINES.simulated], json })
+	const fault = handoffStreamFaultOf({ root: identity.repository, lot: identity.name })
+	if (fault === undefined) return undefined
+	return fault.unnameable
+		? lotRefusalExit({ lines: [HANDOFF_LINES.unnameable], json })
+		: lotFailureExit({ lines: [fault.why], json })
+}
+
+/** The record of an end's hand-off, after every check of the end and before its event; nothing without one. */
+function handoffStep(params: {
+	request: StationRequest
+	identity: LotIdentity
+	lotFolder: string
+	now: Date | undefined
+	json: boolean
+}): { exit: CommandResult } | { outcome?: HandoffOutcome } {
+	const { request, identity, lotFolder, now, json } = params
+	if (request.handoff === undefined) return {}
+	const recorded = recordHandoff({
+		root: identity.repository,
+		lotFolder,
+		lot: identity.name,
+		station: request.station,
+		run: request.run,
+		note: request.handoff,
+		now,
+	})
+	if ('refused' in recorded) return { exit: lotRefusalExit({ lines: recorded.refused, json }) }
+	if ('failed' in recorded) return { exit: lotFailureExit({ lines: [recorded.failed], json }) }
+	return recorded
+}
+
+/** The exit of an event over the line limit; nothing for one within it. */
+function overLimitExit(params: { event: LotEvent; json: boolean }): CommandResult | undefined {
+	const bytes = eventLineOf({ event: params.event }).length
+	if (bytes <= EVENT_LINE_LIMIT) return undefined
+	return lotRefusalExit({
+		lines: [
+			fillMessage({
+				template: STATION_REFUSALS.overLimit,
+				values: {
+					verb: STATION_VERB,
+					message: overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT }),
+				},
+			}),
+		],
+		json: params.json,
+	})
+}
+
+/**
+ * The writes of a decided call, in order: the reopen's queue step and transition, then the event. The
  * exit of a refusal or a failure, else the reopen's lines and the landing it supersedes. A failed event after a reopen
  * transition says so: the retry finds the lot reopened.
  */
@@ -332,22 +408,6 @@ function writeStation(params: {
 	json: boolean
 }): { exit: CommandResult } | { notes: string[]; reopened: StationOutcome['reopened'] } {
 	const { decision, reopen, file, json } = params
-	const bytes = eventLineOf({ event: decision.write }).length
-	if (bytes > EVENT_LINE_LIMIT)
-		return {
-			exit: lotRefusalExit({
-				lines: [
-					fillMessage({
-						template: STATION_REFUSALS.overLimit,
-						values: {
-							verb: STATION_VERB,
-							message: overLimitMessage({ bytes, limit: EVENT_LINE_LIMIT }),
-						},
-					}),
-				],
-				json,
-			}),
-		}
 	let stepped: { notes: string[] } = { notes: [] }
 	if (reopen.kind === 'reopen') {
 		const result = reopenStep({ ...params, reopen })
@@ -1042,6 +1102,7 @@ function answerOf(params: {
 					recorded,
 					run,
 					next,
+					...(outcome.handoff !== undefined && { handoff: outcome.handoff }),
 					...(outcome.reopened !== undefined && { reopened: outcome.reopened }),
 					...(unchecked !== undefined && {
 						unchecked: unchecked.reason,
@@ -1071,6 +1132,8 @@ function answerOf(params: {
 						values,
 					}),
 				]
+	if (outcome.handoff !== undefined)
+		lines.push(fillMessage({ template: HANDOFF_LINES.line, values: { outcome: outcome.handoff } }))
 	lines.push(...reopenLinesOf({ outcome, identity: params.identity, reopen: params.reopen }))
 	if (outcome.next !== null) lines.push(`next: ${outcome.next}`)
 	lines.push(...(unchecked?.lines ?? []))
