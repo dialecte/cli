@@ -29,6 +29,15 @@ function jsonOf(lines: string[]): { schema?: number; runs?: object[]; run?: obje
 	return text.startsWith('{') ? JSON.parse(text) : {}
 }
 
+/** `jsonOf`, an answer that does not parse read as none. */
+function jsonOrNone(lines: string[]): object {
+	try {
+		return jsonOf(lines)
+	} catch {
+		return {}
+	}
+}
+
 /** A lot with a failing new case, and another package of the repository under `packages/b`. */
 function logLot(): string {
 	const { root } = createLotVitestPackage({
@@ -115,6 +124,16 @@ describe('tdd log', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 			schema: 1,
 			run: { run: 1, verb: 'red', output: red.lines },
 		})
+	})
+
+	it('--json of a run whose argument holds a direction mark → still JSON', async () => {
+		const root = logLot()
+		const marked = `src/none\u202e.test.ts`
+		await ran({ cwd: root, argv: ['red', marked] })
+
+		const log = await ran({ cwd: root, argv: ['log', '--json'] })
+
+		expect(jsonOrNone(log.lines)).toMatchObject({ runs: [{ argv: ['red', marked] }] })
 	})
 
 	it.each(['7', 'seven'])('an unknown run %s → exit 2, naming the list', async (word) => {

@@ -20,8 +20,5 @@ export type ReceiptsStepParams = {
 	working: WorkingState
 }
 
-/**
- * A closed case not proven at the production committed: its line, whether only a red can prove it, and whether its
- * accept stands at another version (a route names the fix, no red or green does).
- */
+/** A closed case not proven at the production committed: its line, and whether only a red can prove it. */
 export type StaleCase = { line: string; needsRed: boolean }

@@ -1,7 +1,7 @@
 /**
  * The one evidence reader of an accept: a red receipt of the case in the worktree's ledger (no evidence: the case can
  * be proven), a round red recorded in the store, a base pass (the newest verdict of a run on the lot base is one of
- * `BASE_PASS_REFUSALS`, or the ledger holds no verdict and the store a `base` accept line), a person accept in the
+ * `BASE_PASS_REFUSALS`, or the ledger holds no real verdict at this case hash and the store a `base` accept line), a person accept in the
  * store; else none. Every row holds only at the case as it is now. The lot store's `accepts.jsonl` is read and appended
  * here, never rewritten.
  */

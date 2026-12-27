@@ -7,6 +7,7 @@ import { hasFlag } from '../config.ts'
 import { ownLotFolderOf } from '../design/design-gate.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackagePrefix } from '../package-path.ts'
+import { jsonOf } from '../print/print.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { publishOnce } from '../store/publish.ts'
@@ -43,9 +44,9 @@ export async function recordedTddRun(params: {
 		steps.push(step)
 	}
 	const result = await params.run({ onStep: gatherStep })
-	const lotFolder = ownLotFolderOf({ cwd })
-	if (lotFolder === undefined) return result
 	try {
+		const lotFolder = ownLotFolderOf({ cwd })
+		if (lotFolder === undefined) return result
 		writeRun({
 			lotFolder,
 			record: {
@@ -113,10 +114,8 @@ export function tddLogResultOf(params: {
 		const line = fillMessage({ template: TDD_LOG_UNKNOWN_RUN, values: { run: word } })
 		return resultOf({ exitCode: 2, lines: [line] })
 	}
-	const lines = json
-		? [JSON.stringify({ schema: TDD_RUN_SCHEMA, run })]
-		: [...run.steps.map(stepLineOf), ...run.output]
-	return resultOf({ exitCode: 0, lines })
+	if (json) return { exitCode: 0, output: jsonOf({ schema: TDD_RUN_SCHEMA, run }) }
+	return resultOf({ exitCode: 0, lines: [...run.steps.map(stepLineOf), ...run.output] })
 }
 
 function runListResultOf(params: { runs: TddRunRecord[]; json: boolean }): CommandResult {
@@ -125,10 +124,7 @@ function runListResultOf(params: { runs: TddRunRecord[]; json: boolean }): Comma
 		const listed = runs.map(function withoutOutput({ output: _output, ...record }) {
 			return record
 		})
-		return resultOf({
-			exitCode: 0,
-			lines: [JSON.stringify({ schema: TDD_RUN_SCHEMA, runs: listed })],
-		})
+		return { exitCode: 0, output: jsonOf({ schema: TDD_RUN_SCHEMA, runs: listed }) }
 	}
 	const lines = runs.length === 0 ? [TDD_LOG_NO_RUN] : runs.map(runLineOf)
 	return resultOf({ exitCode: 0, lines })
