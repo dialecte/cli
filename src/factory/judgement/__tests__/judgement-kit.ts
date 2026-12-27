@@ -19,8 +19,13 @@ import { judgementRuleOf } from '../judgement-rule.ts'
 
 import { onTestFinished } from 'vitest'
 
-import type { PermissionRequest } from '../../runner/runner.types.ts'
-import type { JudgementAnswer, JudgementSubject } from '../judgement.types.ts'
+import type { PermissionRequest, RunObservation } from '../../runner/runner.types.ts'
+import type {
+	JudgementAnswer,
+	JudgementReport,
+	JudgementSubject,
+	SettledClaim,
+} from '../judgement.types.ts'
 
 const PACKAGE_ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 
@@ -51,7 +56,7 @@ export function kindBytesOf(params: { front?: FrontChange; body?: string } = {})
 }
 
 /** What `act` returns, or what it threw as text, so a failure shows in the assertion. */
-function outcomeOf<Value>(act: () => Value): Value | string {
+export function outcomeOf<Value>(act: () => Value): Value | string {
 	try {
 		return act()
 	} catch (error) {
@@ -237,4 +242,89 @@ export function answerSchemaOf(): Record<string, unknown> | string {
 				readFileSync(join(import.meta.dirname, '..', 'judgement-answer.schema.json'), 'utf8'),
 			) as Record<string, unknown>,
 	)
+}
+
+export const KIND_HASH = 'c'.repeat(64)
+export const FILE_HASH = 'd'.repeat(64)
+export const HEAD = '0123456789abcdef0123456789abcdef01234567'
+
+export const OBSERVATION: RunObservation = {
+	askedTier: 'standard',
+	agentPin: 'agent@1',
+	protocolVersion: 1,
+	sessionId: 'session-a',
+	how: 'new',
+	servedModels: ['model-s'],
+	tokens: { input: 100, output: 200, cacheRead: 300, cacheWrite: 400, total: 1000 },
+	prompts: 1,
+	outcomes: [{ kind: 'ended', stopReason: 'end_turn' }],
+	durationMs: 212_400,
+	partial: false,
+}
+
+export function settledClaimOf(change: Partial<SettledClaim> = {}): SettledClaim {
+	return {
+		line: 1,
+		claim: 'a name is so',
+		result: 'holds',
+		settled: 'holds',
+		note: 'as read',
+		...change,
+	}
+}
+
+export const HOLDING = [
+	settledClaimOf({ at: 'src/a.ts:1' }),
+	settledClaimOf({ line: 2, at: 'src/a.ts:2' }),
+]
+
+export const EVERY_RESULT: readonly SettledClaim[] = [
+	...HOLDING,
+	settledClaimOf({ line: 3, result: 'absent', settled: 'absent', note: 'looked in src' }),
+	settledClaimOf({
+		line: 28,
+		claim: 'x is 1',
+		result: 'differs',
+		settled: 'differs',
+		note: 'it is 2',
+		at: 'src/x.ts:5',
+	}),
+	settledClaimOf({
+		line: 60,
+		claim: 'y is called',
+		result: 'not-found',
+		settled: 'not-found',
+		note: 'looked in src',
+	}),
+	settledClaimOf({
+		line: 71,
+		claim: 'z is so',
+		settled: 'unproven',
+		note: 'as read',
+		at: 'src/y.ts:900',
+	}),
+]
+
+export type ReportChange = Partial<Omit<JudgementReport, 'observation'>> & {
+	observation?: Partial<RunObservation>
+}
+
+/** A report of one run of `design-facts`, two claims holding, with `change` applied. */
+export function reportOf(change: ReportChange = {}): JudgementReport {
+	const { observation, ...rest } = change
+	return {
+		kind: {
+			name: 'design-facts',
+			description: 'Checks facts.',
+			tier: 'standard',
+			prompt: '{text}',
+			hash: KIND_HASH,
+		},
+		subject: { name: 'DESIGN-A.md', hash: FILE_HASH, text: 'line\n'.repeat(80) },
+		tree: { root: '/work/repository', head: HEAD, changed: false },
+		end: { state: 'answered', claims: HOLDING },
+		refusedLooks: 0,
+		...rest,
+		observation: { ...OBSERVATION, ...observation },
+	}
 }

@@ -82,12 +82,13 @@ function lastAnswerBlockOf(params: { text: string }): string | undefined {
 }
 
 /** How many lines a text has: a last newline ends a line and starts none. */
-function lineCountOf(params: { text: string }): number {
+export function lineCountOf(params: { text: string }): number {
 	const { text } = params
 	return text === '' ? 0 : text.replace(/\n$/u, '').split('\n').length
 }
 
-function isLineOf(params: { line: number; count: number }): boolean {
+/** Whether a text of `count` lines has the line numbered `line`. */
+export function isLineOf(params: { line: number; count: number }): boolean {
 	const { line, count } = params
 	return line >= 1 && line <= count
 }

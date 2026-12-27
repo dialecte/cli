@@ -12,3 +12,44 @@ export const JUDGED_FILE_FAULTS = {
 	notText: 'it is not a text file',
 	tooLarge: `it is over ${JUDGED_FILE_MAX_BYTES} bytes`,
 } as const
+
+/** The lines `runner judge` prints of a run; each `{name}` is filled. */
+export const JUDGEMENT_LINES = {
+	header: 'Facts of {file} ({fileHash}), read against {repository} at {head}{changed}',
+	changed: ', with local changes',
+	counts:
+		'{total} claims: {holds} hold, {absent} absent as said, {differs} differ, {notFound} not found, {unproven} unproven',
+	claim: '- line {line}, {result}: {claim}: {said}{place}',
+	place: ' ({at})',
+	noAnswer: 'No answer: {why}',
+	approvesNothing: 'A check of facts, not a review: it approves nothing.',
+	looksRefused:
+		'{count} reads or searches of the agent were refused: what it did not find is unproven',
+	answerRefused: 'A first answer was refused: {faults}',
+	cost: 'Checked by {kind} ({kindHash}): tier {tier}, model {model}, tokens {tokens} ({exactness}), {seconds} s',
+} as const
+
+/** How a listed claim names what the engine takes it for; what holds and what is absent as said are only counted. */
+export const LISTED_RESULT_WORDS = {
+	differs: 'differs',
+	'not-found': 'not found',
+	unproven: 'unproven',
+} as const
+
+/** Why the engine takes a claim as unproven; a claim that found nothing gives its note instead. */
+export const UNPROVEN_REASONS = {
+	noSuchLine: 'the design has no such line',
+	noPlace: 'no place was named',
+	placeOutside: 'the place named is not in the repository',
+} as const
+
+/** What stands between two faults on one line. */
+export const FAULT_SEPARATOR = '; '
+
+/** A line break in a text that is not the runner's: it becomes a space, so the text starts no line. */
+export const LINE_BREAK_PATTERN = /\r\n|\r|\n/gu
+
+/** How many characters of the head and of the kind's hash a line shows. */
+export const SHORT_HASH_LENGTH = 12
+
+export const JUDGEMENT_DURATION_DECIMALS = 1

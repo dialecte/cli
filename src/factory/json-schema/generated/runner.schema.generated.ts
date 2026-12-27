@@ -3,7 +3,14 @@
 import type { LotExitError } from './lot-exit.schema.generated.ts'
 
 /** The output of runner --json */
-export type Runner = RunnerRun | RunnerList | RunnerFrame | RunnerAck | RunnerRefusal | LotExitError
+export type Runner =
+	| RunnerRun
+	| RunnerList
+	| RunnerFrame
+	| RunnerAck
+	| RunnerRefusal
+	| RunnerJudgement
+	| LotExitError
 
 /** `runner send`, `cancel`, `answer` and `stop`: the relay's acknowledgement. */
 export type RunnerAck = {
@@ -155,6 +162,54 @@ export type RunnerFrame =
 			exit: number
 	  }
 
+/** `runner judge`: the kind and the file judged, the head read, how the run ended and what it observed. */
+export type RunnerJudgement =
+	| {
+			schema: 1
+			kind: 'judgement'
+			judgementKind: string
+			kindHash: string
+			file: string
+			fileHash: string
+			head: string
+			changed: boolean
+			state: 'answered'
+			claims: readonly RunnerSettledClaim[]
+			refused?: readonly string[]
+			refusedLooks: number
+			observation: RunnerAcpObservation
+	  }
+	| {
+			schema: 1
+			kind: 'judgement'
+			judgementKind: string
+			kindHash: string
+			file: string
+			fileHash: string
+			head: string
+			changed: boolean
+			state: 'invalid-answer'
+			faults: readonly string[]
+			refused?: readonly string[]
+			refusedLooks: number
+			observation: RunnerAcpObservation
+	  }
+	| {
+			schema: 1
+			kind: 'judgement'
+			judgementKind: string
+			kindHash: string
+			file: string
+			fileHash: string
+			head: string
+			changed: boolean
+			state: 'failed'
+			outcome: RunnerStationOutcome
+			refused?: readonly string[]
+			refusedLooks: number
+			observation: RunnerAcpObservation
+	  }
+
 /** `runner list`: the live sessions. */
 export type RunnerList = {
 	schema: 1
@@ -275,6 +330,16 @@ export type RunnerRun = {
 		answers: number
 		cancels: number
 	}
+}
+
+/** One claim of a judgement's answer, with what the engine takes it for. */
+export type RunnerSettledClaim = {
+	line: number
+	claim: string
+	result: 'holds' | 'differs' | 'not-found' | 'absent'
+	at?: string
+	note: string
+	settled: 'holds' | 'differs' | 'not-found' | 'absent' | 'unproven'
 }
 
 /** How a station run ended: a prompt outcome, or one of the run's own. */
