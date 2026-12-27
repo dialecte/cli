@@ -8,7 +8,7 @@ import { END_REFUSED_LINE } from './station-run.constants.ts'
 import { stationEndWordsOf } from './station-words.ts'
 import { filledOf } from './template-fill.ts'
 
-import type { Clock, RunnerSession } from '../runner.types.ts'
+import type { RunnerSession } from '../runner.types.ts'
 import type { RunEnding } from './run-ending.types.ts'
 import type {
 	RunnerDeps,
@@ -72,9 +72,13 @@ export function endingOf(params: {
 		else for (const line of answer.lines) deps.out(line)
 	}
 
+	function elapsedMs(): number {
+		return started === undefined ? 0 : Math.round(deps.clock.now() - started.at)
+	}
+
 	function endStopped(): StationRunResult | undefined {
 		if (started === undefined || written) return undefined
-		const result = stoppedResultOf({ ...started, outside: outside?.(), clock: deps.clock })
+		const result = stoppedResultOf({ ...started, outside: outside?.(), durationMs: elapsedMs() })
 		end({ result })
 		return result
 	}
@@ -102,6 +106,7 @@ export function endingOf(params: {
 		fired: () => hookRan,
 		endStopped,
 		end,
+		elapsedMs,
 		sayRefusal,
 		refusal: () => (said ? undefined : refused),
 	}
@@ -110,11 +115,10 @@ export function endingOf(params: {
 /** The result of a run an interrupt stops; a print run has no session, so nothing is reported yet but the time it took. */
 function stoppedResultOf(params: {
 	session?: RunnerSession
-	at: number
 	outside: StationRunResult['outside'] | undefined
-	clock: Clock
+	durationMs: number
 }): StationRunResult {
-	const { session, at, outside, clock } = params
+	const { session, outside, durationMs } = params
 	const reading = { outcome: { kind: 'stopped', by: 'interrupt' } } as const
 	if (session !== undefined) {
 		return runResultOf({
@@ -123,7 +127,6 @@ function stoppedResultOf(params: {
 			...(outside !== undefined && { outside }),
 		})
 	}
-	const durationMs = Math.round(clock.now() - at)
 	return printResultOf({
 		reading,
 		observation: printObservationOf({ output: '', exitCode: undefined, durationMs }),

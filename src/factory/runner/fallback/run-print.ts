@@ -33,7 +33,7 @@ export async function runPrint(params: {
 	clock: Clock
 	bounds: RunBounds
 	runChild: RunChild
-}): Promise<PrintObservation> {
+}): Promise<{ observation: PrintObservation; stalled: { silentMs: number } | undefined }> {
 	const { agent, cwd, words, prompt, clock, bounds } = params
 	const startedAt = clock.now()
 	const child = await params.runChild({
@@ -45,11 +45,14 @@ export async function runPrint(params: {
 		clock,
 		watchdog: { stallAfter: bounds.stallMs },
 	})
-	return printObservationOf({
+	const observation = printObservationOf({
 		output: child.output,
 		exitCode: child.exitCode,
 		durationMs: Math.round(clock.now() - startedAt),
 	})
+	// the child reports no measured silence: the bound is the least it was
+	const stalled = child.stalled === undefined ? undefined : { silentMs: bounds.stallMs }
+	return { observation, stalled }
 }
 
 /**
@@ -119,7 +122,7 @@ async function printStationOf(params: {
 		const { run } = started
 		for (const each of started.lines) deps.out(each)
 		ending.begin({ run })
-		const observation = await runPrint({
+		const { observation, stalled } = await runPrint({
 			agent,
 			cwd: plan.worktree,
 			words,
@@ -133,7 +136,7 @@ async function printStationOf(params: {
 				reading: printReadingOf({ plan, observation }),
 				interrupted: ending.fired() || deps.interrupted(),
 				stoppedByOutside: false,
-				stalled: undefined,
+				stalled,
 			}),
 			observation,
 		})
@@ -148,7 +151,7 @@ async function printStationOf(params: {
 		}
 	} catch (error) {
 		// a start already recorded still gets its end
-		ending.end({ result: thrownResultOf() })
+		ending.end({ result: thrownResultOf({ durationMs: ending.elapsedMs() }) })
 		ending.sayRefusal()
 		throw error
 	} finally {
@@ -157,10 +160,14 @@ async function printStationOf(params: {
 }
 
 /** The result of a print run that was thrown out: failed, with nothing read. */
-function thrownResultOf(): StationRunResult {
+function thrownResultOf(params: { durationMs: number }): StationRunResult {
 	return printResultOf({
 		reading: { outcome: { kind: 'print-failed', detail: 'the run failed before its end' } },
-		observation: printObservationOf({ output: '', exitCode: undefined, durationMs: 0 }),
+		observation: printObservationOf({
+			output: '',
+			exitCode: undefined,
+			durationMs: params.durationMs,
+		}),
 	})
 }
 

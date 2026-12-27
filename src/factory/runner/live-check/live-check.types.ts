@@ -1,13 +1,13 @@
 /** What the live check records of each probe, and what the judge says of the records. */
 import type { PrintObservation } from '../fallback/print-agent.types.ts'
-import type { PromptOutcome, RunnerEvent } from '../runner.types.ts'
+import type { PromptOutcome, RunnerEvent, RunnerRefusalId } from '../runner.types.ts'
 import type { McpServerSpec } from '../session-options.types.ts'
 import type { RunnerDeps, StationRunResult } from '../station/station-run.types.ts'
 
 export type LiveProbeId = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6'
 
 /** A session that never ran: the refusal's line. */
-export type LiveFailed = { kind: 'failed'; line: string }
+export type LiveFailed = { kind: 'failed'; line: string; refusalId?: RunnerRefusalId }
 
 /** One session of a probe: what the runner heard of its turn, and how the turn ended. */
 export type LiveSession =
