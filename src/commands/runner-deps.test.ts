@@ -4,7 +4,7 @@
  * table the cli owns is compared with it), and the section of each station from the cli's own shipped stations page.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -19,7 +19,7 @@ import { defaultRunnerDeps } from './runner-deps.ts'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 
-import type { RunnableStation } from '../factory/runner/station/station-run.types.ts'
+import type { RunnableStation, RunnerDeps } from '../factory/runner/station/station-run.types.ts'
 
 const ENV = { XDG_STATE_HOME: '/state-home-a' }
 
@@ -198,5 +198,26 @@ describe('defaultRunnerDeps hooksFolderAt', { timeout: STORE_CASE_TIMEOUT }, () 
 
 		expect(depsOf()).toHaveProperty('hooksFolderAt', expect.any(Function))
 		expect(depsOf().hooksFolderAt({ worktree })).toEqual(answerOf(folder))
+	})
+})
+
+/** The dep as the case calls it. */
+type FingerprintDeps = RunnerDeps & { fingerprintAt(params: { worktree: string }): unknown }
+
+describe('defaultRunnerDeps fingerprintAt', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('a hooks folder over the bound -> fingerprint-unreadable, its line naming the worktree', () => {
+		const folder = hooksWorkspaceOf({ isRepository: true, hooksPath: 'hooks' })
+		onTestFinished(() => rmSync(folder, { recursive: true, force: true }))
+		mkdirSync(join(folder, 'hooks'))
+		for (let index = 0; index <= 2000; index += 1) {
+			writeFileSync(join(folder, 'hooks', `hook-${index}`), '')
+		}
+		const deps = depsOf() as FingerprintDeps
+
+		expect(deps).toHaveProperty('fingerprintAt', expect.any(Function))
+		expect(deps.fingerprintAt({ worktree: folder })).toEqual({
+			refusal: 'fingerprint-unreadable',
+			line: `what git and npm load in the worktree ${folder} could not be read: the hooks folder holds more than 2000 entries`,
+		})
 	})
 })

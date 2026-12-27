@@ -25,6 +25,8 @@ export const STATION_RUN_REFUSALS = {
 		"the running cli's stations page {path} has no section {station}: reinstall the cli",
 	'no-worktree': 'the lot {lot} has no worktree to run a station in',
 	'hooks-folder-unreadable': 'the hooks folder of the worktree {worktree} could not be read: {why}',
+	'fingerprint-unreadable':
+		'what git and npm load in the worktree {worktree} could not be read: {why}',
 	'tier-unresolved':
 		'the profile {profile} cannot resolve the tier {tier} to a model it offers (the personal key models may name it)',
 	'settings-refused': '{line}',
