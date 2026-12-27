@@ -2,10 +2,8 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { isRecord } from '../../is-record.ts'
 import { runPrint } from '../fallback/run-print.ts'
 import { printWordsOf } from '../profiles/claude-code-print.ts'
-import { refusalOf } from '../refusal.ts'
 import { RUN_BUDGET } from '../run-budget.constants.ts'
 import { startAgent } from '../start-agent.ts'
 import { runStationSession } from '../station/run-station-session.ts'
@@ -56,7 +54,7 @@ function rowsOf(context: LiveContext): { profile: PinnedAgent; control: PinnedAg
 }
 
 function failedOf(refusal: RunnerRefusal): LiveFailed {
-	return { kind: 'failed', line: refusal.line }
+	return { kind: 'failed', line: refusal.line, refusalId: refusal.refusal }
 }
 
 /** `use` in a new scratch folder, removed after. */
@@ -179,22 +177,6 @@ export async function liveRefusalOf(context: LiveContext): Promise<StationRunRef
 	const refused = ['sign-in-needed', 'agent-version-mismatch']
 	if (refusal === undefined || !refused.includes(refusal.refusal)) return undefined
 	return runRefusalOf({ refusal, otherwise: 'agent-refused' })
-}
-
-/** The agent's own sign-in asked at a first turn, which opening a session did not show. */
-export function signInRefusalIn(
-	records: readonly LiveProbeRecord[],
-): StationRunRefusal | undefined {
-	const asked = records.some(function askedIn(record) {
-		return Object.values(record).some(isSignInAsked)
-	})
-	if (!asked) return undefined
-	const refusal = refusalOf({ refusal: 'sign-in-needed', detail: 'asked at the first turn' })
-	return runRefusalOf({ refusal, otherwise: 'agent-refused' })
-}
-
-function isSignInAsked(session: unknown): boolean {
-	return isRecord(session) && isRecord(session.outcome) && session.outcome.kind === 'sign-in-needed'
 }
 
 async function pinsProbe(context: LiveContext): Promise<LiveProbeRecord> {
@@ -346,7 +328,7 @@ async function printProbe(context: LiveContext): Promise<LiveProbeRecord> {
 		const { config } = openOf({ folder, access: 'read' })
 		const words = printWordsOf({ profile: agent.profile, resolved: LIVE_TIER, config })
 		if ('refusal' in words) return { probe: 'P5', profile: failedOf(words) }
-		const observation = await runPrint({
+		const { observation } = await runPrint({
 			agent,
 			cwd: folder,
 			words,

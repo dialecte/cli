@@ -21,6 +21,8 @@ export type RunEnding = {
 	endStopped(): StationRunResult | undefined
 	/** Writes the end with `result`; nothing before the start or after an end. */
 	end(params: { result: StationRunResult }): void
+	/** The time since `begin`, in whole milliseconds; 0 before it. */
+	elapsedMs(): number
 	/** Says a refused end through `deps.out`, for a path whose report may never be read. */
 	sayRefusal(): void
 	/** The lines of an end the lot refused and not said yet, if one was: what the report carries. */

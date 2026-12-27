@@ -103,7 +103,7 @@ export type RunChild = (params: {
 	onProcessGroup?: (pid: number) => void
 	clock?: Clock
 	watchdog?: { stallAfter?: number }
-}) => Promise<{ exitCode: number | undefined; output: string }>
+}) => Promise<{ exitCode: number | undefined; output: string; stalled?: { report: string } }>
 
 /** Every value a run needs from outside the factory, each set by `defaultRunnerDeps`. */
 export type RunnerDeps = {

@@ -5,11 +5,8 @@
  */
 import { fileURLToPath } from 'node:url'
 
-import {
-	liveRecordsOf,
-	liveRefusalOf,
-	signInRefusalIn,
-} from '../factory/runner/live-check/live-check-probes.ts'
+import { liveRecordsOf, liveRefusalOf } from '../factory/runner/live-check/live-check-probes.ts'
+import { signInRefusalIn } from '../factory/runner/live-check/live-check-sign-in.ts'
 import {
 	liveCheckLinesOf,
 	liveCheckVerdictOf,
