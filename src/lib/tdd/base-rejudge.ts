@@ -20,7 +20,6 @@ import {
 	revisedVerdictFieldsOf,
 } from './base-verdict-fields.ts'
 import { caseLabel } from './case-id.ts'
-import { receiptsOf } from './counting-receipts.ts'
 import { findCaseEntry, readDeclaredCases } from './lot-declaration.ts'
 import { readProductionState } from './production-states.ts'
 import { readRetiredRedsOf } from './retired-reds.ts'
@@ -200,7 +199,7 @@ function holdsOf(params: {
 	const { cases, inputs, retired, recorded } = params
 	const ledger = { ...recorded, entries: [...recorded.entries, ...params.planned] }
 	return params.candidates.every(function keepsProof({ testCase, caseHash }) {
-		if (!isAcceptedOnBase({ testCase, caseHash, inputs, recorded })) return true
+		if (!isAcceptedOnBase({ testCase, caseHash, inputs })) return true
 		if (lastRedReceiptOf({ ledger, testCase, retired }) !== undefined) return true
 		const label = caseLabel(testCase)
 		if (cases.some((rejudged) => rejudged.case === label && rejudged.now === 'not judged'))
@@ -216,31 +215,18 @@ function holdsOf(params: {
 	})
 }
 
-/**
- * The lot file accepts the case and an accept line of it, at any case hash, stands; and either such a line is of `base`
- * evidence at `caseHash`, or the recorded ledger holds a pass of the case on the lot base at that hash (the case was
- * edited after its accept).
- */
+/** The lot file accepts the case and an accept line of it of `base` evidence at `caseHash` stands. */
 function isAcceptedOnBase(params: {
 	testCase: TestCaseId
 	caseHash: string
 	inputs: HoldsInputs
-	recorded: TddLedger
 }): boolean {
-	const { testCase, caseHash, inputs, recorded } = params
+	const { testCase, caseHash, inputs } = params
 	if (findCaseEntry({ entries: inputs.declared, testCase, list: 'accept' }) === undefined)
 		return false
 	const accepts = activeLinesOf({
 		storeLines: inputs.storeLines,
 		label: caseLabel(testCase),
 	}).filter((line) => line.kind === 'accept')
-	if (accepts.length === 0) return false
-	if (accepts.some((line) => line.evidence === 'base' && line.caseHash === caseHash)) return true
-	return receiptsOf({ ledger: recorded, testCase }).some(
-		(receipt) =>
-			receipt.kind === 'refused' &&
-			receipt.caseHash === caseHash &&
-			receipt.onLotBase === true &&
-			BASE_PASS_REFUSALS.includes(receipt.reason ?? ''),
-	)
+	return accepts.some((line) => line.evidence === 'base' && line.caseHash === caseHash)
 }

@@ -36,7 +36,7 @@ import { countingReceipts } from '../lib/tdd/counting-receipts.ts'
 import { readAcceptances, readRevisions } from '../lib/tdd/lot-declaration.ts'
 import { ledgerPath, readLedger } from '../lib/tdd/tdd-files.ts'
 import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
-import { UNVERIFIED_WHY } from '../lib/tdd/tdd.constants.ts'
+import { UNVERIFIED_WHY, WRITTEN_AFTER_CODE } from '../lib/tdd/tdd.constants.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,7 @@ type Staging = {
 	red?: true
 	/** The ledger loses its `refused` receipts: the accept line stays, the base verdict that backed it is gone. */
 	dropRefusals?: true
+	laterBaseFailure?: true
 }
 
 /**
@@ -122,23 +123,26 @@ async function reviseThenEdit(params: {
 			],
 		})
 	if (staging.revise === 'removed')
-		await lotVerbIn({ root, argv: ['revised', '--remove', RETIRED_LABEL], now: RETIRED_NOW })
+		await lotVerbIn({
+			root,
+			argv: ['revised', '--remove', RETIRED_LABEL],
+			now: RETIRED_NOW,
+		})
 	writeFiles({ root, files: { [RETIRED_FILE]: testText(staging.assertion) } })
 	if (staging.red) await tdd({ cwd: root, argv: ['red'] })
-	if (staging.dropRefusals) dropRefusedReceipts(root)
+	if (staging.dropRefusals || staging.laterBaseFailure) rewriteRefusals({ root, staging })
 }
 
-/** The ledger without its `refused` receipts: no base verdict backs the accept line any more. */
-function dropRefusedReceipts(root: string): void {
+/** The ledger without its `refused` receipts, or with the last again, later: it fails on the lot base. */
+function rewriteRefusals(params: { root: string; staging: Staging }): void {
+	const { root, staging } = params
 	const ledger = readLedger(root)
 	if ('failure' in ledger) throw new Error(ledger.failure)
-	writeFileSync(
-		ledgerPath(root),
-		JSON.stringify({
-			...ledger,
-			entries: ledger.entries.filter((receipt) => receipt.kind !== 'refused'),
-		}),
-	)
+	const last = ledger.entries.filter((receipt) => receipt.kind === 'refused').at(-1)
+	const entries = staging.laterBaseFailure
+		? [...ledger.entries, { ...last, reason: WRITTEN_AFTER_CODE, at: '2099-01-01T00:00:00.000Z' }]
+		: ledger.entries.filter((receipt) => receipt.kind !== 'refused')
+	writeFileSync(ledgerPath(root), JSON.stringify({ ...ledger, entries }))
 }
 
 /** What a reader of the lot sees now: the accept entries as `readAcceptances` returns them, and the case's standing. */
@@ -219,7 +223,10 @@ describe(
 	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('a revised case edited after its accept (other-version) → the entry reads retired: revised, nothing written', async () => {
-			const { root, lot } = await acceptedLot({ revise: 'kept', assertion: PASSING_EDIT_ASSERTION })
+			const { root, lot } = await acceptedLot({
+				revise: 'kept',
+				assertion: PASSING_EDIT_ASSERTION,
+			})
 			const before = writtenOf({ root, lotFolder: lot.lotFolder })
 
 			const read = await readNow({ root, lotFolder: lot.lotFolder })
@@ -238,10 +245,15 @@ describe(
 				dialecte: RETIRED_GATE_CONFIG,
 				files: { 'src/add.ts': RETIRED_PRODUCTION },
 			})
-			writeFiles({ root, files: { [RETIRED_FILE]: testText(PASSING_EDIT_ASSERTION) } })
+			writeFiles({
+				root,
+				files: { [RETIRED_FILE]: testText(PASSING_EDIT_ASSERTION) },
+			})
 			writeFileSync(
 				join(root, '.dialecte', 'lot.json'),
-				JSON.stringify({ accept: [{ case: RETIRED_LABEL, reason: RETIRED_ACCEPT_REASON }] }),
+				JSON.stringify({
+					accept: [{ case: RETIRED_LABEL, reason: RETIRED_ACCEPT_REASON }],
+				}),
 			)
 			await reviseInStation({
 				root,
@@ -327,11 +339,23 @@ describe(
 	'acceptStandingOf an accept of a revised case whose evidence fails with the hash unchanged',
 	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
-		it('revised, hash unchanged, evidence failing, no red → the accept stays no-evidence, not retired', async () => {
+		it('revised, hash unchanged, the refusals lost → the accept line answers alone and counts', async () => {
 			const { root, lot } = await acceptedLot({
 				revise: 'kept',
 				assertion: ORIGINAL_ASSERTION,
 				dropRefusals: true,
+			})
+
+			const read = await readNow({ root, lotFolder: lot.lotFolder })
+
+			expect(read).toEqual({ entries: [VERIFIED_ENTRY], standing: 'counts' })
+		})
+
+		it('revised, hash unchanged, a later base failure, no red → no-evidence, not retired', async () => {
+			const { root, lot } = await acceptedLot({
+				revise: 'kept',
+				assertion: ORIGINAL_ASSERTION,
+				laterBaseFailure: true,
 			})
 
 			const read = await readNow({ root, lotFolder: lot.lotFolder })
@@ -349,7 +373,10 @@ describe(
 	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it('revised and edited → removes the entry as ever, the lot file holds no accept for the case', async () => {
-			const { root, lot } = await acceptedLot({ revise: 'kept', assertion: PASSING_EDIT_ASSERTION })
+			const { root, lot } = await acceptedLot({
+				revise: 'kept',
+				assertion: PASSING_EDIT_ASSERTION,
+			})
 
 			const removed = await lotCommand({
 				cwd: root,
@@ -358,13 +385,15 @@ describe(
 			})
 
 			const read = await readNow({ root, lotFolder: lot.lotFolder })
-			expect({ exitCode: removed.exitCode, output: removed.output, entries: read.entries }).toEqual(
-				{
-					exitCode: 0,
-					output: `lot: ${join(root, '.dialecte', 'lot.json')} written: removed accept ${RETIRED_LABEL} (${RETIRED_STORED_REASON})`,
-					entries: [],
-				},
-			)
+			expect({
+				exitCode: removed.exitCode,
+				output: removed.output,
+				entries: read.entries,
+			}).toEqual({
+				exitCode: 0,
+				output: `lot: ${join(root, '.dialecte', 'lot.json')} written: removed accept ${RETIRED_LABEL} (${RETIRED_STORED_REASON})`,
+				entries: [],
+			})
 		})
 	},
 )

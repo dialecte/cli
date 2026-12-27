@@ -155,7 +155,7 @@ const KIND_ROWS: Record<string, KindRow> = {
 		kind: 'other-version',
 		why: CHANGED,
 	},
-	'V3 by bytes: a confirmed line at the file bytes for a case hash no accept line has → other-version':
+	'V3 by bytes: a confirmed line at the file bytes for a case hash no accept line has → file-changed':
 		{
 			lines: [
 				acceptLineOf({ evidence: 'base', caseHash: OTHER_HASH, fileHash: FILE_HASH }),
@@ -163,7 +163,7 @@ const KIND_ROWS: Record<string, KindRow> = {
 			],
 			current: { fileHash: EDITED_FILE_HASH },
 			ledger: NO_RECEIPTS,
-			kind: 'other-version',
+			kind: 'file-changed',
 			why: FILE_CHANGED,
 		},
 	'V2: an accept line, none at the file bytes and no confirmed line → file-changed': {

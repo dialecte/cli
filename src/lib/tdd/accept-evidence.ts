@@ -1,8 +1,9 @@
 /**
  * The one evidence reader of an accept: a red receipt of the case in the worktree's ledger (no evidence: the case can
- * be proven), a round red recorded in the store, the case's last verdict of a run on the lot base when it is a pass
- * (`BASE_PASS_REFUSALS`), a person accept in the store; else none. Every row holds only at the case as it is now. The
- * lot store's `accepts.jsonl` is read and appended here, never rewritten.
+ * be proven), a round red recorded in the store, a base pass (the newest verdict of a run on the lot base is one of
+ * `BASE_PASS_REFUSALS`, or the ledger holds no verdict and the store a `base` accept line), a person accept in the
+ * store; else none. Every row holds only at the case as it is now. The lot store's `accepts.jsonl` is read and appended
+ * here, never rewritten.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -17,6 +18,7 @@ import { retiredCutOf } from './retired-reds.ts'
 import {
 	ACCEPT_EVIDENCE_NONE,
 	BASE_PASS_REFUSALS,
+	WRITTEN_AFTER_CODE,
 	ROUND_EVIDENCE_PREFIX,
 	UNNAMED_LOT,
 } from './tdd.constants.ts'
@@ -67,8 +69,13 @@ export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 	const lastRefusal = receipts
 		.filter((receipt) => receipt.kind === 'refused' && receipt.caseHash === caseHash)
 		.at(-1)
-	const lastBaseVerdict = lastBaseVerdictOf({ ledger, testCase, caseHash })
-	if (BASE_PASS_REFUSALS.includes(lastBaseVerdict?.reason ?? '')) return { evidence: 'base' }
+	// the newest real verdict of the lot base decides; a base that could not judge the case says nothing
+	const verdict = receipts.filter((receipt) => isBaseVerdict({ receipt, caseHash })).at(-1)
+	const passes =
+		verdict === undefined
+			? accepts.some((line) => line.evidence === 'base')
+			: BASE_PASS_REFUSALS.includes(verdict.reason ?? '')
+	if (passes) return { evidence: 'base' }
 	const person = accepts.filter((line) => line.evidence === 'person').at(-1)
 	if (person !== undefined) return { evidence: `person ${person.by ?? ''}` }
 	if (lastRefusal !== undefined)
@@ -105,11 +112,21 @@ export function lastBaseVerdictOf(params: {
 }): TddReceipt | undefined {
 	const { caseHash } = params
 	return receiptsOf(params)
-		.filter(
-			(receipt) =>
-				receipt.kind === 'refused' && receipt.caseHash === caseHash && receipt.onLotBase === true,
-		)
+		.filter((receipt) => isLotBaseRefusal({ receipt, caseHash }))
 		.at(-1)
+}
+
+/** A refusal of the case at `caseHash` that a run on the lot base gave, whatever it says. */
+function isLotBaseRefusal(params: { receipt: TddReceipt; caseHash: string }): boolean {
+	const { receipt, caseHash } = params
+	return receipt.kind === 'refused' && receipt.caseHash === caseHash && receipt.onLotBase === true
+}
+
+/** A lot base refusal that judged the case: it passed there, or failed. */
+function isBaseVerdict(params: { receipt: TddReceipt; caseHash: string }): boolean {
+	const { reason = '' } = params.receipt
+	const judged = BASE_PASS_REFUSALS.includes(reason) || reason === WRITTEN_AFTER_CODE
+	return judged && isLotBaseRefusal(params)
 }
 
 /** The evidence is a round red's: `round-<k>`. */
@@ -156,23 +173,6 @@ export function caseHashAtFile(params: {
 		if (line.fileHash === fileHash || confirmed) return line.caseHash
 	}
 	return undefined
-}
-
-/**
- * A `confirmed` line stands at the file's bytes for a case hash no accept line of the case has (a red healed the
- * accept in the case-hash view, so a reader that knows only the bytes finds the accept of another version).
- */
-export function hasConfirmedOfOtherVersion(params: {
-	lines: readonly AcceptStoreLine[]
-	fileHash: string
-}): boolean {
-	const { lines, fileHash } = params
-	return lines.some(
-		(line) =>
-			line.kind === 'confirmed' &&
-			line.fileHash === fileHash &&
-			!lines.some((other) => other.kind === 'accept' && other.caseHash === line.caseHash),
-	)
 }
 
 /** The lines of the lot store's `accepts.jsonl` of `package`, oldest first; none without the file. A torn line is skipped. */

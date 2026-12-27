@@ -78,8 +78,11 @@ export const LOST_REVISED_PASS: RejudgeScenario = {
 	verdicts: [{ case: ADDS, reason: PASSES_ON_BASE_TOO_TEXT }],
 }
 
-/** The same lost pass, its `base` accept line written at an older case hash: the marked pass at the hash now verifies it. */
+/** The same lost pass, its `base` accept line written at an older case hash: it counts for that version alone. */
 export const LOST_PASS_OLDER_ACCEPT: RejudgeScenario = {
 	...LOST_PASS,
 	accepts: [{ case: ADDS, evidence: 'base', atOlderHash: true }],
 }
+
+/** When an older engine's healing wrote its accepted receipt. */
+export const HEALED_AT = '2026-11-23T10:00:00.000Z'

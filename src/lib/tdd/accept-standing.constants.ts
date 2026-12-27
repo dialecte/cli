@@ -10,7 +10,5 @@ export const ACCEPT_STANDING_NOTES = {
 	retired: 'accept of {case} retired: revised',
 	receiptNotWritten: 'accepted, receipt not written: run dialecte tdd red {file}',
 	otherVersionRed:
-		'accept of another version of the case: tdd red {file} supplies base evidence when the case passes on the lot base, else a person accepts this version: {personRoute}',
-	otherVersion:
-		'accept of another version of the case: a red changes nothing, accept this version: {laneRoute}; when that is refused, {personRoute}',
+		'accept of another version of the case: when tdd red {file} says it passes on the lot base, {laneRoute}; else a person accepts this version: {personRoute}',
 } as const

@@ -14,10 +14,10 @@ import {
 import {
 	addTestOf,
 	acceptedLot,
+	caseHashNoteOf,
 	kindsOf,
-	laneRouteOf,
+	lineOf,
 	otherVersionLot,
-	personRouteOf,
 } from '../../test/accept-standing-lot.ts'
 import { writeStoreLot } from '../../test/brief-workspace.ts'
 import { rebuiltLot, tddIn } from '../../test/carry-tdd-workspace.ts'
@@ -42,13 +42,7 @@ import {
 } from '../../test/tdd-store-lot-package.constants.ts'
 import { handToImplementer, personAcceptIn } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
-import {
-	HOOK_TDD_OTHER_VERSION_LINE,
-	HOOK_TDD_STALE_REASON,
-} from '../lib/gate/hook-tdd.constants.ts'
-import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { readIdentity } from '../lib/store/identity.ts'
-import { ACCEPT_STANDING_NOTES } from '../lib/tdd/accept-standing.constants.ts'
 import { TDD_NEXT_STEPS } from '../lib/tdd/tdd.constants.ts'
 import { runGate } from './gate.ts'
 import { runLot } from './lot.ts'
@@ -921,7 +915,7 @@ describe(
 			return lines.slice(lines.findIndex((line) => /^(ok|FAIL) +tdd /.test(line)))
 		}
 
-		it('V3: accept at the old case hash, the case edited, two reds healing it, then a green → FAIL tdd: the other-version line with the lane route, no green again, no tdd red route', async () => {
+		it('V3: accept at the old case hash, the case edited, two reds, then a green → FAIL tdd: the case named with its note, nothing accepted', async () => {
 			const lot = await otherVersionLot()
 			await tddIn({ cwd: lot.worktree, argv: ['red'] })
 			await tddIn({ cwd: lot.worktree, argv: ['red'] })
@@ -931,31 +925,12 @@ describe(
 
 			const result = await runHookIn({ cwd: lot.worktree })
 
-			const otherVersion = fillMessage({
-				template: HOOK_TDD_OTHER_VERSION_LINE,
-				values: {
-					label: LOT_DOUBLE_CASE,
-					note: fillMessage({
-						template: ACCEPT_STANDING_NOTES.otherVersion,
-						values: {
-							laneRoute: laneRouteOf(LOT_DOUBLE_CASE),
-							personRoute: personRouteOf({ lot, label: LOT_DOUBLE_CASE }),
-						},
-					}),
-				},
-			})
+			const note = caseHashNoteOf({ lot, label: LOT_DOUBLE_CASE, standing: 'other-version' })
 			expect({
 				accepted: kinds.includes('accepted'),
-				lines: fromTddStep(result.output),
-			}).toEqual({
-				accepted: true,
-				lines: [
-					`FAIL  tdd  ${fillMessage({ template: HOOK_TDD_STALE_REASON, values: { count: '1' } })}`,
-					'gate --hook: failed at tdd',
-					'--- last lines of tdd ---',
-					otherVersion,
-				],
-			})
+				failed: fromTddStep(result.output)[0]?.startsWith('FAIL  tdd  '),
+				noted: lineOf(result.output).includes(note),
+			}).toEqual({ accepted: false, failed: true, noted: true })
 		})
 
 		it('V2 (guard): the accept counts, another case of the file edited, no red since → FAIL tdd: test code changed outside tdd red, no other-version line', async () => {

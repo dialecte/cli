@@ -2,18 +2,27 @@
  * The lots the accept-standing rows run the real verbs in: each shape of an accept that does not count, built with
  * `tdd red`, `lot accept` and a test edit, never by writing store lines.
  */
-import { basename } from 'node:path'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
+import { runTdd } from '../src/commands/tdd.ts'
 import { fillMessage } from '../src/lib/knowledge/standard/fill-message.ts'
+import { readPackageJson } from '../src/lib/package-json.ts'
 import { shellWord } from '../src/lib/shell-quote.ts'
+import { LOT_LINK_SEGMENTS } from '../src/lib/store/store.constants.ts'
+import { appendAcceptLine } from '../src/lib/tdd/accept-evidence.ts'
 import {
 	ACCEPT_LANE_ROUTE,
 	ACCEPT_PERSON_ROUTE,
 	ACCEPT_STANDING_NOTES,
 } from '../src/lib/tdd/accept-standing.constants.ts'
 import { caseLabel } from '../src/lib/tdd/case-id.ts'
-import { readLedger } from '../src/lib/tdd/tdd-files.ts'
+import { checkTddReceipts } from '../src/lib/tdd/check-tdd-receipts.ts'
+import { hashTestCode, ledgerPath, readLedger } from '../src/lib/tdd/tdd-files.ts'
+import { readCaseHashes } from '../src/lib/tdd/tdd-state.ts'
 import { LOT_FILE } from '../src/lib/worktree/worktree.constants.ts'
+import { confirmedLineOf, ledgerOf, receiptOf } from './accept-standing-fixtures.ts'
 import {
 	LOT_ACCEPT_REASON,
 	LOT_BUGGY,
@@ -30,12 +39,30 @@ import {
 	LOT_STUB,
 	LOT_SUM_CALL,
 } from './accept-standing-lot.constants.ts'
+import { ADD_TEST, ADDS, HEALED_AT } from './base-rejudge-lot.constants.ts'
 import { rebuiltLot, tddIn } from './carry-tdd-workspace.ts'
 import { TDD_NOW } from './carry-workspace.constants.ts'
+import { entriesOf } from './identical-runs.ts'
 import { lotCommand } from './lot-command.ts'
+import {
+	ORIGINAL_ASSERTION,
+	PASSING_EDIT_ASSERTION,
+	RETIRED_ACCEPT_REASON,
+	RETIRED_FILE,
+	RETIRED_GATE_CONFIG,
+	RETIRED_LABEL,
+	RETIRED_NOW,
+	RETIRED_PRODUCTION,
+	RETIRED_REVISION_REASON,
+} from './revised-retired-accept.constants.ts'
 import { writeFiles } from './scratch-repository.ts'
+import {
+	acceptOnEvidence,
+	createLotVitestPackage,
+	reviseInStation,
+} from './tdd-store-lot-package.ts'
 
-import type { CaseStatusLine, TddReceipt } from '../src/lib/tdd/tdd.types.ts'
+import type { CaseStatusLine, TddEntry, TddReceipt } from '../src/lib/tdd/tdd.types.ts'
 import type { RebuiltLot } from './carry-tdd-workspace.types.ts'
 
 /** A test file of `describe('add')` holding the calls. */
@@ -212,7 +239,11 @@ export function caseHashNoteOf(params: {
 			})
 		: fillMessage({
 				template: ACCEPT_STANDING_NOTES.otherVersionRed,
-				values: { file: LOT_FILE_TEST, personRoute: personRouteOf(params) },
+				values: {
+					file: LOT_FILE_TEST,
+					laneRoute: laneRouteOf(params.label),
+					personRoute: personRouteOf(params),
+				},
 			})
 }
 
@@ -236,4 +267,82 @@ export function kindsOf(root: string, label: string = LOT_DOUBLE_CASE): string[]
 				entry.kind !== 'freeze' && `${entry.file}::${entry.name}` === label,
 		)
 		.map((entry) => entry.kind)
+}
+
+/** What an older engine's healing left of the case: its accepted receipt at the hash now, its file frozen, a confirmed line. */
+export async function healByOlderEngine(root: string): Promise<void> {
+	const listing = await readCaseHashes({ root })
+	if ('failure' in listing) throw new Error(listing.failure)
+	const found = listing.hashes.get(ADDS)
+	if (!found) throw new Error(`the fixture lists no case ${ADDS}`)
+	const codeHash = hashTestCode({ root, file: ADD_TEST })
+	const fileHash = createHash('sha256')
+		.update(readFileSync(join(root, ADD_TEST)))
+		.digest('hex')
+	const receipt = {
+		...receiptOf({ kind: 'accepted', caseHash: found.caseHash, at: HEALED_AT }),
+		...found.testCase,
+		testFileHash: codeHash,
+	}
+	const freeze: TddEntry = { kind: 'freeze', files: { [ADD_TEST]: codeHash }, at: HEALED_AT }
+	mkdirSync(join(root, '.dialecte'), { recursive: true })
+	writeFileSync(
+		ledgerPath(root),
+		JSON.stringify({ ...ledgerOf([]), entries: [...entriesOf(root), receipt, freeze] }),
+	)
+	const line = confirmedLineOf({ caseHash: found.caseHash, fileHash })
+	appendAcceptLine({ lotFolder: join(root, ...LOT_LINK_SEGMENTS), line: { ...line, case: ADDS } })
+}
+
+/** The one case of the revised lot, its assertion the given one. */
+function retiredTestText(assertion: string): string {
+	return [
+		"import { add } from './add.ts'",
+		"import { describe, expect, it } from 'vitest'",
+		"describe('add', () => {",
+		`\tit('one plus two → three', () => { ${assertion} })`,
+		'})',
+		'',
+	].join('\n')
+}
+
+/** A revised case accepted on the base, then edited in its test-writer station: it passes on the base still. */
+export async function revisedThenEditedLot() {
+	const { root, lot } = createLotVitestPackage({
+		dialecte: RETIRED_GATE_CONFIG,
+		files: { 'src/add.ts': RETIRED_PRODUCTION },
+	})
+	writeFiles({ root, files: { [RETIRED_FILE]: retiredTestText(ORIGINAL_ASSERTION) } })
+	await runTdd({ cwd: root, argv: ['red'], now: () => RETIRED_NOW })
+	await acceptOnEvidence({
+		root,
+		testCase: RETIRED_LABEL,
+		reason: RETIRED_ACCEPT_REASON,
+		now: RETIRED_NOW,
+	})
+	await runTdd({ cwd: root, argv: ['red'], now: () => RETIRED_NOW })
+	await reviseInStation({
+		root,
+		lot,
+		entries: [{ case: RETIRED_LABEL, reason: RETIRED_REVISION_REASON }],
+	})
+	writeFiles({ root, files: { [RETIRED_FILE]: retiredTestText(PASSING_EDIT_ASSERTION) } })
+	return { root, lot }
+}
+
+/** What `tdd green` and then the gate's tdd step answer of the fixture's case `adds`. */
+export async function greenAndGateOfAdds(root: string) {
+	const green = await runTdd({ cwd: root, argv: ['green'], now: () => RETIRED_NOW })
+	const gate = await checkTddReceipts({
+		root,
+		packageJson: readPackageJson(root),
+		measureLot: true,
+	})
+	const named = green.output.split('\n').find((line) => line.includes(ADDS))
+	return {
+		exitCode: green.exitCode,
+		refused: named?.startsWith(`refused  ${ADDS}  no red receipt`),
+		gate: gate.status,
+		missing: gate.lines?.some((line) => line.startsWith(`missing receipt  ${ADDS}`)),
+	}
 }

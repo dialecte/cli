@@ -21,13 +21,8 @@ export type AcceptStandingParams = {
 	proven: boolean
 }
 
-/** Who reads the note: the case-hash readers (status, red, green, the gate) or the commit hook (file bytes). */
-export type AcceptReader = 'case-hash' | 'hook'
-
 export type AcceptStandingNoteParams = {
 	standing: AcceptStanding
-	/** The reader's view; the case-hash readers when left out. */
-	reader?: AcceptReader
 	testCase: TestCaseId
 	/** The run's lot; `UNNAMED_LOT` stands in when unknown. */
 	lot: string | undefined
