@@ -23,6 +23,14 @@ export const LOT_SESSION_SIGNER = 'lot-session'
 export const WORKPLACE_SIGNER_REFUSAL =
 	"--by orchestrator is signed from the main checkout: from lot {lot}'s worktree, sign --by {signer}"
 
+/**
+ * The refusal of `--by orchestrator` from a lot's workplace on `lot brief` (SGN-1 D7): a lot signs a change of text, a
+ * move is signed from the main checkout. `{lot}` the lot's name, `{signer}` the signer a lot signs as, `{main}` the main
+ * checkout, `{line}` the words after `dialecte` with each orchestrator signer put as `<person>`.
+ */
+export const WORKPLACE_BRIEF_SIGNER_REFUSAL =
+	"--by orchestrator is signed from the main checkout: from lot {lot}'s worktree, sign --by {signer} for a change of text alone; a path move or an appended entry is signed by a person or the orchestrator from the main checkout: cd {main} && npx --no-install dialecte {line}"
+
 /** The refusal of `--by orchestrator` on a lot approval of another package than the cli: `{package}` its name. */
 export const APPROVAL_SIGNER_REFUSAL =
 	"lot approve: {package} lots are approved by a person: --by orchestrator is for the cli's own lots"

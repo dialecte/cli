@@ -12,7 +12,7 @@ import { normaliseScopeEntry } from '../lib/store/brief-scope.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { lotScopeOf } from '../lib/store/lot-records.ts'
 import { isCoveredBy } from '../lib/store/scope-changes.ts'
-import { mainCheckoutPlaceOf, signerKindOf } from '../lib/store/signer-rules.ts'
+import { mainCheckoutPlaceOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
 import { resolveTddBase } from '../lib/tdd/tdd-base.ts'
 import { LOT_BRIEF_LINES } from './lot-brief.constants.ts'
 
@@ -63,7 +63,7 @@ export function moveSignerRefusalOf(params: {
 	by: string
 }): string | undefined {
 	const lot = basename(params.lotFolder)
-	if (signerKindOf({ by: params.by }) === 'session')
+	if (signerRefusalOf({ form: 'brief.move', by: params.by }) !== undefined)
 		return LOT_BRIEF_LINES.moveSigner.replace('{lot}', () => lot).replace('{by}', () => params.by)
 	const place = mainCheckoutPlaceOf({ cwd: params.cwd, lotFolder: params.lotFolder })
 	if (place === undefined) return LOT_BRIEF_LINES.noMainCheckout.replaceAll('{lot}', () => lot)

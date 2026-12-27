@@ -211,7 +211,12 @@ export const CAP_REFUSALS = {
 		'lot choice: a beyond-cap go-ahead is written by lot snapshot {folder} --round <n> --beyond-cap --by <person> --reason <text>',
 } as const
 
+/** `lot choice` refusing a decision the store-lot guard would read as a not-a-lot go-ahead (SGN-1). */
+export const CHOICE_NOT_A_LOT_REFUSAL =
+	'lot choice: a decision that reads as a not-a-lot go-ahead is written by handover run --not-a-lot alone: nothing written'
+
 /** The refusals of `lot choice` read in `record.ts`; `{usage}` the usage line. */
+
 export const CHOICE_REFUSALS = {
 	notOneLine: '{usage} (the decision and --by are one line each)',
 } as const

@@ -29,6 +29,7 @@ import {
 import { lotState } from '../lib/store/lot-state.ts'
 import { refuseUnlessOneLine, refuseWrongBy } from '../lib/store/record-rules.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
+import { signerRefusalOf } from '../lib/store/signer-rules.ts'
 import {
 	CALLER,
 	LOT_JSON_SCHEMA,
@@ -83,7 +84,13 @@ export function lotStop(params: LotStopParams): CommandResult {
 	const required = requiredLotOf({ argument: id, cwd: params.cwd, mode: 'write' })
 	if ('exitCode' in required) return lotRefusalExit({ lines: required.lines, json })
 	const lotFolder = required.lot
-	const wordRefusal = storedLotByRefusal({ lotFolder, verb: 'stop', by: read.values.get('by') })
+	const signer = read.values.get('by')
+	const signerRefusal =
+		signer === undefined
+			? undefined
+			: signerRefusalOf({ form: 'stop', verb: 'lot stop', by: signer })
+	if (signerRefusal !== undefined) return lotRefusalExit({ lines: [signerRefusal], json })
+	const wordRefusal = storedLotByRefusal({ lotFolder, verb: 'stop', by: signer })
 	if (wordRefusal) return lotRefusalExit({ lines: [wordRefusal], json })
 	const registry = registryOfLotFolder(lotFolder)
 	const checked = readCheckedLotState({ lotFolder, registry })

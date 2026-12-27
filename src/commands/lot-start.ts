@@ -416,6 +416,8 @@ function startKeepOf(params: {
 	const reason = flag ?? brief.keep
 	if (reason === undefined) return undefined
 	const by = recordedByOf({ by: params.goAhead?.by ?? CALLER })
+	const signerRefusal = signerRefusalOf({ form: 'start.keep', verb: `lot ${START_VERB}`, by })
+	if (signerRefusal !== undefined) return signerRefusal
 	const refusal = overlapGoAheadRefusal({
 		root: brief.repository,
 		verb: START_VERB,

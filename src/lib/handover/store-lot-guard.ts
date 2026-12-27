@@ -9,6 +9,7 @@ import { hasFlag } from '../config.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { appendDecision } from '../review-rounds/decisions-file.ts'
 import { dayOf, readDecisions } from '../review-rounds/decisions-table.ts'
+import { escapeCell, tableCells, unescapeCell } from '../review-rounds/ledger-table.ts'
 import { forbiddenWordRefusal, isOneLine } from '../review-rounds/option-checks.ts'
 import { DECISIONS_FILE } from '../review-rounds/review-rounds.constants.ts'
 import { readArguments } from '../review-rounds/round-arguments.ts'
@@ -197,6 +198,15 @@ function storeLotStandingOf(lotFolder: string): StoreLotStanding {
 			}),
 		}
 	return { kind: 'storeLot', name }
+}
+
+/**
+ * Whether the guard would read `decision`, written as a cell, as a not-a-lot go-ahead: judged on the cell as
+ * `readDecisions` reads it, so a blank or an escape around it hides nothing.
+ */
+export function readsAsNotALotGoAhead(decision: string): boolean {
+	const [asRead = ''] = (tableCells(`| ${escapeCell(decision)} |`) ?? []).map(unescapeCell)
+	return asRead.startsWith(NOT_A_LOT_DECISION_PREFIX)
 }
 
 /** The go-ahead row of the folder's decisions file: the first whose decision starts `not a store lot:`. */

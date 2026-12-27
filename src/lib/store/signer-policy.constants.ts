@@ -29,6 +29,7 @@ export const SIGNER_POLICY = {
 	'scope.drop': 'any',
 	choice: 'any',
 	brief: 'any',
+	'brief.move': 'person-or-orchestrator',
 	'answer.caller': 'any',
 	'risk.at-or-above': 'any',
 	'start.keep': 'any',
@@ -40,6 +41,8 @@ export const SIGNER_POLICY = {
  */
 export const SIGNER_FORM_READS = {
 	'lot approve': [{ form: 'approve' }],
+	// a move is known to the verb alone: the words read as a change of text
+	'lot brief': [{ form: 'brief' }],
 	'lot design': [
 		{ flag: '--approve', form: 'design.approve' },
 		{ flag: '--waive', form: 'design.waive' },
@@ -68,6 +71,7 @@ export const SIGNER_FORM_READS = {
 export const SIGNER_PATH_OPERANDS: Readonly<Record<string, SignerPathOperands>> = {
 	'lot accept': { options: { lot: 'lot' } },
 	'lot approve': { positional: 'lot' },
+	'lot brief': { positional: 'lot', options: { from: 'path' } },
 	'lot design': { positional: 'lot', options: { verdict: 'path' } },
 	'lot gone': { options: { lot: 'lot' } },
 	'lot risk': { positional: 'lot' },

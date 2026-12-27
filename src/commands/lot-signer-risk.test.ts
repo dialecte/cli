@@ -1,7 +1,7 @@
 /**
  * R14: `lot risk` below the class through the person-or-orchestrator row of the signer policy (SGN-1 step 4): a lot
  * session, a station and an agent label are refused with no risk line; at or above the class any signer passes; a
- * placeholder is refused on both; a person and the orchestrator lower.
+ * placeholder is refused on both; a person and the orchestrator lower. A class that cannot be derived now counts as high.
  */
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
@@ -171,6 +171,31 @@ describe(
 				output: result.output,
 				efforts: effortsOf(lot.lotFolder),
 			}).toEqual({ exitCode, output: output({ main, name: lot.name }), efforts })
+		})
+
+		it('no class derivable now, none given, a light one recorded: low by lot-session -> refused', () => {
+			// the lot's worktree is never made, so no class is derived
+			const lot = createStationLot()
+			writeRiskLines({
+				folder: lot.lotFolder,
+				lines: [derivedLineOf({ class: 'light', reasons: [] })],
+			})
+			const main = realpathSync(lot.workspace.repository)
+
+			const result = runLot({
+				cwd: lot.cwd,
+				argv: ['risk', lot.name, '--effort', 'low', '--by', 'lot-session', '--reason', 'checked'],
+			})
+
+			expect({
+				exitCode: result.exitCode,
+				output: result.output,
+				efforts: effortsOf(lot.lotFolder),
+			}).toEqual({
+				exitCode: 2,
+				output: `lot risk: refused: --by lot-session is a lot session or a station, which cannot sign this; a person or the orchestrator signs it from the main checkout: cd ${main} && npx --no-install dialecte lot risk ${lot.name} --effort low --by <person> --reason checked`,
+				efforts: [],
+			})
 		})
 	},
 )

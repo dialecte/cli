@@ -1,7 +1,7 @@
 /**
  * The dispatch refusal of `--by orchestrator` from a lot's workplace (SGN-1 D1): a form a person or the orchestrator signs
  * (and a person-only form) is told the main checkout route alone, with the runnable line, never `--by lot-session`; an
- * `any` form keeps the lot-session route.
+ * `any` form keeps the lot-session route; `lot brief` is told both, a path move being signed from the main checkout.
  */
 import { realpathSync } from 'node:fs'
 
@@ -21,8 +21,8 @@ type Row = {
 	place: 'worktree' | 'round' | 'verify'
 	command: string
 	argv: (name: string) => string[]
-	/** The route the refusal names: the main checkout (a form a person or the orchestrator signs), or a lot's own session. */
-	route: 'main' | 'lot-session'
+	/** The route the refusal names: the main checkout (a form a person or the orchestrator signs), a lot's own session, or both. */
+	route: 'main' | 'lot-session' | 'both'
 	verb?: string
 	runnable?: string
 }
@@ -286,12 +286,20 @@ const ROWS: Row[] = [
 		verb: 'lot station',
 		runnable: 'lot station {lot} skip test-writer --by <person> --reason r',
 	},
+	{
+		place: 'worktree',
+		route: 'both',
+		title: 'lot brief (a change of text, or a path move)',
+		command: 'lot',
+		argv: (name) => ['brief', name, '--from', 'b.json', '--by', 'orchestrator', '--reason', 'r'],
+	},
 ]
 
 /** What each route's refusal tells, as the case title reads it. */
 const OUTCOME_OF_ROUTE = {
 	main: 'the main checkout route, the runnable line',
 	'lot-session': 'the lot-session route, sign --by lot-session',
+	both: 'the lot-session route for a change of text, the main checkout line for a move',
 } as const satisfies Record<Row['route'], string>
 
 /** The rows of one route run from one place, each with its route's outcome for the case title. */
@@ -364,6 +372,21 @@ describe(
 				}),
 			).toBe(
 				`--by orchestrator is signed from the main checkout: from lot ${lot.name}'s worktree, sign --by lot-session`,
+			)
+		})
+
+		it.each(rowsOf({ route: 'both', place: 'worktree' }))(TITLE, (row) => {
+			const lot = landingLotOf()
+			const main = realpathSync(lot.repository.root)
+
+			expect(
+				workplaceSignerRefusal({
+					command: row.command,
+					argv: row.argv(lot.name),
+					cwd: lot.worktree,
+				}),
+			).toBe(
+				`--by orchestrator is signed from the main checkout: from lot ${lot.name}'s worktree, sign --by lot-session for a change of text alone; a path move or an appended entry is signed by a person or the orchestrator from the main checkout: cd ${main} && npx --no-install dialecte lot brief ${lot.name} --from ${lot.worktree}/b.json --by <person> --reason r`,
 			)
 		})
 	},

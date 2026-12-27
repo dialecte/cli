@@ -38,6 +38,7 @@ import {
 	SESSION_SIGNER_ROUTE,
 	SESSION_SIGNER_ROUTE_OUTSIDE_GIT,
 	SIGNER_WORD_SEPARATOR,
+	WORKPLACE_BRIEF_SIGNER_REFUSAL,
 	WORKPLACE_MAIN_ROUTE_REFUSAL,
 	WORKPLACE_SIGNER_REFUSAL,
 } from './signer-rules.constants.ts'
@@ -281,7 +282,7 @@ export function lotWorkplaceOf(params: { cwd: string }): string | undefined {
  * The refusal of `--by orchestrator` (any candidate of the line, in any casing and spacing) from a lot's workplace, for
  * any verb that signs: `command` the cli command, `argv` the words after it; undefined otherwise. A form a person or the
  * orchestrator signs (or a person alone) is told the main checkout route with the runnable line; an `any` form keeps
- * the lot-session route. Pure argv work first: the workplace is read only when a candidate is the orchestrator.
+ * the lot-session route; `lot brief`, whose words cannot tell a move from a change of text, is told both. Pure argv work first: the workplace is read only when a candidate is the orchestrator.
  */
 export function workplaceSignerRefusal(params: {
 	command: string
@@ -295,7 +296,7 @@ export function workplaceSignerRefusal(params: {
 	if (lotFolder === undefined) return undefined
 	const lot = basename(lotFolder)
 	const form = signerFormOf({ command, argv })
-	if (form === undefined || SIGNER_POLICY[form] === 'any')
+	if (form === undefined || (form !== 'brief' && SIGNER_POLICY[form] === 'any'))
 		return fillMessage({
 			template: WORKPLACE_SIGNER_REFUSAL,
 			values: { lot, signer: LOT_SESSION_SIGNER },
@@ -310,10 +311,11 @@ export function workplaceSignerRefusal(params: {
 		return replaced.inline ? `${BY_OPTION}=${PERSON_PLACEHOLDER}` : PERSON_PLACEHOLDER
 	})
 	return fillMessage({
-		template: WORKPLACE_MAIN_ROUTE_REFUSAL,
+		template: form === 'brief' ? WORKPLACE_BRIEF_SIGNER_REFUSAL : WORKPLACE_MAIN_ROUTE_REFUSAL,
 		values: {
 			verb: `${command} ${argv[0]}`,
 			lot,
+			signer: LOT_SESSION_SIGNER,
 			main: shellWord(main ?? ''),
 			line: [command, ...placed].join(' '),
 		},

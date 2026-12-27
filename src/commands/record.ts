@@ -15,6 +15,7 @@ import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { errorTextOf } from '../lib/error-reason.ts'
 import { removeEmptiedFolders } from '../lib/handover/clone-lot-tree.ts'
+import { readsAsNotALotGoAhead } from '../lib/handover/store-lot-guard.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { appendDecision } from '../lib/review-rounds/decisions-file.ts'
 import { dayOf } from '../lib/review-rounds/decisions-table.ts'
@@ -34,6 +35,7 @@ import {
 	CAP_REFUSALS,
 	CHOICE_LINES,
 	CHOICE_OPTIONS,
+	CHOICE_NOT_A_LOT_REFUSAL,
 	CHOICE_REFUSALS,
 	DECIDE_LINES,
 	DECIDE_REFUSALS,
@@ -142,6 +144,8 @@ function recordChoice(params: {
 			exitCode: 2,
 			line: fillMessage({ template: CHOICE_REFUSALS.notOneLine, values: { usage: CHOICE_USAGE } }),
 		})
+	const signerRefusal = signerRefusalOf({ form: 'choice', verb: verbPrefix('choice'), by })
+	if (signerRefusal !== undefined) return answerOf({ exitCode: 2, line: signerRefusal })
 	const wordRefusal = forbiddenWordRefusal({
 		root: params.cwd,
 		verb: 'choice',
@@ -157,6 +161,9 @@ function recordChoice(params: {
 			exitCode: 2,
 			line: fillMessage({ template: CAP_REFUSALS.choiceGoAhead, values: { folder } }),
 		})
+	// likewise the not-a-lot row, which `handover run --not-a-lot` alone writes (SGN-1)
+	if (readsAsNotALotGoAhead(decision))
+		return answerOf({ exitCode: 2, line: CHOICE_NOT_A_LOT_REFUSAL })
 	mkdirSync(folder, { recursive: true })
 	const path = join(folder, DECISIONS_FILE)
 	appendDecision({

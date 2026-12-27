@@ -39,7 +39,7 @@ const FORMS_OF_USAGE: Record<string, Partial<Record<SignerForm, SignerPolicy>>> 
 	'lot snapshot': { 'beyond-cap': 'person' },
 	'lot choice': { choice: 'any' },
 	'lot verify': { verify: 'person-orchestrator-or-independent' },
-	'lot brief': { brief: 'any' },
+	'lot brief': { brief: 'any', 'brief.move': 'person-or-orchestrator' },
 	'lot approve': { approve: 'person-or-orchestrator' },
 	'lot design': {
 		'design.approve': 'person-or-orchestrator',
