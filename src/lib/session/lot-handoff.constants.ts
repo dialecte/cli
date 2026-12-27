@@ -33,9 +33,17 @@ export const HANDOFF_LINES = {
 	refused: '--handoff: {field}: {why}',
 	station: '--handoff: station {station}: public text: {label}',
 	pathHint: ' (put a path in left[].at)',
-	failed:
-		'{verb}: the hand-off could not be recorded: {why}; the station is not ended, run the same command again',
+	tooLarge: '--handoff: the note makes a record {why}',
+	damaged: 'record {id}: {field}: {why}',
+	failed: '{verb}: the hand-off could not be recorded: {why}',
+	notEnded: 'the station is not ended',
+	again: 'run the same command again',
 } as const
+
+/** A `www.` host written without a scheme, which `at` refuses; a file named `www` stays one. */
+export const HANDOFF_LINK_PATTERN = /\bwww\.[\w-]+\.\w/i
+
+export const HANDOFF_LINK_LABEL = 'link'
 
 /** The start of the field of a fault that is the caller's: the rest names the field of the file. */
 export const HANDOFF_BODY_FIELD = 'body.'
