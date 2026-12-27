@@ -72,6 +72,20 @@ const SKIPPED = [
 	'',
 ].join('\n')
 
+/** A default config that leaves `src/excluded.test.ts` out; a second config alone holds `e2e/`. */
+function vitestConfigOf(test: string): string {
+	return `import { defineConfig } from 'vitest/config'\nexport default defineConfig({ test: ${test} })\n`
+}
+
+const PASSING = [
+	"import { expect, it } from 'vitest'",
+	"it('one', () => { expect(1).toBe(1) })",
+	'',
+].join('\n')
+
+const NOT_OF_A_RUNNER =
+	'not a test file of a known runner (no vitest config includes it, no node:test import)'
+
 type Counts = { files: number; passed: number; refused: number; baseFails: number }
 
 type Row = {
@@ -127,6 +141,31 @@ const ROWS: Row[] = [
 		exitCode: 0,
 		lines: [],
 		counts: { files: 1, passed: 1, refused: 0, baseFails: 0 },
+	},
+	{
+		title: 'A15 a file the config leaves out, named and not counted',
+		arrived: {
+			'vitest.config.ts': vitestConfigOf(
+				"{ include: ['src/**/*.test.ts'], exclude: ['src/excluded.test.ts'] }",
+			),
+			'src/excluded.test.ts': PASSING,
+		},
+		exitCode: 0,
+		lines: [`outside  src/excluded.test.ts  ${NOT_OF_A_RUNNER}`],
+		counts: { files: 1, passed: 0, refused: 0, baseFails: 0 },
+	},
+	{
+		title: 'A16 a file of a second config alone, named and not counted',
+		arrived: {
+			'vitest.config.ts': vitestConfigOf("{ include: ['src/**/*.test.ts'] }"),
+			'vitest.e2e.config.ts': vitestConfigOf("{ include: ['e2e/**/*.test.ts'] }"),
+			'e2e/second.test.ts': PASSING,
+		},
+		exitCode: 0,
+		lines: [
+			'outside  e2e/second.test.ts  ran no case: the file belongs to vitest.e2e.config.ts, which the default config does not list (projects)',
+		],
+		counts: { files: 1, passed: 0, refused: 0, baseFails: 0 },
 	},
 ]
 

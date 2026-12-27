@@ -13,6 +13,11 @@ import { firstLine } from './classify-failure.ts'
 import { lotCutOf } from './lot-cut.ts'
 import { ARRIVED_RUN_ID, MOVED_BASE_LINES } from './moved-base.constants.ts'
 import { isTestFile } from './tdd-files.ts'
+import {
+	LISTED_ZERO_CASE_REASONS,
+	NOT_A_VITEST_FILE_LINE,
+	PYTEST_IGNORED_FILE_LINE,
+} from './tdd.constants.ts'
 
 import type {
 	ArrivedReport,
@@ -21,7 +26,7 @@ import type {
 	ArrivedTestFiles,
 } from './arrived-tests.types.ts'
 import type { BaseRedVerdict } from './base-red.types.ts'
-import type { CaseFailure, RunCase, TddTargets, UnlistedFile } from './tdd.types.ts'
+import type { CaseFailure, RunCase, TddTargets, UnlistedFile, ZeroCaseFiles } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 
 /**
@@ -92,6 +97,7 @@ export async function judgeArrived(
 	const onBase = failed.length > 0 ? await params.runOnBase(failed) : new Map()
 	const statuses = [
 		...run.unlisted.map(unlistedStatusOf),
+		...outsideStatusesOf(run.zeroCases),
 		...failed.map((testCase) =>
 			failedStatusOf({ testCase, verdict: onBase.get(caseLabel(testCase)) }),
 		),
@@ -119,6 +125,23 @@ function unlistedStatusOf(file: UnlistedFile): ArrivedStatus {
 		detail: withReason({ text: MOVED_BASE_LINES.arrivedUnlisted, reason }),
 		route: 'arrivedRoute',
 	}
+}
+
+/**
+ * The files that ran no case, each named and not counted; a file whose cases are all skipped gets no line, as a
+ * skipped case is counted nowhere.
+ */
+function outsideStatusesOf(zeroCases: ZeroCaseFiles): ArrivedStatus[] {
+	function statusOf(id: string, detail: string): ArrivedStatus {
+		return { label: 'outside', id, detail }
+	}
+	return [
+		...zeroCases.refused
+			.filter(({ reason }) => !LISTED_ZERO_CASE_REASONS.includes(reason))
+			.map(({ file, reason }) => statusOf(file, reason)),
+		...zeroCases.notVitest.map((file) => statusOf(file, NOT_A_VITEST_FILE_LINE)),
+		...zeroCases.pytestIgnored.map((file) => statusOf(file, PYTEST_IGNORED_FILE_LINE)),
+	]
 }
 
 /** What a case failing here is, by what it did on the plain base. */

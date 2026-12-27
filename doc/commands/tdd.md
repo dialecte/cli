@@ -109,8 +109,8 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           test-writer station: edit it, lot revised <file>::<case>, tdd red, which records it
           revised, tdd green), a case that fails on the base too is named arrived and not counted,
           one the base cannot judge, a file that cannot load, a run that fails or a cut that cannot
-          be read is refused; no receipt is written for an arrived case; the summary ends with the
-          arrived counts
+          be read is refused; an arrived file that runs no case is named outside and not counted; no
+          receipt is written for an arrived case; the summary ends with the arrived counts
   parts - a green naming no test file or case, in a lot's own worktree whose package declares
           dialecte.gate.hook, first runs that list's steps that do not count tests (the green judges
           the tests itself), scoped to the base as the commit hook runs them: a failing step refuses
@@ -633,7 +633,8 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   - Once the base has moved since the lot's cut, an untargeted `green` also runs the test files the base changed
     since then (not those the lot changed). A case that fails here and passes on the plain base is refused with the
     route; one that fails on the base too is named `arrived` and not counted; one the base cannot judge, a file that
-    cannot load, a run that fails or a cut that cannot be read is refused. No receipt is written for an arrived case.
+    cannot load, a run that fails or a cut that cannot be read is refused. A file that runs no case is named `outside`
+    and not counted. No receipt is written for an arrived case.
   - Test code is read through one presence map of the change since the base (`git status` and
     `git diff --name-status` against the base, git's rename pairs included): each path is added, changed,
     renamed or deleted, and a test file deleted on disk (plain `rm` or `mv`, staged or not) is a deleted file,

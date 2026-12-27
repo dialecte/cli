@@ -478,7 +478,7 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 			}
 			const result =
 				'refusal' in admission
-					? { exitCode: 0, output: textOf([GREEN_HOOK_PARTS_TEXTS.noCases]) }
+					? await noCasesResultOf(context)
 					: subcommand === 'red'
 						? await runRed({ context, admission, carry: admitted.carry, startHash })
 						: await runGreen({ context, admission, startHash })
@@ -3195,6 +3195,26 @@ async function arrivedPartOf(params: {
 	return { lines: [...statuses.map(statusLine), ...routes], suffix }
 }
 
+/**
+ * The answer of a whole green whose hook parts passed with no test file of the change: the files that arrived with the
+ * base are still judged, their lines before the one summary line.
+ */
+async function noCasesResultOf(context: TddContext): Promise<CommandResult> {
+	const lotFolder = ownLotFolderOf({ cwd: context.root })
+	const { lines, suffix } = await arrivedPartOf({ context, lotFolder })
+	const summary = `${GREEN_HOOK_PARTS_TEXTS.noCases}${suffix}`
+	if (lines.length === 0) return { exitCode: 0, output: textOf([summary]) }
+	return finish({
+		context,
+		lines,
+		summary,
+		refused: countLines({ lines, label: 'refused' }),
+		notCounted: 0,
+		unjudgedMembers: 0,
+		duplicates: [],
+	})
+}
+
 /** The arrived files run as a green runs its own, and the cases they list. */
 async function runArrivedFiles(params: {
 	context: TddContext
@@ -3208,13 +3228,18 @@ async function runArrivedFiles(params: {
 		refusesOutsideErrors: true,
 	})
 	if ('failure' in modules) return { failure: modules.failure }
-	return readRunCases({
-		root: context.root,
-		packageJson: context.packageJson,
-		syncOutputs: context.syncOutputs,
+	const { root, packageJson, syncOutputs } = context
+	const listed = readRunCases({ root, packageJson, syncOutputs, modules, files })
+	const zeroCases = judgeZeroCaseFiles({
+		root,
+		configs: readVitestConfigs({ root }),
 		modules,
 		files,
+		unlisted: listed.unlisted,
+		collectOnly: false,
+		selected: everyCaseSelected,
 	})
+	return { ...listed, zeroCases }
 }
 
 /** The line of a green that named its tests while its lot's walk asks a whole one; none otherwise. */

@@ -1,12 +1,14 @@
 /**
  * The arrived test files an untargeted `tdd green` refuses without the lot's own helpers over the base, and when it
  * cannot know or judge them: a file that cannot load, a case the lot's test support change breaks, an identity with
- * no cut, a case the base cannot judge (an input it lacks, a timeout), a run that fails as a whole.
+ * no cut, a case the base cannot judge (an input it lacks, a timeout), a run that fails as a whole. A lot with no test
+ * file of its own, whose whole green runs its hook parts, judges them too.
  */
 import { MOVED_BASE_NOW } from '../../test/moved-base-lot.constants.ts'
 import {
 	arrivedViewOf,
 	createMovedBaseLot,
+	createProductionOnlyLot,
 	landOnMain,
 	mergeMain,
 	recordCut,
@@ -14,6 +16,7 @@ import {
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { testFileOf } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +37,9 @@ const ARRIVED_ROUTE =
 	"route: the lot's change breaks a test that arrived with the base, and that test is now the lot's to change: in a test-writer station edit each case to the lot's behaviour (a file that cannot run: its imports), record lot revised <file>::<case> \"<reason>\" for each (a file: lot revised <file>), run tdd red (each is recorded revised: a case the base holds owes no red), then tdd green"
 
 const ARRIVED_RUN_FAILED = 'the test files that arrived with the base could not be run'
+
+const ARRIVED_SUMMARY =
+	'; arrived with the base since {from}: {files} file(s), {passed} passed, {refused} refused, {baseFails} failing on the base too'
 
 const ARRIVED_UNJUDGED = 'arrived with the base and fails here; the base cannot judge it'
 
@@ -170,6 +176,71 @@ describe(
 			expect({ exitCode: answered.exitCode, lines: view.lines }).toEqual({
 				exitCode: 1,
 				lines: row.lines,
+			})
+		})
+	},
+)
+
+const PRODUCTION_ONLY_ROWS: Array<{
+	title: string
+	arrived: Record<string, string>
+	exitCode: number
+	lines: string[]
+	/** The summary's arrived suffix, `from` the lot's short cut. */
+	suffix: (from: string) => unknown
+}> = [
+	{
+		title: 'A13 no test file of the lot, a case that pins the value the lot changed, refused',
+		arrived: {
+			'src/status-main.test.ts': testFileOf({
+				name: 'status',
+				from: './status.ts',
+				calls: { one: "expect(status()).toBe('one')" },
+			}),
+		},
+		exitCode: 1,
+		lines: [`refused  src/status-main.test.ts::add > one  ${ARRIVED_BREAKS}`, ARRIVED_ROUTE],
+		suffix: () => expect.any(String),
+	},
+	{
+		title: 'A14 no test file of the lot, an arrived case that passes, counted with no line',
+		arrived: {
+			'src/here.test.ts': testFileOf({
+				name: 'existsSync',
+				from: 'node:fs',
+				calls: { here: "expect(existsSync('package.json')).toBe(true)" },
+			}),
+		},
+		exitCode: 0,
+		lines: [],
+		suffix: (from) =>
+			fillMessage({
+				template: ARRIVED_SUMMARY,
+				values: { from, files: '1', passed: '1', refused: '0', baseFails: '0' },
+			}),
+	},
+]
+
+describe(
+	'tdd green of a lot with no test file of its own, over the arrived test files',
+	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
+	() => {
+		it.each(PRODUCTION_ONLY_ROWS)('$title', async (row) => {
+			const { root, cut } = createProductionOnlyLot()
+			landOnMain({ root, files: row.arrived })
+			mergeMain({ root })
+
+			const answered = await runTdd({ cwd: root, argv: ['green'], now: () => MOVED_BASE_NOW })
+
+			const view = arrivedViewOf({
+				output: answered.output,
+				files: Object.keys(row.arrived),
+				prefixes: row.lines,
+			})
+			expect({ exitCode: answered.exitCode, ...view }).toEqual({
+				exitCode: row.exitCode,
+				lines: row.lines,
+				suffix: row.suffix(cut.slice(0, 12)),
 			})
 		})
 	},

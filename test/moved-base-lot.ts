@@ -17,6 +17,7 @@ import {
 	LOT_STUB_FILES,
 	LOT_TEST_FILES,
 	MOVED_BASE_NOW,
+	statusOf,
 } from './moved-base-lot.constants.ts'
 import { git, writeFiles } from './scratch-repository.ts'
 import { createLotVitestPackage } from './tdd-store-lot-package.ts'
@@ -37,6 +38,23 @@ export async function createMovedBaseLot(
 	await passingTdd({ root, verb: 'red' })
 	writeFiles({ root, files: LOT_PRODUCTION_FILES })
 	await passingTdd({ root, verb: 'green' })
+	commitAll({ root, message: 'feat: the lot' })
+	return { root, lot, cut }
+}
+
+/**
+ * A store lot on `feat/x` of a vitest package declaring a hook list, its cut recorded, whose committed change is the
+ * production file `src/status.ts` alone: no test file of its own.
+ */
+export function createProductionOnlyLot(): MovedBaseLot {
+	const { root, lot } = createLotVitestPackage({
+		files: { 'src/status.ts': statusOf('one') },
+		dialecte: { gate: { hook: [{ name: 'check', run: 'true' }] } },
+	})
+	const cut = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+	recordCut({ lot, commit: cut })
+	git({ root, args: ['switch', '-q', '-c', LOT_BRANCH] })
+	writeFiles({ root, files: { 'src/status.ts': statusOf('two') } })
 	commitAll({ root, message: 'feat: the lot' })
 	return { root, lot, cut }
 }
