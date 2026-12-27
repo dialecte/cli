@@ -23,6 +23,9 @@ runner - Run the station a lot names next as one session of the pinned agent
   run --fallback print - when the agent is missing or refuses at start, runs a non-judging station
     in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no
     relay, start and end recorded without the attestation
+  run - on the agent, one plain listed command runs without asking: every station pwd and ls
+        [<path>], a station that judges also git status, diff, log and show; any other command waits
+        for a person, and no listed command runs the code of the lot or the cli
   a --fallback print run's tokens show as a lower bound in lot report: its start names the command
     executor and its end carries no runner record
   list - the sessions that run now, each with its lot and station

@@ -121,5 +121,8 @@ export const PROTECTED_LAST_NAME = '.npmrc'
 /** The code points git's own `.git` guard ignores in a name. */
 export const PROTECTED_IGNORED_CODE_POINTS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
 
+/** The links one protected path may pass before it counts as a loop. */
+export const PROTECTED_LINK_LIMIT = 40
+
 /** Why a write to a protected path is held. */
 export const PROTECTED_PATH_REASON = 'protected-path'

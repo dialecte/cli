@@ -51,6 +51,8 @@ export type StationPlan = {
 	worktree: string
 	open: OpenSession
 	prompt: string
+	/** The prompt of the same station in the print form. */
+	printPrompt: string
 	verdicts: StationVerdicts
 	judges: boolean
 	/** The `hosts` entry whose `agent` is the row's profile id, when it serves one vendor. */

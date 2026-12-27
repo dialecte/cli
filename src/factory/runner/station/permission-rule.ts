@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, parse, relative, sep } from 'node:path'
 
 import { commandDecisionOf } from './command-decision.ts'
@@ -6,6 +6,7 @@ import {
 	PROTECTED_ANYWHERE_NAMES,
 	PROTECTED_IGNORED_CODE_POINTS,
 	PROTECTED_LAST_NAME,
+	PROTECTED_LINK_LIMIT,
 	PROTECTED_PATH_REASON,
 } from './command-rules.constants.ts'
 import {
@@ -16,6 +17,7 @@ import {
 import { stationRefusalOf } from './station-refusal.ts'
 
 import type { PermissionRequest, PermissionRule, StationAccess } from '../runner.types.ts'
+import type { PathEntry, PathWalk } from './command-rule.types.ts'
 import type { RunnableStation, StationRunRefusal } from './station-run.types.ts'
 
 /**
@@ -25,7 +27,7 @@ import type { RunnableStation, StationRunRefusal } from './station-run.types.ts'
 export function permissionRuleOf(params: {
 	access: StationAccess
 	station: RunnableStation
-	/** The hooks folder in both its spellings (`protectedFoldersOf`). */
+	/** Every place a protected path is met at (`protectedFoldersOf`). */
 	protectedFolders: readonly string[]
 	worktree: string
 	lotFolder: string
@@ -64,7 +66,10 @@ export function permissionRuleOf(params: {
 	}
 }
 
-/** The hooks folder of a worktree in both its spellings, or the refusal when it cannot be read. */
+/**
+ * Every place the hooks folder is met at while it is resolved one link at a time, and the same for the worktree's
+ * own protected names that are links; or the refusal when one cannot be resolved to its end.
+ */
 export function protectedFoldersOf(params: {
 	worktree: string
 	hooksFolderAt(params: { worktree: string }): string | undefined | StationRunRefusal
@@ -74,14 +79,92 @@ export function protectedFoldersOf(params: {
 	if (folder === undefined) return []
 	if (typeof folder !== 'string') return folder
 
-	const real = insidePathOf({ path: folder })
-	if (real === undefined) {
-		return stationRefusalOf({
-			refusal: 'hooks-folder-unreadable',
-			values: { worktree, why: `${folder} has no real path` },
-		})
+	// a link met on the way to the worktree lies above it: protecting it would hold every write
+	const above = new Set(walkOf({ path: worktree })?.links)
+	const linkedNames = [...PROTECTED_ANYWHERE_NAMES, PROTECTED_LAST_NAME]
+		.map((name) => join(worktree, name))
+		.filter((path) => statOf({ path })?.isSymbolicLink() === true)
+	const places = new Set<string>()
+	for (const path of [folder, ...linkedNames]) {
+		const walk = walkOf({ path })
+		if (walk === undefined) {
+			return stationRefusalOf({
+				refusal: 'hooks-folder-unreadable',
+				values: { worktree, why: `${path} has no real path` },
+			})
+		}
+		for (const place of walk.places) if (!above.has(place)) places.add(place)
 	}
-	return [folder, real]
+	return [...places]
+}
+
+/** The names of an absolute path or of a link's target, empty and `.` ones left out. */
+function segmentsOf(path: string): string[] {
+	// a backslash is a name's own character off win32
+	return path.split(PATH_SEPARATORS[sep]).filter(function isNamed(segment) {
+		return segment !== '' && segment !== '.'
+	})
+}
+
+/**
+ * The walk of an absolute path one link at a time: the path as given, each link, each link's target with the rest
+ * appended, and the real path at the end. Undefined for a loop, a link that cannot be read or one that dangles.
+ */
+function walkOf(params: { path: string }): PathWalk | undefined {
+	const { path } = params
+	if (!isAbsolute(path)) return undefined
+	let pending = segmentsOf(path)
+	if (pending.includes('..')) return undefined
+
+	const places = [path]
+	const links: string[] = []
+	let current = parse(path).root
+	// the names still to walk that a link's target brought: one of them missing is a dangling link
+	let fromTargets = 0
+	while (pending.length > 0) {
+		const [segment = '', ...rest] = pending
+		const isOfTarget = fromTargets > 0
+		if (isOfTarget) fromTargets -= 1
+		pending = rest
+		// the folder walked so far is real, so its parent is the real one
+		if (segment === '..') {
+			current = dirname(current)
+			continue
+		}
+		const next = join(current, segment)
+		const link = linkAt({ path: next })
+		if (link.kind === 'unreadable') return undefined
+		if (link.kind === 'missing') {
+			if (isOfTarget) return undefined
+			current = join(next, ...pending)
+			break
+		}
+		if (link.kind === 'entry') {
+			current = next
+			continue
+		}
+		if (links.length === PROTECTED_LINK_LIMIT) return undefined
+		links.push(next)
+		const target = segmentsOf(link.target)
+		fromTargets += target.length
+		pending = [...target, ...pending]
+		if (isAbsolute(link.target)) current = parse(link.target).root
+		places.push(next, join(current, ...pending))
+	}
+	places.push(current)
+	return { places, links }
+}
+
+function linkAt(params: { path: string }): PathEntry {
+	const { path } = params
+	try {
+		if (!lstatSync(path).isSymbolicLink()) return { kind: 'entry' }
+		return { kind: 'link', target: readlinkSync(path) }
+	} catch (error) {
+		const { code } = error as NodeJS.ErrnoException
+		if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' }
+		return { kind: 'unreadable' }
+	}
 }
 
 /** A name as a file system that folds case, compatibility forms and ignored code points reads it. */
@@ -89,12 +172,11 @@ function foldedOf(name: string): string {
 	return name.replace(PROTECTED_IGNORED_CODE_POINTS, '').normalize('NFKC').toLowerCase()
 }
 
-/** The folded names of `path` under `root`; undefined when it is not under it. */
+/** The folded names of `path` under `root`, both compared folded; undefined when it is not under it. */
 function namesUnderOf(params: { root: string; path: string }): readonly string[] | undefined {
-	const inner = relative(params.root, params.path)
-	if (inner === '') return []
-	if (inner === '..' || inner.startsWith(`..${sep}`) || isAbsolute(inner)) return undefined
-	return inner.split(PATH_SEPARATORS[sep]).map(foldedOf)
+	const start = segmentsOf(params.root).map(foldedOf)
+	const names = segmentsOf(params.path).map(foldedOf)
+	return startsWithNames({ names, start }) ? names.slice(start.length) : undefined
 }
 
 function startsWithNames(params: { names: readonly string[]; start: readonly string[] }): boolean {

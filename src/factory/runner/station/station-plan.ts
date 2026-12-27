@@ -27,7 +27,7 @@ export function stationPlanOf(params: {
 	prime: Prime
 	row: PinnedAgent
 	vocabulary: RunnerVocabulary
-	/** The hooks folder in both its spellings (`protectedFoldersOf`). */
+	/** Every place a protected path is met at (`protectedFoldersOf`). */
 	protectedFolders: readonly string[]
 }): StationPlan | StationRunRefusal {
 	const { prime, row, vocabulary, protectedFolders } = params
@@ -82,7 +82,8 @@ export function stationPlanOf(params: {
 				lotFolder: dirname(prime.files.brief),
 			}),
 		},
-		prompt: stationPromptOf({ prime, station, definition, verdicts }),
+		prompt: stationPromptOf({ prime, station, definition, verdicts, form: 'session' }),
+		printPrompt: stationPromptOf({ prime, station, definition, verdicts, form: 'print' }),
 		verdicts,
 		judges: vocabulary.judges(station),
 		...(vendor !== undefined && { vendor }),

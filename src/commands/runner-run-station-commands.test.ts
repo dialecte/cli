@@ -1,6 +1,7 @@
 /**
  * `runStation` and a station's commands: a listed command runs without a person, an unlisted one and a protected
- * write are held with their reason, and the hooks folder is read once before anything starts. The lines are written
+ * write are held with their reason, the hooks folder is read once before anything starts, and a print run is told
+ * the shell is denied. The lines are written
  * out here, never read from the constants under test.
  */
 import { symlinkSync } from 'node:fs'
@@ -8,6 +9,7 @@ import { join } from 'node:path'
 
 import { permissionAnswersOf } from '../factory/runner/__tests__/chat-kit.ts'
 import { RUN_BUDGET } from '../factory/runner/run-budget.constants.ts'
+import { withPrintRun } from './__tests__/print-run-kit.ts'
 import { withStationCase } from './__tests__/station-case.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -200,6 +202,21 @@ describe('runStation: a hooks folder that cannot be read -> refused before anyth
 
 				expect(run.recorded()).toEqual([])
 				expect(run.fake.received()).toEqual([])
+			},
+		})
+	})
+})
+
+describe('runner run --fallback print: the prompt -> says the shell is denied, names no command', () => {
+	it('a test-writer, the agent not on PATH -> the denied line on the standard input, no list', async () => {
+		await withPrintRun({
+			check: async (run) => {
+				await run.said
+				const logged = run.printLog().find((entry) => entry.kind === 'print')
+				const input = logged?.kind === 'print' ? logged.stdin : ''
+
+				expect(input).toContain('Shell commands are denied in this run: use your file tools.')
+				expect(input).not.toContain('run without asking')
 			},
 		})
 	})

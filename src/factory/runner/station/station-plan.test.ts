@@ -144,6 +144,7 @@ describe('stationPlanOf: a walk station on the Claude row -> a fresh session req
 				permissionRule: expect.any(Function),
 			},
 			prompt: expect.any(String),
+			printPrompt: expect.any(String),
 			verdicts,
 			judges,
 			vendor: 'anthropic',
@@ -306,6 +307,31 @@ describe('stationPlanOf: the session request -> the denied words, an empty allow
 		expect(
 			open?.permissionRule({ request: { sessionId: 'session-a', toolCall, options: [] } }),
 		).toEqual(answer)
+	})
+})
+
+describe('stationPlanOf: the two prompts -> the session one lists commands, the print one denies the shell', () => {
+	it('a test-writer plan -> the list in the prompt, the denied line in the print prompt, not the reverse', () => {
+		const plan = stationPlanOf({
+			prime: primeFixtureOf({ station: 'test-writer', step: 1 }),
+			row: CLAUDE_ROW,
+			vocabulary: vocabularyFixtureOf(),
+			protectedFolders: [],
+		})
+
+		expect(
+			['prompt', 'printPrompt'].map(function saidBy(name) {
+				const text = String(Reflect.get(plan, name))
+				return {
+					name,
+					lists: text.includes('run without asking'),
+					denies: text.includes('Shell commands are denied in this run: use your file tools.'),
+				}
+			}),
+		).toEqual([
+			{ name: 'prompt', lists: true, denies: false },
+			{ name: 'printPrompt', lists: false, denies: true },
+		])
 	})
 })
 

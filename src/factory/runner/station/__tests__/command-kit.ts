@@ -1,6 +1,7 @@
 /** Shared by the command cases: a request input, a worktree and lot folder as text, and the injected checks. */
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -8,15 +9,17 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { commandDecisionOf } from '../command-decision.ts'
 import { permissionRuleOf, protectedFoldersOf } from '../permission-rule.ts'
+import { LINKED_IN_OTHER_CASE, LINKED_TWICE, laidOutOf, linkCasesOf } from './link-kit.ts'
 
 import { expect, onTestFinished } from 'vitest'
 
 import type { PermissionRequest, StationAccess } from '../../runner.types.ts'
 import type { RunnableStation } from '../station-run.types.ts'
+import type { Layout } from './link-kit.ts'
 
 /** Not on disk: the cases that use these inject every check. */
 export const WORKTREE = '/work/tree'
@@ -159,7 +162,7 @@ export function permissionFoldersOf(): {
 export const ACCESSES: StationAccess[] = ['read', 'review', 'edit']
 
 /** One write on a worktree of `moveWorktreeOf`, its paths relative to it (`''` is the worktree itself). */
-type MoveCase = {
+export type MoveCase = {
 	name: string
 	kind: string
 	paths: readonly string[]
@@ -168,10 +171,10 @@ type MoveCase = {
 	isHooked?: boolean
 	/** The folder `locked` loses its search permission. */
 	isLocked?: boolean
-	/** The protected folders in place of the hooks folder: none, or one outside the worktree. */
-	folders?: 'none' | 'outside'
-	/** `.husky` is a link to a folder whose `_` is a link again; both spellings of the hooks folder are protected. */
-	isLinkedTwice?: boolean
+	/** The protected folders in place of the hooks folder: none, one outside, or one in another case. */
+	folders?: keyof typeof GIVEN_FOLDERS
+	/** Links made in the worktree; the protected folders are then those `protectedFoldersOf` gives for `.husky/_`. */
+	layout?: Layout
 }
 
 function heldCaseOf(params: {
@@ -183,6 +186,48 @@ function heldCaseOf(params: {
 	const { isHooked = false } = params
 	return { ...params, answer: HELD, isHooked }
 }
+
+/** Protected folders given as text, beside the worktree `made`, whose folder is named `real`. */
+const GIVEN_FOLDERS = {
+	none: () => [],
+	outside: (made: string) => [join(dirname(dirname(made)), 'elsewhere', 'hooks')],
+	'other-case': (made: string) => [join(dirname(made), 'REAL', 'tools', 'hooks')],
+	'other-case-above': (made: string) => [join(dirname(made), 'REAL')],
+}
+
+/** A link's target in another case only resolves on a disk that folds case. */
+const IS_CASE_FOLDING_DISK = existsSync(import.meta.dirname.toUpperCase())
+
+const OTHER_CASE_CASES: readonly MoveCase[] = [
+	{
+		...heldCaseOf({
+			name: 'an edit under a hooks folder spelled in another case',
+			kind: 'edit',
+			paths: ['tools/hooks/post-index-change'],
+		}),
+		folders: 'other-case',
+	},
+	{
+		...heldCaseOf({
+			name: 'an edit under a folder holding the worktree, spelled in another case',
+			kind: 'edit',
+			paths: ['a.txt'],
+		}),
+		folders: 'other-case-above',
+	},
+	...(IS_CASE_FOLDING_DISK
+		? [
+				{
+					...heldCaseOf({
+						name: 'an edit under a linked hooks folder, its target in another case',
+						kind: 'edit',
+						paths: ['tools/hooks/post-index-change'],
+					}),
+					layout: LINKED_IN_OTHER_CASE,
+				},
+			]
+		: []),
+]
 
 export const ABOVE_AND_MOVE_CASES: readonly MoveCase[] = [
 	heldCaseOf({
@@ -280,7 +325,7 @@ export const ABOVE_AND_MOVE_CASES: readonly MoveCase[] = [
 			kind: 'delete',
 			paths: ['self/.husky'],
 		}),
-		isLinkedTwice: true,
+		layout: LINKED_TWICE,
 	},
 	{
 		name: 'a move with no location',
@@ -300,6 +345,8 @@ export const ABOVE_AND_MOVE_CASES: readonly MoveCase[] = [
 		paths: ['a.txt', 'b.txt'],
 		answer: ALLOW,
 	},
+	...linkCasesOf({ held: HELD, allowed: ALLOW }),
+	...OTHER_CASE_CASES,
 ]
 
 export const LOCKED_MOVE_CASES: readonly MoveCase[] = [
@@ -322,26 +369,22 @@ function moveWorktreeOf(base: string): string {
 	return real
 }
 
-/** What an edit station with the hooks folder `.husky/_` answers for the case's request. */
+/** What an edit station with the hooks folder `.husky/_` answers for the case's request, or why it has no rule. */
 export function moveAnswerOf(params: MoveCase & { base: string; lotFolder: string }) {
-	const { base, lotFolder, kind, paths, isHooked, isLocked, folders, isLinkedTwice } = params
-	const worktree = moveWorktreeOf(base)
-	const hooks = join(worktree, '.husky', '_')
-	if (isHooked) mkdirSync(hooks, { recursive: true })
+	const { base, lotFolder, kind, paths, isHooked, isLocked, folders, layout } = params
+	const made = moveWorktreeOf(base)
+	if (isHooked) mkdirSync(join(made, '.husky', '_'), { recursive: true })
 	if (isLocked) {
-		chmodSync(join(worktree, 'locked'), 0o000)
-		onTestFinished(() => chmodSync(join(worktree, 'locked'), 0o700))
+		chmodSync(join(made, 'locked'), 0o000)
+		onTestFinished(() => chmodSync(join(made, 'locked'), 0o700))
 	}
-	let protectedFolders =
-		folders === undefined ? [hooks] : folders === 'none' ? [] : [join(base, 'elsewhere', 'hooks')]
-	if (isLinkedTwice) {
-		for (const folder of ['husky', 'hooks']) {
-			mkdirSync(join(worktree, 'tools', folder), { recursive: true })
-		}
-		symlinkSync(join(worktree, 'tools', 'husky'), join(worktree, '.husky'))
-		symlinkSync(join(worktree, 'tools', 'hooks'), hooks)
-		const made = protectedFoldersOf({ worktree, hooksFolderAt: () => hooks })
-		protectedFolders = made as string[]
+	const worktree = layout === undefined ? made : laidOutOf({ worktree: made, layout })
+	const hooks = join(worktree, '.husky', '_')
+	let protectedFolders = folders === undefined ? [hooks] : GIVEN_FOLDERS[folders](made)
+	if (layout !== undefined) {
+		const listed = protectedFoldersOf({ worktree, hooksFolderAt: () => hooks })
+		if ('refusal' in listed) return listed
+		protectedFolders = [...listed]
 	}
 	const rule = permissionRuleOf({ ...EDITING, protectedFolders, worktree, lotFolder })
 	const locations = paths.map((path) => (path === '' ? worktree : `${worktree}/${path}`))

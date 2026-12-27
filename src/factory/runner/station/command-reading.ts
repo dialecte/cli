@@ -1,3 +1,4 @@
+import { isRecord } from '../../is-record.ts'
 import {
 	COMMAND_LENGTH_LIMIT,
 	COMMAND_PLAIN_WORD,
@@ -5,10 +6,6 @@ import {
 } from './command-rules.constants.ts'
 
 import type { CommandReading } from './command-rule.types.ts'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isPlainWord(word: string): boolean {
 	// zsh expands `=name` to the path of a program

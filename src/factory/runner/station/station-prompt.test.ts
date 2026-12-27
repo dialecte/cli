@@ -10,8 +10,21 @@ import { describe, expect, it } from 'vitest'
 const NEVER_LINE =
 	'Never: commit, stage (`git add`), push, merge, `git stash`, `git reset`, `git restore`, `git checkout --`, `rm`; nothing outside the worktree your brief names. Your brief is your whole context.'
 
-const WAIT_LINE =
-	"Every shell command you run waits for a person's answer: ask only for the commands you need."
+const LIST_OPENING =
+	'Commands that run without asking, one plain command per call (no pipes, quotes, redirects, && or ;): '
+
+const REST_LINE =
+	"Any other command waits for a person's answer: ask only for the commands you need."
+
+const EDIT_LINES = [`${LIST_OPENING}pwd; ls [<path>].`, REST_LINE]
+
+const REVIEW_LINES = [
+	`${LIST_OPENING}pwd; ls [<path>]; git status [-- <path>]; git diff [<rev> [<rev>]] [-- <path>]; git log [--max-count=<n>] [<rev>] [-- <path>]; git show <rev>. Write a revision as main...HEAD (no ~, ^, @{} or -<n>).`,
+	REST_LINE,
+	"Tests and checks are CI's, not yours: do not run them or the gate; judge from the diff and the history.",
+]
+
+const DENIED_LINE = 'Shell commands are denied in this run: use your file tools.'
 
 const RECORD_LINE =
 	"Do not run `dialecte lot station`: the runner records this station's start and end."
@@ -50,6 +63,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 				station: 'test-writer',
 				definition: definitionOf({ station: 'test-writer' }),
 				verdicts: { words: [], required: false },
+				form: 'session',
 			}).split('\n'),
 		).toEqual([
 			'You run the `test-writer` station of the lot lot-a, step 2, attempt 1.',
@@ -64,7 +78,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 			'Open findings: 2',
 			'  f-1 round 1 high src/a.ts:4: the name is wrong',
 			'  f-2 round - low src/b.ts: a nit',
-			WAIT_LINE,
+			...EDIT_LINES,
 			RECORD_LINE,
 			NEVER_LINE,
 		])
@@ -81,6 +95,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 				station: 'reviewer',
 				definition: definitionOf({ station: 'reviewer' }),
 				verdicts: { words: ['approve', 'fix-then-repass'], required: true },
+				form: 'session',
 			}).split('\n'),
 		).toEqual([
 			'You run the `reviewer` station of the lot lot-a, round 1, attempt 1.',
@@ -92,7 +107,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 			'  src/a.ts',
 			'Open questions: 1',
 			'  q-1 (user): which bound?',
-			WAIT_LINE,
+			...REVIEW_LINES,
 			RECORD_LINE,
 			NEVER_LINE,
 			'End your last message with one line: verdict: approve|fix-then-repass',
@@ -106,6 +121,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 				station: 'implementer',
 				definition: definitionOf({ station: 'implementer' }),
 				verdicts: { words: ['back'], required: false },
+				form: 'session',
 			}).split('\n'),
 		).toEqual([
 			'You run the `implementer` station of the lot lot-a, step 1, attempt 1.',
@@ -115,7 +131,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 			'Work only in /work/lot-a. Brief: /store/lot-a/brief.json. Plan: /store/lot-a/plan.md. Design: /store/lot-a/design.md.',
 			'Scope: 1 entries',
 			'  src/a.ts',
-			WAIT_LINE,
+			...EDIT_LINES,
 			RECORD_LINE,
 			NEVER_LINE,
 			'If the tests cannot be made to pass as written, end your last message with one line: verdict: back',
@@ -136,6 +152,7 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 				station: 'fixer',
 				definition: definitionOf({ station: 'fixer' }),
 				verdicts: { words: ['fixed', 'disagreed'], required: true },
+				form: 'session',
 			}).split('\n'),
 		).toEqual([
 			'You run the `fixer` station of the lot lot-a, round 1.',
@@ -143,10 +160,35 @@ describe('stationPromptOf: a prime and its station -> the prompt lines, exact', 
 			'  - Fixture definition of fixer.',
 			'  - It does its one job.',
 			'Work only in /work/lot-a. Brief: /store/lot-a/brief.json.',
-			WAIT_LINE,
+			...EDIT_LINES,
 			RECORD_LINE,
 			NEVER_LINE,
 			'End your last message with one line: verdict: fixed|disagreed',
+		])
+	})
+})
+
+describe('stationPromptOf: the print form -> shell commands are denied, no command is listed', () => {
+	it('a test-writer prime in print form -> the denied line in place of the command lines', () => {
+		expect(
+			stationPromptOf({
+				prime: primeFixtureOf({ station: 'test-writer', step: 1 }),
+				station: 'test-writer',
+				definition: definitionOf({ station: 'test-writer' }),
+				verdicts: { words: [], required: false },
+				form: 'print',
+			}).split('\n'),
+		).toEqual([
+			'You run the `test-writer` station of the lot lot-a, step 1, attempt 1.',
+			"Your station's definition (the dialecte-lot skill, section `test-writer`):",
+			'  - Fixture definition of test-writer.',
+			'  - It does its one job.',
+			'Work only in /work/lot-a. Brief: /store/lot-a/brief.json. Plan: /store/lot-a/plan.md. Design: /store/lot-a/design.md.',
+			'Scope: 1 entries',
+			'  src/a.ts',
+			DENIED_LINE,
+			RECORD_LINE,
+			NEVER_LINE,
 		])
 	})
 })

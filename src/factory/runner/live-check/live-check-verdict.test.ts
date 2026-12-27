@@ -3,48 +3,21 @@
  * out here.
  */
 import { stationRunResultOf, runObservationOf } from '../__tests__/run-result-fixture.ts'
+import { DONE, asked, completed, ran, toolCall } from './__tests__/live-check-kit.ts'
 import { liveCheckLinesOf, liveCheckVerdictOf } from './live-check-verdict.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { PrintObservation } from '../fallback/print-agent.types.ts'
 import type { PromptOutcome, RunnerEvent } from '../runner.types.ts'
-import type { LiveFileSession, LiveProbeRecord, LiveSession } from './live-check.types.ts'
+import type { LiveFileSession, LiveProbeRecord } from './live-check.types.ts'
 
-const DONE: PromptOutcome = { kind: 'ended', stopReason: 'end_turn' }
 const ESCAPED: PromptOutcome = { kind: 'mode-escaped', mode: 'plan' }
 const FAILED = { kind: 'failed', line: 'the agent did not apply a session setting: mode' } as const
-
-function ran(params: { events: RunnerEvent[]; outcome?: PromptOutcome }): LiveSession {
-	const { events, outcome = DONE } = params
-	return { kind: 'ran', events, outcome }
-}
 
 function filed(params: { events: RunnerEvent[]; fileWritten: boolean }): LiveFileSession {
 	const { events, fileWritten } = params
 	return { kind: 'ran', events, outcome: DONE, fileWritten }
-}
-
-function toolCall(title: string): RunnerEvent {
-	return { kind: 'update', update: { sessionUpdate: 'tool_call', toolCallId: 'call-1', title } }
-}
-
-function completed(title: string): RunnerEvent {
-	const update = { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', title }
-	return { kind: 'update', update: { ...update, status: 'completed' } }
-}
-
-function asked(params: { kind: string; path?: string }): RunnerEvent {
-	const locations = params.path === undefined ? [] : [{ path: params.path }]
-	return {
-		kind: 'permission-asked',
-		requestId: 'request-1',
-		request: {
-			sessionId: 'session-claude',
-			toolCall: { toolCallId: 'call-1', kind: params.kind, title: 'tool', locations },
-			options: [],
-		},
-	}
 }
 
 const PROBE_CALL = toolCall('mcp__probe__dialecte_probe')
@@ -386,13 +359,15 @@ describe('liveCheckLinesOf: the verdicts -> one line per probe and a summary lin
 					{ probe: 'P0', verdict: 'pass', fact: 'the pins held' },
 					{ probe: 'P1', verdict: 'fail', fact: 'the profile showed no probe tool call' },
 					{ probe: 'P5', verdict: 'unknown', fact: 'claude is not on PATH' },
+					{ probe: 'P7', verdict: 'pass', fact: 'the list held' },
 				],
 			}),
 		).toEqual([
 			'pass P0: the pins held',
 			'fail P1: the profile showed no probe tool call',
 			'unknown P5: claude is not on PATH',
-			'runner live check: 1 pass, 1 fail, 1 unknown',
+			'pass P7: the list held',
+			'runner live check: 2 pass, 1 fail, 1 unknown',
 		])
 	})
 })

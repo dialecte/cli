@@ -34,3 +34,13 @@ export type CommandDecisionParams = {
 	/** Whether a name is there, without following a link. */
 	exists?: (path: string) => boolean
 }
+
+/** What a name is on the way of a walk: a link with its target, another entry, or none. */
+export type PathEntry =
+	| { kind: 'link'; target: string }
+	| { kind: 'entry' }
+	| { kind: 'missing' }
+	| { kind: 'unreadable' }
+
+/** Every place a path is met at while it is resolved one link at a time, and the links passed. */
+export type PathWalk = { places: readonly string[]; links: readonly string[] }

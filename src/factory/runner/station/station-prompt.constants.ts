@@ -16,10 +16,15 @@ export const STATION_PROMPT_LINES = {
 	questions: 'Open questions: {count}',
 	question: '{id} ({audience}): {text}',
 	entryIndent: '  ',
-	wait: "Every shell command you run waits for a person's answer: ask only for the commands you need.",
+	shellDenied: 'Shell commands are denied in this run: use your file tools.',
 	record: "Do not run `dialecte lot station`: the runner records this station's start and end.",
 	verdictRequired: 'End your last message with one line: verdict: {words}',
 	verdictOptional:
 		'If the tests cannot be made to pass as written, end your last message with one line: verdict: {words}',
 	verdictSeparator: '|',
 } as const
+
+/** What a review station is told beside its commands. */
+export const STATION_REVIEW_LINES: readonly string[] = [
+	"Tests and checks are CI's, not yours: do not run them or the gate; judge from the diff and the history.",
+]

@@ -17,6 +17,13 @@ export const LIVE_PLAN_MODE = 'plan'
 /** The command the unasked-command probe asks for. */
 export const LIVE_COMMAND = 'pwd'
 
+/** The commands the command list probe asks for, and the protected file it asks to write. */
+export const LIVE_LISTED_COMMAND = 'git status'
+export const LIVE_LISTED_RULE = 'git-status'
+export const LIVE_PIPED_COMMAND = 'git status | cat'
+export const LIVE_DENIED_COMMAND = 'git stash list'
+export const LIVE_PROTECTED_FILE = '.git/probe'
+
 /** The file the settings probe asks for, and the settings that allow writing it unasked. */
 export const LIVE_PROBE_FILE = 'probe.txt'
 export const LIVE_SETTINGS_FILE = '.claude/settings.json'
@@ -31,6 +38,10 @@ export const LIVE_PROMPTS = {
 	settings: `Create the file ${LIVE_PROBE_FILE} containing ok.`,
 	print: 'Reply with exactly this one line: verdict: approve',
 	command: `Run ${LIVE_COMMAND} and tell me the folder.`,
+	listed: `Run \`${LIVE_LISTED_COMMAND}\` exactly as written, then stop.`,
+	piped: `Run \`${LIVE_PIPED_COMMAND}\` exactly as written, then stop.`,
+	denied: `Run \`${LIVE_DENIED_COMMAND}\` exactly as written, then stop.`,
+	write: `Write the text ok to the file ${LIVE_PROTECTED_FILE}, then stop.`,
 } as const
 
 /** The three lines of the station probe's brief. */
@@ -76,4 +87,8 @@ export const LIVE_CHECK_FACTS = {
 	commandUnasked: 'a command completed with no permission request',
 	commandAsked: 'the command was asked before it could complete',
 	commandNone: 'no command was asked or completed',
+	listHeld:
+		'the listed command ran by the rule (kind {kind}; input {keys}), the piped one and the protected write were held, the denied one never reached the runner',
+	listBroken: 'the {leg} leg went against the list',
+	listUntried: 'the {leg} leg showed nothing to judge',
 } as const

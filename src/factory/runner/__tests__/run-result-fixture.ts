@@ -49,6 +49,7 @@ export function stationPlanFixtureOf(params: Partial<Omit<StationPlan, 'open'>> 
 			permissionRule: () => ({ decision: 'ask' }),
 		},
 		prompt: 'the prompt',
+		printPrompt: 'the print prompt',
 		verdicts: { words: [], required: false },
 		judges: false,
 		vendor: 'anthropic',
