@@ -1612,7 +1612,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     every other byte. A round above the cap without its go-ahead is refused (exit 2, nothing written); the
     independent review's rounds (one past the last snapshot round per independent pass) are allowed.
   - `lot decide <id|folder> <finding> <state>` rewrites that row's state cell: `open`, `fix-to-verify`,
-    `fixed <round> [note]` (a round after the one that raised it), `accepted <reason>`, `logged <where>`.
+    `fixed <round> [note] --by <who>` (a round after the one that raised it, signed by a person or the orchestrator,
+    from the main checkout), `accepted <reason>`, `logged <where>`.
     An id not in the ledger is refused, naming the ids it holds. `fixed <n>` names a snapshot round of the folder
     or one of the independent rounds after the last one: any other round is refused (exit 2) naming the rounds the
     folder holds, and a ledger row naming such a round is flagged `fixed <n> (no such round)` on the card's review

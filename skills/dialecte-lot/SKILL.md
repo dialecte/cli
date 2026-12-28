@@ -202,7 +202,7 @@ the flags and deleted cases listed.
 **The claim of a step is a whole `tdd green`.** When the implementer ends, the walk asks for its claim to be
 checked: `npx dialecte tdd green` naming no file or case. It runs every case of the changed test files and, in a
 lot's worktree whose package declares `dialecte.gate.hook`, first runs that list's steps that count no tests
-(in the cli, `check` and `rules`), scoped to the base as the commit hook runs them, and stores them as the
+(`lot status` of a CI-first lot names them on its `local tests:` line), scoped to the base as the commit hook runs them, and stores them as the
 hook's record. A green naming a file or a case is for iterating; it never stands for the claim, since the other cases and the hook steps stay unchecked. While iterating,
 run what helps on the touched files (the related tests, `check`, which type-checks the tests; in a dialecte
 package `dialecte rules` where no hook list runs it). The whole suite runs in CI, or at a hand-over lot's full
@@ -408,9 +408,11 @@ the throwaway is removed. `dialecte lot delta <id> --round <n>` reads it.
 orchestrator writes it, with
 `dialecte lot finding <id> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>`
 (a new row, `open`) and
-`dialecte lot decide <id> <finding> <open | fix-to-verify | fixed <round> [note] | accepted <reason> | logged <where>>`
-(the ledger row spells the state `fix to verify`; `accepted` and `logged` run from the main checkout, the other
-states in the lot's worktree, as `lot` help's places list says). The cli writes neither the `lot risk` line nor
+`dialecte lot decide <id> <finding> <open | fix-to-verify | fixed <round> [note] --by <who> | accepted <reason> | logged <where>>`
+(the ledger row spells the state `fix to verify`; `fixed`, `accepted` and `logged` run from the main checkout,
+`open` and `fix-to-verify` in the lot's worktree, as `lot` help's places list says). `fixed` is signed: a person or
+the orchestrator (the bare word `orchestrator` is taken); a lot session, a station and an agent label
+(`orchestrator-4`) are refused. The cli writes neither the `lot risk` line nor
 `reopened`, and its `fix-to-verify` carries no blast radius: write those by hand, or keep the blast-radius lines
 in a fixes file beside the ledger. Reviewers propose rows. One row per finding: id, round raised, severity,
 file:line, state - `open`, `fix to verify - <blast radius>` (the fixer says fixed; its blast-radius line comes with
