@@ -66,6 +66,10 @@ const HOOK_STEPS_BY_NAME = /in the cli, `check`/
 const SESSION_HOOK = /SessionStart/
 
 /** The `fixed` state as the command page of `lot` writes it. */
+/** Who signs `lot scope … --add`, as ci-first.md says it; `signerKindOf` holds what is refused. */
+const SCOPE_ADD_SIGNER_SENTENCE =
+	'A person or the orchestrator signs an `--add`, never the session of a lot.'
+
 const FIXED_STATE_SIGNED =
 	'`fixed <round> [note] --by <who>` (a round after the one that raised it, signed by a person or the orchestrator, from the main checkout)'
 
@@ -258,6 +262,7 @@ describe('the skills say who signs a command and where it runs', () => {
 		expect(unsignedCommands(SCOPE_ADD_COMMAND)).toEqual([])
 		for (const { block } of blocksSpelling(SCOPE_ADD_COMMAND)) {
 			expect(block).toContain('from the main checkout')
+			expect(block).toContain(SCOPE_ADD_SIGNER_SENTENCE)
 		}
 	})
 
