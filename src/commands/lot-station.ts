@@ -47,6 +47,7 @@ import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { FROZEN_EDIT_LINES } from '../lib/store/frozen-edit-refusal.constants.ts'
 import { frozenEditRefusal } from '../lib/store/frozen-edit-refusal.ts'
+import { judgedKeyOf } from '../lib/store/judged-key.ts'
 import { heldTreeOf } from '../lib/store/last-end.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import {
@@ -1088,13 +1089,15 @@ function treeStateOf(params: { worktree: string | null }): StationState {
 /**
  * The state an end carries: the tree the station hands over (`treeStateOf`) and, with it, the ledger's entry count and
  * the fingerprint of its last entry (FRZ-W), the prefix a later end reads the freeze as of. Throws when the tree or the
- * ledger cannot be read: an end never writes a point the next check cannot use.
+ * ledger cannot be read: an end never writes a point the next check cannot use. A judged key that cannot be read is
+ * only left out.
  */
 function stateOf(params: { worktree: string | null }): StationState {
 	const { worktree } = params
 	const state = treeStateOf(params)
 	if (worktree === null || state.stateTree === undefined) return state
-	return { ...state, ...ledgerRecordOf({ worktree }) }
+	const judgedKey = judgedKeyOf({ root: worktree })
+	return { ...state, ...ledgerRecordOf({ worktree }), ...(judgedKey && { judgedKey }) }
 }
 
 /** The count of the worktree ledger's entries and the hash of the last one's compact text (none at 0); throws when the ledger cannot be read. */

@@ -16,6 +16,7 @@ import { escapeCell, tableCells, unescapeCell } from '../review-rounds/ledger-ta
 import { DECISIONS_FILE } from '../review-rounds/review-rounds.constants.ts'
 import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { riskCapOf } from '../risk/risk-records.ts'
+import { declaredMarkOf } from './declared-mark.ts'
 import { readBriefStepCount } from './lot-records.ts'
 import { lotState } from './lot-state.ts'
 import { NEXT_STATION_WHY } from './next-station.constants.ts'
@@ -263,7 +264,7 @@ function timelineOf(params: {
 	checks: StationRecords['checks']
 }): TimelineEntry[] {
 	const timed: TimedEntry[] = [
-		...eventEntries({ events: params.events, starts: params.starts, worktree: params.worktree }),
+		...eventEntries(params),
 		...snapshotEntries({ lotFolder: params.lotFolder }),
 		...skipTimelineEntries({ lotFolder: params.lotFolder }),
 		...recordEntries(params),
@@ -282,14 +283,16 @@ function withTime(timedEntry: TimedEntry): TimelineEntry {
 
 /** The station starts and ends, and the check ends of the lot's own worktree, as timeline entries. */
 function eventEntries(params: {
+	lotFolder: string
 	events: readonly LotEvent[]
 	starts: ReadonlyMap<string, LotEvent>
 	worktree: string | null
 }): TimedEntry[] {
 	const worktree = params.worktree === null ? undefined : realPathOf(params.worktree)
-	const { starts } = params
+	const { starts, lotFolder } = params
+	const declared = worktree === undefined ? undefined : declaredMarkOf({ worktree, lotFolder })
 	return params.events.flatMap(function entryOfEvent(event) {
-		const entry = timelineEntryOf({ event, starts, worktree })
+		const entry = timelineEntryOf({ event, starts, worktree, declared })
 		return entry === undefined ? [] : [{ at: event.at, rank: EVENT_RANK, entry }]
 	})
 }
@@ -299,6 +302,8 @@ function timelineEntryOf(params: {
 	event: LotEvent
 	starts: ReadonlyMap<string, LotEvent>
 	worktree: string | undefined
+	/** The lot's declared mark as it reads now. */
+	declared: string | undefined
 }): TimelineEntry | undefined {
 	const { event } = params
 	if (event.kind === 'station.start' || event.kind === 'station.end')
@@ -316,7 +321,17 @@ function timelineEntryOf(params: {
 		...(event.narrowed === true ? { narrowed: true } : {}),
 		...stateHashOf(event),
 		...testsOf(event),
+		...(check === 'tdd-green' && standingKeyOf({ event, declared: params.declared })),
 	}
+}
+
+/** The key a green's end was judged under, only while its declared mark still stands. */
+function standingKeyOf(params: { event: LotEvent; declared: string | undefined }): {
+	judgedKey?: string
+} {
+	const judged = params.event.judged as { key?: unknown; declared?: unknown } | null | undefined
+	if (typeof judged?.key !== 'string' || params.declared === undefined) return {}
+	return judged.declared === params.declared ? { judgedKey: judged.key } : {}
 }
 
 /** The `tests` fingerprint an event carries, as a field to spread; none when it holds no string. */
@@ -358,6 +373,7 @@ function stationEntryOf(params: {
 		...(typeof event.exit === 'number' && { exit: event.exit }),
 		...stateHashOf(event),
 		...(typeof event.change === 'string' && { change: event.change }),
+		...(typeof event.judgedKey === 'string' && { judgedKey: event.judgedKey }),
 		...testsOf(event),
 	}
 }

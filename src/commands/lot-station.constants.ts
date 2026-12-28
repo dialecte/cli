@@ -15,10 +15,11 @@ export const STATION_START_REFUSED_STATES: readonly LotStateName[] = [
 
 /**
  * The fields a retry or an `--event` repeat does not compare: the envelope the cli makes, the cli-made `run`,
- * `started` of a legacy end recorded alone, the state hash the cli reads at an end (D29), the change and tests fingerprints, the ledger count and tail it reads there (FRZ-W), and the `ordered` mark the cli
+ * `started` of a legacy end recorded alone, the state hash the cli reads at an end (D29), the change and tests fingerprints, the judged key, the ledger count and tail it reads there (FRZ-W), and the `ordered` mark the cli
  * writes on a start the walk's order accepted (NXT-1 D2), the `runner` attestation the runner's call gives, and the `unchecked` reason of a check that could not be made. Every other field is host-given.
  */
 export const NOT_HOST_GIVEN_FIELDS: readonly string[] = [
+	'judgedKey',
 	'schema',
 	'id',
 	'at',

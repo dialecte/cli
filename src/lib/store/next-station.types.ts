@@ -37,6 +37,8 @@ export type TimelineEntry =
 			change?: string
 			/** The same over the test code alone. */
 			tests?: string
+			/** The key of what judged the tree it handed over (`judgedKeyOf`); absent in older events. */
+			judgedKey?: string
 			/** When it ended: the event's `at`. The walk ignores it. */
 			at?: string
 	  }
@@ -51,6 +53,8 @@ export type TimelineEntry =
 			stateHash?: string
 			/** The fingerprint of the test code a `tdd red` ran; absent when it could not be read. */
 			tests?: string
+			/** A `tdd green`'s: the key it was judged under, kept only while its declared mark still stands. */
+			judgedKey?: string
 			/** When it ended: the event's `at`, or a gate record's `result.at`. The walk ignores it. */
 			at?: string
 	  }
@@ -114,6 +118,8 @@ export type CheckPoint = {
 	stateHash: string | undefined
 	/** A `tdd red`'s: the fingerprint of the test code it ran. */
 	tests: string | undefined
+	/** A `tdd green`'s: the key it was judged under, while it stands. */
+	judgedKey: string | undefined
 }
 
 /** A start with no end anywhere in the timeline. */
@@ -137,6 +143,8 @@ export type TimelineIndex = {
 	editPositions: number[]
 	/** The position of the last non-throwaway `tdd green` that named its tests; null when none. */
 	namedGreen: number | null
+	/** The position of the last `tdd red`, or `tdd green` that did not pass, named runs counted; -1 when none. */
+	spoiledAt: number
 	/** The latest start, when its run has no end: only a later start supersedes it. */
 	running: OpenStart | null
 	/** Whether the timeline holds any station start or end. */

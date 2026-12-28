@@ -710,3 +710,30 @@ describe('the tests fingerprint of an end', { timeout: SCRATCH_REPOSITORY_TIMEOU
 		expect(asked).toBe(0)
 	})
 })
+
+const JUDGED = { key: 'a'.repeat(64), declared: 'b'.repeat(64) }
+
+/** The `judged` field of the end a `tdd-green` step of a lot writes when ended with `judged`. */
+function judgedOnEnd(judged: { key: string; declared: string } | undefined) {
+	const lot = createStepLot()
+	const handle = startStep({
+		cwd: lot.worktree,
+		step: 'tdd-green',
+		heavy: false,
+	})
+	handle.end({ exit: 0, stateHash: null, ...(judged && { judged }) })
+	const end = stepEventsOf(lot).find((event) => event.kind === 'step.end')
+	return { written: end !== undefined, judged: end?.judged }
+}
+
+describe('startStep: the judged fields of an end', { timeout: SCRATCH_REPOSITORY_TIMEOUT }, () => {
+	it.each([
+		{ label: 'the judged fields → step.end holds them', given: JUDGED },
+		{ label: 'none → step.end is written without them', given: undefined },
+	])('an end given $label', ({ given }) => {
+		expect(judgedOnEnd(given)).toStrictEqual({
+			written: true,
+			judged: given,
+		})
+	})
+})
