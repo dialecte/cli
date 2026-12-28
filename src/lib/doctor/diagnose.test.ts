@@ -91,7 +91,7 @@ describe('diagnose', () => {
 			status: 'warning',
 			subject: 'skills',
 			detail: '.claude/skills holds dialecte of @dialecte/core 0.6.0, 0.7.0 installed',
-			fix: 'npx @dialecte/cli skills sync',
+			fix: 'npx --no-install dialecte skills sync',
 		})
 	})
 
@@ -128,7 +128,7 @@ describe('diagnose', () => {
 			status: 'warning',
 			subject: 'skills',
 			detail: '.claude/skills lacks dialecte-plc',
-			fix: 'npx @dialecte/cli skills sync',
+			fix: 'npx --no-install dialecte skills sync',
 		})
 	})
 
@@ -201,7 +201,7 @@ describe('diagnose', () => {
 			status: 'warning',
 			subject: 'skills',
 			detail: 'not installed for your agents (dialecte, dialecte-scl shipped)',
-			fix: 'npx @dialecte/cli skills sync',
+			fix: 'npx --no-install dialecte skills sync',
 		})
 	})
 
@@ -264,7 +264,7 @@ describe('diagnose, station agents', () => {
 				status: 'warning',
 				subject: 'station agents',
 				detail: '.claude/agents holds stale dialecte-reviewer.md',
-				fix: 'npx @dialecte/cli skills sync',
+				fix: 'npx --no-install dialecte skills sync',
 			},
 		])
 	})
@@ -278,7 +278,7 @@ describe('diagnose, station agents', () => {
 				status: 'warning',
 				subject: 'station agents',
 				detail: '.claude/agents lacks dialecte-grader.md',
-				fix: 'npx @dialecte/cli skills sync',
+				fix: 'npx --no-install dialecte skills sync',
 			},
 		])
 	})
@@ -339,7 +339,7 @@ describe('diagnose, the skills of a contributor profile', () => {
 			status: 'warning',
 			subject: 'skills',
 			detail: '.claude/skills lacks dialecte-lot',
-			fix: 'npx @dialecte/cli skills sync',
+			fix: 'npx --no-install dialecte skills sync',
 		})
 	})
 })

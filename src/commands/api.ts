@@ -95,7 +95,7 @@ function find(params: {
 	if (found.length === 0 && !params.json)
 		return {
 			output: textOf([
-				`no method found for "${params.need}" in ${packagesText(params.indexes)}: try other words, or \`npx @dialecte/cli members <expression>\` for the live types`,
+				`no method found for "${params.need}" in ${packagesText(params.indexes)}: try other words, or \`npx --no-install dialecte members <expression>\` for the live types`,
 				...noteLinesOf(params.notes),
 				'',
 			]),
@@ -117,7 +117,7 @@ function show(params: {
 	if (methods.length === 0 && !params.json)
 		return {
 			output: textOf([
-				`no method "${params.path}" in ${packagesText(params.indexes)}: \`npx @dialecte/cli api find "<what you need>"\` lists the routes`,
+				`no method "${params.path}" in ${packagesText(params.indexes)}: \`npx --no-install dialecte api find "<what you need>"\` lists the routes`,
 				...noteLinesOf(params.notes),
 				'',
 			]),

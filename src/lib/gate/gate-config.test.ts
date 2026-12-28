@@ -116,7 +116,9 @@ describe('resolveGateSteps validation', () => {
 		const packageJson = gatePackage({ release: { name: 'tests', run: 'npx vitest run' } })
 
 		expect(() => resolveGateSteps({ packageJson, mode: 'release' })).toThrow(GateConfigError)
-		expect(() => resolveGateSteps({ packageJson, mode: 'release' })).toThrow(/release/)
+		expect(() => resolveGateSteps({ packageJson, mode: 'release' })).toThrow(
+			'dialecte.gate.release: a list of steps, such as [{ "name": "tests", "run": "npx --no-install vitest run" }]',
+		)
 	})
 
 	it('a release step without a run, resolved in full mode → a GateConfigError (every list is validated)', () => {
@@ -285,7 +287,7 @@ describe('resolveGateSteps', () => {
 			'npm run check',
 			'npm run skills:check',
 			'npm run build',
-			'npx vitest run',
+			'npx --no-install vitest run',
 			RULES_RUN,
 		])
 	})
@@ -294,7 +296,7 @@ describe('resolveGateSteps', () => {
 		expect(resolveGateSteps({ packageJson: {}, mode: 'fast' }).map((step) => step.run)).toEqual([
 			'npm run check',
 			'npm run skills:check',
-			'npx vitest run --changed',
+			'npx --no-install vitest run --changed',
 			RULES_RUN,
 		])
 	})

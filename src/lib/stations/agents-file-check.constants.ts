@@ -1,4 +1,7 @@
-import { SESSION_CHECK_RUN } from './session-check.constants.ts'
+import { INSTALLED_CLI_BIN_PATH } from '../gate/gate-config.constants.ts'
+
+/** What the print lines and the `AGENTS.md` sentence name: the project's own bin, no shell around it. */
+export const SESSION_CHECK_RUN = `${INSTALLED_CLI_BIN_PATH} doctor --brief`
 
 /** The vendor-neutral file every coding agent reads at a session start. */
 export const AGENTS_FILE = 'AGENTS.md'

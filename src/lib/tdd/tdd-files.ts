@@ -15,7 +15,6 @@ import { runningJudge } from '../judge/running-judge.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
-import { CLAUDE_SETTINGS_FILE } from '../stations/session-check.constants.ts'
 import {
 	CLAUDE_AGENTS_FOLDER,
 	STATION_AGENT_FILE_PATTERN,
@@ -119,8 +118,8 @@ export function hashProduction(params: {
 
 /**
  * The outputs of a skills sync in the host folders of `root`, read once per run: what each skills folder's manifest
- * lists (`installed` skills; beside the agents folder, its `dialecte-*` station agents and the settings file it
- * created), and the paths HEAD holds there (one `git ls-tree`). A manifest outside these folders is never read.
+ * lists (`installed` skills; beside the agents folder, its `dialecte-*` station agents), and the paths HEAD holds
+ * there (one `git ls-tree`). A manifest outside these folders is never read.
  */
 export function readSyncOutputs(root: string): SyncOutputs {
 	const folders = Object.values(AGENT_SKILL_FOLDERS)
@@ -134,7 +133,6 @@ export function readSyncOutputs(root: string): SyncOutputs {
 				.filter((name) => STATION_AGENT_FILE_PATTERN.test(name))
 				.map((name) => `${CLAUDE_AGENTS_FOLDER}/${name}`),
 		)
-		if (manifest.settingsCreated) owned.push(CLAUDE_SETTINGS_FILE)
 	}
 	if (owned.length === 0) return { owned, tracked: new Set() }
 	// Outside a work tree (a fault, a bare repository, a git folder) it fails; only an unborn HEAD holds nothing.

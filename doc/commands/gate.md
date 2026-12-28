@@ -483,7 +483,7 @@ A package tunes them in its package.json:
 		"fast": [
 			{
 				"name": "tests",
-				"run": "npx vitest run --project unit --changed",
+				"run": "npx --no-install vitest run --project unit --changed",
 				"counts": "tests",
 				"changedOnly": true
 			}

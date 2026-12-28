@@ -17,14 +17,19 @@ export const DEFAULT_GATE_STEPS: Readonly<Record<'fast' | 'full', readonly GateS
 	fast: [
 		{ name: 'check', run: 'npm run check' },
 		{ name: 'skills', run: 'npm run skills:check' },
-		{ name: 'tests', run: 'npx vitest run --changed', counts: 'tests', changedOnly: true },
+		{
+			name: 'tests',
+			run: 'npx --no-install vitest run --changed',
+			counts: 'tests',
+			changedOnly: true,
+		},
 		{ name: 'rules', run: 'dialecte rules', scoped: true },
 	],
 	full: [
 		{ name: 'check', run: 'npm run check' },
 		{ name: 'skills', run: 'npm run skills:check' },
 		{ name: 'build', run: 'npm run build' },
-		{ name: 'tests', run: 'npx vitest run', counts: 'tests' },
+		{ name: 'tests', run: 'npx --no-install vitest run', counts: 'tests' },
 		{ name: 'rules', run: 'dialecte rules', scoped: true },
 	],
 }
@@ -64,7 +69,7 @@ export const GATE_LIST_LABEL = 'dialecte.gate.{list}'
 
 /** A step list that is no list; `{list}` is the list's label. */
 export const INVALID_STEP_LIST =
-	'{list}: a list of steps, such as [{ "name": "tests", "run": "npx vitest run" }]'
+	'{list}: a list of steps, such as [{ "name": "tests", "run": "npx --no-install vitest run" }]'
 
 /** An invalid step of a list: `{list}` its label, `{step}` the step (its name, else its position and run). */
 export const INVALID_STEP = '{list}, step {step}: {problem}'

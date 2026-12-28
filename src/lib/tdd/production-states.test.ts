@@ -15,7 +15,6 @@ import { writeManifest } from '../../../test/sync-outputs-workspace.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.constants.ts'
 import { writeSyncManifest } from '../skills/sync-skills.ts'
-import * as sessionCheckConstants from '../stations/session-check.constants.ts'
 import * as stationAgentConstants from '../stations/station-agents.constants.ts'
 import {
 	advancesState,
@@ -788,7 +787,7 @@ function pathConstantOf(params: { module: Record<string, unknown>; suffix: strin
 
 /** The folder the station agent files are written to, the settings file of the same host, and its skills folder. */
 const AGENTS_FOLDER = pathConstantOf({ module: stationAgentConstants, suffix: '/agents' })
-const SETTINGS_FILE = pathConstantOf({ module: sessionCheckConstants, suffix: '/settings.json' })
+const SETTINGS_FILE = `${dirname(AGENTS_FOLDER)}/settings.json`
 const HOST_SKILLS_FOLDER = hostSkillsFolderOf(AGENTS_FOLDER)
 
 /** The skills folder of the host whose agents folder is `agentsFolder`; throws when no host folder sits beside it. */
@@ -824,12 +823,6 @@ const SYNC_OUTPUT_CASES: Record<
 			},
 			production: { [`${AGENTS_FOLDER}/my-helper.md`]: '# my helper\n' },
 		},
-	'the settings file the manifest records as created, untracked → not production': {
-		folder: HOST_SKILLS_FOLDER,
-		manifest: { installed: [], settingsCreated: true },
-		untracked: { [SETTINGS_FILE]: '{}\n' },
-		production: {},
-	},
 	'the settings file untracked, the manifest not recording it as created (control) → production': {
 		folder: HOST_SKILLS_FOLDER,
 		manifest: { installed: [] },
@@ -945,6 +938,30 @@ describe(
 						hash: expect.any(String),
 						base,
 						files: { [`${folder}/dialecte`]: hashText(`${up}skills-source/other`) },
+					},
+					hash: expect.any(String),
+				},
+			})
+		})
+
+		it('the settings file untracked, an earlier sync’s manifest recording it as created → production', () => {
+			const root = createScratchRepository(LINKED_PACKAGE)
+			// written as it is: a field a sync no longer records stays in the file
+			writeFiles({
+				root,
+				files: {
+					[`${HOST_SKILLS_FOLDER}/${MANIFEST_FILE}`]: '{"installed":[],"settingsCreated":true}',
+				},
+			})
+			const base = commitAll(root)
+			writeFiles({ root, files: { [SETTINGS_FILE]: '{}\n' } })
+
+			expect(outcomeOf(() => stateAndHashOf({ root, base }))).toEqual({
+				value: {
+					state: {
+						hash: expect.any(String),
+						base,
+						files: { [SETTINGS_FILE]: hashText('{}\n') },
 					},
 					hash: expect.any(String),
 				},

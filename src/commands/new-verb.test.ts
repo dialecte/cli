@@ -106,7 +106,9 @@ describe('runNewVerb', () => {
 		const test = read(`${EXTENSIONS}/clean-up/query/find-orphans.test.ts`)
 		expect(test).toContain('run' + 'DemoTestCases.withoutExport({ testCases, act })')
 		expect(test).not.toContain('only: true')
-		expect(result.output).toContain('npx dialecte tdd red')
+		expect(result.output.split('\n')).toContain(
+			`Then: fill the case, prove it red (npx --no-install dialecte tdd red ${EXTENSIONS}/clean-up/query/find-orphans.test.ts; while iterating, npx --no-install vitest run <file> -t "<case>"), implement until npx --no-install dialecte tdd green, and \`dialecte gate\`.`,
+		)
 		expect(test).toContain('<Root ${ns} ${id}="root">')
 		expect(test).toContain('await source.query.cleanUp.findOrphans({})')
 		expect(result.output).toContain(`written  ${EXTENSIONS}/clean-up/query/find-orphans.types.ts`)

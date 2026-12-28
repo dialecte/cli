@@ -7,7 +7,7 @@ Agent skills shipped in skills/&lt;name&gt;/: sync \| generate \| check \| chang
 ```text
 skills - Agent skills shipped in skills/<name>/: sync | generate | check | changed
 
-  dialecte skills sync [--agent claude,copilot,agents] [--copy] [--from <workspace>] [--contributing | --no-contributing] [--vendor <id>] [--no-session-check] [--agents-file | --no-agents-file]
+  dialecte skills sync [--agent claude,copilot,agents] [--copy] [--from <workspace>] [--contributing | --no-contributing] [--vendor <id>] [--agents-file | --no-agents-file]
   dialecte skills generate [zero-config flags]
   dialecte skills check [--workspace <dir>] [zero-config flags]
   dialecte skills changed [--base <ref>]
@@ -15,9 +15,9 @@ skills - Agent skills shipped in skills/<name>/: sync | generate | check | chang
   sync - install the consumer skills of your dependencies (or of local checkouts) for your agents;
          --contributing adds the contributor skills, remembered until --no-contributing; remembers
          the model vendor; with the contributor skills, a doctor --brief session-start check in
-         AGENTS.md and the station agents (--no-session-check leaves the check out); a missing
-         AGENTS.md is created only on a yes or with --agents-file, the section is never removed, and
-         --no-agents-file leaves AGENTS.md alone
+         AGENTS.md and the station agents; a missing AGENTS.md is created only on a yes or with
+         --agents-file, the section is never removed, and --no-agents-file leaves AGENTS.md alone;
+         an unknown option is refused
   generate - rewrite the generated blocks (verb map, method index, hook files) from the source
   check - fail on a cited API / path / npm script / cli invocation that does not exist, or a stale
           block
@@ -31,7 +31,7 @@ e.g. dialecte skills sync --agent claude
 
 Verbs: `sync`, `generate`, `check`, `changed`
 
-Flags: `--agent`, `--copy`, `--from`, `--contributing`, `--no-contributing`, `--vendor`, `--no-session-check`, `--agents-file`, `--no-agents-file`, `--namespace`, `--entry`, `--constants-dir`, `--out`, `--version`, `--tsconfig`, `--format-config`, `--no-format`, `--workspace`, `--base`
+Flags: `--agent`, `--copy`, `--from`, `--contributing`, `--no-contributing`, `--vendor`, `--agents-file`, `--no-agents-file`, `--namespace`, `--entry`, `--constants-dir`, `--out`, `--version`, `--tsconfig`, `--format-config`, `--no-format`, `--workspace`, `--base`
 <!-- /dialecte-reference -->
 
 Every Dialecte package ships the agent skills that describe it in `skills/<name>/SKILL.md` (open
@@ -84,24 +84,15 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   sentence), and only the marked block is replaced when an older release wrote another sentence: every byte outside
   it stays, line ends included. A missing `AGENTS.md` is created only when you answer yes on a terminal or pass `--agents-file`; without
   either, the sync says it was not created. The section and the file are never removed nor deleted by a sync:
-  `--no-session-check`, `--no-contributing` or a sync without `dialecte-lot` leave them in place (delete the section
-  by hand if you do not want it). `--no-agents-file` leaves `AGENTS.md` alone altogether (it excludes
-  `--agents-file`). A marker without its pair, or a doubled one, leaves the file alone with a warning.
-  An `AGENTS.md` holding only the section is no evidence of a vendor.
-- **Session-start check (`claude` target)**: the same check as an adapter: `skills sync` adds a `SessionStart` hook
-  running only the project's own `node_modules/.bin/dialecte doctor --brief`, from the project root (never npx, never a
-  cli found in a parent folder or on the PATH: a project without it gets a one-line fix at a session start), to
-  `.claude/settings.json`, inserted by a minimal text edit (the rest of your file stays byte for byte), never
-  duplicated, removed when you drop the `claude` target. If you edited the hook's text since, removal cuts only our
-  handler (a comment right next to it may go with it) and writes nothing when anything else would change. Agents and
-  hook are written only when `dialecte-lot` is installed for the `claude` target. `doctor --brief` prints nothing when
-  the skills, the versions and the station agents are in sync, otherwise one line per problem with its fix, and always
-  exits 0. `--no-session-check` leaves the hook out (and removes the one a sync added). A hook an older release
-  wrote (through npx) is replaced by the next sync (`updated`); when the file was edited so that it cannot be replaced
-  cleanly, it is left as it is with a line saying so. A hook you wrote with an npx command, alone or beside the
-  current check a sync recorded, is left as it is, and its `kept-older` line repeats at every sync until you remove
-  the hook: a sync never edits a hook it did not write. Elsewhere, the `dialecte` skill tells the agent to run
-  `doctor` first.
+  `--no-contributing` or a sync without `dialecte-lot` leave them in place (delete the section by hand if you do not
+  want it). `--no-agents-file` leaves `AGENTS.md` alone altogether (it excludes `--agents-file`). A marker without its
+  pair, or a doubled one, leaves the file alone with a warning. An `AGENTS.md` holding only the section is no evidence
+  of a vendor. `doctor --brief` prints nothing when the skills, the versions and the station agents are in sync,
+  otherwise one line per problem with its fix, and always exits 0.
+- **No session hook**: `skills sync` writes no hook and never edits `.claude/settings.json`. A hook an earlier sync
+  wrote stays: delete it by hand if it runs `npx --no-install @dialecte/cli doctor --brief` or
+  `npx @dialecte/cli doctor --brief` (the second can download a package). `skills sync` refuses an option it does not
+  know, naming the known ones.
 - **Working on Dialecte**: `npx @dialecte/cli skills sync --from ../ --contributing` takes them from your local
   checkouts, the contributor skills included.
   With `--from`, a workspace folder's origin is its package.json name (the origins a sync prints, the text of a

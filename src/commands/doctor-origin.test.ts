@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 const CLI = '@dialecte/cli'
 const CORE = '@dialecte/core'
 const SKILL = 'dialecte-lot'
-const SYNC_FIX = 'npx @dialecte/cli skills sync'
+const SYNC_FIX = 'npx --no-install dialecte skills sync'
 const SKILLS_FOLDER = '.claude/skills'
 
 const IN_SYNC = {

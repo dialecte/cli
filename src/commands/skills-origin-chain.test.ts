@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const CLI = '@dialecte/cli'
 const SKILL = 'dialecte-lot'
-const SYNC_ARGV = ['--agent', 'claude', '--no-agents-file', '--no-session-check']
+const SYNC_ARGV = ['--agent', 'claude', '--no-agents-file']
 
 let parent: string
 

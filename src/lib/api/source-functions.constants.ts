@@ -40,7 +40,7 @@ export const UNKNOWN_SOURCE_CLOSEST_TEXT =
 
 /** The answer of `api show` for a source path nobody declares, none close to it. */
 export const UNKNOWN_SOURCE_TEXT =
-	'no source function "{path}" in {root}: `npx @dialecte/cli api find --source "<what you need>"` lists them'
+	'no source function "{path}" in {root}: `npx --no-install dialecte api find --source "<what you need>"` lists them'
 
 /** The answer of a source lookup run with no package.json at or above `cwd`: `{command}` the lookup as typed. */
 export const NO_PACKAGE_TEXT =
