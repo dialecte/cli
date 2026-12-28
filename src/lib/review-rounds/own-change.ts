@@ -66,7 +66,7 @@ function testFilesOf(params: {
 			return true
 		const root = packageRootOf(join(top, dirname(file.path)))
 		if (!root?.startsWith(`${top}${sep}`)) return false
-		if (!nested.has(root)) nested.set(root, nestedDeclarationOf({ root, base: params.base }))
+		if (!nested.has(root)) nested.set(root, nestedDeclarationOf({ top, root, base: params.base }))
 		const declaration = nested.get(root)
 		if (declaration === undefined) return false
 		const inPackage = file.path.slice(relative(top, root).length + 1)
@@ -76,13 +76,15 @@ function testFilesOf(params: {
 
 /** What the nested package at `root` declares at `base`; `undefined` when its package.json does not parse. */
 function nestedDeclarationOf(params: {
+	top: string
 	root: string
 	base: string
 }): PackageDeclaration | undefined {
-	const { root, base } = params
+	const { top, root, base } = params
 	if ('unread' in readManifest({ root })) return undefined
 	const read = packageDeclarationAt({ root, commit: base })
-	if ('unread' in read) throw new Error(read.unread.text)
+	// the unread text names files relative to the package
+	if ('unread' in read) throw new Error(`${relative(top, root)}: ${read.unread.text}`)
 	return read.declaration
 }
 

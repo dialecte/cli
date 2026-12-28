@@ -17,6 +17,7 @@ import {
 } from '../../test/tdo-guard-production.constants.ts'
 import { receiptsAfter, tdd } from '../../test/tdo-guard-production.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { COMMAND_MAP } from '../lib/command-map/command-map.constants.ts'
 import { readPackageDeclaration } from '../lib/tdd/package-declaration.ts'
 import { isPackageTestCode } from '../lib/tdd/tdd-files.ts'
 import { PASSES_ON_LOT_BASE } from '../lib/tdd/tdd.constants.ts'
@@ -510,5 +511,20 @@ describe('tdd over a helper left out by name', { timeout: TDO_GUARD_SCENARIO_TIM
 		const green = await tdd({ cwd: root, argv: ['green'] })
 
 		expect([red.exitCode, green.exitCode]).toEqual([0, 0])
+	})
+})
+
+describe('the help on what is test code', () => {
+	it.each([
+		[
+			'tdd',
+			'test-code - a test file, a file in a test or fixture folder, a snapshot, and a file tsconfig.build.json includes and leaves out by a name pattern (**/*.fixtures.ts, not a folder, an exact path or a bare extension); never a declared production folder nor the suite infrastructure; tdd green names the pattern when it refuses such a file changed since the red',
+		],
+		[
+			'lot',
+			"station write check - what is test code and what is production follows the package's declaration at the lot base (see dialecte tdd), a file kind its tsconfig.build.json leaves out by name included; one that does not read refuses with its text",
+		],
+	] as const)('%s → says it in these words', (command, note) => {
+		expect(COMMAND_MAP[command].notes).toContain(note)
 	})
 })

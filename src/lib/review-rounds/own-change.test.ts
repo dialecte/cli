@@ -348,7 +348,14 @@ describe('ownChangeOf', { timeout: STORE_CASE_TIMEOUT }, () => {
 		const { root, folder } = packageBelowTop()
 		writeFiles({ root, files: { [`${PACKAGE}/tsconfig.build.json`]: '{' } })
 
-		expect(() => ownChangeOf({ root })).toThrow(new Error(unreadTextOf(folder)))
+		expect(() => ownChangeOf({ root })).toThrow(new Error(`${PACKAGE}: ${unreadTextOf(folder)}`))
+	})
+
+	it('a top package whose build config does not read → throws its text', () => {
+		const root = lotRepository()
+		writeFiles({ root, files: { 'tsconfig.build.json': '{' } })
+
+		expect(() => ownChangeOf({ root })).toThrow(new Error(unreadTextOf(root)))
 	})
 
 	it("a commit given -> that commit's tree, not the worktree's", () => {
