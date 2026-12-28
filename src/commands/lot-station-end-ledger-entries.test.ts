@@ -53,7 +53,7 @@ describe(
 				ledgerEntries: end?.ledgerEntries,
 				ledgerTail: end?.ledgerTail,
 			}).toEqual({
-				stored: { ...last, judge: runningJudge() },
+				stored: { ...last, package: '', judge: runningJudge() },
 				ledgerEntries: 2,
 				ledgerTail: hashText(JSON.stringify(stored)),
 			})

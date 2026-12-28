@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { closestNames } from '../closest-names.ts'
 import { listRepositoryFiles, readHeadOrNone } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readPackagePrefix } from '../package-path.ts'
 import { shellWord } from '../shell-quote.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { acceptStandingNoteOf } from './accept-standing.ts'
@@ -42,7 +43,8 @@ import { namesRedOnBaseCase } from './red-on-base-entries.ts'
  * (the untitled test calls the lot file declares gone, with its reason) and the entries of the lot file
  * nothing used are shown for the review. A lot the orchestrator
  * declared exempt in `.dialecte/lot.json` passes with its reason and what the change touches; a package
- * that does not test with vitest and touches no test code of another runner (`node:test`, pytest) skips the step.
+ * that does not test with vitest, touches no test code of another runner (`node:test`, pytest) and whose own
+ * receipts hold no red skips the step.
  */
 import { acceptedOnlyHelperLinesOf } from './route-notes.ts'
 import { resolveTddBase, shortCommitOf } from './tdd-base.ts'
@@ -59,8 +61,10 @@ import {
 	listMovedTestFilePairs,
 	listMovedTestFiles,
 	listRenamedTestFilePairs,
+	provenElsewhereLines,
 	readAtBase,
 	readLedger,
+	unnamedReceiptsLines,
 } from './tdd-files.ts'
 import {
 	findingLine,
@@ -93,6 +97,7 @@ import type {
 	SyncOutputs,
 	TddBase,
 	TddCheck,
+	TddLedger,
 	TddState,
 	TestCaseId,
 	VitestConfigs,
@@ -162,8 +167,19 @@ export async function checkTddReceipts(params: {
 	const note = read && 'note' in read ? read.note : undefined
 	const check =
 		note === undefined ? judged : { ...judged, details: [note, ...(judged.details ?? [])] }
-	if (!params.measureLot || !('source' in resolved)) return check
-	return { ...check, baseNote: baseNoteOf({ root, base: resolved }) }
+	const named = withUnnamedReceipts({ root, check })
+	if (!params.measureLot || !('source' in resolved)) return named
+	return { ...named, baseNote: baseNoteOf({ root, base: resolved }) }
+}
+
+/** `check` with the line for the receipts that name no package under it, whatever it answers. */
+function withUnnamedReceipts(params: { root: string; check: TddCheck }): TddCheck {
+	const { root, check } = params
+	const ledger = readLedger(root)
+	// an unreadable ledger is the judgement's to say
+	const unnamed = 'failure' in ledger ? [] : unnamedReceiptsLines({ root, ledger })
+	if (unnamed.length === 0) return check
+	return { ...check, details: [...(check.details ?? []), ...unnamed] }
 }
 
 /** The line the lot-measuring step shows beside its base: `tdd base: <short> (<source>)`. */
@@ -171,6 +187,22 @@ function baseNoteOf(params: { root: string; base: TddBase }): string {
 	const { base } = params
 	const short = shortCommitOf({ root: params.root, commit: base.commit })
 	return TDD_BASE_LINE.replace('{commit}', () => short).replace('{source}', () => base.source)
+}
+
+/** The ledger with only the entries that name the package at `root`: no other entry ever asks for the step. */
+function ownLedgerOf(params: {
+	root: string
+	ledger: TddLedger | { failure: string }
+}): TddLedger | { failure: string } {
+	const { root, ledger } = params
+	if ('failure' in ledger || ledger.entries.length === 0) return ledger
+	const own = readPackagePrefix({ root })
+	return { ...ledger, entries: ledger.entries.filter((entry) => entry.package === own) }
+}
+
+/** The package may owe a red its change no longer shows: its ledger holds one, or cannot be read. */
+function mayOweRed(ledger: TddLedger | { failure: string }): boolean {
+	return 'failure' in ledger || ledgerRedFilesOf(ledger).length > 0
 }
 
 /** The step's judgement of the change since `base`. */
@@ -197,12 +229,12 @@ async function judgeTddReceipts(params: {
 	// the one presence map of the run: every reader below takes test code from it
 	const presence = changedTestCodeOf({ root, base })
 	if ('unread' in presence) return { status: 'failed', reason: presence.unread.text }
-	if (
-		!testsWithVitest(packageJson) &&
-		!changesTestsOfOtherRunner({ root, base, presence, declaration })
-	)
+	const isAsked =
+		testsWithVitest(packageJson) || changesTestsOfOtherRunner({ root, base, presence, declaration })
+	const recorded = readLedger(root)
+	const ledger = isAsked ? recorded : ownLedgerOf({ root, ledger: recorded })
+	if (!isAsked && !mayOweRed(ledger))
 		return { status: 'skipped', reason: 'the package does not test with vitest' }
-	const ledger = readLedger(root)
 	if ('failure' in ledger) return { status: 'failed', reason: ledger.failure }
 	// the lists read for their shape here; their entries are checked against the lot store with the cases (readTddState)
 	for (const list of ['accept', 'revised'] as const) {
@@ -414,6 +446,12 @@ async function judgeTddReceipts(params: {
 	const caseLines = open.map(
 		(line) =>
 			`${line.status}  ${caseLabel(line)}${(line.notes ?? []).map((note) => `  ${note}`).join('')}`,
+	)
+	evidence.push(
+		...provenElsewhereLines({
+			root,
+			cases: open.filter(({ status }) => status === 'missing receipt'),
+		}),
 	)
 	// a shared id names no single case: whatever else is wrong, the step says it first
 	if (state.duplicates.length) {

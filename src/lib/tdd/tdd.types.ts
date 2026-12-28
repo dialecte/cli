@@ -323,6 +323,8 @@ export type TddReceipt = TestCaseId & {
 	kind: ReceiptKind
 	/** The build that wrote it; absent on an entry written before. */
 	judge?: Judge
+	/** The package that wrote it, its path from the repository top (`''` at the top); absent on an entry written before. */
+	package?: string
 	/** sha256 of the test file. */
 	testFileHash: string
 	/** sha256 of the case's own name and test call: a case edited since is another case. */
@@ -369,6 +371,8 @@ export type TddFreeze = {
 	kind: 'freeze'
 	/** The build that wrote it; absent on an entry written before. */
 	judge?: Judge
+	/** The package that wrote it, its path from the repository top (`''` at the top); absent on an entry written before. */
+	package?: string
 	files: Record<string, string>
 	/** The helpers (test code that is not a test file) this run froze because a `revised` entry of the lot file names them. */
 	revised?: string[]
@@ -440,6 +444,9 @@ export type OpenFileLinesParams = {
 }
 
 export type TddEntry = TddReceipt | TddFreeze
+
+/** An entry as a run hands it to `appendEntries`, which names the package itself. */
+export type UnstampedEntry = Omit<TddReceipt, 'package'> | Omit<TddFreeze, 'package'>
 
 /** The first freeze that outdates a case's red: its index in the ledger entries, its `at`, the files it froze at a new hash. */
 export type OutdatingFreeze = { index: number; at: string; files: string[] }

@@ -36,8 +36,8 @@ describe('recordRejudge', function () {
 				version: 3,
 				entries: [
 					EXISTING,
-					{ ...FIRST, judge: expect.any(Object) },
-					{ ...SECOND, judge: expect.any(Object) },
+					{ ...FIRST, package: '', judge: expect.any(Object) },
+					{ ...SECOND, package: '', judge: expect.any(Object) },
 				],
 				production: { [BASE]: { [PRODUCTION.hash]: PRODUCTION.files } },
 			},

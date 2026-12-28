@@ -207,8 +207,10 @@ import {
 	listDeletedTestFiles,
 	listMovedTestFiles,
 	listTestFilesOfChange,
+	provenElsewhereLines,
 	readLedger,
 	readSyncOutputs,
+	unnamedReceiptsLines,
 } from '../lib/tdd/tdd-files.ts'
 import { recordedTddRun, tddLogResultOf } from '../lib/tdd/tdd-runs.ts'
 import {
@@ -1268,6 +1270,15 @@ async function runRed(params: {
 				frozen[dependency] = testCode.get(dependency) ?? ''
 	}
 	if (missingExportRefused) lines.push(MISSING_EXPORT_ROUTE)
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: judgements
+				.map((judgement) => onBase.get(judgement) ?? judgement)
+				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	const revisedHelpers = helpersToRevise({
 		context,
 		revisions,
@@ -3112,6 +3123,14 @@ async function runGreen(params: {
 		(testCase) => memberReasons.has(caseLabel(testCase)) && !isJudgedByGreen(testCase),
 	)
 	lines.push(...listedMembers.map((testCase) => duplicateLine({ testCase, memberReasons })))
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: verdicts
+				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	// each file a red left open: its block once, after its refusal lines
 	lines.push(
 		...openBlocksOfGreen({
@@ -3538,7 +3557,9 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 	]
 	return resultOf({
 		exitCode: 0,
-		lines: lines.length ? lines : ['tdd status: no test code new or changed since the base'],
+		lines: lines.length
+			? [...lines, ...unnamedReceiptsLines(context)]
+			: ['tdd status: no test code new or changed since the base'],
 	})
 }
 

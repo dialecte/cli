@@ -1,7 +1,7 @@
 import { RETIRED_SKIP_REASON } from './retired-reds.constants.ts'
 import { SKIPPED_AT_RUN_REASON } from './run-time-skip.constants.ts'
 
-import type { FailureKind } from './tdd.types.ts'
+import type { FailureKind, ReceiptKind } from './tdd.types.ts'
 
 /** The receipts of a worktree, in its git folder: never in the tree, never committed. */
 export const TDD_LEDGER_FILE = 'dialecte-tdd.json'
@@ -516,6 +516,22 @@ export const NO_RED_RECEIPT = 'no red receipt: the test station runs tdd red fir
  */
 export const CUT_TITLE_RED_RECEIPT =
 	'no red receipt under this title, its red sits under a cut title: lot moved {cut} {whole} "<reason>", then tdd red, then tdd green'
+
+/** How a case is proven in a package whose code is right already: every content is one the lot never had. */
+const PROVE_ANEW_STEPS =
+	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, or, when the code is in another package, in a production file of this one, and run tdd green; take those lines out, and run tdd green again'
+
+/**
+ * The line `tdd red`, `tdd green` and the gate print when a case they refuse holds its receipts in another package:
+ * `{cases}` the cases. The route holds before and after a first refused run.
+ */
+export const PROVEN_ELSEWHERE_ROUTE = `receipts of another package do not count here: {cases} - prove it in this one (in a lot, end a running test-writer station first): ${PROVE_ANEW_STEPS}`
+
+/** The kinds of receipt that rest on an earlier one of their case: they prove nothing anew. */
+export const RESTING_KINDS: readonly ReceiptKind[] = ['green', 'kept']
+
+/** The line of the gate and `tdd status` for receipts of an older build: `{count}` them, `{cases}` their cases. */
+export const UNNAMED_RECEIPTS_LINE = `{count} receipt(s) name no package (an older build wrote them, and another package may count them as its own): {cases} - to prove one anew in its own package, edit its test call (a comment does not count; in a lot, do it in a test-writer station and end that station), then ${PROVE_ANEW_STEPS}`
 
 export const TDD_SUBCOMMANDS = ['red', 'green', 'status', 'log'] as const
 

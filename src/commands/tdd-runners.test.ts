@@ -242,6 +242,7 @@ describe(
 					message: 'not implemented: add',
 					at: NOW.toISOString(),
 					judge: runningJudge(),
+					package: '',
 				},
 				{
 					kind: 'freeze',
@@ -251,6 +252,7 @@ describe(
 					},
 					at: NOW.toISOString(),
 					judge: runningJudge(),
+					package: '',
 				},
 			])
 
@@ -270,6 +272,7 @@ describe(
 				productionHash: expect.stringMatching(/^[0-9a-f]{64}$/),
 				at: NOW.toISOString(),
 				judge: runningJudge(),
+				package: '',
 			})
 			expect(receiptsOf(root).at(-1)?.productionHash).not.toBe(redReceipt.productionHash)
 			expect(receiptLines(root)).toEqual(['red add > one', 'green add > one'])
