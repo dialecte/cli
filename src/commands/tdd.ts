@@ -1270,15 +1270,6 @@ async function runRed(params: {
 				frozen[dependency] = testCode.get(dependency) ?? ''
 	}
 	if (missingExportRefused) lines.push(MISSING_EXPORT_ROUTE)
-	lines.push(
-		...provenElsewhereLines({
-			root,
-			cases: judgements
-				.map((judgement) => onBase.get(judgement) ?? judgement)
-				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
-				.map(({ testCase }) => testCase),
-		}),
-	)
 	const revisedHelpers = helpersToRevise({
 		context,
 		revisions,
@@ -1368,6 +1359,16 @@ async function runRed(params: {
 		})
 	const redMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd red' })
 	if (redMoved !== undefined) return treeRefusalAnswerOf({ refusal: redMoved, json: context.json })
+	// after the tree check: it reads git, and a git that fails is that refusal's to say
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: judgements
+				.map((judgement) => onBase.get(judgement) ?? judgement)
+				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal) return resultOf({ exitCode: 1, lines: [`tdd red: ${ledgerRefusal.refused}`] })
 	confirmAcceptances({
@@ -3123,14 +3124,6 @@ async function runGreen(params: {
 		(testCase) => memberReasons.has(caseLabel(testCase)) && !isJudgedByGreen(testCase),
 	)
 	lines.push(...listedMembers.map((testCase) => duplicateLine({ testCase, memberReasons })))
-	lines.push(
-		...provenElsewhereLines({
-			root,
-			cases: verdicts
-				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
-				.map(({ testCase }) => testCase),
-		}),
-	)
 	// each file a red left open: its block once, after its refusal lines
 	lines.push(
 		...openBlocksOfGreen({
@@ -3168,6 +3161,15 @@ async function runGreen(params: {
 	const greenMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd green' })
 	if (greenMoved !== undefined)
 		return treeRefusalAnswerOf({ refusal: greenMoved, json: params.context.json })
+	// after the tree check: it reads git, and a git that fails is that refusal's to say
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: verdicts
+				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal)
 		return resultOf({ exitCode: 1, lines: [`tdd green: ${ledgerRefusal.refused}`] })
