@@ -22,7 +22,6 @@ hooks.
 ## Claude Code
 
 - Skills in `.claude/skills/` (`skills sync --agent claude`, a default).
-- A `SessionStart` hook runs the session check.
 - Station adapters: `.claude/agents/dialecte-<station>.md`, written by `npx @dialecte/cli skills sync` whenever
   it installs `dialecte-lot`; the Agent tool spawns them by name.
 - Skills load with the Skill tool; the skill-evaluation tool is the skill-creator skill

@@ -28,13 +28,13 @@ CI call. Never `@latest` or another checkout's cli. The one exception is the cli
 
 - **`lot start <brief.json>`**, with `--dry-run` first, then without: the worktree is made on the lot branch. An
   overlap with another open lot is refused: narrow the scope first - edit your brief's scope down to the files the
-  lot touches before it starts, or ask the other lot's owner to run `lot scope <id> --drop <path> --add <file> --by
-  <who> --reason <text>`; `--overlap-ok --by <who> --reason <text>` only with the orchestrator's go, never on your
+  lot touches before it starts, or ask the other lot's owner to run, from the main checkout,
+  `lot scope <id> --drop <path> --add <file> --by <who> --reason <text>`; `--overlap-ok --by <who> --reason <text>` only with the orchestrator's go, never on your
   own. A lot that builds on another open lot's unmerged branch starts stacked: `lot start <brief.json> --on <lot>`.
 - **`tdd red`, then `tdd green`**: the stations as the skill says, the test writer's red, then the implementer's
   green. A claim (an implementer's or a fixer's) is checked by a whole `npx dialecte tdd green`, naming no file or
   case: in a package that declares `dialecte.gate.hook` (the cli today) it first runs that list's steps that count
-  no tests (in the cli, `check` and `rules`), as the commit hook will. No `gate --fast`, no `gate --full`, no
+  no tests (`lot status` names them on its `local tests:` line), as the commit hook will. No `gate --fast`, no `gate --full`, no
   `contrib`, no whole suite and no rehearsal locally: CI runs the suite on the pushed tree. A repository with a
   `changes/` folder needs the lot's changelog fragment (`changes/<feature>.md`) or a `changes/<feature>.none.md`
   note with the reason, in the lot.
