@@ -2,7 +2,16 @@
  * The scratch repository of the ledger-package tests: a top pytest package with `packages/a` and `packages/b`, the
  * `tdd` runs and the gate's tdd step read in them, and the ledger they share.
  */
-import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+	chmodSync,
+	cpSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { runTdd } from '../src/commands/tdd.ts'
@@ -10,10 +19,22 @@ import { readPackageJson } from '../src/lib/package-json.ts'
 import { checkTddReceipts } from '../src/lib/tdd/check-tdd-receipts.ts'
 import { appendEntries, ledgerPath } from '../src/lib/tdd/tdd-files.ts'
 import { createFrozenEditLot, refreezeEntry } from './frozen-edit-lot.ts'
+import { REPOSITORY_CLI_PATH } from './gate-hook.constants.ts'
 import { leftChangeRefusalsOf } from './left-change-lot.ts'
-import { writeFiles } from './scratch-repository.ts'
+import {
+	HUSKY_HOOK_RUNNER,
+	HUSKY_PRE_COMMIT_WRAPPER,
+	HUSKY_WRAPPER_FOLDER,
+} from './scoped-hook-package.constants.ts'
+import { git, writeFiles } from './scratch-repository.ts'
 import { recordAnchorEndOf } from './station-tree-lot.ts'
-import { CASE_ONE, TWICE_STUB_TEXT, TWO_CASES_TEXT } from './tdd-ledger-package.constants.ts'
+import {
+	CASE_ONE,
+	NONE_TEXT,
+	PROVE_ANEW,
+	TWICE_STUB_TEXT,
+	TWO_CASES_TEXT,
+} from './tdd-ledger-package.constants.ts'
 import {
 	ADD_ONE_PYTEST_TEXT,
 	ADD_PYTEST_FILE,
@@ -46,6 +67,11 @@ export function repository(committed: Record<string, string> = {}): string {
 			...committed,
 		},
 	})
+}
+
+/** The line a refusal prints for `cases` whose receipts another package holds. */
+export function elsewhereLine(cases: string): string {
+	return `receipts of another package do not count here: ${cases} - prove it in this one (in a lot, end a running test-writer station first): ${PROVE_ANEW}`
 }
 
 /** Writes one file of the package at `root`. */
@@ -241,4 +267,68 @@ export function onePackageWithRed(): string {
 		},
 		written: { [ADD_PYTEST_FILE]: ADD_ONE_PYTEST_TEXT },
 	})
+}
+
+/**
+ * The proven test of `packages/a` moved to `packages/b`, which has a commit hook of its own: `git commit` runs
+ * `gate --hook` there through husky's wrappers. With `away`, `b` holds no `adder.py` and imports the one of `a`.
+ */
+export async function movedUnderHook(params: { away: boolean }): Promise<string> {
+	const step = { name: 'noop', run: 'true' }
+	const root = repository({
+		'.gitignore': `__pycache__\n.pytest_cache\n${HUSKY_WRAPPER_FOLDER}\n`,
+		'.husky/pre-commit': `cd packages/b\nnode '${REPOSITORY_CLI_PATH}' gate --hook\n`,
+		'packages/b/package.json': manifest({ dialecte: { gate: { full: [step], hook: [step] } } }),
+	})
+	const packageA = join(root, 'packages/a')
+	const packageB = join(root, 'packages/b')
+	if (params.away) {
+		rmSync(join(packageB, ADDER_FILE))
+		const toml = PACKAGE_TOML_TEXT.replace('["."]', '[".", "../a"]')
+		write({ folder: packageB, file: 'pyproject.toml', text: toml })
+		write({ folder: packageB, file: 'extra.py', text: 'X = 1\n' })
+		git({ root, args: ['add', '-A'] })
+		git({ root, args: ['commit', '-q', '-m', 'chore: b imports a'] })
+	}
+	mkdirSync(join(root, HUSKY_WRAPPER_FOLDER), { recursive: true })
+	for (const [file, text] of [
+		['h', HUSKY_HOOK_RUNNER],
+		['pre-commit', HUSKY_PRE_COMMIT_WRAPPER],
+	] as const) {
+		writeFileSync(join(root, HUSKY_WRAPPER_FOLDER, file), text)
+		chmodSync(join(root, HUSKY_WRAPPER_FOLDER, file), 0o755)
+	}
+	git({ root, args: ['config', 'core.hooksPath', HUSKY_WRAPPER_FOLDER] })
+	await prove({ folder: packageA })
+	if (!params.away) write({ folder: packageB, file: ADDER_FILE, text: ADDER_IMPLEMENTED_TEXT })
+	write({ folder: packageB, file: ADD_PYTEST_FILE, text: ADD_ONE_PYTEST_TEXT })
+	rmSync(join(packageA, ADD_PYTEST_FILE))
+	return packageB
+}
+
+/** The printed steps in `packages/b`, to their end: the red's cases and the summary of each green. */
+export async function walkPrinted(params: { folder: string; away: boolean }) {
+	const { folder, away } = params
+	if (!away) {
+		const { red, green, again } = await walk({ folder, broken: NONE_TEXT })
+		return { red: red.cases, greens: [green.summary, again.summary] }
+	}
+	const code = '../a/adder.py'
+	write({ folder, file: code, text: NONE_TEXT })
+	const red = await tdd({ cwd: folder, verb: 'red' })
+	write({ folder, file: code, text: ADDER_IMPLEMENTED_TEXT })
+	write({ folder, file: 'extra.py', text: 'X = 1\n\n' })
+	const green = await tdd({ cwd: folder, verb: 'green' })
+	return { red: red.cases, greens: [green.summary] }
+}
+
+/** Every file staged and committed, the hook run: the exit status and the hook's tdd lines. */
+export function commitThroughHook(folder: string) {
+	git({ root: folder, args: ['add', '-A', ':/'] })
+	const commit = spawnSync('git', ['commit', '-q', '-m', 'test: moved'], {
+		cwd: folder,
+		encoding: 'utf8',
+	})
+	const lines = `${commit.stdout}${commit.stderr}`.split('\n')
+	return { status: commit.status, tdd: lines.filter((line) => /^(ok|skip|FAIL) +tdd /.test(line)) }
 }

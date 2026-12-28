@@ -519,7 +519,7 @@ export const CUT_TITLE_RED_RECEIPT =
 
 /** How a case is proven in a package whose code is right already: every content is one the lot never had. */
 const PROVE_ANEW_STEPS =
-	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, or, when the code is in another package, in a production file of this one, and run tdd green; take those lines out, and run tdd green again'
+	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, and run tdd green; take those lines out, and run tdd green again. When the code is in another package, put the line in a production file of this one instead, keep it, and stop after the first tdd green'
 
 /**
  * The line `tdd red`, `tdd green` and the gate print when a case they refuse holds its receipts in another package:

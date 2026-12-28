@@ -12,6 +12,7 @@ import {
 	CASE_B,
 	NONE_TEXT,
 	NARROW_TEXT,
+	PROVE_ANEW,
 	TWICE_STUB_TEXT,
 	TWICE_TEXT,
 	TWO_CASES_TEXT,
@@ -39,6 +40,7 @@ import {
 	lotWithNestedEntry,
 	renamedTo,
 	onePackageWithRed,
+	elsewhereLine,
 } from '../../test/tdd-ledger-package.ts'
 import {
 	ADD_ONE_PYTEST_TEXT,
@@ -54,13 +56,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
-
-const PROVE_ANEW =
-	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, or, when the code is in another package, in a production file of this one, and run tdd green; take those lines out, and run tdd green again'
-
-function elsewhereLine(cases: string): string {
-	return `receipts of another package do not count here: ${cases} - prove it in this one (in a lot, end a running test-writer station first): ${PROVE_ANEW}`
-}
 
 const UNNAMED_LINE = `2 receipt(s) name no package (an older build wrote them, and another package may count them as its own): ${CASE_ONE} - to prove one anew in its own package, edit its test call (a comment does not count; in a lot, do it in a test-writer station and end that station), then ${PROVE_ANEW}`
 

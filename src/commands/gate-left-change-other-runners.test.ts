@@ -1,21 +1,28 @@
-/** The gate's tdd step on a package without vitest: it judges the change while the package's own receipts hold a red. */
+/**
+ * The gate's tdd step on a package without vitest: it judges the change while the package's own receipts hold a red.
+ * And the printed way out for a test moved between such packages ends in a commit their hook lets through.
+ */
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { CORRUPT_LEDGER_TEXT } from '../../test/left-change-lot.constants.ts'
 import { gateStepOf } from '../../test/orphaned-reds-lot.ts'
 import { git } from '../../test/scratch-repository.ts'
-import { VITEST_MANIFEST } from '../../test/tdd-ledger-package.constants.ts'
+import { GREEN_SUMMARY, VITEST_MANIFEST } from '../../test/tdd-ledger-package.constants.ts'
 import {
+	commitThroughHook,
+	elsewhereLine,
 	entriesOf,
 	handRed,
 	kindsOf,
 	manifest,
+	movedUnderHook,
 	prove,
 	repository,
 	stepOf,
 	stripPackages,
 	tdd,
+	walkPrinted,
 	write,
 } from '../../test/tdd-ledger-package.ts'
 import {
@@ -336,5 +343,24 @@ describe('the gate tdd step without vitest', { timeout: LOT_TDD_SCENARIO_TIMEOUT
 			status: step.status,
 			refused: step.lines.filter((line) => line.startsWith('refused ')),
 		}).toEqual({ status: 'failed', refused: [leftChangeLine(`${ROOT_FILE}::test_one`)] })
+	})
+
+	it.each([
+		{ id: 'the code in the same package', away: false, greens: [GREEN_SUMMARY, GREEN_SUMMARY] },
+		{ id: 'the code in another package', away: true, greens: [GREEN_SUMMARY] },
+	])('18: a moved test, $id: the printed steps walked -> the commit goes through', async (row) => {
+		const { away, greens } = row
+		const folder = await movedUnderHook({ away })
+		const refused = await tdd({ cwd: folder, verb: 'red' })
+
+		const walked = await walkPrinted({ folder, away })
+		const commit = commitThroughHook(folder)
+
+		expect({ route: refused.route, ...walked, commit }).toEqual({
+			route: [elsewhereLine(CASE_ONE)],
+			red: [`red ${CASE_ONE}`],
+			greens,
+			commit: { status: 0, tdd: ['ok    tdd  1 case(s) of the change: 1 red then green'] },
+		})
 	})
 })
