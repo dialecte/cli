@@ -27,6 +27,10 @@ export default defineConfig({
 			'./test/disk-floor.setup.ts',
 		],
 		// one temporary folder for the whole run (TMPDIR of the workers and their children): any entry left fails it
-		globalSetup: ['./test/suite-guard/temp-folder-guard.setup.ts'],
+		// and in CI, a record made, rewritten or removed in the checkout's git folders fails it too
+		globalSetup: [
+			'./test/suite-guard/temp-folder-guard.setup.ts',
+			'./test/suite-guard/checkout-records-guard.setup.ts',
+		],
 	},
 })

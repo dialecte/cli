@@ -1,17 +1,20 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { createPackageCopy } from '../../test/package-copy.ts'
 import { temporaryFolder, writeFiles } from '../../test/scratch-repository.ts'
-import { SOURCE_TREE_SCAN_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import {
+	PACKAGE_COPY_TIMEOUT,
+	SOURCE_TREE_SCAN_CASE_TIMEOUT,
+} from '../../test/test-timing.constants.ts'
 import { runApi } from './api.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { ApiJson } from '../lib/api/api-json.types.ts'
 
 const PACKAGE_NAME = 'scratch-pkg'
-
-/** The cli's own worktree root: this file is `<root>/src/commands/api-source.test.ts`. */
-const CLI_ROOT = join(import.meta.dirname, '..', '..')
 
 const OWN_INDEX: ApiJson = {
 	package: PACKAGE_NAME,
@@ -107,12 +110,26 @@ describe('runApi --source', () => {
 		{ label: '--package @dialecte/cli', flags: ['--package', '@dialecte/cli'] },
 	]
 
+	// a search of the cli's sources writes its index into the git folder: the cases below named "in the cli" read a
+	// copy of the package
+	let folder: string
+	let copy: string
+
+	beforeAll(function copyPackage() {
+		folder = mkdtempSync(join(tmpdir(), 'dialecte-package-copy-'))
+		copy = createPackageCopy({ root: folder })
+	}, PACKAGE_COPY_TIMEOUT)
+
+	afterAll(function removeCopy() {
+		rmSync(folder, { recursive: true, force: true })
+	}, PACKAGE_COPY_TIMEOUT)
+
 	for (const { need, paths } of acceptanceCases)
 		for (const scope of scopes)
 			it(
 				`find --source "${need}" in the cli, default limit, ${scope.label} → both functions listed`,
 				() => {
-					const result = runApi({ argv: ['find', '--source', need, ...scope.flags], cwd: CLI_ROOT })
+					const result = runApi({ argv: ['find', '--source', need, ...scope.flags], cwd: copy })
 
 					expect(result.exitCode).toBe(0)
 					for (const path of paths) expect(result.output).toContain(path)

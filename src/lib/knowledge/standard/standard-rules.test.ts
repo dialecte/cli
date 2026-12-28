@@ -1,15 +1,16 @@
-import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 
+import { createPackageCopy } from '../../../../test/package-copy.ts'
+import { temporaryFolder } from '../../../../test/scratch-repository.ts'
+import { PACKAGE_COPY_TIMEOUT } from '../../../../test/test-timing.constants.ts'
 import { checkRules } from '../../rules/check-rules.ts'
+import { QUERY_NAMES_CACHE_FILE } from '../../rules/query-names.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { RulesCheck } from '../../rules/check-rules.types.ts'
 
-/** A generous bound for listing and reading a few dozen small files and parsing their syntax trees. */
-const RULES_CHECK_TIME_BOUND_MS = 60_000
-
-const PACKAGE_ROOT = resolve(import.meta.dirname, '../../../..')
 const KNOWLEDGE_FOLDER = 'src/lib/knowledge'
 const HELPER_FILES = [
 	'test/synthetic-standard.ts',
@@ -26,16 +27,23 @@ describe('the cli own rules check over its knowledge code and its test helper', 
 	it(
 		'the knowledge folder and the synthetic-standard helper → no error',
 		() => {
+			// `checkRules` writes its names cache into the git folder of the package it judges: a copy's
+			const root = createPackageCopy({
+				root: temporaryFolder('dialecte-package-copy-'),
+				extraPaths: HELPER_FILES,
+			})
+
 			expect(
 				summaryOf(
 					checkRules({
-						root: PACKAGE_ROOT,
+						root,
 						givenFiles: [KNOWLEDGE_FOLDER, ...HELPER_FILES],
 						environment: process.env,
 					}),
 				),
 			).toEqual({ errors: 0, helperChecked: true })
+			expect(existsSync(join(root, '.git', QUERY_NAMES_CACHE_FILE))).toBe(true)
 		},
-		RULES_CHECK_TIME_BOUND_MS,
+		PACKAGE_COPY_TIMEOUT,
 	)
 })

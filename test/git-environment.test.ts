@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { DROPPED_GIT_VARIABLES } from '../src/factory/records/record-store.constants.ts'
 import { REPOSITORY_ENVIRONMENT_VARIABLES } from '../src/lib/git-environment.constants.ts'
 import { CLI_PACKAGE } from '../src/lib/skills/cli-invocations.constants.ts'
-import { SUITE_NPM_PREFIX_FOLDER } from './git-environment.constants.ts'
+import { SUITE_NPM_CACHE_FOLDER, SUITE_NPM_PREFIX_FOLDER } from './git-environment.constants.ts'
 import {
 	createScratchRepository,
 	git,
@@ -18,6 +18,7 @@ import {
 	temporaryFolder,
 	writeFiles,
 } from './scratch-repository.ts'
+import { SUITE_FOLDER_CACHES } from './suite-guard/temp-folder-guard.constants.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -301,6 +302,35 @@ describe('npm’s global prefix under the suite setup', () => {
 		expect({ prefix: run.stdout.trim(), exists: existsSync(expected) }).toEqual({
 			prefix: expected,
 			exists: false,
+		})
+	})
+})
+
+describe('npm’s cache under the suite setup', () => {
+	it('npm config get cache under the suite’s environment is a folder of the guarded suite folder, which the leftover check accepts', () => {
+		const expected = join(tmpdir(), SUITE_NPM_CACHE_FOLDER)
+
+		const run = spawnSync('npm', ['config', 'get', 'cache'], {
+			cwd: PACKAGE_ROOT,
+			encoding: 'utf8',
+		})
+
+		expect({
+			cache: run.stdout.trim(),
+			accepted: SUITE_FOLDER_CACHES.includes(SUITE_NPM_CACHE_FOLDER),
+		}).toEqual({ cache: expected, accepted: true })
+	})
+
+	it('NPM_CONFIG_CACHE set by the parent is gone after the setup, the suite’s folder in its place', () => {
+		const printed = afterSetup({
+			environment: { ...process.env, NPM_CONFIG_CACHE: '/somewhere/else' },
+			cwd: PACKAGE_ROOT,
+			body: 'console.log(JSON.stringify({ upper: process.env.NPM_CONFIG_CACHE ?? null, lower: process.env.npm_config_cache ?? null }))',
+		})
+
+		expect(JSON.parse(printed || 'null') as unknown).toEqual({
+			upper: null,
+			lower: join(tmpdir(), SUITE_NPM_CACHE_FOLDER),
 		})
 	})
 })

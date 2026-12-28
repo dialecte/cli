@@ -4,7 +4,8 @@
  * repositories with this process's environment: cleared here, before any test, those commands act
  * on their own folder only. Nor do they read the person's global or system git config (a `dialecte.*` key, an
  * alias, a default branch): the suite sees what a CI machine sees, an empty one, but for its git starting no
- * background maintenance. Nor does npx find a machine-global package: npm's global prefix is an absent folder.
+ * background maintenance. Nor does npx find a machine-global package: npm's global prefix is an absent folder, nor
+ * does npm read the person's cache: it is a folder of the suite's own.
  */
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +21,7 @@ import {
 	DISCOVERY_ENVIRONMENT_VARIABLES,
 	IDENTITY_ENVIRONMENT_VARIABLES,
 	SUITE_GIT_CONFIG_FILE,
+	SUITE_NPM_CACHE_FOLDER,
 	SUITE_NPM_PREFIX_FOLDER,
 } from './git-environment.constants.ts'
 
@@ -54,6 +56,10 @@ process.env[NPM_INSTALL_SWITCH] = NPM_INSTALL_OFF
 // lower-case one wins
 delete process.env.NPM_CONFIG_PREFIX
 process.env.npm_config_prefix = join(tmpdir(), SUITE_NPM_PREFIX_FOLDER)
+
+// npm's cache is the suite's own too, one per run inside the guarded suite folder
+delete process.env.NPM_CONFIG_CACHE
+process.env.npm_config_cache = join(tmpdir(), SUITE_NPM_CACHE_FOLDER)
 
 // the suite may run inside an agent host, which sets its markers in every process it starts: the host a test sees is
 // the one it passes (`detectAgentHosts`), never the one the suite happens to run in

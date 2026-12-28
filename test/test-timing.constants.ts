@@ -181,3 +181,10 @@ export const OWN_SCOPED_STEP_KILL_BOUND_MS = 180_000
  * minutes is far above both.
  */
 export const NPM_PACK_CASE_TIMEOUT = 120_000
+
+/**
+ * The bound of a hook or case that makes a copy of this package (`createPackageCopy`): a guard against a hang, never
+ * a measure of speed. With hard links the copy takes a few seconds; where linking fails the files are copied, which
+ * took 55 to 86 s at a load of 19-24; four minutes is far above both.
+ */
+export const PACKAGE_COPY_TIMEOUT = 240_000
