@@ -33,6 +33,7 @@ export function stationPlanFixtureOf(params: Partial<Omit<StationPlan, 'open'>> 
 		round: null,
 		attempt: 1,
 		worktree: '/work/lot-a',
+		lotFolder: '/store/lot-a',
 		open: {
 			how: 'new',
 			config: {

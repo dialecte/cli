@@ -34,6 +34,7 @@ export function fakePrintAgentOf(params: { script: FakePrintScript }): FakePrint
 			args: [FAKE_AGENT_PATH],
 			env: { FAKE_PRINT_SCRIPT: scriptPath, FAKE_ACP_LOG: logPath },
 			profile: 'claude-code',
+			minimumVersion: '2.1.347',
 		},
 		log,
 		dispose: () => rmSync(folder, { recursive: true, force: true }),

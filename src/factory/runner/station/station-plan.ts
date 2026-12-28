@@ -54,6 +54,7 @@ export function stationPlanOf(params: {
 	if (isStationRefusal(resolved)) return resolved
 	const verdicts = VERDICTS_BY_STATION[station]
 	const vendor = vendorOf({ row, vocabulary })
+	const lotFolder = dirname(prime.files.brief)
 	return {
 		lot: prime.lot,
 		station,
@@ -79,13 +80,14 @@ export function stationPlanOf(params: {
 				station,
 				protectedFolders,
 				worktree: prime.worktree,
-				lotFolder: dirname(prime.files.brief),
+				lotFolder,
 			}),
 		},
 		prompt: stationPromptOf({ prime, station, definition, verdicts, form: 'session' }),
 		printPrompt: stationPromptOf({ prime, station, definition, verdicts, form: 'print' }),
 		verdicts,
 		judges: vocabulary.judges(station),
+		lotFolder,
 		...(vendor !== undefined && { vendor }),
 	}
 }

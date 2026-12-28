@@ -20,7 +20,7 @@ export const RUNNER_DEFINITION = defineCommand({
 		],
 		notes: [
 			"run - runs the station the lot's walk names next as one fresh session of the pinned agent: the station's start and its one paired end are written through the station verb, each attested with the run's session and agent row (a --fallback print run's are not); a refusal before the start records nothing",
-			"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting ends failed and names it",
+			"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, files read in the worktree and the lot folder only, written in the worktree only, an agent too old to keep to that refused, no relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting ends failed and names it",
 			'run - on the agent, one plain listed command runs without asking: every station pwd and ls [<path>], a station that judges also git status, diff, log and show; any other command waits for a person or is refused, and no listed command runs the code of the lot or the cli',
 			'run - on the agent, a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends the station as failed: the turn is cancelled, and what the call did is not undone',
 			"a --fallback print run's tokens show as a lower bound in lot report: its start names the command executor and its end carries no runner record",

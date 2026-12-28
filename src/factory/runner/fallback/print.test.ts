@@ -32,69 +32,126 @@ function configOf(params: Partial<SessionConfig> = {}): SessionConfig {
 	}
 }
 
-/** The words of a config, `model` being the words that follow `--output-format json`. */
-function wordsOf(params: { model: string[]; allowed: string; denied: string }): string[] {
+const LOT_FOLDERS = ['/store/lot-a']
+const TWO_FOLDERS = ['/store/lot a', '/store/b, "c"']
+const EDIT_TOOLS = 'Read,Write,Edit,Glob,Grep,Skill'
+const EDIT_ALLOWED = 'Read,Edit(/**),Glob,Grep,Skill'
+
+/** The settings handed over, parsed, with `readFolders` as the only paths readable outside. */
+function settingsOf(readFolders: readonly string[]): Record<string, unknown> {
+	return {
+		permissions: {
+			ask: ['Bash'],
+			blockReadsOutsideWorkingDirectories: true,
+			blockWritesOutsideWorkingDirectories: true,
+			blockReadsExemptPaths: readFolders,
+		},
+		disableSkillShellExecution: true,
+		autoMemoryEnabled: false,
+		disableClaudeAiConnectors: true,
+		enableArtifact: false,
+	}
+}
+
+/** The words of a config; `form` and `model` follow `-p`. */
+function wordsOf(params: {
+	form?: string[]
+	model?: string[]
+	readFolders?: readonly string[]
+	tools?: string
+	allowed?: string
+	denied?: string
+}): unknown[] {
 	return [
 		'-p',
-		'--output-format',
-		'json',
-		...params.model,
+		...(params.form ?? ['--output-format', 'json']),
+		...(params.model ?? ['--model', 'sonnet']),
 		'--permission-mode',
 		'default',
 		'--setting-sources',
 		'',
+		'--settings',
+		settingsOf(params.readFolders ?? LOT_FOLDERS),
+		'--strict-mcp-config',
+		'--tools',
+		params.tools ?? EDIT_TOOLS,
 		'--allowedTools',
-		params.allowed,
+		params.allowed ?? EDIT_ALLOWED,
 		'--disallowedTools',
-		params.denied,
+		params.denied ?? 'Bash,EnterPlanMode',
 	]
 }
 
+/** The words with the settings text parsed; a refusal as it is. */
+function readableOf(words: ReturnType<typeof printWordsOf>): unknown {
+	if ('refusal' in words) return words
+	return words.map((word, index) => (words[index - 1] === '--settings' ? JSON.parse(word) : word))
+}
+
 describe('printWordsOf: a station config -> the words of the print form (F-1a, F-1c)', () => {
-	it.each<{ name: string; resolved: ResolvedTier; config: SessionConfig; words: string[] }>([
+	it.each<{
+		name: string
+		resolved?: ResolvedTier
+		config?: Partial<SessionConfig>
+		readFolders?: readonly string[]
+		output?: 'json' | 'stream-json'
+		words: unknown[]
+	}>([
 		{
-			name: 'edit access on sonnet -> default mode, no settings sources, the access tools but Bash, Bash and plan mode denied',
-			resolved: SONNET,
-			config: configOf(),
-			words: wordsOf({
-				model: ['--model', 'sonnet'],
-				allowed: 'Read,Write,Edit,Glob,Grep,Skill',
-				denied: 'Bash,EnterPlanMode',
-			}),
+			name: 'edit access -> both blocks, no MCP server, writes approved in the session folder only',
+			words: wordsOf({}),
 		},
 		{
-			name: 'review access -> its tools but Bash',
-			resolved: SONNET,
-			config: configOf({ access: 'review' }),
-			words: wordsOf({
-				model: ['--model', 'sonnet'],
-				allowed: 'Read,Glob,Grep,Skill',
-				denied: 'Bash,EnterPlanMode',
-			}),
+			name: 'review access -> no Edit offered or approved, the blocks and MCP words kept',
+			config: { access: 'review' },
+			words: wordsOf({ tools: 'Read,Glob,Grep,Skill', allowed: 'Read,Glob,Grep,Skill' }),
 		},
 		{
-			name: 'a denied tool -> left out of the allowed ones and named in the denied ones',
-			resolved: SONNET,
-			config: configOf({ deny: ['Write'] }),
+			name: 'Write denied -> not offered and named denied, the Edit rule kept',
+			config: { deny: ['Write'] },
 			words: wordsOf({
-				model: ['--model', 'sonnet'],
-				allowed: 'Read,Edit,Glob,Grep,Skill',
+				tools: 'Read,Edit,Glob,Grep,Skill',
 				denied: 'Bash,Write,EnterPlanMode',
+			}),
+		},
+		{
+			name: 'Edit denied -> no write approved',
+			config: { deny: ['Edit'] },
+			words: wordsOf({
+				tools: 'Read,Write,Glob,Grep,Skill',
+				allowed: 'Read,Glob,Grep,Skill',
+				denied: 'Bash,Edit,EnterPlanMode',
 			}),
 		},
 		{
 			name: 'a tier with an effort -> --effort after --model',
 			resolved: SONNET_HIGH,
-			config: configOf(),
-			words: wordsOf({
-				model: ['--model', 'sonnet', '--effort', 'high'],
-				allowed: 'Read,Write,Edit,Glob,Grep,Skill',
-				denied: 'Bash,EnterPlanMode',
-			}),
+			words: wordsOf({ model: ['--model', 'sonnet', '--effort', 'high'] }),
 		},
-	])('$name', ({ resolved, config, words }) => {
-		expect(printWordsOf({ profile: 'claude-code', resolved, config })).toEqual(words)
-	})
+		{
+			name: 'two read folders with a space, a comma and a quote -> both kept as given',
+			readFolders: TWO_FOLDERS,
+			words: wordsOf({ readFolders: TWO_FOLDERS }),
+		},
+		{
+			name: 'the stream form asked -> stream-json with --verbose, the rest as edit access',
+			output: 'stream-json',
+			words: wordsOf({ form: ['--output-format', 'stream-json', '--verbose'] }),
+		},
+	])(
+		'$name',
+		({ resolved = SONNET, config, readFolders = LOT_FOLDERS, output = 'json', words }) => {
+			const said = printWordsOf({
+				profile: 'claude-code',
+				resolved,
+				config: configOf(config),
+				readFolders,
+				output,
+			})
+
+			expect(readableOf(said)).toEqual(words)
+		},
+	)
 })
 
 describe('printWordsOf: a config the print form cannot carry -> refused (F-1b)', () => {
@@ -115,9 +172,9 @@ describe('printWordsOf: a config the print form cannot carry -> refused (F-1b)',
 			config: configOf(),
 		},
 	])('$name', ({ profile, config }) => {
-		expect(printWordsOf({ profile, resolved: SONNET, config })).toMatchObject({
-			refusal: 'profile-cannot-carry',
-		})
+		expect(
+			printWordsOf({ profile, resolved: SONNET, config, readFolders: LOT_FOLDERS }),
+		).toMatchObject({ refusal: 'profile-cannot-carry' })
 	})
 })
 
@@ -130,29 +187,15 @@ function planOf(params: {
 	return { ...plan, open: { ...plan.open, resolved: params.resolved } }
 }
 
+const TIER_WORDS = ['--executor', 'command', '--tier', 'standard', '--model', 'sonnet']
+const VENDOR_WORDS = ['--vendor', 'anthropic', '--agent', AGENT_TEXT]
+
 describe('printStartWordsOf: a plan -> the start words of a print run, with no session (F-1c)', () => {
 	it.each<{ name: string; plan: StationPlan; words: string[] }>([
 		{
 			name: 'step 1 with an effort and a vendor -> --effort after --model and the print agent text',
 			plan: planOf({ resolved: SONNET_HIGH }),
-			words: [
-				'--step',
-				'1',
-				'--attempt',
-				'1',
-				'--executor',
-				'command',
-				'--tier',
-				'standard',
-				'--model',
-				'sonnet',
-				'--effort',
-				'high',
-				'--vendor',
-				'anthropic',
-				'--agent',
-				AGENT_TEXT,
-			],
+			words: ['--step', '1', '--attempt', '1', ...TIER_WORDS, '--effort', 'high', ...VENDOR_WORDS],
 		},
 		{
 			name: 'round 2, no attempt, no effort -> no --attempt and no --effort',
@@ -160,20 +203,7 @@ describe('printStartWordsOf: a plan -> the start words of a print run, with no s
 				resolved: SONNET,
 				plan: { station: 'fixer', step: null, round: 2, attempt: null },
 			}),
-			words: [
-				'--round',
-				'2',
-				'--executor',
-				'command',
-				'--tier',
-				'standard',
-				'--model',
-				'sonnet',
-				'--vendor',
-				'anthropic',
-				'--agent',
-				AGENT_TEXT,
-			],
+			words: ['--round', '2', ...TIER_WORDS, ...VENDOR_WORDS],
 		},
 	])('$name', ({ plan, words }) => {
 		expect(printStartWordsOf({ plan, agentId: 'claude-print' })).toEqual(words)

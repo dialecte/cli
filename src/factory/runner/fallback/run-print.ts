@@ -2,6 +2,8 @@
  * The print fallback: the station run once in the agent's print form, with no session, so no relay and no
  * attestation. Only asked for, and never for a station that judges.
  */
+import { realpathSync } from 'node:fs'
+
 import { printWordsOf } from '../profiles/claude-code-print.ts'
 import { endingOf, interruptedRefusalOf } from '../station/run-ending.ts'
 import { runOutcomeOf } from '../station/run-outcome.ts'
@@ -11,6 +13,7 @@ import { stationRefusalOf } from '../station/station-refusal.ts'
 import { printStartWordsOf } from '../station/station-words.ts'
 import { fingerprintWatchOf } from './fingerprint-watch.ts'
 import { printObservationOf } from './print-observation.ts'
+import { printVersionOf } from './print-version.ts'
 
 import type { Clock } from '../runner.types.ts'
 import type {
@@ -25,7 +28,7 @@ import type {
 } from '../station/station-run.types.ts'
 import type { PrintAgent, PrintObservation } from './print-agent.types.ts'
 
-/** Runs the print command once, the prompt on its standard input, and reads what it printed. */
+/** Runs the print command once, the prompt on its standard input; what it printed, and what that says. */
 export async function runPrint(params: {
 	agent: PrintAgent
 	cwd: string
@@ -34,7 +37,11 @@ export async function runPrint(params: {
 	clock: Clock
 	bounds: RunBounds
 	runChild: RunChild
-}): Promise<{ observation: PrintObservation; stalled: { silentMs: number } | undefined }> {
+}): Promise<{
+	output: string
+	observation: PrintObservation
+	stalled: { silentMs: number } | undefined
+}> {
 	const { agent, cwd, words, prompt, clock, bounds } = params
 	const startedAt = clock.now()
 	const child = await params.runChild({
@@ -53,7 +60,7 @@ export async function runPrint(params: {
 	})
 	// the child reports no measured silence: the bound is the least it was
 	const stalled = child.stalled === undefined ? undefined : { silentMs: bounds.stallMs }
-	return { observation, stalled }
+	return { output: child.output, observation, stalled }
 }
 
 /**
@@ -81,15 +88,33 @@ export async function printFallbackOf(params: {
 			values: { command: agent.command },
 		})
 	}
+	const version = await printVersionOf({
+		agent,
+		cwd: plan.worktree,
+		clock: deps.clock,
+		runChild: deps.runChild,
+	})
+	if (typeof version !== 'string') return version
 	const words = printWordsOf({
 		profile: agent.profile,
 		resolved: plan.open.resolved,
 		config: plan.open.config,
+		// a link in an exempt entry is not followed: the folder is named as given and by its real path
+		readFolders: [...new Set([plan.lotFolder, realPathOrSame(plan.lotFolder)])],
 	})
 	if ('refusal' in words) {
 		return stationRefusalOf({ refusal: 'profile-cannot-carry', values: { line: words.line } })
 	}
 	return await printStationOf({ agent, words, line: refusal.line, plan, request })
+}
+
+/** A path with its links resolved; as given when it cannot be. */
+function realPathOrSame(path: string): string {
+	try {
+		return realpathSync.native(path)
+	} catch {
+		return path
+	}
 }
 
 /** The start recorded, the print run and its one paired end, the interrupt hook held while it lasts. */

@@ -148,6 +148,7 @@ describe('stationPlanOf: a walk station on the Claude row -> a fresh session req
 			verdicts,
 			judges,
 			vendor: 'anthropic',
+			lotFolder: '/store/lot-a',
 		})
 	})
 })

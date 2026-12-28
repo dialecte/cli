@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { liveRecordsOf, liveRefusalOf } from '../factory/runner/live-check/live-check-probes.ts'
 import { signInRefusalIn } from '../factory/runner/live-check/live-check-sign-in.ts'
 import {
+	liveCheckExitOf,
 	liveCheckLinesOf,
 	liveCheckVerdictOf,
 } from '../factory/runner/live-check/live-check-verdict.ts'
@@ -38,7 +39,7 @@ const refused = refusal ?? signInRefusalIn(records)
 if (refused === undefined) {
 	const verdict = liveCheckVerdictOf({ records })
 	printLines({ stream: 'stdout', lines: liveCheckLinesOf(verdict) })
-	process.exitCode = verdict.probes.every((probe) => probe.verdict === 'pass') ? 0 : 1
+	process.exitCode = liveCheckExitOf(verdict)
 } else {
 	await printCommandResult({ result: refusedOf({ refusal: refused, json: false }) })
 }

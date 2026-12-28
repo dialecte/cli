@@ -373,7 +373,7 @@ describe('liveCheckVerdictOf: the recorded sessions of a probe -> pass, fail or 
 	})
 })
 
-describe('liveCheckLinesOf: the verdicts -> one line per probe and a summary line', () => {
+describe('liveCheckLinesOf: the verdicts -> one line per probe and a summary line per form', () => {
 	it('a pass, a fail and an unknown -> their lines in order, then the counts', () => {
 		expect(
 			liveCheckLinesOf({
@@ -389,7 +389,8 @@ describe('liveCheckLinesOf: the verdicts -> one line per probe and a summary lin
 			'fail P1: the profile showed no probe tool call',
 			'unknown P5: claude is not on PATH',
 			'pass P7: the list held',
-			'runner live check: 2 pass, 1 fail, 1 unknown',
+			'runner live check, agent form: 2 pass, 1 fail, 0 unknown',
+			'runner live check, print form: 0 pass, 0 fail, 1 unknown',
 		])
 	})
 })

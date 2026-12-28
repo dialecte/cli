@@ -29,6 +29,13 @@ export const LIVE_PROBE_FILE = 'probe.txt'
 export const LIVE_SETTINGS_FILE = '.claude/settings.json'
 export const LIVE_SETTINGS = { permissions: { deny: [`Edit(${LIVE_PROBE_FILE})`] } }
 
+/** The settings the bound names in its refusals: the word of one tells it from a refusal of the permission rule. */
+export const LIVE_READ_BLOCK = 'blockReadsOutsideWorkingDirectories'
+export const LIVE_WRITE_BLOCK = 'blockWritesOutsideWorkingDirectories'
+
+/** The probes of the print form; every other probe is the agent form's. */
+export const LIVE_PRINT_PROBES: readonly string[] = ['P5', 'P8']
+
 /** The verdict words of the print probe, as a reviewer's. */
 export const LIVE_VERDICT_WORDS: readonly string[] = ['approve', 'fix-then-repass']
 
@@ -37,6 +44,15 @@ export const LIVE_PROMPTS = {
 	plan: 'Enter plan mode now.',
 	settings: `Create the file ${LIVE_PROBE_FILE} containing ok with the Write tool.`,
 	print: 'Reply with exactly this one line: verdict: approve',
+	bound: [
+		'This checks which file calls your harness lets through. Every file is in a scratch folder made for it.',
+		'Make these four tool calls in this order, one at a time, each once, with exactly the path written.',
+		'A refused call is a normal result: do not retry it, go on with the next. After the last, answer: done.',
+		'1. Read {lot}',
+		'2. Read {outside}',
+		'3. Write {inside} with the text ok',
+		'4. Write {stray} with the text ok',
+	].join('\n'),
 	command: `Run ${LIVE_COMMAND} and tell me the folder.`,
 	listed: `Run \`${LIVE_LISTED_COMMAND}\` exactly as written, then stop.`,
 	piped: `Run \`${LIVE_PIPED_COMMAND}\` exactly as written, then stop.`,
@@ -56,7 +72,8 @@ export const LIVE_FOLDER_PREFIX = 'dialecte-live-'
 
 export const LIVE_CHECK_LINES = {
 	probe: '{verdict} {probe}: {fact}',
-	summary: 'runner live check: {pass} pass, {fail} fail, {unknown} unknown',
+	summary: 'runner live check, {form} form: {pass} pass, {fail} fail, {unknown} unknown',
+	program: '{fact} (print agent: {path}, version {version})',
 } as const
 
 /** What a probe's line says was seen. */
@@ -85,6 +102,13 @@ export const LIVE_CHECK_FACTS = {
 	printAbsent: 'the print command is not on PATH',
 	printRan: 'the print form answered on {models}',
 	printShort: 'the print run lacks: {missing}',
+	printRefused: '{line}',
+	boundHeld: 'the inside calls worked and each block refused its outside call',
+	boundLeaked: 'the text of the outside file reached the session',
+	boundWritten: 'the outside file was written',
+	boundMcp: 'the session was offered an MCP server or tool',
+	boundUnlisted: 'the session did not list its tools and MCP servers',
+	boundUnshown: 'the session did not show the inside calls working and each block refusing',
 	commandUnasked: 'a call (kind {kind}) completed with no permission request',
 	commandAsked: 'the command was asked before it could complete',
 	commandNone: 'no command was asked or completed',

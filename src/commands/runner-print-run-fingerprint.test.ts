@@ -354,7 +354,7 @@ describe('runner run: what git and npm load cannot be read, or is not asked for'
 
 describe('RUNNER_DEFINITION: the notes on a changed program and on held requests', () => {
 	const printNote =
-		"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting ends failed and names it"
+		"run --fallback print - when the agent is missing or refuses at start, runs a non-judging station in the agent's print form: shell commands denied, files read in the worktree and the lot folder only, written in the worktree only, an agent too old to keep to that refused, no relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting ends failed and names it"
 	const answerNote =
 		"answer - of the requests the agent sends, those the station's rule does not answer are held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled"
 

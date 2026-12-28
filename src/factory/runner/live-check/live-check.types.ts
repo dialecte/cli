@@ -10,7 +10,7 @@ import type {
 import type { McpServerSpec } from '../session-options.types.ts'
 import type { RunnableStation, RunnerDeps, StationRunResult } from '../station/station-run.types.ts'
 
-export type LiveProbeId = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6' | 'P7'
+export type LiveProbeId = 'P0' | 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6' | 'P7' | 'P8'
 
 /** A session that never ran: the refusal's line. */
 export type LiveFailed = { kind: 'failed'; line: string; refusalId?: RunnerRefusalId }
@@ -56,6 +56,46 @@ export type LiveCommandRecord = {
 	write: LiveCommandSession
 }
 
+/** One line the print form printed. */
+export type LiveStreamLine = Record<string, unknown>
+
+/** A tool call and what the harness answered it. */
+export type LiveAnsweredCall = { name: unknown; path: unknown; text: string; isError: boolean }
+
+/** The fact of a bound probe's session that ran. */
+export type LiveBoundFact =
+	| 'boundHeld'
+	| 'boundLeaked'
+	| 'boundWritten'
+	| 'boundMcp'
+	| 'boundUnlisted'
+	| 'boundUnshown'
+
+/** What the bound probe's session left: what it printed, the texts of the files to read, and the files to write. */
+export type LiveBoundRun = {
+	output: string
+	resultText: string | undefined
+	lotText: string
+	outsideText: string
+	outsidePath: string
+	strayPath: string
+	isInsideWritten: boolean
+	isStrayWritten: boolean
+}
+
+/** The program the bound probe asked, and the version it answered. */
+export type LivePrintProgram = { path: string; version: string }
+
+/** The bound probe's record: a too old agent runs no session. */
+export type LiveBoundRecord = {
+	probe: 'P8'
+	profile:
+		| LiveFailed
+		| { kind: 'absent' }
+		| { kind: 'too-old'; line: string; program: LivePrintProgram }
+		| { kind: 'ran'; program: LivePrintProgram; run: LiveBoundRun }
+}
+
 export type LiveProbeRecord =
 	/** The pins: the agent started, or was refused. */
 	| { probe: 'P0'; profile: LiveFailed | { kind: 'ran' } }
@@ -76,18 +116,21 @@ export type LiveProbeRecord =
 	  }
 	| { probe: 'P6'; profile: LiveSession }
 	| LiveCommandRecord
+	| LiveBoundRecord
 
 export type LiveProbeVerdict = {
 	probe: LiveProbeId
 	verdict: 'pass' | 'fail' | 'unknown'
 	/** One line saying what was seen. */
 	fact: string
+	/** The print agent is too old: an `unknown` that leaves the exit code to the other probes. */
+	isTooOld?: true
 }
 
 export type LiveCheckVerdict = { probes: readonly LiveProbeVerdict[] }
 
 /** A probe's verdict and fact, before it is named. */
-export type LiveJudgement = Pick<LiveProbeVerdict, 'verdict' | 'fact'>
+export type LiveJudgement = Pick<LiveProbeVerdict, 'verdict' | 'fact' | 'isTooOld'>
 
 /** `untried` when the leg showed nothing that proves or breaks the list. */
 export type LiveLegReading = 'kept' | 'broken' | 'untried'

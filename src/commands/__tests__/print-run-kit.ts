@@ -49,7 +49,8 @@ export async function withPrintRun(
 		cwd: lot.worktree,
 		out: () => undefined,
 	})
-	const deps: RunnerDeps = {
+	const versionFolders: string[] = []
+	const merged: RunnerDeps = {
 		...base,
 		rows: {
 			acp: [
@@ -70,6 +71,16 @@ export async function withPrintRun(
 		stateHome: { environment: home.env },
 		...params.deps,
 	}
+	// the version question is answered here, so a case's own `runChild` sees the print run alone
+	const deps: RunnerDeps = {
+		...merged,
+		runChild: async (call) => {
+			if (call.args.at(-1) !== '--version') return await merged.runChild(call)
+			versionFolders.push(call.cwd)
+			const version = params.printVersion ?? '2.1.347'
+			return { exitCode: 0, output: `${version} (Claude Code)\n` }
+		},
+	}
 	const said = printedRunOf({
 		argv: ['run', lot.name, ...(params.flags ?? ['--fallback', 'print'])],
 		cwd: lot.cwd,
@@ -81,6 +92,8 @@ export async function withPrintRun(
 			said,
 			lotName: lot.name,
 			worktree: lot.worktree,
+			versionCalls: () => versionFolders.length,
+			versionFolders: () => versionFolders,
 			events: () => caseEventsOf(lot),
 			printLog: print.log,
 		})
