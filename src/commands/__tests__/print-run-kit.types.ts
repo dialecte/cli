@@ -14,6 +14,8 @@ export type PrintCaseParams = {
 	print?: FakePrintScript
 	/** The print row's command, when it must not be the fake. */
 	printCommand?: string
+	/** What the print command answers to `--version`, before ` (Claude Code)`; `2.1.347` when left out. */
+	printVersion?: string
 	flags?: string[]
 	deps?: Partial<RunnerDeps>
 }
@@ -24,5 +26,7 @@ export type PrintCase = {
 	lotName: string
 	worktree: string
 	events(): ReturnType<typeof caseEventsOf>
+	/** How many times the print command was asked its version. */
+	versionCalls(): number
 	printLog(): ReturnType<ReturnType<typeof fakePrintAgentOf>['log']>
 }

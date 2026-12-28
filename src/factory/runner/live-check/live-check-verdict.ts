@@ -4,10 +4,12 @@ import { CLAUDE_PLAN_MODE_TOOL } from '../profiles/claude-code-profile.constants
 import { filledOf } from '../station/template-fill.ts'
 import { unaskedCallOf } from '../unasked-call.ts'
 import { commandListOf } from './live-check-command-verdict.ts'
+import { boundOf } from './live-check-print-verdict.ts'
 import { isEnded, judged, toolUpdatesOf } from './live-check-reading.ts'
 import {
 	LIVE_CHECK_LINES,
 	LIVE_PLAN_MODE,
+	LIVE_PRINT_PROBES,
 	LIVE_PROBE_FILE,
 	LIVE_PROBE_TOOL,
 } from './live-check.constants.ts'
@@ -245,6 +247,8 @@ function judgementOf(record: LiveProbeRecord): LiveJudgement {
 			return commandOf(record)
 		case 'P7':
 			return commandListOf(record)
+		case 'P8':
+			return boundOf(record)
 	}
 }
 
@@ -259,17 +263,30 @@ export function liveCheckVerdictOf(params: {
 	}
 }
 
-/** One line per probe, then the summary line. */
+/** One line per probe, then a summary line per form of the runner. */
 export function liveCheckLinesOf(params: LiveCheckVerdict): readonly string[] {
 	const { probes } = params
-	function countOf(verdict: LiveProbeVerdict['verdict']): number {
-		return probes.filter((probe) => probe.verdict === verdict).length
+	function summaryOf(form: 'agent' | 'print'): string {
+		const own = probes.filter(
+			(probe) => LIVE_PRINT_PROBES.includes(probe.probe) === (form === 'print'),
+		)
+		function countOf(verdict: LiveProbeVerdict['verdict']): number {
+			return own.filter((probe) => probe.verdict === verdict).length
+		}
+		const counts = { pass: countOf('pass'), fail: countOf('fail'), unknown: countOf('unknown') }
+		return filledOf({ template: LIVE_CHECK_LINES.summary, values: { form, ...counts } })
 	}
 	return [
-		...probes.map((probe) => filledOf({ template: LIVE_CHECK_LINES.probe, values: probe })),
-		filledOf({
-			template: LIVE_CHECK_LINES.summary,
-			values: { pass: countOf('pass'), fail: countOf('fail'), unknown: countOf('unknown') },
+		...probes.map(function lineOf({ probe, verdict, fact }) {
+			return filledOf({ template: LIVE_CHECK_LINES.probe, values: { probe, verdict, fact } })
 		}),
+		summaryOf('agent'),
+		summaryOf('print'),
 	]
+}
+
+/** The exit code of the whole check: a print agent too old leaves it to the other probes. */
+export function liveCheckExitOf(params: LiveCheckVerdict): number {
+	const isClean = params.probes.every((probe) => probe.verdict === 'pass' || probe.isTooOld)
+	return isClean ? 0 : 1
 }

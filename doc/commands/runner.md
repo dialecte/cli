@@ -22,9 +22,10 @@ runner - Run the station a lot names next as one session of the pinned agent
         with the run's session and agent row (a --fallback print run's are not); a refusal before
         the start records nothing
   run --fallback print - when the agent is missing or refuses at start, runs a non-judging station
-    in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no
-    relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a
-    git setting ends failed and names it
+    in the agent's print form: shell commands denied, files read in the worktree and the lot folder
+    only, written in the worktree only, an agent too old to keep to that refused, no relay, start
+    and end recorded without the attestation; a run that changed a hook, .npmrc or a git setting
+    ends failed and names it
   run - on the agent, one plain listed command runs without asking: every station pwd and ls
         [<path>], a station that judges also git status, diff, log and show; any other command waits
         for a person or is refused, and no listed command runs the code of the lot or the cli

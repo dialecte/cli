@@ -58,6 +58,10 @@ export const STATION_RUN_REFUSALS = {
 	'judgement-no-work-tree': '{cwd} is in no git work tree: a judgement reads the code of one',
 	'answer-from-agent': 'a runner agent cannot drive a runner session: this command runs inside one',
 	'print-not-installed': '{command} is not on PATH: the print form cannot run either',
+	'print-version-too-old':
+		'{command} is version {version}: the print form needs {minimum} or later, which can keep the file tools inside the worktree: a person has to update it',
+	'print-version-unreadable':
+		'{command} --version gave no version: the print form cannot tell whether its file tools can be bounded',
 	'print-cannot-judge':
 		'the station {station} judges, and the print form has no session to attest its verdict: run it on the agent',
 	'profile-cannot-carry': '{line}',

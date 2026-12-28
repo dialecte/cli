@@ -49,6 +49,8 @@ export type StationPlan = {
 	attempt: number | null
 	/** `Prime.worktree`, absolute: the agent's working folder. */
 	worktree: string
+	/** The folder of the lot's brief: read by the station, never written. */
+	lotFolder: string
 	open: OpenSession
 	prompt: string
 	/** The prompt of the same station in the print form. */

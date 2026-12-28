@@ -2,14 +2,12 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { runPrint } from '../fallback/run-print.ts'
-import { printWordsOf } from '../profiles/claude-code-print.ts'
 import { runStationSession } from '../station/run-station-session.ts'
 import { runRefusalOf } from '../station/start-refusal.ts'
 import { stationPlanOf } from '../station/station-plan.ts'
 import { isStationRefusal, stationRefusalOf } from '../station/station-refusal.ts'
-import { verdictOf } from '../station/verdict-line.ts'
 import { commandListProbe } from './live-check-command-probe.ts'
+import { boundProbe, printProbe } from './live-check-print-probe.ts'
 import {
 	BOUNDS,
 	failedOf,
@@ -28,7 +26,6 @@ import {
 	LIVE_SETTINGS,
 	LIVE_SETTINGS_FILE,
 	LIVE_TIER,
-	LIVE_VERDICT_WORDS,
 } from './live-check.constants.ts'
 
 import type { Prime } from '../../json-schema/generated/prime.schema.generated.ts'
@@ -213,36 +210,6 @@ async function stationProbe(context: LiveContext): Promise<LiveProbeRecord> {
 	})
 }
 
-/** One run of the print form with the words of a `read` session. */
-async function printProbe(context: LiveContext): Promise<LiveProbeRecord> {
-	const [agent] = context.rows.print
-	if (agent === undefined || context.findExecutable({ word: agent.command }) === undefined) {
-		return { probe: 'P5', profile: { kind: 'absent' } }
-	}
-	return await inFolder(context, async function print(folder) {
-		const { config } = openOf({ folder, access: 'read' })
-		const words = printWordsOf({ profile: agent.profile, resolved: LIVE_TIER, config })
-		if ('refusal' in words) return { probe: 'P5', profile: failedOf(words) }
-		const { observation } = await runPrint({
-			agent,
-			cwd: folder,
-			words,
-			prompt: LIVE_PROMPTS.print,
-			clock: context.clock,
-			bounds: BOUNDS,
-			runChild: context.runChild,
-		})
-		const verdict = verdictOf({
-			text: observation.resultText ?? '',
-			allowed: LIVE_VERDICT_WORDS,
-		})
-		return {
-			probe: 'P5',
-			profile: { kind: 'ran', observation, ...(verdict !== undefined && { verdict }) },
-		}
-	})
-}
-
 async function commandProbe(context: LiveContext): Promise<LiveProbeRecord> {
 	const { profile: row } = rowsOf(context)
 	const profile = await inFolder(context, async function command(folder) {
@@ -267,6 +234,7 @@ export async function liveRecordsOf(context: LiveContext): Promise<readonly Live
 		await settingsProbe(context),
 		await stationProbe(context),
 		await printProbe(context),
+		await boundProbe(context),
 		await commandProbe(context),
 		await commandListProbe(context),
 	]
