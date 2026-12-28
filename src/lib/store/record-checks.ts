@@ -39,7 +39,7 @@ export function transitionDamageOf(transition: Transition): string | undefined {
 	const { question } = transition
 	if (question !== null && question !== undefined) {
 		if (!isQuestionId(question.id)) return RECORD_DAMAGE_REASONS.questionId
-		if (!Object.hasOwn(QUESTION_AUDIENCE_NAMES, question.audience))
+		if (!isNameOf({ names: QUESTION_AUDIENCE_NAMES, value: question.audience }))
 			return RECORD_DAMAGE_REASONS.audience
 	}
 	if (!isPosition(transition.position)) return RECORD_DAMAGE_REASONS.position
@@ -79,7 +79,7 @@ export function answerDamageOf(file: AnswerFile): string | undefined {
 
 /** Why the registry entry naming the lot does not hold: an unknown state, or a written time the store does not write. */
 export function entryDamageOf(entry: StoreEntry): string | undefined {
-	if (!Object.hasOwn(HANDOVER_ENTRY_STATE_NAMES, entry.state))
+	if (!isNameOf({ names: HANDOVER_ENTRY_STATE_NAMES, value: entry.state }))
 		return RECORD_DAMAGE_REASONS.entryState
 	// a reader leaves an entry without `written` empty: only a time present is checked
 	if (entry.written !== '' && !isStoreTime(entry.written)) return RECORD_DAMAGE_REASONS.entryWritten
@@ -111,6 +111,11 @@ export function scenarioDamageOf(scenario: ScenarioRead): string | undefined {
 			isCount(step.durationMs),
 	)
 	return playable ? undefined : RECORD_DAMAGE_REASONS.scenario
+}
+
+/** Whether `value` is one of `names`: a string first, `Object.hasOwn` turns any key into one. */
+function isNameOf(params: { names: object; value: unknown }): boolean {
+	return typeof params.value === 'string' && Object.hasOwn(params.names, params.value)
 }
 
 /** Whether `value` is a question id: `q<k>`, k 1 or more. */
