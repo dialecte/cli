@@ -87,6 +87,9 @@ export function routeTaken(params: {
 
 	if (next.kind === 'check' && next.check === 'tdd-green-and-gate-fast')
 		return [...timeline, checked({ check: 'tdd-green' }), checked({ check: 'gate-fast' })]
+	// a red run again carries the tests the last review read: the ones it was asked for
+	if (next.kind === 'check' && next.check === 'tdd-red')
+		return [...timeline, checked({ check: 'tdd-red', tests: testsOfLastReview(timeline) })]
 	if (next.kind === 'check' && next.check !== null)
 		return [...timeline, checked({ check: next.check as CheckName })]
 	if (next.kind === 'station' && next.station !== null) {
@@ -112,6 +115,13 @@ export function routeTaken(params: {
 function testsOfLastRed(timeline: TimelineEntry[]): string | undefined {
 	for (const entry of [...timeline].reverse())
 		if (entry.kind === 'check' && entry.check === 'tdd-red') return entry.tests
+
+	return undefined
+}
+
+function testsOfLastReview(timeline: TimelineEntry[]): string | undefined {
+	for (const entry of [...timeline].reverse())
+		if (entry.kind === 'station.end' && entry.station === 'test-reviewer') return entry.tests
 
 	return undefined
 }

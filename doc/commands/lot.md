@@ -914,6 +914,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     with neither, and with a word of its own says that this review covers nothing; these lines are
     in uncheckedLines under --json and no event records them; a simulated lot with no worktree, or
     one whose worktree folder is gone, records neither
+  station status - a red records the fingerprint of the lot's test code: a test review of those same
+    tests stands for it, before or after the red, so unchanged tests are not reviewed twice; an
+    approve with no tests recorded is asked again, an approve of other tests asks a new tdd red (the
+    test-writer once an edit station closed the window), and no approve before an implementer's back
+    stands
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and

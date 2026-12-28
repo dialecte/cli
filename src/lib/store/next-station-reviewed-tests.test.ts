@@ -33,6 +33,7 @@ const BASE_RECORDS: StationRecords = {
 
 const TESTS_A = 'a'.repeat(64)
 const TESTS_B = 'b'.repeat(64)
+const TESTS_C = 'c'.repeat(64)
 
 const IMPLEMENTER = {
 	kind: 'station',
@@ -52,6 +53,18 @@ const WRITER_BACK = {
 	step: 1,
 	why: 'test review back 1 of 2',
 } as const
+const NEW_RED = {
+	kind: 'check',
+	check: 'tdd-red',
+	step: 1,
+	why: 'step 1: the review approved other tests than the red read, a new tdd red is needed',
+} as const
+const TEST_WRONG = {
+	kind: 'station',
+	station: 'test-writer',
+	step: 1,
+	why: 'the implementer says a test is wrong',
+} as const
 
 function written(step = 1): TimelineEntry[] {
 	return ended({ station: 'test-writer', step })
@@ -69,11 +82,25 @@ function implementer(verdict?: StationVerdict): TimelineEntry[] {
 	return ended({ station: 'implementer', step: 1, verdict })
 }
 
-/** A person's skip of the step's test review: an approving end recorded alone, with no tests. */
-function skip(): TimelineEntry[] {
-	const [, end] = ended({ station: 'test-reviewer', step: 1, verdict: 'approve', run: 'skip-1' })
+/** An approving test review end recorded alone: its start line is absent or damaged. */
+function endAlone(tests?: string): TimelineEntry[] {
+	const [, end] = ended({ station: 'test-reviewer', step: 1, verdict: 'approve', tests })
 	return [end]
 }
+
+/** A person's skip of the step's test review: an approving end recorded alone, with no tests. */
+function skip(): TimelineEntry[] {
+	return endAlone()
+}
+
+/** Step 1 written, proved red, approved, implemented and green. */
+const IMPLEMENTED: TimelineEntry[] = [
+	...written(),
+	red(TESTS_A),
+	...review('approve', TESTS_A),
+	...implementer(),
+	checked({ check: 'tdd-green' }),
+]
 
 function row(name: string, timeline: TimelineEntry[], expected: Row['expected']): Row {
 	return { name, records: { timeline }, expected }
@@ -120,9 +147,82 @@ const ROWS: Row[] = [
 		REVIEW,
 	),
 	row(
-		'an approve after the red that read other tests: the review is asked',
+		'an approve after the red that read other tests: a new red is asked, not a second review',
 		[...written(), red(TESTS_B), ...review('approve', TESTS_A)],
+		NEW_RED,
+	),
+	row(
+		'the red of the approved tests after that: the implementer',
+		[...written(), red(TESTS_B), ...review('approve', TESTS_A), red(TESTS_A)],
+		IMPLEMENTER,
+	),
+	row(
+		'a red of third tests after that approve: the review is asked',
+		[...written(), red(TESTS_B), ...review('approve', TESTS_A), red(TESTS_C)],
 		REVIEW,
+	),
+	row(
+		'an approve on other tests after an edit station since the writer: the test-writer',
+		[...written(), red(TESTS_B), ...review('approve', TESTS_A), ...implementer('failed')],
+		{
+			kind: 'station',
+			station: 'test-writer',
+			step: 1,
+			why: 'test-writer step 1 ended, red not proved; the implementer start after it closed its window',
+		},
+	),
+	row(
+		'an approve on other tests of a step already implemented: a new red is asked',
+		[...IMPLEMENTED, ...written(), red(TESTS_B), ...review('approve', TESTS_C)],
+		NEW_RED,
+	),
+	row(
+		'the red of the approved tests on a step already implemented: the green is asked',
+		[...IMPLEMENTED, ...written(), red(TESTS_B), ...review('approve', TESTS_C), red(TESTS_C)],
+		{ kind: 'check', check: 'tdd-green', step: 1 },
+	),
+	row(
+		'a back, a rewrite that left the tests unchanged, an approve on others: a new red is asked',
+		[
+			...written(),
+			red(TESTS_A),
+			...review('back', TESTS_A),
+			...written(),
+			red(TESTS_A),
+			...review('approve', TESTS_B),
+		],
+		NEW_RED,
+	),
+	row(
+		'an implementer back after an approve that followed the red: the test-writer',
+		[...written(), red(TESTS_A), ...review('approve', TESTS_A), ...implementer('back')],
+		TEST_WRONG,
+	),
+	row(
+		'an implementer back after an approve that preceded the red: the test-writer',
+		[...written(), ...review('approve', TESTS_A), red(TESTS_A), ...implementer('back')],
+		TEST_WRONG,
+	),
+	row(
+		'a review with no tests after an implementer back: the test-writer',
+		[
+			...written(),
+			red(TESTS_A),
+			...review('approve', TESTS_A),
+			...implementer('back'),
+			...review('approve'),
+		],
+		TEST_WRONG,
+	),
+	row(
+		'an approving end alone that carries other tests is no skip: a new red is asked',
+		[...written(), red(TESTS_A), ...endAlone(TESTS_B)],
+		NEW_RED,
+	),
+	row(
+		'an implementer ended before the approve: it must end again after the approve',
+		[...written(), red(TESTS_A), ...implementer(), ...review('approve', TESTS_A)],
+		IMPLEMENTER,
 	),
 	row(
 		'only a failed review of the red: the review is asked',
@@ -257,6 +357,32 @@ const ROWS: Row[] = [
 describe('nextStation when the red carries its tests fingerprint', () => {
 	it.each(ROWS.map((each) => [each.name, each] as const))('%s', (_name, { records, expected }) => {
 		expect(nextStation({ ...BASE_RECORDS, ...records })).toMatchObject(expected)
+	})
+})
+
+describe('nextStation when a base move changes a test file between the red and its review', () => {
+	it('asks one new red, then the step goes on to its round: no loop', () => {
+		// the base moves after the red of A, so the review reads B
+		const events: TimelineEntry[][] = [
+			written(),
+			[red(TESTS_A)],
+			review('approve', TESTS_B),
+			[red(TESTS_B)],
+			implementer(),
+			[checked({ check: 'tdd-green' })],
+		]
+		const nexts = events.map((_event, index) =>
+			nextStation({ ...BASE_RECORDS, timeline: events.slice(0, index + 1).flat() }),
+		)
+
+		expect(nexts).toMatchObject([
+			{ kind: 'check', check: 'tdd-red', step: 1 },
+			REVIEW,
+			NEW_RED,
+			IMPLEMENTER,
+			{ kind: 'check', check: 'tdd-green', step: 1 },
+			{ kind: 'snapshot', round: 1 },
+		])
 	})
 })
 
