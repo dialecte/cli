@@ -1488,7 +1488,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   whole green, the `why` ends `; the last tdd green named its tests`) in
   the lot's own worktree (never `throwaway`, no later failed run of the kind, no newer failed gate
   record), or by one inside the station's run whose `stateHash` is the one its end recorded (the tree it
-  handed over); when the events say the worktree's cli writes no step events, its tdd ledger and green gate
+  handed over). A review round's claim alone, with no `tdd green` in its window, is also proven by the last
+  `tdd green` before it when all of these hold: that green was whole, passed, and of the lot's worktree; its state hash
+  and judged key are the claim's; `.dialecte/lot.json` and the lot's accept, revision and retirement lines read as they
+  did before it ran; and no `tdd red`, nor failed or unfinished `tdd green`, stands after it (a later one withdraws the
+  proof). The judged key covers the lot base, the gate base, the base branch tip's hook list, the `file:` dependency
+  folders and the cli version; events without it are never reused, nor is a green with `--base` or of a package below the
+  worktree root. It does not see `node_modules`, `dist`, the machine lists or a cli rebuilt at the same version; when the events say the worktree's cli writes no step events, its tdd ledger and green gate
   records after the end stand in (a later green record of a gate mode covers every earlier claim of that
   mode), else `unknown (the worktree's cli records no steps)`. A reviewer round whose end carries no word of
   its row is passed: `next` names the next round (its snapshot, its reviewer, or the cap question). A
@@ -1930,7 +1936,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     `handover run` (real and rehearsal), `lot delta --worktree` and `worktree add`: the step, whether it is heavy,
     its exit, its time, whether a gate reused records, and per gate step its status, counts, time and selection. A
     step in a worktree that links no lot, or none matching, writes nothing. The `step.end` of `tdd red` and
-    `tdd green` carries `stateHash`, the worktree's state hash after the run (computed only in a lot); a `tdd green` that named a test file or a case also carries `narrowed: true`. A write that fails prints one
+    `tdd green` carries `stateHash`, the worktree's state hash after the run (computed only in a lot); a `tdd green` that named a test file or a case also carries `narrowed: true`; a `tdd green` in a lot also carries `judged`, its judged key and declared mark taken before the run (a station end carries `judgedKey`). A write that fails prints one
     `events: not recorded: <reason>` line and never changes the step's exit; a step killed after its start writes
     its end as interrupted where it can. Long lists are cut, failing parts first. A step run in a worktree whose
     link names a lot that lives elsewhere (a copied or moved worktree) is written to that lot as `step.foreign`.

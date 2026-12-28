@@ -96,6 +96,8 @@ export type EndStepParams = {
 	noReuse?: true
 	/** A `tdd green` named a test file or a case: it proves no whole claim (W-17); left out by every other step. */
 	narrowed?: boolean
+	/** A green's key and declared mark, both taken before its run; left out when either is unknown. */
+	judged?: { key: string; declared: string }
 }
 
 /** A running recorded step: never throws, every failure becomes the one warning line. */

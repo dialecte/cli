@@ -84,6 +84,8 @@ const STATION_END_FIELDS: readonly string[] = [
 	'tests',
 	'ledgerEntries',
 	'ledgerTail',
+	// the key of what judged the tree the end hands over
+	'judgedKey',
 	RUNNER_FIELD,
 	UNCHECKED_FIELD,
 ]
@@ -117,6 +119,8 @@ const STEP_FIELDS: readonly string[] = [
 	'noReuse',
 	// a `tdd green` named a test file or a case: it proves no whole claim
 	'narrowed',
+	// a `tdd green`: the key and the declared mark it was judged under
+	'judged',
 	// the state trees around a gate or commit-hook run's generators, when they changed a file
 	'generated',
 ]

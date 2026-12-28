@@ -59,11 +59,14 @@ import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
 import { ownChangeOf } from '../lib/review-rounds/own-change.ts'
 import { shellWord } from '../lib/shell-quote.ts'
+import { declaredMarkOf } from '../lib/store/declared-mark.ts'
+import { judgedKeyOf } from '../lib/store/judged-key.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { answerNextOf } from '../lib/store/lot-next.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { runningStationCheck } from '../lib/store/station-issues.ts'
+import { workTreeHolding } from '../lib/store/store-folder.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
 import { isWholeGreenAsked } from '../lib/store/whole-green-asked.ts'
@@ -301,6 +304,7 @@ import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
 import { testStationRouteOf } from './test-station-route.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { EndStepParams } from '../lib/events/record-step.types.ts'
 import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { ArrivedRun } from '../lib/tdd/arrived-tests.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
@@ -423,6 +427,9 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		const template = MOVED_BASE_LINES[operation === 'squash' ? 'midSquash' : 'midOperation']
 		return resultOf({ exitCode: 2, lines: [fillMessage({ template, values: { subcommand } })] })
 	}
+	// taken before anything the run judges is read: what changes from here on was not judged
+	const judged =
+		subcommand === 'green' && getArg(argv, 'base') === undefined ? judgedOf({ root }) : undefined
 	// read once, at the lot base, and handed to every judge of the run
 	const read = readPackageDeclaration({ root, ref: getArg(argv, 'base') })
 	if ('unread' in read)
@@ -476,9 +483,11 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		if (plan?.kind === 'refused') return underStationLine(plan.result)
 		// the step's events: its lot from the worktree; a refused run writes none; the end after the ledger entry (D12)
 		const recorder = startStep({ cwd: root, step: `tdd-${subcommand}`, heavy: false })
+		let atEnd: string | null = null
 		/** The end's state hash, asked by the recorder only when it writes the end (R3-2). */
 		function endStateHash(): string | null {
-			return stepEndStateHashOf(root)
+			atEnd ??= stepEndStateHashOf(root)
+			return atEnd
 		}
 		/** A red's end carries the fingerprint of the test code it ran, asked the same way. */
 		const redTests = subcommand === 'red' ? { tests: () => ownChangeOf({ root }).tests } : undefined
@@ -506,6 +515,8 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 				stateHash: endStateHash,
 				...redTests,
 				...(narrowed && { narrowed: true }),
+				// a tree that moved during the run is not the one judged: its state proves nothing
+				...(judged && startHash !== null && endStateHash() === startHash && { judged }),
 			})
 			return underStationLine(result)
 		} catch (error) {
@@ -587,6 +598,21 @@ function admitLot(params: {
 	if (carry !== undefined && 'failure' in carry)
 		return { refusal: resultOf({ exitCode: 2, lines: [`tdd red: ${carry.failure}`] }) }
 	return { carry }
+}
+
+/**
+ * The key and the declared mark a green of the lot is judged under; none outside the lot's own worktree, for a package
+ * below its root, or when either cannot be read.
+ */
+function judgedOf(params: { root: string }): EndStepParams['judged'] {
+	const { root } = params
+	const lotFolder = ownLotFolderOf({ cwd: root })
+	const worktree = workTreeHolding({ from: root })
+	if (lotFolder === undefined || worktree === undefined) return undefined
+	if (realPathOf(worktree) !== realPathOf(root)) return undefined
+	const key = judgedKeyOf({ root })
+	const declared = declaredMarkOf({ worktree: root, lotFolder })
+	return key === undefined || declared === undefined ? undefined : { key, declared }
 }
 
 /**

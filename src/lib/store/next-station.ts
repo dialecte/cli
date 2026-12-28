@@ -105,6 +105,7 @@ function indexTimeline(timeline: TimelineEntry[]): TimelineIndex {
 		snapshots: new Set(),
 		editPositions: [],
 		namedGreen: lastNamedGreenOf(timeline),
+		spoiledAt: lastSpoilingOf(timeline),
 		running: null,
 		stationRecorded: false,
 		unplaced: 0,
@@ -144,13 +145,15 @@ function indexEntry(params: {
 		return
 	}
 	if (entry.kind === 'check') {
-		if (entry.throwaway || isNarrowedGreen(entry)) return
+		if (entry.throwaway) return
+		if (isNarrowedGreen(entry)) return
 		const points = index.checks.get(entry.check) ?? []
 		points.push({
 			position,
 			passed: entry.passed,
 			stateHash: entry.stateHash,
 			tests: entry.tests,
+			judgedKey: entry.judgedKey,
 		})
 		index.checks.set(entry.check, points)
 		return
@@ -173,6 +176,20 @@ function indexEntry(params: {
 /** A narrowed `tdd green` proves no whole claim (W-17): the walk never reads it. */
 function isNarrowedGreen(entry: Extract<TimelineEntry, { kind: 'check' }>): boolean {
 	return entry.check === 'tdd-green' && entry.narrowed === true
+}
+
+/** Whether a check withdraws an earlier green as a proof: a `tdd red`, or a `tdd green` that did not pass. */
+function isSpoiling(entry: Extract<TimelineEntry, { kind: 'check' }>): boolean {
+	return entry.check === 'tdd-red' || (entry.check === 'tdd-green' && !entry.passed)
+}
+
+/** The position of the last check, no throwaway, that withdraws an earlier green as a proof; -1 when none. */
+function lastSpoilingOf(timeline: TimelineEntry[]): number {
+	return timeline
+		.map(function spoils(entry) {
+			return entry.kind === 'check' && !entry.throwaway && isSpoiling(entry)
+		})
+		.lastIndexOf(true)
 }
 
 /** The position of the last named `tdd green` that is no throwaway: it proves nothing, but an open claim's `why` says it ran. */
@@ -789,6 +806,7 @@ function roundFixNext(params: {
 	if (unmet.length === 0) return 'fixed'
 	// a later edit superseded the claim: the next round's review and the closing check prove the later tree
 	if (isWindowClosed({ walk, checks: unmet, claim: work })) return 'fixed'
+	if (isProvenByEarlierGreen({ walk, claim: work })) return 'fixed'
 	return checkNext({
 		walk,
 		check: claimCheckAsked({ walk, role: 'fixer' }),
@@ -1013,16 +1031,43 @@ function claimChecked(params: {
 	claim: PlacedEnd
 }): number | null {
 	const { walk, check, claim } = params
-	const inRun = claim.start !== null && claim.stateHash !== undefined
 	const point = lastCheckPoint({
 		walk,
 		check,
-		from: inRun && claim.start !== null ? claim.start : claim.position,
+		from: claimFrom(claim),
 		before: boundOf({ walk, check, after: claim.position }),
 	})
 	if (point === undefined || !point.passed) return null
 	if (point.position > claim.position || point.stateHash === claim.stateHash) return point.position
 	return null
+}
+
+/**
+ * Whether an earlier green still proves a round's claim, events mode only: with no `tdd green` in the claim's window,
+ * the last whole one before it passed, on the claim's state and judged key, and nothing spoils it. Asked of a round
+ * claim alone: one closed and unmet is `fixed` already, so a proof withdrawn later asks no station again.
+ */
+function isProvenByEarlierGreen(params: { walk: StationWalk; claim: PlacedEnd }): boolean {
+	const { walk, claim } = params
+	if (walk.records.checks !== 'events') return false
+	const from = claimFrom(claim)
+	const before = boundOf({ walk, check: 'tdd-green', after: claim.position })
+	if (lastCheckPoint({ walk, check: 'tdd-green', from, before }) !== undefined) return false
+	const green = lastCheckPoint({ walk, check: 'tdd-green', from: -1, before: from + 1 })
+	if (green === undefined || !green.passed || green.position < walk.index.spoiledAt) return false
+	const end = walk.records.timeline[claim.position]
+	const key = end?.kind === 'station.end' ? end.judgedKey : undefined
+	return isSameKnown(green.stateHash, claim.stateHash) && isSameKnown(green.judgedKey, key)
+}
+
+/** Whether both values are known and equal. */
+function isSameKnown(first: string | undefined, second: string | undefined): boolean {
+	return first !== undefined && first === second
+}
+
+/** Where a claim's window opens: its run's start when the end says what tree it handed over, else its end. */
+function claimFrom(claim: PlacedEnd): number {
+	return claim.start !== null && claim.stateHash !== undefined ? claim.start : claim.position
 }
 
 /**

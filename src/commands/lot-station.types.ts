@@ -67,6 +67,8 @@ export type StationState = {
 	tests?: string
 	ledgerEntries?: number
 	ledgerTail?: string
+	/** The key of what judges a green of the tree (`judgedKeyOf`); absent when it cannot be read. */
+	judgedKey?: string
 }
 
 /** What a call's checks could not settle: one printed line per check, and the reason its event holds. */

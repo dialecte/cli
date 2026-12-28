@@ -151,6 +151,7 @@ export function startStep(params: StartStepParams): StepHandle {
 				...(ending.lots === undefined ? {} : { lots: ending.lots }),
 				...(ending.noReuse === undefined ? {} : { noReuse: ending.noReuse }),
 				...(ending.narrowed === true ? { narrowed: true } : {}),
+				...(ending.judged === undefined ? {} : { judged: ending.judged }),
 				...(keptTrees === undefined ? {} : { generated: keptTrees }),
 			}
 			writeStepEvent({ file: place.file, event, parts: ending.parts })
