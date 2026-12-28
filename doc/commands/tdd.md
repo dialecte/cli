@@ -118,7 +118,12 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
           the green (exit 1, the step's lines, no receipt) and a passing run is stored as the hook's
           own record, so the next commit reuses it; a green naming a file or a case, a package with
           no hook list and a worktree of no lot run none; a change with no test file still runs
-          them, and a whole green whose steps pass then exits 0 with no case to judge
+          them, and a whole green whose steps pass then exits 0 with no case to judge. In the same
+          worktree and package a red, whole or naming a file, first runs the step named `check` and
+          the rules step, never the others: a failing one refuses the red, which then runs no test
+          and records nothing. While no whole green proved the lot's last implementer or fixer, a
+          failing step that names more than the test-writer's own files is shown and the red goes on
+          under one `!` line
   status - per case red, green, unchanged, missing receipt, test edited after red, flags; takes no
            test file or case (exit 2); a refused line for each red case the change gives no verdict
            (not-run, left-file, left-change, project-not-run); a moved source red retires only when
