@@ -17,7 +17,7 @@ import { checkBrief } from './brief.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Refusal } from './store.types.ts'
+import type { LotStatusRefusal } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -321,7 +321,7 @@ describe('checkBrief: the wiring sites table', { timeout: STORE_CASE_TIMEOUT }, 
 			plan,
 			brief: wiringBriefOf({ steps: [WIRING_STEP_ONE, WIRING_STEP_TWO] }),
 		})
-		const refused: Refusal[] = checkBrief({ briefPath, caseInsensitive: false }).refused
+		const refused: LotStatusRefusal[] = checkBrief({ briefPath, caseInsensitive: false }).refused
 		expect(refused.filter((refusal) => refusal.rule === 'wiring')).toEqual(
 			faults.map((fault) => ({
 				rule: 'wiring',

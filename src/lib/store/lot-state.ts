@@ -1,11 +1,12 @@
+import { openReopenOf } from './reopen-state.ts'
+import { CLOSED_STATES, TERMINAL_STATES } from './store.constants.ts'
+
 /**
  * The one pure function every state of a lot comes from (33S section 4): the records on disk in, the state out,
  * first match wins. No file read, no clock, no process.
  */
-import { openReopenOf } from './reopen-state.ts'
-import { CLOSED_STATES, TERMINAL_STATES } from './store.constants.ts'
-
-import type { LotStateInput, LotStateName, LotStateReport, QuestionRecord } from './store.types.ts'
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { LotStateInput, LotStateName, LotStateReport } from './store.types.ts'
 
 /** Whether a lot in `state` is closed: it keeps nothing and holds no scope (`CLOSED_STATES`). Pure. */
 export function isClosedState(state: string): boolean {
@@ -91,9 +92,9 @@ function sinceOf(params: { input: LotStateInput; fromEntry: boolean }): string {
 }
 
 /** The questions asked by a transition whose answer is not recorded, in the order they were asked. */
-function askedAndUnanswered(input: LotStateInput): QuestionRecord[] {
+function askedAndUnanswered(input: LotStateInput): LotStatusQuestionRecord[] {
 	const answered = new Set(input.answers.map((answer) => answer.question))
-	return input.transitions.flatMap(function openQuestionOf(transition): QuestionRecord[] {
+	return input.transitions.flatMap(function openQuestionOf(transition): LotStatusQuestionRecord[] {
 		const { question } = transition
 		return question && !answered.has(question.id) ? [question] : []
 	})

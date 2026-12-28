@@ -1,7 +1,3 @@
-/**
- * The records `nextStation` walks, read from a lot folder and its worktree (33L1 section 4, "The records it reads").
- * Files only: no git, no process; a missing or unreadable record never throws.
- */
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -36,13 +32,20 @@ import {
 import { skipTimelineEntries } from './station-skips.ts'
 import { STORE_FILES } from './store.constants.ts'
 
-import type { LotStatusStation } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+/**
+ * The records `nextStation` walks, read from a lot folder and its worktree (33L1 section 4, "The records it reads").
+ * Files only: no git, no process; a missing or unreadable record never throws.
+ */
+import type {
+	LotStatusBeyondCapRow,
+	LotStatusStation,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
 import type { RecordTimesRead } from '../events/record-times.types.ts'
 import type { TddEntryTime } from '../events/unrecorded-steps.types.ts'
 import type { LandingFlowName } from '../landing/flow.types.ts'
 import type { CheckName, StationRecords, TimelineEntry } from './next-station.types.ts'
-import type { BeyondCapRow, RunPosition, TimedEntry } from './station-records.types.ts'
+import type { RunPosition, TimedEntry } from './station-records.types.ts'
 import type { LotStateInput, StationNext } from './store.types.ts'
 
 /**
@@ -186,7 +189,7 @@ function asWalkPlacesIt(entry: TimelineEntry): TimelineEntry {
  * The go-ahead rows of the lot's `decisions.md` for review rounds above the cap, in file order: the rows whose
  * decision starts with `round <n> beyond the cap` (33L1 section 6); none without the file.
  */
-export function readBeyondCapRows(params: { lotFolder: string }): BeyondCapRow[] {
+export function readBeyondCapRows(params: { lotFolder: string }): LotStatusBeyondCapRow[] {
 	return readDecisions(join(params.lotFolder, DECISIONS_FILE)).flatMap(function beyondCapOf(row) {
 		const match = BEYOND_CAP_PATTERN.exec(row.decision)
 		return match ? [{ round: Number(match[1]), by: row.by, reason: match[2] ?? '' }] : []

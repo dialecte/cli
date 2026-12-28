@@ -9,12 +9,12 @@ import { join } from 'node:path'
 import { appendTransition } from '../src/lib/store/transitions.ts'
 import { RECORD_TIME } from './store-records.constants.ts'
 
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../src/lib/handover/handover.types.ts'
 import type {
 	AnswerRecord,
 	EngineState,
 	LotIdentity,
-	QuestionRecord,
 	Transition,
 	TransitionCauseKind,
 } from '../src/lib/store/store.types.ts'
@@ -25,7 +25,7 @@ export function transitionOf(params: {
 	state?: EngineState
 	kind?: TransitionCauseKind
 	at?: string
-	question?: QuestionRecord
+	question?: LotStatusQuestionRecord
 }): Transition {
 	return {
 		seq: params.seq,
@@ -40,7 +40,7 @@ export function transitionOf(params: {
 }
 
 /** A question record `q<number>`. */
-export function questionOf(number: number): QuestionRecord {
+export function questionOf(number: number): LotStatusQuestionRecord {
 	return {
 		id: `q${number}`,
 		audience: 'caller',

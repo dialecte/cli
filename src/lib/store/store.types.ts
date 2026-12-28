@@ -1,4 +1,8 @@
 import type {
+	LotStatusBase,
+	LotStatusPosition,
+	LotStatusQuestionRecord,
+	LotStatusRefusal,
 	LotStatusReopened,
 	LotStatusStation,
 } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
@@ -7,7 +11,7 @@ import type { Judge } from '../judge/judge.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { KeepDecision } from './keep-decisions.types.ts'
 import type { ReopenedLanding } from './reopen-lot.types.ts'
-import type { LOT_STATE_NAMES, QUESTION_AUDIENCES } from './store.constants.ts'
+import type { LOT_STATE_NAMES } from './store.constants.ts'
 
 /** The states the engine writes in a transition. `input-required` and `committed` are derived, never written. */
 export type EngineState = 'working' | 'ready' | 'failed' | 'canceled'
@@ -33,37 +37,15 @@ export type TransitionCauseKind =
 
 export type TransitionCause = { kind: TransitionCauseKind; by: string; reason: string }
 
-/** Where the lot stands: step 0 means no station has run. */
-export type TransitionPosition = {
-	step: number
-	of: number
-	station: string | null
-	round: number | null
-}
-
-/** Who a question asks, as `QUESTION_AUDIENCES` lists it. */
-export type QuestionAudience = (typeof QUESTION_AUDIENCES)[number]
-
-/** A question as a transition carries it (`id` is `q<k>`). */
-export type QuestionRecord = {
-	id: string
-	audience: QuestionAudience
-	station: string
-	text: string
-	options?: string[]
-	details?: string
-	ask?: string
-}
-
 /** A record of `transitions/<seq>.json`. */
 export type Transition = {
 	seq: number
 	at: string
 	lot: string
 	state: EngineState
-	position: TransitionPosition
+	position: LotStatusPosition
 	cause: TransitionCause
-	question: QuestionRecord | null
+	question: LotStatusQuestionRecord | null
 	simulated: boolean
 	/** A `brief` transition: the sha256 (hex) of the brief it replaced and of the brief it published. */
 	brief?: { from: string; to: string }
@@ -86,13 +68,13 @@ export type LotIdentity = {
 	store: string
 	worktree: string | null
 	branch: string
-	base: { ref: string; commit: string }
+	base: LotStatusBase
 	feature: string
 	effort: { level: string; source: string }
 	simulated: boolean
 	scenario: string | null
 	/** Simulated lots only: the overlap and branch findings a real start would have been refused for (33S section 5). */
-	wouldRefuse?: Refusal[]
+	wouldRefuse?: LotStatusRefusal[]
 	cli: string
 	/** The build that started the lot; absent on a lot started before. */
 	judge?: Judge
@@ -165,7 +147,7 @@ export type LotStateReport = {
 	/** The last transition's cause is `limit`. */
 	limit: boolean
 	/** Questions asked and not answered; none on a `canceled`, `failed` or `committed` lot. */
-	openQuestions: QuestionRecord[]
+	openQuestions: LotStatusQuestionRecord[]
 	/** The lot is reopened (a reopen no ready mark followed); absent otherwise. */
 	reopened?: LotStatusReopened
 }
@@ -229,8 +211,6 @@ export type LotOverlap = {
  * What `lot status` reports of the worktree and its `.dialecte/lot` link; null for a simulated lot. `removed`: a closed
  * lot's worktree gone, as a close leaves it (nothing to warn about); `missing`: an open lot's worktree gone.
  */
-export type WorktreeCheck = 'present' | 'missing' | 'removed'
-export type LinkCheck = 'present' | 'missing' | 'dangling' | 'wrong'
 
 /** The command a lot's state calls for next (null: none), and the further ones. */
 export type NextCommands = { next: string | null; also: string[] }
@@ -252,27 +232,6 @@ export type LeftoverKind = 'files' | 'folders'
 
 /** The hard link `publishOnce` publishes with: `linkSync` by default, a test passes one the file system refuses. */
 export type LinkFunction = (existingPath: string, newPath: string) => void
-
-/** The rule tokens a refused brief carries (33S section 5, D9). */
-export type RefusalRule =
-	| 'shape'
-	| 'repository'
-	| 'branch-name'
-	| 'branch-exists'
-	| 'base'
-	| 'plan'
-	| 'spec-heading'
-	| 'scope'
-	| 'behaviour'
-	| 'lots-outside-scope'
-	| 'lots-overlap'
-	| 'scope-not-covered'
-	| 'overlap'
-	| 'public-text'
-	| 'wiring'
-
-/** One refusal of a brief: the field it concerns, the rule token, what is wrong (the overlap's lot is named here). */
-export type Refusal = { field: string; rule: RefusalRule; detail: string }
 
 /** Whether an id is looked up for a verb that only reads (the cwd store decides) or one that writes (unique across every store). */
 export type ResolveMode = 'read' | 'write'

@@ -1,8 +1,3 @@
-/**
- * `dialecte lot scope <id> [--drop <path>]... [--add <path>]... --by <who> --reason <text>` (FIX-lot-scope): a started
- * lot's scope changes on the record, appended to its `scope-changes.jsonl` with a `scope.changed` event; the brief stays
- * as it was published. Every refusal exits 2 and writes nothing.
- */
 import { basename, dirname, join } from 'node:path'
 
 import { resultOf } from '../lib/command-result.ts'
@@ -85,9 +80,15 @@ import {
 	SCOPE_CHANGED_KIND,
 } from './lot-scope.constants.ts'
 
+/**
+ * `dialecte lot scope <id> [--drop <path>]... [--add <path>]... --by <who> --reason <text>` (FIX-lot-scope): a started
+ * lot's scope changes on the record, appended to its `scope-changes.jsonl` with a `scope.changed` event; the brief stays
+ * as it was published. Every refusal exits 2 and writes nothing.
+ */
+import type { LotStatusForecastLine } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { ScopeChange } from '../factory/json-schema/generated/scope-change.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type { ForecastLine, ForecastRun } from '../lib/coordination/forecast.types.ts'
+import type { ForecastRun } from '../lib/coordination/forecast.types.ts'
 import type { LazyHost, MetLotsSettled } from '../lib/landing/met-lots.types.ts'
 import type { LotOverlapRecord } from '../lib/store/lot-overlaps.types.ts'
 import type { LotOverlap } from '../lib/store/store.types.ts'
@@ -431,7 +432,7 @@ function scopeForecastOf(params: {
 	target: ScopeTarget
 	overlaps: readonly LotOverlap[]
 	now: Date
-}): { lines: Map<string, ForecastLine>; refusal?: string; run?: ForecastRun } {
+}): { lines: Map<string, LotStatusForecastLine>; refusal?: string; run?: ForecastRun } {
 	const { target, now } = params
 	const asked = params.overlaps.some(
 		(overlap) =>
@@ -451,7 +452,7 @@ function scopeForecastOf(params: {
  */
 function scopeHoldOf(params: {
 	overlap: LotOverlap
-	forecast: { lines: Map<string, ForecastLine>; refusal?: string }
+	forecast: { lines: Map<string, LotStatusForecastLine>; refusal?: string }
 }): string | undefined {
 	const { overlap, forecast } = params
 	if (!isAcceptableOverlap(overlap) || overlap.damage !== undefined) return ''

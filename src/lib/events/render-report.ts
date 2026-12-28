@@ -45,6 +45,7 @@ import {
 } from './render-report.constants.ts'
 import { FAST_GATE_FAMILY, SUITE_FAMILIES } from './unrecorded-steps.constants.ts'
 
+import type { LotReportKeptLot } from '../../factory/json-schema/generated/lot-report-kept.schema.generated.ts'
 import type { LotStatusKept } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RunAttributedStep } from './attribute-steps.types.ts'
 import type { AgentCount, SkillCount, StationRunRow } from './lot-report.types.ts'
@@ -52,7 +53,6 @@ import type {
 	FeatureLot,
 	FeatureReport,
 	FeatureTotals,
-	KeptLot,
 	ReportedLot,
 } from './read-lot-report.types.ts'
 import type { LotTokenTotal, MoneySum } from './token-totals.types.ts'
@@ -102,7 +102,7 @@ export function renderLotReport(params: { report: ReportedLot }): string[] {
  * The lines of `lot report --kept` (KEEP 3.6): one per kept lot - its state, since when, by whom and why it is kept (or
  * the text of a keep file that cannot be trusted), its worktree and branch - then the count; `no kept lot` for none.
  */
-export function renderKeptLots(params: { lots: readonly KeptLot[] }): string[] {
+export function renderKeptLots(params: { lots: readonly LotReportKeptLot[] }): string[] {
 	const { lots } = params
 	if (lots.length === 0) return [KEPT_REPORT_TEXTS.none]
 	return [

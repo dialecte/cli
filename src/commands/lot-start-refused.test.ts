@@ -28,7 +28,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { BriefWorkspace } from '../../test/brief-workspace.types.ts'
 import type { StartWorkspace } from '../../test/lot-start-workspace.types.ts'
-import type { Refusal } from '../lib/store/store.types.ts'
+import type { LotStatusRefusal } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -112,7 +112,7 @@ describe('a refused brief', { timeout: STORE_CASE_TIMEOUT }, () => {
 						now: START_NOW,
 					}),
 				)
-				const refused = (json as { refused: Refusal[] }).refused
+				const refused = (json as { refused: LotStatusRefusal[] }).refused
 				expect(refusalKeysOf(refused)).toEqual(row.keys)
 				expect(refused.map((refusal) => refusal.detail).join('\n')).toContain(row.detail ?? '')
 				expect(createdBy(start)).toEqual(before)

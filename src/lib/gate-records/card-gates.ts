@@ -1,26 +1,3 @@
-/**
- * The hand-over card's gate lines, from records, never from prose. The gate steps: one per step (the latest record of
- * each step across the gate's two modes and the commit hook's record, which a newer gate record supersedes whole).
- * The other way round, a hook record of the tree the card checks, not dropped by a newer gate record of the checked
- * tree, supersedes every gate record of another tree: a merge hand-over's rehearsal (or commit) hook ran on the
- * merged tree, so each step of the worktree's gate of its tree before the merge that the hook answers (a step of
- * the same name, or a test step when the hook counts tests) leaves the card, even when the worktree gated its own
- * tree again after the rehearsal. No check is dropped silently: a step the hook did not run reads
- * `! <step>  not run on the merged tree` (a warning, not stale; `not run by the commit hook on this tree` when
- * the tree checked is the worktree's own), a failed one stays `✗ ... (the tree changed since)`, and the tdd step
- * stays. The worktree's own hook record counts, like a stored one, only when it ran against what the tree locks.
- * The gate records are the worktree's last runs and the records of the tree the card checks that any worktree
- * of the repository stored, their tdd steps left out (a tdd verdict is the worktree's own, not the tree's).
- * So the tdd line is the worktree's: stale only when its record is of another tree than the worktree's now, never
- * because the tree checked is a merge's.
- * A line from a record made at a commit outside HEAD's history (a branch commit's hook record read for a
- * merge on main) ends `· from <commit>`, a rehearsal's `· rehearsal`. A stored record counts only when it
- * ran against what the tree locks (the same lock, the same `file:` dependencies) with the
- * command of its mode now. A record of another tree than the one checked is marked stale: it warns, or stays
- * failed. Beside them, each line the card composes: the rules (the recap's), what the package owes its mutation
- * runs (read from the mutation store when the card is built), the review from the hand-over folder's findings
- * ledger and round snapshots, and a contributor's contrib rows from the contrib record of the checked tree.
- */
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -179,10 +156,33 @@ import { readModeCommandHashes } from './mode-command-hashes.ts'
 import { computeStateTree, hashStateTree } from './state-hash.ts'
 
 import type { LotStatusForecast } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+/**
+ * The hand-over card's gate lines, from records, never from prose. The gate steps: one per step (the latest record of
+ * each step across the gate's two modes and the commit hook's record, which a newer gate record supersedes whole).
+ * The other way round, a hook record of the tree the card checks, not dropped by a newer gate record of the checked
+ * tree, supersedes every gate record of another tree: a merge hand-over's rehearsal (or commit) hook ran on the
+ * merged tree, so each step of the worktree's gate of its tree before the merge that the hook answers (a step of
+ * the same name, or a test step when the hook counts tests) leaves the card, even when the worktree gated its own
+ * tree again after the rehearsal. No check is dropped silently: a step the hook did not run reads
+ * `! <step>  not run on the merged tree` (a warning, not stale; `not run by the commit hook on this tree` when
+ * the tree checked is the worktree's own), a failed one stays `✗ ... (the tree changed since)`, and the tdd step
+ * stays. The worktree's own hook record counts, like a stored one, only when it ran against what the tree locks.
+ * The gate records are the worktree's last runs and the records of the tree the card checks that any worktree
+ * of the repository stored, their tdd steps left out (a tdd verdict is the worktree's own, not the tree's).
+ * So the tdd line is the worktree's: stale only when its record is of another tree than the worktree's now, never
+ * because the tree checked is a merge's.
+ * A line from a record made at a commit outside HEAD's history (a branch commit's hook record read for a
+ * merge on main) ends `· from <commit>`, a rehearsal's `· rehearsal`. A stored record counts only when it
+ * ran against what the tree locks (the same lock, the same `file:` dependencies) with the
+ * command of its mode now. A record of another tree than the one checked is marked stale: it warns, or stays
+ * failed. Beside them, each line the card composes: the rules (the recap's), what the package owes its mutation
+ * runs (read from the mutation store when the card is built), the review from the hand-over folder's findings
+ * ledger and round snapshots, and a contributor's contrib rows from the contrib record of the checked tree.
+ */
+import type { RiskLineDerivedLine } from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { LotEvent } from '../events/event.types.ts'
 import type { StepCounts, StepSelection } from '../gate/gate.types.ts'
 import type { LateFixes, ReviewLedger } from '../review-rounds/review-rounds.types.ts'
-import type { RiskDerivedLine } from '../risk/risk.types.ts'
 import type { StationName, StationVerdict } from '../store/next-station.types.ts'
 import type {
 	CardGateConfig,
@@ -1427,7 +1427,7 @@ export function buildEffortLine(params: { folder: string }): CardGateLine {
 }
 
 /** The risk class part: the last derived class, where it was derived and its first reason; `unknown` without one. */
-function riskClassPart(params: { derived: RiskDerivedLine | undefined }): string {
+function riskClassPart(params: { derived: RiskLineDerivedLine | undefined }): string {
 	const { derived } = params
 	if (derived === undefined) return EFFORT_CLASS_UNKNOWN_DETAIL
 	const [first] = derived.reasons

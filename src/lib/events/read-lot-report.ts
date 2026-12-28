@@ -45,6 +45,10 @@ import { readMutationRunFiles, readRecordTimes } from './record-times.ts'
 import { sumLotTotals, sumStationTotals } from './token-totals.ts'
 import { SUITE_FAMILIES } from './unrecorded-steps.constants.ts'
 
+import type {
+	LotReportKeptLot,
+	LotReportKeptPresence,
+} from '../../factory/json-schema/generated/lot-report-kept.schema.generated.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
 import type { CheckedLotState, LotStateInput, LotStateName } from '../store/store.types.ts'
 import type { QuestionTime } from './attribute-steps.types.ts'
@@ -54,8 +58,6 @@ import type {
 	FeatureLot,
 	FeatureReport,
 	FeatureTotals,
-	KeptItemPresence,
-	KeptLot,
 	ReportedLot,
 } from './read-lot-report.types.ts'
 import type { LotTokenTotal, StationTokenTotal } from './token-totals.types.ts'
@@ -145,13 +147,13 @@ export function readLotReport(params: { lotFolder: string; now: Date }): Reporte
  * damaged, sorted by name: per store the registry read once, then each lot folder read once, and only a kept one goes on;
  * each line is built from that read alone (no events, no `cards.log`).
  */
-export function readKeptLots(params: { cwd: string }): KeptLot[] {
+export function readKeptLots(params: { cwd: string }): LotReportKeptLot[] {
 	return storesOf({ cwd: params.cwd })
 		.flatMap(function keptOfStore(store) {
 			const registry = registryOfCommonFolder(dirname(store))
 			// the registry read once for every lot of the store
 			const entries = readStoreEntries(registry)
-			return listLotFolderNames({ store }).flatMap(function keptOfFolder(name): KeptLot[] {
+			return listLotFolderNames({ store }).flatMap(function keptOfFolder(name): LotReportKeptLot[] {
 				const lotFolder = join(store, name)
 				const checked = readCheckedLotState({ lotFolder, registry, entries })
 				if (checked?.keep === undefined) return []
@@ -167,7 +169,7 @@ function keptLotOf(params: {
 	name: string
 	checked: CheckedLotState
 	keep: KeepDecision
-}): KeptLot {
+}): LotReportKeptLot {
 	const { lotFolder, name, checked, keep } = params
 	const kept = keepJsonOf({ keep })
 	if ('input' in checked) {
@@ -204,8 +206,8 @@ function keptLotOf(params: {
 
 /** `present` or `gone` for each of a lot's own items. */
 function presenceOf(left: { worktree: boolean; branch: boolean }): {
-	worktree: KeptItemPresence
-	branch: KeptItemPresence
+	worktree: LotReportKeptPresence
+	branch: LotReportKeptPresence
 } {
 	return {
 		worktree: left.worktree ? PRESENT : GONE,

@@ -1,10 +1,10 @@
+import type { LotDesignVerdictState } from '../../factory/json-schema/generated/lot-design.schema.generated.ts'
 import type { PlanEntry, PlanEntryKind } from '../plan/plan-block.types.ts'
 import type {
 	DESIGN_FILE_REFUSALS,
 	DESIGN_GATE_VERBS,
 	DESIGN_STATES,
 	VERDICT_CAUSES,
-	VERDICT_STANDING_STATES,
 	VERDICT_WORDS,
 } from './design.constants.ts'
 
@@ -128,15 +128,12 @@ export type VerdictFile = {
 	read: VerdictRead
 }
 
-/** Where the reviews of a recorded hash stand. */
-export type VerdictStandingState = (typeof VERDICT_STANDING_STATES)[number]
-
 /**
  * The reviews of a recorded hash: the READY files naming it, the files naming it with another verdict, the READY
  * files naming only an earlier recorded hash, and the files naming it without a verdict.
  */
 export type VerdictStanding = {
-	state: VerdictStandingState
+	state: LotDesignVerdictState
 	ready: VerdictFile[]
 	blocking: VerdictFile[]
 	earlierReady: { name: string; hash: string }[]

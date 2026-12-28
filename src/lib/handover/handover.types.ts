@@ -1,3 +1,4 @@
+import type { LotStatusHandoverEntryState } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CardLine } from '../card/card.types.ts'
 import type { Keep } from '../cleanup/keep.types.ts'
 import type { AgentTime } from '../events/attribute-steps.types.ts'
@@ -10,7 +11,6 @@ import type { Profile } from '../profile/profile.types.ts'
 import type { QualityStanding } from '../quality/quality.types.ts'
 import type { DeclaredCaseEntry, SkippedReceipt, TddReceipt, TestCaseId } from '../tdd/tdd.types.ts'
 import type { ListedWorktree } from '../worktree/worktree.types.ts'
-import type { HANDOVER_ENTRY_STATES } from './handover.constants.ts'
 import type { StrayProcesses } from './stray-processes.types.ts'
 
 /** `dialecte handover <lots.json>`: what the hand-over commits, where, on top of what. */
@@ -295,9 +295,6 @@ export type HandoverState =
 	| 'abandoned'
 	| 'legacy script, state unknown'
 
-/** The state an entry of the store records: as last written, read only once its folder is gone. */
-export type HandoverEntryState = (typeof HANDOVER_ENTRY_STATES)[number]
-
 /**
  * An entry of the store (`<name>.json`): the hand-over folder (absolute, as written), the lots file's branch
  * and repository, when the hand-over was written (ISO time), and its state as last recorded.
@@ -309,7 +306,7 @@ export type HandoverStoreEntry = {
 	/** The worktree's index when its folder is numbered: `handover show <index>` finds the entry by it. */
 	index?: string
 	written: string
-	state: HandoverEntryState
+	state: LotStatusHandoverEntryState
 	/** When `lot close` closed its worktree (ISO 8601): a later close says `already closed`, nothing else does. */
 	closed?: string
 }

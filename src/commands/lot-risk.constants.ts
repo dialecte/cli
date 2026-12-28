@@ -1,7 +1,7 @@
 /** The texts and options of `dialecte lot risk` (33L1 section 3, D12, D18, D29). */
 import { DAMAGED_TEXTS } from '../lib/store/store.constants.ts'
 
-import type { RiskClass } from '../lib/risk/risk.types.ts'
+import type { RiskLineClass } from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 /** The one usage line of `lot risk`, for every usage fault. */
 export const LOT_RISK_USAGE =
@@ -45,7 +45,7 @@ export const LOT_RISK_BELOW_REFUSAL =
 	'lot risk: effort {effort} is below risk class {class}: add --reason <text>'
 
 /** The class an effort is compared to while none can be derived now: the highest, so nothing passes unseen. */
-export const LOT_RISK_CLASS_NOT_DERIVED: RiskClass = 'high'
+export const LOT_RISK_CLASS_NOT_DERIVED: RiskLineClass = 'high'
 
 /** An effort below that class without a reason: the two ways out, then `{problem}`, why no class is derived. */
 export const LOT_RISK_NOT_DERIVED_REFUSAL =

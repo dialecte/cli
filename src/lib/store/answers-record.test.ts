@@ -33,8 +33,9 @@ import { STORE_REFUSAL } from './store.constants.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { QuestionLotParams } from '../../../test/lot-questions.types.ts'
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RecordAnswerParams } from './answers.types.ts'
-import type { AnswerRecord, QuestionRecord } from './store.types.ts'
+import type { AnswerRecord } from './store.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -42,7 +43,7 @@ afterEach(function restoreEnvironment() {
 
 type NewRow = {
 	title: string
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 	overrides?: Partial<RecordAnswerParams>
 	/** The record published. */
 	expected: Partial<AnswerRecord>
@@ -110,7 +111,7 @@ describe('recordAnswer: a new answer', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 type RetryRow = {
 	title: string
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 	recorded: AnswerRecord
 	overrides?: Partial<RecordAnswerParams>
 }
@@ -196,7 +197,7 @@ describe('recordAnswer: the same answer again', { timeout: STORE_CASE_TIMEOUT },
 
 type RefusalRow = {
 	title: string
-	question?: QuestionRecord
+	question?: LotStatusQuestionRecord
 	lot?: QuestionLotParams
 	recorded?: AnswerRecord
 	overrides?: Partial<RecordAnswerParams>

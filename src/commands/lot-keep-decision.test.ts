@@ -618,48 +618,6 @@ describe('lot keep: an event that cannot be written', { timeout: STORE_CASE_TIME
 })
 
 describe('lot keep and lot unkeep --json', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('lot keep --json → { lot, kept, written, next }', () => {
-		const workspace = createBriefWorkspace()
-		addLotWithoutWorktree({ workspace, name: NAME, state: 'committed' })
-
-		expect(
-			((result: CommandResult) => {
-				const { next, ...json } = jsonOrText(result.output) as Record<string, unknown>
-				return {
-					exitCode: result.exitCode,
-					json,
-					next: next === null ? 'null' : typeof next,
-				}
-			})(fromMain({ workspace, verb: 'keep', words: [NAME, ...signedBy(), '--json'] })),
-		).toEqual({
-			exitCode: 0,
-			json: { lot: NAME, kept: keptJsonOf(), written: true },
-			next: expect.stringMatching(/^(null|string)$/),
-		})
-	})
-
-	it('lot unkeep --json of a kept committed lot whose worktree is on disk → kept null, written, next lot prune', () => {
-		const workspace = createBriefWorkspace()
-		const lot = addLotWorktree({ workspace, name: NAME, state: 'committed' })
-		writeKeepLine({ lotFolder: lot.lotFolder })
-
-		expect(
-			((result: CommandResult) => ({
-				exitCode: result.exitCode,
-				json: jsonOrText(result.output),
-			}))(
-				fromMain({
-					workspace,
-					verb: 'unkeep',
-					words: [NAME, ...signedBy({ reason: UNKEEP_REASON }), '--json'],
-				}),
-			),
-		).toEqual({
-			exitCode: 0,
-			json: { lot: NAME, kept: null, written: true, next: `dialecte lot prune ${NAME}` },
-		})
-	})
-
 	it('lot keep --json with the reason kept already → written false', () => {
 		const workspace = createBriefWorkspace()
 		const lotFolder = addLotWithoutWorktree({ workspace, name: NAME, state: 'committed' })

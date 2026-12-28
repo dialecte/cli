@@ -1,4 +1,3 @@
-/** A question is a transition (33S section 4): raising one publishes it, its id fixed by the transition that wins its number. */
 import { storeRefusal } from './publish.ts'
 import {
 	closedLotRefusal,
@@ -16,8 +15,10 @@ import {
 } from './store.constants.ts'
 import { appendTransition, readTransitions } from './transitions.ts'
 
+/** A question is a transition (33S section 4): raising one publishes it, its id fixed by the transition that wins its number. */
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RaiseQuestionParams, RaisedQuestion } from './questions.types.ts'
-import type { QuestionRecord, Transition } from './store.types.ts'
+import type { Transition } from './store.types.ts'
 
 /**
  * Publishes a `question` transition on the lot folder and returns its id and number. Refuses (a `StoreRefusal`)
@@ -95,8 +96,8 @@ function refuseWrongOptions(options: readonly string[] | undefined): void {
  */
 export function questionRecordOf(params: {
 	transitions: readonly Transition[]
-	asked: Omit<QuestionRecord, 'id'>
-}): QuestionRecord {
+	asked: Omit<LotStatusQuestionRecord, 'id'>
+}): LotStatusQuestionRecord {
 	const { audience, station, text, options, details, ask } = params.asked
 	const before = params.transitions.filter((transition) => Boolean(transition.question)).length
 	return {

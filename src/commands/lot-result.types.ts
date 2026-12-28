@@ -1,10 +1,14 @@
 import type {
+	LotStatusPosition,
+	LotStatusQuestionRecord,
+	LotStatusHandoverEntryState,
+} from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type {
 	HandoverCardData,
-	HandoverEntryState,
 	HandoverProbe,
 	HandoverState,
 } from '../lib/handover/handover.types.ts'
-import type { LotStateName, QuestionRecord, TransitionPosition } from '../lib/store/store.types.ts'
+import type { LotStateName } from '../lib/store/store.types.ts'
 
 /** What `lotResult` takes: the words after the verb, and what the hand-over card is computed with. */
 export type LotResultParams = {
@@ -23,7 +27,7 @@ export type ResultHandover = {
 	/** The folder the registry entry names. */
 	folder: string
 	/** The hand-over's own state (from git) when its folder reads; the registry's otherwise. */
-	state: HandoverState | HandoverEntryState
+	state: HandoverState | LotStatusHandoverEntryState
 	/** The card `handover show --json` gives; null when the folder does not read. */
 	card: HandoverCardData | null
 	show: string
@@ -50,11 +54,11 @@ export type EndedResultJson = {
 	state: LotStateName
 	reason: string | null
 	at: string | null
-	position: TransitionPosition | null
+	position: LotStatusPosition | null
 }
 
 /** `lot result` of a lot still at work: its state, and its open questions when it is `input-required`. */
-export type BusyResultJson = { state: LotStateName; questions: QuestionRecord[] }
+export type BusyResultJson = { state: LotStateName; questions: LotStatusQuestionRecord[] }
 
 /** Every shape `lot result --json` prints. */
 export type LotResultJson = ReadyResultJson | EndedResultJson | BusyResultJson

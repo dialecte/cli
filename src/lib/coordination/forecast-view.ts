@@ -33,7 +33,7 @@ import type {
 	LotStatusForecastPair,
 } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
-import type { ForecastLine, ForecastRunLine, HotFileEntry } from './forecast.types.ts'
+import type { ForecastRunLine, HotFileEntry } from './forecast.types.ts'
 
 /** The merged view of the lot's forecast; no git is run. */
 export function forecastViewOf(params: {
@@ -67,8 +67,8 @@ export function forecastViewOf(params: {
 
 /** The newer of the two sides' lines of a pair (the lot's own on a tie); none when neither side has one. */
 function newerPairOf(params: {
-	mine: ForecastLine | undefined
-	theirs: ForecastLine | undefined
+	mine: LotStatusForecastLine | undefined
+	theirs: LotStatusForecastLine | undefined
 }): Omit<LotStatusForecastPair, 'lot'> | undefined {
 	const { mine, theirs } = params
 	if (theirs !== undefined && (mine === undefined || theirs.at > mine.at))

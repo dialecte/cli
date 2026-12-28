@@ -1,4 +1,3 @@
-import type { LotStatusKept } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { KeepOp } from '../lib/store/keep-decisions.types.ts'
 import type { CheckedLotState } from '../lib/store/store.types.ts'
 
@@ -15,12 +14,4 @@ export type KeepTarget = {
 	root: string
 	simulated: boolean
 	checked: CheckedLotState
-}
-
-/** What `lot keep --json` and `lot unkeep --json` print. */
-export type KeepVerbJson = {
-	lot: string
-	kept: LotStatusKept
-	written: boolean
-	next: string | null
 }

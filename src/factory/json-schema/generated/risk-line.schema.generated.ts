@@ -14,11 +14,13 @@ export type RiskLineDerivedLine = {
 	from: 'start' | 'snapshot' | 'handover-write'
 }
 
+export type RiskLineEffort = 'low' | 'medium' | 'high'
+
 export type RiskLineEffortLine = {
 	schema: 1
 	kind: 'effort'
 	at: string
-	effort: 'low' | 'medium' | 'high'
+	effort: RiskLineEffort
 	class?: RiskLineClass
 	by: string
 	reason?: string

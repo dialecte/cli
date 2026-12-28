@@ -1,7 +1,3 @@
-/**
- * The lot folder's `forecast.jsonl` (33CO 4.6): one line per comparison, the lines of a run written in one append and
- * sharing its `run` id and `of`, each within the store's atomic append. A reader trusts only the newest complete run.
- */
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -25,12 +21,18 @@ import {
 	HOT_LINE_KEYS,
 } from './forecast.constants.ts'
 
+/**
+ * The lot folder's `forecast.jsonl` (33CO 4.6): one line per comparison, the lines of a run written in one append and
+ * sharing its `run` id and `of`, each within the store's atomic append. A reader trusts only the newest complete run.
+ */
 import type {
-	ForecastLine,
+	LotStatusForecastLine,
+	LotStatusForecastTrigger,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type {
 	ForecastRecord,
 	ForecastRun,
 	ForecastRunLine,
-	ForecastTrigger,
 	RecordedForecast,
 } from './forecast.types.ts'
 
@@ -38,7 +40,7 @@ import type {
  * The line cut to the caps (10 shared paths, 10 conflict paths, 3 ranges per path) and then to the line limit, the
  * paths left out counted in `moreShared` and `more`; a line already within them is returned as it is.
  */
-export function fitForecastLine(line: ForecastLine): ForecastLine {
+export function fitForecastLine(line: LotStatusForecastLine): LotStatusForecastLine {
 	const shared = line.shared ?? []
 	const conflicts = (line.conflicts ?? []).map((conflict) => ({
 		...conflict,
@@ -59,7 +61,7 @@ export function fitForecastLine(line: ForecastLine): ForecastLine {
 /** Appends the lines of one run in one write (each line within the limit, so the run within its count of them). */
 export function appendForecastRun(params: {
 	lotFolder: string
-	lines: readonly ForecastLine[]
+	lines: readonly LotStatusForecastLine[]
 }): void {
 	const text = params.lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 	appendLine({
@@ -76,7 +78,7 @@ export function appendForecastRun(params: {
 export function recordForecastRun(params: {
 	lotFolder: string
 	run: ForecastRun
-	trigger: ForecastTrigger
+	trigger: LotStatusForecastTrigger
 }): RecordedForecast {
 	const { lotFolder, run } = params
 	try {
@@ -102,17 +104,17 @@ export function recordForecastRun(params: {
 }
 
 /** A run line as the record holds it: the run-only hot keys left out. */
-function recordedLineOf(line: ForecastRunLine): ForecastLine {
+function recordedLineOf(line: ForecastRunLine): LotStatusForecastLine {
 	return Object.fromEntries(
 		Object.entries(line).filter(([key]) => !(HOT_LINE_KEYS as readonly string[]).includes(key)),
-	) as ForecastLine
+	) as LotStatusForecastLine
 }
 
 /** Writes the run's `forecast` event (its trigger, verdict counts and time); the line to print when it could not be. */
 function writeForecastEvent(params: {
 	lotFolder: string
 	run: ForecastRun
-	trigger: ForecastTrigger
+	trigger: LotStatusForecastTrigger
 }): string | undefined {
 	const { lotFolder, run } = params
 	const file = join(lotFolder, STORE_FILES.events)
@@ -167,7 +169,7 @@ export function readForecastRecord(params: { lotFolder: string }): ForecastRecor
 	// the text after the last line feed is a line without its end: never trusted, even when it parses
 	const torn = texts.pop()
 	let unreadable = torn === undefined || torn === '' ? 0 : 1
-	const runs = new Map<string, ForecastLine[]>()
+	const runs = new Map<string, LotStatusForecastLine[]>()
 	for (const text of texts) {
 		if (text === '') continue
 		const line = parseForecastLine(text)
@@ -183,18 +185,18 @@ export function readForecastRecord(params: { lotFolder: string }): ForecastRecor
 }
 
 /** A run whose lines all name the same count and number it. */
-function isCompleteRun(lines: readonly ForecastLine[]): boolean {
+function isCompleteRun(lines: readonly LotStatusForecastLine[]): boolean {
 	return lines.length > 0 && lines.every((line) => line.of === lines.length)
 }
 
 /** The line with the first `keptShared` shared paths and `keptConflicts` conflicts, the rest counted. */
 function cutLine(params: {
-	line: ForecastLine
+	line: LotStatusForecastLine
 	shared: readonly string[]
-	conflicts: ForecastLine['conflicts'] & {}
+	conflicts: LotStatusForecastLine['conflicts'] & {}
 	keptShared: number
 	keptConflicts: number
-}): ForecastLine {
+}): LotStatusForecastLine {
 	const { line, shared, conflicts, keptShared, keptConflicts } = params
 	const { more: _more, moreShared: _moreShared, ...rest } = line
 	const moreShared = shared.length - keptShared
@@ -209,12 +211,12 @@ function cutLine(params: {
 }
 
 /** The bytes a line is written as: its JSON and a line feed. */
-function lineBytesOf(line: ForecastLine): number {
+function lineBytesOf(line: LotStatusForecastLine): number {
 	return Buffer.byteLength(`${JSON.stringify(line)}\n`, 'utf8')
 }
 
 /** The line a text holds: the required keys, no unknown key, each field of its type; undefined otherwise. */
-function parseForecastLine(text: string): ForecastLine | undefined {
+function parseForecastLine(text: string): LotStatusForecastLine | undefined {
 	let value: unknown
 	try {
 		value = JSON.parse(text)
@@ -243,7 +245,7 @@ function parseForecastLine(text: string): ForecastLine | undefined {
 	)
 		return undefined
 	if (!isObject(line.self) || !isObject(line.main)) return undefined
-	return line as ForecastLine
+	return line as LotStatusForecastLine
 }
 
 /** Whether a value is a plain object. */

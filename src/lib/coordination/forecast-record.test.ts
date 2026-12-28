@@ -8,10 +8,11 @@ import { FORECAST_LINE_LIMIT } from './forecast.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ForecastLine, ForecastRunLine } from './forecast.types.ts'
+import type { LotStatusForecastLine } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { ForecastRunLine } from './forecast.types.ts'
 
 /** A line of run `run` (of `of` lines) against `against`, clean. */
-function lineOf(params: { run: string; of: number; against: string }): ForecastLine {
+function lineOf(params: { run: string; of: number; against: string }): LotStatusForecastLine {
 	return {
 		schema: 1,
 		run: params.run,
@@ -28,7 +29,7 @@ function lineOf(params: { run: string; of: number; against: string }): ForecastL
 }
 
 /** What the cut kept of a line: its conflict paths, the count left out, the ranges of its first path, its fit. */
-function fitSummaryOf(fitted: ForecastLine): Record<string, unknown> {
+function fitSummaryOf(fitted: LotStatusForecastLine): Record<string, unknown> {
 	return {
 		conflicts: fitted.conflicts?.length,
 		more: fitted.more,

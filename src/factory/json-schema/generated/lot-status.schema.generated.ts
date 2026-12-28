@@ -6,7 +6,7 @@ import type {
 	LotExitUsage,
 	LotExitVersion,
 } from './lot-exit.schema.generated.ts'
-import type { RiskLineClass, RiskLineReason } from './risk-line.schema.generated.ts'
+import type { RiskLineClass, RiskLineEffort, RiskLineReason } from './risk-line.schema.generated.ts'
 import type { ScopeChange } from './scope-change.schema.generated.ts'
 
 /** The answer of lot status, wait and stop --json */
@@ -22,6 +22,12 @@ export type LotStatusBase = {
 	commit: string
 }
 
+export type LotStatusBeyondCapRow = {
+	round: number
+	by: string
+	reason: string
+}
+
 export type LotStatusCheckName =
 	| 'tdd-red'
 	| 'tdd-green'
@@ -31,8 +37,8 @@ export type LotStatusCheckName =
 	| 'contrib'
 
 export type LotStatusChecks = {
-	worktree: 'present' | 'missing' | 'removed' | null
-	link: 'present' | 'missing' | 'dangling' | 'wrong' | null
+	worktree: LotStatusWorktreeCheck | null
+	link: LotStatusLinkCheck | null
 	wouldRefuse: readonly LotStatusRefusal[]
 }
 
@@ -57,7 +63,7 @@ export type LotStatusDesignReason =
 
 /** The effective effort, where it came from, the derived class and whether the effort is below it. */
 export type LotStatusEffort = {
-	level: string
+	level: RiskLineEffort
 	source: string
 	riskClass: LotStatusRiskClass | null
 	below: boolean
@@ -80,24 +86,13 @@ export type LotStatusForecastLine = {
 	schema: 1
 	run: string
 	at: string
-	trigger: 'start' | 'scope' | 'gate' | 'forecast' | 'land'
+	trigger: LotStatusForecastTrigger
 	of: number
-	self: {
-		commit: string | null
-		snapshot: string | null
-		dirty: boolean | null
-	}
-	main: {
-		ref: string
-		commit: string | null
-	}
+	self: LotStatusForecastSide
+	main: LotStatusForecastMain
 	against: string
-	other?: {
-		commit: string | null
-		snapshot: string | null
-		dirty: boolean | null
-	}
-	verdict: 'clean' | 'exclusive' | 'conflict' | 'unknown'
+	other?: LotStatusForecastSide
+	verdict: LotStatusForecastVerdict
 	shared?: readonly string[]
 	conflicts?: readonly LotStatusForecastConflict[]
 	more?: number
@@ -105,11 +100,28 @@ export type LotStatusForecastLine = {
 	reason?: string
 }
 
+export type LotStatusForecastMain = {
+	ref: string
+	commit: string | null
+}
+
 export type LotStatusForecastPair = {
 	lot: string
 	line: LotStatusForecastLine
 	from: 'self' | 'other'
 }
+
+export type LotStatusForecastSide = {
+	commit: string | null
+	snapshot: string | null
+	dirty: boolean | null
+}
+
+export type LotStatusForecastTrigger = 'start' | 'scope' | 'gate' | 'forecast' | 'land'
+
+export type LotStatusForecastVerdict = 'clean' | 'exclusive' | 'conflict' | 'unknown'
+
+export type LotStatusHandoverEntryState = 'pending' | 'committed' | 'abandoned'
 
 /** The status of a lot. `forecast` only where the verb computes it (lot status). */
 export type LotStatusJson = {
@@ -125,13 +137,13 @@ export type LotStatusJson = {
 	state: LotStatusState
 	since: string
 	limit: boolean
-	runner: string
+	runner: LotStatusRunner
 	position: LotStatusPosition | null
 	questions: readonly LotStatusQuestion[]
 	answered: number
 	handover: {
 		name: string
-		state: 'pending' | 'committed' | 'abandoned'
+		state: LotStatusHandoverEntryState
 	} | null
 	effort: LotStatusEffort | null
 	simulated: boolean
@@ -167,6 +179,8 @@ export type LotStatusKept =
 	  }
 	| null
 
+export type LotStatusLinkCheck = 'present' | 'missing' | 'dangling' | 'wrong'
+
 /** A damaged lot stopped: its folder moved aside whole. */
 export type LotStatusMovedAside = {
 	schema: LotExitVersion
@@ -185,7 +199,7 @@ export type LotStatusPosition = {
 
 export type LotStatusQuestion = {
 	id: string
-	audience: 'caller' | 'person'
+	audience: LotStatusQuestionAudience
 	station: string
 	text: string
 	options?: readonly string[]
@@ -194,26 +208,40 @@ export type LotStatusQuestion = {
 	asked: string
 }
 
+export type LotStatusQuestionAudience = 'caller' | 'person'
+
+export type LotStatusQuestionRecord = {
+	id: string
+	audience: LotStatusQuestionAudience
+	station: string
+	text: string
+	options?: readonly string[]
+	details?: string
+	ask?: string
+}
+
 export type LotStatusRefusal = {
 	field: string
-	rule:
-		| 'shape'
-		| 'repository'
-		| 'branch-name'
-		| 'branch-exists'
-		| 'base'
-		| 'plan'
-		| 'spec-heading'
-		| 'scope'
-		| 'behaviour'
-		| 'lots-outside-scope'
-		| 'lots-overlap'
-		| 'scope-not-covered'
-		| 'overlap'
-		| 'public-text'
-		| 'wiring'
+	rule: LotStatusRefusalRule
 	detail: string
 }
+
+export type LotStatusRefusalRule =
+	| 'shape'
+	| 'repository'
+	| 'branch-name'
+	| 'branch-exists'
+	| 'base'
+	| 'plan'
+	| 'spec-heading'
+	| 'scope'
+	| 'behaviour'
+	| 'lots-outside-scope'
+	| 'lots-overlap'
+	| 'scope-not-covered'
+	| 'overlap'
+	| 'public-text'
+	| 'wiring'
 
 /** A reopened lot: when, why, the landing it supersedes and the reopen round. */
 export type LotStatusReopened = {
@@ -234,11 +262,13 @@ export type LotStatusRiskClass = {
 export type LotStatusRounds = {
 	review: number
 	cap: number | null
-	effort: 'low' | 'medium' | 'high' | null
+	effort: RiskLineEffort | null
 	steps: number
-	beyondCap: readonly { round: number; by: string; reason: string }[]
+	beyondCap: readonly LotStatusBeyondCapRow[]
 	independent: number
 }
+
+export type LotStatusRunner = 'manual' | 'simulated'
 
 /** The lot's scope: the brief's, the effective one, the changes and the count of lines that do not read. */
 export type LotStatusScope = {
@@ -313,3 +343,5 @@ export type LotStatusStationKind =
 	| 'handover-write'
 	| 'land'
 	| 'unknown'
+
+export type LotStatusWorktreeCheck = 'present' | 'missing' | 'removed'

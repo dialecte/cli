@@ -1,7 +1,11 @@
+import type {
+	LotStatusBase,
+	LotStatusRefusal,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { MetLotsSettled } from '../landing/met-lots.types.ts'
 import type { LotPlanEntry } from './plan-entry.types.ts'
 import type { StackParent } from './stack.types.ts'
-import type { LotOverlap, Refusal } from './store.types.ts'
+import type { LotOverlap } from './store.types.ts'
 
 export type BriefEffort = 'low' | 'medium' | 'high'
 
@@ -16,7 +20,10 @@ export type BriefRules = 'start' | 'rewrite'
 export type BriefSection = { heading: string; text: string }
 
 /** The sections a brief value holds once read, and every refusal of their shape. */
-export type BriefSectionsRead = { sections: BriefSection[] | undefined; refused: Refusal[] }
+export type BriefSectionsRead = {
+	sections: BriefSection[] | undefined
+	refused: LotStatusRefusal[]
+}
 
 /** A brief that passed every check that needs no file system and no git; its scope and lot paths are normalised. */
 export type ParsedBrief = {
@@ -43,7 +50,7 @@ export type ParsedBrief = {
 
 /** What the git-free field checks return: the refusals, and the parsed brief only when there is none. */
 export type BriefFieldsResult =
-	| { refused: [Refusal, ...Refusal[]]; brief: undefined }
+	| { refused: [LotStatusRefusal, ...LotStatusRefusal[]]; brief: undefined }
 	| { refused: []; brief: ParsedBrief }
 
 /** A brief that passed every check against the repository, the plan and the store. */
@@ -51,7 +58,7 @@ export type CheckedBrief = {
 	/** The main checkout of the repository (a linked worktree given is replaced by it). */
 	repository: string
 	/** The base as given and the full commit it resolved to. */
-	base: { ref: string; commit: string }
+	base: LotStatusBase
 	branch: string
 	feature: string
 	goal: string
@@ -78,7 +85,7 @@ export type CheckedBrief = {
 	/** Whether the repository sits on a case-insensitive volume (probed, or the injected value). */
 	caseInsensitive: boolean
 	/** A simulated start's overlap and branch findings, which refused nothing; none for a real start. */
-	wouldRefuse: Refusal[]
+	wouldRefuse: LotStatusRefusal[]
 	/** The overlaps `--overlap-ok` accepted instead of refusing (each names its paths); none without it. */
 	acceptedOverlaps: LotOverlap[]
 	/** The overlaps the forecast cleared (the met lot's work reads; 33CO 4.2): the start goes ahead and names them. */
@@ -89,7 +96,7 @@ export type CheckedBrief = {
 
 /** `checked` is defined exactly when `refused` is empty. */
 export type CheckBriefResult = {
-	refused: Refusal[]
+	refused: LotStatusRefusal[]
 	checked: CheckedBrief | undefined
 	/** What the settle of the met lots found (`settleMet`); none when no settle was asked or no lot was met. */
 	settle?: MetLotsSettled

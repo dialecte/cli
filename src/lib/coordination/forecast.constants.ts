@@ -1,4 +1,4 @@
-import type { ForecastVerdict } from './forecast.types.ts'
+import type { LotStatusForecastVerdict } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 /** The version of a `forecast.jsonl` line. */
 export const FORECAST_SCHEMA = 1
@@ -15,7 +15,7 @@ export const FORECAST_CONFLICT_CAP = 10
 export const FORECAST_RANGE_CAP = 3
 
 /** The verdicts from best to worst: a lot's verdict is the worst of its comparisons. */
-export const FORECAST_VERDICT_ORDER: readonly ForecastVerdict[] = [
+export const FORECAST_VERDICT_ORDER: readonly LotStatusForecastVerdict[] = [
 	'clean',
 	'exclusive',
 	'conflict',
@@ -23,7 +23,7 @@ export const FORECAST_VERDICT_ORDER: readonly ForecastVerdict[] = [
 ]
 
 /** The exit of `lot forecast` per verdict. */
-export const FORECAST_EXIT_CODES: Readonly<Record<ForecastVerdict, number>> = {
+export const FORECAST_EXIT_CODES: Readonly<Record<LotStatusForecastVerdict, number>> = {
 	clean: 0,
 	exclusive: 1,
 	conflict: 1,

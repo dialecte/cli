@@ -38,10 +38,10 @@ import { writeTextFile } from './standard-workspace.ts'
 
 import { expect, vi } from 'vitest'
 
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandExitCode, CommandOutput } from '../src/lib/command-output.types.ts'
 import type { PackRecord } from '../src/lib/knowledge/ask/ask.types.ts'
 import type { Fact } from '../src/lib/knowledge/facts/facts.types.ts'
-import type { QuestionRecord } from '../src/lib/store/store.types.ts'
 import type {
 	AnswerJson,
 	AskedOverClauses,
@@ -236,7 +236,7 @@ export async function packedOutsideInLot(): Promise<PackedInLot> {
 }
 
 /** The questions the lot's transitions raised, in order. */
-export function raisedQuestionsOf(params: { lotFolder: string }): QuestionRecord[] {
+export function raisedQuestionsOf(params: { lotFolder: string }): LotStatusQuestionRecord[] {
 	return transitionFilesOf(params.lotFolder).flatMap((transition) =>
 		transition.question === null ? [] : [transition.question],
 	)

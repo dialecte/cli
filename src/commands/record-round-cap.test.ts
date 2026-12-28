@@ -26,7 +26,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LandingLot } from '../../test/landing-lot.types.ts'
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../test/station-records-workspace.types.ts'
-import type { Effort } from '../lib/risk/risk.types.ts'
+import type { RiskLineEffort } from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -240,7 +240,7 @@ describe('lot finding and the cap', { timeout: STORE_CASE_TIMEOUT }, () => {
 })
 
 /** A landing lot (its own linked worktree beside the main checkout) whose `risk.jsonl` holds a person's effort. */
-function landingLotWithEffort(effort: Effort): LandingLot {
+function landingLotWithEffort(effort: RiskLineEffort): LandingLot {
 	const lot = landingLotOf()
 	writeRiskLines({ folder: lot.lotFolder, lines: [effortLineOf({ effort })] })
 	return lot

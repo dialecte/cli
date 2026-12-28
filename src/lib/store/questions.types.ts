@@ -1,10 +1,10 @@
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { InterleavingSeam } from '../handover/handover.types.ts'
-import type { QuestionRecord } from './store.types.ts'
 
 /** What `raiseQuestion` takes: the lot folder, the question's fields, the time and who raises it. */
 export type RaiseQuestionParams = {
 	lotFolder: string
-	audience: QuestionRecord['audience']
+	audience: LotStatusQuestionRecord['audience']
 	station: string
 	text: string
 	options?: string[]

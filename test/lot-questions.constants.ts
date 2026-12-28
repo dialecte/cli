@@ -1,4 +1,4 @@
-import type { QuestionRecord } from '../src/lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 
 /** The lot the question and answer tests hold, and the time they act at. */
 export const QUESTION_LOT = '0007-repo-feature'
@@ -6,14 +6,14 @@ export const QUESTION_NOW = new Date('2026-11-08T12:30:00.000Z')
 export const LATER_NOW = new Date('2026-11-08T13:30:00.000Z')
 
 /** The questions q1 the tests answer: a caller's with the options keep and replace, a person's with accept and fix. */
-export const KEEP_OR_REPLACE: QuestionRecord = {
+export const KEEP_OR_REPLACE: LotStatusQuestionRecord = {
 	id: 'q1',
 	audience: 'caller',
 	station: 'test-reviewer',
 	text: 'One question, one line.',
 	options: ['keep', 'replace'],
 }
-export const PERSON_ACCEPT_OR_FIX: QuestionRecord = {
+export const PERSON_ACCEPT_OR_FIX: LotStatusQuestionRecord = {
 	id: 'q1',
 	audience: 'person',
 	station: 'test-reviewer',

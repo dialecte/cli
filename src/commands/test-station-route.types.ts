@@ -1,4 +1,5 @@
-import type { LotStateName, QuestionRecord } from '../lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { LotStateName } from '../lib/store/store.types.ts'
 
 /** How a lot takes a test-writer station once no question of it is open. */
 export type AnsweredTestStationRoute =
@@ -18,6 +19,6 @@ export type TestStationRoute =
 	| AnsweredTestStationRoute
 	| {
 			kind: 'answer'
-			questions: QuestionRecord[]
+			questions: LotStatusQuestionRecord[]
 			answered: Exclude<AnsweredTestStationRoute, { kind: 'fresh' | 'closed' }>
 	  }

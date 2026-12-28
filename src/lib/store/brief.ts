@@ -1,4 +1,3 @@
-/** The brief of a lot: the field checks (pure), and the whole check against the repository, the plan and the store. */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -84,6 +83,11 @@ import { listLotNames, locateStore } from './store-folder.ts'
 import { SIMULATED_FINDING_RULES, STORE_FILES } from './store.constants.ts'
 import { readTransitions } from './transitions.ts'
 
+/** The brief of a lot: the field checks (pure), and the whole check against the repository, the plan and the store. */
+import type {
+	LotStatusRefusalRule,
+	LotStatusRefusal,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { MetLotsSettled } from '../landing/met-lots.types.ts'
 import type { WiringBriefFault } from '../wiring/wiring.types.ts'
 import type {
@@ -99,14 +103,7 @@ import type {
 	SettleMet,
 } from './brief.types.ts'
 import type { StackParent } from './stack.types.ts'
-import type {
-	LotIdentity,
-	LotOverlap,
-	Refusal,
-	RefusalRule,
-	StoreLocation,
-	SynchronousPause,
-} from './store.types.ts'
+import type { LotIdentity, LotOverlap, StoreLocation, SynchronousPause } from './store.types.ts'
 
 /**
  * The checks that need no file system and no git: `shape`, `scope`, `behaviour`, `lots-outside-scope`,
@@ -287,7 +284,7 @@ function checkedOf(params: {
 	plan: { text: string; bytes: Buffer }
 	briefFile: { text: string; bytes: Buffer }
 	caseInsensitive: boolean
-	findings: Refusal[]
+	findings: LotStatusRefusal[]
 	acceptedOverlaps: LotOverlap[]
 	clearedOverlaps: LotOverlap[]
 	/** The brief's folder: its plan is found from there. */
@@ -341,7 +338,11 @@ export function probeCaseInsensitive(params: { path: string }): boolean {
 	}
 }
 
-function refusalOf(params: { field: string; rule: RefusalRule; detail: string }): Refusal {
+function refusalOf(params: {
+	field: string
+	rule: LotStatusRefusalRule
+	detail: string
+}): LotStatusRefusal {
 	return { field: params.field, rule: params.rule, detail: params.detail }
 }
 
@@ -357,7 +358,7 @@ function isOneLineText(value: unknown): value is string {
 	return typeof value === 'string' && value.trim() !== '' && !LINE_BREAK_PATTERN.test(value)
 }
 
-function unknownKeyFaults(value: Record<string, unknown>): Refusal[] {
+function unknownKeyFaults(value: Record<string, unknown>): LotStatusRefusal[] {
 	return Object.keys(value)
 		.filter((key) => !BRIEF_KEYS.includes(key))
 		.map((key) =>
@@ -365,12 +366,12 @@ function unknownKeyFaults(value: Record<string, unknown>): Refusal[] {
 		)
 }
 
-function schemaFaults(value: unknown): Refusal[] {
+function schemaFaults(value: unknown): LotStatusRefusal[] {
 	if (value === BRIEF_SCHEMA) return []
 	return [refusalOf({ field: 'schema', rule: 'shape', detail: `schema must be ${BRIEF_SCHEMA}` })]
 }
 
-function featureFaults(value: unknown): Refusal[] {
+function featureFaults(value: unknown): LotStatusRefusal[] {
 	if (
 		typeof value === 'string' &&
 		FEATURE_PATTERN.test(value) &&
@@ -392,7 +393,7 @@ function textFaults(params: {
 	value: unknown
 	oneLine?: boolean
 	maxLength?: number
-}): Refusal[] {
+}): LotStatusRefusal[] {
 	const { field, value } = params
 	if (typeof value !== 'string' || value === '')
 		return [refusalOf({ field, rule: 'shape', detail: `${field} must be a non-empty string` })]
@@ -410,7 +411,7 @@ function textFaults(params: {
 }
 
 /** The faults of an optional summary: one line of at most `SUMMARY_MAX_LENGTH` characters, no path or link. */
-function summaryFaults(value: unknown): Refusal[] {
+function summaryFaults(value: unknown): LotStatusRefusal[] {
 	if (value === undefined) return []
 	const shape = textFaults({
 		field: 'summary',
@@ -427,13 +428,13 @@ function summaryFaults(value: unknown): Refusal[] {
  * The faults of an optional keep (KEEP 3.4): one line of at most `KEEP_REASON_LIMIT` characters; its words are checked
  * by the start, which knows the repository.
  */
-function keepFaults(value: unknown): Refusal[] {
+function keepFaults(value: unknown): LotStatusRefusal[] {
 	if (value === undefined) return []
 	return textFaults({ field: KEEP_FIELD, value, oneLine: true, maxLength: KEEP_REASON_LIMIT })
 }
 
 /** The fault of an optional issue that is not a positive integer. */
-function issueFaults(value: unknown): Refusal[] {
+function issueFaults(value: unknown): LotStatusRefusal[] {
 	if (value === undefined || (Number.isSafeInteger(value) && (value as number) > 0)) return []
 	return [refusalOf({ field: 'issue', rule: 'shape', detail: ISSUE_DETAIL })]
 }
@@ -447,7 +448,7 @@ function publicTextFaults(params: {
 	repository: string | undefined
 	value: Record<string, unknown>
 	briefFolder: string
-}): Refusal[] {
+}): LotStatusRefusal[] {
 	const { repository, value } = params
 	const brief = params.fields.brief
 	if (brief === undefined || repository === undefined) return []
@@ -474,7 +475,7 @@ export function briefTextFaults(params: {
 	brief: Pick<ParsedBrief, 'summary' | 'steps' | 'sections'>
 	root: string
 	ids: ReadonlySet<string>
-}): Refusal[] {
+}): LotStatusRefusal[] {
 	const { brief } = params
 	const sections = sectionPiecesOf(brief.sections)
 	const texts = [
@@ -530,7 +531,7 @@ export function briefTextFaults(params: {
 	}
 }
 
-function effortFaults(value: unknown): Refusal[] {
+function effortFaults(value: unknown): LotStatusRefusal[] {
 	if (value === undefined || BRIEF_EFFORTS.includes(value as BriefEffort)) return []
 	return [
 		refusalOf({
@@ -541,10 +542,10 @@ function effortFaults(value: unknown): Refusal[] {
 	]
 }
 
-function stepFaults(value: unknown): Refusal[] {
+function stepFaults(value: unknown): LotStatusRefusal[] {
 	if (!isNonEmptyArray(value))
 		return [refusalOf({ field: 'steps', rule: 'shape', detail: 'steps must be a non-empty array' })]
-	return value.flatMap(function faultsOfStep(step, index): Refusal[] {
+	return value.flatMap(function faultsOfStep(step, index): LotStatusRefusal[] {
 		const field = `steps[${index}]`
 		if (!isRecord(step))
 			return [refusalOf({ field, rule: 'shape', detail: `${field} must be an object` })]
@@ -560,7 +561,7 @@ function stepFaults(value: unknown): Refusal[] {
 	})
 }
 
-function behaviourFaults(params: { field: string; value: unknown }): Refusal[] {
+function behaviourFaults(params: { field: string; value: unknown }): LotStatusRefusal[] {
 	const { field, value } = params
 	if (!Array.isArray(value) || value.some((behaviour) => typeof behaviour !== 'string'))
 		return [refusalOf({ field, rule: 'shape', detail: `${field} must be an array of strings` })]
@@ -572,24 +573,29 @@ function behaviourFaults(params: { field: string; value: unknown }): Refusal[] {
 				detail: `a step holds ${BEHAVIOURS_MIN} to ${BEHAVIOURS_MAX} behaviours, not ${value.length}`,
 			}),
 		]
-	return (value as string[]).flatMap(function faultOfBehaviour(behaviour, index): Refusal[] {
-		const sides = behaviour.split(BEHAVIOUR_ARROW)
-		if (sides.length === 2 && sides.every((side) => side.trim() !== '')) return []
-		return [
-			refusalOf({
-				field: `${field}[${index}]`,
-				rule: 'behaviour',
-				detail: `"${behaviour}" must hold exactly one "${BEHAVIOUR_ARROW.trim()}" with text on both sides`,
-			}),
-		]
-	})
+	return (value as string[]).flatMap(
+		function faultOfBehaviour(behaviour, index): LotStatusRefusal[] {
+			const sides = behaviour.split(BEHAVIOUR_ARROW)
+			if (sides.length === 2 && sides.every((side) => side.trim() !== '')) return []
+			return [
+				refusalOf({
+					field: `${field}[${index}]`,
+					rule: 'behaviour',
+					detail: `"${behaviour}" must hold exactly one "${BEHAVIOUR_ARROW.trim()}" with text on both sides`,
+				}),
+			]
+		},
+	)
 }
 
 /**
  * The scope's shape and its entries' faults; `entries` (normalised, the refused ones left out) only when the shape
  * holds, so the lot checks never run on a broken scope.
  */
-function scopeEntriesOf(value: unknown): { refused: Refusal[]; entries: string[] | undefined } {
+function scopeEntriesOf(value: unknown): {
+	refused: LotStatusRefusal[]
+	entries: string[] | undefined
+} {
 	if (!isNonEmptyArray(value) || value.some((entry) => typeof entry !== 'string'))
 		return {
 			refused: [
@@ -601,7 +607,7 @@ function scopeEntriesOf(value: unknown): { refused: Refusal[]; entries: string[]
 			],
 			entries: undefined,
 		}
-	const refused: Refusal[] = []
+	const refused: LotStatusRefusal[] = []
 	const entries: string[] = []
 	for (const [index, entry] of (value as string[]).entries()) {
 		const fault = scopeFaultOf({ entry })
@@ -615,7 +621,10 @@ function scopeEntriesOf(value: unknown): { refused: Refusal[]; entries: string[]
  * The commit lots of a brief's `lots` value: their shape checked, `lots` (paths normalised) only when it holds. The one
  * reader of a brief's lots, for `lot start` and for the verbs that read a stored brief.
  */
-export function lotsOf(value: unknown): { refused: Refusal[]; lots: BriefLot[] | undefined } {
+export function lotsOf(value: unknown): {
+	refused: LotStatusRefusal[]
+	lots: BriefLot[] | undefined
+} {
 	if (!isNonEmptyArray(value))
 		return {
 			refused: [
@@ -623,7 +632,7 @@ export function lotsOf(value: unknown): { refused: Refusal[]; lots: BriefLot[] |
 			],
 			lots: undefined,
 		}
-	const refused = value.flatMap(function faultsOfLot(lot, index): Refusal[] {
+	const refused = value.flatMap(function faultsOfLot(lot, index): LotStatusRefusal[] {
 		const field = `lots[${index}]`
 		if (!isRecord(lot) || !isOneLineText(lot.message))
 			return [
@@ -662,8 +671,8 @@ export function lotsOf(value: unknown): { refused: Refusal[]; lots: BriefLot[] |
 }
 
 /** One refusal per lot message over the commit headline limit, counted in characters; only on lots that read. */
-function headlineFaults(lots: BriefLot[] | undefined): Refusal[] {
-	return (lots ?? []).flatMap(function headlineFaultOf(lot, index): Refusal[] {
+function headlineFaults(lots: BriefLot[] | undefined): LotStatusRefusal[] {
+	return (lots ?? []).flatMap(function headlineFaultOf(lot, index): LotStatusRefusal[] {
 		const length = lot.message.length
 		if (length <= COMMIT_HEADLINE_MAX_LENGTH) return []
 		const field = `lots[${index}].message`
@@ -684,7 +693,7 @@ function headlineFaults(lots: BriefLot[] | undefined): Refusal[] {
 function lotScopeFaults(params: {
 	scope: string[] | undefined
 	lots: BriefLot[] | undefined
-}): Refusal[] {
+}): LotStatusRefusal[] {
 	const { scope, lots } = params
 	if (!scope || !lots) return []
 	const outside = lots.flatMap((lot, index) =>
@@ -719,7 +728,7 @@ function lotScopeFaults(params: {
  * A path of the commit list belongs to one entry: the first later entry holding a path inside (or holding) a path of
  * an earlier entry is refused, naming the path and both entries (a folder entry holds the files below it).
  */
-function lotsOverlapFaults(lots: BriefLot[] | undefined): Refusal[] {
+function lotsOverlapFaults(lots: BriefLot[] | undefined): LotStatusRefusal[] {
 	if (!lots) return []
 	return lotOverlapsOf(lots).map((overlap) =>
 		refusalOf({
@@ -733,7 +742,9 @@ function lotsOverlapFaults(lots: BriefLot[] | undefined): Refusal[] {
 /** The brief file parsed, or the `shape` refusal of a file that cannot be read or does not parse. */
 function readBriefFile(
 	path: string,
-): { value: unknown; text: string; bytes: Buffer; refusal?: undefined } | { refusal: Refusal } {
+):
+	| { value: unknown; text: string; bytes: Buffer; refusal?: undefined }
+	| { refusal: LotStatusRefusal } {
 	let bytes: Buffer
 	try {
 		bytes = readFileSync(path)
@@ -766,7 +777,7 @@ function readBriefFile(
  * repository when there is no workspace (D10). Skipped (nothing refused here) when the field has no text.
  */
 function resolveRepository(params: { value: unknown; briefFolder: string }): {
-	refused: Refusal[]
+	refused: LotStatusRefusal[]
 	main: string | undefined
 } {
 	const { value, briefFolder } = params
@@ -819,7 +830,7 @@ function branchFaults(params: {
 	repository: string | undefined
 	location: StoreLocation | undefined
 	briefFolder: string
-}): Refusal[] {
+}): LotStatusRefusal[] {
 	const { value, repository } = params
 	if (typeof value !== 'string' || value === '') return []
 	if (!isBranchName({ name: value, root: repository ?? params.briefFolder }))
@@ -855,7 +866,7 @@ function isBranchName(params: { name: string; root: string }): boolean {
 
 /** The base's commit; skipped when the repository or the base is unknown. */
 function resolveBase(params: { value: unknown; repository: string | undefined }): {
-	refused: Refusal[]
+	refused: LotStatusRefusal[]
 	commit: string | undefined
 } {
 	const { value, repository } = params
@@ -879,7 +890,7 @@ function resolveBase(params: { value: unknown; repository: string | undefined })
 
 /** The plan file read (path against the brief file's folder); skipped when the field has no text. */
 function readPlan(params: { value: unknown; briefFolder: string }): {
-	refused: Refusal[]
+	refused: LotStatusRefusal[]
 	text: string | undefined
 	bytes: Buffer | undefined
 } {
@@ -906,13 +917,16 @@ function readPlan(params: { value: unknown; briefFolder: string }): {
 }
 
 /** Each step's `spec` a heading line of the plan, exactly; skipped without a plan. */
-function specHeadingFaults(params: { steps: unknown; planText: string | undefined }): Refusal[] {
+function specHeadingFaults(params: {
+	steps: unknown
+	planText: string | undefined
+}): LotStatusRefusal[] {
 	const { steps, planText } = params
 	if (planText === undefined || !Array.isArray(steps)) return []
 	const headings = new Set(
 		planText.split(PLAN_LINE_SEPARATOR).filter((line) => HEADING_LINE_PATTERN.test(line)),
 	)
-	return steps.flatMap(function faultOfStep(step, index): Refusal[] {
+	return steps.flatMap(function faultOfStep(step, index): LotStatusRefusal[] {
 		if (!isRecord(step) || typeof step.spec !== 'string' || headings.has(step.spec)) return []
 		return [
 			refusalOf({
@@ -936,7 +950,7 @@ function wiringFaults(params: {
 	value: Record<string, unknown>
 	repository: { main: string | undefined }
 	base: { commit: string | undefined }
-}): { refused: Refusal[]; manifestRead?: string } {
+}): { refused: LotStatusRefusal[]; manifestRead?: string } {
 	const { brief } = params.fields
 	const planText = params.plan.text
 	const root = params.repository.main
@@ -975,7 +989,7 @@ function wiringFaults(params: {
 }
 
 /** The declaration the wiring check reads at `commit`, as a `wiring` refusal when it does not read. */
-function unreadDeclarationRefusals(params: { root: string; commit: string }): Refusal[] {
+function unreadDeclarationRefusals(params: { root: string; commit: string }): LotStatusRefusal[] {
 	const read = packageDeclarationAt(params)
 	if (!('unread' in read)) return []
 	return [refusalOf({ field: 'plan', rule: 'wiring', detail: read.unread.text })]
@@ -1014,7 +1028,7 @@ function overlapFaults(params: {
 	/** Settles the met lots: what landed leaves the overlaps. */
 	settleMet?: SettleMet
 }): {
-	refused: Refusal[]
+	refused: LotStatusRefusal[]
 	accepted: LotOverlap[]
 	cleared: LotOverlap[]
 	settle?: MetLotsSettled

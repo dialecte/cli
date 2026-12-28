@@ -397,6 +397,41 @@
 				}
 			}
 		},
+		"forecastVerdict": {
+			"enum": ["clean", "exclusive", "conflict", "unknown"]
+		},
+		"forecastTrigger": {
+			"enum": ["start", "scope", "gate", "forecast", "land"]
+		},
+		"forecastSide": {
+			"type": "object",
+			"required": ["commit", "snapshot", "dirty"],
+			"additionalProperties": false,
+			"properties": {
+				"commit": {
+					"type": ["string", "null"]
+				},
+				"snapshot": {
+					"type": ["string", "null"]
+				},
+				"dirty": {
+					"type": ["boolean", "null"]
+				}
+			}
+		},
+		"forecastMain": {
+			"type": "object",
+			"required": ["ref", "commit"],
+			"additionalProperties": false,
+			"properties": {
+				"ref": {
+					"type": "string"
+				},
+				"commit": {
+					"type": ["string", "null"]
+				}
+			}
+		},
 		"forecastConflict": {
 			"type": "object",
 			"required": ["path", "kind", "lines"],
@@ -437,62 +472,26 @@
 					"type": "string"
 				},
 				"trigger": {
-					"enum": ["start", "scope", "gate", "forecast", "land"]
+					"$ref": "#/$defs/forecastTrigger"
 				},
 				"of": {
 					"type": "integer",
 					"minimum": 1
 				},
 				"self": {
-					"type": "object",
-					"required": ["commit", "snapshot", "dirty"],
-					"additionalProperties": false,
-					"properties": {
-						"commit": {
-							"type": ["string", "null"]
-						},
-						"snapshot": {
-							"type": ["string", "null"]
-						},
-						"dirty": {
-							"type": ["boolean", "null"]
-						}
-					}
+					"$ref": "#/$defs/forecastSide"
 				},
 				"main": {
-					"type": "object",
-					"required": ["ref", "commit"],
-					"additionalProperties": false,
-					"properties": {
-						"ref": {
-							"type": "string"
-						},
-						"commit": {
-							"type": ["string", "null"]
-						}
-					}
+					"$ref": "#/$defs/forecastMain"
 				},
 				"against": {
 					"type": "string"
 				},
 				"other": {
-					"type": "object",
-					"required": ["commit", "snapshot", "dirty"],
-					"additionalProperties": false,
-					"properties": {
-						"commit": {
-							"type": ["string", "null"]
-						},
-						"snapshot": {
-							"type": ["string", "null"]
-						},
-						"dirty": {
-							"type": ["boolean", "null"]
-						}
-					}
+					"$ref": "#/$defs/forecastSide"
 				},
 				"verdict": {
-					"enum": ["clean", "exclusive", "conflict", "unknown"]
+					"$ref": "#/$defs/forecastVerdict"
 				},
 				"shared": {
 					"type": "array",
@@ -571,6 +570,40 @@
 				}
 			}
 		},
+		"questionAudience": {
+			"enum": ["caller", "person"]
+		},
+		"questionRecord": {
+			"type": "object",
+			"required": ["id", "audience", "station", "text"],
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"audience": {
+					"$ref": "#/$defs/questionAudience"
+				},
+				"station": {
+					"type": "string"
+				},
+				"text": {
+					"type": "string"
+				},
+				"options": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"details": {
+					"type": "string"
+				},
+				"ask": {
+					"type": "string"
+				}
+			}
+		},
 		"question": {
 			"type": "object",
 			"required": ["id", "audience", "station", "text", "asked"],
@@ -580,7 +613,7 @@
 					"type": "string"
 				},
 				"audience": {
-					"enum": ["caller", "person"]
+					"$ref": "#/$defs/questionAudience"
 				},
 				"station": {
 					"type": "string"
@@ -605,6 +638,25 @@
 				}
 			}
 		},
+		"refusalRule": {
+			"enum": [
+				"shape",
+				"repository",
+				"branch-name",
+				"branch-exists",
+				"base",
+				"plan",
+				"spec-heading",
+				"scope",
+				"behaviour",
+				"lots-outside-scope",
+				"lots-overlap",
+				"scope-not-covered",
+				"overlap",
+				"public-text",
+				"wiring"
+			]
+		},
 		"refusal": {
 			"type": "object",
 			"required": ["field", "rule", "detail"],
@@ -614,28 +666,18 @@
 					"type": "string"
 				},
 				"rule": {
-					"enum": [
-						"shape",
-						"repository",
-						"branch-name",
-						"branch-exists",
-						"base",
-						"plan",
-						"spec-heading",
-						"scope",
-						"behaviour",
-						"lots-outside-scope",
-						"lots-overlap",
-						"scope-not-covered",
-						"overlap",
-						"public-text",
-						"wiring"
-					]
+					"$ref": "#/$defs/refusalRule"
 				},
 				"detail": {
 					"type": "string"
 				}
 			}
+		},
+		"worktreeCheck": {
+			"enum": ["present", "missing", "removed"]
+		},
+		"linkCheck": {
+			"enum": ["present", "missing", "dangling", "wrong"]
 		},
 		"checks": {
 			"type": "object",
@@ -645,7 +687,7 @@
 				"worktree": {
 					"oneOf": [
 						{
-							"enum": ["present", "missing", "removed"]
+							"$ref": "#/$defs/worktreeCheck"
 						},
 						{
 							"type": "null"
@@ -655,7 +697,7 @@
 				"link": {
 					"oneOf": [
 						{
-							"enum": ["present", "missing", "dangling", "wrong"]
+							"$ref": "#/$defs/linkCheck"
 						},
 						{
 							"type": "null"
@@ -733,7 +775,7 @@
 			"additionalProperties": false,
 			"properties": {
 				"level": {
-					"type": "string"
+					"$ref": "risk-line.schema.json#/$defs/effort"
 				},
 				"source": {
 					"type": "string"
@@ -753,6 +795,22 @@
 				}
 			}
 		},
+		"beyondCapRow": {
+			"type": "object",
+			"required": ["round", "by", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"round": {
+					"type": "integer"
+				},
+				"by": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				}
+			}
+		},
 		"rounds": {
 			"description": "Snapshots, the cap, the go-aheads above it, the independent rounds.",
 			"type": "object",
@@ -769,7 +827,7 @@
 				"effort": {
 					"oneOf": [
 						{
-							"enum": ["low", "medium", "high"]
+							"$ref": "risk-line.schema.json#/$defs/effort"
 						},
 						{
 							"type": "null"
@@ -782,20 +840,7 @@
 				"beyondCap": {
 					"type": "array",
 					"items": {
-						"type": "object",
-						"required": ["round", "by", "reason"],
-						"additionalProperties": false,
-						"properties": {
-							"round": {
-								"type": "integer"
-							},
-							"by": {
-								"type": "string"
-							},
-							"reason": {
-								"type": "string"
-							}
-						}
+						"$ref": "#/$defs/beyondCapRow"
 					}
 				},
 				"independent": {
@@ -803,6 +848,12 @@
 					"minimum": 0
 				}
 			}
+		},
+		"runner": {
+			"enum": ["manual", "simulated"]
+		},
+		"handoverEntryState": {
+			"enum": ["pending", "committed", "abandoned"]
 		},
 		"json": {
 			"description": "The status of a lot. `forecast` only where the verb computes it (lot status).",
@@ -877,7 +928,7 @@
 					"type": "boolean"
 				},
 				"runner": {
-					"type": "string"
+					"$ref": "#/$defs/runner"
 				},
 				"position": {
 					"oneOf": [
@@ -910,7 +961,7 @@
 									"type": "string"
 								},
 								"state": {
-									"enum": ["pending", "committed", "abandoned"]
+									"$ref": "#/$defs/handoverEntryState"
 								}
 							}
 						},

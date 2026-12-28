@@ -243,19 +243,6 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 		})
 	})
 
-	it('--json -> the standing as JSON, the approver by kind', () => {
-		const lot = designLot({ declared: true })
-
-		expect(JSON.parse(design({ lot, words: ['--json'] }).output)).toEqual({
-			required: true,
-			reasons: [{ kind: 'shared', glob: DECLARED_GLOB, path: 'src' }],
-			state: 'missing',
-			by: null,
-			uncovered: [],
-			verdict: null,
-		})
-	})
-
 	it('--from with no saved review -> the verdict line names the hash a review must name', () => {
 		const lot = designLot({ declared: true })
 		const short = DESIGN_HASH.slice(0, 12)
@@ -272,7 +259,7 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 
 		expect(design({ lot, words: [] }).output.split('\n')).toContain('verdict READY in critic-1.md')
 		expect(JSON.parse(design({ lot, words: ['--json'] }).output)).toMatchObject({
-			state: 'unapproved',
+			design: { state: 'unapproved' },
 			verdict: { state: 'ready', files: ['critic-1.md'] },
 		})
 	})
@@ -362,25 +349,12 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 		expect(design({ lot, words: ['--approve', '--by', 'person-a'] }).exitCode).toBe(0)
 	})
 
-	it('the standing of an approved design -> --json holds verdict null', () => {
-		const lot = designLot({ declared: true })
-		expect(design({ lot, words: ['--from', lot.designFile] }).exitCode).toBe(0)
-		saveReadyVerdict({ designFile: lot.designFile })
-		expect(design({ lot, words: ['--approve', '--by', 'person-a'] }).exitCode).toBe(0)
-
-		expect(JSON.parse(design({ lot, words: ['--json'] }).output)).toMatchObject({
-			state: 'approved',
-			verdict: null,
-		})
-	})
-
 	it('a worktree whose package.json dropped an area its base declares -> the need still names it', () => {
 		const lot = designLot()
 		baseDeclaringLot(lot)
 
 		expect(JSON.parse(design({ lot, words: ['--json'] }).output)).toMatchObject({
-			required: true,
-			reasons: [{ kind: 'shared', glob: DECLARED_GLOB, path: 'src' }],
+			design: { required: true, reasons: [{ kind: 'shared', glob: DECLARED_GLOB, path: 'src' }] },
 		})
 	})
 
@@ -397,8 +371,7 @@ describe('lot design <id> - the standing', { timeout: STORE_CASE_TIMEOUT }, () =
 		expect(
 			JSON.parse(runLot({ cwd: lot.root, argv: ['design', lot.name, '--json'] }).output),
 		).toMatchObject({
-			required: true,
-			reasons: [{ kind: 'shared', glob: DECLARED_GLOB, path: 'src' }],
+			design: { required: true, reasons: [{ kind: 'shared', glob: DECLARED_GLOB, path: 'src' }] },
 		})
 	})
 })

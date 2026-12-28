@@ -1,0 +1,72 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-report-kept.schema.json",
+	"$comment": "Output of `dialecte lot report --kept --json`, schema version 1.",
+	"title": "The answer of lot report --kept --json",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/json"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/error"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/usage"
+		}
+	],
+	"$defs": {
+		"presence": {
+			"enum": ["present", "gone", "unknown"]
+		},
+		"lot": {
+			"description": "One kept lot: its state (or damaged), its keep, whether its worktree and branch are still there, and the next command.",
+			"type": "object",
+			"required": ["lot", "state", "kept", "worktree", "branch", "next"],
+			"additionalProperties": false,
+			"properties": {
+				"lot": {
+					"type": "string"
+				},
+				"state": {
+					"oneOf": [
+						{
+							"$ref": "lot-status.schema.json#/$defs/state"
+						},
+						{
+							"const": "damaged"
+						}
+					]
+				},
+				"kept": {
+					"$ref": "lot-status.schema.json#/$defs/kept"
+				},
+				"worktree": {
+					"$ref": "#/$defs/presence"
+				},
+				"branch": {
+					"$ref": "#/$defs/presence"
+				},
+				"next": {
+					"type": ["string", "null"]
+				}
+			}
+		},
+		"json": {
+			"description": "Every kept lot of the stores, sorted by name.",
+			"type": "object",
+			"required": ["schema", "lots"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"$ref": "lot-exit.schema.json#/$defs/version"
+				},
+				"lots": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/lot"
+					}
+				}
+			}
+		}
+	}
+}

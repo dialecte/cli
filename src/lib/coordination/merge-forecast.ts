@@ -1,4 +1,3 @@
-/** One comparison of two commits by `git merge-tree --write-tree`, in memory, and the files both sides changed. */
 import { basename } from 'node:path'
 
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -16,11 +15,12 @@ import {
 	TREE_ID_PATTERN,
 } from './forecast.constants.ts'
 
+/** One comparison of two commits by `git merge-tree --write-tree`, in memory, and the files both sides changed. */
+import type { LotStatusForecastConflict } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
 	BoundedGitResult,
 	ComparisonOutcome,
 	ConflictRange,
-	ForecastConflict,
 	MergedTree,
 	MergeParams,
 	MergeTreeOutput,
@@ -43,7 +43,7 @@ export function compareCommits(params: MergeParams): ComparisonOutcome {
 
 /** The verdict of a comparison's conflicts: clean for none, exclusive when every path is exclusive, else conflict. */
 export function verdictOf(
-	conflicts: readonly ForecastConflict[],
+	conflicts: readonly LotStatusForecastConflict[],
 ): 'clean' | 'conflict' | 'exclusive' {
 	if (conflicts.length === 0) return 'clean'
 	return conflicts.every((conflict) => EXCLUSIVE_FILE_NAMES.has(basename(conflict.path)))
@@ -54,12 +54,12 @@ export function verdictOf(
 /** The conflicts of the merge of `ours` and `theirs`, git choosing the merge base; the reason when it cannot run. */
 export function mergeConflictsOf(
 	params: MergeParams,
-): { conflicts: ForecastConflict[] } | { reason: string } {
+): { conflicts: LotStatusForecastConflict[] } | { reason: string } {
 	const { root, lot, limitMs } = params
 	const merged = mergeTreeResultOf(params)
 	if ('timedOut' in merged) return { reason: overTimeReason({ lot, limitMs }) }
 	if ('failed' in merged) return { reason: mergeFailure(merged.failed) }
-	const conflicts: ForecastConflict[] = []
+	const conflicts: LotStatusForecastConflict[] = []
 	for (const path of merged.paths) {
 		const kind = merged.kinds.get(path) ?? CONTENT_CONFLICT_KIND
 		if (kind !== CONTENT_CONFLICT_KIND) {

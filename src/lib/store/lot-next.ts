@@ -1,4 +1,3 @@
-/** The exact next command of a lot (33S section 7, D18), with its full name: one rule for `start` and `status`. */
 import { verdictOptionOf } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { ciOkGreenOf } from '../landing/ci-ok.ts'
@@ -8,14 +7,10 @@ import { FAILING_NAMES_SEPARATOR, LANDED_NEXT_COMMANDS } from './lot-next.consta
 import { REOPEN_FIX_NEXT } from './reopen-lot.constants.ts'
 import { CHECK_NEXT_COMMANDS, NEXT_COMMANDS, STATION_NEXT_COMMANDS } from './store.constants.ts'
 
+/** The exact next command of a lot (33S section 7, D18), with its full name: one rule for `start` and `status`. */
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LandedView } from '../landing/landed-view.types.ts'
-import type {
-	LotStateInput,
-	LotStateReport,
-	NextCommands,
-	QuestionRecord,
-	StationNext,
-} from './store.types.ts'
+import type { LotStateInput, LotStateReport, NextCommands, StationNext } from './store.types.ts'
 
 /**
  * The manual line: what a real working lot asks for while no runner exists (S), as the landing flow of the lot's
@@ -52,7 +47,7 @@ export function waitNextOf(params: { name: string; simulated: boolean }): string
  */
 export function answerNextOf(params: {
 	name: string
-	question: Pick<QuestionRecord, 'id' | 'audience'>
+	question: Pick<LotStatusQuestionRecord, 'id' | 'audience'>
 }): string {
 	const template =
 		params.question.audience === 'person' ? NEXT_COMMANDS.answerPerson : NEXT_COMMANDS.answer

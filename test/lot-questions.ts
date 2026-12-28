@@ -7,8 +7,9 @@ import { PERMISSION_BITS, QUESTION_LOT, QUESTION_NOW } from './lot-questions.con
 import { RECORD_TIME } from './store-records.constants.ts'
 import { questionOf, transitionOf, writeRecordFile } from './store-records.ts'
 
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RecordAnswerParams } from '../src/lib/store/answers.types.ts'
-import type { AnswerRecord, QuestionRecord, Transition } from '../src/lib/store/store.types.ts'
+import type { AnswerRecord, Transition } from '../src/lib/store/store.types.ts'
 import type { QuestionLot, QuestionLotParams } from './lot-questions.types.ts'
 
 /** The answer `keep` by the caller to q1 at `QUESTION_NOW`; a caller overrides what it tests. */
@@ -41,7 +42,9 @@ export function createQuestionLot(params: QuestionLotParams = {}): QuestionLot {
 }
 
 /** The question q1 (a caller's, no options) with `overrides` applied. */
-export function questionWith(overrides: Partial<QuestionRecord> = {}): QuestionRecord {
+export function questionWith(
+	overrides: Partial<LotStatusQuestionRecord> = {},
+): LotStatusQuestionRecord {
 	return { ...questionOf(1), ...overrides }
 }
 

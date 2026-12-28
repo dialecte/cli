@@ -8,8 +8,8 @@ import { checkBriefFields } from './brief.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LotStatusRefusal } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { BriefFieldsResult, BriefRules } from './brief.types.ts'
-import type { Refusal } from './store.types.ts'
 
 type RulesRow = {
 	title: string
@@ -103,7 +103,7 @@ const RULES_ROWS: RulesRow[] = [
 ]
 
 /** The refusals and whether the brief was parsed. */
-function verdictOf(result: BriefFieldsResult): { refused: Refusal[]; accepted: boolean } {
+function verdictOf(result: BriefFieldsResult): { refused: LotStatusRefusal[]; accepted: boolean } {
 	return { refused: result.refused, accepted: result.brief !== undefined }
 }
 

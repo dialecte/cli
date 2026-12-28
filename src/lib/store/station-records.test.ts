@@ -49,13 +49,13 @@ import { readBeyondCapRows, readStationRecords } from './station-records.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
+import type { LotStatusBeyondCapRow } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
 	CheckName,
 	StationRecords,
 	StationVerdict,
 	TimelineEntry,
 } from './next-station.types.ts'
-import type { BeyondCapRow } from './station-records.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -837,7 +837,7 @@ describe('readStationRecords', { timeout: STORE_CASE_TIMEOUT }, () => {
 })
 
 describe('readBeyondCapRows', { timeout: STORE_CASE_TIMEOUT }, () => {
-	const CASES: { title: string; decision: string; by: string; rows: BeyondCapRow[] }[] = [
+	const CASES: { title: string; decision: string; by: string; rows: LotStatusBeyondCapRow[] }[] = [
 		{
 			title: 'a reason holding a colon and an escaped pipe -> read back whole',
 			decision: 'round 4 beyond the cap of 3: a: b | c',

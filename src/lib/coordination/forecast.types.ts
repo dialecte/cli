@@ -1,54 +1,30 @@
+import type {
+	LotStatusForecastConflict,
+	LotStatusForecastLine,
+	LotStatusForecastSide,
+	LotStatusForecastTrigger,
+	LotStatusForecastVerdict,
+	LotStatusForecastMain,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { PolicySettings } from '../config/config.types.ts'
 import type { LotIdentity } from '../store/store.types.ts'
-
-/** The verdict of one comparison, and of a lot's forecast (the worst of its comparisons). */
-export type ForecastVerdict = 'clean' | 'exclusive' | 'conflict' | 'unknown'
-
-/** What ran the forecast. CO2a writes `forecast` only; the others are the triggers CO2b wires. */
-export type ForecastTrigger = 'start' | 'scope' | 'gate' | 'forecast' | 'land'
 
 /** A line range of a conflict in the merged file, both ends included, 1-based. */
 export type ConflictRange = [number, number]
 
-/** One conflicted path: its kind (`content`, `modify/delete`, ...) and, for a content conflict, its line ranges. */
-export type ForecastConflict = { path: string; kind: string; lines: ConflictRange[] }
-
 /** A lot's work as one commit: its HEAD, the snapshot of HEAD plus its uncommitted work, and whether it was dirty. */
 export type LotSnapshot = { commit: string; snapshot: string; dirty: boolean }
 
-/** The self or other side of a line: the snapshot when it was taken, nulls when it could not be. */
-export type ForecastSide = { commit: string | null; snapshot: string | null; dirty: boolean | null }
-
-/** One line of `forecast.jsonl`: one comparison of a run (against main or one other open lot). */
-export type ForecastLine = {
-	schema: 1
-	run: string
-	at: string
-	trigger: ForecastTrigger
-	/** The number of lines of the run: a run with fewer lines reads as torn. */
-	of: number
-	self: ForecastSide
-	main: { ref: string; commit: string | null }
-	/** `main` or the other lot's name. */
-	against: string
-	other?: ForecastSide
-	verdict: ForecastVerdict
-	shared?: string[]
-	conflicts?: ForecastConflict[]
-	/** Conflict paths left out of the line (over the cap or the line limit). */
-	more?: number
-	/** Shared paths left out of the line. */
-	moreShared?: number
-	/** Why the comparison is unknown. */
-	reason?: string
-}
-
 /** The newest complete run of `forecast.jsonl`, and how many lines do not read as part of a complete run. */
-export type ForecastRecord = { lines: ForecastLine[]; unreadable: number }
+export type ForecastRecord = { lines: LotStatusForecastLine[]; unreadable: number }
 
 /** What one comparison found, before it is written as a line. */
 export type ComparisonOutcome =
-	| { verdict: 'clean' | 'conflict' | 'exclusive'; shared: string[]; conflicts: ForecastConflict[] }
+	| {
+			verdict: 'clean' | 'conflict' | 'exclusive'
+			shared: string[]
+			conflicts: LotStatusForecastConflict[]
+	  }
 	| { verdict: 'unknown'; reason: string }
 
 /** One git step bounded by a time limit: its exit status, outputs, and whether it ran over the limit. */
@@ -67,7 +43,7 @@ export type ForecastLotParams = {
 	lotFolder: string
 	/** Only the comparison against main and against this lot's name. */
 	against?: string
-	trigger: ForecastTrigger
+	trigger: LotStatusForecastTrigger
 	now?: () => Date
 	/** The limit of each git step, in milliseconds (`FORECAST_STEP_LIMIT_MS` by default). */
 	stepLimitMs?: number
@@ -100,13 +76,13 @@ export type HotEntries = { entries: HotFileEntry[]; more: number }
 export type HotFileTable = NonNullable<PolicySettings['hotFileOwners']>
 
 /** A line of a run: the recorded shape, and for a pair its hot entries (run-only, never written to the record). */
-export type ForecastRunLine = ForecastLine & { hot?: HotFileEntry[]; moreHot?: number }
+export type ForecastRunLine = LotStatusForecastLine & { hot?: HotFileEntry[]; moreHot?: number }
 
 /** A forecast run: its id, its lines (one per comparison), the worst verdict and the time it took. */
 export type ForecastRun = {
 	run: string
 	lines: ForecastRunLine[]
-	verdict: ForecastVerdict
+	verdict: LotStatusForecastVerdict
 	durationMs: number
 	/** The other open lots that merged on the host but were never closed: not compared, they hold nothing. */
 	settled: readonly ForecastSettled[]
@@ -138,9 +114,9 @@ export type RunContext = {
 /** One comparison before it is a line: against what, both sides and main as seen, and its outcome. */
 export type Comparison = {
 	against: string
-	self: ForecastSide
-	other?: ForecastSide
-	main: { ref: string; commit: string | null }
+	self: LotStatusForecastSide
+	other?: LotStatusForecastSide
+	main: LotStatusForecastMain
 	outcome: ComparisonOutcome
 	/** The hot entries of a pair line (run-only). */
 	hot?: HotEntries
@@ -159,4 +135,8 @@ export type MergedTree = MergeTreeOutput | { timedOut: true } | { failed: string
 export type MergeParams = MergeTreeParams & { lot: string }
 
 /** The gate's forecast of its lot: the run's verdict and lines, and the text it prints. */
-export type GateForecast = { verdict: ForecastVerdict; lines: ForecastLine[]; text: string[] }
+export type GateForecast = {
+	verdict: LotStatusForecastVerdict
+	lines: LotStatusForecastLine[]
+	text: string[]
+}

@@ -405,8 +405,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            does not pass, or the folder gone), and the next command; when git cannot read the
            package.json of the lot's base it prints the standing of the views' areas, then the
            shared areas of the base cannot be read: <read> in place of the recorded-base ! line (not
-           in --json); --from prints the same verdict line after recording; --json { required,
-           reasons, state, by, uncovered, verdict } (by the kind, never a name; verdict { state:
+           in --json); --from prints the same verdict line after recording; --json { schema: 1,
+           design: { required, reasons, state, by, uncovered }, verdict } under
+           lot-design.schema.json (by the kind, never a name; verdict { state:
            ready|missing|blocked, files } while not approved, else null)
   design - the need, computed by every reader and never stored: required when a scope entry (or a
            path) lies in a dialecte.risk.high area or is broader than one, or the lot carries out a
@@ -735,8 +736,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          nothing written (another reason appends: the history stays); a keep.jsonl with a line that
          does not read, or that cannot be read, is refused naming it (repair it by hand); an event
          that cannot be written is one printed line, never an exit; prints <name> kept by decision:
-         <why>; --json { lot, kept, written, next }; a keep never changes the lot's state, its
-         scope's hold or any guard
+         <why>; --json { schema: 1, lot, kept, written, next } under lot-keep-decision.schema.json;
+         a keep never changes the lot's state, its scope's hold or any guard
   unkeep - releases a kept lot: appends { schema, at, op: unkeep, by, reason } and a keep.changed
            event, under the rules of keep; refused (exit 2, nothing written) from the lot's own
            worktree or one of its review throwaways (-round-<n>, -verify): a lot's own session
@@ -1105,8 +1106,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch
     present|gone|unknown, sorted by name, then <n> kept lot(s) (no kept lot: exit 0); next lot
-    unkeep; --json { lots: [{ lot, state, kept, worktree, branch, next }] }; an id, --feature or
-    --simulated beside it exits 2
+    unkeep; --json { schema: 1, lots: [{ lot, state, kept, worktree, branch, next }] } under
+    lot-report-kept.schema.json; an id, --feature or --simulated beside it exits 2
   export - copies a lot folder to <dir>/<full name>/ without asks/ (links kept as links, those
            pointing outside it named), adding the lot's cards.log lines and registry entry; refused
            for a <dir> inside a git work tree and for an existing <dir>/<full name>; every copied

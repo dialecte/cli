@@ -13,7 +13,7 @@ import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Refusal } from '../lib/store/store.types.ts'
+import type { LotStatusRefusal } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -36,7 +36,7 @@ describe('lot status: checks.wouldRefuse', { timeout: STORE_CASE_TIMEOUT }, () =
 		})
 		const recorded = (
 			recordOf({ folder: join(start.store, LOT_NAME), name: 'identity.json' }) as {
-				wouldRefuse: Refusal[]
+				wouldRefuse: LotStatusRefusal[]
 			}
 		).wouldRefuse
 

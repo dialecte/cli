@@ -14,7 +14,7 @@ import { STANDARD_ENVIRONMENT_VARIABLE, STANDARD_FILE } from './standard.constan
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Effort } from '../risk/risk.types.ts'
+import type { RiskLineEffort } from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { StandardRecord } from './standard.types.ts'
 
 const UNCHECKED_NOTE = 'asks A-0001 needs-readers (all unchecked)'
@@ -27,7 +27,7 @@ afterEach(function restoreEnvironment() {
 /** A hand-over folder holding the record and, when an effort is given, one risk line of that effort. */
 function folderHolding(params: {
 	record: { state: StandardRecord['state'] | 'outside'; note: string; confirmed?: boolean }
-	effort?: Effort
+	effort?: RiskLineEffort
 }): string {
 	const folder = temporaryFolder('dialecte-standard-outside-')
 	mkdirSync(folder, { recursive: true })
@@ -50,7 +50,7 @@ function configured(params: { standard: 'configured' | 'unset' }): void {
 
 type OutsideRow = {
 	standard: 'configured' | 'unset'
-	effort: Effort | undefined
+	effort: RiskLineEffort | undefined
 	note: string
 	/** Whether the record says a person confirmed every outside answer (not confirmed unless said). */
 	confirmed?: boolean

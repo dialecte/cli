@@ -1,0 +1,60 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-design.schema.json",
+	"$comment": "Output of `dialecte lot design <id> --json`, schema version 1.",
+	"title": "The answer of lot design --json",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/json"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/error"
+		}
+	],
+	"$defs": {
+		"verdictState": {
+			"enum": ["ready", "missing", "blocked"]
+		},
+		"verdict": {
+			"description": "The reviews of the recorded design: where they stand and the files that decide it.",
+			"type": "object",
+			"required": ["state", "files"],
+			"additionalProperties": false,
+			"properties": {
+				"state": {
+					"$ref": "#/$defs/verdictState"
+				},
+				"files": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"json": {
+			"description": "Where the lot's design stands, and the reviews' verdict while it is not approved.",
+			"type": "object",
+			"required": ["schema", "design", "verdict"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"$ref": "lot-exit.schema.json#/$defs/version"
+				},
+				"design": {
+					"$ref": "lot-status.schema.json#/$defs/design"
+				},
+				"verdict": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/verdict"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		}
+	}
+}

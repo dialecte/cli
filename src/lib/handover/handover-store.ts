@@ -1,10 +1,3 @@
-/**
- * The registry of hand-overs: `<git-common-dir>/dialecte-handover/`, shared by every worktree of the
- * repository. Each hand-over written has one entry `<name>.json` (`{ folder, branch, worktree, index, written,
- * state }`, `index` only for a numbered worktree) pointing to its folder, which stays where it was written (the
- * lots file's folder, or `--out`). The name is `<yyyy-mm-dd>-<branch slug>[-<n>]`; a folder registered already
- * (same real path) keeps its name. An argument may name an entry by its name, or by its worktree's index.
- */
 import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -36,9 +29,16 @@ import {
 	STORE_NAME_REPLACED_CHARACTERS,
 } from './handover.constants.ts'
 
+/**
+ * The registry of hand-overs: `<git-common-dir>/dialecte-handover/`, shared by every worktree of the
+ * repository. Each hand-over written has one entry `<name>.json` (`{ folder, branch, worktree, index, written,
+ * state }`, `index` only for a numbered worktree) pointing to its folder, which stays where it was written (the
+ * lots file's folder, or `--out`). The name is `<yyyy-mm-dd>-<branch slug>[-<n>]`; a folder registered already
+ * (same real path) keeps its name. An argument may name an entry by its name, or by its worktree's index.
+ */
+import type { LotStatusHandoverEntryState } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LinkFunction, TemporaryFileSeam } from '../store/store.types.ts'
 import type {
-	HandoverEntryState,
 	HandoverStoreEntry,
 	InterleavingSeam,
 	StoreEntry,
@@ -193,7 +193,7 @@ export function registerHandover(params: {
 export function recordHandoverState(params: {
 	store: string | undefined
 	folder: string
-	state: HandoverEntryState
+	state: LotStatusHandoverEntryState
 	/** Called once the entry's temporary file is written and before it replaces the entry. */
 	afterTemporaryWritten?: TemporaryFileSeam
 }): void {

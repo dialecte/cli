@@ -1,8 +1,3 @@
-/**
- * The conflict forecast of a lot's work against main and every open lot of its store (33CO section 4): each lot's
- * work is one snapshot commit, each comparison one `git merge-tree --write-tree`, in memory, without a checkout. A
- * comparison that cannot run in full reads unknown, never clean.
- */
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -41,19 +36,26 @@ import { compareCommits, mergeConflictsOf, verdictOf } from './merge-forecast.ts
 import { openLotOf } from './open-lot.ts'
 import { snapshotLotWork } from './snapshot.ts'
 
+/**
+ * The conflict forecast of a lot's work against main and every open lot of its store (33CO section 4): each lot's
+ * work is one snapshot commit, each comparison one `git merge-tree --write-tree`, in memory, without a checkout. A
+ * comparison that cannot run in full reads unknown, never clean.
+ */
+import type {
+	LotStatusForecastLine,
+	LotStatusForecastSide,
+	LotStatusForecastVerdict,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { LotIdentity } from '../store/store.types.ts'
 import type {
 	Comparison,
 	ComparisonOutcome,
 	CopyIndex,
-	ForecastLine,
 	ForecastLotParams,
 	ForecastOutcome,
 	ForecastRunLine,
 	ForecastSettled,
-	ForecastSide,
-	ForecastVerdict,
 	OpenLot,
 	RunContext,
 	TakenWork,
@@ -120,8 +122,10 @@ export function forecastLot(params: ForecastLotParams): ForecastOutcome {
 }
 
 /** The worst of the verdicts (clean for none). */
-export function worstVerdictOf(verdicts: readonly ForecastVerdict[]): ForecastVerdict {
-	return verdicts.reduce<ForecastVerdict>(
+export function worstVerdictOf(
+	verdicts: readonly LotStatusForecastVerdict[],
+): LotStatusForecastVerdict {
+	return verdicts.reduce<LotStatusForecastVerdict>(
 		(worst, verdict) =>
 			FORECAST_VERDICT_ORDER.indexOf(verdict) > FORECAST_VERDICT_ORDER.indexOf(worst)
 				? verdict
@@ -146,7 +150,7 @@ function comparisonsOf(params: {
 	})
 	function unknownAll(params: { reason: string; main: Comparison['main'] }): Comparison[] {
 		const { reason, main } = params
-		const nullSide: ForecastSide = { commit: null, snapshot: null, dirty: null }
+		const nullSide: LotStatusForecastSide = { commit: null, snapshot: null, dirty: null }
 		return [
 			{ against: AGAINST_MAIN, self: nullSide, main, outcome: { verdict: 'unknown', reason } },
 			...others.map((other) => ({
@@ -238,11 +242,11 @@ function compareWithMain(params: {
  * taken; else the merge of both works, a path that conflicts against main for either lot left to that main line.
  */
 function pairOf(params: { context: RunContext; other: OpenLot }): {
-	other: ForecastSide
+	other: LotStatusForecastSide
 	outcome: ComparisonOutcome
 } {
 	const { context, other } = params
-	const nullSide: ForecastSide = { commit: null, snapshot: null, dirty: null }
+	const nullSide: LotStatusForecastSide = { commit: null, snapshot: null, dirty: null }
 	if ('damage' in other)
 		return {
 			other: nullSide,
@@ -324,7 +328,7 @@ function pathsOfMerge(merged: ReturnType<typeof mergeConflictsOf>): ReadonlySet<
 }
 
 /** The side of a line for a lot's work taken: its commits, or nulls when it could not be taken. */
-function sideOf(work: TakenWork): ForecastSide {
+function sideOf(work: TakenWork): LotStatusForecastSide {
 	return 'reason' in work
 		? { commit: null, snapshot: null, dirty: null }
 		: { commit: work.commit, snapshot: work.snapshot, dirty: work.dirty }
@@ -332,8 +336,13 @@ function sideOf(work: TakenWork): ForecastSide {
 
 /** The line of a comparison. */
 function lineOf(
-	params: Comparison & { run: string; at: string; of: number; trigger: ForecastLine['trigger'] },
-): ForecastLine {
+	params: Comparison & {
+		run: string
+		at: string
+		of: number
+		trigger: LotStatusForecastLine['trigger']
+	},
+): LotStatusForecastLine {
 	const { outcome } = params
 	return {
 		schema: FORECAST_SCHEMA,

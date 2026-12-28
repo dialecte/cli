@@ -18,7 +18,10 @@ import { STANDARD_ENVIRONMENT_VARIABLE } from '../standard/standard.constants.ts
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { RiskDerivedLine, RiskEffortLine } from '../risk/risk.types.ts'
+import type {
+	RiskLineDerivedLine,
+	RiskLineEffortLine,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -28,7 +31,7 @@ type CardLine = { name: string; status: string; detail: string }
 
 /** A hand-over of a green package, its folder holding `lines` as `risk.jsonl`; `release` marks its lots file. */
 async function handoverWith(params: {
-	lines: Array<RiskEffortLine | RiskDerivedLine>
+	lines: Array<RiskLineEffortLine | RiskLineDerivedLine>
 	release: boolean
 }): Promise<{ root: string }> {
 	isolateGitConfig()

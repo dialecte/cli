@@ -1,19 +1,3 @@
-/**
- * `dialecte lot exempt <reason>` / `lot accept <case> <reason>` / `lot revised <case|file|glob> <reason>` /
- * `lot gone <file|glob> <reason>` / `lot moved <from> <to> <reason>` / `lot mutation <off|changed|audit|gate>`: writes the lot declaration `.dialecte/lot.json` of the package in the
- * current folder, formatted, keeping what it already holds. An acceptance names one case; a revision a
- * case, a file or a glob; a gone entry a file or a glob (`lot gone <case> <reason> --by <who> --lot <lot>` is a person's retirement of a red, run by `runLotRetire`); a moved entry two cases, or a file and the file
- * or glob its cases moved to (`tdd red` carries their red). `lot accept|revised|gone|moved --remove <entry>`
- * drops the entry written exactly so (a list left empty leaves the file): a receipt only ever exempts, so its removal
- * makes tdd and the gate stricter and needs no proof.
- * The review rounds' verbs, in the lot's hand-over folder (the table of the renamed forms lists them): the
- * ones that write there run by `runRecordVerb`, `lot delta` by `runDelta`, `lot recap` by `runRecap`;
- * `lot close <hand-over name|index>...` by `runLotClose`; `lot start <brief.json>` by `startLot`, `lot status <id>`
- * by `lotStatus`, `lot answer <id> <question> "<answer>"` by `lotAnswer`, `lot result <id>` by `lotResult`, `lot stop <id> --reason
- * <text>` by `lotStop`; `lot wait <id>` by `waitLot`, the one
- * asynchronous verb (`run` awaits it; `runLot` stays synchronous for the others). A review rounds' verb takes `<id|folder>`: an id resolves to its lot folder first.
- * The usage is the map's lot section.
- */
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { createInterface } from 'node:readline/promises'
@@ -167,14 +151,29 @@ import { runRecordVerb } from './record.ts'
 import { runDelta } from './review.ts'
 import { testStationRouteOf } from './test-station-route.ts'
 
+/**
+ * `dialecte lot exempt <reason>` / `lot accept <case> <reason>` / `lot revised <case|file|glob> <reason>` /
+ * `lot gone <file|glob> <reason>` / `lot moved <from> <to> <reason>` / `lot mutation <off|changed|audit|gate>`: writes the lot declaration `.dialecte/lot.json` of the package in the
+ * current folder, formatted, keeping what it already holds. An acceptance names one case; a revision a
+ * case, a file or a glob; a gone entry a file or a glob (`lot gone <case> <reason> --by <who> --lot <lot>` is a person's retirement of a red, run by `runLotRetire`); a moved entry two cases, or a file and the file
+ * or glob its cases moved to (`tdd red` carries their red). `lot accept|revised|gone|moved --remove <entry>`
+ * drops the entry written exactly so (a list left empty leaves the file): a receipt only ever exempts, so its removal
+ * makes tdd and the gate stricter and needs no proof.
+ * The review rounds' verbs, in the lot's hand-over folder (the table of the renamed forms lists them): the
+ * ones that write there run by `runRecordVerb`, `lot delta` by `runDelta`, `lot recap` by `runRecap`;
+ * `lot close <hand-over name|index>...` by `runLotClose`; `lot start <brief.json>` by `startLot`, `lot status <id>`
+ * by `lotStatus`, `lot answer <id> <question> "<answer>"` by `lotAnswer`, `lot result <id>` by `lotResult`, `lot stop <id> --reason
+ * <text>` by `lotStop`; `lot wait <id>` by `waitLot`, the one
+ * asynchronous verb (`run` awaits it; `runLot` stays synchronous for the others). A review rounds' verb takes `<id|folder>`: an id resolves to its lot folder first.
+ * The usage is the map's lot section.
+ */
+import type { RiskLineClass } from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { DeclaredRenamedForm } from '../lib/command-map/command-map.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { HandoverProbe } from '../lib/handover/handover.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
-import type { RiskClass } from '../lib/risk/risk.types.ts'
 import type { BriefEffort } from '../lib/store/brief.types.ts'
-import type { LotIdentity } from '../lib/store/store.types.ts'
-import type { ResolveMode } from '../lib/store/store.types.ts'
+import type { LotIdentity, ResolveMode } from '../lib/store/store.types.ts'
 import type { AcceptStoreLine } from '../lib/tdd/accept-evidence.types.ts'
 import type {
 	CaseListing,
@@ -282,7 +281,7 @@ export async function runLotCommand(params: RunLotCommandParams): Promise<Comman
  * asks again; undefined after `START_EFFORT_ATTEMPTS` such words. Throws what `ask` throws (its input closed).
  */
 async function askEffort(params: {
-	riskClass: RiskClass
+	riskClass: RiskLineClass
 	ask: AskFunction
 }): Promise<BriefEffort | undefined> {
 	const fallback = effortOfClass({ riskClass: params.riskClass })

@@ -2,9 +2,21 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "risk-line.schema.json",
 	"title": "A line of risk.jsonl",
-	"oneOf": [{ "$ref": "#/$defs/effortLine" }, { "$ref": "#/$defs/derivedLine" }],
+	"oneOf": [
+		{
+			"$ref": "#/$defs/effortLine"
+		},
+		{
+			"$ref": "#/$defs/derivedLine"
+		}
+	],
 	"$defs": {
-		"class": { "enum": ["light", "medium", "high"] },
+		"effort": {
+			"enum": ["low", "medium", "high"]
+		},
+		"class": {
+			"enum": ["light", "medium", "high"]
+		},
 		"reason": {
 			"type": "object",
 			"required": ["kind", "detail"],
@@ -13,9 +25,15 @@
 				"kind": {
 					"enum": ["declared", "destructive", "api", "broad-scope", "size", "docs", "more"]
 				},
-				"file": { "type": "string" },
-				"line": { "type": "integer" },
-				"detail": { "type": "string" }
+				"file": {
+					"type": "string"
+				},
+				"line": {
+					"type": "integer"
+				},
+				"detail": {
+					"type": "string"
+				}
 			}
 		},
 		"effortLine": {
@@ -23,13 +41,27 @@
 			"required": ["schema", "kind", "at", "effort", "by"],
 			"additionalProperties": false,
 			"properties": {
-				"schema": { "const": 1 },
-				"kind": { "const": "effort" },
-				"at": { "type": "string" },
-				"effort": { "enum": ["low", "medium", "high"] },
-				"class": { "$ref": "#/$defs/class" },
-				"by": { "type": "string" },
-				"reason": { "type": "string" }
+				"schema": {
+					"const": 1
+				},
+				"kind": {
+					"const": "effort"
+				},
+				"at": {
+					"type": "string"
+				},
+				"effort": {
+					"$ref": "#/$defs/effort"
+				},
+				"class": {
+					"$ref": "#/$defs/class"
+				},
+				"by": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				}
 			}
 		},
 		"derivedLine": {
@@ -37,12 +69,27 @@
 			"required": ["schema", "kind", "at", "class", "reasons", "from"],
 			"additionalProperties": false,
 			"properties": {
-				"schema": { "const": 1 },
-				"kind": { "const": "derived" },
-				"at": { "type": "string" },
-				"class": { "$ref": "#/$defs/class" },
-				"reasons": { "type": "array", "items": { "$ref": "#/$defs/reason" } },
-				"from": { "enum": ["start", "snapshot", "handover-write"] }
+				"schema": {
+					"const": 1
+				},
+				"kind": {
+					"const": "derived"
+				},
+				"at": {
+					"type": "string"
+				},
+				"class": {
+					"$ref": "#/$defs/class"
+				},
+				"reasons": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/reason"
+					}
+				},
+				"from": {
+					"enum": ["start", "snapshot", "handover-write"]
+				}
 			}
 		}
 	}
