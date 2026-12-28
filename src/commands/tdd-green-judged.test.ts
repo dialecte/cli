@@ -38,6 +38,8 @@ type Shape = {
 	words?: string[]
 }
 
+const WRITE_TREE_FILE = `node -e "require('node:fs').writeFileSync('made.txt', 'made')"`
+
 /** The step.end of the red then the green of a lot's one case, with the key and mark read before the green. */
 async function greenOf(shape: Shape) {
 	const folder = shape.folder ?? '.'
@@ -128,6 +130,28 @@ describe('tdd green: the judged fields of its end', { timeout: HELPER_SCENARIO_T
 			exit: 0,
 			judged: undefined,
 		})
+	})
+
+	it('W7: a green with no test file whose hook writes a file of the tree → no judged field', async () => {
+		const hook = { dialecte: { gate: { hook: [{ name: 'make', run: WRITE_TREE_FILE }] } } }
+		const lot = createStepLot({
+			files: {
+				'package.json': `${JSON.stringify({ name: 'demo', type: 'module', ...hook })}\n`,
+				[ADD_FILE]: ADD_STUB,
+			},
+		})
+		linkVitest(lot.worktree)
+		writeFileSync(join(lot.worktree, ADD_FILE), ADD_CODE)
+
+		const observed = await asserted(async () => {
+			const green = await runTdd({ cwd: lot.worktree, argv: ['green'], now: () => TDD_NOW })
+			const end = eventsOfStep({ lot, step: 'tdd-green' }).find(
+				(event) => event.kind === 'step.end',
+			)
+			return { exit: green.exitCode, judged: end?.judged }
+		})
+
+		expect(observed).toStrictEqual({ exit: 0, judged: undefined })
 	})
 
 	it('W4: a tdd red → no judged field', async () => {

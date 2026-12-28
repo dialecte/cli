@@ -427,6 +427,9 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		const template = MOVED_BASE_LINES[operation === 'squash' ? 'midSquash' : 'midOperation']
 		return resultOf({ exitCode: 2, lines: [fillMessage({ template, values: { subcommand } })] })
 	}
+	// taken before anything the run judges is read: what changes from here on was not judged
+	const judged =
+		subcommand === 'green' && getArg(argv, 'base') === undefined ? judgedOf({ root }) : undefined
 	// read once, at the lot base, and handed to every judge of the run
 	const read = readPackageDeclaration({ root, ref: getArg(argv, 'base') })
 	if ('unread' in read)
@@ -480,13 +483,12 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		if (plan?.kind === 'refused') return underStationLine(plan.result)
 		// the step's events: its lot from the worktree; a refused run writes none; the end after the ledger entry (D12)
 		const recorder = startStep({ cwd: root, step: `tdd-${subcommand}`, heavy: false })
+		let atEnd: string | null = null
 		/** The end's state hash, asked by the recorder only when it writes the end (R3-2). */
 		function endStateHash(): string | null {
-			return stepEndStateHashOf(root)
+			atEnd ??= stepEndStateHashOf(root)
+			return atEnd
 		}
-		// taken before the run: what changes during it was not judged
-		const judged =
-			subcommand === 'green' && getArg(argv, 'base') === undefined ? judgedOf({ root }) : undefined
 		/** A red's end carries the fingerprint of the test code it ran, asked the same way. */
 		const redTests = subcommand === 'red' ? { tests: () => ownChangeOf({ root }).tests } : undefined
 		try {
@@ -513,7 +515,8 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 				stateHash: endStateHash,
 				...redTests,
 				...(narrowed && { narrowed: true }),
-				...(judged && { judged }),
+				// a tree that moved during the run is not the one judged: its state proves nothing
+				...(judged && startHash !== null && endStateHash() === startHash && { judged }),
 			})
 			return underStationLine(result)
 		} catch (error) {
