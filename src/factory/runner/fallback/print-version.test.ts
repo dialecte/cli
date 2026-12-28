@@ -66,6 +66,16 @@ describe('printVersionOf: a version under the floor of the print row -> print-ve
 			output: 'Update available: 2.1.400\n2.1.312 (Claude Code)\n',
 			version: '2.1.312',
 		},
+		{
+			name: 'two lines that start with a version, the newer first -> the lowest',
+			output: '2.2.0 is available\n2.1.312 (Claude Code)\n',
+			version: '2.1.312',
+		},
+		{
+			name: 'two lines that start with a version, the older first -> the lowest',
+			output: '2.1.312 (Claude Code)\n2.2.0 is available\n',
+			version: '2.1.312',
+		},
 	])('$name', async ({ output, version }) => {
 		await expect(versionFrom(answerOf({ output }))).resolves.toEqual({
 			refusal: 'print-version-too-old',

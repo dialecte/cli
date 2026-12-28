@@ -85,6 +85,7 @@ describe('runner run --fallback print: an agent at the floor -> the run goes on,
 				const folder = dirname(briefs[0] ?? '')
 
 				expect(said.exitCode).toBe(0)
+				expect(run.versionFolders()).toEqual([run.worktree])
 				expect(words).toContain('"blockReadsOutsideWorkingDirectories":true')
 				expect(words).toContain('"blockWritesOutsideWorkingDirectories":true')
 				expect(exemptPathsOf(run)).toEqual([...new Set([folder, realpathSync(folder)])])

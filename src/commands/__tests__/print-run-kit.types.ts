@@ -28,5 +28,7 @@ export type PrintCase = {
 	events(): ReturnType<typeof caseEventsOf>
 	/** How many times the print command was asked its version. */
 	versionCalls(): number
+	/** The folder of each of those calls. */
+	versionFolders(): readonly string[]
 	printLog(): ReturnType<ReturnType<typeof fakePrintAgentOf>['log']>
 }

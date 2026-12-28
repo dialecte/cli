@@ -15,8 +15,8 @@ export const PRINT_AGENTS: readonly PrintAgent[] = [
 	},
 ]
 
-/** The first line of a `--version` answer that starts with a version. */
-export const PRINT_VERSION_LINE = /^(\d+\.\d+\.\d+)\b/mu
+/** The version each line of a `--version` answer starts with, when it starts with one. */
+export const PRINT_VERSION_LINE = /^\d+\.\d+\.\d+\b/gmu
 
 /** The silence after which the version question counts as unanswered. */
 export const PRINT_VERSION_STALL_MILLISECONDS = 30_000

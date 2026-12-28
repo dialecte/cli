@@ -374,10 +374,11 @@ describe('liveRecordsOf: the print probes', () => {
 		])
 	})
 
-	it('the bound probe -> one edit session on haiku in the stream form, the lot folder readable', async () => {
+	it('the bound probe -> one edit session on haiku in the stream form, the lot folder readable, the version asked in its folder', async () => {
 		const { asked } = await probed(GOOD)
 		const stream = asked.filter((call) => call.args.includes('stream-json'))
 		const [first] = stream
+		const version = asked.filter((call) => call.args.at(-1) === '--version')
 		const settings = JSON.parse(first?.args[first.args.indexOf('--settings') + 1] ?? '{}')
 
 		expect({
@@ -386,12 +387,14 @@ describe('liveRecordsOf: the print probes', () => {
 			model: first?.args[first.args.indexOf('--model') + 1],
 			tools: first?.args[first.args.indexOf('--tools') + 1],
 			readable: settings.permissions?.blockReadsExemptPaths,
+			versionIn: version.map((call) => call.cwd),
 		}).toEqual({
 			sessions: 1,
 			verbose: true,
 			model: 'haiku',
 			tools: 'Read,Write,Edit,Glob,Grep,Skill',
 			readable: [join(first?.cwd ?? '', '..', 'lot')],
+			versionIn: [first?.cwd],
 		})
 	})
 })

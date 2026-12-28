@@ -32,7 +32,7 @@ export async function printVersionAnswerOf(
 		watchdog: { stallAfter: PRINT_VERSION_STALL_MILLISECONDS },
 	})
 	const isAnswered = child.exitCode === 0 && child.stalled === undefined
-	const version = isAnswered ? PRINT_VERSION_LINE.exec(child.output)?.[1] : undefined
+	const version = isAnswered ? lowestVersionIn(child.output) : undefined
 	if (version === undefined) {
 		const refusal = stationRefusalOf({
 			refusal: 'print-version-unreadable',
@@ -40,8 +40,7 @@ export async function printVersionAnswerOf(
 		})
 		return { version, refusal }
 	}
-	// numeric collation orders each dotted part as a number
-	if (version.localeCompare(minimum, 'en', { numeric: true }) < 0) {
+	if (compareVersions(version, minimum) < 0) {
 		const refusal = stationRefusalOf({
 			refusal: 'print-version-too-old',
 			values: { command, version, minimum },
@@ -49,4 +48,14 @@ export async function printVersionAnswerOf(
 		return { version, refusal }
 	}
 	return { version }
+}
+
+/** The lowest version any line starts with: the answer merges both streams, so a newer one may be announced first. */
+function lowestVersionIn(output: string): string | undefined {
+	return output.match(PRINT_VERSION_LINE)?.sort(compareVersions)[0]
+}
+
+/** Numeric collation orders each dotted part as a number. */
+function compareVersions(first: string, second: string): number {
+	return first.localeCompare(second, 'en', { numeric: true })
 }

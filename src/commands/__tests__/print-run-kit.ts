@@ -49,7 +49,7 @@ export async function withPrintRun(
 		cwd: lot.worktree,
 		out: () => undefined,
 	})
-	let versionCalls = 0
+	const versionFolders: string[] = []
 	const merged: RunnerDeps = {
 		...base,
 		rows: {
@@ -76,7 +76,7 @@ export async function withPrintRun(
 		...merged,
 		runChild: async (call) => {
 			if (call.args.at(-1) !== '--version') return await merged.runChild(call)
-			versionCalls += 1
+			versionFolders.push(call.cwd)
 			const version = params.printVersion ?? '2.1.347'
 			return { exitCode: 0, output: `${version} (Claude Code)\n` }
 		},
@@ -92,7 +92,8 @@ export async function withPrintRun(
 			said,
 			lotName: lot.name,
 			worktree: lot.worktree,
-			versionCalls: () => versionCalls,
+			versionCalls: () => versionFolders.length,
+			versionFolders: () => versionFolders,
 			events: () => caseEventsOf(lot),
 			printLog: print.log,
 		})
