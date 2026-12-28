@@ -1,7 +1,4 @@
-/**
- * One judgement as one session of the fake agent: what it answers, what is sent back, what it may look at, how a run
- * that does not end well is reported, and what is refused before any agent starts.
- */
+/** One judgement as one session of the fake agent: its answers and resends, its looks, failed runs, refusals. */
 import { join } from 'node:path'
 
 import { agentAliveOf, eventually, promptTextsOf } from '../runner/__tests__/chat-kit.ts'
@@ -23,6 +20,10 @@ import {
 	NO_SUCH_MODEL,
 	FIRST_PROMPT_FAILURES,
 	SECOND_PROMPT_FAILURES,
+	SILENT_TURN,
+	silentRunOf,
+	TIER_LINE,
+	UNKNOWN_KIND,
 } from './__tests__/judgement-run-kit.ts'
 import { judgementKindOf } from './judgement-kind.ts'
 import { judgementPromptOf } from './judgement-prompt.ts'
@@ -30,9 +31,8 @@ import { ANSWER_FAULTS } from './judgement.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { FakeTurn } from '../runner/__tests__/fake-acp-script.types.ts'
 import type { RunCase } from './__tests__/judgement-run-kit.ts'
-import type { JudgementDeps, JudgementKind } from './judgement.types.ts'
+import type { JudgementKind } from './judgement.types.ts'
 
 const SOUND = claimOf({ at: 'src/ended.ts:2' })
 const SOUND_TURN = messageTurnOf({ text: answerTextOf([SOUND]) })
@@ -211,12 +211,16 @@ describe('runJudgement: a request the rule would hold for a person -> rejected, 
 })
 
 describe('runJudgement: silence, a spent budget, a limit or an agent that exits -> failed, the agent stopped', () => {
-	it.each<{
-		name: string
-		turns: readonly FakeTurn[]
-		bounds?: Partial<JudgementDeps['bounds']>
-		outcome: Record<string, unknown>
-	}>(FIRST_PROMPT_FAILURES)('$name', async ({ turns, bounds, outcome }) => {
+	it.each([{ name: 'a turn silent past the stall bound' }])('$name', async () => {
+		const { run, fake } = silentRunOf({ turns: [SILENT_TURN] })
+		const outcome = { kind: 'stalled', silentMs: expect.any(Number) }
+
+		await expect(run()).resolves.toMatchObject({ end: { state: 'failed', outcome } })
+		expect(promptTextsOf(fake)).toHaveLength(1)
+		await expect(eventually({ check: () => !agentAliveOf(fake) })).resolves.toBe(true)
+	})
+
+	it.each(FIRST_PROMPT_FAILURES)('$name', async ({ turns, bounds, outcome }) => {
 		const { run, fake } = judgementRunOf({
 			turns: () => turns,
 			deps: (base) => ({ bounds: { ...base.bounds, ...bounds } }),
@@ -227,18 +231,22 @@ describe('runJudgement: silence, a spent budget, a limit or an agent that exits 
 		await expect(eventually({ check: () => !agentAliveOf(fake) })).resolves.toBe(true)
 	})
 
-	it.each<{
-		name: string
-		second: FakeTurn
-		bounds?: Partial<JudgementDeps['bounds']>
-		outcome: Record<string, unknown>
-	}>(SECOND_PROMPT_FAILURES)(
+	it.each([{ name: 'silence past the stall bound' }])(
+		'on the second prompt, $name -> failed, the first faults kept',
+		async () => {
+			const { run } = silentRunOf({ turns: [NO_JSON_TURN, SILENT_TURN] })
+
+			await expect(run()).resolves.toMatchObject({
+				end: { state: 'failed', outcome: { kind: 'stalled' } },
+				refused: [ANSWER_FAULTS.noJson],
+			})
+		},
+	)
+
+	it.each(SECOND_PROMPT_FAILURES)(
 		'on the second prompt, $name -> failed, the first faults kept',
 		async (given) => {
-			const { run } = judgementRunOf({
-				turns: () => [NO_JSON_TURN, given.second],
-				deps: (base) => ({ bounds: { ...base.bounds, ...given.bounds } }),
-			})
+			const { run } = judgementRunOf({ turns: () => [NO_JSON_TURN, given.second] })
 
 			await expect(run()).resolves.toMatchObject({
 				end: { state: 'failed', outcome: given.outcome },
@@ -291,14 +299,6 @@ describe('runJudgement: silence, a spent budget, a limit or an agent that exits 
 		await expect(eventually({ check: () => !agentAliveOf(fake) })).resolves.toBe(true)
 	})
 })
-
-const TIER_LINE =
-	'the profile claude-code cannot resolve the tier standard to a model it offers (the personal key models may name it)'
-
-const UNKNOWN_KIND = {
-	refusal: 'judgement-kind-unknown',
-	line: 'there is no judgement kind nope: the kinds are design-facts, other-kind',
-}
 
 describe('runJudgement: a kind, file or work tree that cannot be used -> refused by its own line before any agent starts', () => {
 	it.each<RunCase & { name: string; refusal: Record<string, unknown> }>([
