@@ -73,7 +73,7 @@ function isCandidatePath(params: { query: MisplacedHelperQuery; file: string }):
 		!DECLARATION_FILE_PATTERN.test(file) &&
 		isProductionPath({ ...query, file }) &&
 		!isTestCode(file) &&
-		productionFolderOf({ file, packageJson: query.packageJson }) === undefined &&
+		productionFolderOf({ file, declaration: query.declaration }) === undefined &&
 		!query.resolveModule.setupFiles.includes(file) &&
 		!query.resolveModule.globalSetupFiles.includes(file) &&
 		!VITEST_CONFIG_FILE_PATTERN.test(base) &&
@@ -98,7 +98,11 @@ function isSeed(params: { query: MisplacedHelperQuery; found: NamedImport }): bo
 	if (TEST_RUNNER_MODULES.includes(found.specifier)) return true
 	return (
 		found.target !== undefined &&
-		isPackageTestCode({ root: query.root, file: found.target, packageJson: query.packageJson })
+		isPackageTestCode({
+			root: query.root,
+			file: found.target,
+			declaration: query.declaration,
+		})
 	)
 }
 

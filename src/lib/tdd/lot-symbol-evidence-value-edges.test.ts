@@ -22,6 +22,7 @@ import {
 	VALUE_IMPORT_AND_TYPE_ONLY_TEST_TEXT,
 } from '../../../test/lot-symbol-evidence-value-edges.constants.ts'
 import { createBaseRunEvidenceReader } from './lot-symbol-evidence-base-run.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -117,7 +118,7 @@ describe('createBaseRunEvidenceReader: an unreadable target', () => {
 			root,
 			folder,
 			presence: { base: 'HEAD', paths: new Map([[MODULE_FILE, { state: 'modified' }]]) },
-			packageJson: {},
+			declaration: declarationOfManifest({}),
 			overlay: { write: [], remove: [] },
 		})
 
@@ -133,7 +134,7 @@ describe('createBaseRunEvidenceReader: an unreadable target', () => {
 			root,
 			folder,
 			presence: { base: 'HEAD', paths: new Map([[MODULE_FILE, { state: 'modified' }]]) },
-			packageJson: {},
+			declaration: declarationOfManifest({}),
 			overlay: { write: [], remove: [] },
 		})
 

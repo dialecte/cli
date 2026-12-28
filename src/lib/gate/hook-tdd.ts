@@ -8,6 +8,7 @@
  * of production alone can make an earlier commit's proof stale. It also fails when the running edit station wrote a file it may not write. When the frozen test code could not be fully checked against the lot's last station end, one
  * `!` line saying why goes under whatever the step then answers.
  */
+import { realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { ownLotFolderOf } from '../design/design-gate.ts'
@@ -15,6 +16,7 @@ import { computeWorkingState } from '../gate-records/state-hash.ts'
 import { readGit, tryReadGit } from '../git.ts'
 import { JUDGE_ARGUMENTS } from '../hook-script.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { frozenEditRefusal, unreadFrozenLinesOf } from '../store/frozen-edit-refusal.ts'
 import { readLotStateInput, registryOfLotFolder } from '../store/lot-records.ts'
 import { STATION_CHECK_LINES } from '../store/station-check.constants.ts'
@@ -46,6 +48,7 @@ import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { StationCheck } from '../store/station-check.types.ts'
 import type { CaseProof } from '../tdd/case-proof.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { JudgedCase, SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { StepResult } from './gate.types.ts'
 import type { FrozenEditStep, ReceiptsStepParams, StaleCase } from './hook-tdd.types.ts'
@@ -63,8 +66,10 @@ export async function runHookTddStep(params: {
 	base: TddBase | { failure: string }
 	/** The sync outputs the run read once (never production for any reader of the step). */
 	syncOutputs: SyncOutputs
+	/** The declaration the run read once. */
+	declaration: PackageDeclaration
 }): Promise<StepResult> {
-	const { cwd, syncOutputs } = params
+	const { cwd, syncOutputs, declaration } = params
 	if (!hasHead(cwd)) return skipped(HOOK_TDD_FIRST_COMMIT_REASON)
 	if (isMergeInProgress(cwd)) return skipped(HOOK_TDD_MERGE_REASON)
 	const { differing, working } = listDifferingTddPaths({ ...params, syncOutputs })
@@ -75,9 +80,14 @@ export async function runHookTddStep(params: {
 			),
 			tail: HOOK_TDD_NOT_THE_COMMIT_HINT,
 		})
-	const frozen = frozenEditStepOf({ cwd })
+	const frozen = frozenEditStepOf({ cwd, declaration })
 	if ('step' in frozen) return frozen.step
-	const station = runningStationCheck({ cwd, verb: JUDGE_ARGUMENTS, toTree: params.tree })
+	const station = runningStationCheck({
+		cwd,
+		verb: JUDGE_ARGUMENTS,
+		toTree: params.tree,
+		declaration,
+	})
 	if (station.kind === 'refused') {
 		const refused = failed({ reason: HOOK_TDD_STATION_REASON, tail: station.lines.join('\n') })
 		return withUncheckedLine({ result: refused, unchecked: frozen.unchecked })
@@ -104,12 +114,13 @@ async function judgeReceipts(params: ReceiptsStepParams): Promise<StepResult> {
 		base,
 		measureLot: true,
 		syncOutputs,
+		declaration: params.declaration,
 	})
 	const result = tddStepResultOf(check)
 	if (result.status !== 'passed') return result
 	const unproven = listStaleCases({
 		cwd,
-		packageJson,
+		declaration: params.declaration,
 		syncOutputs,
 		working,
 		cases: check.cases ?? [],
@@ -139,7 +150,11 @@ async function judgeReceipts(params: ReceiptsStepParams): Promise<StepResult> {
  * a test-code file was edited or a read the check needs failed; else why it could not be fully checked, when it could
  * not.
  */
-export function frozenEditStepOf(params: { cwd: string }): FrozenEditStep {
+export function frozenEditStepOf(params: {
+	cwd: string
+	/** The declaration the run read once. */
+	declaration?: PackageDeclaration
+}): FrozenEditStep {
 	const check = frozenEditCheckOf(params)
 	if (check.kind === 'clear') return {}
 	if (check.kind === 'unchecked') return { unchecked: check.reason }
@@ -166,7 +181,10 @@ export function withUncheckedLine(params: {
  * The check of the commit in the lot's own worktree; clear outside a lot (the main checkout, a rehearsal clone) and for
  * a damaged lot, which the scope step refuses. A read of the lot's records that fails is `unread`, as every other.
  */
-function frozenEditCheckOf(params: { cwd: string }): StationCheck {
+function frozenEditCheckOf(params: {
+	cwd: string
+	declaration?: PackageDeclaration
+}): StationCheck {
 	const lotFolder = ownLotFolderOf({ cwd: params.cwd })
 	if (lotFolder === undefined) return { kind: 'clear' }
 	const asked = { verb: JUDGE_ARGUMENTS, moment: 'commit' } as const
@@ -174,7 +192,13 @@ function frozenEditCheckOf(params: { cwd: string }): StationCheck {
 		make: () => {
 			const input = readLotStateInput({ lotFolder, registry: registryOfLotFolder(lotFolder) })
 			if (input === undefined) return { kind: 'clear' }
-			return frozenEditRefusal({ ...asked, input, lotFolder })
+			return frozenEditRefusal({
+				...asked,
+				input,
+				lotFolder,
+				// the check judges paths from the worktree top: a declaration read for a package below it is not its own
+				...(params.declaration && isWorkTreeTop(params.cwd) && { declaration: params.declaration }),
+			})
 		},
 		unreadLinesOf: (problem) =>
 			unreadFrozenLinesOf({
@@ -185,6 +209,11 @@ function frozenEditCheckOf(params: { cwd: string }): StationCheck {
 				root: params.cwd,
 			}),
 	})
+}
+
+function isWorkTreeTop(folder: string): boolean {
+	const top = workTreeTopOf(folder)
+	return top !== undefined && realpathSync(top) === realpathSync(folder)
 }
 
 /** The step skipped for `reason`. */
@@ -226,11 +255,11 @@ export function isMergeInProgress(cwd: string): boolean {
  */
 function listDifferingTddPaths(params: {
 	cwd: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	tree: string
 	syncOutputs: SyncOutputs
 }): { differing: string[]; working: WorkingState } {
-	const { cwd, packageJson, syncOutputs } = params
+	const { cwd, declaration, syncOutputs } = params
 	const working = computeWorkingState(cwd)
 	const differing = readGit({
 		root: cwd,
@@ -249,8 +278,8 @@ function listDifferingTddPaths(params: {
 		.filter(
 			(file) =>
 				file !== '' &&
-				(isPackageTestCode({ root: cwd, file, packageJson }) ||
-					isProductionPath({ root: cwd, file, packageJson, syncOutputs })),
+				(isPackageTestCode({ root: cwd, file, declaration }) ||
+					isProductionPath({ root: cwd, file, declaration, syncOutputs })),
 		)
 		.sort()
 	return { differing, working }
@@ -265,7 +294,7 @@ function listDifferingTddPaths(params: {
  */
 function listStaleCases(params: {
 	cwd: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 	/** The working state the commit check already read. */
 	working: WorkingState
@@ -279,7 +308,7 @@ function listStaleCases(params: {
 	if (closed.length === 0) return []
 	const productionHash = hashProduction({
 		root: params.cwd,
-		packageJson: params.packageJson,
+		declaration: params.declaration,
 		syncOutputs: params.syncOutputs,
 		working: params.working,
 	})

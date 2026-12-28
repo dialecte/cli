@@ -18,5 +18,8 @@ export type StationDrift =
 /** What the drift reader answers when nothing is listed and the comparison could not be made: why. */
 export type UncheckedDrift = { unchecked: string }
 
+/** What the drift reader answers when files differ and the declaration, which names their kinds, cannot be read. */
+export type UnreadDrift = { unread: string }
+
 /** A drift that lists files: not a merge or a rebase in progress. */
 export type FilesDrift = Extract<StationDrift, { midMerge: false }>

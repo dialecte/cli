@@ -147,6 +147,7 @@ import { runningJudge } from '../lib/judge/running-judge.ts'
 import { TDD_LEGEND_TERMS } from '../lib/legend/legend.constants.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { checkTddReceipts } from '../lib/tdd/check-tdd-receipts.ts'
+import { declarationOfManifest } from '../lib/tdd/package-declaration.ts'
 import { hashProduction, hashTestCode, readLedger, readSyncOutputs } from '../lib/tdd/tdd-files.ts'
 import {
 	BASE_RED_FOLDER_PREFIX,
@@ -1181,7 +1182,7 @@ async function baseProductionHash(params: {
 	const root = await createBaseRedPackage({ runner: params.runner, committed: params.committed })
 	return hashProduction({
 		root,
-		packageJson: readPackageJson(root),
+		declaration: declarationOfManifest(readPackageJson(root)),
 		syncOutputs: readSyncOutputs(root),
 	})
 }

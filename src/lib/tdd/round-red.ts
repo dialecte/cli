@@ -14,9 +14,11 @@ import { currentBranchOf } from '../review-rounds/review-delta.ts'
 import { roundNames, snapshotRounds } from '../review-rounds/round-names.ts'
 import { listTreeFiles } from '../review-rounds/worktree-state.ts'
 import { isRollbackReceipt, receiptsOf } from './counting-receipts.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import { hashProduction, isProductionPath, readLedger, readSyncOutputs } from './tdd-files.ts'
 
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { RoundRed, SyncOutputs, TestCaseId } from './tdd.types.ts'
 import type { Stats } from 'node:fs'
 
@@ -60,7 +62,11 @@ function redInThrowaway(params: {
 	const root = packagePath === '' ? throwaway : join(throwaway, packagePath)
 	// the throwaway's sync outputs, read once for its tree check and its production hash
 	const syncOutputs = readSyncOutputs(root)
-	if (!holdsRoundTree({ ...params, syncOutputs })) return undefined
+	// and its own declaration, read once for both
+	const read = readPackageDeclaration({ root })
+	if ('unread' in read) return undefined
+	const { declaration } = read
+	if (!holdsRoundTree({ ...params, syncOutputs, declaration })) return undefined
 	const ledger = readLedger(root)
 	if ('failure' in ledger) return undefined
 	const red = receiptsOf({ ledger, testCase: params.testCase })
@@ -74,7 +80,7 @@ function redInThrowaway(params: {
 	if (red === undefined) return undefined
 	const packageJson = readPackageJson(root)
 	// a red taken on production broken then put back is of another production than the one held now
-	if (red.productionHash !== hashProduction({ root, packageJson, syncOutputs })) return undefined
+	if (red.productionHash !== hashProduction({ root, declaration, syncOutputs })) return undefined
 	const base = resolveTddBase({ root, packageJson })
 	if ('failure' in base) return undefined
 	return {
@@ -94,6 +100,7 @@ function holdsRoundTree(params: {
 	throwaway: string
 	/** The throwaway's sync outputs (`readSyncOutputs`): never production. */
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
 }): boolean {
 	const { lotFolder, packagePath, throwaway } = params
 	const names = roundNames(params.round)
@@ -102,7 +109,6 @@ function holdsRoundTree(params: {
 	const head = tryReadGit({ root: throwaway, args: ['rev-parse', 'HEAD'] })?.trim()
 	if (head === undefined || head !== readFileSync(basePath, 'utf8').trim()) return false
 	const root = packagePath === '' ? throwaway : join(throwaway, packagePath)
-	const packageJson = readPackageJson(root)
 	/** The repository path is a production file of the package. */
 	function isProduction(path: string): boolean {
 		const prefix = packagePath === '' ? '' : `${packagePath}/`
@@ -110,7 +116,7 @@ function holdsRoundTree(params: {
 		return isProductionPath({
 			root,
 			file: path.slice(prefix.length),
-			packageJson,
+			declaration: params.declaration,
 			syncOutputs: params.syncOutputs,
 		})
 	}

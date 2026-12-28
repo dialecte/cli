@@ -1,5 +1,5 @@
 import type { LotEvent } from '../events/event.types.ts'
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs } from '../tdd/tdd.types.ts'
 import type { ObjectFolders } from './object-route.types.ts'
 import type { StationFileKind } from './station-kind-refusal.types.ts'
@@ -20,7 +20,7 @@ export type StationIssuesInput = {
 	toTree?: string
 	/** The lot's events recorded after `fromTree`. */
 	events: readonly LotEvent[]
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }
 
@@ -33,6 +33,8 @@ export type StationIssuesCheckParams = {
 	toTree?: string
 	/** The folder of the package judged, its files named from it; the lot's worktree when absent. */
 	packageRoot?: string
+	/** The declaration the caller's run already read: else read when a file differs. */
+	declaration?: PackageDeclaration
 	/** The lines of a frozen-test refusal: a file they name is not named again. */
 	named?: readonly string[]
 }
@@ -57,7 +59,7 @@ export type HelperSearch = {
 	root: string
 	fromTree: string
 	toTree: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 	files: readonly string[]
 }

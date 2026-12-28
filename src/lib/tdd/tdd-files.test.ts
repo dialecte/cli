@@ -8,6 +8,7 @@ import {
 	writeFiles,
 } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import {
 	appendEntries,
 	isPackageTestCode,
@@ -136,9 +137,13 @@ describe('isPackageTestCode on python files', () => {
 		it(scenario.title, () => {
 			const root = temporaryFolder('dialecte-package-')
 
-			expect(isPackageTestCode({ root, file: scenario.file, packageJson: PACKAGE_JSON })).toBe(
-				scenario.expected,
-			)
+			expect(
+				isPackageTestCode({
+					root,
+					file: scenario.file,
+					declaration: declarationOfManifest(PACKAGE_JSON),
+				}),
+			).toBe(scenario.expected)
 		})
 })
 
@@ -190,11 +195,39 @@ describe('isProductionPath on python files', () => {
 				isProductionPath({
 					root,
 					file: scenario.file,
-					packageJson: PACKAGE_JSON,
+					declaration: declarationOfManifest(PACKAGE_JSON),
 					syncOutputs: readSyncOutputs(root),
 				}),
 			).toBe(scenario.expected)
 		})
+})
+
+describe('isProductionPath on generated and written-back files', () => {
+	it('a *.generated.* file → production; a generated doc, a sync output and the lot file → not', () => {
+		const root = temporaryFolder('dialecte-package-')
+		const packageJson = { dialecte: { generatedDocs: ['doc/api.generated.md'] } }
+		const syncOutputs = { owned: ['.claude/skills/demo'], tracked: new Set<string>() }
+		function isProduction(file: string): boolean {
+			return isProductionPath({
+				root,
+				file,
+				declaration: declarationOfManifest(packageJson),
+				syncOutputs,
+			})
+		}
+
+		expect({
+			generatedSource: isProduction('src/prefix.generated.ts'),
+			generatedDoc: isProduction('doc/api.generated.md'),
+			syncOutput: isProduction('.claude/skills/demo/SKILL.md'),
+			lotFile: isProduction('.dialecte/lot.json'),
+		}).toEqual({
+			generatedSource: true,
+			generatedDoc: false,
+			syncOutput: false,
+			lotFile: false,
+		})
+	})
 })
 
 describe('listChangedTestFiles', () => {

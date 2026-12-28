@@ -10,6 +10,7 @@
  * dynamic `import()` are not read (the packages are ESM).
  */
 import { readPackageJson } from '../package-json.ts'
+import { declarationOfManifest } from '../tdd/package-declaration.ts'
 import { isTestCode, productionFolderOf } from '../tdd/tdd-files.ts'
 import { VITEST_PACKAGE } from '../tdd/tdd.constants.ts'
 import { INDEX_MODULE_PATTERN } from './dialecte-change.constants.ts'
@@ -273,7 +274,10 @@ function ownFileKindOf(params: {
 	reading: ImportReading
 }): OwnImportKind {
 	const { file } = params
-	const declared = productionFolderOf({ file, packageJson: readPackageJson(params.root) })
+	const declared = productionFolderOf({
+		file,
+		declaration: declarationOfManifest(readPackageJson(params.root)),
+	})
 	return declared !== undefined || isTestCode(file) || importsVitest(params.reading.sourceOf(file))
 		? 'test-support'
 		: 'unit'

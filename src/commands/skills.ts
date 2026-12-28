@@ -16,7 +16,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
-import { API_JSON_FILE } from '../lib/api/api-json.constants.ts'
+import { apiJsonFilesOf, isSkillPagePath } from '../lib/api/api-json-files.ts'
 import { buildApiJson, renderApiJson } from '../lib/api/api-json.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { getArg, hasFlag, resolveTargets, tsconfigOf } from '../lib/config.ts'
@@ -45,7 +45,6 @@ import { checkCliInvocations, citedInvocationsOf } from '../lib/skills/cli-invoc
 import { readCliSurface } from '../lib/skills/cli-surface.ts'
 import { readDeclaredSurface } from '../lib/skills/declared-surface.ts'
 import { readExportEntries } from '../lib/skills/export-entries.ts'
-import { GENERATED_MARKER_PATTERN } from '../lib/skills/generated-blocks.constants.ts'
 import {
 	findStaleGeneratedKinds,
 	findUnclosedGeneratedBlocks,
@@ -610,24 +609,21 @@ function staleApiJsonFiles(params: {
 	methods: readonly MethodEntry[]
 }): { file: string; content: string }[] {
 	const { cwd } = params
-	const pagesWithIndex = listSkillPages(cwd).filter((page) =>
-		holdsGeneratedBlock({ markdown: readPage({ cwd, page }), kind: 'api' }),
-	)
-	if (pagesWithIndex.length === 0) return []
+	const apiJsonFiles = apiJsonFilesOf({
+		pages: listSkillPages(cwd).map((page) => ({
+			file: page.file,
+			markdown: readPage({ cwd, page }),
+		})),
+	})
+	if (apiJsonFiles.length === 0) return []
 	const content = renderApiJson(
 		buildApiJson({ packageName: readPackageName(cwd), methods: params.methods, root: cwd }),
 	)
-	return pagesWithIndex
-		.map((page) => ({ file: `${dirname(page.file)}/${API_JSON_FILE}`, content }))
+	return apiJsonFiles
+		.map((file) => ({ file, content }))
 		.filter(
 			(apiJson) => !holdsSameJson({ path: join(cwd, apiJson.file), content: apiJson.content }),
 		)
-}
-
-function holdsGeneratedBlock(params: { markdown: string; kind: string }): boolean {
-	return [...params.markdown.matchAll(GENERATED_MARKER_PATTERN)].some(
-		(marker) => marker[1] === params.kind,
-	)
 }
 
 function readPackageName(cwd: string): string {
@@ -681,7 +677,7 @@ function listSkillPages(cwd: string): SkillPage[] {
 	}
 	return skillNames.flatMap((skillName) =>
 		listRepositoryPaths(join(skillsRoot, skillName))
-			.filter((path) => path.endsWith('.md') && !path.startsWith('evals/'))
+			.filter((path) => isSkillPagePath(`${SKILLS_FOLDER}/${skillName}/${path}`))
 			.map((path) => ({
 				file: `${SKILLS_FOLDER}/${skillName}/${path}`,
 				skillName,

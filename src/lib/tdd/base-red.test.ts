@@ -20,6 +20,7 @@ import { readPackageJson } from '../package-json.ts'
 import { formatDuration } from '../progress/format-duration.ts'
 import { BASE_RUN_TIMED_OUT } from './base-red.constants.ts'
 import { baseRunBoundOf, runCaseOnBase, runCasesOnBase, selectBaseOverlay } from './base-red.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import { BASE_RUN_CAP_MS, BASE_RUN_FLOOR_MS, BASE_RUN_MULTIPLE } from './tdd.constants.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -109,7 +110,7 @@ describe('selectBaseOverlay', () => {
 			expect(
 				selectBaseOverlay({
 					root: temporaryFolder('dialecte-base-overlay-'),
-					packageJson: testCase.packageJson ?? {},
+					declaration: declarationOfManifest(testCase.packageJson ?? {}),
 					changed: testCase.changed,
 					deleted: testCase.deleted,
 				}),
@@ -184,7 +185,7 @@ describe('selectBaseOverlay: the production files the lot adds', () => {
 		it(title, () => {
 			const overlay = selectBaseOverlay({
 				root: temporaryFolder('dialecte-base-overlay-'),
-				packageJson: {},
+				declaration: declarationOfManifest({}),
 				changed: testCase.changed,
 				deleted: [],
 				added: testCase.added,
@@ -394,7 +395,7 @@ describe('selectBaseOverlay: the production files the lot modifies', () => {
 			const overlay = selectBaseOverlay({
 				root,
 				baseRoot,
-				packageJson: {},
+				declaration: declarationOfManifest({}),
 				changed: row.changed ?? [...(row.added ?? []), ...row.modified],
 				deleted: [],
 				added: row.added ?? [],
@@ -431,7 +432,7 @@ describe('runCaseOnBase', { timeout: BASE_RED_SCENARIO_TIMEOUT }, () => {
 			root,
 			base: 'HEAD',
 			presence: presenceOf({ root, base: 'HEAD' }),
-			packageJson: readPackageJson(root),
+			declaration: declarationOfManifest(readPackageJson(root)),
 			testCase: {
 				file: ADD_TEST_FILE,
 				name: 'add > one',
@@ -555,7 +556,7 @@ async function boundedVerdictOf(params: { text: string; name: string; bound: Bas
 		root,
 		base: 'HEAD',
 		presence: presenceOf({ root, base: 'HEAD' }),
-		packageJson: readPackageJson(root),
+		declaration: declarationOfManifest(readPackageJson(root)),
 		testCases: [boundCaseOf(params.name)],
 		bound: params.bound,
 	})
@@ -661,7 +662,7 @@ describe('runCasesOnBase: the bound', { timeout: BASE_RED_SCENARIO_TIMEOUT }, ()
 				root,
 				base: 'HEAD',
 				presence: presenceOf({ root, base: 'HEAD' }),
-				packageJson: readPackageJson(root),
+				declaration: declarationOfManifest(readPackageJson(root)),
 				testCases: [boundCaseOf(name)],
 				bound: { floorMs: SCENARIO_BOUND_MS },
 			})

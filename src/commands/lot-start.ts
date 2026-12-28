@@ -47,6 +47,7 @@ import { deriveStartRiskClass } from '../lib/risk/derive-risk-class.ts'
 import { heldDeclaredHighOf } from '../lib/risk/held-declared-high.ts'
 import { appendRiskLine, effortOfClass, isEffortBelow } from '../lib/risk/risk-records.ts'
 import {
+	RISK_BASE_UNREAD,
 	RISK_EFFORT_BELOW_LINE,
 	RISK_GO_AHEAD_PART,
 	RISK_SCHEMA,
@@ -296,8 +297,16 @@ function prepareStartChecks(params: {
 	})
 	if (checked.stackRefusal !== undefined)
 		return { exit: lotRefusalExit({ lines: [checked.stackRefusal], json }), settle: checked.settle }
-	if (!checked.checked)
+	if (!checked.checked) {
+		const read = checked.baseManifestRead
+		// a plain start reads this base package.json for its shared areas and says so; with `--on` it reads the
+		// parent's head instead, so there, and beside another refusal, the check's refusal stands
+		if (read !== undefined && stackOn === undefined && checked.refused.length === 1) {
+			const error = new Error(fillMessage({ template: RISK_BASE_UNREAD, values: { read } }))
+			return { exit: thrownOutput({ error, json }), settle: checked.settle }
+		}
 		return { exit: refusedOutput({ refused: checked.refused, json }), settle: checked.settle }
+	}
 	const carry =
 		carryState === undefined
 			? undefined

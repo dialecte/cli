@@ -7,6 +7,7 @@ import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts
 import { readPackageJson } from '../package-json.ts'
 import { listMisplacedHelpers, misplacedHelperLinesOf } from './helper-placement.ts'
 import { createModuleResolver } from './module-resolver.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import { readSyncOutputs } from './tdd-files.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -254,7 +255,7 @@ function listFor(row: Row): MisplacedHelper[] {
 		root,
 		base,
 		presence: presenceOf({ root, base }),
-		packageJson: readPackageJson(root),
+		declaration: declarationOfManifest(readPackageJson(root)),
 		syncOutputs: readSyncOutputs(root),
 		resolveModule: createModuleResolver({ root }),
 		ledger: ledgerOf({ base, row }),

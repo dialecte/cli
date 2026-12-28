@@ -389,9 +389,6 @@ export const BROWSER_PATH_PREFIX_PATTERN = /^(?:https?:\/\/[^/]+(?:\/@fs)?|file:
 
 export const QUERY_SUFFIX_PATTERN = /[?#].*$/
 
-/** Generated files: regenerated, never written by hand. */
-export const GENERATED_FILE_PATTERN = /\.generated\./
-
 /** Separator of the describe titles and the test title in a case's full name, as vitest prints it. */
 export const CASE_NAME_SEPARATOR = ' > '
 
@@ -485,6 +482,13 @@ export const MESSAGE_LINES = 6
 export const PROVES_NOTHING = 'it ran green: this test proves nothing yet'
 
 export const FROZEN_AFTER_RED = 'tests are frozen after red; go back to the test station'
+
+/** What a frozen file that is test code by the build config alone is named with. */
+export const LEFT_OUT_BY_NAME =
+	'{file} (left out by `{pattern}` in tsconfig.build.json at the lot base)'
+
+/** An `include` segment naming files; any other names a folder, as TypeScript reads it. */
+export const INCLUDE_FILE_PATTERN = /[.*?]/
 
 /** The fallback when no package binary is found: the package's own vitest through npx, never a download. */
 export const VITEST_COMMAND = ['npx', '--no-install', 'vitest', 'run'] as const

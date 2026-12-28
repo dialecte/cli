@@ -9,9 +9,11 @@ import { forecastLot } from '../coordination/forecast.ts'
 import { errorTextOf } from '../error-reason.ts'
 import { WORKTREE_ADD_STEP } from '../events/lot-report.constants.ts'
 import { readEvents } from '../events/read-events.ts'
-import { branchExists, mainCheckoutAt, readGit } from '../git.ts'
+import { branchExists, mainCheckoutAt, probeFileAtRef, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
+import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
 import { wiringTableOf } from '../wiring/wiring-sites.ts'
@@ -226,6 +228,7 @@ export function checkBrief(params: {
 		caseInsensitive,
 		parent: parent?.name,
 	})
+	const wiring = wiringFaults({ plan, fields, value, repository, base })
 	const faults = [
 		...fields.refused,
 		...repository.refused,
@@ -233,7 +236,7 @@ export function checkBrief(params: {
 		...base.refused,
 		...plan.refused,
 		...specHeadingFaults({ steps: value.steps, planText: plan.text }),
-		...wiringFaults({ plan, fields, value, repository, base }),
+		...wiring.refused,
 		...publicTextFaults({ fields, repository: repository.main, value, briefFolder }),
 		...overlaps.refused,
 	]
@@ -251,7 +254,12 @@ export function checkBrief(params: {
 		plan.text === undefined ||
 		plan.bytes === undefined
 	)
-		return { refused, checked: undefined, ...settle }
+		return {
+			refused,
+			checked: undefined,
+			...settle,
+			...(wiring.manifestRead !== undefined && { baseManifestRead: wiring.manifestRead }),
+		}
 	return {
 		...settle,
 		refused,
@@ -928,14 +936,22 @@ function wiringFaults(params: {
 	value: Record<string, unknown>
 	repository: { main: string | undefined }
 	base: { commit: string | undefined }
-}): Refusal[] {
+}): { refused: Refusal[]; manifestRead?: string } {
 	const { brief } = params.fields
 	const planText = params.plan.text
 	const root = params.repository.main
 	const commit = params.base.commit
 	const scope = Array.isArray(params.value.scope) ? (params.value.scope as string[]) : []
-	if (planText === undefined) return []
+	if (planText === undefined) return { refused: [] }
 	const table = wiringTableOf({ text: planText })
+	if (table.faults.length === 0 && brief && root && commit) {
+		const unread = unreadDeclarationRefusals({ root, commit })
+		if (unread.length > 0) {
+			// always refused here; the start alone may word it as its own read of this manifest (`lot-start`)
+			const probe = probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE })
+			return { refused: unread, ...('failed' in probe && { manifestRead: probe.read }) }
+		}
+	}
 	const faults: WiringBriefFault[] =
 		table.faults.length > 0 || !brief || !root || !commit
 			? table.faults
@@ -947,7 +963,7 @@ function wiringFaults(params: {
 					paths: wiringPathsOf({ root, commit, scope, rows: table.rows }),
 					behaviours: brief.steps.map((step) => step.behaviours),
 				})
-	return faults.map(function refusalOfFault(fault) {
+	const refused = faults.map(function refusalOfFault(fault) {
 		const field = fault.step === undefined ? 'plan' : `steps[${fault.step}]`
 		const detail =
 			fault.full === true && fault.values !== undefined
@@ -955,6 +971,14 @@ function wiringFaults(params: {
 				: fault.detail
 		return refusalOf({ field, rule: 'wiring', detail })
 	})
+	return { refused }
+}
+
+/** The declaration the wiring check reads at `commit`, as a `wiring` refusal when it does not read. */
+function unreadDeclarationRefusals(params: { root: string; commit: string }): Refusal[] {
+	const read = packageDeclarationAt(params)
+	if (!('unread' in read)) return []
+	return [refusalOf({ field: 'plan', rule: 'wiring', detail: read.unread.text })]
 }
 
 /** The identities of the real (not simulated) lots of the store. */

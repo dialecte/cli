@@ -21,7 +21,8 @@ import type { LotIdentity } from './store.types.ts'
 
 /**
  * The check of a start of `station`: `edited` while files of the kinds it writes changed since the last end, or while
- * other files did (the tree books); `unchecked` when that could not be told. Throws when a read it needs fails.
+ * other files did (the tree books); `unchecked` when that could not be told. Throws when a read it needs fails, an
+ * unread declaration included.
  */
 export function stationKindRefusal(params: {
 	identity: LotIdentity
@@ -36,6 +37,7 @@ export function stationKindRefusal(params: {
 	if (drift === undefined) return { kind: 'clear' }
 	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
 	const values = { verb, station, lot: identity.name }
+	if ('unread' in drift) throw new Error(drift.unread)
 	if (drift.midMerge)
 		return {
 			kind: 'edited',
@@ -57,7 +59,8 @@ export function stationKindRefusal(params: {
 
 /**
  * The tree-book check of `lot snapshot --round <round>` of a store lot, a damaged one too; `clear` when nothing is
- * listed, or when `folder` is no store lot. Throws when a read it needs fails.
+ * listed, or when `folder` is no store lot; `unread` when the declaration cannot be read. Throws when another read it
+ * needs fails.
  */
 export function snapshotTreeRefusal(params: {
 	folder: string
@@ -73,6 +76,7 @@ export function snapshotTreeRefusal(params: {
 	if ('unchecked' in drift) return { kind: 'unchecked', reason: drift.unchecked }
 	// the identity of a store lot names it as its folder does
 	const values = { verb, round: String(round), lot: basename(lotFolder) }
+	if ('unread' in drift) return { kind: 'unread', lines: [`${verb}: ${drift.unread}`] }
 	if (drift.midMerge)
 		return {
 			kind: 'edited',

@@ -82,6 +82,8 @@ import {
 	readTddExemption,
 	verifiedEntriesOf,
 } from '../tdd/lot-declaration.ts'
+import { DECLARATION_TEXTS } from '../tdd/package-declaration.constants.ts'
+import { readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { readRetiredRedsOf } from '../tdd/retired-reds.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
@@ -161,7 +163,7 @@ import { targetLineOf } from './target-moved.ts'
 
 import type { CardLine, CardSection, SectionCard } from '../card/card.types.ts'
 import type { CardGateLine } from '../gate-records/gate-records.types.ts'
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { RetiredRed } from '../tdd/retired-reds.types.ts'
 import type {
 	CaseStatus,
@@ -540,8 +542,14 @@ function tddSection(params: {
 	const exemption = readTddExemption(root)
 	const packageJson = readPackageJson(root)
 	const base = resolveBase({ root, packageJson })
-	if (exemption.kind === 'exempt')
-		lines.push(exemptLineOf({ root, packageJson, base, reason: exemption.reason }))
+	const read = readPackageDeclaration({ root })
+	const declaration = 'unread' in read ? undefined : read.declaration
+	if ('unread' in read) {
+		const values = { text: read.unread.text }
+		lines.push(plainLine(fillMessage({ template: DECLARATION_TEXTS.unreadCard, values })))
+	}
+	if (exemption.kind === 'exempt' && declaration)
+		lines.push(exemptLineOf({ root, declaration, base, reason: exemption.reason }))
 	const ledger = readLedger(root)
 	const { acceptances, revisions } = checkedDeclarationsOf({ root, ledger })
 	if ('failure' in acceptances) lines.push(plainLine(acceptances.failure))
@@ -597,14 +605,14 @@ function tddSection(params: {
 	if (change !== undefined && 'unread' in change.presence)
 		lines.push(plainLine(change.presence.unread.text))
 	const revisedHelpers =
-		change !== undefined && !('unread' in change.presence)
+		declaration && change !== undefined && !('unread' in change.presence)
 			? listRevisedHelpers({
 					ledger,
 					testCode: hashChangedTestCode({
 						root,
 						base: change.base,
 						presence: change.presence,
-						packageJson,
+						declaration,
 					}),
 					revisions: countedRevisions,
 				})
@@ -683,13 +691,18 @@ function tddSection(params: {
 /** The card line of a package exempt from tdd: its reason, with the count of files changed since the base. */
 function exemptLineOf(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	base: string | { failure: string }
 	reason: string
 }): CardLine {
-	const { root, packageJson, base, reason } = params
+	const { root, declaration, base, reason } = params
 	if (typeof base !== 'string') return plainLine(`exempt: ${reason} (${base.failure})`)
-	const changed = countChangedFiles({ root, base, packageJson, syncOutputs: readSyncOutputs(root) })
+	const changed = countChangedFiles({
+		root,
+		base,
+		declaration: () => declaration,
+		syncOutputs: readSyncOutputs(root),
+	})
 	return plainLine(
 		`exempt: ${reason} (${changed.production} production file(s), ${changed.test} test file(s) changed)`,
 	)

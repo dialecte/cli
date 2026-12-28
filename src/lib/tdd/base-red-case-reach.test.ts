@@ -27,6 +27,7 @@ import { BASE_RED_SCENARIO_TIMEOUT } from '../../../test/tdd-runners-base-red-wo
 import { readPackageJson } from '../package-json.ts'
 import { runCasesOnBase } from './base-red.ts'
 import { caseLabel } from './case-id.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -65,7 +66,7 @@ async function outcomesOf(row: ReachRow): Promise<Record<string, ReachOutcome | 
 		root,
 		base: 'HEAD',
 		presence: presenceOf({ root, base: 'HEAD' }),
-		packageJson: readPackageJson(root),
+		declaration: declarationOfManifest(readPackageJson(root)),
 		testCases,
 		...(dependencies && { dependenciesOf: () => dependencies }),
 	})

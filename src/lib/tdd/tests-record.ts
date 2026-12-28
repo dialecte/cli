@@ -46,6 +46,7 @@ import {
 import type { GateRecord, GateRecordPaths } from '../gate-records/gate-records.types.ts'
 import type { HeldGateSequence } from '../gate-records/gate-sequence.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { CaseStatusLine } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 import type {
@@ -150,6 +151,8 @@ export async function refreshTddPart(params: {
 	folder: string
 	root: string
 	packageJson: PackageJson
+	/** The run's declaration, when its entry read it. */
+	declaration?: PackageDeclaration
 	base: string
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence

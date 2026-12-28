@@ -3,10 +3,15 @@
  * unbroken chain of those runs made of its content at that end is no change made outside a station, so the start is
  * written; any other change is still refused, naming the file.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import {
 	GENERATED_BLOCK_FILE,
 	GENERATED_NEW_FILE,
 	GENERATED_WHOLE_FILE,
+	GENERATOR_COMMIT_MESSAGE,
+	GENERATOR_STEPS,
 	blockTextOf,
 	wholeTextOf,
 } from '../../test/gate-generator-lot.constants.ts'
@@ -19,9 +24,10 @@ import {
 } from '../../test/gate-generator-lot.ts'
 import { runHookIn } from '../../test/gate-hook.ts'
 import { eventsOf, station } from '../../test/lot-station-workspace.ts'
-import { git } from '../../test/scratch-repository.ts'
+import { git, writeFiles } from '../../test/scratch-repository.ts'
 import { overwrite, recordTestWriterEnd, treeBookLines } from '../../test/station-tree-lot.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { shellQuote } from '../lib/shell-quote.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -171,6 +177,34 @@ const refused: Refused[] = [
 	},
 ]
 
+/** The committed `*.generated.*` file the package's generator rewrites. */
+const NAMED_GENERATED_FILE = 'src/x.generated.ts'
+
+/** A committed `*.generated.*` file the generator never writes. */
+const HAND_GENERATED_FILE = 'src/y.generated.ts'
+
+/** A generator lot whose generator rewrites `src/x.generated.ts`, both `*.generated.*` files committed. */
+function createNamedGeneratedLot(): GeneratorLot {
+	const lot = createGeneratorLot()
+	const script = `require('node:fs').writeFileSync('${NAMED_GENERATED_FILE}', 'export const x = 2\\n')`
+	writeFiles({
+		root: lot.worktree,
+		files: {
+			'package.json': `${JSON.stringify({
+				name: 'scratch',
+				type: 'module',
+				scripts: { 'schema:check': 'true', 'schema:generate': `node -e ${shellQuote(script)}` },
+				dialecte: { gate: { fast: GENERATOR_STEPS, full: GENERATOR_STEPS } },
+			})}\n`,
+			[NAMED_GENERATED_FILE]: 'export const x = 1\n',
+			[HAND_GENERATED_FILE]: 'export const y = 1\n',
+		},
+	})
+	git({ root: lot.worktree, args: ['add', '-A'] })
+	git({ root: lot.worktree, args: ['commit', '-q', '-m', GENERATOR_COMMIT_MESSAGE] })
+	return lot
+}
+
 /** The end of the test writer, then what the row does after it. */
 async function givenAfterEnd(row: Row): Promise<GeneratorLot> {
 	const lot = createGeneratorLot()
@@ -198,6 +232,43 @@ describe(
 			expect({ exitCode: answered.exitCode, reviewStarts: reviewStartsOf(lot) }).toEqual({
 				exitCode: 0,
 				reviewStarts: 1,
+			})
+		})
+
+		it('the gate’s generator wrote src/x.generated.ts → the start is written', async () => {
+			const lot = createNamedGeneratedLot()
+			recordTestWriterEnd({ lot })
+			await passingGate({ lot })
+
+			const answered = station(lot, START)
+
+			expect({
+				written: readFileSync(join(lot.worktree, NAMED_GENERATED_FILE), 'utf8'),
+				exitCode: answered.exitCode,
+				reviewStarts: reviewStartsOf(lot),
+			}).toEqual({
+				written: 'export const x = 2\n',
+				exitCode: 0,
+				reviewStarts: 1,
+			})
+		})
+
+		it('src/y.generated.ts edited by hand, then a gate that writes only src/x.generated.ts → refused, production src/y.generated.ts alone', async () => {
+			const lot = createNamedGeneratedLot()
+			recordTestWriterEnd({ lot })
+			overwrite({ lot, file: HAND_GENERATED_FILE, text: 'export const y = 3\n' })
+			await passingGate({ lot })
+
+			const answered = station(lot, START)
+
+			expect(answered).toEqual({
+				exitCode: 2,
+				output: treeBookLines({
+					lot,
+					station: 'test-reviewer',
+					files: [{ kind: 'production', file: HAND_GENERATED_FILE }],
+					writers: { production: ['implementer'] },
+				}).join('\n'),
 			})
 		})
 

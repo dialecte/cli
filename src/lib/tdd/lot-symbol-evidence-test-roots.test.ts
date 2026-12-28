@@ -13,6 +13,7 @@ import {
 } from '../../../test/lot-symbol-evidence-test-roots.constants.ts'
 import { temporaryFolder, writeFiles } from '../../../test/scratch-repository.ts'
 import { createBaseRunEvidenceReader } from './lot-symbol-evidence-base-run.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -34,7 +35,7 @@ describe('createBaseRunEvidenceReader: the dependencies are not roots', () => {
 			root: scratchOf({ [MODULE_FILE]: OLD_AND_FRESH_TEXT }),
 			folder: scratchOf({ [MODULE_FILE]: OLD_ONLY_TEXT, [TEST_FILE]: params.test, ...code }),
 			presence: { base: 'HEAD', paths: new Map([[MODULE_FILE, { state: 'modified' }]]) },
-			packageJson: {},
+			declaration: declarationOfManifest({}),
 			overlay: { write: [], remove: [] },
 			dependenciesOf: () => params.dependencies,
 		})(TEST_FILE)

@@ -32,7 +32,7 @@ import { NOT_RUN_CASE_STATES } from './tdd.constants.ts'
 import { testCodeTokens } from './test-code-tokens.ts'
 import { testCallTextAt } from './test-source.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	CaseFailure,
 	ChangedTestFile,
@@ -107,7 +107,7 @@ export function targetFiles(params: {
 /** Each case of the run, per project, in the order of the files then of the run. */
 export function readRunCases(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	modules: readonly ReportedModule[]
 	files: readonly ChangedTestFile[]
 	/** The run's sync outputs (`readSyncOutputs`, read once by the caller): never production for the judge of a failure. */
@@ -123,7 +123,7 @@ export function readRunCases(params: {
 		const testFile = { path: testModule.file, text: file.text }
 		const isProductionFile = productionFileJudge({
 			root,
-			packageJson: params.packageJson,
+			declaration: params.declaration,
 			syncOutputs: params.syncOutputs,
 		})
 		// a file that fails to load in any project lists no case: its loading projects never stand for it
@@ -399,7 +399,7 @@ function mergeModules(modules: readonly ReportedModule[]): ReportedModule | unde
 /** An absolute path of the package's production code (not test code, not a dependency, not outside it). */
 function productionFileJudge(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }): (path: string) => boolean {
 	const realRoot = realpathSync.native(params.root)
@@ -411,7 +411,7 @@ function productionFileJudge(params: {
 			isProductionPath({
 				root: params.root,
 				file,
-				packageJson: params.packageJson,
+				declaration: params.declaration,
 				syncOutputs: params.syncOutputs,
 			})
 		)

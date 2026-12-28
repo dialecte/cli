@@ -6,6 +6,7 @@
  */
 import { readGit } from '../git.ts'
 import { isRollbackReceipt } from './counting-receipts.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import {
 	hashEntry,
 	hashProduction,
@@ -16,6 +17,7 @@ import {
 import { DELETED_PRODUCTION_FILE } from './tdd.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	HashedTestCase,
 	ProductionState,
@@ -37,14 +39,21 @@ export function readProductionState(params: {
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
 	packageJson: PackageJson
+	/** The run's declaration, when its entry read it; else read here, once for both. */
+	declaration?: PackageDeclaration
 	/** The run's sync outputs (`readSyncOutputs`), when its entry read them; else read here, once for both. */
 	syncOutputs?: SyncOutputs
 }): ProductionState | { refusal: string } {
-	const { root, base, packageJson } = params
+	const { root, base } = params
 	const syncOutputs = params.syncOutputs ?? readSyncOutputs(root)
+	const read = params.declaration
+		? { declaration: params.declaration }
+		: readPackageDeclaration({ root })
+	if ('unread' in read) return { refusal: read.unread.text }
+	const { declaration } = read
 	const files: Record<string, string> = {}
 	for (const file of listChangedSince(params)) {
-		if (!isProductionPath({ root, file, packageJson, syncOutputs })) continue
+		if (!isProductionPath({ root, file, declaration, syncOutputs })) continue
 		const entry = hashEntry({ root, file })
 		if ('refusal' in entry) return entry
 		files[file] = entry.hash
@@ -54,9 +63,9 @@ export function readProductionState(params: {
 		args: ['diff', '--name-only', '--relative', '--no-renames', '--diff-filter=D', base],
 	})
 	for (const file of deleted.split('\n'))
-		if (file && isProductionPath({ root, file, packageJson, syncOutputs }))
+		if (file && isProductionPath({ root, file, declaration, syncOutputs }))
 			files[file] = DELETED_PRODUCTION_FILE
-	const hash = hashProduction({ root, packageJson, syncOutputs })
+	const hash = hashProduction({ root, declaration, syncOutputs })
 	if (typeof hash !== 'string') return hash
 	return { hash, base, files }
 }

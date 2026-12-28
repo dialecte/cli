@@ -22,6 +22,7 @@ import {
 import { lockFolderOf } from '../store/lock-folder.ts'
 import { updateRecord } from '../store/update-record.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
+import { matchesGlob } from './match-glob.ts'
 import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
@@ -31,7 +32,7 @@ import {
 	CONFTEST_FILE_PATTERN,
 	FIXTURE_FOLDER_PATTERN,
 	FOLDER_ENTRY_REFUSAL,
-	GENERATED_FILE_PATTERN,
+	INCLUDE_FILE_PATTERN,
 	LEDGER_LOCK_REFUSAL,
 	LEDGER_VERSION,
 	SCRIPT_FILE_PATTERN,
@@ -48,6 +49,7 @@ import { testCodeTokens } from './test-code-tokens.ts'
 
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	ChangedTestFile,
 	HashedEntry,
@@ -101,14 +103,14 @@ export function hashTestCodeText(params: { file: string; text: string }): string
  */
 export function hashProduction(params: {
 	root: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 	working?: WorkingState
 }): string | { refusal: string } {
-	const { root, packageJson, syncOutputs } = params
+	const { root, declaration, syncOutputs } = params
 	const working = params.working ?? computeWorkingState(root)
 	function isProduction(file: string): boolean {
-		return isProductionPath({ root, file, packageJson, syncOutputs })
+		return isProductionPath({ root, file, declaration, syncOutputs })
 	}
 	const nested = working.nested.find(isProduction)
 	if (nested !== undefined)
@@ -190,12 +192,13 @@ function isTestSupport(file: string): boolean {
 export function isPackageTestCode(params: {
 	root: string
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 }): boolean {
 	const { file } = params
+	const leftOut = leftOutPatternOf(params) !== undefined
 	if (
 		!TEST_FILE_PATTERN.test(file) &&
-		isTestSupport(file) &&
+		(isTestSupport(file) || leftOut) &&
 		listSuiteInfrastructure({ root: params.root, isTestSupport }).has(file)
 	)
 		return false
@@ -208,37 +211,82 @@ export function isPackageTestCode(params: {
 			SNAPSHOT_FILE_PATTERN.test(file) ||
 			SCRIPT_FILE_PATTERN.test(file)
 		)
-	return isTestFile(params) || isTestSupport(file)
+	return isTestFile(params) || isTestSupport(file) || leftOut
+}
+
+/**
+ * The pattern by which `tsconfig.build.json` leaves the file out by name: `include` matches the file and a name
+ * pattern of `exclude` does too, both as full paths; undefined when none does.
+ */
+function leftOutPatternOf(params: {
+	file: string
+	declaration: PackageDeclaration
+}): string | undefined {
+	const { leftOut } = params.declaration
+	if (leftOut === undefined) return undefined
+	const { folder, include, exclude } = leftOut
+	const folders = folder.split('/')
+	/** Whether the pattern, climbing from the package's folder or not, matches the file. */
+	function matches(pattern: string): boolean {
+		const segments = pattern.split('/').filter((segment) => segment !== '' && segment !== '.')
+		let climbed = 0
+		while (segments[climbed] === '..') climbed++
+		const glob = segments.slice(climbed).join('/')
+		// the folders climbed out of are taken literally: they are part of the path, never of the pattern
+		const above = climbed === 0 ? [] : folders.slice(-climbed)
+		const path = [...above, params.file].join('/')
+		const last = segments.at(-1) ?? ''
+		// a pattern naming a folder stands for everything under it
+		const namesFolder = !INCLUDE_FILE_PATTERN.test(last)
+		return (
+			matchesGlob({ path, glob }) ||
+			(namesFolder && matchesGlob({ path, glob: glob === '' ? '**/*' : `${glob}/**/*` }))
+		)
+	}
+	return include.some(matches) ? exclude.find(matches) : undefined
+}
+
+/**
+ * The pattern that alone makes the test code `file` test code: none for a test file, a file in a test or fixture
+ * folder, a snapshot or a file of a declared production folder.
+ */
+export function leftOutOnlyPatternOf(params: {
+	root: string
+	file: string
+	declaration: PackageDeclaration
+}): string | undefined {
+	if (isTestFile(params) || isTestSupport(params.file)) return undefined
+	if (productionFolderOf(params) !== undefined) return undefined
+	return leftOutPatternOf(params)
 }
 
 /** The folder the package declares production (`dialecte.tdd.production`) that holds the file; undefined when none. */
 export function productionFolderOf(params: {
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 }): string | undefined {
 	// `./src/test`, `src/test/` and `src/test` name the same folder
-	return (params.packageJson.dialecte?.tdd?.production ?? [])
+	return params.declaration.productionFolders
 		.map((folder) => folder.replace(/^(\.\/)+/, '').replace(/\/+$/, ''))
 		.find((folder) => folder !== '' && params.file.startsWith(`${folder}/`))
 }
 
 /**
- * A file of the package that is production: not test code, not generated, not the lot declaration, and not a sync
- * output of `syncOutputs` (`readSyncOutputs`, read once per run by its entry point and passed to every judge).
+ * A file of the package that is production: not test code, not a declared generated doc, not the lot declaration, and
+ * not a sync output of `syncOutputs` (`readSyncOutputs`, read once per run by its entry point and passed to every
+ * judge). A generated source file is production.
  */
 export function isProductionPath(params: {
 	root: string
 	file: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	syncOutputs: SyncOutputs
 }): boolean {
 	const { file, syncOutputs } = params
-	const generated = params.packageJson.dialecte?.generatedDocs ?? []
 	return (
 		!isSyncOutput({ file, syncOutputs }) &&
 		!isPackageTestCode(params) &&
-		!GENERATED_FILE_PATTERN.test(file) &&
-		!generated.includes(file) &&
+		!params.declaration.generatedDocs.includes(file) &&
 		!LOT_FILE_PATTERN.test(file) &&
 		!file.startsWith('node_modules/')
 	)
@@ -377,19 +425,19 @@ export function listChangedSince(params: ChangeQuery): string[] {
  * (a source file's by its tokens).
  */
 export function hashChangedTestCode(
-	params: ChangeQuery & { packageJson: PackageJson },
+	params: ChangeQuery & { declaration: PackageDeclaration },
 ): Map<string, string> {
-	const { root, packageJson, presence } = params
+	const { root, declaration, presence } = params
 	const moved = listMovedFiles({
 		...params,
 		kindOf: function testCodeKind(file) {
-			if (!isPackageTestCode({ root, file, packageJson })) return undefined
+			if (!isPackageTestCode({ root, file, declaration })) return undefined
 			return isTestFile({ root, file }) ? TEST_FILE_KIND : TEST_CODE_KIND
 		},
 	})
 	return new Map(
 		listChangedSince(params)
-			.filter((file) => !moved.has(file) && isPackageTestCode({ root, file, packageJson }))
+			.filter((file) => !moved.has(file) && isPackageTestCode({ root, file, declaration }))
 			.map((file) => [
 				file,
 				hashTestCodeText({ file, text: presentTextOf({ root, presence, file }) ?? '' }),
@@ -559,7 +607,7 @@ export function readAtBase(params: {
 export function countChangedFiles(params: {
 	root: string
 	base: string
-	packageJson: PackageJson
+	declaration: () => PackageDeclaration
 	syncOutputs: SyncOutputs
 }): { production: number; test: number } {
 	const changed = readGit({
@@ -573,10 +621,12 @@ export function countChangedFiles(params: {
 	const files = [...new Set(`${changed}\n${untracked}`.split('\n').filter(Boolean))].filter(
 		(file) => !LOT_FILE_PATTERN.test(file),
 	)
-	const { root, packageJson, syncOutputs } = params
-	const test = files.filter((file) => isPackageTestCode({ root, file, packageJson })).length
+	const { root, declaration, syncOutputs } = params
+	const test = files.filter((file) =>
+		isPackageTestCode({ root, file, declaration: declaration() }),
+	).length
 	const production = files.filter((file) =>
-		isProductionPath({ root, file, packageJson, syncOutputs }),
+		isProductionPath({ root, file, declaration: declaration(), syncOutputs }),
 	).length
 	return { production, test }
 }

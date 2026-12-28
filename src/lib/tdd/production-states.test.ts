@@ -16,6 +16,7 @@ import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts
 import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.constants.ts'
 import { writeSyncManifest } from '../skills/sync-skills.ts'
 import * as stationAgentConstants from '../stations/station-agents.constants.ts'
+import { declarationOfManifest } from './package-declaration.ts'
 import {
 	advancesState,
 	filesMovedBack,
@@ -662,7 +663,11 @@ describe('readProductionState', () => {
 		expect(
 			readProductionState({ root, base, presence: presenceOf({ root, base }), packageJson }),
 		).toEqual({
-			hash: hashProduction({ root, packageJson, syncOutputs: readSyncOutputs(root) }),
+			hash: hashProduction({
+				root,
+				declaration: declarationOfManifest(packageJson),
+				syncOutputs: readSyncOutputs(root),
+			}),
 			base,
 			files: {
 				'src/add.ts': hashText('export const ADD = 2\n'),
@@ -708,7 +713,7 @@ function stateAndHashOf(params: { root: string; base: string }) {
 	})
 	const hash = hashProduction({
 		root,
-		packageJson: PACKAGE_JSON,
+		declaration: declarationOfManifest(PACKAGE_JSON),
 		syncOutputs: readSyncOutputs(root),
 	})
 	return { state, hash }
@@ -852,7 +857,7 @@ function countedSyncRead(count: number) {
 	const base = commitAll(root)
 	const before = hashProduction({
 		root,
-		packageJson: PACKAGE_JSON,
+		declaration: declarationOfManifest(PACKAGE_JSON),
 		syncOutputs: readSyncOutputs(root),
 	})
 	writeFiles({
@@ -893,7 +898,7 @@ describe(
 				const base = commitAll(root)
 				const before = hashProduction({
 					root,
-					packageJson: PACKAGE_JSON,
+					declaration: declarationOfManifest(PACKAGE_JSON),
 					syncOutputs: readSyncOutputs(root),
 				})
 				const depth = folder.split('/').length
@@ -976,7 +981,7 @@ describe(
 				const base = commitAll(root)
 				const before = hashProduction({
 					root,
-					packageJson: PACKAGE_JSON,
+					declaration: declarationOfManifest(PACKAGE_JSON),
 					syncOutputs: readSyncOutputs(root),
 				})
 				writeFiles({ root, files: testCase.untracked })

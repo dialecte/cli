@@ -24,7 +24,7 @@ import { testCodeTokens } from './test-code-tokens.ts'
 import { indexTestCalls, listSurroundings, testCallAt } from './test-source.ts'
 import { baseLacksProjects } from './vitest-selection.ts'
 
-import type { PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 import type {
 	BaseCollect,
 	ChangedTestFile,
@@ -46,7 +46,7 @@ export function readMoves(params: {
 	base: string
 	/** The run's presence map of the change since the base. */
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	files: readonly ChangedTestFile[]
 	cases: readonly RunCase[]
 	/** The command's selection of vitest projects: the base collect selects the same ones. Default: every project. */
@@ -64,7 +64,7 @@ async function readScriptMoves(params: {
 	root: string
 	base: string
 	presence: TestCodePresence
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	files: readonly ChangedTestFile[]
 	cases: readonly RunCase[]
 	vitestSelection?: VitestSelectionReader
@@ -114,7 +114,7 @@ async function readScriptMoves(params: {
 	const collected = await collectAtBase({
 		root,
 		base,
-		packageJson: params.packageJson,
+		declaration: params.declaration,
 		sources,
 		vitestSelection: params.vitestSelection,
 	})
@@ -216,7 +216,7 @@ function lostRegistering(params: { file: string; baseText: string; text: string 
 async function collectAtBase(params: {
 	root: string
 	base: string
-	packageJson: PackageJson
+	declaration: PackageDeclaration
 	sources: readonly DeletedTestFile[]
 	vitestSelection: VitestSelectionReader | undefined
 }): Promise<{ result: NamedRegistration[] | { failure: string }; baseCollect: BaseCollect }> {
@@ -255,7 +255,7 @@ async function collectAtBase(params: {
 		)
 		const { cases } = readRunCases({
 			root: folder,
-			packageJson: params.packageJson,
+			declaration: params.declaration,
 			modules,
 			files,
 			syncOutputs: readSyncOutputs(folder),

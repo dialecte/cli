@@ -171,6 +171,17 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
                lists as one entry (a nested repository) refuses tdd red and green (exit 2, on
                standard error, nothing recorded); the untracked outputs of a skills sync its
                manifests list in the host folders are not production
+  declaration - what a package declares (dialecte.tdd.production, dialecte.generatedDocs, the
+                skills' api.json files, the file kinds of tsconfig.build.json) counts as it stands
+                at the lot base: a lot's edit of it counts once merged; a base declaration that does
+                not read gives way to the worktree's, with a line saying so; a worktree package.json
+                or tsconfig.build.json that does not read refuses; --base names the commit only when
+                the lot base cannot be resolved; a generated source file is production
+  test-code - a test file, a file in a test or fixture folder, a snapshot, and a file
+              tsconfig.build.json includes and leaves out by a name pattern (**/*.fixtures.ts, not a
+              folder, an exact path or a bare extension); never a declared production folder nor the
+              suite infrastructure; tdd green names the pattern when it refuses such a file changed
+              since the red
   placement - tdd red is refused before any run (exit 1, nothing recorded) while the lot adds a
               source file outside a test folder that imports a test runner module or test code
               (directly or through another), none of its receipts holding it yet: it names each file

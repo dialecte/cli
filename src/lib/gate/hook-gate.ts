@@ -42,6 +42,7 @@ import { createStepProgress } from '../progress/step-progress.ts'
 import { createSystemClock } from '../progress/system-clock.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { verifiedCommitOf } from '../rules/released-changelog.ts'
+import { declarationOfManifest, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { readSyncOutputs } from '../tdd/tdd-files.ts'
 import { TDD_STEP } from '../tdd/tdd.constants.ts'
 import { testsRecordFolderOf } from '../tdd/tests-record.ts'
@@ -77,7 +78,13 @@ import { hookLotOf, resolveHookLotBase, runHookDesignStep } from './hook-design.
 import { runHookScopeStep } from './hook-scope.ts'
 import { answerHookSteps } from './hook-step-answers.ts'
 import { HOOK_TDD_STEP_DETAIL } from './hook-tdd.constants.ts'
-import { frozenEditStepOf, runHookTddStep, withUncheckedLine } from './hook-tdd.ts'
+import {
+	frozenEditStepOf,
+	hasHead,
+	isMergeInProgress,
+	runHookTddStep,
+	withUncheckedLine,
+} from './hook-tdd.ts'
 import { runGateSteps, runStepGenerators } from './run-gate.ts'
 import { renderVitestTestsLine, sumStepCounts } from './step-counts.ts'
 import { renderStepLines } from './step-line.ts'
@@ -91,6 +98,7 @@ import type { GateStore } from '../gate-records/gate-sequence.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { LiveOutput } from '../progress/step-progress.types.ts'
 import type { Refusal } from '../refusal.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { SyncOutputs, TddBase } from '../tdd/tdd.types.ts'
 import type { GateRunBase, HandoverBase, UsedGateBase } from './gate-base.types.ts'
 import type { BasedGateSteps, GateStep, GeneratorChange } from './gate-config.types.ts'
@@ -154,8 +162,19 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// commit before any other step
 	// the sync outputs, read once at the worktree top (the frame of the lists the guards read): never production
 	const syncOutputs = readSyncOutputs(workTreeTopOf(params.cwd) ?? params.cwd)
+	// the declaration, read once at the lot base: every step that judges a file takes it
+	// an unread one is refused after the guards, when a step judges a file by it; else the work tree manifest stands
+	const read =
+		base === undefined
+			? { declaration: declarationOfManifest(packageJson) }
+			: readPackageDeclaration({ root: params.cwd })
+	const declaration = 'unread' in read ? declarationOfManifest(packageJson) : read.declaration
+	const note = 'note' in read ? read.note : undefined
+	// with a hook list the line goes under the tdd step; without one it is a notice
+	if (note !== undefined && packageJson.dialecte?.gate?.hook === undefined) notices.push(note)
 	const guards = runHookGuards({
 		cwd: params.cwd,
+		declaration,
 		packageJson,
 		lot,
 		base,
@@ -164,6 +183,12 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	})
 	if (guards.results.some((result) => result.status === 'failed'))
 		return withNotices({ result: endFailedGuard({ params, guards, notices }), notices })
+	const unreadRefused =
+		'unread' in read && judgesByDeclaration({ cwd: params.cwd, packageJson, lot, base })
+	if (unreadRefused) {
+		const line = nothingRunLine({ command: 'gate', why: read.unread.text })
+		return withNotices({ result: { exitCode: 1, output: textOf([line]) }, notices })
+	}
 	const prepared = prepareHookRun({
 		...params,
 		tree,
@@ -183,6 +208,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 	// a declared hook list (a package whose suite runs on CI) commits on the tdd receipts of the lot first
 	const own = await runOwnHookSteps({
 		cwd: params.cwd,
+		declaration,
 		prepared,
 		live: params.live,
 		recorder,
@@ -190,6 +216,7 @@ export async function runHookGate(params: HookGateParams): Promise<CommandResult
 		guards,
 		fallbackLine,
 		syncOutputs,
+		note,
 	})
 	if (own.results.some((result) => result.status === 'failed'))
 		return endFailedOwnRun({ own, recorder, live: params.live, notices })
@@ -710,6 +737,22 @@ function endHookRun(params: {
 }
 
 /**
+ * True when a step of this hook run judges a file by the declaration: the tdd step of a declared hook list, or the
+ * design step of a lot's commit over a resolved base. Neither does on a first commit or a merge.
+ */
+function judgesByDeclaration(params: {
+	cwd: string
+	packageJson: PackageJson
+	lot: HookLot | undefined
+	base: TddBase | { failure: string } | undefined
+}): boolean {
+	const { cwd, packageJson, lot, base } = params
+	if (!hasHead(cwd) || isMergeInProgress(cwd)) return false
+	if (packageJson.dialecte?.gate?.hook !== undefined) return true
+	return lot?.kind === 'lot' && base !== undefined && !('failure' in base)
+}
+
+/**
  * The hook's own steps, before the declared ones: the guards' results when they ran (passed or skipped ones: a failed
  * one stopped the run), then the tdd receipts of the lot (`runHookTddStep`, at the run's one base) when the
  * package declares `dialecte.gate.hook`, none otherwise (the default hook commits inside a hand-over's clones, which
@@ -726,6 +769,9 @@ async function runOwnHookSteps(params: {
 	/** The line naming why the lot's own tier runs, shown once after the guards. */
 	fallbackLine: string | undefined
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
+	/** The line saying whose declaration counts, when it is not the lot base's: shown under the tdd step. */
+	note?: string
 }): Promise<OwnHookSteps> {
 	const { packageJson, tree } = params.prepared
 	const { results: guardParts, durations: guardDurations } = params.guards
@@ -743,11 +789,12 @@ async function runOwnHookSteps(params: {
 	// a declared partial commit skips the tdd step: the receipts prove the lot's last commit, never an earlier one's
 	if (declared !== undefined) {
 		// the skip is no cover for a frozen test edited in an entry: the check runs before it (FRZ-W)
-		const frozen = frozenEditStepOf({ cwd: params.cwd })
-		const skipped =
+		const frozen = frozenEditStepOf({ cwd: params.cwd, declaration: params.declaration })
+		const answered =
 			'step' in frozen
 				? frozen.step
 				: withUncheckedLine({ result: declaredTddSkipOf(declared), unchecked: frozen.unchecked })
+		const skipped = withDetailLine({ result: answered, line: params.note })
 		if (params.live)
 			for (const line of renderStepLines(skipped)) params.live.writeLine(textOf([line]))
 		return {
@@ -762,13 +809,15 @@ async function runOwnHookSteps(params: {
 		: undefined
 	const running = progress?.start({ name: TDD_STEP.name, detail: HOOK_TDD_STEP_DETAIL })
 	const finishPart = params.recorder.startPart({ name: TDD_STEP.name, heavy: false })
-	const result = await runHookTddStep({
+	const judged = await runHookTddStep({
 		cwd: params.cwd,
 		packageJson,
 		tree,
 		base: params.base,
 		syncOutputs: params.syncOutputs,
+		declaration: params.declaration,
 	})
+	const result = withDetailLine({ result: judged, line: params.note })
 	const duration = finishPart()
 	running?.finish(...renderStepLines(result).map((line) => textOf([line])))
 	return {
@@ -776,6 +825,13 @@ async function runOwnHookSteps(params: {
 		durations: new Map([...guardDurations, [result, duration]]),
 		fallback,
 	}
+}
+
+/** `result` with `line` as the first line under it; `result` itself when there is none. */
+function withDetailLine(params: { result: StepResult; line: string | undefined }): StepResult {
+	const { result, line } = params
+	if (line === undefined) return result
+	return { ...result, details: [line, ...(result.details ?? [])] }
 }
 
 /** The own steps' lines, the fallback line (the tier the hook ran) after the guards' and before the other steps'. */
@@ -802,6 +858,7 @@ function runHookGuards(params: {
 	base: TddBase | { failure: string } | undefined
 	tree: string
 	syncOutputs: SyncOutputs
+	declaration: PackageDeclaration
 }): OwnHookSteps {
 	const { cwd, packageJson, lot, base } = params
 	const results: StepResult[] = []
@@ -815,7 +872,14 @@ function runHookGuards(params: {
 	}
 	if (base === undefined) return { results, durations }
 	const designStarted = performance.now()
-	const design = runHookDesignStep({ cwd, packageJson, lot, base, syncOutputs: params.syncOutputs })
+	const design = runHookDesignStep({
+		cwd,
+		packageJson,
+		lot,
+		base,
+		syncOutputs: params.syncOutputs,
+		declaration: params.declaration,
+	})
 	if (design !== undefined) {
 		results.push(design)
 		durations.set(design, performance.now() - designStarted)

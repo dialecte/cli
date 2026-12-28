@@ -902,6 +902,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     checks, each once (unchecked); --json holds the printed lines as uncheckedLines, with the line
     of an end written without its fingerprints (next note); a read it needs that fails refuses the
     end (exit 2, nothing written), naming the read and the route
+  station write check - what is test code and what is production follows the package's declaration
+    at the lot base (see dialecte tdd), a file kind its tsconfig.build.json leaves out by name
+    included; one that does not read refuses with its text
   station end - a review reads one content: every end records change and tests (sha256 over the mode
     and content id before and after of each file differing from the lot base, all files and test
     code alone), and the end of a judging station with a word of its own is refused (exit 2, nothing
