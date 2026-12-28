@@ -30,6 +30,8 @@ export function unaskedWatchOf(params: {
 	const heard: HeardRequest[] = []
 	/** The updates of each call, by its id. */
 	const calls = new Map<string, ToolUpdate[]>()
+	/** The calls that load a skill, by id: only one of a call's updates may name the tool. */
+	const skillCalls = new Set<string>()
 	let place = 0
 	let found: UnaskedCall | undefined
 
@@ -40,9 +42,11 @@ export function unaskedWatchOf(params: {
 			place += 1
 			const askedId = askedCallIdOf(event)
 			if (askedId !== undefined) heard.push({ id: askedId, index: place })
-			if (event.kind !== 'update' || profile.loadsSkill({ update: event.update })) return
+			if (event.kind !== 'update') return
 			const update = toolUpdateOf({ update: event.update, index: place })
 			if (update === undefined) return
+			if (profile.loadsSkill({ update: event.update })) skillCalls.add(update.id)
+			if (skillCalls.has(update.id)) return
 			const updates = calls.get(update.id) ?? []
 			calls.set(update.id, updates)
 			updates.push(update)

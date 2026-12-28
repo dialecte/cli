@@ -7,13 +7,14 @@ import { shortStateHome } from '../__tests__/relay-kit.ts'
  */
 import { stationPlanFixtureOf } from '../__tests__/run-result-fixture.ts'
 import { RUN_BUDGET } from '../run-budget.constants.ts'
+import { CLOSE_WAIT_MILLISECONDS } from '../runner.constants.ts'
 import { startAgent } from '../start-agent.ts'
 import { runStationSession } from './run-station-session.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { FakeAcpScript, FakeTurn, FakeTurnStep } from '../__tests__/fake-acp-script.types.ts'
-import type { AgentConnection } from '../runner.types.ts'
+import type { AgentConnection, Clock } from '../runner.types.ts'
 import type { RunBounds, StationPlan } from './station-run.types.ts'
 
 const END_TURN = { kind: 'result', stopReason: 'end_turn' } as const
@@ -187,6 +188,30 @@ function allowingOutsideOf(connection: AgentConnection): AgentConnection {
 	}
 }
 
+/** A skill load as the adapter may send it: only the opening update names the tool. */
+const SKILL_LOAD_STEPS: readonly FakeTurnStep[] = [
+	updateStep({
+		sessionUpdate: 'tool_call',
+		status: 'pending',
+		title: 'pwd',
+		kind: 'other',
+		_meta: { claudeCode: { toolName: 'Skill' } },
+	}),
+	updateStep({ sessionUpdate: 'tool_call_update', status: 'completed' }),
+]
+
+/** The system clock, the runner's close wait cut to a tenth of a second. */
+function shortCloseWaitClock(): Clock {
+	const clock = createSystemClock()
+	return {
+		...clock,
+		setTimeout({ callback, milliseconds }) {
+			const wait = milliseconds === CLOSE_WAIT_MILLISECONDS ? 100 : milliseconds
+			return clock.setTimeout({ callback, milliseconds: wait })
+		},
+	}
+}
+
 /** A turn that runs its steps, then says its verdict and ends by itself. */
 function approvingTurnOf(steps: readonly FakeTurnStep[]): FakeTurn {
 	return { steps: [...steps, APPROVE_STEP], end: END_TURN }
@@ -221,11 +246,14 @@ async function ranTurnOf(params: {
 	rule?: StationPlan['open']['permissionRule']
 	/** What the run sees of the started agent; the agent itself when left out. */
 	connectionOf?(connection: AgentConnection): AgentConnection
+	/** The clock of the run; the system's when left out. */
+	clock?: Clock
+	stallMs?: number
 }) {
 	const { turn, rule = PLAN.open.permissionRule, connectionOf = (same) => same } = params
+	const { clock = createSystemClock(), stallMs = 5_000 } = params
 	const fake = fakeClaudeRowOf({ script: { turns: [turn] } })
 	const home = shortStateHome()
-	const clock = createSystemClock()
 	const connection = await startAgent({
 		agent: fake.row,
 		cwd: fake.folder,
@@ -238,7 +266,7 @@ async function ranTurnOf(params: {
 		const ran = await runStationSession({
 			connection: connectionOf(connection),
 			plan: { ...PLAN, open: { ...PLAN.open, permissionRule: rule } },
-			bounds: { stallMs: 5_000, budget: RUN_BUDGET },
+			bounds: { stallMs, budget: RUN_BUDGET },
 			clock,
 		})
 
@@ -317,6 +345,11 @@ describe('runStationSession: a completed tool call -> the run goes on only when 
 			expected: APPROVED,
 		},
 		{
+			name: 'a skill load whose completed update names no tool -> ended, approve',
+			turn: approvingTurnOf(SKILL_LOAD_STEPS),
+			expected: APPROVED,
+		},
+		{
 			name: 'another tool of kind other completed with no request -> unasked-call, other',
 			turn: waitingTurnOf(callSteps({ kind: 'other', toolName: 'mcp__server__tool' })),
 			expected: unaskedEndOf('other'),
@@ -324,6 +357,35 @@ describe('runStationSession: a completed tool call -> the run goes on only when 
 	])('$name', async ({ turn, rule, expected }) => {
 		await expect(ranTurnOf({ turn, rule })).resolves.toEqual(expected)
 	})
+
+	it('the agent ignores the cancel and never ends its turn -> stopped after the close wait, unasked-call', async () => {
+		const turn: FakeTurn = { ...waitingTurnOf(callSteps({ kind: 'execute' })), ignoreCancel: true }
+		// a person's stop, long after the close wait: it ends a run that nothing else ends, and must not be needed
+		let isStoppedFromOutside = false
+		let fallback: NodeJS.Timeout | undefined
+		function stoppableOf(connection: AgentConnection): AgentConnection {
+			fallback = setTimeout(() => {
+				isStoppedFromOutside = true
+				void connection.stop()
+			}, 8_000)
+			return connection
+		}
+
+		const ran = await ranTurnOf({
+			turn,
+			connectionOf: stoppableOf,
+			clock: shortCloseWaitClock(),
+			// past the fallback: the stall never ends this turn
+			stallMs: 60_000,
+		}).finally(() => clearTimeout(fallback))
+
+		expect({ ...ran, isStoppedFromOutside }).toEqual({
+			...unaskedEndOf('execute'),
+			// the second cancel and the close are the stop's own, before the agent is killed
+			methods: ['session/prompt', 'session/cancel', 'session/cancel', 'session/close'],
+			isStoppedFromOutside: false,
+		})
+	}, 20_000)
 
 	it('a call held, allowed from outside, completed, then verdict: approve -> ended, approve', async () => {
 		const turn = approvingTurnOf([REQUEST_STEP, ...callSteps({ kind: 'execute' })])

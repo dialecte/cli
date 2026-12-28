@@ -285,7 +285,10 @@ async function resultOf(params: {
 	return await promptOf({ ...params, relay })
 }
 
-/** Sends the station's prompt under the stall and unasked-call watches, and settles what its turn and the runner's own causes made of it. */
+/**
+ * Sends the station's prompt under the stall and unasked-call watches, and settles what its turn and
+ * the runner's own causes made of it.
+ */
 async function promptOf(params: {
 	connection: AgentConnection
 	plan: StationPlan
