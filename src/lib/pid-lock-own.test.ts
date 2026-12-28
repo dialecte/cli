@@ -1,6 +1,6 @@
 /** A lock is nested, released and numbered under only by its own holder: this process's holder set, never the lock's text. */
 import { spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { temporaryFolder } from '../../test/scratch-repository.ts'
@@ -194,5 +194,17 @@ describe('the set-aside of a lock, in steps, between takers', () => {
 			lock: readFileSync(lockPath, 'utf8'),
 			names: namesBeside(lockPath),
 		}).toEqual({ put: 'back', again: { taken: true }, lock: ownLockText(), names: [LOCK_NAME] })
+	})
+
+	it('RC-4: the lock moved aside cannot be read back (a dangling link stands for one removed meanwhile) → undefined, no throw', () => {
+		const lockPath = freeLockPath()
+		symlinkSync(join(dirname(lockPath), 'missing'), lockPath)
+		let answer: Buffer | undefined
+
+		const thrown = thrownMessageOf(() => {
+			answer = moveLockAside({ lockPath, aside: asideOf({ lockPath, taker: 'a' }) })
+		})
+
+		expect({ thrown, answer }).toEqual({ thrown: undefined, answer: undefined })
 	})
 })
