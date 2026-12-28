@@ -76,6 +76,18 @@ function changedLot(move: (root: string) => void): Scenario {
 	return { root, move: () => move(root) }
 }
 
+/** A lot holding a package in `folder`, with `manifest` as its package.json; then its `src/a.ts` changes. */
+function changedNestedPackage(manifest: string, folder = 'test/fixtures/x'): Scenario {
+	const root = lotRepository()
+	const file = `${folder}/src/a.ts`
+	writeFiles({
+		root,
+		files: { [`${folder}/package.json`]: manifest, [file]: 'export const a = 1\n' },
+	})
+	commitAll({ root })
+	return { root, move: () => writeFiles({ root, files: { [file]: 'export const a = 2\n' } }) }
+}
+
 const readings: [string, () => Scenario, 'same' | 'differs', 'same' | 'differs'][] = [
 	[
 		'the same work committed',
@@ -193,6 +205,71 @@ const readings: [string, () => Scenario, 'same' | 'differs', 'same' | 'differs']
 		'same',
 		'same',
 	],
+	[
+		'a changed file of a fixture package under a test folder',
+		() => changedNestedPackage('{ "name": "x" }\n'),
+		'differs',
+		'differs',
+	],
+	[
+		'a changed file of a fixture package whose manifest is deliberately malformed',
+		() => changedNestedPackage('{ not json\n'),
+		'differs',
+		'differs',
+	],
+	[
+		'a changed file that is no test code, in a package whose manifest is malformed',
+		() => changedNestedPackage('{ not json\n', 'packages/broken'),
+		'differs',
+		'same',
+	],
+]
+
+const PACKAGE = 'packages/app'
+const PACKAGE_TEST = `${PACKAGE}/app/test_add.py`
+/** Test code only because the package declares `src/tools` production, where a `*.script.ts` stays test code. */
+const PACKAGE_HELPER = `${PACKAGE}/src/tools/seed.script.ts`
+const PACKAGE_JSON = {
+	dialecte: { baseBranch: 'halfway', tdd: { production: ['src/tools'] } },
+}
+
+/**
+ * A lot with a package below the top naming its own base branch, production folder and pytest `testpaths`; its test
+ * and helper are committed before that branch, so they are part of the lot's change from `main` alone.
+ */
+function packageBelowTop(): { root: string; folder: string } {
+	const root = lotRepository()
+	writeFiles({
+		root,
+		files: {
+			[`${PACKAGE}/package.json`]: `${JSON.stringify(PACKAGE_JSON)}\n`,
+			[`${PACKAGE}/pyproject.toml`]: '[tool.pytest.ini_options]\ntestpaths = ["app"]\n',
+			[PACKAGE_TEST]: 'def test_add():\n    assert True\n',
+			[PACKAGE_HELPER]: 'export const seed = 1\n',
+		},
+	})
+	commitAll({ root })
+	git({ root, args: ['branch', 'halfway'] })
+	writeFiles({ root, files: { [`${PACKAGE}/app/add.py`]: 'ADD = 2\n' } })
+	return { root, folder: join(root, PACKAGE) }
+}
+
+const afterApproval: [string, (root: string) => void, 'same' | 'differs'][] = [
+	['unchanged tests', () => undefined, 'same'],
+	[
+		'a test of the package changed',
+		(root) =>
+			writeFiles({
+				root,
+				files: { [PACKAGE_TEST]: 'def test_add():\n    assert not False\n' },
+			}),
+		'differs',
+	],
+	[
+		'a helper of its declared production folder changed',
+		(root) => writeFiles({ root, files: { [PACKAGE_HELPER]: 'export const seed = 2\n' } }),
+		'differs',
+	],
 ]
 
 function compared(params: { before: string; after: string }): 'same' | 'differs' {
@@ -219,6 +296,28 @@ describe('ownChangeOf', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 		expect(seen).toEqual({ shapes: true, change, tests })
 	})
+
+	it.each(afterApproval)(
+		'a package below the top, %s after the approval -> red and review agree',
+		(_name, move, tests) => {
+			const { root, folder } = packageBelowTop()
+			let seen: unknown
+
+			expect(() => {
+				// `tdd red` reads from the package folder, the review from the worktree top
+				const atRed = ownChangeOf({ root: folder }).tests
+				const approved = ownChangeOf({ root }).tests
+				move(root)
+				seen = {
+					redAndReview: compared({ before: atRed, after: approved }),
+					atReview: compared({ before: approved, after: ownChangeOf({ root }).tests }),
+					atRed: compared({ before: atRed, after: ownChangeOf({ root: folder }).tests }),
+				}
+			}).not.toThrow()
+
+			expect(seen).toEqual({ redAndReview: 'same', atReview: tests, atRed: tests })
+		},
+	)
 
 	it("a commit given -> that commit's tree, not the worktree's", () => {
 		const { root } = changedLot(() => undefined)
