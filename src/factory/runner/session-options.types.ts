@@ -1,5 +1,6 @@
 import type { ConfigLookup } from './open-session.types.ts'
 import type {
+	AcpSessionUpdate,
 	AgentCapabilities,
 	RunnerRefusal,
 	StationAccess,
@@ -53,4 +54,6 @@ export type VendorProfile = {
 		capabilities: AgentCapabilities
 	}): SessionOptions | RunnerRefusal
 	servedModelsOf(params: { promptResult: unknown }): readonly string[]
+	/** Whether the update is of a skill load, which is never asked for. */
+	loadsSkill(params: { update: AcpSessionUpdate }): boolean
 }

@@ -12,8 +12,9 @@ import { runStationSession } from './run-station-session.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { FakeAcpScript } from '../__tests__/fake-acp-script.types.ts'
-import type { RunBounds } from './station-run.types.ts'
+import type { FakeAcpScript, FakeTurn, FakeTurnStep } from '../__tests__/fake-acp-script.types.ts'
+import type { AgentConnection } from '../runner.types.ts'
+import type { RunBounds, StationPlan } from './station-run.types.ts'
 
 const END_TURN = { kind: 'result', stopReason: 'end_turn' } as const
 
@@ -129,5 +130,204 @@ describe('runStationSession: a plan on a started agent -> its session and result
 			home.dispose()
 			fake.dispose()
 		}
+	})
+})
+
+/** An update of one tool call, as the adapter sends it. */
+function updateStep(update: Record<string, unknown>): FakeTurnStep {
+	const params = { sessionId: 'session-claude', update: { toolCallId: 'call-a', ...update } }
+	return { kind: 'notification', method: 'session/update', params }
+}
+
+/**
+ * A call shown, then completed, as the adapter sends it: the kind and the title on the opening update only, the tool
+ * name in `_meta` on both.
+ */
+function callSteps(params: { kind?: string; toolName?: string }): FakeTurnStep[] {
+	const { kind, toolName } = params
+	const meta = toolName === undefined ? {} : { _meta: { claudeCode: { toolName } } }
+	const opening = { title: 'pwd', ...(kind !== undefined && { kind }), ...meta }
+	return [
+		updateStep({ sessionUpdate: 'tool_call', status: 'pending', ...opening }),
+		updateStep({ sessionUpdate: 'tool_call_update', status: 'completed', ...meta }),
+	]
+}
+
+const REQUEST_STEP: FakeTurnStep = {
+	kind: 'permission',
+	options: [{ optionId: 'allow-once-id', name: 'Once', kind: 'allow_once' }],
+	toolCall: { kind: 'execute', title: 'pwd', rawInput: { command: 'pwd' } },
+}
+
+function allowAll() {
+	return { decision: 'allow' } as const
+}
+
+const APPROVE_STEP: FakeTurnStep = { kind: 'chunk', text: 'No finding.\nverdict: approve' }
+
+const WAIT_STEP: FakeTurnStep = { kind: 'wait-for-cancel' }
+
+/** The connection with a person outside it: each request its sessions hold is answered `allow`. */
+function allowingOutsideOf(connection: AgentConnection): AgentConnection {
+	return {
+		...connection,
+		async openSession(params) {
+			const session = await connection.openSession(params)
+			if ('refusal' in session) return session
+			session.subscribe({
+				listener(event) {
+					if (event.kind !== 'permission-asked') return
+					const { requestId } = event
+					// once every reader has heard the request
+					queueMicrotask(() => session.answerPermission({ requestId, decision: 'allow' }))
+				},
+			})
+			return session
+		},
+	}
+}
+
+/** A turn that runs its steps, then says its verdict and ends by itself. */
+function approvingTurnOf(steps: readonly FakeTurnStep[]): FakeTurn {
+	return { steps: [...steps, APPROVE_STEP], end: END_TURN }
+}
+
+/** A turn that runs its steps, then waits to be cancelled. */
+function waitingTurnOf(steps: readonly FakeTurnStep[]): FakeTurn {
+	return { steps: [...steps, WAIT_STEP], end: { kind: 'cancelled' } }
+}
+
+const APPROVED = {
+	outcome: { kind: 'ended', stopReason: 'end_turn' },
+	exit: 0,
+	verdict: 'approve',
+	methods: ['session/prompt', 'session/close'],
+}
+
+/** The end of a run on a call of `callKind` never asked for: cancelled, and no verdict whatever was said. */
+function unaskedEndOf(callKind: string) {
+	return {
+		outcome: { kind: 'unasked-call', callKind },
+		exit: 18,
+		verdict: undefined,
+		methods: ['session/prompt', 'session/cancel', 'session/close'],
+	}
+}
+
+/** Runs one turn through `runStationSession`: how it ended, and the calls of the session the agent received. */
+async function ranTurnOf(params: {
+	turn: FakeTurn
+	/** The permission rule; the plan's own, which holds every request, when left out. */
+	rule?: StationPlan['open']['permissionRule']
+	/** What the run sees of the started agent; the agent itself when left out. */
+	connectionOf?(connection: AgentConnection): AgentConnection
+}) {
+	const { turn, rule = PLAN.open.permissionRule, connectionOf = (same) => same } = params
+	const fake = fakeClaudeRowOf({ script: { turns: [turn] } })
+	const home = shortStateHome()
+	const clock = createSystemClock()
+	const connection = await startAgent({
+		agent: fake.row,
+		cwd: fake.folder,
+		clock,
+		stateHome: { environment: home.env },
+	})
+	try {
+		if ('refusal' in connection) throw new Error(connection.line)
+
+		const ran = await runStationSession({
+			connection: connectionOf(connection),
+			plan: { ...PLAN, open: { ...PLAN.open, permissionRule: rule } },
+			bounds: { stallMs: 5_000, budget: RUN_BUDGET },
+			clock,
+		})
+
+		const sent = fake.received().map((message) => String(message.method))
+		return {
+			outcome: ran.result?.outcome,
+			exit: ran.result?.exit,
+			verdict: ran.result?.verdict,
+			methods: sent.filter((method) => /^session\/(prompt|cancel|close)$/u.test(method)),
+		}
+	} finally {
+		if (!('refusal' in connection)) await connection.stop()
+		home.dispose()
+		fake.dispose()
+	}
+}
+
+describe('runStationSession: a completed tool call -> the run goes on only when the call was asked for or is exempt', () => {
+	it.each<{
+		name: string
+		turn: FakeTurn
+		/** The permission rule; every request is held when left out. */
+		rule?: StationPlan['open']['permissionRule']
+		expected: {
+			outcome: unknown
+			exit: number
+			verdict: string | undefined
+			methods: string[]
+		}
+	}>([
+		{
+			name: 'a command completed with no request, then the turn waits -> unasked-call, the turn cancelled',
+			turn: waitingTurnOf(callSteps({ kind: 'execute' })),
+			expected: unaskedEndOf('execute'),
+		},
+		{
+			name: 'the agent ignores the cancel and ends with verdict: approve -> unasked-call, no verdict',
+			turn: { ...approvingTurnOf(callSteps({ kind: 'execute' })), ignoreCancel: true },
+			expected: unaskedEndOf('execute'),
+		},
+		{
+			name: 'a call that states no kind completed with no request -> unasked-call, none',
+			turn: waitingTurnOf(callSteps({})),
+			expected: unaskedEndOf('none'),
+		},
+		{
+			name: 'a call completed, its request heard only after -> unasked-call',
+			turn: waitingTurnOf([...callSteps({ kind: 'execute' }), REQUEST_STEP]),
+			rule: allowAll,
+			expected: unaskedEndOf('execute'),
+		},
+		{
+			name: 'a call asked, allowed by the rule, completed, then verdict: approve -> ended, approve',
+			turn: approvingTurnOf([REQUEST_STEP, ...callSteps({ kind: 'execute' })]),
+			rule: allowAll,
+			expected: APPROVED,
+		},
+		{
+			name: 'a read completed with no request -> ended, approve',
+			turn: approvingTurnOf(callSteps({ kind: 'read' })),
+			expected: APPROVED,
+		},
+		{
+			name: 'a search completed with no request -> ended, approve',
+			turn: approvingTurnOf(callSteps({ kind: 'search' })),
+			expected: APPROVED,
+		},
+		{
+			name: 'a thought completed with no request -> ended, approve',
+			turn: approvingTurnOf(callSteps({ kind: 'think' })),
+			expected: APPROVED,
+		},
+		{
+			name: 'a skill load completed with no request -> ended, approve',
+			turn: approvingTurnOf(callSteps({ kind: 'other', toolName: 'Skill' })),
+			expected: APPROVED,
+		},
+		{
+			name: 'another tool of kind other completed with no request -> unasked-call, other',
+			turn: waitingTurnOf(callSteps({ kind: 'other', toolName: 'mcp__server__tool' })),
+			expected: unaskedEndOf('other'),
+		},
+	])('$name', async ({ turn, rule, expected }) => {
+		await expect(ranTurnOf({ turn, rule })).resolves.toEqual(expected)
+	})
+
+	it('a call held, allowed from outside, completed, then verdict: approve -> ended, approve', async () => {
+		const turn = approvingTurnOf([REQUEST_STEP, ...callSteps({ kind: 'execute' })])
+
+		await expect(ranTurnOf({ turn, connectionOf: allowingOutsideOf })).resolves.toEqual(APPROVED)
 	})
 })

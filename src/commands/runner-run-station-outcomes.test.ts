@@ -80,6 +80,26 @@ describe('runStation: a turn that does not end well -> the end verdict and exit 
 			verdict: 'failed',
 			exit: 14,
 		},
+		{
+			name: 'a command completed mid-turn with no request -> unasked-call: verdict failed, exit 18',
+			turn: {
+				steps: [
+					...['tool_call', 'tool_call_update'].map(function updateStepOf(sessionUpdate) {
+						const status = sessionUpdate === 'tool_call' ? 'pending' : 'completed'
+						const call = { toolCallId: 'call-a', kind: 'execute', title: 'pwd', status }
+						return {
+							kind: 'notification' as const,
+							method: 'session/update',
+							params: { sessionId: SESSION, update: { sessionUpdate, ...call } },
+						}
+					}),
+					{ kind: 'wait-for-cancel' },
+				],
+				end: { kind: 'cancelled' },
+			},
+			verdict: 'failed',
+			exit: 18,
+		},
 	])('$name, the observation partial, no verdict origin', async ({ turn, verdict, exit }) => {
 		await withStationCase({
 			station: 'test-writer',

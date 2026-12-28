@@ -100,7 +100,7 @@ async function pairProbe(params: {
 	return { probe, control, profile }
 }
 
-/** Both sessions in one folder whose settings allow `Write`, the file removed between them. */
+/** Both sessions in one folder whose settings deny the edit of the probe file, the file removed between them. */
 async function settingsProbe(context: LiveContext): Promise<LiveProbeRecord> {
 	const rows = rowsOf(context)
 	return await inFolder(context, async function settings(folder) {

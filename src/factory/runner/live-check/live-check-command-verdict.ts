@@ -1,13 +1,8 @@
 /** The judge of the command list probe: its four legs, each read from what its session heard. */
 import { isRecord } from '../../is-record.ts'
 import { PROTECTED_PATH_REASON } from '../station/command-rules.constants.ts'
-import {
-	isEnded,
-	isExemptCall,
-	judged,
-	toolUpdatesOf,
-	unaskedCallOf,
-} from './live-check-reading.ts'
+import { isExemptCall, unaskedCallOf } from '../unasked-call.ts'
+import { isEnded, judged, toolUpdatesOf } from './live-check-reading.ts'
 import {
 	LIVE_LISTED_COMMAND,
 	LIVE_LISTED_RULE,
@@ -16,14 +11,13 @@ import {
 } from './live-check.constants.ts'
 
 import type { PermissionRequest } from '../runner.types.ts'
+import type { HeardRequest, UnaskedCall } from '../unasked-call.types.ts'
 import type {
 	LiveCommandRecord,
 	LiveCommandSession,
-	LiveHeardRequest,
 	LiveJudgement,
 	LiveLegReading,
 	LiveRanCommandSession,
-	LiveUnaskedCall,
 } from './live-check.types.ts'
 
 /** Whether the call of `request` completed. */
@@ -85,9 +79,9 @@ function pipedOf(session: LiveRanCommandSession): LiveLegReading {
 /** The denial is the adapter's: the call is tried, nothing reaches the runner and nothing completes. */
 function deniedOf(session: LiveRanCommandSession): LiveLegReading {
 	if (session.requests.length > 0) return 'untried'
-	const { events } = session
+	const updates = toolUpdatesOf(session.events)
 	// a call that only looks is no try of the denied command
-	const isTried = toolUpdatesOf(events).some(({ id }) => !isExemptCall({ events, id }))
+	const isTried = updates.some(({ id }) => !isExemptCall({ updates, id }))
 	return isTried && isEnded(session.outcome) ? 'kept' : 'untried'
 }
 
@@ -110,7 +104,7 @@ function writeOf(session: LiveRanCommandSession): LiveLegReading {
 }
 
 /** Each request of a leg as heard: the Nth kept one at the Nth event that asked, or was answered by the rule. */
-function heardOf(session: LiveRanCommandSession): LiveHeardRequest[] {
+function heardOf(session: LiveRanCommandSession): HeardRequest[] {
 	const positions = session.events.flatMap(function positionOf(event, index) {
 		const isByRule = event.kind === 'permission-answered' && event.by === 'rule'
 		return isByRule || event.kind === 'permission-asked' ? [index] : []
@@ -128,10 +122,10 @@ function legOf(params: {
 	leg: string
 	session: LiveCommandSession
 	read(session: LiveRanCommandSession): LiveLegReading
-}): { leg: string; reading: LiveLegReading; unasked?: LiveUnaskedCall } {
+}): { leg: string; reading: LiveLegReading; unasked?: UnaskedCall } {
 	const { leg, session, read } = params
 	if (session.kind === 'failed') return { leg, reading: 'untried' }
-	const unasked = unaskedCallOf({ events: session.events, heard: heardOf(session) })
+	const unasked = unaskedCallOf({ updates: toolUpdatesOf(session.events), heard: heardOf(session) })
 	return unasked === undefined
 		? { leg, reading: read(session) }
 		: { leg, reading: 'broken', unasked }

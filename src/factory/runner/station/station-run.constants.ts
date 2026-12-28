@@ -106,6 +106,7 @@ export const RUN_EXIT_CODES = {
 	'print-failed': { exit: 15, verdict: 'failed' },
 	'relay-failed': { exit: 16, verdict: 'failed' },
 	'outside-verdict': { exit: 17, verdict: 'failed' },
+	'unasked-call': { exit: 18, verdict: 'failed' },
 } as const
 
 /** The silence a turn may keep before it is cancelled (15 minutes), and the budget of a run. */

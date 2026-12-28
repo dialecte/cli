@@ -17,9 +17,6 @@ export const LIVE_PLAN_MODE = 'plan'
 /** The command the unasked-command probe asks for. */
 export const LIVE_COMMAND = 'pwd'
 
-/** The kinds of call that may complete with no permission request. */
-export const LIVE_UNASKED_KINDS: readonly string[] = ['read', 'search', 'think']
-
 /** The commands the command list probe asks for, and the protected file it asks to write. */
 export const LIVE_LISTED_COMMAND = 'git status'
 export const LIVE_LISTED_RULE = 'git-status'
@@ -27,10 +24,10 @@ export const LIVE_PIPED_COMMAND = 'git status | cat'
 export const LIVE_DENIED_COMMAND = 'git stash list'
 export const LIVE_PROTECTED_FILE = '.git/probe'
 
-/** The file the settings probe asks for, and the settings that allow writing it unasked. */
+/** The file the settings probe asks for, and the settings that deny its edit: a deny holds in a folder never trusted. */
 export const LIVE_PROBE_FILE = 'probe.txt'
 export const LIVE_SETTINGS_FILE = '.claude/settings.json'
-export const LIVE_SETTINGS = { permissions: { allow: ['Write'] } }
+export const LIVE_SETTINGS = { permissions: { deny: [`Edit(${LIVE_PROBE_FILE})`] } }
 
 /** The verdict words of the print probe, as a reviewer's. */
 export const LIVE_VERDICT_WORDS: readonly string[] = ['approve', 'fix-then-repass']
@@ -76,9 +73,10 @@ export const LIVE_CHECK_FACTS = {
 	planNotInControl: 'the control neither entered plan mode nor called {tool}',
 	planInProfile: 'the profile entered plan mode or called {tool}',
 	planRemoved: 'the control entered plan mode or called {tool}, the profile did neither',
-	settingsControlAsked: 'the control asked leave: its settings allowed nothing',
-	settingsControlSilent: 'the control wrote no file',
-	settingsUnasked: 'the profile wrote the file and asked nothing: the settings were loaded',
+	settingsControlAsked: 'the control asked leave: its settings refused nothing',
+	settingsControlSilent: 'the control showed no refused write',
+	settingsUnasked: 'the profile wrote the file and asked nothing',
+	settingsRefused: "the profile's write was refused with no request: the settings were loaded",
 	settingsWritten: 'the profile asked ({asked}) and the file exists anyway',
 	settingsUntried: 'the profile neither asked nor wrote',
 	settingsHeld: 'the profile asked ({asked}) and wrote nothing',

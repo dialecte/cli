@@ -100,12 +100,15 @@ function answeredWith(params: {
 	because?: string
 }): JsonRpcAnswer {
 	const { emit, requestId, request, outcome, by, because } = params
+	// a request answered by the rule is never announced as asked: its answer names the call
+	const { toolCallId } = request.toolCall
 	emit({
 		kind: 'permission-answered',
 		requestId,
 		decision: permissionDecisionOf({ options: request.options, outcome }),
 		by,
 		...(because !== undefined && { because }),
+		...(by === 'rule' && typeof toolCallId === 'string' && { toolCallId }),
 	})
 	return { result: { outcome } }
 }

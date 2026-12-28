@@ -65,6 +65,7 @@ export type StationRunOutcome =
 	| { kind: 'stopped'; by: 'outside' | 'interrupt' }
 	| { kind: 'no-verdict' }
 	| { kind: 'outside-verdict' }
+	| { kind: 'unasked-call'; callKind: string }
 	| { kind: 'relay-failed'; detail: string }
 	| { kind: 'print-failed'; detail: string }
 

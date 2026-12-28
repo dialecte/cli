@@ -147,6 +147,12 @@
 				},
 				{
 					"type": "object",
+					"required": ["kind", "callKind"],
+					"additionalProperties": false,
+					"properties": { "kind": { "const": "unasked-call" }, "callKind": { "type": "string" } }
+				},
+				{
+					"type": "object",
 					"required": ["kind", "detail"],
 					"additionalProperties": false,
 					"properties": { "kind": { "const": "relay-failed" }, "detail": { "type": "string" } }
@@ -323,7 +329,8 @@
 						"requestId": { "type": "string" },
 						"decision": { "enum": ["allow", "reject", "cancelled"] },
 						"by": { "enum": ["rule", "outside", "runner"] },
-						"because": { "type": "string" }
+						"because": { "type": "string" },
+						"toolCallId": { "type": "string" }
 					}
 				},
 				{

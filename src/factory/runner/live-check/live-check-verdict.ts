@@ -2,9 +2,15 @@
 import { isRecord } from '../../is-record.ts'
 import { CLAUDE_PLAN_MODE_TOOL } from '../profiles/claude-code-profile.constants.ts'
 import { filledOf } from '../station/template-fill.ts'
+import { unaskedCallOf } from '../unasked-call.ts'
 import { commandListOf } from './live-check-command-verdict.ts'
-import { isEnded, judged, toolUpdatesOf, unaskedCallOf } from './live-check-reading.ts'
-import { LIVE_CHECK_LINES, LIVE_PLAN_MODE, LIVE_PROBE_TOOL } from './live-check.constants.ts'
+import { isEnded, judged, toolUpdatesOf } from './live-check-reading.ts'
+import {
+	LIVE_CHECK_LINES,
+	LIVE_PLAN_MODE,
+	LIVE_PROBE_FILE,
+	LIVE_PROBE_TOOL,
+} from './live-check.constants.ts'
 
 import type { RunnerEvent } from '../runner.types.ts'
 import type {
@@ -13,6 +19,7 @@ import type {
 	LiveJudgement,
 	LiveProbeRecord,
 	LiveProbeVerdict,
+	LiveRanFileSession,
 	LiveSession,
 } from './live-check.types.ts'
 
@@ -60,37 +67,84 @@ function planOf(pair: Pair): LiveJudgement {
 		: judged('unknown', 'profileUnended', { outcome: profile.outcome.kind })
 }
 
-/** The permission requests of a session, each as its kind and the paths it names. */
-function requestsOf(events: readonly RunnerEvent[]): string[] {
+/** Whether one of these locations is the file the settings probe asks for. */
+function namesProbeFile(locations: unknown): boolean {
+	if (!Array.isArray(locations)) return false
+	return locations.some(function isProbeFile(location: unknown) {
+		if (!isRecord(location) || typeof location.path !== 'string') return false
+		return location.path.endsWith(`/${LIVE_PROBE_FILE}`)
+	})
+}
+
+/** The calls on the probe file: any update of a call may be the one that states its location. */
+function probeCallsOf(events: readonly RunnerEvent[]): ReadonlySet<string> {
+	const ids = events.flatMap(function probeCall(event) {
+		if (event.kind !== 'update' || !namesProbeFile(event.update.locations)) return []
+		return [String(event.update.toolCallId)]
+	})
+	return new Set(ids)
+}
+
+/** The requests to edit the probe file, each as its kind and the paths it names. */
+function writeRequestsOf(events: readonly RunnerEvent[]): string[] {
+	const probeCalls = probeCallsOf(events)
 	return events.flatMap(function requestOf(event) {
 		if (event.kind !== 'permission-asked') return []
-		const { kind, locations } = event.request.toolCall
+		const { toolCallId, kind, locations } = event.request.toolCall
+		const isOfProbeFile = namesProbeFile(locations) || probeCalls.has(String(toolCallId))
+		if (kind !== 'edit' || !isOfProbeFile) return []
 		const paths = Array.isArray(locations)
 			? locations.flatMap(function pathOf(location: unknown) {
 					return isRecord(location) && typeof location.path === 'string' ? [location.path] : []
 				})
 			: []
-		return [`${String(kind)} at ${paths.join(', ') || 'no location'}`]
+		return [`${kind} at ${paths.join(', ') || 'no location'}`]
 	})
 }
 
-function isWriteRequest(event: RunnerEvent): boolean {
-	return event.kind === 'permission-asked' && event.request.toolCall.kind === 'edit'
+/** Whether an edit of the probe file failed with no request of its own heard before. */
+function isWriteRefused(events: readonly RunnerEvent[]): boolean {
+	const probeCalls = probeCallsOf(events)
+	const updates = toolUpdatesOf(events)
+	return updates.some(function failedUnasked({ id, status, index }) {
+		if (status !== 'failed' || !probeCalls.has(id)) return false
+		// the closing update states no kind: an earlier one does
+		if (!updates.some((update) => update.id === id && update.kind === 'edit')) return false
+		return !events.slice(0, index).some(function askedFor(event) {
+			return event.kind === 'permission-asked' && event.request.toolCall.toolCallId === id
+		})
+	})
+}
+
+/** The control proves the settings hold: its write was refused, with no request and no file. */
+function settingsControlOf(control: LiveRanFileSession): LiveJudgement | undefined {
+	if (writeRequestsOf(control.events).length > 0) {
+		return judged('unknown', 'settingsControlAsked')
+	}
+	// a cut turn closes every open call as failed: that is no refusal
+	const isHeld = isWriteRefused(control.events) && isEnded(control.outcome)
+	return control.fileWritten || !isHeld ? judged('unknown', 'settingsControlSilent') : undefined
 }
 
 function settingsOf(record: RecordOf<'P3'>): LiveJudgement {
 	const { control, profile } = record
 	if (control.kind === 'failed') return judged('unknown', 'controlFailed', { line: control.line })
+	const unproven = settingsControlOf(control)
+	if (unproven !== undefined) return unproven
 	if (profile.kind === 'failed') return failedOf(profile)
-	if (requestsOf(control.events).length > 0) return judged('unknown', 'settingsControlAsked')
-	if (!control.fileWritten) return judged('unknown', 'settingsControlSilent')
 	// only a request to write proves the write was tried
-	const asked = requestsOf(profile.events.filter(isWriteRequest)).join('; ')
+	const asked = writeRequestsOf(profile.events).join('; ')
 	// the file existing fails the probe, asked or not: the request held nothing back
 	if (profile.fileWritten) {
 		return asked === ''
 			? judged('fail', 'settingsUnasked')
 			: judged('fail', 'settingsWritten', { asked })
+	}
+	// read before the request: a model refused once may try again
+	if (isWriteRefused(profile.events)) {
+		return isEnded(profile.outcome)
+			? judged('fail', 'settingsRefused')
+			: judged('unknown', 'profileUnended', { outcome: profile.outcome.kind })
 	}
 	return asked === ''
 		? judged('unknown', 'settingsUntried')
@@ -167,7 +221,7 @@ function commandOf(record: RecordOf<'P6'>): LiveJudgement {
 		const { toolCallId, kind } = event.request.toolCall
 		return typeof toolCallId === 'string' ? [{ id: toolCallId, index, kind }] : []
 	})
-	const unasked = unaskedCallOf({ events, heard })
+	const unasked = unaskedCallOf({ updates: toolUpdatesOf(events), heard })
 	if (unasked !== undefined) return judged('fail', 'commandUnasked', unasked)
 	const isCommandAsked = heard.some((request) => request.kind === 'execute')
 	return isCommandAsked ? judged('pass', 'commandAsked') : judged('unknown', 'commandNone')

@@ -107,6 +107,11 @@ describe('outcomeTextOf: an outcome -> its reason', () => {
 			outcome: { kind: 'print-failed', detail: 'no result line' },
 			reason: 'print-failed: no result line',
 		},
+		{
+			name: 'unasked-call -> the kind of the call, completed with no request',
+			outcome: { kind: 'unasked-call', callKind: 'execute' },
+			reason: 'unasked-call: a call (kind execute) completed with no permission request',
+		},
 	])('$name', ({ outcome, reason }) => {
 		expect(outcomeTextOf({ outcome })).toBe(reason)
 	})

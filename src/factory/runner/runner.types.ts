@@ -104,6 +104,8 @@ export type RunnerEvent =
 			decision: 'allow' | 'reject' | 'cancelled'
 			by: 'rule' | 'outside' | 'runner'
 			because?: string
+			/** The call, when the rule answered. */
+			toolCallId?: string
 	  }
 	| { kind: 'prompt-started'; promptId: string; from: 'runner' | 'outside' }
 	| { kind: 'prompt-ended'; promptId: string; outcome: PromptOutcome }

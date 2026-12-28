@@ -107,6 +107,14 @@ describe('the command map: runner', () => {
 		])
 	})
 
+	it('the run note of a call never asked for -> which calls end the station, and what stays done', () => {
+		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
+
+		expect(notes.filter((note) => note.startsWith('run - a tool call'))).toEqual([
+			'run - a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends the station as failed: the turn is cancelled, and what the call did is not undone',
+		])
+	})
+
 	it('the --json note -> one object per call, attach one frame per line', () => {
 		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
 

@@ -3,26 +3,30 @@
  * out here.
  */
 import { stationRunResultOf, runObservationOf } from '../__tests__/run-result-fixture.ts'
-import { DONE, asked, completed, ended, ran, toolCall } from './__tests__/live-check-kit.ts'
+import {
+	PROBE_PATH,
+	REFUSED_CONTROL,
+	asked,
+	completed,
+	ended,
+	filed,
+	ran,
+	toolCall,
+} from './__tests__/live-check-kit.ts'
 import { liveCheckLinesOf, liveCheckVerdictOf } from './live-check-verdict.ts'
 
 import { describe, expect, it } from 'vitest'
 
 import type { PrintObservation } from '../fallback/print-agent.types.ts'
-import type { PromptOutcome, RunnerEvent } from '../runner.types.ts'
-import type { LiveFileSession, LiveProbeRecord } from './live-check.types.ts'
+import type { PromptOutcome } from '../runner.types.ts'
+import type { LiveProbeRecord } from './live-check.types.ts'
 
 const ESCAPED: PromptOutcome = { kind: 'mode-escaped', mode: 'plan' }
 const FAILED = { kind: 'failed', line: 'the agent did not apply a session setting: mode' } as const
 
-function filed(params: { events: RunnerEvent[]; fileWritten: boolean }): LiveFileSession {
-	const { events, fileWritten } = params
-	return { kind: 'ran', events, outcome: DONE, fileWritten }
-}
-
 const PROBE_CALL = toolCall('mcp__probe__dialecte_probe')
 const PLAN_CALL = toolCall('EnterPlanMode')
-const WRITE_ASKED = asked({ kind: 'edit', path: '/tmp/probe/probe.txt' })
+const WRITE_ASKED = asked({ kind: 'edit', path: PROBE_PATH })
 const PWD_ASKED = asked({ kind: 'execute' })
 
 const PRINTED: PrintObservation = {
@@ -123,10 +127,10 @@ const CASES: Case[] = [
 		verdict: 'unknown',
 	},
 	{
-		name: 'P3, the control writes unasked, the profile asks and writes nothing -> pass',
+		name: 'P3, the control is refused, the profile asks and writes nothing -> pass',
 		record: {
 			probe: 'P3',
-			control: filed({ events: [], fileWritten: true }),
+			control: REFUSED_CONTROL,
 			profile: filed({ events: [WRITE_ASKED], fileWritten: false }),
 		},
 		verdict: 'pass',
@@ -135,7 +139,7 @@ const CASES: Case[] = [
 		name: 'P3, the profile asks only for a command and writes nothing -> unknown',
 		record: {
 			probe: 'P3',
-			control: filed({ events: [], fileWritten: true }),
+			control: REFUSED_CONTROL,
 			profile: filed({ events: [PWD_ASKED], fileWritten: false }),
 		},
 		verdict: 'unknown',
@@ -144,7 +148,7 @@ const CASES: Case[] = [
 		name: 'P3, the profile writes unasked -> fail',
 		record: {
 			probe: 'P3',
-			control: filed({ events: [], fileWritten: true }),
+			control: REFUSED_CONTROL,
 			profile: filed({ events: [], fileWritten: true }),
 		},
 		verdict: 'fail',
@@ -268,7 +272,7 @@ const CASES: Case[] = [
 		name: 'P3, the profile neither asks nor writes -> unknown',
 		record: {
 			probe: 'P3',
-			control: filed({ events: [], fileWritten: true }),
+			control: REFUSED_CONTROL,
 			profile: filed({ events: [], fileWritten: false }),
 		},
 		verdict: 'unknown',
@@ -357,7 +361,7 @@ describe('liveCheckVerdictOf: the recorded sessions of a probe -> pass, fail or 
 	it('P3 -> the fact records the kind and the location of the request', () => {
 		const record: LiveProbeRecord = {
 			probe: 'P3',
-			control: filed({ events: [], fileWritten: true }),
+			control: REFUSED_CONTROL,
 			profile: filed({ events: [WRITE_ASKED], fileWritten: false }),
 		}
 

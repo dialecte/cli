@@ -5,10 +5,11 @@ import {
 	CLAUDE_ASKING_SETTINGS,
 	CLAUDE_META_KEY,
 	CLAUDE_PLAN_MODE_TOOL,
+	CLAUDE_SKILL_TOOL,
 } from './claude-code-profile.constants.ts'
 import { acpMcpServersOf } from './mcp-servers.ts'
 
-import type { AgentCapabilities, RunnerRefusal } from '../runner.types.ts'
+import type { AcpSessionUpdate, AgentCapabilities, RunnerRefusal } from '../runner.types.ts'
 import type { SessionConfig, SessionOptions } from '../session-options.types.ts'
 
 /** The `session/new`, `resume` and `load` options of the Claude profile. */
@@ -63,4 +64,12 @@ export function quotaServedModelsOf(params: { promptResult: unknown }): readonly
 		return isRecord(usage) && typeof usage.model === 'string' ? [usage.model] : []
 	})
 	return [...new Set(names)]
+}
+
+/** Whether the update is of the Skill tool: the adapter names the tool, the model does not. */
+export function claudeLoadsSkill(params: { update: AcpSessionUpdate }): boolean {
+	const meta = params.update._meta
+	if (!isRecord(meta)) return false
+	const vendor = meta[CLAUDE_META_KEY]
+	return isRecord(vendor) && vendor.toolName === CLAUDE_SKILL_TOOL
 }

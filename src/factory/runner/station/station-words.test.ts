@@ -238,6 +238,11 @@ describe('stationEndWordsOf: a result -> the end words, never a step, round or a
 			result: { outcome: { kind: 'outside-verdict' }, exit: 17 },
 			words: endWordsOf({ exit: 17, verdict: 'failed', model: 'sonnet' }),
 		},
+		{
+			name: 'unasked-call -> exit 18, failed',
+			result: { outcome: { kind: 'unasked-call', callKind: 'execute' }, exit: 18 },
+			words: endWordsOf({ exit: 18, verdict: 'failed', model: 'sonnet' }),
+		},
 	])('$name', ({ result, words }) => {
 		expect(
 			stationEndWordsOf({
