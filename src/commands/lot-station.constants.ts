@@ -53,6 +53,8 @@ export const SKILL_FILE_NAME = 'SKILL.md'
 /** The refusals of `lot station`; `{verb}` the verb of the command, then the names each line gives. */
 export const STATION_REFUSALS = {
 	faults: '{verb}: refused',
+	skills:
+		'{verb} start: the skills in {worktree} are not in sync with this cli: {faults}; nothing started; run cd {folder} && {syncs}, then start again',
 	overLimit: '{verb}: refused: {message}',
 	eventAlready: '{verb}: --event {event} is the event {id} already, with other fields',
 	closedLot: '{verb}: the lot {lot} is {state}: no station starts on it',
@@ -60,6 +62,10 @@ export const STATION_REFUSALS = {
 	runOtherStation: '{verb}: --run {run} is the start {id} of station {station}',
 	endAlready: '{verb}: the run {run} has the end {id} already, with other fields',
 } as const
+
+/** One sync of the skills refusal's command; several are joined by `&&`. */
+export const STATION_SKILLS_SYNC =
+	'node {cli} skills sync --agent {targets} --no-agents-file{options}'
 
 /** The status and write-error lines of `lot station`. */
 export const STATION_LINES = {

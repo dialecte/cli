@@ -68,6 +68,7 @@ export const MODEL_TIERS: ModelTierMap = {
 export const VENDOR_HOSTS: readonly VendorHost[] = [
 	{
 		agent: 'claude-code',
+		skillTarget: 'claude',
 		vendors: ['anthropic'],
 		anyOf: [['.claude']],
 		signatures: ['noreply@anthropic.com', 'Claude Code'],
@@ -75,6 +76,7 @@ export const VENDOR_HOSTS: readonly VendorHost[] = [
 	},
 	{
 		agent: 'codex',
+		skillTarget: 'agents',
 		vendors: ['openai'],
 		anyOf: [['AGENTS.md', '.codex']],
 		signatures: ['codex@openai.com', 'noreply@openai.com', 'chatgpt-codex-connector[bot]'],
@@ -82,6 +84,7 @@ export const VENDOR_HOSTS: readonly VendorHost[] = [
 	},
 	{
 		agent: 'gemini-cli',
+		skillTarget: 'agents',
 		vendors: ['google'],
 		anyOf: [['.gemini']],
 		signatures: ['Gemini CLI', 'gemini-code-assist[bot]'],
@@ -89,6 +92,7 @@ export const VENDOR_HOSTS: readonly VendorHost[] = [
 	},
 	{
 		agent: 'copilot',
+		skillTarget: 'agents',
 		vendors: ['anthropic', 'openai', 'google', 'microsoft'],
 		anyOf: [['.github/copilot-instructions.md'], ['.github/skills']],
 		signatures: ['Copilot@users.noreply.github.com', 'copilot-swe-agent[bot]', 'GitHub Copilot'],
@@ -96,6 +100,7 @@ export const VENDOR_HOSTS: readonly VendorHost[] = [
 	},
 	{
 		agent: 'cursor',
+		skillTarget: 'agents',
 		vendors: ['anthropic', 'openai', 'google'],
 		anyOf: [['.cursor']],
 		signatures: ['cursoragent@cursor.com', 'Cursor Agent'],

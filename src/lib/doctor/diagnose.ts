@@ -11,6 +11,7 @@ import { ignoredSkillLine } from '../../commands/skills.constants.ts'
 import { declaredSpecOf } from '../package-json.ts'
 import { readProfile } from '../profile/profile.ts'
 import { TEXT_COLLATOR } from '../skills/api-index.constants.ts'
+import { skillDetailOf, skillFaultsOf } from '../skills/skill-faults.ts'
 import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from '../skills/sync-skills.constants.ts'
 import {
 	dependencyNames,
@@ -29,7 +30,6 @@ import {
 	SYNC_COMMAND,
 } from './doctor.constants.ts'
 import { profileLines } from './profile-lines.ts'
-import { staleItemsOf } from './skill-origin.ts'
 import { stationAgentLines } from './station-agent-lines.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
@@ -108,7 +108,7 @@ function coreGenerations(cwd: string): DoctorLine[] {
 
 /**
  * The skills a sync installed, against what node_modules (and the running cli) ships now: a shipped skill missing
- * from the sync, a copy taken from another package or version, or a link that dangles or points into another
+ * from the sync or from the disk, a copy taken from another package or version, or a link that dangles or points into another
  * package than the one that ships the skill now, is stale. The copies left out for the cli's own follow, as
  * information (never in `--brief`).
  */
@@ -149,26 +149,12 @@ function skillFolderLines(params: { cwd: string; sources: SkillSource[] }): Doct
 			sources,
 			contributing: contributor || manifest.contributing === true,
 		}).selected
-		const missing = expected
-			.map((source) => source.name)
-			.filter((name) => !manifest.installed.includes(name))
-		if (missing.length)
-			return {
-				status: 'warning',
-				subject: 'skills',
-				detail: `${folder} lacks ${missing.join(', ')}`,
-				fix: SYNC_COMMAND,
-			}
-		const stale = expected.flatMap((source) =>
-			staleItemsOf({ skillsFolder: join(cwd, folder), source, manifest }),
-		)
-		if (stale.length)
-			return {
-				status: 'warning',
-				subject: 'skills',
-				detail: `${folder} holds ${stale.join('; ')}`,
-				fix: SYNC_COMMAND,
-			}
+		const detail = skillDetailOf({
+			folder,
+			faults: skillFaultsOf({ folder: join(cwd, folder), sources: expected, manifest }),
+		})
+		if (detail !== undefined)
+			return { status: 'warning', subject: 'skills', detail, fix: SYNC_COMMAND }
 		return { status: 'ok', subject: 'skills', detail: `${folder} in sync with node_modules` }
 	})
 }

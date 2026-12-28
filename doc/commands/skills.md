@@ -41,6 +41,9 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   other) dependencies into `.claude/skills` and `.agents/skills` (the shared folder other agent harnesses read; add
   `--agent copilot` for `.github/skills`). Links follow your installed versions; rerun after adding a dependency.
   `--copy` writes copies instead of links.
+  A sync in a linked worktree writes its outputs into the repository's shared exclude file (the path
+  `git rev-parse --git-path info/exclude` prints), so they are hidden in every checkout: delete those lines before
+  committing skills. A skill already committed is not affected, and nothing of a target the project commits is excluded.
 - **The cli's own skills**: the `@dialecte/cli` package ships `dialecte-lot` and `dialecte-contributing` in its
   `skills/` folder, next to the engine they describe, so `npx dialecte skills sync` installs them from the cli itself.
   A sync takes skills from three origins: the `skills/` folder of the project's own package (the cwd's package.json), the installed dependencies
@@ -74,6 +77,12 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   every sync, removed when no longer produced, and a file of your own with the same name is reported, never overwritten.
   `dialecte doctor` warns about a stale or missing one. Other targets get no agent files from this command yet: the tier
   of each station comes from `dialecte models` there, as the `Tier:` line of a brief says.
+  `skills sync` writes `.claude/agents` and `.claude/skills` only when `claude` is a target: a narrowed `--agent`
+  leaves the station agents and the manifest of `.claude/skills` as they are, its `--vendor` included. Dropping the `claude` target for good is by
+  hand: delete `.claude/agents/dialecte-*.md`, the synced folders of `.claude/skills` and its `.dialecte-skills.json`.
+  A vendor is still remembered in every other manifest, targets or not, except that a manifest outside the targets
+  which HEAD holds or a link leads to is not written. So after a narrowed sync the manifests may name different vendors,
+  and the most recent one is remembered.
 - **Session-start check, every agent**: when `dialecte-lot` is installed by the sync (whatever the targets),
   `skills sync` writes a section in the project's root `AGENTS.md`, between `<!-- dialecte-skills:session-check -->`
   and `<!-- /dialecte-skills:session-check -->`, telling the agent to run `node_modules/.bin/dialecte doctor --brief`
@@ -92,7 +101,8 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
 - **No session hook**: `skills sync` writes no hook and never edits `.claude/settings.json`. A hook an earlier sync
   wrote stays: delete it by hand if it runs `npx --no-install @dialecte/cli doctor --brief` or
   `npx @dialecte/cli doctor --brief` (the second can download a package). `skills sync` refuses an option it does not
-  know, naming the known ones.
+  know: it prints `skills: unknown option {option}` and the usage. An option that takes a value (`--agent`,
+  `--from`, `--vendor`) given without one is refused too, with exit 2.
 - **Working on Dialecte**: `npx @dialecte/cli skills sync --from ../ --contributing` takes them from your local
   checkouts, the contributor skills included.
   With `--from`, a workspace folder's origin is its package.json name (the origins a sync prints, the text of a

@@ -21,12 +21,14 @@ import { createInterface } from 'node:readline/promises'
 import { renderCard } from '../lib/card/render-card.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag, positionalArguments } from '../lib/config.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { LIST_DEPTH } from '../lib/handover/handover.constants.ts'
 import { findHandoverFolders } from '../lib/handover/list-handovers.ts'
 import { machineScratchRoots } from '../lib/handover/rehearse-handover.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf, printOut } from '../lib/print/print.ts'
 import { shellQuote } from '../lib/shell-quote.ts'
+import { bootstrapSkills } from '../lib/skills/bootstrap-skills.ts'
 import { COMMIT_PLAN_FOLDER, WORKTREES_FOLDER } from '../lib/workspace.constants.ts'
 import { findWorkspace } from '../lib/workspace.ts'
 import {
@@ -125,8 +127,15 @@ export function runWorktreeAdd(params: {
 		install: params.install,
 	})
 	if (typeof added === 'string') return resultOf({ exitCode: 1, lines: [`worktree add: ${added}`] })
+	const skillNotes = bootstrapSkills({
+		worktree: added.worktree,
+		main: added.repository,
+		env: process.env,
+		runningPackage: findPackageFolder(),
+	})
 	if (hasFlag(argv, 'json')) return { exitCode: 0, output: jsonOf(added, 2) }
-	return { exitCode: 0, output: renderCard({ card: worktreeCard(added), colour: params.colour }) }
+	const card = worktreeCard({ added, skillNotes })
+	return { exitCode: 0, output: renderCard({ card, colour: params.colour }) }
 }
 
 export async function runWorktreePrune(
@@ -433,7 +442,8 @@ function renderRepository(plan: PrunePlan): string[] {
 	]
 }
 
-function worktreeCard(added: AddedWorktree): Card {
+function worktreeCard(params: { added: AddedWorktree; skillNotes: string[] }): Card {
+	const { added, skillNotes } = params
 	return {
 		title: 'worktree',
 		rows: [
@@ -456,6 +466,7 @@ function worktreeCard(added: AddedWorktree): Card {
 			...(added.nodeModulesCheck.command
 				? [{ label: 'next', lines: [added.nodeModulesCheck.command] }]
 				: []),
+			...(skillNotes.length ? [{ label: 'skills', lines: skillNotes }] : []),
 			{
 				label: 'hygiene',
 				lines: [

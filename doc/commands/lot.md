@@ -183,6 +183,23 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           forecast is recorded (trigger start); the re-check after the start refuses only what still
           refuses (a lot that published meanwhile but has no worktree on disk yet has no work: the
           start goes on)
+  start - the skills of the new worktree are synced for each agent folder that a detected host, the
+          worktree or the main checkout asks for (no AGENTS.md, no prompt, no network),
+          .claude/skills and the other folders each with the vendor remembered in the worktree, else
+          in the main checkout (a folder remembering none takes another's, or the detected host's),
+          and the contributor skills when the main checkout's manifest says so; in a linked worktree
+          what the sync writes is excluded from git's lists, through the repository's shared exclude
+          file. The start's notes say it, in text and --json (none when no folder asks): one for the
+          folders synced (skills synced: <folders>), one for the dependencies not installed, whose
+          skills are skipped (skills not installed, skipped (nothing removed): <names> - run npm
+          install, then sync again), one for each folder left to the project because it is a link or
+          committed (skills not synced: <folder> is a link|committed: the project keeps it, and
+          lacks <names> here when a committed manifest lists skills the worktree does not hold), one
+          for the entries of your own that stay (skills left as they are: <paths> (not installed by
+          a sync)), and one when no model vendor is known for the station agents, with the sync of
+          the main checkout that remembers one. An exclude file that cannot be written is one note
+          (the synced files could not be excluded from git: <reason>) beside the others. A sync that
+          fails is one note (skills not synced: <reason>) and never fails the start
   start - --overlap-ok accepts an overlap the start refuses, for an overlap that names its paths (a
           lot whose scope cannot be read stays refused; a damaged other lot whose scope reads is
           accepted, its damage recorded beside the go-ahead); it takes --by <who> --reason <text>,
@@ -859,6 +876,21 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     the open edit station's refusal comes first. A generate script changed, run by a gate and put
     back leaves its output accepted (the refusal catches slips, not intent; the output shows in the
     reviewed diff)
+  station start - also refused (exit 2, nothing written), after every other refusal of its checks,
+    while the skills or station agents in the lot's worktree are out of sync with this cli and a
+    sync would clear it: a shipped skill not installed, stale or gone from the disk, an agent's
+    folder holding no skills, a station agent missing or stale, or no model vendor known for the
+    station agents. The line: lot station start: the skills in <worktree> are not in sync with this
+    cli: <faults>; nothing started; run cd <worktree> && node <cli> skills sync --agent <targets>
+    --no-agents-file [--contributing] [--vendor <id>], then start again (where the folders remember
+    two vendors, one such sync per vendor, joined by &&); the faults are joined by ; in the order of
+    the folders, and the vendor ids stand as <anthropic|openai|google|microsoft> when the command
+    needs one and none is known. An entry of your own, a folder reached through a link, one HEAD
+    holds and a simulated lot never refuse. When the skills cannot be judged (two packages ship one
+    skill, a skills manifest of the main checkout does not read) the start goes on with one line, !
+    lot station: not checked: whether the skills of <worktree> follow this cli: <reason>, and its
+    event records that reason (unchecked); a skills manifest of the worktree that does not read
+    refuses the start as any failed read does
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -1206,19 +1238,21 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           dialecte lot close <name> once git reads it again, else the command that deletes it
           anyway, it holds ignored files its removal would delete that nothing else holds (rebuilt
           folders, dialecte.rebuiltIgnored folders, the .dialecte/lot link, an empty or archived
-          .dialecte/lot.json and copies byte-equal to the main checkout's go), a process or a
-          mutation run works there, lot close itself runs from inside it, or the processes are not
-          known, or the final record cannot be kept or the lot's commit is not known; the branch
-          never touched; a hand-over already closed, or a lot whose worktree a recorded removal
-          moved, answers <the id given> already closed (<the other id of the same lot>), exit 0
-          (--json: handover the id given, also the other id), nothing moved (a lot whose worktree is
-          gone with no such removal: nothing to close), its lot's landed fact still recorded when
-          the host proves the merge (its landed line beside already closed); exit 1 when one is
-          kept, 2 when a name or index is neither a hand-over nor a lot (the others are still
-          closed); then the other settled lots of the repository are swept as at lot start and the
-          worktrees made outside the engine counted, one line each when there is something to say,
-          not on a usage error; --json stays the array of the named outcomes (the lines of the sweep
-          and of the outside count go to standard error)
+          .dialecte/lot.json, what a skills sync wrote there (a readable manifest and what it lists:
+          links, copies carrying its marker, station agent files, edits to them included) and copies
+          byte-equal to the main checkout's go), a process or a mutation run works there, lot close
+          itself runs from inside it, or the processes are not known, or the final record cannot be
+          kept or the lot's commit is not known; the branch never touched; a hand-over already
+          closed, or a lot whose worktree a recorded removal moved, answers <the id given> already
+          closed (<the other id of the same lot>), exit 0 (--json: handover the id given, also the
+          other id), nothing moved (a lot whose worktree is gone with no such removal: nothing to
+          close), its lot's landed fact still recorded when the host proves the merge (its landed
+          line beside already closed); exit 1 when one is kept, 2 when a name or index is neither a
+          hand-over nor a lot (the others are still closed); then the other settled lots of the
+          repository are swept as at lot start and the worktrees made outside the engine counted,
+          one line each when there is something to say, not on a usage error; --json stays the array
+          of the named outcomes (the lines of the sweep and of the outside count go to standard
+          error)
   close - --feature <name> closes a feature at a pipeline's last step: its lots in every store of
           the list (simulated ones left out); none answers no lot of the feature, exit 1; a lot of
           it neither committed nor canceled refuses the whole close, listing each with its state,

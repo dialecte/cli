@@ -357,7 +357,7 @@ export function syncSkills(params: {
  * sync interrupted before writing its manifest); or a copy carrying the marker. Never a plain folder,
  * never a link the user pointed elsewhere.
  */
-function isOwnedEntry(params: {
+export function isOwnedEntry(params: {
 	path: string
 	name: string
 	listedInManifest: boolean

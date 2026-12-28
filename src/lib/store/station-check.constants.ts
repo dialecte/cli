@@ -17,6 +17,8 @@ export const STATION_CHECK_LINES = {
 		'! {verb}: not checked: whether test code or production changed after the last end, outside any station: {reason}',
 	uncheckedCommit:
 		'! {verb}: not checked: whether frozen test code changed since the last station end: {reason}',
+	uncheckedSkills:
+		'! {verb}: not checked: whether the skills of {worktree} follow this cli: {reason}',
 	routeStart: 'route: repair what that line names, then run this start again',
 	routePermission:
 		'git may not read what it names: restore the permissions, then run the call again',

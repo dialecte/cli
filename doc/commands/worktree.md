@@ -17,6 +17,23 @@ worktree - A worktree ready to work in; prune what a merge left
         install --prefer-offline --no-save, else npm ci, a copy-on-write copy only when npm ci fails
         (the reason on the card), read against package-lock.json (the npm ci to run when it
         differs), hygiene baseline
+  add - the skills of the new worktree are synced for each agent folder that a detected host, the
+        worktree or the main checkout asks for (no AGENTS.md, no prompt, no network), .claude/skills
+        and the other folders each with the vendor remembered in the worktree, else in the main
+        checkout (a folder remembering none takes another's, or the detected host's), and the
+        contributor skills when the main checkout's manifest says so; in a linked worktree what the
+        sync writes is excluded from git's lists, through the repository's shared exclude file. The
+        card says it in its skills rows (none when no folder asks, and the --json form syncs without
+        saying): one for the folders synced (skills synced: <folders>), one for the dependencies not
+        installed, whose skills are skipped (skills not installed, skipped (nothing removed):
+        <names> - run npm install, then sync again), one for each folder left to the project because
+        it is a link or committed (skills not synced: <folder> is a link|committed: the project
+        keeps it, and lacks <names> here when a committed manifest lists skills the worktree does
+        not hold), one for the entries of your own that stay (skills left as they are: <paths> (not
+        installed by a sync)), and one when no model vendor is known for the station agents, with
+        the sync of the main checkout that remembers one. An exclude file that cannot be written is
+        one note (the synced files could not be excluded from git: <reason>) beside the others. A
+        sync that fails is one note (skills not synced: <reason>) and never fails the add
   prune - merged worktrees and branches, committed hand-overs, rehearsal clones: the commands with
           their cd; a worktree whose folder is gone is kept while its HEAD reflog holds work nothing
           else does (git worktree prune would delete that reflog), and git worktree prune waits
@@ -42,42 +59,43 @@ worktree - A worktree ready to work in; prune what a merge left
           from git status is kept (<n> path(s) hidden from git status, first: <path>), as is one
           where those paths cannot be read (hidden paths not read: <why>); a worktree a process
           works in is kept (a process works in it: pid <pid>; processes not known: kept with why);
-          ignored entries are read as lot close reads them: rebuilt folders, .dialecte/ views and
-          copies of the main checkout's files go, anything else keeps the worktree (ignored files
-          git worktree remove would delete: <paths>); a rehearsal clone is decided as lot close
-          --feature decides it: kept while it is a link, it cannot be read (it could not be read
-          (<why>)), its lot (the lot folder its marker names, present in the store, or the lot a
-          committed or abandoned entry of its hand-over names by worktree and branch; owner not
-          single: <lots> when two) is kept on purpose or damaged (its kept text), its run is alive
-          or its pid runs with a start time that cannot be compared (its rehearsal still runs: pid
-          <pid>), its marker cannot tell (no rehearsal marker, or why), the processes are not known,
-          a process works in it (a process works in it: pid <pid>), or a link reaches it; a pid
-          running with another start time is dead; a lot folder gone or moved aside releases its
-          clones; a committed hand-over folder, a scratch folder or a rehearsal hook folder a
-          process works in is kept (a process works in it: pid <pid>; processes not known: kept with
-          why), the processes asked last; --json prints the plan, a worktree on a branch naming
-          branch (kept or not), a kept item naming keepKind, a clone let go naming owner (the folder
-          of the lot that owned it at the plan, whose keep --yes reads again); --yes runs them after
-          a confirmation on a terminal, and decides every item again first - worktree, branch,
-          hand-over folder, rehearsal clone, scratch and hook folder, pool left-over - by the same
-          rules, on a plan taken again right after the confirmation (processes, links, lots,
-          hand-overs and markers read then, once, before the first move: a change between two moves
-          of one run is not seen, and pool left-overs and clones, read right before their own move
-          until now, are read earlier): an item goes only when that plan removes it with the same
-          command, else, nothing moved, ✗ <name> kept: <why>, ✗ <name>: gone since the plan (its
-          folder or refs/heads/<branch> missing), ✗ <name> kept: not offered now, ✗ <name> kept:
-          removed another way now: <command>, ✗ <branch> kept: its worktree stays (its worktree did
-          not go), ✗ <worktree> kept: git worktree prune would now also unregister <worktrees>, or ✗
-          <name>: not decided again: <reason> (the hand-overs or the plan could not be read again);
-          an item only that plan offers is never removed nor printed; committed hand-over folders,
-          finished rehearsal clones, scratch folders and pool left-overs
-          (.worktrees/_pool-<repository>-<n> with no pool.json: a park that never finished,
-          unwritten for a while, no process in it) go to the trash like the other items (the
-          workspace's .worktrees/_trash for a clone or a folder in its own .worktrees/_scratch, else
-          the scratch root's dialecte-trash): the plan shows the move (mkdir -p <trash> && mv
-          <folder> <trash>/), --yes makes it; a move that cannot be made is a ✗ line, nothing
-          deleted; the pool entries (with their pool.json) and the trash (.worktrees/_trash/) are
-          counted, never touched
+          ignored entries are read as lot close reads them: rebuilt folders, .dialecte/ views, what
+          a skills sync wrote there (a readable manifest and what it lists: links, copies carrying
+          its marker, station agent files, edits to them included) and copies of the main checkout's
+          files go, anything else keeps the worktree (ignored files git worktree remove would
+          delete: <paths>); a rehearsal clone is decided as lot close --feature decides it: kept
+          while it is a link, it cannot be read (it could not be read (<why>)), its lot (the lot
+          folder its marker names, present in the store, or the lot a committed or abandoned entry
+          of its hand-over names by worktree and branch; owner not single: <lots> when two) is kept
+          on purpose or damaged (its kept text), its run is alive or its pid runs with a start time
+          that cannot be compared (its rehearsal still runs: pid <pid>), its marker cannot tell (no
+          rehearsal marker, or why), the processes are not known, a process works in it (a process
+          works in it: pid <pid>), or a link reaches it; a pid running with another start time is
+          dead; a lot folder gone or moved aside releases its clones; a committed hand-over folder,
+          a scratch folder or a rehearsal hook folder a process works in is kept (a process works in
+          it: pid <pid>; processes not known: kept with why), the processes asked last; --json
+          prints the plan, a worktree on a branch naming branch (kept or not), a kept item naming
+          keepKind, a clone let go naming owner (the folder of the lot that owned it at the plan,
+          whose keep --yes reads again); --yes runs them after a confirmation on a terminal, and
+          decides every item again first - worktree, branch, hand-over folder, rehearsal clone,
+          scratch and hook folder, pool left-over - by the same rules, on a plan taken again right
+          after the confirmation (processes, links, lots, hand-overs and markers read then, once,
+          before the first move: a change between two moves of one run is not seen, and pool
+          left-overs and clones, read right before their own move until now, are read earlier): an
+          item goes only when that plan removes it with the same command, else, nothing moved, ✗
+          <name> kept: <why>, ✗ <name>: gone since the plan (its folder or refs/heads/<branch>
+          missing), ✗ <name> kept: not offered now, ✗ <name> kept: removed another way now:
+          <command>, ✗ <branch> kept: its worktree stays (its worktree did not go), ✗ <worktree>
+          kept: git worktree prune would now also unregister <worktrees>, or ✗ <name>: not decided
+          again: <reason> (the hand-overs or the plan could not be read again); an item only that
+          plan offers is never removed nor printed; committed hand-over folders, finished rehearsal
+          clones, scratch folders and pool left-overs (.worktrees/_pool-<repository>-<n> with no
+          pool.json: a park that never finished, unwritten for a while, no process in it) go to the
+          trash like the other items (the workspace's .worktrees/_trash for a clone or a folder in
+          its own .worktrees/_scratch, else the scratch root's dialecte-trash): the plan shows the
+          move (mkdir -p <trash> && mv <folder> <trash>/), --yes makes it; a move that cannot be
+          made is a ✗ line, nothing deleted; the pool entries (with their pool.json) and the trash
+          (.worktrees/_trash/) are counted, never touched
   prune --reclaim - every worktree idle for --older-than days (default 2: no write to its index,
     HEAD or reflog since), not the main checkout, not locked, held by no lot (an open, failed,
     damaged or kept on purpose lot naming it, or the lot its root .dialecte/lot link names, a lot
@@ -221,7 +239,8 @@ Flags: `--from`, `--json`, `--root`, `--yes`, `--reclaim`, `--dry-run`, `--older
   abandoned run keeps nothing); a worktree a hand-over is pending in, or with uncommitted changes; a worktree or branch with no commit of its own in its reflog
   (just made); a worktree holding ignored files that removing it would delete, read as `lot close` reads
   them (rebuilt folders such as `node_modules` and `dist`, the hooks folder, folders the package declares in
-  `dialecte.rebuiltIgnored`, `.dialecte/` views, empty or archived declarations and byte-equal copies of the
+  `dialecte.rebuiltIgnored`, `.dialecte/` views, empty or archived declarations, what a skills sync wrote
+  there (manifests and what they list, as `lot close` reads them) and byte-equal copies of the
   main checkout's files go; anything else keeps it; a long list is counted, the first three named); a
   worktree a process works in (`a process works in it: pid <pid>`; when the processes cannot be listed, every
   worktree it would remove is kept with why); a rehearsal clone whose process still runs, or without a

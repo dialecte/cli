@@ -31,7 +31,8 @@ Flags: `--json`, `--brief`, `--host`, `--vendor`
 <!-- /dialecte-reference -->
 
 - `dialecte doctor`: installed `@dialecte/*` versions, the core API generation of each dialecte (read from
-  the core it resolves; a dialecte on another core than your app's is a warning), whether the synced skills match node_modules (a skill missing; a copied skill of
+  the core it resolves; a dialecte on another core than your app's is a warning), whether the synced skills match node_modules (a skill missing from the sync, or synced and since gone from the disk:
+  the folder lacks it; a copied skill of
   another package or version than the one installed; a link that dangles or points into a package that no longer
   ships the skill - the origin moved, as when the cli took over `dialecte-lot` - is stale too, while a link outside
   `node_modules` that resolves, such as a workspace checkout, is current), local checkouts (siblings,

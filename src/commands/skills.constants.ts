@@ -22,3 +22,13 @@ export function ignoredSkillLine(params: { origin: string; name: string }): stri
 export function copiedNotLinkedLine(params: { names: string[] }): string {
 	return `copied, not linked: the running ${CLI_PACKAGE} supplies ${params.names.join(', ')} (no installed package ships them); the whole sync is in copy mode`
 }
+
+/** The dependencies a new worktree's sync skipped, as a note of its start. */
+export function skippedDependenciesNote(names: readonly string[]): string {
+	return `skills not installed, skipped (nothing removed): ${names.join(', ')} - run npm install, then sync again`
+}
+
+/** The synced outputs git still lists: said by the sync and by a start. */
+export function notExcludedText(reason: string): string {
+	return `the synced files could not be excluded from git: ${reason}`
+}

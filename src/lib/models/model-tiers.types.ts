@@ -28,6 +28,8 @@ export type PersonalModels = Partial<Record<VendorId, Partial<Record<ModelTierNa
 /** An agent a project can be set up for. */
 export type VendorHost = {
 	agent: string
+	/** The `--agent` value of `skills sync` whose folder the host reads. */
+	skillTarget: string
 	/** The vendor families the agent serves, in tier-map order; one for a single-vendor agent. */
 	vendors: readonly VendorId[]
 	/** Alternatives; an alternative holds when all its paths exist. */

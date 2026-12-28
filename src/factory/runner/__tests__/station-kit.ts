@@ -129,6 +129,7 @@ export function vocabularyFixtureOf(): RunnerVocabulary {
 		hosts: [
 			{
 				agent: 'claude-code',
+				skillTarget: 'claude',
 				vendors: ['anthropic'],
 				anyOf: [],
 				signatures: [],

@@ -28,6 +28,23 @@ const CHANGED = {
 	'src/added.ts': 'export const added = 1\n',
 }
 
+/** A repository that keeps its synced skills out of git. */
+function skillsIgnored(): Record<string, string> {
+	return { ...COMMITTED, '.gitignore': 'node_modules\ncoverage/\n.claude/\n' }
+}
+
+/** The copy of a skill a sync left in the throwaway, edited since, with the manifest that lists it. */
+function writeEditedCopy(throwaway: string): void {
+	writeFiles({
+		root: throwaway,
+		files: {
+			'.claude/skills/.dialecte-skills.json': '{ "installed": ["extra"] }\n',
+			'.claude/skills/extra/.dialecte-skill': 'a\n',
+			'.claude/skills/extra/SKILL.md': 'edited\n',
+		},
+	})
+}
+
 /** What a case changes after the throwaway is made, and what it hands the proof beyond its defaults. */
 type Arranged = { landedTips?: string[] } | undefined
 
@@ -170,3 +187,26 @@ describe(
 		})
 	},
 )
+
+describe('the throwaway proof: what a skills sync wrote', { timeout: PROOF_CASE_TIMEOUT }, () => {
+	it('a synced skill copy edited since → goes', () => {
+		const workspace = createThrowawayWorkspace({ committed: skillsIgnored(), changed: CHANGED })
+		writeEditedCopy(workspace.throwaway)
+
+		expect(proveThrowaway(proofParameters({ workspace, arranged: undefined }))).toEqual({
+			goes: true,
+		})
+	})
+
+	it('a file no manifest lists beside a synced skill copy → kept, that file alone named', () => {
+		const workspace = createThrowawayWorkspace({ committed: skillsIgnored(), changed: CHANGED })
+		writeEditedCopy(workspace.throwaway)
+		writeFiles({ root: workspace.throwaway, files: { '.claude/skills/notes.md': 'mine\n' } })
+
+		expect(proveThrowaway(proofParameters({ workspace, arranged: undefined }))).toEqual({
+			goes: false,
+			keepKind: 'files',
+			kept: 'ignored files git worktree remove would delete: .claude/skills/notes.md',
+		})
+	})
+})

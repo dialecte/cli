@@ -742,12 +742,14 @@ describe('runSync station agents and the session check', () => {
 		})
 	})
 
-	it('the claude target removed -> the agents sync wrote are removed', () => {
+	it('a sync without claude -> the station agents stay', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
+		const written = read('.claude/agents/dialecte-reviewer.md')
 
 		runSync({ argv: ['--agent', 'agents'], cwd: root })
 
-		expect(existsSync(join(root, '.claude/agents/dialecte-reviewer.md'))).toBe(false)
+		expect(existsSync(join(root, '.claude/agents/dialecte-reviewer.md'))).toBe(true)
+		expect(read('.claude/agents/dialecte-reviewer.md')).toBe(written)
 	})
 
 	it('no dependency ships dialecte-lot -> no agent, no hook', () => {
@@ -769,13 +771,20 @@ describe('runSync station agents and the session check', () => {
 		expect(existsSync(join(root, '.claude/settings.json'))).toBe(false)
 	})
 
-	it('the claude target dropped -> doctor shows no station agent line', () => {
+	it('a sync without claude -> doctor still judges the station agents', () => {
 		runSync({ argv: ['--agent', 'claude'], cwd: root, vendor: 'anthropic' })
 		runSync({ argv: ['--agent', 'agents'], cwd: root })
 
-		const lines = diagnose({ cwd: root, dialecteRoot: undefined, cliVersion: '0.2.0', brief: true })
+		const lines = diagnose({
+			cwd: root,
+			dialecteRoot: undefined,
+			cliVersion: '0.2.0',
+			brief: false,
+		})
 
-		expect(lines.filter((line) => line.subject === 'station agents')).toEqual([])
+		expect(lines.filter((line) => line.subject === 'station agents')).toEqual([
+			{ status: 'ok', subject: 'station agents', detail: '.claude/agents in sync' },
+		])
 	})
 
 	it('another vendor -> no Claude Code agent file, one line saying why', () => {

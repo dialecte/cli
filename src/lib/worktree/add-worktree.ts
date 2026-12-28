@@ -12,15 +12,7 @@
  * compares with.
  */
 import { spawnSync } from 'node:child_process'
-import {
-	appendFileSync,
-	cpSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	statSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 
 import { isPresent } from '../file-system.ts'
@@ -32,6 +24,7 @@ import { readPackageJson } from '../package-json.ts'
 import { WORKTREES_FOLDER } from '../workspace.constants.ts'
 import { checkNodeModules } from './check-node-modules.ts'
 import { copyNodeModules } from './copy-node-modules.ts'
+import { excludeLines } from './exclude-file.ts'
 import { writeHygieneBaseline } from './hygiene.ts'
 import { readLockedPackages } from './locked-packages.ts'
 import { createPoolCache, noEntryMissOf, readPackageLockText } from './node-modules-pool.ts'
@@ -133,7 +126,7 @@ export function addWorktree(params: {
 		if (!existsSync(target)) cpSync(hooks.folder, target, { recursive: true })
 		copiedHooks = hooks.configured
 	}
-	excludeLotFolder(worktree)
+	excludeLines({ worktree, lines: [LOT_FOLDER_EXCLUDE] })
 	// the copied links and `npm ci` reach sibling checkouts through these
 	const siblingLinks = linkSiblings({ worktree, repository })
 	const checkout = params.from ? checkoutOf({ repository, branch: params.from }) : undefined
@@ -439,16 +432,4 @@ function newBranchStart(params: {
 /** Seconds since `startedAt` (`performance.now()`), to one decimal. */
 function secondsSince(startedAt: number): number {
 	return Math.round((performance.now() - startedAt) / 100) / 10
-}
-
-/** `.dialecte/` in the repository's exclude file (shared by its worktrees), listed once. */
-function excludeLotFolder(worktree: string): void {
-	const exclude = readGit({
-		root: worktree,
-		args: ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'],
-	}).trim()
-	const text = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
-	if (text.split('\n').includes(LOT_FOLDER_EXCLUDE)) return
-	mkdirSync(dirname(exclude), { recursive: true })
-	appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}${LOT_FOLDER_EXCLUDE}\n`)
 }
