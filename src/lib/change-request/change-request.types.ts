@@ -1,8 +1,11 @@
+import type {
+	RiskLineClass,
+	RiskLineEffort,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { ChangelogSection } from '../changelog/changelog.types.ts'
 import type { HostNouns } from '../host/host.types.ts'
 import type { BodyQuality } from '../quality/quality.types.ts'
 import type { DesignRow, ReviewRecord } from '../review-rounds/review-record.types.ts'
-import type { Effort, RiskClass } from '../risk/risk.types.ts'
 import type { BriefSection } from '../store/brief.types.ts'
 import type { TestsRecord } from '../tdd/tests-record.types.ts'
 
@@ -30,10 +33,10 @@ export type ChangeRequestSources = {
 	review?: ReviewRecord
 	/** The lot's design row from its live standing; the review record's row when absent. */
 	design?: DesignRow
-	riskClass?: RiskClass
+	riskClass?: RiskLineClass
 	/** The overlaps the lot accepted: the other lot (shown by its index) and why, never the met paths or who. */
 	overlaps?: { lot: string; reason: string }[]
-	effort?: Effort
+	effort?: RiskLineEffort
 	/** The change request of the lot's stack parent (33CI CI4); undefined for a lot not stacked or a parent not landed. */
 	dependsOn?: number
 	/** Whether the `ci-ok` result is green at the lot's head in its `ci.jsonl` (the tests and docs boxes); false before CI ran or without a landing. */

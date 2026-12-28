@@ -1,15 +1,13 @@
 /**
  * `dialecte lot answer <id> <question> "<answer>" [--by <who>] [--json]` through `runLot` (33S section 4 Answers
  * and section 7): exit 0 with the status after the answer and `recorded: "new" | "already"`, exit 2 for each
- * refusal (JSON `{ error, next: null }`), an index held by two stores refused, a throwing hook exit 1.
+ * refusal (JSON `{ error, next: null }`), an index held by two stores refused; a throwing hook is in
+ * lot-answer-hook.test.ts.
  */
 import { realpathSync } from 'node:fs'
 
-import { withAnswerHooks } from '../../test/answer-hook-scope.ts'
-import { outcomeOf } from '../../test/call-outcome.ts'
 import {
 	ANSWER_LIMIT,
-	HOOK_MESSAGE,
 	KEEP_OR_REPLACE,
 	PERSON_ACCEPT_OR_FIX,
 	QUESTION_LOT,
@@ -34,7 +32,8 @@ import { runLot } from './lot.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { QuestionLot, QuestionLotParams } from '../../test/lot-questions.types.ts'
-import type { AnswerRecord, QuestionRecord } from '../lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { AnswerRecord } from '../lib/store/store.types.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -53,7 +52,7 @@ function answerWith(params: { lot: QuestionLot; words: string[] }) {
 
 type SuccessRow = {
 	title: string
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 	words: string[]
 	simulated?: boolean
 	/** What the answer file holds. */
@@ -186,7 +185,7 @@ describe('lot answer: the text form', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 type RefusalRow = {
 	title: string
-	question?: QuestionRecord
+	question?: LotStatusQuestionRecord
 	lot?: QuestionLotParams
 	recorded?: AnswerRecord
 	words: string[]
@@ -366,48 +365,3 @@ describe(
 		})
 	},
 )
-
-describe('lot answer: a hook that throws', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('the answer recorded, the hook throws -> exit 1 with the hook message, the answer stays recorded', () => {
-		const lot = createQuestionLot({ question: questionWith() })
-
-		expect(
-			outcomeOf(() =>
-				withAnswerHooks({
-					hooks: [
-						function failing() {
-							throw new Error(HOOK_MESSAGE)
-						},
-					],
-					action: () => answerWith({ lot, words: [QUESTION_LOT, 'q1', 'keep'] }),
-				}),
-			),
-		).toMatchObject({ value: { exitCode: 1, output: expect.stringContaining(HOOK_MESSAGE) } })
-		expect(readAnswerFile({ lotFolder: lot.lotFolder, number: 1 })).toMatchObject({
-			answer: 'keep',
-		})
-	})
-
-	it('the same, under --json -> exit 1 with { error holding the hook message, next: null }, the answer stays recorded', () => {
-		const lot = createQuestionLot({ question: questionWith() })
-
-		expect(
-			outcomeOf(() =>
-				withAnswerHooks({
-					hooks: [
-						function failing() {
-							throw new Error(HOOK_MESSAGE)
-						},
-					],
-					action: () =>
-						withJson(answerWith({ lot, words: [QUESTION_LOT, 'q1', 'keep', '--json'] })),
-				}),
-			),
-		).toMatchObject({
-			value: { exitCode: 1, json: { error: expect.stringContaining(HOOK_MESSAGE), next: null } },
-		})
-		expect(readAnswerFile({ lotFolder: lot.lotFolder, number: 1 })).toMatchObject({
-			answer: 'keep',
-		})
-	})
-})

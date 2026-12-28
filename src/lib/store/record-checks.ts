@@ -1,22 +1,23 @@
-/**
- * The checks a lot's records pass when they are read (R4-2, R5): a record a hand or an agent forged makes the lot
- * read damaged. A second line behind the one escape of every printed value: one rule per record kind, applied once by
- * the lot reader.
- */
-import { HANDOVER_ENTRY_STATES } from '../handover/handover.constants.ts'
+import { HANDOVER_ENTRY_STATE_NAMES } from '../handover/handover.constants.ts'
 import { holdsDamagedEffortLevel } from '../risk/risk-records.ts'
 import { STEP_STATES } from './scenarios.constants.ts'
 import {
 	LOT_INDEX_PATTERN,
-	QUESTION_AUDIENCES,
+	QUESTION_AUDIENCE_NAMES,
 	QUESTION_ID_PATTERN,
 	RECORD_DAMAGE_REASONS,
 	STORE_TIME_PATTERN,
 } from './store.constants.ts'
 
+/**
+ * The checks a lot's records pass when they are read (R4-2, R5): a record a hand or an agent forged makes the lot
+ * read damaged. A second line behind the one escape of every printed value: one rule per record kind, applied once by
+ * the lot reader.
+ */
+import type { LotStatusPosition } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
 import type { ScenarioRead } from './scenarios.types.ts'
-import type { AnswerFile, LotIdentity, Transition, TransitionPosition } from './store.types.ts'
+import type { AnswerFile, LotIdentity, Transition } from './store.types.ts'
 
 /**
  * Why an identity does not hold: its index is not digits, its `created` no time of the store, or its effort level none
@@ -38,7 +39,7 @@ export function transitionDamageOf(transition: Transition): string | undefined {
 	const { question } = transition
 	if (question !== null && question !== undefined) {
 		if (!isQuestionId(question.id)) return RECORD_DAMAGE_REASONS.questionId
-		if (!(QUESTION_AUDIENCES as readonly unknown[]).includes(question.audience))
+		if (!Object.hasOwn(QUESTION_AUDIENCE_NAMES, question.audience))
 			return RECORD_DAMAGE_REASONS.audience
 	}
 	if (!isPosition(transition.position)) return RECORD_DAMAGE_REASONS.position
@@ -78,7 +79,7 @@ export function answerDamageOf(file: AnswerFile): string | undefined {
 
 /** Why the registry entry naming the lot does not hold: an unknown state, or a written time the store does not write. */
 export function entryDamageOf(entry: StoreEntry): string | undefined {
-	if (!(HANDOVER_ENTRY_STATES as readonly unknown[]).includes(entry.state))
+	if (!Object.hasOwn(HANDOVER_ENTRY_STATE_NAMES, entry.state))
 		return RECORD_DAMAGE_REASONS.entryState
 	// a reader leaves an entry without `written` empty: only a time present is checked
 	if (entry.written !== '' && !isStoreTime(entry.written)) return RECORD_DAMAGE_REASONS.entryWritten
@@ -125,7 +126,7 @@ function isStoreTime(value: unknown): boolean {
 /** Whether `value` is a position: step and of counts, round null or a count. */
 function isPosition(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return false
-	const position = value as Partial<TransitionPosition>
+	const position = value as Partial<LotStatusPosition>
 	return (
 		isCount(position.step) &&
 		isCount(position.of) &&

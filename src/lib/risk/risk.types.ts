@@ -1,10 +1,10 @@
-import type { RISK_DERIVED_FROM, RISK_REASON_KINDS } from './risk.constants.ts'
-
-/** The effort of a lot. */
-export type Effort = 'low' | 'medium' | 'high'
-
-/** The risk class of a lot. */
-export type RiskClass = 'light' | 'medium' | 'high'
+import type {
+	RiskLineClass,
+	RiskLineDerivedLine,
+	RiskLineEffort,
+	RiskLineEffortLine,
+	RiskLineReason,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 /** A base whose `package.json` git could not read: the read, and the line saying so (never "declares nothing"). */
 export type BaseUnread = { read: string; text: string }
@@ -12,55 +12,23 @@ export type BaseUnread = { read: string; text: string }
 /** A declared glob a scope entry or a file reaches: the glob that holds it, or one it is broader than. */
 export type DeclaredMatch = { kind: 'declared' | 'broad-scope'; glob: string }
 
-/** One reason of a derived class. */
-export type RiskReason = {
-	kind: (typeof RISK_REASON_KINDS)[number]
-	file?: string
-	line?: number
-	detail: string
-}
-
-/** A person's effort record. */
-export type RiskEffortLine = {
-	schema: 1
-	kind: 'effort'
-	at: string
-	effort: Effort
-	class?: RiskClass
-	by: string
-	reason?: string
-}
-
-/** A derivation's record. */
-export type RiskDerivedLine = {
-	schema: 1
-	kind: 'derived'
-	at: string
-	class: RiskClass
-	reasons: RiskReason[]
-	from: (typeof RISK_DERIVED_FROM)[number]
-}
-
-/** A line of `risk.jsonl`. */
-export type RiskLine = RiskEffortLine | RiskDerivedLine
-
 /** What `risk.jsonl` holds, in file order. */
 export type RiskRecords = {
-	effort: RiskEffortLine[]
-	derived: RiskDerivedLine[]
+	effort: RiskLineEffortLine[]
+	derived: RiskLineDerivedLine[]
 	/** Lines skipped: torn, not JSON, another schema or another kind. */
 	skipped: number
 }
 
 /** A folder's effort against its class: the effective effort, the last lines, the class compared and whether below. */
 export type RiskStanding = {
-	effort: Effort | undefined
+	effort: RiskLineEffort | undefined
 	/** The current effort line; undefined when the effort is the identity's or none. */
-	effortLine: RiskEffortLine | undefined
+	effortLine: RiskLineEffortLine | undefined
 	/** The last derived line. */
-	derived: RiskDerivedLine | undefined
+	derived: RiskLineDerivedLine | undefined
 	/** The highest of the last derived class and the current effort line's class: the class the effort is held to. */
-	comparedClass: RiskClass | undefined
+	comparedClass: RiskLineClass | undefined
 	/** The effort's class is below `comparedClass`. */
 	below: boolean
 }
@@ -68,8 +36,8 @@ export type RiskStanding = {
 /** The cap of a folder and why. */
 export type RiskCap = {
 	cap: number
-	effort: Effort | undefined
-	class: RiskClass | undefined
+	effort: RiskLineEffort | undefined
+	class: RiskLineClass | undefined
 	raisedBy: 'derived' | 'effort-class' | undefined
 }
 
@@ -103,8 +71,8 @@ export type LotRiskRecord = {
 
 /** A derived class and every reason for it. */
 export type RiskDerivation = {
-	class: RiskClass
-	reasons: RiskReason[]
+	class: RiskLineClass
+	reasons: RiskLineReason[]
 }
 
 /** One destructive pattern: what a reason names and the expressions that find it in an added line. */

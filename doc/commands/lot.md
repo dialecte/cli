@@ -405,8 +405,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            does not pass, or the folder gone), and the next command; when git cannot read the
            package.json of the lot's base it prints the standing of the views' areas, then the
            shared areas of the base cannot be read: <read> in place of the recorded-base ! line (not
-           in --json); --from prints the same verdict line after recording; --json { required,
-           reasons, state, by, uncovered, verdict } (by the kind, never a name; verdict { state:
+           in --json); --from prints the same verdict line after recording; --json { schema: 1,
+           design: { required, reasons, state, by, uncovered }, verdict } under
+           lot-design.schema.json (by the kind, never a name; verdict { state:
            ready|missing|blocked, files } while not approved, else null)
   design - the need, computed by every reader and never stored: required when a scope entry (or a
            path) lies in a dialecte.risk.high area or is broader than one, or the lot carries out a
@@ -735,8 +736,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          nothing written (another reason appends: the history stays); a keep.jsonl with a line that
          does not read, or that cannot be read, is refused naming it (repair it by hand); an event
          that cannot be written is one printed line, never an exit; prints <name> kept by decision:
-         <why>; --json { lot, kept, written, next }; a keep never changes the lot's state, its
-         scope's hold or any guard
+         <why>; --json { schema: 1, lot, kept, written, next } under lot-keep-decision.schema.json;
+         a keep never changes the lot's state, its scope's hold or any guard
   unkeep - releases a kept lot: appends { schema, at, op: unkeep, by, reason } and a keep.changed
            event, under the rules of keep; refused (exit 2, nothing written) from the lot's own
            worktree or one of its review throwaways (-round-<n>, -verify): a lot's own session
@@ -1105,8 +1106,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch
     present|gone|unknown, sorted by name, then <n> kept lot(s) (no kept lot: exit 0); next lot
-    unkeep; --json { lots: [{ lot, state, kept, worktree, branch, next }] }; an id, --feature or
-    --simulated beside it exits 2
+    unkeep; --json { schema: 1, lots: [{ lot, state, kept, worktree, branch, next }] } under
+    lot-report-kept.schema.json; an id, --feature or --simulated beside it exits 2
   export - copies a lot folder to <dir>/<full name>/ without asks/ (links kept as links, those
            pointing outside it named), adding the lot's cards.log lines and registry entry; refused
            for a <dir> inside a git work tree and for an existing <dir>/<full name>; every copied
@@ -1410,9 +1411,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   high|medium|light] --by <who> [--reason <text>]` appends `{ schema: 1, kind: "effort", at, effort, class?, by,
   reason? }` to `risk.jsonl` (the last line wins; the same effort, class and reason again: `already`, nothing
   written, so a reason given after the class rose is a new line);
-  an effort below the class needs `--reason`; a class that cannot be derived now (a `package.json` or a base that cannot
-  be read, no work tree) counts as high, never as an older recorded class, so `low` and `medium` are refused naming why:
-  repair what the line names, or give `--reason`. Exit 0 read or recorded; 2 for a usage error, an unknown id, a
+  an effort below the class needs `--reason`; when the derivation cannot run, the effort is compared to the last
+  derived line, or to nothing, and recorded. Exit 0 read or recorded; 2 for a usage error, an unknown id, a
   damaged store lot (`lot risk: <name> damaged: <reason>`, read or write), no `--by`, below without `--reason`,
   a forbidden word or a committed, canceled or failed lot, nothing written; 1 when the line cannot be
   written. `lot snapshot` (only when it goes ahead) and `handover write` append a `{ kind: "derived", class,
@@ -1421,11 +1421,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - `dialecte lot status <id> [--json]` derives the lot's state from its records (`working`, `input-required`,
   `ready`, `committed`, `canceled`, `failed`), with the worktree and link checks and the exact next command (the
   text form adds an `also:` line when there is one, five lines at most); it
-  writes nothing; it reads the lot's records, and through git its landing. In a CI-first repository, for a lot with a
-  worktree that is not committed, canceled or failed, `lot status` and `lot prime` also read the lot's gate config
-  (through git) and print, outside that line limit, `local tests: <what runs on the machine, the rest being CI's>`
-  (`tests` in `--json`; the prompt of a `test-writer`, `implementer` or `fixer` session the runner starts says it as
-  `Local tests of the lot:`). A real working lot's next station is walked from its
+  reads files only, runs no git and writes nothing. A real working lot's next station is walked from its
   records (`nextStation`: per step test-writer, `tdd red`, test-reviewer at medium or high effort,
   implementer, a whole `tdd green` (the claim; a worktree cli that writes no step events keeps `gate --fast` too);
   per review round its snapshot, reviewer, fixer or adjudicator and the same claim, from the highest reviewed round on: a round below it is not asked, and neither is a round
@@ -1447,10 +1443,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `ci-ok` job), `run the stations, then dialecte handover write <lots.json> --out <name>` elsewhere. A station
   is ended by an end with exit 0 or none and a verdict other than `failed` or `limit`; a start with no end
   is running until a later station start comes (an end of another run, a snapshot or a check never
-  closes it: the station's own `tdd red` and `tdd green` run inside it), `no end` after; an end takes its
-  start's step, round and attempt (a legacy end that names none); an end of another name, or one with no start
-  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 (a narrowed `tdd green` never proves a claim: when one came after the run that claims, and after the last
-  whole green, the `why` ends `; the last tdd green named its tests`) in
+  closes it: the station's own `tdd red` and `tdd green` run inside it), `no end` after; an end that names
+  its run and gives no `--step`/`--round` takes its start's; an end of another name, or one with no start
+  that places it, is `unplaced`. A claim is checked by a later `step.end` of its kind with exit 0 (a narrowed `tdd green` never proves a claim) in
   the lot's own worktree (never `throwaway`, no later failed run of the kind, no newer failed gate
   record), or by one inside the station's run whose `stateHash` is the one its end recorded (the tree it
   handed over); when the events say the worktree's cli writes no step events, its tdd ledger and green gate
@@ -1481,8 +1476,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   before the station event: state `working`, placed at the step, copying the landing it supersedes (number, url,
   head, landing time) and the reopen round (the highest snapshot round plus one). The change request approved at
   its head is first taken back out of the queue (a draft again); a lot merged by git is refused and closed with
-  `lot close`, and one whose merge cannot be read (the main checkout's `package.json`, its branch or base ref, its
-  records) is refused naming why, with exit 2 and nothing written: whether it is merged is not known. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
+  `lot close`. The lot reads `working` until `lot land` lands it again, which appends a `ready` transition after
   `landing.json`. The reopen round is reviewed like any round (`lot snapshot`, a reviewer, `lot delta` showing the
   files changed since the landed head); one reopen round per reopen is allowed above the cap of review rounds
   without a go-ahead. `lot approve` refuses a reopened lot before the host is asked, then until an approving
@@ -1490,14 +1484,6 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `lot verify` nor a later round covers it. `lot status` prints `(reopened: <why>)` on its state line and
   `--json` carries `reopened { at, reason, number, head, round }` while the lot is reopened (the key is absent
   otherwise). A landed lot whose checks failed names the reopen station in its `next` line.
-- A station end and a commit of the lot are refused, naming the read, while something the frozen-test check needs
-  cannot be read (git, the tdd ledger, the `package.json` at the top of the lot's worktree): whether a frozen test
-  changed is not known. Repair what the line names, then end the station or commit again. A station end also refuses
-  when it cannot read its own tree or ledger. When the check can read all it needs but cannot settle (another ledger
-  and no changed test file, another ledger with a test-writer station open, no ledger count recorded, the tree and the
-  ledger both lost, the worktree gone, a damaged line in `events.jsonl`), an end
-  goes on with one `!` line and records the reason in its event. A commit prints that line under the hook's tdd step,
-  whatever the step answers, and records nothing: the next station end covers it.
 - The host loop: `lot start -> lot wait -> (lot answer -> lot wait)* -> lot result`. Every output names the exact
   next command with the lot's full name, and the exit code says what the host does next (section below). Every
   answer of `status`, `wait`, `answer`, `result` and `stop` goes to standard output, whatever its exit code; only
@@ -1587,9 +1573,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   (an edit that makes the case fail when it passes on the lot base too). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
   another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
   revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
-  test-writer --step <n>`): otherwise it is refused naming the running station, or, on a waiting, ready or closed
-  lot, the route its state takes (the answers of its open questions, a start that reopens a landed lot, a stop then a
-  fresh lot, or none on a lot no station starts on). Each verb also appends its evidence to the lot
+  test-writer --step <n>`): otherwise it is refused naming the running station. Each verb also appends its evidence to the lot
   store (`accepts.jsonl`, `revisions.jsonl` under the git folder): an entry of `lot.json` counts only with its store
   line, still holding now; a hand-written entry is shown on its case's line and never counted by `tdd red`, `green`,
   `status`, the gate, the commit hook or the card.
@@ -1610,8 +1594,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 - `lot moved <case> <case> <reason>` or `lot moved <file> <file|glob> <reason>` declares a case of the lot moved by a
   split or a rename after its red. `tdd red` carries the earlier label's red under the new one (flag `moved`) when the
   case's test call is the one that red froze; the next `tdd green` proves it as any red. A call changed in the move,
-  or an earlier case with no red, is refused, unless the new case is declared revised or holds its own accept: that
-  earlier case is then skipped. The file form covers a whole split, the cases keeping their names.
+  or an earlier case with no red, is refused. The file form covers a whole split, the cases keeping their names.
   `lot moved --remove <from> <to>` drops one.
 - `dialecte lot mutation <off|changed|audit|gate>` writes the lot's mutation switch (`"mutation"`, no
   reason). Without it, `dialecte mutants run` mutates the changed lines when the lot's diff touches the
@@ -1634,8 +1617,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     every other byte. A round above the cap without its go-ahead is refused (exit 2, nothing written); the
     independent review's rounds (one past the last snapshot round per independent pass) are allowed.
   - `lot decide <id|folder> <finding> <state>` rewrites that row's state cell: `open`, `fix-to-verify`,
-    `fixed <round> [note] --by <who>` (a round after the one that raised it, signed by a person or the orchestrator,
-    from the main checkout), `accepted <reason>`, `logged <where>`.
+    `fixed <round> [note]` (a round after the one that raised it), `accepted <reason>`, `logged <where>`.
     An id not in the ledger is refused, naming the ids it holds. `fixed <n>` names a snapshot round of the folder
     or one of the independent rounds after the last one: any other round is refused (exit 2) naming the rounds the
     folder holds, and a ledger row naming such a round is flagged `fixed <n> (no such round)` on the card's review
@@ -1668,15 +1650,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     nothing written`, the word never printed) are refused, exit 2, nothing written; an existing round
     stays exit 1. In a store lot's folder, `--beyond-cap --by` is a person's signature: it runs from the main checkout
     of the lot's repository and never names an orchestrator, a lot session or a station (exit 2, nothing written);
-    the same holds for a `lot risk --effort` that raises the cap. A
-    snapshot of a store lot is also refused (exit 2, nothing written) while uncommitted test code or production changed
-    after the lot's last station end outside any station, naming each file, the route (undo each change, take the
-    snapshot again) and the station that writes each kind, when the walk next names it, or while a merge or rebase is in
-    progress; this is checked after the open edit station and before the risk derivation and the cap. A lot with no end
-    yet is not checked, silently; when the last end's tree is lost (none recorded, or git no longer holds it), or a line
-    of `events.jsonl` cannot be read and nothing is listed, the snapshot is taken with one `!` line naming why. A damaged
-    store lot is checked like any other. A git read of the worktree that fails stops the snapshot (exit 1, nothing
-    written).
+    the same holds for a `lot risk --effort` that raises the cap.
   - `lot verify <id|folder> --by <who> --note <text>`, run from the main checkout of the lot's repository, appends `{ schema: 1,
     at, by, note, state }` to `<folder>/verify.jsonl` in one write, `state` the worktree's state hash: the
     late fixes of that tree verified (the card's `late fixes` line, the `verify` guard). One later change
@@ -1844,14 +1818,15 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     { waiting } }] }], refused: [{ worktree, status, command, left? }] }`.
 - Recording a lot. Every record below is appended to a file, never rewritten; a reader skips a half line and a line
   it cannot parse, and counts them.
-  - `dialecte lot station <id> start <station> [flags]` and `lot station <id> end <station> --run <run> [flags]`
+  - `dialecte lot station <id> start <station> [flags]` and `lot station <id> end <station> [--run <run>] [flags]`
     append one station event to the lot's `events.jsonl` (`by: host`): the host says which station ran, with
     which step, round, attempt, agent, vendor, model, tier, effort, session and skills (`--skill` seen,
     `--skill-asked` asked by the brief), and, at its end, tokens (`--tokens-in`, `--tokens-out`,
     `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`), `--money <amount> <currency>`,
-    `--duration`, `--exit`, `--verdict` and `--suite <name>=<runs>` for suites the agent ran itself. A `start`
-    needs only the station and an `end` only its run; a field nobody gave stays unknown. `start` answers a `run` and the `end` command to
-    run (with its words as `--verdict <approve|fix-then-repass>`, `<approve|back>` for the test-reviewer, for a judging station); `end` names its run with `--run <run>`; it takes its start's step, round and attempt and names none, and another station's run is refused. `--event <id>` makes a retry safe: the same id
+    `--duration`, `--exit`, `--verdict` and `--suite <name>=<runs>` for suites the agent ran itself. Nothing but
+    the station is required; a field nobody gave stays unknown. `start` answers a `run` and the `end` command to
+    run (with its words as `--verdict <approve|fix-then-repass>`, `<approve|back>` for the test-reviewer, for a judging station); `end` pairs with `--run` (an end that gives no `--step`/`--round` then takes its start's), else with the one open start of its station whose step, round and attempt match
+    the ones it gives (several: refused), else is recorded alone. `--event <id>` makes a retry safe: the same id
     with the same fields answers the first event (`already`) and writes nothing, other fields are refused.
     `start` is refused on a committed, canceled or failed lot, `end` is accepted in every state. A `start` of
     `reviewer`, `fixer` or `adjudicator` needs `--round <n>`, checked against the lot's rounds (exit 2, nothing
@@ -1859,37 +1834,23 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     a completed reviewer run of it; a round run already is refused (a `failed` or `limit` run restarts while the
     round has no completed run of the station), an
     adjudicator needs the fixer's disagreement, and a round above the cap needs its go-ahead (the independent
-    review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused for a missing `--run`, a run of another station, a step, round or attempt given at an end, a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
+    review's rounds are allowed). A repeated `--event` answers its first event; an `end` is refused only for a word outside its station's row, a judging station (`test-reviewer`, `reviewer`, `independent-reviewer`) without a word or a non-zero `--exit`, or a word other than `failed` or `limit` with a non-zero `--exit`. An `end`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
     (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
-    names `shared` and `outside` are the report's own labels and are refused. A `start` records `stateHash` and
-    `stateTree` too, what the station's own writes are compared with. A `start` of any
-    station is refused (exit 2, nothing written) while uncommitted test code or production changed after the last `end`
-    (its `stateTree` against the tree now), outside any station; markdown outside test code is free, deletions are not
-    counted. A station that writes every listed kind (test-writer test code, implementer and implementer-strong
-    production, fixer both) prints the files and the route to make the change inside itself; any other start prints the
-    files, the route (undo each change, start again) and, per kind, the station that writes it, when the walk next
-    names it (before the first snapshot test-writer or implementer, after it the fixer). A merge or rebase in progress is refused (finish and
-    commit it first). A lot with no end yet is not checked, silently. When the last end's tree is
-    lost (none recorded, or git no longer holds it), or a line of `events.jsonl` cannot be read and nothing is listed,
-    the start goes on with one `!` line naming why, and its event records that reason (`unchecked`, also under `--json`;
-    no request sets it). A read the start checks need that fails refuses the start (exit 2, nothing written), naming the
-    read and the route. An `end` is refused the same way when it cannot read the tree or the ledger it hands over, or
-    what the frozen-test check reads; when that check cannot be settled, the end goes on with one `!` line and records
-    `unchecked`. An `end` is also refused while the station wrote a file it may not write since its start: a
-    test-writer production that is not a stub or a type, an implementer test code, a review station anything (a gate
-    generator's output is not counted). When that cannot be settled it prints a `!` line of its own; `--json` holds the
-    printed lines as `uncheckedLines`, only when `unchecked` is there. `lot station <id> --from
+    names `shared` and `outside` are the report's own labels and are refused. A `start` of a test-writer, implementer or
+    fixer is refused (exit 2, nothing written) while uncommitted files of the kinds it writes (test code, production, a
+    fixer both; markdown outside test code is free, deletions are not counted) changed after the last `end` (its
+    `stateTree` against the tree now); a lot with no end yet, an end without `stateTree`, a tree git no longer holds or
+    a read that fails is not checked. `lot station <id> --from
     <file.json>` takes the same fields as one JSON object, plus `phase` (`start` or `end`); an unknown key
     is refused, every fault at once. A line over 4,096 bytes is refused. Exit 1 when the event cannot be written, 2
     for a usage error or a refusal.
   - The `runner` field of a station event is the attestation of a run the runner made: the session, the agent and
     the start time of the running process, and on an end that carries a word, where the word came from. `lot station`
-    accepts, checks and records it when a runner passes it in process. On every end of a run on the agent the runner
-    also records how many prompts, answers and cancels readers of the relay sent, and whether the tokens are exact or a
-    lower bound; a `--fallback print` run carries no `runner` field. No word, flag or `--from` file can carry it (a
-    `--from` file holding `runner` is refused with `runner is written by the runner, not by a request`, not as an
-    unknown key). A test that drives a judging station uses the `attestedStation` fixture instead.
+    accepts, checks and records it when a runner passes it in process. This release's runner does not pass it yet:
+    every judging end with a word of its own reads `by hand, before the runner rule` on the card until
+    `dialecte runner run` lands. No word, flag or `--from` file can carry it (a `--from` file holding `runner` is
+    refused with `runner is written by the runner, not by a request`, not as an unknown key). A test that drives a judging station uses the `attestedStation` fixture instead.
   - Step events: the cli writes `step.start` and `step.end` events (`by: cli`) into the lot's `events.jsonl` for
     `gate --fast`, `--full`, `--release` and `--hook`, `contrib`, `tdd red`, `tdd green`, `mutants run`,
     `handover run` (real and rehearsal), `lot delta --worktree` and `worktree add`: the step, whether it is heavy,
@@ -1918,12 +1879,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     when none, and always for the steps the orchestration runs; a step a person runs by hand during a
     station lands on that station); the heavy steps, the folders (worktree add, throwaways, trash), the review
     rounds from the findings ledger, the events counted (damaged, duplicates, unknown kinds) and the next
-    command. A run whose runner saw a turn without usage or with a usage part left out, or a run of the
-    command executor whose end holds no `runner`
-    record (a `--fallback print` run), shows its tokens as a lower bound; a relay line names the runs a reader of the
-    relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
-    reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has no run
-    in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
+    command. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
+    reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has
+    no run in the events, or when nothing of the lot's steps left a trace. `dialecte lot report --feature <name>
     [--simulated] [--json]` gives one line per lot of the feature, in every store of the store list and the
     current folder, then the totals by station and by tier; simulated lots are counted apart and listed by
     `--simulated`; a lot whose folder is gone is listed from its `cards.log` line. Exit 1 when the feature names
@@ -1933,13 +1891,10 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     with no station event shows no row.
   - The card also gains a `reviews` row under the `usage` row when the lot's `events.jsonl` holds an end of a
     judging station: `reviews  <n> judging ends`, then `, each run by the runner` when every one carries `runner`,
-    `· <k> by hand, before the runner rule` for the ends with a word of their own and no `runner`, and
+    `· <k> by hand, before the runner rule` for the ends with a word of their own and no `runner` (every such
+    end, until the runner passes it: this release's runner does not yet), and
     `· <r> runs ended failed or limit` for the runs that ended to be run again. `handover show --json` carries
     the counts as `stationReviews`; a lot with no judging end shows no row.
-  - Under those rows the card prints one `not checked  <station> <start|end>, run <run>: <reason>` row for each
-    station event that records `unchecked`, in the order the events are written, the reason whole (a narrow
-    terminal wraps it under the value). `handover show --json` carries them as `uncheckedStations` (`station`,
-    `phase`, `run`, `reason`); a lot with every station checked shows no row and no key.
   - `cards.log`, in `<git common folder>/dialecte-handover/`, one per repository: one JSON line per record,
     appended in one write, never rewritten, never rotated. A `card` line is a lot's final record: its hand-over
     card, usage and the times of its gate, tdd and hook records (a worktree's records go with it), written by
@@ -2126,51 +2081,20 @@ Design: <the first 12 characters of the hash lot design printed, or more>
 Verdict: READY
 ```
 
-Start the file on line 1 with the lines, with no title above and no blank line between them. These are the opening
-lines: they start at column 0, and a list marker or bold is allowed. A `Verdict:` line, or a `Design:` or
-`Supersedes:` line with a hash, anywhere else blocks the review, **samples included**. Such a line is one whose first
-word is the key, marks and markup apart (indentation, quote, heading, list, table, task box, emphasis, tags, links):
-indented, quoted, fenced or inside a comment, it still counts. A mention in the middle of a sentence does not. Write a
-sample without its colon (`Verdict READY`).
-
 A `Verdict:` line reads READY when it is `READY` alone or `READY` followed by notes, a stop or a dash. It reads
 NOT READY when it starts with `NOT READY`, and anything else is unrecognized. All of a review's `Verdict:` lines must
 agree. If two disagree, the review is unrecognized and blocks, so a reviewer who changes their mind writes a new
-review file. A fenced sample counts among them, and the refusal does not give the line to write: the new file needs its
-`Supersedes:` line too, as below. A fence left open makes the review unrecognized.
+review file.
 
-Save each review under a new name; never write over one. A later READY review supersedes an older review of the same
-hash that does not pass when it names that file by its sha256, on a third line of the opening lines.
-
-```text
-Design: <the first 12 characters of the hash lot design printed, or more>
-Verdict: READY
-Supersedes: <the first 12 characters of the older review's sha256, or more>
-```
-
-The value comes from the older file as it is now:
-
-```bash
-shasum -a 256 <older review>
-```
-
-Use one line per file. Add the line only to a READY that answers an older review of the same hash which does not pass.
-It counts only when it fits exactly one of the reviews naming the hash, so two files of the same bytes are never
-superseded: remove one copy. A review that does not pass supersedes nothing.
-
-A review refused for its form is superseded like any other review that does not pass, by a `Supersedes:` line in a new
-READY file. No old file is edited, moved or renamed. In order of preference: a reviewer saves a new READY review under
-a new name, with the three opening lines the refusal prints and one `Supersedes:` line per old file; or the design
-gets a new revision, since the old file names the old hash only; or `--waive`. Two old files of the same bytes are
-never superseded: remove one copy first.
-
-The approval needs one READY review naming the recorded hash, and no review naming that hash with another verdict, a
-superseded one apart.
+Lines inside a code fence are never read. The fence closes only on a run of the same character at least as long as
+the one that opened it, and a fence left open makes the review unrecognized. Quote, heading and list markers are
+stripped before the key, so a quoted or listed sample counts. A READY that only quoted lines give passes nothing. The approval needs one READY review naming the recorded hash, and no review naming that
+hash with another verdict.
 
 A READY review of an earlier revision does not carry over. After folding fixes, record the design again and have a
 reviewer save a review that names the new hash. `--verdict` adds files to the folder's reviews and never replaces
 them; it is how to point at a review once the design's folder is gone. The approval keeps a copy of each review it
-rests on in the lot folder. A refusal names what is missing and the lines to save.
+rests on in the lot folder. A refusal names what is missing and the two lines to save.
 
 `--waive` stays the way around, and it also covers a design recorded on a lot that needs none. While a design is not
 approved, `lot design <id>` and `--from` print the verdict line of its folder's reviews.
@@ -2208,30 +2132,6 @@ base, or its work contained in it. The hook entries stay in the configuration af
 
 Contributors: the cli's tests of the real hooks need git 2.54 on the machine that runs them; on an older git their
 guard fails naming the floor.
-
-## Commit entries and path moves
-
-The brief's `lots` is the list of the lot's commits, and every path the lot commits sits in its own entry: a path
-inside a listed file or folder (`lib/` places `lib/new.ts`), the first such entry when two hold it. The commit hook's
-commit-set step refuses, before any other verdict, a commit while a held path of the lot's work sits in no entry, a
-whole commit included; it names each such path and the route `lot brief <lot> --from <file> --by <person or
-orchestrator> --reason <why>`: move the path into an open entry, append an entry, or remove the path if it is not
-meant to be committed; a path the lot's branch committed already goes into the last entry.
-
-`lot brief` takes that move: a new brief whose lots never get shorter, a lot's paths (or message) changed in place, or
-lots appended at the end. An equal-length rewrite of entries that own no committed work passes; a move touching
-committed work is refused by the rules below, not by the field check. The new brief passes the field checks of a rewrite
-(every start check but the scope coverage pair) and the start's public-text checks. A move is signed by a person or the
-orchestrator, from the main checkout, each moved path inside the effective scope (a path added with
-`lot scope --add` first), and is judged against the paths the lot's worktree committed since its lot base: a committed path keeps the
-entry that owns it, a committed path in no entry goes only into the last existing entry, an append waits until every
-committed path sits in an entry, and a path not committed never moves into or out of an entry owning committed work.
-Each moved path prints one line, entries counted from 1: `moved <path>: entry <i> → entry <j>`, `placed <path>: entry
-<j>`, `removed <path> from entry <i> (unplaced: every commit is refused while it differs from the lot base)`, and `appended entry <k>:
-<message>` before the lines of the paths it places.
-
-A lot started before this rule, holding a committed path in no entry, places that path into its last entry once
-(`lot brief`, signed), then commits as before.
 
 ## Wiring sites
 

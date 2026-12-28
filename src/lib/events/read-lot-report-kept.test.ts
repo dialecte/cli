@@ -23,6 +23,7 @@ import {
 } from '../../../test/landing-lot.ts'
 import { mergeOnOrigin } from '../../../test/landing-repository.ts'
 import { addLotWithoutWorktree } from '../../../test/lot-keep-workspace.ts'
+import { lotReportKeptFaultsOf } from '../../../test/lot-status-schema.ts'
 import { writeStoreListFile } from '../../../test/lot-stores.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runLot } from '../../commands/lot.ts'
@@ -158,35 +159,39 @@ describe('lot report --kept: every kept lot of the stores', { timeout: STORE_CAS
 	it('two stores, a kept lot each, one not kept, one damaged and kept → the three kept lots, sorted by name, JSON', () => {
 		const { first } = twoStores()
 
-		expect(
-			jsonOrText(reported({ cwd: first.repository, words: ['--kept', '--json'] }).output),
-		).toEqual({
-			lots: [
-				{
-					lot: '0001-repo-alpha',
-					state: 'committed',
-					kept: keptJsonOf(),
-					worktree: 'gone',
-					branch: 'gone',
-					next: null,
-				},
-				{
-					lot: '0001-repo-beta',
-					state: 'canceled',
-					kept: keptJsonOf(),
-					worktree: 'gone',
-					branch: 'gone',
-					next: null,
-				},
-				{
-					lot: '0003-repo-broken',
-					state: 'damaged',
-					kept: keptJsonOf(),
-					worktree: 'gone',
-					branch: 'gone',
-					next: unkeepNextOf('0003-repo-broken'),
-				},
-			],
+		const json = jsonOrText(reported({ cwd: first.repository, words: ['--kept', '--json'] }).output)
+
+		expect({ json, faults: lotReportKeptFaultsOf(json) }).toEqual({
+			faults: [],
+			json: {
+				schema: 1,
+				lots: [
+					{
+						lot: '0001-repo-alpha',
+						state: 'committed',
+						kept: keptJsonOf(),
+						worktree: 'gone',
+						branch: 'gone',
+						next: null,
+					},
+					{
+						lot: '0001-repo-beta',
+						state: 'canceled',
+						kept: keptJsonOf(),
+						worktree: 'gone',
+						branch: 'gone',
+						next: null,
+					},
+					{
+						lot: '0003-repo-broken',
+						state: 'damaged',
+						kept: keptJsonOf(),
+						worktree: 'gone',
+						branch: 'gone',
+						next: unkeepNextOf('0003-repo-broken'),
+					},
+				],
+			},
 		})
 	})
 

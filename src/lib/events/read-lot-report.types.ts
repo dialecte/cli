@@ -21,20 +21,6 @@ export type ReportedLot = LotReport & {
 	skips?: string[]
 }
 
-/** Whether a kept lot's own item is still there: `unknown` for a lot whose identity does not read. */
-export type KeptItemPresence = 'present' | 'gone' | 'unknown'
-
-/** One line of `lot report --kept` (KEEP 3.6), built from the lot's one checked read alone. */
-export type KeptLot = {
-	lot: string
-	/** Its state, or `damaged`. */
-	state: string
-	kept: LotStatusKept
-	worktree: KeptItemPresence
-	branch: KeptItemPresence
-	next: string | null
-}
-
 /** One lot of a feature: read from its folder, or (`fromCardsLog`) from its final `card` line when the folder is gone. */
 export type FeatureLot = {
 	lot: string

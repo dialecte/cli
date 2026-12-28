@@ -1,8 +1,3 @@
-/**
- * `dialecte lot forecast [<id>] [--json] [--against <lot>]`: the conflict forecast of a lot's work against main and every
- * open lot of its store (33CO 4.8), appended to its `forecast.jsonl` as one run, a `forecast` event in its events, and
- * printed. Exit 0 clean, 1 conflict (or exclusive), 3 unknown, 2 usage or refusal.
- */
 import { basename, dirname } from 'node:path'
 
 import { recordForecastRun } from '../lib/coordination/forecast-record.ts'
@@ -28,12 +23,14 @@ import {
 	LOT_FORECAST_TEXTS,
 } from './lot-forecast.constants.ts'
 
+/**
+ * `dialecte lot forecast [<id>] [--json] [--against <lot>]`: the conflict forecast of a lot's work against main and every
+ * open lot of its store (33CO 4.8), appended to its `forecast.jsonl` as one run, a `forecast` event in its events, and
+ * printed. Exit 0 clean, 1 conflict (or exclusive), 3 unknown, 2 usage or refusal.
+ */
+import type { LotStatusForecastLine } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
-import type {
-	ForecastLine,
-	ForecastRun,
-	ForecastRunLine,
-} from '../lib/coordination/forecast.types.ts'
+import type { ForecastRun, ForecastRunLine } from '../lib/coordination/forecast.types.ts'
 import type { LotForecastJson } from './lot-forecast.types.ts'
 
 /** Runs the forecast of the lot `<id>` names, else of the lot of the current worktree. */
@@ -160,7 +157,7 @@ function hotTextOf(line: ForecastRunLine): string[] {
 }
 
 /** One comparison as text: against what, its verdict, its conflicts and shared files, or why it is unknown. */
-function lineTextOf(line: ForecastLine): string {
+function lineTextOf(line: LotStatusForecastLine): string {
 	const against =
 		line.against === 'main'
 			? fillMessage({
@@ -187,7 +184,7 @@ function lineTextOf(line: ForecastLine): string {
 }
 
 /** The details of a known comparison: its conflicts (then how many more), its shared files (then how many more). */
-function detailPartsOf(line: ForecastLine): string[] {
+function detailPartsOf(line: LotStatusForecastLine): string[] {
 	const conflicts = forecastConflictsText(line)
 	const shared = [...(line.shared ?? []), ...(line.moreShared ? [moreTextOf(line.moreShared)] : [])]
 	return [

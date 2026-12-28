@@ -1,10 +1,3 @@
-/**
- * The risk class of a lot derived now from its work tree (D5): the identity's worktree against its lot base for a
- * store lot, else the work tree of `cwd` against `HEAD`. The declared list is the set the lot is held to
- * (`heldDeclaredHighOf`): the base's, the main checkout's, the worktree's and the lot's base snapshot
- * `dialecte.risk.high` (33L1 D30): a diff that drops a glob still counts it, and so does a main that dropped it
- * since the cut.
- */
 import { mkdirSync } from 'node:fs'
 
 import { compareApiIndexes } from '../api/api-index-diff.ts'
@@ -30,7 +23,15 @@ import {
 	RISK_SCHEMA,
 } from './risk.constants.ts'
 
-import type { LotRiskRecord, RiskDerivation, RiskDerivedLine } from './risk.types.ts'
+/**
+ * The risk class of a lot derived now from its work tree (D5): the identity's worktree against its lot base for a
+ * store lot, else the work tree of `cwd` against `HEAD`. The declared list is the set the lot is held to
+ * (`heldDeclaredHighOf`): the base's, the main checkout's, the worktree's and the lot's base snapshot
+ * `dialecte.risk.high` (33L1 D30): a diff that drops a glob still counts it, and so does a main that dropped it
+ * since the cut.
+ */
+import type { RiskLineDerivedLine } from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
+import type { LotRiskRecord, RiskDerivation } from './risk.types.ts'
 
 /**
  * The class of the lot of `folder` derived now with its reasons; undefined when there is no work tree to read (the
@@ -66,7 +67,7 @@ export function appendLotRiskClass(params: {
 	folder: string
 	cwd: string
 	now: Date
-	from: RiskDerivedLine['from']
+	from: RiskLineDerivedLine['from']
 }): LotRiskRecord {
 	const derived = tryDeriveLotRiskClass({ folder: params.folder, cwd: params.cwd })
 	const { derivation } = derived
@@ -83,7 +84,7 @@ export function appendDerivedRiskLine(params: {
 	folder: string
 	derivation: RiskDerivation
 	now: Date
-	from: RiskDerivedLine['from']
+	from: RiskLineDerivedLine['from']
 }): void {
 	mkdirSync(params.folder, { recursive: true })
 	appendRiskLine({

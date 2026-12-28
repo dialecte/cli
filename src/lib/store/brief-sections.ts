@@ -21,8 +21,8 @@ import {
 	TASK_MARKER_PATTERN,
 } from './brief.constants.ts'
 
+import type { LotStatusRefusal } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { BriefSection, BriefSectionsRead } from './brief.types.ts'
-import type { Refusal } from './store.types.ts'
 
 /**
  * The sections a brief value holds and every refusal of their shape; no sections and no refusal when absent.
@@ -77,7 +77,10 @@ function isSection(value: unknown): value is BriefSection {
 }
 
 /** The faults of the heading of the section at `index`: its form, or a heading an earlier section already holds. */
-function headingFaults(params: { sections: readonly BriefSection[]; index: number }): Refusal[] {
+function headingFaults(params: {
+	sections: readonly BriefSection[]
+	index: number
+}): LotStatusRefusal[] {
 	const { heading } = params.sections[params.index]
 	const field = `${SECTIONS_FIELD}[${params.index}].heading`
 	const trimmed = heading.trim()
@@ -97,7 +100,7 @@ function headingFaults(params: { sections: readonly BriefSection[]; index: numbe
 
 // dialecte-allow duplicate-read: the shape of a section's markdown; briefTextFaults checks its words as public text
 /** The faults of a section's text: empty, a renderer line, a block it never closes, a task box. */
-function sectionTextFaults(params: { text: string; field: string }): Refusal[] {
+function sectionTextFaults(params: { text: string; field: string }): LotStatusRefusal[] {
 	const { text, field } = params
 	if (text.trim() === '') return [shapeFault({ field, detail: SECTION_FAULTS.empty })]
 	const lines = text.replace(ANY_LINE_END_PATTERN, '\n').split('\n')
@@ -115,7 +118,7 @@ function sectionTextFaults(params: { text: string; field: string }): Refusal[] {
 }
 
 /** The fault of sections longer than `SECTIONS_MAX_LENGTH` characters, headings and texts together. */
-function lengthFaults(sections: readonly BriefSection[]): Refusal[] {
+function lengthFaults(sections: readonly BriefSection[]): LotStatusRefusal[] {
 	const length = sections.reduce(
 		(total, section) => total + section.heading.length + section.text.length,
 		0,
@@ -126,7 +129,7 @@ function lengthFaults(sections: readonly BriefSection[]): Refusal[] {
 }
 
 /** A shape refusal of `field`, its detail filled with the field. */
-function shapeFault(params: { field: string; detail: string }): Refusal {
+function shapeFault(params: { field: string; detail: string }): LotStatusRefusal {
 	return {
 		field: params.field,
 		rule: 'shape',

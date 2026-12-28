@@ -15,6 +15,7 @@ import { jsonOf, textOf } from '../lib/print/print.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
+import { LOT_JSON_SCHEMA } from '../lib/store/store.constants.ts'
 import {
 	FEATURE_OPTION,
 	KEPT_FLAG,
@@ -23,6 +24,7 @@ import {
 	REPORT_VALUE_OPTIONS,
 } from './lot-report.constants.ts'
 
+import type { LotReportKeptJson } from '../factory/json-schema/generated/lot-report-kept.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ReportedLot } from '../lib/events/read-lot-report.types.ts'
 import type { LotReportJson } from './lot-report.types.ts'
@@ -106,7 +108,9 @@ function keptReport(params: {
 	const lots = readKeptLots({ cwd: params.cwd })
 	return {
 		exitCode: 0,
-		output: json ? jsonOf({ lots }, 2) : textOf(renderKeptLots({ lots })),
+		output: json
+			? jsonOf({ schema: LOT_JSON_SCHEMA, lots } satisfies LotReportKeptJson, 2)
+			: textOf(renderKeptLots({ lots })),
 	}
 }
 

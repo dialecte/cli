@@ -1,4 +1,3 @@
-/** The answers of a lot: `answers/q<k>.json`, one per answered question, each published once. */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -9,8 +8,10 @@ import { foldedOf, readLotTaking, refuseUnlessOneLine, refuseWrongBy } from './r
 import { signerRefusalOf } from './signer-rules.ts'
 import { ANSWER_LIMIT, CALLER } from './store.constants.ts'
 
+/** The answers of a lot: `answers/q<k>.json`, one per answered question, each published once. */
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { RecordAnswerParams, RecordedAnswer } from './answers.types.ts'
-import type { AnswerRecord, QuestionRecord } from './store.types.ts'
+import type { AnswerRecord } from './store.types.ts'
 
 export { readAnswers } from './answer-files.ts'
 
@@ -48,7 +49,7 @@ export function recordAnswer(params: RecordAnswerParams): RecordedAnswer {
  * The refusal quotes the answer as given (not JSON-escaped): the text form of `lot answer` escapes it, its JSON
  * carries it as stored.
  */
-function canonicalAnswerOf(params: { question: QuestionRecord; answer: string }): string {
+function canonicalAnswerOf(params: { question: LotStatusQuestionRecord; answer: string }): string {
 	const { options } = params.question
 	if (options === undefined) return params.answer
 	const folded = foldedOf(params.answer)
@@ -64,7 +65,7 @@ function canonicalAnswerOf(params: { question: QuestionRecord; answer: string })
  * Who answers: `by`, `caller` when a caller question leaves it out; a person's answer names who gave it, and only a
  * person signs it (no place check: the store has no cwd; the forbidden words are `lot answer`'s own check).
  */
-function answererOf(params: { question: QuestionRecord; by: string | undefined }): string {
+function answererOf(params: { question: LotStatusQuestionRecord; by: string | undefined }): string {
 	const { question, by } = params
 	const asksPerson = question.audience === 'person'
 	if (asksPerson && (by === undefined || by === CALLER))

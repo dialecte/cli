@@ -1,7 +1,3 @@
-/**
- * `dialecte lot risk <id|folder> [--json]` and `dialecte lot risk <id|folder> --effort low|medium|high ...`: the risk
- * class of a lot, its effort, and the person's effort record (33L1 section 3).
- */
 import { basename, join, resolve } from 'node:path'
 
 import { resultOf } from '../lib/command-result.ts'
@@ -58,9 +54,16 @@ import {
 	LOT_RISK_WRITE_ONLY_OPTIONS,
 } from './lot-risk.constants.ts'
 
+/**
+ * `dialecte lot risk <id|folder> [--json]` and `dialecte lot risk <id|folder> --effort low|medium|high ...`: the risk
+ * class of a lot, its effort, and the person's effort record (33L1 section 3).
+ */
+import type {
+	RiskLineReason,
+	RiskLineEffortLine,
+} from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RoundArguments } from '../lib/review-rounds/review-rounds.types.ts'
-import type { RiskEffortLine, RiskReason } from '../lib/risk/risk.types.ts'
 import type { LotRiskAnswer, LotRiskEffortOptions } from './lot-risk.types.ts'
 
 /** `lot risk` on its words, the folder word already resolved; run from a work tree. */
@@ -190,7 +193,7 @@ function lotRiskReadingOf(params: { cwd: string; folder: string }): LotRiskAnswe
 }
 
 /** A reason as its line: the shared reason text, indented. */
-function reasonLineOf(reason: RiskReason): string {
+function reasonLineOf(reason: RiskLineReason): string {
 	return `${LOT_RISK_REASON_INDENT}${riskReasonText(reason)}`
 }
 
@@ -221,7 +224,7 @@ function recordEffort(params: {
 			exitCode: 0,
 			line: fillMessage({ template: LOT_RISK_ALREADY, values: { effort: options.effort, file } }),
 		})
-	const line: RiskEffortLine = {
+	const line: RiskLineEffortLine = {
 		schema: RISK_SCHEMA,
 		kind: 'effort',
 		at: params.now.toISOString(),

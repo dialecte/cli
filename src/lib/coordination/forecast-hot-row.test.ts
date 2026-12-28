@@ -3,7 +3,8 @@ import { forecastHotRowText } from './forecast-view.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ForecastRunLine, ForecastVerdict, HotFileEntry } from './forecast.types.ts'
+import type { LotStatusForecastVerdict } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { ForecastRunLine, HotFileEntry } from './forecast.types.ts'
 
 const REBASE_SUFFIX = ': the second lot to land rebases'
 const ORDER_SUFFIX =
@@ -13,7 +14,7 @@ const SIDE = { commit: null, snapshot: null, dirty: null }
 
 /** A pair line of a verdict, whole, with the hot keys it is given. */
 function lineOf(params: {
-	verdict: ForecastVerdict
+	verdict: LotStatusForecastVerdict
 	hot?: HotFileEntry[]
 	moreHot?: number
 }): ForecastRunLine {

@@ -28,7 +28,7 @@ import { isClosedState, lotState } from '../lib/store/lot-state.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
 import { noLotRefusal, requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { recordedByOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
-import { NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
+import { LOT_JSON_SCHEMA, NEXT_COMMANDS, STORE_FILES } from '../lib/store/store.constants.ts'
 import {
 	KEEP_CHANGED_KIND,
 	KEEP_VERB_FLAGS,
@@ -36,10 +36,11 @@ import {
 	KEEP_VERB_VALUE_OPTIONS,
 } from './lot-keep-decision.constants.ts'
 
+import type { LotKeepDecisionJson } from '../factory/json-schema/generated/lot-keep-decision.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { KeepLine, KeepOp } from '../lib/store/keep-decisions.types.ts'
 import type { SignerLine } from '../lib/store/signer-policy.types.ts'
-import type { KeepRequest, KeepTarget, KeepVerbJson } from './lot-keep-decision.types.ts'
+import type { KeepRequest, KeepTarget } from './lot-keep-decision.types.ts'
 
 /** `lot keep` or `lot unkeep` on its words (the verb first). */
 export function runLotKeepDecision(params: {
@@ -218,8 +219,9 @@ function decide(params: {
 }
 
 /**
- * The verb's answer, exit 0: its lines, then for a lot no longer kept whose items are left `lot prune`; under `--json`
- * `{ lot, kept, written, next }` (an event failure is still printed, as its own line).
+ * The verb's answer, exit 0. As text: its lines, then for a lot no longer kept whose items are left the `lot prune`
+ * line (an event failure is one of its lines). Under `--json`: `{ schema, lot, kept, written, next }` alone, with the
+ * prune command as `next` and no line of text (an event failure is not printed).
  */
 function answered(params: {
 	request: KeepRequest
@@ -231,7 +233,8 @@ function answered(params: {
 	const { request, target } = params
 	const next = params.keep === undefined ? pruneNextOf({ target }) : null
 	if (request.json) {
-		const json: KeepVerbJson = {
+		const json: LotKeepDecisionJson = {
+			schema: LOT_JSON_SCHEMA,
 			lot: target.name,
 			kept: keepJsonOf({ keep: params.keep }),
 			written: params.written,

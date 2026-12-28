@@ -17,7 +17,7 @@ import { runLot } from './lot.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { QuestionRecord } from '../lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -27,7 +27,7 @@ type Row = {
 	kind: 'person' | 'caller'
 	by: string
 	outcome: string
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 	answer: string
 	exitCode: number
 	output: () => unknown

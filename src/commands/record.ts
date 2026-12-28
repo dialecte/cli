@@ -1,13 +1,3 @@
-/**
- * The verbs of a lot's review rounds that write in its hand-over folder, run by `dialecte lot`:
- * `lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>`,
- * `lot decide <id|folder> <finding> <state...>`, `lot snapshot <id|folder> --round <n> [--beyond-cap --by <who>
- * --reason <text>]`: the findings ledger and the per-round snapshots, a round above the cap only with its go-ahead
- * row in `decisions.md`; `lot choice <id|folder> --by <who> <decision>`: a decision made outside the ledger, in
- * its `decisions.md`; `lot standard <id|folder> consulted <note> | not-consulted <reason>`: the standard check.
- * `runRecordVerb` runs one by its `lot` verb; `runRecord` takes it under the old word the table of the renamed
- * forms gives it.
- */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
@@ -82,10 +72,21 @@ import { STATION_CHECK_LINES } from '../lib/store/station-check.constants.ts'
 import { snapshotTreeRefusal } from '../lib/store/station-kind-refusal.ts'
 import { readsAsGoAhead } from '../lib/store/station-records.ts'
 
+/**
+ * The verbs of a lot's review rounds that write in its hand-over folder, run by `dialecte lot`:
+ * `lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>`,
+ * `lot decide <id|folder> <finding> <state...>`, `lot snapshot <id|folder> --round <n> [--beyond-cap --by <who>
+ * --reason <text>]`: the findings ledger and the per-round snapshots, a round above the cap only with its go-ahead
+ * row in `decisions.md`; `lot choice <id|folder> --by <who> <decision>`: a decision made outside the ledger, in
+ * its `decisions.md`; `lot standard <id|folder> consulted <note> | not-consulted <reason>`: the standard check.
+ * `runRecordVerb` runs one by its `lot` verb; `runRecord` takes it under the old word the table of the renamed
+ * forms gives it.
+ */
+import type { RiskLineEffort } from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { RecordVerb } from '../lib/command-map/command-map.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RoundArguments, SnapshotGoAhead } from '../lib/review-rounds/review-rounds.types.ts'
-import type { Effort, RiskCap, RiskDerivation } from '../lib/risk/risk.types.ts'
+import type { RiskCap, RiskDerivation } from '../lib/risk/risk.types.ts'
 import type { TemporaryFileSeam } from '../lib/store/store.types.ts'
 
 /** A review rounds' verb under its old word (`runRecord({ argv: [<old word>, ...] })`). */
@@ -532,7 +533,7 @@ function treeBooksAnswerOf(params: {
  */
 function raisedLineOf(params: {
 	derivation: RiskDerivation | undefined
-	effort: Effort | undefined
+	effort: RiskLineEffort | undefined
 	cap: number
 }): string | undefined {
 	const { derivation, effort } = params

@@ -18,8 +18,9 @@ import { temporaryFolder } from './scratch-repository.ts'
 import { transitionOf } from './store-records.ts'
 
 import type { InboxSeams } from '../src/commands/inbox.types.ts'
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../src/lib/command-result.types.ts'
-import type { QuestionRecord, Transition } from '../src/lib/store/store.types.ts'
+import type { Transition } from '../src/lib/store/store.types.ts'
 import type { BriefWorkspace } from './brief-workspace.types.ts'
 import type { InboxLotKind, InboxWorkspaces } from './inbox-workspace.types.ts'
 
@@ -31,7 +32,7 @@ export function lotBranchOf(name: string): string {
 /** The transition that asks `question`. */
 export function questionTransitionFor(params: {
 	seq: number
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 }): Transition {
 	return transitionOf({ seq: params.seq, kind: 'question', question: params.question })
 }

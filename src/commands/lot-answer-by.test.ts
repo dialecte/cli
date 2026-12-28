@@ -17,7 +17,7 @@ import { runLot } from './lot.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { QuestionLot } from '../../test/lot-questions.types.ts'
-import type { QuestionRecord } from '../lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -52,7 +52,7 @@ const BAD_BY_VALUES = [
 	['a --by with a lone carriage return', 'a-person\rsomeone'],
 ] as const
 
-const QUESTIONS: [string, QuestionRecord, string][] = [
+const QUESTIONS: [string, LotStatusQuestionRecord, string][] = [
 	['a caller question', KEEP_OR_REPLACE, 'keep'],
 	['a person question', PERSON_ACCEPT_OR_FIX, 'accept'],
 ]

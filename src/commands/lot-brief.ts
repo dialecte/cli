@@ -49,9 +49,9 @@ import {
 	PUBLIC_TEXT_FIELDS,
 } from './lot-brief.constants.ts'
 
+import type { LotStatusRefusal } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ParsedBrief } from '../lib/store/brief.types.ts'
-import type { Refusal } from '../lib/store/store.types.ts'
 
 export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
 	// read as every signing verb reads its line: the last value wins, every word after `--` is no option
@@ -188,7 +188,7 @@ function briefFaultLines(params: {
 }
 
 /** The one line of a brief fault: its detail, led by its field unless the detail names it already. */
-function faultLineOf(fault: Refusal): string {
+function faultLineOf(fault: LotStatusRefusal): string {
 	return LOT_BRIEF_LINES.refused.replace('{detail}', () =>
 		fault.detail.startsWith(fault.field) ? fault.detail : `${fault.field}: ${fault.detail}`,
 	)

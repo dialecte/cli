@@ -18,9 +18,6 @@ export const VERDICT_WORDS = ['ready', 'not-ready', 'unrecognized'] as const
 /** Why a review's verdict is unrecognized: its lines disagree, a fence is left open, or its word is neither. */
 export const VERDICT_CAUSES = ['disagree', 'open-fence', 'word'] as const
 
-/** Where the reviews of a recorded hash stand. */
-export const VERDICT_STANDING_STATES = ['ready', 'missing', 'blocked'] as const
-
 /** The key naming the design a review read (compared in lower case). */
 export const REVIEW_DESIGN_KEY = 'design'
 

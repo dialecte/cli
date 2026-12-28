@@ -19,7 +19,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../test/station-records-workspace.types.ts'
-import type { RiskDerivedLine, RiskEffortLine } from '../lib/risk/risk.types.ts'
+import type {
+	RiskLineDerivedLine,
+	RiskLineEffortLine,
+} from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
@@ -31,7 +34,7 @@ type Level = 'low' | 'medium' | 'high'
 type Setup = {
 	identity: Level | 'none'
 	briefEffort?: Level
-	lines?: Array<RiskEffortLine | RiskDerivedLine>
+	lines?: Array<RiskLineEffortLine | RiskLineDerivedLine>
 	moves?: Move[]
 }
 

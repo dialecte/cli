@@ -1,10 +1,11 @@
-import type { AnswerRecord, QuestionRecord } from './store.types.ts'
+import type { LotStatusQuestionRecord } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { AnswerRecord } from './store.types.ts'
 
 /** What an `onAnswered` hook receives: the lot folder, the lot's full name, the question and its recorded answer. */
 export type AnswerHookInput = {
 	lotFolder: string
 	lot: string
-	question: QuestionRecord
+	question: LotStatusQuestionRecord
 	answer: AnswerRecord
 }
 

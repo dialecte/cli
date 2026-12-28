@@ -4,17 +4,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { riskLineFaultsOf } from '../../../test/lot-status-schema.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { appendRiskLine, effectiveEffort, readRiskRecords, riskCapOf } from './risk-records.ts'
 import { RISK_FILE, RISK_LINE_LIMIT } from './risk.constants.ts'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import type {
+	RiskLineDerivedLine,
+	RiskLineEffortLine,
+	RiskLineReason,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { LotIdentity } from '../store/store.types.ts'
-import type { RiskCap, RiskDerivedLine, RiskEffortLine, RiskReason } from './risk.types.ts'
+import type { RiskCap } from './risk.types.ts'
 
 const RISK_RECORDS_MODULE = join(import.meta.dirname, 'risk-records.ts')
-const SCHEMA_FILE = join(import.meta.dirname, 'risk-line.schema.json')
 
 const folders: string[] = []
 
@@ -56,14 +61,14 @@ function jsonLines(...lines: unknown[]): string {
 	return lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 }
 
-const EFFORT_MEDIUM: RiskEffortLine = {
+const EFFORT_MEDIUM: RiskLineEffortLine = {
 	schema: 1,
 	kind: 'effort',
 	at: '2026-11-13T09:00:00.000Z',
 	effort: 'medium',
 	by: 'person-a',
 }
-const EFFORT_HIGH: RiskEffortLine = {
+const EFFORT_HIGH: RiskLineEffortLine = {
 	schema: 1,
 	kind: 'effort',
 	at: '2026-11-13T10:00:00.000Z',
@@ -72,7 +77,7 @@ const EFFORT_HIGH: RiskEffortLine = {
 	by: 'person-a',
 	reason: 'writes the store',
 }
-const EFFORT_LOW: RiskEffortLine = {
+const EFFORT_LOW: RiskLineEffortLine = {
 	schema: 1,
 	kind: 'effort',
 	at: '2026-11-13T11:00:00.000Z',
@@ -80,7 +85,7 @@ const EFFORT_LOW: RiskEffortLine = {
 	by: 'person-a',
 	reason: 'a version bump',
 }
-const DERIVED_HIGH: RiskDerivedLine = {
+const DERIVED_HIGH: RiskLineDerivedLine = {
 	schema: 1,
 	kind: 'derived',
 	at: '2026-11-13T09:30:00.000Z',
@@ -91,7 +96,7 @@ const DERIVED_HIGH: RiskDerivedLine = {
 	],
 	from: 'snapshot',
 }
-const DERIVED_LIGHT: RiskDerivedLine = {
+const DERIVED_LIGHT: RiskLineDerivedLine = {
 	schema: 1,
 	kind: 'derived',
 	at: '2026-11-13T09:45:00.000Z',
@@ -189,15 +194,15 @@ describe('appendRiskLine and readRiskRecords', () => {
 	it('a derived line over the limit → one line under the limit, the first reasons that fit and a last more reason', () => {
 		const folder = makeFolder()
 		const total = 60
-		const reasons: RiskReason[] = Array.from({ length: total }, (_, index) => ({
+		const reasons: RiskLineReason[] = Array.from({ length: total }, (_, index) => ({
 			kind: 'size',
 			file: `src/file-${index}.ts`,
 			detail: 'd'.repeat(100),
 		}))
-		function bytesOf(line: RiskDerivedLine) {
+		function bytesOf(line: RiskLineDerivedLine) {
 			return Buffer.byteLength(`${JSON.stringify(line)}\n`)
 		}
-		function lineWith(kept: number): RiskDerivedLine {
+		function lineWith(kept: number): RiskLineDerivedLine {
 			return {
 				...DERIVED_HIGH,
 				reasons: [...reasons.slice(0, kept), { kind: 'more', detail: `${total - kept} more` }],
@@ -228,7 +233,7 @@ describe('appendRiskLine and readRiskRecords', () => {
 
 	it('every line the appends make validates against risk-line.schema.json', () => {
 		const folder = makeFolder()
-		const reasons: RiskReason[] = Array.from({ length: 60 }, (_, index) => ({
+		const reasons: RiskLineReason[] = Array.from({ length: 60 }, (_, index) => ({
 			kind: 'size',
 			file: `src/file-${index}.ts`,
 			line: index,
@@ -240,8 +245,13 @@ describe('appendRiskLine and readRiskRecords', () => {
 			EFFORT_LOW,
 			DERIVED_HIGH,
 			DERIVED_LIGHT,
-			{ ...DERIVED_HIGH, class: 'medium', from: 'start', reasons: [] } satisfies RiskDerivedLine,
-			{ ...DERIVED_HIGH, from: 'handover-write', reasons } satisfies RiskDerivedLine,
+			{
+				...DERIVED_HIGH,
+				class: 'medium',
+				from: 'start',
+				reasons: [],
+			} satisfies RiskLineDerivedLine,
+			{ ...DERIVED_HIGH, from: 'handover-write', reasons } satisfies RiskLineDerivedLine,
 		]
 		expect(
 			((lines) => {
@@ -249,7 +259,7 @@ describe('appendRiskLine and readRiskRecords', () => {
 				return readFileSync(join(folder, RISK_FILE), 'utf8')
 					.split('\n')
 					.filter((line) => line !== '')
-					.map((line) => violationsOf({ value: JSON.parse(line) as unknown }))
+					.map((line) => riskLineFaultsOf(JSON.parse(line) as unknown))
 			})(appended),
 		).toEqual(appended.map(() => []))
 	})
@@ -296,7 +306,7 @@ describe('two processes append', () => {
 			)
 				.split('\n')
 				.filter((line) => line !== '')
-				.map((line) => (JSON.parse(line) as RiskEffortLine).effort)
+				.map((line) => (JSON.parse(line) as RiskLineEffortLine).effort)
 			expect(file).toHaveLength(2)
 			expect({
 				exits: outcomes,
@@ -472,83 +482,3 @@ describe('riskCapOf', () => {
 		}).toEqual({ cap: 1, others: before })
 	})
 })
-
-// ---------------------------------------------------------------------------------------------------------------
-// A small hand-written check of a value against risk-line.schema.json: required keys, types, enums, consts.
-
-type SchemaNode = {
-	type?: string
-	const?: unknown
-	enum?: unknown[]
-	required?: string[]
-	properties?: Record<string, SchemaNode>
-	items?: SchemaNode
-	additionalProperties?: boolean
-	$ref?: string
-}
-
-type SchemaFile = { oneOf: SchemaNode[]; $defs: Record<string, SchemaNode> }
-
-/** The node a `$ref` of this schema points at (`#/$defs/<name>`), or the node itself. */
-function resolveNode(params: { schema: SchemaFile; node: SchemaNode }): SchemaNode {
-	const { schema, node } = params
-	return node.$ref === undefined
-		? node
-		: (schema.$defs[node.$ref.replace('#/$defs/', '')] as SchemaNode)
-}
-
-/** What is wrong with a value against a node: missing keys, wrong types, values outside an enum or const. */
-function nodeViolations(params: {
-	schema: SchemaFile
-	node: SchemaNode
-	value: unknown
-	path: string
-}): string[] {
-	const { schema, value, path } = params
-	const node = resolveNode({ schema, node: params.node })
-	if (node.const !== undefined)
-		return value === node.const ? [] : [`${path}: not ${String(node.const)}`]
-	if (node.enum !== undefined) return node.enum.includes(value) ? [] : [`${path}: not in enum`]
-	if (node.type === 'string') return typeof value === 'string' ? [] : [`${path}: not a string`]
-	if (node.type === 'integer') return Number.isInteger(value) ? [] : [`${path}: not an integer`]
-	if (node.type === 'array') {
-		if (!Array.isArray(value)) return [`${path}: not an array`]
-		return value.flatMap((item, index) =>
-			nodeViolations({
-				schema,
-				node: node.items as SchemaNode,
-				value: item,
-				path: `${path}[${index}]`,
-			}),
-		)
-	}
-	if (node.type === 'object') {
-		if (typeof value !== 'object' || value === null || Array.isArray(value))
-			return [`${path}: not an object`]
-		const record = value as Record<string, unknown>
-		const properties = node.properties ?? {}
-		return [
-			...(node.required ?? [])
-				.filter((key) => !(key in record))
-				.map((key) => `${path}.${key}: missing`),
-			...Object.keys(record)
-				.filter((key) => node.additionalProperties === false && !(key in properties))
-				.map((key) => `${path}.${key}: not allowed`),
-			...Object.entries(properties).flatMap(([key, child]) =>
-				key in record
-					? nodeViolations({ schema, node: child, value: record[key], path: `${path}.${key}` })
-					: [],
-			),
-		]
-	}
-	return []
-}
-
-/** The violations of a value against both line kinds of the schema: empty when one kind accepts it. */
-function violationsOf(params: { value: unknown }): string[] {
-	const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8')) as SchemaFile
-	const perKind = schema.oneOf.map((node) =>
-		nodeViolations({ schema, node, value: params.value, path: '$' }),
-	)
-	return perKind.some((violations) => violations.length === 0) ? [] : perKind.flat()
-}

@@ -1,4 +1,4 @@
-import type { HandoverEntryState } from '../handover/handover.types.ts'
+import type { LotStatusHandoverEntryState } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { LotStateName, StateFolderLocation } from '../store/store.types.ts'
 import type { PlanBlock, PlanFault } from './plan-block.types.ts'
 
@@ -63,7 +63,7 @@ export type RegistryFact = {
 	branch: string
 	worktree: string
 	written: string
-	state: HandoverEntryState
+	state: LotStatusHandoverEntryState
 }
 
 /** A linked worktree of a repository: its name in `<common>/worktrees/`, its folder, its branch (undefined when detached). */

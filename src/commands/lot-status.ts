@@ -1,9 +1,3 @@
-/**
- * `dialecte lot status <id> [--json]`: the lot's state derived from the records; writes nothing, starts no process
- * (nothing this module reaches imports a child process). Its caller hands it what is read beyond the files
- * (`StatusLanding`): the lot's landing as git alone reads it (a merged lot shows committed, nothing written) and the
- * stack line, its parent read through the one lot reader with the host.
- */
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
@@ -46,7 +40,7 @@ import {
 	stationNextOf,
 } from '../lib/store/station-records.ts'
 import { stationSkipTexts } from '../lib/store/station-skips.ts'
-import { LOT_JSON_SCHEMA, LOT_LINK_SEGMENTS, RUNNERS } from '../lib/store/store.constants.ts'
+import { LOT_JSON_SCHEMA, LOT_LINK_SEGMENTS } from '../lib/store/store.constants.ts'
 import { eventsOf, sessionLinesOf, sessionStatusOf } from './lot-status-session.ts'
 import {
 	CHECK_WORDS,
@@ -58,11 +52,19 @@ import {
 	STATUS_USAGE_REASONS,
 } from './lot-status.constants.ts'
 
+/**
+ * `dialecte lot status <id> [--json]`: the lot's state derived from the records; writes nothing, starts no process
+ * (nothing this module reaches imports a child process). Its caller hands it what is read beyond the files
+ * (`StatusLanding`): the lot's landing as git alone reads it (a merged lot shows committed, nothing written) and the
+ * stack line, its parent read through the one lot reader with the host.
+ */
 import type {
 	LotStatusEffort,
 	LotStatusJson,
+	LotStatusLinkCheck,
 	LotStatusQuestion,
 	LotStatusRounds,
+	LotStatusWorktreeCheck,
 } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { LotEvent } from '../lib/events/event.types.ts'
@@ -70,12 +72,10 @@ import type { StoreEntry } from '../lib/handover/handover.types.ts'
 import type { StatusLanding } from '../lib/landing/lot-landing.types.ts'
 import type { KeepDecision } from '../lib/store/keep-decisions.types.ts'
 import type {
-	LinkCheck,
 	LotIdentity,
 	LotStateInput,
 	LotStateName,
 	LotStateReport,
-	WorktreeCheck,
 } from '../lib/store/store.types.ts'
 
 /**
@@ -209,7 +209,7 @@ export function lotStatusOfInput(params: {
 		state: report.state,
 		since: report.since,
 		limit: report.limit,
-		runner: identity.simulated ? RUNNERS.simulated : RUNNERS.manual,
+		runner: identity.simulated ? 'simulated' : 'manual',
 		position:
 			last === undefined
 				? null
@@ -359,7 +359,7 @@ function checksOf(params: {
 		return { worktree: null, link: null, wouldRefuse: identity.wouldRefuse ?? [] }
 	if (isClosedState(params.state) && !isFolder(identity.worktree))
 		return { worktree: 'removed', link: null, wouldRefuse: [] }
-	const worktree: WorktreeCheck = isFolder(identity.worktree) ? 'present' : 'missing'
+	const worktree: LotStatusWorktreeCheck = isFolder(identity.worktree) ? 'present' : 'missing'
 	return {
 		worktree,
 		link: linkCheckOf({
@@ -370,7 +370,7 @@ function checksOf(params: {
 	}
 }
 
-function linkCheckOf(params: { link: string; lotFolder: string }): LinkCheck {
+function linkCheckOf(params: { link: string; lotFolder: string }): LotStatusLinkCheck {
 	try {
 		if (!lstatSync(params.link).isSymbolicLink()) return 'wrong'
 	} catch {

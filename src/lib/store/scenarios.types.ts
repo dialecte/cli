@@ -1,11 +1,14 @@
-import type { QuestionAudience, TransitionPosition } from './store.types.ts'
+import type {
+	LotStatusPosition,
+	LotStatusQuestionAudience,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 /** What a scenario step publishes: a station's transition, a question, a `limit`, a `failed`, the final `ready`. */
 export type ScenarioStepKind = 'station' | 'question' | 'limit' | 'fail' | 'ready'
 
 /** The question a `question` step asks (its station is the step's). */
 export type ScenarioQuestion = {
-	audience: QuestionAudience
+	audience: LotStatusQuestionAudience
 	text: string
 	options?: string[]
 }
@@ -14,7 +17,7 @@ export type ScenarioQuestion = {
 export type ScenarioStep = {
 	kind: ScenarioStepKind
 	station: string
-	position: TransitionPosition
+	position: LotStatusPosition
 	durationMs: number
 	question?: ScenarioQuestion
 }

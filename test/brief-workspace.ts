@@ -19,8 +19,9 @@ import { entryOf, identityOf, transitionOf, writeRecordFile } from './store-reco
 
 import { vi } from 'vitest'
 
+import type { LotStatusRefusal } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { StoreEntry } from '../src/lib/handover/handover.types.ts'
-import type { Refusal, Transition } from '../src/lib/store/store.types.ts'
+import type { Transition } from '../src/lib/store/store.types.ts'
 import type { BriefWorkspace } from './brief-workspace.types.ts'
 
 /**
@@ -161,7 +162,7 @@ export function writeStoreLot(params: {
 }
 
 /** `<rule>:<first segment of the field>` of each refusal, sorted: what a table row compares. */
-export function refusalKeysOf(refused: readonly Refusal[]): string[] {
+export function refusalKeysOf(refused: readonly LotStatusRefusal[]): string[] {
 	return refused
 		.map((refusal) => `${refusal.rule}:${refusal.field.split(/[.[]/)[0]}`)
 		.sort((first, second) => first.localeCompare(second))

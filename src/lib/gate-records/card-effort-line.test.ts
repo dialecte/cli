@@ -21,7 +21,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../../test/lot-station-workspace.types.ts'
 import type { Move } from '../../../test/station-records-workspace.types.ts'
-import type { RiskDerivedLine, RiskEffortLine } from '../risk/risk.types.ts'
+import type {
+	RiskLineDerivedLine,
+	RiskLineEffortLine,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { CardGateLine } from './gate-records.types.ts'
 
 afterEach(function restoreEnvironment() {
@@ -31,7 +34,7 @@ afterEach(function restoreEnvironment() {
 /** The identity's effort (`none`: the identity holds none), the risk lines and the snapshots a lot holds. */
 type Setup = {
 	identity?: 'low' | 'medium' | 'high' | 'none'
-	lines?: Array<RiskEffortLine | RiskDerivedLine>
+	lines?: Array<RiskLineEffortLine | RiskLineDerivedLine>
 	/** The brief's `effort`, which no reader looks at any more. */
 	briefEffort?: 'low' | 'medium' | 'high'
 	snapshots: number

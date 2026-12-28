@@ -1,6 +1,11 @@
 import { STORE_FILES } from '../store/store.constants.ts'
 
-import type { Effort, RiskClass } from './risk.types.ts'
+import type {
+	RiskLineClass,
+	RiskLineDerivedLine,
+	RiskLineEffort,
+	RiskLineReason,
+} from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
 
 /** The file of a lot folder (or hand-over folder) that holds the risk lines: the store's `risk` file. */
 export const RISK_FILE = STORE_FILES.risk
@@ -43,32 +48,38 @@ export const RISK_SCHEMA = 1
 /** The most bytes a `risk.jsonl` line may hold (one atomic append). */
 export const RISK_LINE_LIMIT = 4_096
 
-/** The risk classes, lowest first. */
-export const RISK_CLASSES: readonly RiskClass[] = ['light', 'medium', 'high']
+/** The rank of each risk class, lowest first: exactly the schema's `class`. */
+export const RISK_CLASS_RANKS = { light: 0, medium: 1, high: 2 } as const satisfies {
+	readonly [Class in RiskLineClass]: number
+}
 
 /** The class of each effort: low is light, medium is medium, high is high. */
-export const CLASS_OF_EFFORT: Record<Effort, RiskClass> = {
+export const CLASS_OF_EFFORT: Record<RiskLineEffort, RiskLineClass> = {
 	low: 'light',
 	medium: 'medium',
 	high: 'high',
 }
 
 /** The kinds of a reason line of a `derived` line; `more` closes a list that did not fit the line limit. */
-export const RISK_REASON_KINDS = [
-	'declared',
-	'destructive',
-	'api',
-	'broad-scope',
-	'size',
-	'docs',
-	'more',
-] as const
+export const RISK_REASON_KIND_NAMES = {
+	declared: 'declared',
+	destructive: 'destructive',
+	api: 'api',
+	'broad-scope': 'broad-scope',
+	size: 'size',
+	docs: 'docs',
+	more: 'more',
+} as const satisfies { readonly [Kind in RiskLineReason['kind']]: Kind }
 
 /** The word a declared reason prints after its file, before its glob when the glob is not the file itself. */
 export const RISK_DECLARED_WORD = 'declared'
 
 /** Where a `derived` line was made. */
-export const RISK_DERIVED_FROM = ['start', 'snapshot', 'handover-write'] as const
+export const RISK_DERIVED_FROM_NAMES = {
+	start: 'start',
+	snapshot: 'snapshot',
+	'handover-write': 'handover-write',
+} as const satisfies { readonly [From in RiskLineDerivedLine['from']]: From }
 
 /** Extensions of the source files whose added lines are scanned for a destructive call. */
 export const RISK_SCANNED_EXTENSIONS: readonly string[] = [

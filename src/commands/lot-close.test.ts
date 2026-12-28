@@ -57,7 +57,7 @@ import { makeLotWorktree } from './lot-start.ts'
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 
-import type { HandoverEntryState } from '../lib/handover/handover.types.ts'
+import type { LotStatusHandoverEntryState } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 
 const NOW = new Date('2026-11-06T10:00:00Z')
 
@@ -102,7 +102,7 @@ function createLot(params: {
 	scenario: Scenario
 	index: string
 	tail: string
-	state: HandoverEntryState
+	state: LotStatusHandoverEntryState
 	untracked?: boolean
 	main?: boolean
 	/** False: no registry entry; its `name` is then empty. */

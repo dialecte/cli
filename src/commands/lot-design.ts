@@ -37,6 +37,7 @@ import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-recor
 import { lotState } from '../lib/store/lot-state.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { recordedByOf } from '../lib/store/signer-rules.ts'
+import { LOT_JSON_SCHEMA } from '../lib/store/store.constants.ts'
 import { APPROVABLE_STATES } from './lot-approve.constants.ts'
 import {
 	baseUnreadRefusalOf,
@@ -59,6 +60,10 @@ import {
 	REVIEW_NAME_SEPARATOR,
 } from './lot-design.constants.ts'
 
+import type {
+	LotDesignJson,
+	LotDesignVerdict,
+} from '../factory/json-schema/generated/lot-design.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { DesignReviews, DesignStanding, VerdictStanding } from '../lib/design/design.types.ts'
 import type {
@@ -66,8 +71,6 @@ import type {
 	DesignLotPlace,
 	DesignApprovalReady,
 	DesignRequest,
-	DesignShowJson,
-	DesignVerdictJson,
 } from './lot-design.types.ts'
 
 export function runLotDesign(params: {
@@ -214,8 +217,9 @@ function showStanding(params: {
 	const standing = gitStandingOf(params.place)
 	const reviews = shownReviewsOf({ place: params.place, standing, roots: params.roots })
 	if (params.json) {
-		const json: DesignShowJson = {
-			...designStatusJson(standing),
+		const json: LotDesignJson = {
+			schema: LOT_JSON_SCHEMA,
+			design: designStatusJson(standing),
 			verdict: reviews === undefined ? null : verdictJsonOf(reviews.standing),
 		}
 		return { exitCode: 0, output: jsonOf(json) }
@@ -369,7 +373,7 @@ function verdictLinesOf(params: { reviews: DesignReviews; standing: DesignStandi
 }
 
 /** The reviews' verdict as `--json` gives it: the state and the files that decide it. */
-function verdictJsonOf(standing: VerdictStanding): DesignVerdictJson {
+function verdictJsonOf(standing: VerdictStanding): LotDesignVerdict {
 	const files = standing.state === 'ready' ? standing.ready : standing.blocking
 	return { state: standing.state, files: files.map(nameOfReview) }
 }

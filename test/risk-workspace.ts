@@ -8,17 +8,17 @@ import { join } from 'node:path'
 import { RISK_TEST_AT } from './risk-workspace.constants.ts'
 
 import type {
-	Effort,
-	RiskClass,
-	RiskDerivedLine,
-	RiskEffortLine,
-	RiskReason,
-} from '../src/lib/risk/risk.types.ts'
+	RiskLineClass,
+	RiskLineDerivedLine,
+	RiskLineEffort,
+	RiskLineEffortLine,
+	RiskLineReason,
+} from '../src/factory/json-schema/generated/risk-line.schema.generated.ts'
 
 /** Writes `lines` as the whole `risk.jsonl` of `folder`. */
 export function writeRiskLines(params: {
 	folder: string
-	lines: ReadonlyArray<RiskEffortLine | RiskDerivedLine>
+	lines: ReadonlyArray<RiskLineEffortLine | RiskLineDerivedLine>
 }): void {
 	const text = params.lines
 		.map(function lineText(line) {
@@ -30,10 +30,10 @@ export function writeRiskLines(params: {
 
 /** A person's effort line (by `reviewer`). */
 export function effortLineOf(params: {
-	effort: Effort
+	effort: RiskLineEffort
 	reason?: string
-	class?: RiskClass
-}): RiskEffortLine {
+	class?: RiskLineClass
+}): RiskLineEffortLine {
 	return {
 		schema: 1,
 		kind: 'effort',
@@ -47,10 +47,10 @@ export function effortLineOf(params: {
 
 /** A derivation's line made at a snapshot. */
 export function derivedLineOf(params: {
-	class: RiskClass
-	reasons: RiskReason[]
-	from?: RiskDerivedLine['from']
-}): RiskDerivedLine {
+	class: RiskLineClass
+	reasons: RiskLineReason[]
+	from?: RiskLineDerivedLine['from']
+}): RiskLineDerivedLine {
 	return {
 		schema: 1,
 		kind: 'derived',

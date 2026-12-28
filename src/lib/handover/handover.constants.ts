@@ -1,13 +1,18 @@
 import { INSTALLED_CLI_BIN_PATH } from '../gate/gate-config.constants.ts'
 import { RETIRED_TO_READ_LABEL } from '../tdd/retired-reds.constants.ts'
 
+import type { LotStatusHandoverEntryState } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { AgentTimeTexts } from '../events/attribute-steps.types.ts'
 import type { LotStateName } from '../store/store.types.ts'
 import type { ReceiptFlag } from '../tdd/tdd.types.ts'
 import type { HandoverState } from './handover.types.ts'
 
-/** The states an entry of the hand-over registry records; the entry state type derives from it. */
-export const HANDOVER_ENTRY_STATES = ['pending', 'committed', 'abandoned'] as const
+/** The states an entry of the hand-over registry records, keyed by name: exactly the schema's `handoverEntryState`. */
+export const HANDOVER_ENTRY_STATE_NAMES = {
+	pending: 'pending',
+	committed: 'committed',
+	abandoned: 'abandoned',
+} as const satisfies { readonly [State in LotStatusHandoverEntryState]: State }
 
 /** Name of the lock file, in the repository's git folder, while a hand-over script waits or runs. */
 export const HANDOVER_LOCK_FILE = 'dialecte-handover.lock'

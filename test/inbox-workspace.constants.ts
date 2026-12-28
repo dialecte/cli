@@ -1,4 +1,4 @@
-import type { QuestionRecord } from '../src/lib/store/store.types.ts'
+import type { LotStatusQuestionRecord } from '../src/factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { InboxLotKind } from './inbox-workspace.types.ts'
 
 /** The repository folders of the two workspaces (the repository name `inbox` and `--repository` match). */
@@ -27,14 +27,14 @@ export const CORE_LOTS = {
 } as const satisfies Partial<Record<InboxLotKind, string>>
 
 /** The question a person is asked, and the one a caller is asked. */
-export const PERSON_QUESTION: QuestionRecord = {
+export const PERSON_QUESTION: LotStatusQuestionRecord = {
 	id: 'q1',
 	audience: 'person',
 	station: 'reviewer',
 	text: 'R1-2: accept or fix?',
 	options: ['accept', 'fix'],
 }
-export const CALLER_QUESTION: QuestionRecord = {
+export const CALLER_QUESTION: LotStatusQuestionRecord = {
 	id: 'q1',
 	audience: 'caller',
 	station: 'test-reviewer',

@@ -1,10 +1,10 @@
-import type { RiskReason } from '../src/lib/risk/risk.types.ts'
+import type { RiskLineReason } from '../src/factory/json-schema/generated/risk-line.schema.generated.ts'
 
 /** The time of every hand-written risk line. */
 export const RISK_TEST_AT = '2026-11-13T08:00:00.000Z'
 
 /** A destructive call on the second line of a source file. */
-export const RMSYNC_REASON: RiskReason = {
+export const RMSYNC_REASON: RiskLineReason = {
 	kind: 'destructive',
 	file: 'src/cleanup.ts',
 	line: 2,

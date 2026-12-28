@@ -1,7 +1,3 @@
-/**
- * The risk class of a lot, pure: high for a declared file, a destructive call added to a source file or an api
- * change; light for docs only or a small diff; medium otherwise. No file system, no git.
- */
 import { posix } from 'node:path'
 
 import { matchesGlob } from '../tdd/match-glob.ts'
@@ -18,13 +14,12 @@ import {
 	RISK_TEST_FILE_PATTERN,
 } from './risk.constants.ts'
 
-import type {
-	ApiChange,
-	DeclaredMatch,
-	RiskDerivation,
-	RiskDiffFile,
-	RiskReason,
-} from './risk.types.ts'
+/**
+ * The risk class of a lot, pure: high for a declared file, a destructive call added to a source file or an api
+ * change; light for docs only or a small diff; medium otherwise. No file system, no git.
+ */
+import type { RiskLineReason } from '../../factory/json-schema/generated/risk-line.schema.generated.ts'
+import type { ApiChange, DeclaredMatch, RiskDerivation, RiskDiffFile } from './risk.types.ts'
 
 /** The risk class of a diff: high, medium or light, with every reason for high in file order. */
 export function deriveRiskClass(params: {
@@ -63,9 +58,9 @@ export function deriveStartRiskClass(params: {
 	declaredHigh: string[]
 	scope: string[]
 }): RiskDerivation {
-	const reasons = params.scope.flatMap(function reasonsOfScope(entry): RiskReason[] {
+	const reasons = params.scope.flatMap(function reasonsOfScope(entry): RiskLineReason[] {
 		return declaredMatchesOf({ declaredHigh: params.declaredHigh, entry }).map(
-			function reasonOfMatch(match): RiskReason {
+			function reasonOfMatch(match): RiskLineReason {
 				return match.kind === 'declared'
 					? { kind: 'declared', file: entry, detail: match.glob }
 					: { kind: 'broad-scope', detail: `broad scope: may touch ${match.glob}` }
@@ -110,25 +105,27 @@ export function declaredMatchesOf(params: {
  * The declared reason of a file, then one destructive reason per added line holding a destructive call; a line that is
  * a comment alone is skipped.
  */
-function highReasonsOf(params: { file: RiskDiffFile; declaredHigh: string[] }): RiskReason[] {
+function highReasonsOf(params: { file: RiskDiffFile; declaredHigh: string[] }): RiskLineReason[] {
 	const { file } = params
 	const declared = params.declaredHigh.find(function matchesFile(glob) {
 		return matchesGlob({ path: file.path, glob })
 	})
-	const declaredReasons: RiskReason[] =
+	const declaredReasons: RiskLineReason[] =
 		declared === undefined ? [] : [{ kind: 'declared', file: file.path, detail: declared }]
 	if (!isScannedSource(file.path)) return declaredReasons
-	const destructiveReasons = file.added.flatMap(function destructiveReasonOf(added): RiskReason[] {
-		if (RISK_COMMENT_LINE_PATTERN.test(added.text)) return []
-		const detail = destructiveCallOf(added.text)
-		return detail === undefined
-			? []
-			: [{ kind: 'destructive', file: file.path, line: added.line, detail }]
-	})
+	const destructiveReasons = file.added.flatMap(
+		function destructiveReasonOf(added): RiskLineReason[] {
+			if (RISK_COMMENT_LINE_PATTERN.test(added.text)) return []
+			const detail = destructiveCallOf(added.text)
+			return detail === undefined
+				? []
+				: [{ kind: 'destructive', file: file.path, line: added.line, detail }]
+		},
+	)
 	return [...declaredReasons, ...destructiveReasons]
 }
 
-function apiReasonsOf(apiChange: ApiChange): RiskReason[] {
+function apiReasonsOf(apiChange: ApiChange): RiskLineReason[] {
 	if (apiChange === 'changed' || apiChange === 'unknown')
 		return [{ kind: 'api', detail: RISK_API_DETAILS[apiChange] }]
 	return []

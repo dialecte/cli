@@ -1,0 +1,39 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-keep-decision.schema.json",
+	"$comment": "Output of `dialecte lot keep|unkeep <id> --by <who> --reason <why> --json`, schema version 1.",
+	"title": "The answer of lot keep and lot unkeep --json",
+	"oneOf": [
+		{
+			"$ref": "#/$defs/json"
+		},
+		{
+			"$ref": "lot-exit.schema.json#/$defs/error"
+		}
+	],
+	"$defs": {
+		"json": {
+			"description": "The keep decided: the lot, its keep after the verb, whether a line was written, and the next command.",
+			"type": "object",
+			"required": ["schema", "lot", "kept", "written", "next"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"$ref": "lot-exit.schema.json#/$defs/version"
+				},
+				"lot": {
+					"type": "string"
+				},
+				"kept": {
+					"$ref": "lot-status.schema.json#/$defs/kept"
+				},
+				"written": {
+					"type": "boolean"
+				},
+				"next": {
+					"type": ["string", "null"]
+				}
+			}
+		}
+	}
+}

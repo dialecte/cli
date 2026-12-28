@@ -1,13 +1,13 @@
 import { RETIREMENTS_FILE } from './retirements.constants.ts'
 
 import type { LotExitVersion } from '../../factory/json-schema/generated/lot-exit.schema.generated.ts'
-import type { LotStatusCheckName } from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type {
-	LotStateName,
-	RefusalRule,
-	StoreFileNames,
-	TransitionPosition,
-} from './store.types.ts'
+	LotStatusCheckName,
+	LotStatusPosition,
+	LotStatusQuestionAudience,
+	LotStatusRefusalRule,
+} from '../../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { LotStateName, StoreFileNames } from './store.types.ts'
 
 /** The names inside a lot folder that the store itself writes. */
 export const STORE_FILES: StoreFileNames = {
@@ -218,9 +218,6 @@ export const CHECK_NEXT_COMMANDS: Readonly<Record<LotStatusCheckName, string>> =
 	contrib: 'dialecte contrib',
 }
 
-/** What runs a lot in S: a person or a host runs the stations by hand, or the simulator plays a scenario. */
-export const RUNNERS = { manual: 'manual', simulated: 'simulated' } as const
-
 /**
  * The states a lot reports, in order: the engine's written states, then the derived `input-required` and
  * `committed`. A damaged or moved-aside lot folder is not a lot state. `LotStateName` is derived from this list.
@@ -261,8 +258,10 @@ export const QUESTION_ID_PREFIX = 'q'
  */
 export const QUESTION_ID_PATTERN = /^q[1-9]\d*$/
 
-/** Who a question asks; the audience type derives from it. */
-export const QUESTION_AUDIENCES = ['caller', 'person'] as const
+/** Who a question asks, keyed by name: exactly the schema's `questionAudience`. */
+export const QUESTION_AUDIENCE_NAMES = { caller: 'caller', person: 'person' } as const satisfies {
+	readonly [Audience in LotStatusQuestionAudience]: Audience
+}
 
 /** A time as the store writes it (`Date.prototype.toISOString`): the one shape a record's time may hold. */
 export const STORE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -329,7 +328,7 @@ export const CALLER = 'caller'
 export const BY_OPTION = '--by'
 
 /** The position of a lot with no transition yet: no station has run. */
-export const NO_POSITION: TransitionPosition = { step: 0, of: 0, station: null, round: null }
+export const NO_POSITION: LotStatusPosition = { step: 0, of: 0, station: null, round: null }
 
 /** The reason of a question transition; `{id}` is the question's id. */
 export const QUESTION_REASON = 'question {id} asked'
@@ -365,7 +364,7 @@ export const POLL_MS = 1000
 export const MILLISECONDS_PER_SECOND = 1000
 
 /** The brief checks a simulated start records in `wouldRefuse` instead of refusing (33S section 5). */
-export const SIMULATED_FINDING_RULES: readonly RefusalRule[] = ['overlap', 'branch-exists']
+export const SIMULATED_FINDING_RULES: readonly LotStatusRefusalRule[] = ['overlap', 'branch-exists']
 
 /** The variable naming the data folder, and the data folder below the home folder when it is unset or empty. */
 export const DATA_HOME_VARIABLE = 'XDG_DATA_HOME'

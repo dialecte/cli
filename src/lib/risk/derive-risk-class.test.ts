@@ -5,11 +5,11 @@ import { deriveRiskClass, deriveStartRiskClass } from './derive-risk-class.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { ApiChange, RiskDerivation, RiskDiffFile, RiskReason } from './risk.types.ts'
+import type { ApiChange, RiskDerivation, RiskDiffFile } from './risk.types.ts'
 
 const STORE_GLOB = 'src/lib/store/**'
-const API_REASON: RiskReason = { kind: 'api', detail: expect.any(String) }
-const DOCS_REASON: RiskReason = { kind: 'docs', detail: expect.any(String) }
+const API_REASON: RiskDerivation['reasons'][number] = { kind: 'api', detail: expect.any(String) }
+const DOCS_REASON: RiskDerivation['reasons'][number] = { kind: 'docs', detail: expect.any(String) }
 
 type DeriveCase = {
 	name: string

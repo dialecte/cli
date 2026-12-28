@@ -7,8 +7,12 @@ import { faultLinesOf, schemaFaultsOf } from '../src/factory/json-schema/schema-
 import {
 	DEF_CHECK_LABEL,
 	LOT_ANSWER_SCHEMA,
+	LOT_DESIGN_SCHEMA,
+	LOT_KEEP_DECISION_SCHEMA,
+	LOT_REPORT_KEPT_SCHEMA,
 	LOT_STATUS_JSON_REFERENCE,
 	LOT_STATUS_SCHEMA,
+	RISK_LINE_SCHEMA,
 	SCHEMA_MISSING_FAULT,
 } from './lot-status-schema.constants.ts'
 import { schemasOf } from './schema-closure.ts'
@@ -36,6 +40,26 @@ export function lotStatusJsonDefFaultsOf(json: unknown): string[] {
 /** The faults of `json` against the root of `lot-answer.schema.json`: answer, error, usage. */
 export function lotAnswerFaultsOf(json: unknown): string[] {
 	return faultsOfRoot({ json, root: LOT_ANSWER_SCHEMA })
+}
+
+/** The faults of `json` against the root of `lot-keep-decision.schema.json`: the keep decision, error. */
+export function lotKeepDecisionFaultsOf(json: unknown): string[] {
+	return faultsOfRoot({ json, root: LOT_KEEP_DECISION_SCHEMA })
+}
+
+/** The faults of `json` against the root of `lot-report-kept.schema.json`: the kept lots, error, usage. */
+export function lotReportKeptFaultsOf(json: unknown): string[] {
+	return faultsOfRoot({ json, root: LOT_REPORT_KEPT_SCHEMA })
+}
+
+/** The faults of `json` against the root of `lot-design.schema.json`: the design standing, error. */
+export function lotDesignFaultsOf(json: unknown): string[] {
+	return faultsOfRoot({ json, root: LOT_DESIGN_SCHEMA })
+}
+
+/** The faults of `json` against the root of `risk-line.schema.json`: an effort line or a derived line. */
+export function riskLineFaultsOf(json: unknown): string[] {
+	return faultsOfRoot({ json, root: RISK_LINE_SCHEMA })
 }
 
 /** A command's exit code, its output read as JSON (undefined when it is not) and the faults of that document. */

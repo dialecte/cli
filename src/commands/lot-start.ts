@@ -101,7 +101,6 @@ import {
 	CALLER,
 	GO_AHEAD_LABELS,
 	LOT_LINK_SEGMENTS,
-	RUNNERS,
 	STORE_FILES,
 	STORE_REFUSAL,
 } from '../lib/store/store.constants.ts'
@@ -142,13 +141,18 @@ import {
 	START_VERB,
 } from './lot-start.constants.ts'
 
+import type {
+	LotStatusRefusal,
+	LotStatusRunner,
+} from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { RiskLineClass } from '../factory/json-schema/generated/risk-line.schema.generated.ts'
 import type { OutsideRead, SweepResult } from '../lib/cleanup/sweep-settled.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { DesignNeed } from '../lib/design/design.types.ts'
 import type { StepHandle, WorktreeAddParts } from '../lib/events/record-step.types.ts'
 import type { MetLotsSettled } from '../lib/landing/met-lots.types.ts'
 import type { PrintedText } from '../lib/print/print.types.ts'
-import type { RiskClass, RiskDerivation } from '../lib/risk/risk.types.ts'
+import type { RiskDerivation } from '../lib/risk/risk.types.ts'
 import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type {
 	CarryFile,
@@ -163,7 +167,6 @@ import type { SignerLine } from '../lib/store/signer-policy.types.ts'
 import type {
 	LotIdentity,
 	LotOverlap,
-	Refusal,
 	SynchronousPause,
 	Transition,
 	TransitionCauseKind,
@@ -567,7 +570,7 @@ function startOverlapRecordsOf(params: {
  * The class a terminal is asked the effort for (D13): only when neither `--effort`, `--json`, `--dry-run` nor the
  * brief names one; undefined otherwise.
  */
-export function askedClassOf(prepared: PreparedStart): RiskClass | undefined {
+export function askedClassOf(prepared: PreparedStart): RiskLineClass | undefined {
 	if (prepared.json || prepared.dryRun) return undefined
 	if (prepared.effortFlag !== undefined || prepared.brief.effort !== undefined) return undefined
 	return prepared.derivation.class
@@ -1481,7 +1484,10 @@ function publishFailure(params: {
 }
 
 /** A refused brief: `{ refused, next: null }` with `--json`, else one line per refusal `<field>: <rule> - <detail>`. */
-function refusedOutput(params: { refused: readonly Refusal[]; json: boolean }): CommandResult {
+function refusedOutput(params: {
+	refused: readonly LotStatusRefusal[]
+	json: boolean
+}): CommandResult {
 	return {
 		exitCode: 2,
 		output: params.json
@@ -1491,7 +1497,7 @@ function refusedOutput(params: { refused: readonly Refusal[]; json: boolean }): 
 }
 
 /** A finding of the brief checks as a line: `<field>: <rule> - <detail>`. */
-function refusalLineOf(refusal: Refusal): string {
+function refusalLineOf(refusal: LotStatusRefusal): string {
 	return `${refusal.field}: ${refusal.rule} - ${refusal.detail}`
 }
 
@@ -1585,10 +1591,10 @@ function startedOutput(params: {
 	const { risk, worktree, keep } = params
 	const carry = carrySummaryOf(params.carry)
 	// a simulated lot has no worktree: it waits; a real one runs its stations, landing as its repository's flow says
-	const { runner, next } =
+	const { runner, next }: { runner: LotStatusRunner; next: string } =
 		worktree === null
-			? { runner: RUNNERS.simulated, next: waitNextOf({ name: params.name, simulated: true }) }
-			: { runner: RUNNERS.manual, next: manualNextOf({ name: params.name, root: worktree }) }
+			? { runner: 'simulated', next: waitNextOf({ name: params.name, simulated: true }) }
+			: { runner: 'manual', next: manualNextOf({ name: params.name, root: worktree }) }
 	if (params.json)
 		return {
 			exitCode: 0,
