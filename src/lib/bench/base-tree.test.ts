@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 import { INSTALL_ARGS } from '../../../test/bench-repository.constants.ts'
 import { lockOf } from '../../../test/bench-repository.ts'
@@ -72,6 +72,40 @@ function createFixture(params: {
 	const scratch = temporaryFolder('dialecte-bench-scratch-')
 	vi.stubEnv(SCRATCH_VARIABLE, scratch)
 	return { root, base, sibling, scratch }
+}
+
+/** `<repository>/packages/demo`: the package below the top, another folder beside it, the scratch root the test's own. */
+function createNestedRepository(): { repository: string; root: string } {
+	const repository = initializeRepository({
+		root: temporaryFolder('dialecte-bench-nested-'),
+		files: { 'packages/other/b.ts': 'export {}\n' },
+	})
+	vi.stubEnv(SCRATCH_VARIABLE, temporaryFolder('dialecte-bench-scratch-'))
+	return { repository, root: join(repository, 'packages', PACKAGE_FOLDER) }
+}
+
+/** Commits the package below the top; the commit. */
+function commitNestedPackage(repository: string): string {
+	commitFiles({
+		root: repository,
+		files: {
+			'packages/demo/package.json': packageJsonOf({}),
+			'packages/demo/package-lock.json': lockOf('1.0.0'),
+			'packages/demo/src/a.ts': 'export {}\n',
+		},
+		message: 'feat: the package',
+	})
+	return git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+}
+
+/** The files of the base tree, its installed modules left out. */
+function filesOfTree(answer: BaseTree | { refusal: string }): string[] {
+	const { folder } = treeOf(answer)
+	return readdirSync(folder, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+		.filter((path) => !path.startsWith('node_modules'))
+		.sort()
 }
 
 /** An installer that records where it ran, with what, and whether the sibling link was there; answers `status`. */
@@ -249,6 +283,32 @@ describe(
 				answer: materializeBaseTree({ root: fixture.root, commit: 'a'.repeat(40) }),
 				left: benchBaseFoldersIn(fixture.scratch),
 			}).toEqual({ answer: { refusal: expect.any(String) }, left: [] })
+		})
+
+		it('a package below the top of its repository → the base tree holds its files and no other', () => {
+			const { repository, root } = createNestedRepository()
+			const commit = commitNestedPackage(repository)
+			const installer = recordingInstaller({ status: 0, output: '' })
+
+			expect(
+				filesOfTree(materializeBaseTree({ root, commit, install: installer.install })),
+			).toEqual(['package-lock.json', 'package.json', 'src/a.ts'])
+		})
+
+		it('a package the commit does not hold → refused by name; the scratch folder is gone', () => {
+			const { repository, root } = createNestedRepository()
+			const commit = git({ root: repository, args: ['rev-parse', 'HEAD'] }).trim()
+			commitNestedPackage(repository)
+
+			expect({
+				answer: materializeBaseTree({ root, commit }),
+				left: benchBaseFoldersIn(process.env[SCRATCH_VARIABLE] ?? ''),
+			}).toEqual({
+				answer: {
+					refusal: expect.stringContaining(`the base ${commit} holds no file of packages/demo`),
+				},
+				left: [],
+			})
 		})
 	},
 )
