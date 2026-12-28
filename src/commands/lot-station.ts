@@ -22,12 +22,14 @@ import {
 	overLimitMessage,
 	writeEvent,
 } from '../lib/events/write-event.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
 import { computeStateTree, hashStateTree } from '../lib/gate-records/state-hash.ts'
 import { isPathArgument } from '../lib/handover/handover-store-read.ts'
 import { hashFile } from '../lib/handover/write-handover.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
+import { ownCliCommand } from '../lib/own-cli-command.ts'
 import { JSON_FLAG } from '../lib/parse-invocation.constants.ts'
 import { jsonOf, textOf } from '../lib/print/print.ts'
 import { ownProcessStartTime } from '../lib/process-start-time.ts'
@@ -39,6 +41,8 @@ import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { HANDOFF_LINES } from '../lib/session/lot-handoff.constants.ts'
 import { handoffStreamFaultOf, recordHandoff } from '../lib/session/lot-handoff.ts'
+import { shellWord } from '../lib/shell-quote.ts'
+import { skillsStartCheckOf } from '../lib/skills/skill-faults.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
 import { AGENT_SKILL_FOLDERS } from '../lib/skills/sync-skills.constants.ts'
 import { FROZEN_EDIT_LINES } from '../lib/store/frozen-edit-refusal.constants.ts'
@@ -96,6 +100,7 @@ import type {
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { OwnChange } from '../lib/review-rounds/own-change.types.ts'
 import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
+import type { SkillsStartCheck } from '../lib/skills/skill-faults.types.ts'
 import type { UnreadStationLinesParams } from '../lib/store/object-route.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
 import type { ReopenedLanding } from '../lib/store/reopen-lot.types.ts'
@@ -496,18 +501,17 @@ function startChecksOf(params: {
 			const check = startRefusalOf({ lotFolder, input, station: request.station })
 			if (check.kind === 'edited' || check.kind === 'unread')
 				return { exit: lotRefusalExit({ lines: check.lines, json }) }
-			const unchecked =
-				check.kind === 'unchecked'
-					? uncheckedOf([
-							uncheckedNoteOf({
-								template: STATION_CHECK_LINES.uncheckedTree,
-								reason: check.reason,
-							}),
-						])
-					: undefined
 			const ordered = reopen.kind === 'none'
 			const orderLine = ordered ? orderRefusalOf({ request, input, lotFolder, steps }) : undefined
 			if (orderLine !== undefined) return { exit: lotRefusalExit({ lines: [orderLine], json }) }
+			const skills = skillsStartCheckOf({
+				worktree: input.identity.simulated ? null : input.identity.worktree,
+				env: process.env,
+				runningPackage: findPackageFolder(),
+			})
+			if (skills.kind === 'out-of-sync')
+				return { exit: lotRefusalExit({ lines: [skillsRefusalLineOf(skills)], json }) }
+			const unchecked = startUncheckedOf({ tree: check, skills })
 			// read last: the other checks name their own failed reads first
 			const tree = treeStateOf({ worktree: input.identity.worktree })
 			// a review reads one content, and a reopen opens a round of review: their starts record it
@@ -525,6 +529,45 @@ function startChecksOf(params: {
 			}),
 	})
 	return 'kind' in checked ? { exit: lotRefusalExit({ lines: checked.lines, json }) } : checked
+}
+
+/** The refusal of a start whose worktree skills a sync would change, with that sync. */
+function skillsRefusalLineOf(check: Extract<SkillsStartCheck, { kind: 'out-of-sync' }>): string {
+	const [, entry] = ownCliCommand()
+	return fillMessage({
+		template: STATION_REFUSALS.skills,
+		values: {
+			verb: STATION_VERB,
+			worktree: check.worktree,
+			faults: check.faults,
+			folder: shellWord(check.worktree),
+			cli: shellWord(entry),
+			targets: check.targets,
+			options: check.options,
+		},
+	})
+}
+
+/** What a start could not check: the tree state, then the skills. */
+function startUncheckedOf(params: {
+	tree: StationCheck
+	skills: SkillsStartCheck
+}): Unchecked | undefined {
+	const { tree, skills } = params
+	const notes: UncheckedNote[] = []
+	if (tree.kind === 'unchecked')
+		notes.push(
+			uncheckedNoteOf({ template: STATION_CHECK_LINES.uncheckedTree, reason: tree.reason }),
+		)
+	if (skills.kind === 'unjudged')
+		notes.push(
+			uncheckedNoteOf({
+				template: STATION_CHECK_LINES.uncheckedSkills,
+				reason: skills.reason,
+				values: { worktree: skills.worktree },
+			}),
+		)
+	return uncheckedOf(notes)
 }
 
 /** The refusal of a start whose checks could not read what they need: the read and the route. */

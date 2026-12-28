@@ -28,6 +28,7 @@ import { errorTextOf } from '../lib/error-reason.ts'
 import { NODE_MODULES_WORDS, NPM_RUN_METHODS } from '../lib/events/record-step.constants.ts'
 import { startStep } from '../lib/events/record-step.ts'
 import { realPathThroughAncestors } from '../lib/file-system.ts'
+import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { branchExists } from '../lib/git.ts'
 import { registryOfCommonFolder } from '../lib/handover/handover-store-read.ts'
 import { machineScratchRoots } from '../lib/handover/rehearse-handover.ts'
@@ -52,6 +53,7 @@ import {
 	RISK_GO_AHEAD_PART,
 	RISK_SCHEMA,
 } from '../lib/risk/risk.constants.ts'
+import { bootstrapSkills } from '../lib/skills/bootstrap-skills.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
 import { briefRepositoryOf, checkBrief, overlapHoldOf } from '../lib/store/brief.ts'
 import {
@@ -1104,6 +1106,12 @@ function startPublished(params: {
 		notes: [
 			...('linkRefused' in made ? [made.linkRefused] : []),
 			...('recordingNote' in made && made.recordingNote !== undefined ? [made.recordingNote] : []),
+			...bootstrapSkills({
+				worktree: made.worktree,
+				main: brief.repository,
+				env: process.env,
+				runningPackage: findPackageFolder(),
+			}),
 			...recordStartForecast({ lotFolder, now }),
 		],
 		risk,

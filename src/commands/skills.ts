@@ -19,17 +19,15 @@ import { dirname, join, relative, sep } from 'node:path'
 import { apiJsonFilesOf, isSkillPagePath } from '../lib/api/api-json-files.ts'
 import { buildApiJson, renderApiJson } from '../lib/api/api-json.ts'
 import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
-import { getArg, hasFlag, resolveTargets, tsconfigOf } from '../lib/config.ts'
+import { getArg, resolveTargets, tsconfigOf } from '../lib/config.ts'
 import { discoverExports, discoverMethods } from '../lib/discover.ts'
 import { discoveryEntry } from '../lib/discovery-entry.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { formatFiles, formatOptsFromArgv } from '../lib/format.ts'
 import { askVendor } from '../lib/models/ask-vendor.ts'
-import { listManifestFolders, readRememberedVendor } from '../lib/models/remembered-vendor.ts'
+import { readRememberedVendor } from '../lib/models/remembered-vendor.ts'
 import { resolveSyncVendor } from '../lib/models/resolve-sync-vendor.ts'
-import { isVendorId } from '../lib/models/vendor-id.ts'
 import { endedOf, printLines, printOut, textOf } from '../lib/print/print.ts'
-import { readProfile } from '../lib/profile/profile.ts'
 import {
 	findQuotedSentences,
 	findUndocumentedMethods,
@@ -61,47 +59,26 @@ import {
 } from '../lib/skills/package-facts.ts'
 import { SKILLS_FOLDER } from '../lib/skills/skill-file.constants.ts'
 import { extractClaims } from '../lib/skills/skill-file.ts'
-import { AGENT_SKILL_FOLDERS, DEFAULT_AGENTS } from '../lib/skills/sync-skills.constants.ts'
 import {
-	discoverSkillSources,
-	readSyncManifest,
-	rememberVendor,
-	selectAudience,
-	syncSkills,
-} from '../lib/skills/sync-skills.ts'
-import {
-	AGENTS_ADDED_LINE,
-	AGENTS_CREATED_LINE,
-	AGENTS_LEFT_ALONE_LINE,
-	AGENTS_LEFT_IN_PLACE_LINE,
-	AGENTS_NOT_CREATED_LINE,
-	AGENTS_UNCHANGED_LINE,
-	AGENTS_UNCLOSED_LINE,
-	AGENTS_UPDATED_LINE,
-} from '../lib/stations/agents-file-check.constants.ts'
+	agentsFileStateLines,
+	refuseAgentsFileClash,
+	refuseNoContributing,
+	syncCheckout,
+} from '../lib/skills/sync-checkout.ts'
+import { AGENTS_NOT_CREATED_LINE } from '../lib/stations/agents-file-check.constants.ts'
 import { syncAgentsFileCheck } from '../lib/stations/agents-file-check.ts'
 import { askCreateAgentsFile } from '../lib/stations/ask-create-agents-file.ts'
-import { planStationAgents } from '../lib/stations/render-station-agent.ts'
-import { CLAUDE_AGENTS_FOLDER, LOT_SKILL } from '../lib/stations/station-agents.constants.ts'
-import { syncStationAgents } from '../lib/stations/sync-station-agents.ts'
+import { LOT_SKILL } from '../lib/stations/station-agents.constants.ts'
 import { runSkillsChanged } from './skills-changed.ts'
-import {
-	AGENTS_FILE_FLAGS_REFUSAL,
-	CONTRIBUTOR_SYNC_REFUSAL,
-	copiedNotLinkedLine,
-	ignoredSkillLine,
-	METHOD_DISCOVERY_DEPTH,
-	SUBCOMMAND_NAMES,
-} from './skills.constants.ts'
+import { METHOD_DISCOVERY_DEPTH, SUBCOMMAND_NAMES } from './skills.constants.ts'
 
 import type { CommandOutput } from '../lib/command-output.types.ts'
 import type { MethodEntry } from '../lib/discover.types.ts'
 import type { FormatOpts } from '../lib/format.types.ts'
 import type { VendorChoice, VendorId } from '../lib/models/model-tiers.types.ts'
 import type { PrintedText } from '../lib/print/print.types.ts'
-import type { Profile } from '../lib/profile/profile.types.ts'
 import type { SkillFinding } from '../lib/skills/skill-file.types.ts'
-import type { AgentsFileCheckState } from '../lib/stations/agents-file-check.types.ts'
+import type { SyncLine } from '../lib/skills/sync-checkout.types.ts'
 import type { SkillPage, SkillsSubcommand, SyncResult } from './skills.types.ts'
 
 export async function run(argv: string[]): Promise<void> {
@@ -203,7 +180,9 @@ async function offerAgentsFile(params: {
 		printInfo(AGENTS_NOT_CREATED_LINE)
 		return
 	}
-	printAgentsFileState(syncAgentsFileCheck({ cwd: params.cwd, enabled: true, create: true }))
+	printSyncLines(
+		agentsFileStateLines(syncAgentsFileCheck({ cwd: params.cwd, enabled: true, create: true })),
+	)
 }
 
 /**
@@ -247,7 +226,7 @@ function endedLinesOf(lines: readonly string[]): PrintedText {
 	return textOf(lines.length === 0 ? [] : [...lines, ''])
 }
 
-/** Installs the skills for the agents; throws on an unknown `--agent`. */
+/** Installs the skills for the agents and prints what it did; throws on an unknown `--agent`. */
 export function runSync(params: {
 	argv: string[]
 	cwd: string
@@ -255,190 +234,18 @@ export function runSync(params: {
 	/** Absolute path of the running cli's package folder. */
 	runningPackage?: string
 }): SyncResult {
-	const { argv, cwd } = params
-	const agents = getArg(argv, 'agent')?.split(',') ?? [...DEFAULT_AGENTS]
-	const unknownAgents = agents.filter((agent) => !AGENT_SKILL_FOLDERS[agent])
-	if (unknownAgents.length)
-		throw new Error(
-			`skills sync: unknown agent ${unknownAgents.join(', ')} (known: ${Object.keys(AGENT_SKILL_FOLDERS).join(', ')})`,
-		)
-	if (hasFlag(argv, 'contributing') && hasFlag(argv, 'no-contributing'))
-		throw new Error('skills sync: --contributing and --no-contributing exclude each other')
-	refuseAgentsFileClash(argv)
-	const profile = refuseNoContributing({ argv, cwd })
-
-	// every manifest of the project says the same vendor, the folders of this sync or not
-	if (params.vendor !== undefined)
-		for (const folder of listManifestFolders(cwd))
-			rememberVendor({ folder: join(cwd, folder), vendor: params.vendor })
-
-	const targetFolders = agents.map((agent) => join(cwd, AGENT_SKILL_FOLDERS[agent]))
-	const contributing = isContributingSync({ argv, targetFolders, profile })
-	const discovered = discoverSkillSources({
-		cwd,
-		from: getArg(argv, 'from'),
+	const { lines, agentsFile } = syncCheckout({
+		argv: params.argv,
+		cwd: params.cwd,
+		vendor: params.vendor,
 		runningPackage: params.runningPackage,
 	})
-	const { missingDependencies } = discovered
-	const { selected: sources, leftOut } = selectAudience({
-		sources: discovered.sources,
-		contributing,
-	})
-	const leftOutNames = leftOut.map((source) => source.name)
-	const runningSkills = sources
-		.map((source) => source.name)
-		.filter((name) => discovered.fromRunningPackage.includes(name))
-		.sort()
-	const report = syncSkills({
-		sources,
-		targetFolders,
-		mode: hasFlag(argv, 'copy') || runningSkills.length > 0 ? 'copy' : 'link',
-		keepUnshipped: missingDependencies.length > 0,
-		vendor: params.vendor,
-		leftOut: leftOutNames,
-		contributing,
-	})
-
-	for (const entry of discovered.ignored) printInfo(ignoredSkillLine(entry))
-	if (runningSkills.length > 0) printInfo(copiedNotLinkedLine({ names: runningSkills }))
-	for (const source of sources) printInfo(`✅ ${source.name}  (${source.origin})`)
-	for (const name of report.removed)
-		printInfo(
-			leftOutNames.includes(name)
-				? `🗑  ${name}  (contributor skill: --contributing installs it)`
-				: `🗑  ${name}  (no longer shipped)`,
-		)
-	const notInstalled = leftOutNames.filter((name) => !report.removed.includes(name))
-	if (notInstalled.length)
-		printInfo(
-			`contributor skills not installed: ${notInstalled.join(', ')} (to change a dialecte package: --contributing)`,
-		)
-	syncClaudeCodeExtras({
-		cwd,
-		claudeIsTarget: agents.includes('claude'),
-		vendor: params.vendor,
-		lotLeftOut: leftOutNames.includes(LOT_SKILL),
-	})
-	const agentsFile = syncAgentsCheck({
-		argv,
-		cwd,
-		// the check points at the doctor of the cli: enabled while this sync keeps dialecte-lot in any target
-		enabled: targetFolders.some((folder) => readSyncManifest(folder).installed.includes(LOT_SKILL)),
-	})
-	for (const path of report.conflicts)
-		printProblem(`⚠️  ${path} exists and was not installed by sync: left untouched`)
-	if (missingDependencies.length)
-		printProblem(
-			`⚠️  not installed, skipped (nothing removed): ${missingDependencies.join(', ')} - run npm install, then sync again`,
-		)
-	if (sources.length === 0 && missingDependencies.length === 0)
-		printInfo('No dependency ships skills (look for skills/<name>/SKILL.md).')
+	printSyncLines(lines)
 	return { agentsFile }
 }
 
-/** `--agents-file` with `--no-agents-file` throws. */
-function refuseAgentsFileClash(argv: string[]): void {
-	if (hasFlag(argv, 'agents-file') && hasFlag(argv, 'no-agents-file'))
-		throw new Error(AGENTS_FILE_FLAGS_REFUSAL)
-}
-
-/** The package's profile; `--no-contributing` in a contributor, which always installs the contributor skills, throws. */
-function refuseNoContributing(params: { argv: string[]; cwd: string }): Profile {
-	const profile = readProfile(params.cwd)
-	if (profile === 'contributor' && hasFlag(params.argv, 'no-contributing'))
-		throw new Error(CONTRIBUTOR_SYNC_REFUSAL)
-	return profile
-}
-
-/**
- * A contributor installs the contributor skills, always. In a consumer, `--contributing` installs them too,
- * `--no-contributing` stops; without either, a sync does what the last one did (any target folder's manifest says so).
- */
-function isContributingSync(params: {
-	argv: string[]
-	targetFolders: readonly string[]
-	profile: Profile
-}): boolean {
-	if (params.profile === 'contributor') return true
-	if (hasFlag(params.argv, 'contributing')) return true
-	if (hasFlag(params.argv, 'no-contributing')) return false
-	return params.targetFolders.some((folder) => readSyncManifest(folder).contributing === true)
-}
-
-/**
- * What `sync` adds for Claude Code next to the skills: the station agents, owned through the claude skills
- * manifest. Without the claude target, what an earlier sync wrote is removed. A settings file is the user's own.
- */
-function syncClaudeCodeExtras(params: {
-	cwd: string
-	claudeIsTarget: boolean
-	vendor: VendorId | undefined
-	/** `dialecte-lot` is shipped but this consumer sync left it out. */
-	lotLeftOut: boolean
-}): void {
-	const { cwd, claudeIsTarget } = params
-	const manifest = readSyncManifest(join(cwd, AGENT_SKILL_FOLDERS.claude))
-	const vendor = params.vendor ?? manifest.vendor
-	// the agents point at the skills: without dialecte-lot installed for Claude Code there is nothing to point at
-	const hasLot = claudeIsTarget && manifest.installed.includes(LOT_SKILL)
-	const plan = hasLot
-		? planStationAgents({ vendor: vendor !== undefined && isVendorId(vendor) ? vendor : undefined })
-		: { kind: 'files' as const, files: [] }
-	const agents = syncStationAgents({ cwd, plan })
-	for (const name of agents.written) printInfo(`✅ ${CLAUDE_AGENTS_FOLDER}/${name}`)
-	for (const name of agents.removed)
-		printInfo(`🗑  ${CLAUDE_AGENTS_FOLDER}/${name}  (no longer produced)`)
-	for (const path of agents.conflicts)
-		printProblem(`⚠️  ${path} exists and was not written by sync: left untouched`)
-	if (claudeIsTarget && !hasLot)
-		printInfo(
-			params.lotLeftOut
-				? 'no station agents: they come with the contributor skills (--contributing)'
-				: `no station agents: no dependency ships the ${LOT_SKILL} skill`,
-		)
-	if (hasLot && agents.skippedReason) printInfo(agents.skippedReason)
-}
-
-/** The session-start check in the project's `AGENTS.md`, for every agent: independent of the claude target. */
-function syncAgentsCheck(params: {
-	argv: string[]
-	cwd: string
-	enabled: boolean
-}): SyncResult['agentsFile'] {
-	if (hasFlag(params.argv, 'no-agents-file')) {
-		printInfo(AGENTS_LEFT_ALONE_LINE)
-		return 'left-alone'
-	}
-	const state = syncAgentsFileCheck({
-		cwd: params.cwd,
-		enabled: params.enabled,
-		create: hasFlag(params.argv, 'agents-file'),
-	})
-	printAgentsFileState(state)
-	return state
-}
-
-/** The one line a state of the `AGENTS.md` section prints; `missing` and `absent` print none here. */
-function printAgentsFileState(state: AgentsFileCheckState): void {
-	switch (state) {
-		case 'created':
-			return printInfo(AGENTS_CREATED_LINE)
-		case 'added':
-			return printInfo(AGENTS_ADDED_LINE)
-		case 'updated':
-			return printInfo(AGENTS_UPDATED_LINE)
-		case 'unchanged':
-			return printInfo(AGENTS_UNCHANGED_LINE)
-		case 'kept':
-			return printInfo(AGENTS_LEFT_IN_PLACE_LINE)
-		case 'unclosed':
-			return printProblem(AGENTS_UNCLOSED_LINE)
-		case 'missing':
-		case 'absent':
-			return
-		default:
-			state satisfies never
-	}
+function printSyncLines(lines: readonly SyncLine[]): void {
+	for (const { stream, line } of lines) printLines({ stream, lines: [line] })
 }
 
 /** Rewrites the stale generated blocks and formats the pages written; 1 on an unknown or unclosed block. */

@@ -35,6 +35,7 @@ import {
 	PYTHON_REBUILT_FOLDERS,
 	STATUS_WITH_ORIGINAL_PATH,
 } from './removable-ignored.constants.ts'
+import { isSyncOwned } from './sync-owned.ts'
 
 import type { CountedArchive } from '../handover/archived-declarations.types.ts'
 import type { StoreEntry } from '../handover/handover.types.ts'
@@ -49,7 +50,7 @@ import type { Stats } from 'node:fs'
 /**
  * For one worktree, the ignored entries `git worktree remove` would delete that are not kept elsewhere: rebuilt
  * folders and names, folders the package declares rebuilt, `.dialecte/` views and empty or archived declarations,
- * and files byte-equal (mode included) to the main checkout's. What is left is what keeps the worktree.
+ * what a skills sync owns there (`isSyncOwned`), and files byte-equal (mode included) to the main checkout's. What is left is what keeps the worktree.
  */
 export function removableIgnored(params: RemovableIgnoredParameters): RemovableIgnoredResult {
 	const { worktree, main } = params
@@ -154,6 +155,7 @@ function keptUnder(params: { walk: IgnoredWalk; path: string }): string[] {
 			inside: segments.slice(dialecteIndex + 1).join('/'),
 		})
 	if (isDeclaredRebuilt({ walk, path, spelled })) return []
+	if (isSyncOwned({ walk, path, status })) return []
 	if (isInToolRebuiltFolder({ walk, path, isFolder })) return []
 	// a rebuilt folder below the root: kept as a whole, never read
 	if (isFolder && REBUILT_IGNORED_FOLDERS.some((folder) => `/${spelled}`.endsWith(`/${folder}`)))
