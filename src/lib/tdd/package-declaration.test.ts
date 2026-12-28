@@ -345,4 +345,29 @@ describe('the readers of the declaration over an unread one', () => {
 			])
 		},
 	)
+
+	it(
+		'a lot start over a plan with a wiring table, the base build config git cannot read → a wiring refusal on the plan',
+		{ timeout: STORE_CASE_TIMEOUT },
+		() => {
+			const { workspace, briefPath } = createWiringWorkspace({
+				files: { 'package.json': manifestText(BASE_DIALECTE), [CONFIG]: '{}\n' },
+			})
+			const commit = git({
+				root: workspace.repository,
+				args: ['rev-parse', '--short', 'main'],
+			}).trim()
+			loseBaseBlob({ root: workspace.repository, path: CONFIG })
+
+			const result = checkBrief({ briefPath, caseInsensitive: false })
+
+			expect(result.refused.filter((refusal) => refusal.rule === 'wiring')).toEqual([
+				{
+					rule: 'wiring',
+					field: 'plan',
+					detail: expect.stringMatching(lostTextOf(`${CONFIG} at the lot base ${commit}`)),
+				},
+			])
+		},
+	)
 })

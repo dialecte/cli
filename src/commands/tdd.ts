@@ -3264,7 +3264,7 @@ async function runArrivedFiles(params: {
 		refusesOutsideErrors: true,
 	})
 	if ('failure' in modules) return modules
-	const { root, packageJson, declaration, syncOutputs } = context
+	const { root, declaration, syncOutputs } = context
 	const listed = readRunCases({ root, declaration, syncOutputs, modules, files })
 	const zeroCases = judgeZeroCaseFiles({
 		root,

@@ -9,9 +9,10 @@ import { forecastLot } from '../coordination/forecast.ts'
 import { errorTextOf } from '../error-reason.ts'
 import { WORKTREE_ADD_STEP } from '../events/lot-report.constants.ts'
 import { readEvents } from '../events/read-events.ts'
-import { branchExists, mainCheckoutAt, readGit } from '../git.ts'
+import { branchExists, mainCheckoutAt, probeFileAtRef, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
+import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
@@ -937,11 +938,12 @@ function wiringFaults(params: {
 	const scope = Array.isArray(params.value.scope) ? (params.value.scope as string[]) : []
 	if (planText === undefined) return []
 	const table = wiringTableOf({ text: planText })
-	const unread =
-		table.faults.length === 0 && brief && root && commit
-			? unreadDeclarationRefusals({ root, commit })
-			: []
-	if (unread.length > 0) return unread
+	if (table.faults.length === 0 && brief && root && commit) {
+		// the start reads this manifest itself: its refusal names the read, and no path is judged without it
+		if ('failed' in probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE })) return []
+		const unread = unreadDeclarationRefusals({ root, commit })
+		if (unread.length > 0) return unread
+	}
 	const faults: WiringBriefFault[] =
 		table.faults.length > 0 || !brief || !root || !commit
 			? table.faults
