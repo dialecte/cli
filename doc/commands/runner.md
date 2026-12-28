@@ -28,9 +28,9 @@ runner - Run the station a lot names next as one session of the pinned agent
   run - on the agent, one plain listed command runs without asking: every station pwd and ls
         [<path>], a station that judges also git status, diff, log and show; any other command waits
         for a person or is refused, and no listed command runs the code of the lot or the cli
-  run - a tool call that completed with no permission request, other than a read, a search, a
-        thought or a skill load, ends the station as failed: the turn is cancelled, and what the
-        call did is not undone
+  run - on the agent, a tool call that completed with no permission request, other than a read, a
+        search, a thought or a skill load, ends the station as failed: the turn is cancelled, and
+        what the call did is not undone
   a --fallback print run's tokens show as a lower bound in lot report: its start names the command
     executor and its end carries no runner record
   list - the sessions that run now, each with its lot and station

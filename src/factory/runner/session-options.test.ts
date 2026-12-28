@@ -197,7 +197,7 @@ describe('acp-generic profile loadsSkill', () => {
 			toolCallId: 'call-1',
 			_meta: { claudeCode: { toolName: 'Skill' } },
 		}
-		expect(ACP_GENERIC_PROFILE.loadsSkill?.({ update })).toBe(false)
+		expect(ACP_GENERIC_PROFILE.loadsSkill({ update })).toBe(false)
 	})
 })
 

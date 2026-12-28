@@ -101,7 +101,7 @@ describe('the command map: runner', () => {
 	it('the run and answer notes -> which calls are asked for and which are not', () => {
 		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
 
-		expect(notes.filter((note) => /^(run - on the agent,|answer - )/u.test(note))).toEqual([
+		expect(notes.filter((note) => /^(run - on the agent, one |answer - )/u.test(note))).toEqual([
 			'run - on the agent, one plain listed command runs without asking: every station pwd and ls [<path>], a station that judges also git status, diff, log and show; any other command waits for a person or is refused, and no listed command runs the code of the lot or the cli',
 			"answer - of the requests the agent sends, those the station's rule does not answer are held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled",
 		])
@@ -110,8 +110,8 @@ describe('the command map: runner', () => {
 	it('the run note of a call never asked for -> which calls end the station, and what stays done', () => {
 		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
 
-		expect(notes.filter((note) => note.startsWith('run - a tool call'))).toEqual([
-			'run - a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends the station as failed: the turn is cancelled, and what the call did is not undone',
+		expect(notes.filter((note) => note.startsWith('run - on the agent, a tool call'))).toEqual([
+			'run - on the agent, a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends the station as failed: the turn is cancelled, and what the call did is not undone',
 		])
 	})
 
