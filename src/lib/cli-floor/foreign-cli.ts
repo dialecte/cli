@@ -1,11 +1,14 @@
 /**
  * Whether the running cli is foreign to the project of the folder it runs in: a project that depends on the cli is
- * served by its own install, never by the npx cache or by the install of a folder above its repository.
+ * served by its own install (a member of a workspace by the workspace's), never by the npx cache or by the install of
+ * a folder above its repository.
  */
-import { dirname, join, sep } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, dirname, join, sep } from 'node:path'
 
 import { onDiskPathOf } from '../file-system.ts'
-import { mainCheckoutAt } from '../git.ts'
+import { GIT_FOLDER_NAME } from '../git-hooks.constants.ts'
+import { commonGitFolderOf } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { DECLARING_FIELDS, PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
@@ -38,12 +41,15 @@ export function foreignCliAnswerOf(params: {
 	if (!cached && !paths.some((path) => segmentsOf(path).includes(MODULES_FOLDER))) return undefined
 
 	const folder = onDiskPathOf(cwd)
+	// the project's own install always runs: answered from the files, before any git process
+	const nearest = dependentRootOf({ folder, top: undefined })
+	if (nearest === undefined || isOwnInstall({ running, root: nearest })) return undefined
 	const top = workTreeTopOf(folder)
 	const root = dependentRootOf({ folder, top: top === undefined ? undefined : onDiskPathOf(top) })
 	if (root === undefined) return undefined
 	const place = cached
 		? FOREIGN_PLACE_NPX_CACHE
-		: top !== undefined && isAboveRepository({ paths, top: onDiskPathOf(top) })
+		: top !== undefined && isAboveRepository({ paths, top: onDiskPathOf(top), root })
 			? FOREIGN_PLACE_ABOVE
 			: undefined
 	if (place === undefined) return undefined
@@ -80,18 +86,54 @@ function dependentRootOf(params: { folder: string; top: string | undefined }): s
 	}
 }
 
+/** What runs is the package's own `node_modules/@dialecte/cli`, both read by their real paths. */
+function isOwnInstall(params: { running: RunningCli; root: string }): boolean {
+	const { realPath } = params.running
+	if (realPath === undefined) return false
+	const install = onDiskPathOf(join(params.root, MODULES_FOLDER, CLI_PACKAGE))
+	return isInside({ path: onDiskPathOf(realPath), folder: install })
+}
+
 /**
- * One of the paths is in the `node_modules` of a folder that holds the work tree's `top`, that folder not being the
- * main checkout of the repository: a linked worktree inside it uses its install.
+ * The paths are in the `node_modules` of folders that hold the work tree's `top`, none of which serves the project: a
+ * workspace that links the package at `root` among its dependencies, or a checkout of the repository of `top`.
  */
-function isAboveRepository(params: { paths: readonly string[]; top: string }): boolean {
+function isAboveRepository(params: {
+	paths: readonly string[]
+	top: string
+	root: string
+}): boolean {
+	const { top, root } = params
 	const above = params.paths
 		.flatMap(modulesHoldersOf)
 		.map(onDiskPathOf)
-		.filter((holder) => isInside({ path: params.top, folder: holder }))
+		.filter((holder) => isInside({ path: top, folder: holder }))
 	if (above.length === 0) return false
-	const main = mainCheckoutAt({ folder: params.top, topLevelOnly: true })
-	return above.some((holder) => main === undefined || holder !== onDiskPathOf(main))
+	const manifest = manifestOf({ text: textOf({ path: join(root, PACKAGE_MANIFEST_FILE) }) })
+	// npm links a member that has no name by its folder's
+	const name = manifest?.name ?? basename(root)
+	if (above.some((holder) => onDiskPathOf(join(holder, MODULES_FOLDER, name)) === root))
+		return false
+	return !above.some((holder) => isOfRepository({ holder, top }))
+}
+
+/** `holder` shares the git folder of `top`, or git cannot tell: a false refusal is worse than a miss. */
+function isOfRepository(params: { holder: string; top: string }): boolean {
+	if (!isUnderGit(params.holder)) return false
+	try {
+		const [own, held] = [params.top, params.holder].map((folder) =>
+			onDiskPathOf(commonGitFolderOf(folder)),
+		)
+		return own === held
+	} catch {
+		return true
+	}
+}
+
+/** A `.git` stands at `folder` or above it: without one there is no repository to ask git about. */
+function isUnderGit(folder: string): boolean {
+	if (existsSync(join(folder, GIT_FOLDER_NAME))) return true
+	return dirname(folder) !== folder && isUnderGit(dirname(folder))
 }
 
 /** Each folder whose `node_modules` holds `path`. */
