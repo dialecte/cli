@@ -1,7 +1,9 @@
 /** What the judgement run cases share: a run ready on the fake agent, its turns, and what stops it. */
 import { join } from 'node:path'
 
+import { createFakeClock } from '../../../../test/fake-clock.ts'
 import { createSystemClock } from '../../../lib/progress/system-clock.ts'
+import { eventually, promptTextsOf } from '../../runner/__tests__/chat-kit.ts'
 import { fakeClaudeRowOf } from '../../runner/__tests__/fake-agent-row.ts'
 import { shortStateHome } from '../../runner/__tests__/relay-kit.ts'
 import { vocabularyFixtureOf } from '../../runner/__tests__/station-kit.ts'
@@ -126,6 +128,43 @@ export function judgementRunOf(params: RunCase = {}) {
 	return { run, fake, folders, subject, tree, bytes, started }
 }
 
+/** A turn that says nothing until the runner cancels it. */
+export const SILENT_TURN: FakeTurn = {
+	steps: [{ kind: 'wait-for-cancel' }],
+	end: { kind: 'cancelled' },
+}
+
+/**
+ * A run on a fake clock whose last turn is silent: the time passes the stall bound only once the agent has that
+ * turn's prompt, the stall timer armed before it was sent. The wait has no bound of its own, and ends with a run that
+ * ends before the prompt.
+ */
+export function silentRunOf(params: { turns: readonly FakeTurn[] }) {
+	const { turns } = params
+	const clock = createFakeClock()
+	const stallMs = 200
+	const judged = judgementRunOf({
+		turns: () => turns,
+		deps: (base) => ({ clock, bounds: { ...base.bounds, stallMs } }),
+	})
+	const { fake } = judged
+	async function run() {
+		let isOver = false
+		function over(): void {
+			isOver = true
+		}
+		const running = judged.run()
+		void running.then(over, over)
+		await eventually({
+			check: () => isOver || promptTextsOf(fake).length === turns.length,
+			milliseconds: Number.POSITIVE_INFINITY,
+		})
+		clock.advance(stallMs)
+		return running
+	}
+	return { run, fake }
+}
+
 /** Each thing that stops a run before its agent, from the last one looked at to the first. */
 export const NOT_INSTALLED: RunCase = { deps: () => ({ findExecutable: () => undefined }) }
 export function noTierDepsOf(base: JudgementDeps) {
@@ -137,6 +176,14 @@ export function noTreeDepsOf(base: JudgementDeps) {
 }
 export function noFileDepsOf(base: JudgementDeps) {
 	return { ...noTreeDepsOf(base), subjectOf: () => ({ why: 'it is empty' }) }
+}
+
+export const TIER_LINE =
+	'the profile claude-code cannot resolve the tier standard to a model it offers (the personal key models may name it)'
+
+export const UNKNOWN_KIND = {
+	refusal: 'judgement-kind-unknown',
+	line: 'there is no judgement kind nope: the kinds are design-facts, other-kind',
 }
 
 export function brokenKindOf() {
@@ -185,12 +232,6 @@ export const FIRST_PROMPT_FAILURES: {
 	outcome: Record<string, unknown>
 }[] = [
 	{
-		name: 'a turn silent past the stall bound',
-		turns: [{ steps: [{ kind: 'wait-for-cancel' }], end: { kind: 'cancelled' } }],
-		bounds: { stallMs: 200 },
-		outcome: { kind: 'stalled', silentMs: expect.any(Number) },
-	},
-	{
 		name: 'a context over the budget',
 		turns: [USED_UP],
 		bounds: { budget: { ...RUN_BUDGET, maxContextTokens: 1_000 } },
@@ -222,19 +263,12 @@ export const FIRST_PROMPT_FAILURES: {
 export const SECOND_PROMPT_FAILURES: {
 	name: string
 	second: FakeTurn
-	bounds?: Partial<JudgementDeps['bounds']>
 	outcome: Record<string, unknown>
 }[] = [
 	{
 		name: 'the agent exiting',
 		second: { steps: [], end: { kind: 'exit', code: 1 } },
 		outcome: { kind: 'exited' },
-	},
-	{
-		name: 'silence past the stall bound',
-		second: { steps: [{ kind: 'wait-for-cancel' }], end: { kind: 'cancelled' } },
-		bounds: { stallMs: 200 },
-		outcome: { kind: 'stalled' },
 	},
 	{
 		name: 'a sound answer on a turn that ran out of tokens',
