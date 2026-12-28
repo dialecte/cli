@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 
 import { spyStreams } from '../../test/stream-spies.ts'
-import { thrownBy } from '../../test/thrown-by.ts'
 import { runSync, runSyncCommand } from './skills.ts'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -127,27 +126,72 @@ describe('a claude-target sync writes no session hook', () => {
 })
 
 describe('an option skills sync does not know', () => {
-	const KNOWN =
-		'--agent, --copy, --from, --contributing, --no-contributing, --vendor, --agents-file, --no-agents-file'
-	const refused = {
-		'--no-session-check': `skills sync: unknown option --no-session-check (known: ${KNOWN})`,
-		'--no-such-option': `skills sync: unknown option --no-such-option (known: ${KNOWN})`,
+	/** The whole refusal: its first line, then the usage section of `skills`. */
+	function refusalOf(line: string): string {
+		return [
+			line,
+			'',
+			'skills - Agent skills shipped in skills/<name>/: sync | generate | check | changed',
+			'',
+			'  dialecte skills sync [--agent claude,copilot,agents] [--copy] [--from <workspace>] [--contributing | --no-contributing] [--vendor <id>] [--agents-file | --no-agents-file]',
+			'  dialecte skills generate [zero-config flags]',
+			'  dialecte skills check [--workspace <dir>] [zero-config flags]',
+			'  dialecte skills changed [--base <ref>]',
+			'',
+			'  sync - install the consumer skills of your dependencies (or of local checkouts) for your agents;',
+			'         --contributing adds the contributor skills, remembered until --no-contributing; remembers',
+			'         the model vendor; with the contributor skills, a doctor --brief session-start check in',
+			'         AGENTS.md and the station agents; a missing AGENTS.md is created only on a yes or with',
+			'         --agents-file, the section is never removed, and --no-agents-file leaves AGENTS.md alone;',
+			'         an unknown option is refused',
+			'  generate - rewrite the generated blocks (verb map, method index, hook files) from the source',
+			'  check - fail on a cited API / path / npm script / cli invocation that does not exist, or a stale',
+			'          block',
+			'  changed - per skill, hand-written change (evals due) or generated blocks only',
+			"  in a linked worktree of the cli's own repository, check judges commands and stations by that",
+			"    worktree's doc/commands/surface.json, or by the running cli's own lists when that file is absent",
+			'    or unreadable',
+			'',
+			'e.g. dialecte skills sync --agent claude',
+		].join('\n')
 	}
-	for (const [option, message] of Object.entries(refused))
-		it(`${option} -> refused by name, nothing written`, () => {
-			const error = thrownBy(() =>
-				runSync({
-					argv: ['--agent', 'claude', '--agents-file', option],
-					cwd: root,
-					vendor: 'anthropic',
-				}),
-			)
 
-			expect({
-				message: error?.message,
-				written: ['.claude', '.agents', 'AGENTS.md'].filter((path) => existsSync(join(root, path))),
-			}).toEqual({ message, written: [] })
+	/** What `skills sync` with `argv` answered (an error: its message) and what it wrote. */
+	async function refusedSync(argv: string[]) {
+		const answer = await runSyncCommand({
+			argv,
+			cwd: root,
+			interactive: false,
+			input: new PassThrough(),
+			output: new PassThrough(),
+		}).catch((error: Error) => error.message)
+		const written = ['.claude', '.agents', 'AGENTS.md'].filter((path) =>
+			existsSync(join(root, path)),
+		)
+		return { answer, written }
+	}
+
+	for (const option of ['--no-session-check', '--no-such-option'])
+		it(`${option} -> refused by name, nothing written`, async () => {
+			const refused = await refusedSync(['--agent', 'claude', '--agents-file', option])
+
+			expect(refused).toEqual({
+				answer: { exitCode: 2, output: refusalOf(`skills: unknown option ${option}`) },
+				written: [],
+			})
 		})
+
+	it.each(['--agent', '--from', '--vendor'])(
+		'%s given last without its value -> refused, nothing written',
+		async (option) => {
+			const refused = await refusedSync(['--agents-file', option])
+
+			expect(refused).toEqual({
+				answer: { exitCode: 2, output: refusalOf(`skills: ${option} needs a value`) },
+				written: [],
+			})
+		},
+	)
 
 	it('on a terminal, no vendor known -> refused before any question, nothing written', async () => {
 		const input = new PassThrough()
@@ -156,19 +200,16 @@ describe('an option skills sync does not know', () => {
 		let asked = ''
 		output.on('data', (chunk) => (asked += String(chunk)))
 
-		const message = await runSyncCommand({
+		const answer = await runSyncCommand({
 			argv: ['--agent', 'claude', '--no-session-check'],
 			cwd: root,
 			interactive: true,
 			input,
 			output,
-		}).then(
-			() => undefined,
-			(error: Error) => error.message,
-		)
+		}).catch((error: Error) => error.message)
 
-		expect({ message, asked, written: existsSync(join(root, '.claude')) }).toEqual({
-			message: `skills sync: unknown option --no-session-check (known: ${KNOWN})`,
+		expect({ answer, asked, written: existsSync(join(root, '.claude')) }).toEqual({
+			answer: { exitCode: 2, output: refusalOf('skills: unknown option --no-session-check') },
 			asked: '',
 			written: false,
 		})

@@ -111,7 +111,7 @@ function isAboveRepository(params: {
 	if (above.length === 0) return false
 	const manifest = manifestOf({ text: textOf({ path: join(root, PACKAGE_MANIFEST_FILE) }) })
 	// npm links a member that has no name by its folder's
-	const name = manifest?.name ?? basename(root)
+	const name = typeof manifest?.name === 'string' ? manifest.name : basename(root)
 	if (above.some((holder) => onDiskPathOf(join(holder, MODULES_FOLDER, name)) === root))
 		return false
 	return !above.some((holder) => isOfRepository({ holder, top }))

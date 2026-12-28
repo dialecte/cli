@@ -18,6 +18,7 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { API_JSON_FILE } from '../lib/api/api-json.constants.ts'
 import { buildApiJson, renderApiJson } from '../lib/api/api-json.ts'
+import { unknownOptionRefusal } from '../lib/command-map/verb-options.ts'
 import { getArg, hasFlag, resolveTargets, tsconfigOf } from '../lib/config.ts'
 import { discoverExports, discoverMethods } from '../lib/discover.ts'
 import { discoveryEntry } from '../lib/discovery-entry.ts'
@@ -27,7 +28,7 @@ import { askVendor } from '../lib/models/ask-vendor.ts'
 import { listManifestFolders, readRememberedVendor } from '../lib/models/remembered-vendor.ts'
 import { resolveSyncVendor } from '../lib/models/resolve-sync-vendor.ts'
 import { isVendorId } from '../lib/models/vendor-id.ts'
-import { printLines, printOut, textOf } from '../lib/print/print.ts'
+import { endedOf, printLines, printOut, textOf } from '../lib/print/print.ts'
 import { readProfile } from '../lib/profile/profile.ts'
 import {
 	findQuotedSentences,
@@ -92,8 +93,6 @@ import {
 	ignoredSkillLine,
 	METHOD_DISCOVERY_DEPTH,
 	SUBCOMMAND_NAMES,
-	SYNC_OPTIONS,
-	unknownOptionRefusal,
 } from './skills.constants.ts'
 
 import type { CommandOutput } from '../lib/command-output.types.ts'
@@ -122,7 +121,9 @@ export async function run(argv: string[]): Promise<void> {
 			output: process.stdout,
 			runningPackage: findPackageFolder(),
 		})
-		printOut({ stream: 'stderr', text: result.output, ending: 'as-is' })
+		// a refusal comes without its last line feed, the sync's own lines with theirs
+		const text = result.exitCode === 0 ? result.output : endedOf(result.output)
+		printOut({ stream: 'stderr', text, ending: 'as-is' })
 		process.exitCode = result.exitCode
 		return
 	}
@@ -171,7 +172,8 @@ export async function runSyncCommand(params: {
 	runningPackage?: string
 }): Promise<CommandOutput> {
 	// refused before the vendor is asked: a person never answers a prompt for a sync that does not run
-	refuseUnknownOption(params.argv)
+	const refusal = unknownOptionRefusal({ name: 'skills', argv: ['sync', ...params.argv] })
+	if (refusal) return { output: refusal.output, exitCode: 2 }
 	refuseNoContributing({ argv: params.argv, cwd: params.cwd })
 	refuseAgentsFileClash(params.argv)
 	const choice = await chooseVendor(params)
@@ -255,7 +257,6 @@ export function runSync(params: {
 	runningPackage?: string
 }): SyncResult {
 	const { argv, cwd } = params
-	refuseUnknownOption(argv)
 	const agents = getArg(argv, 'agent')?.split(',') ?? [...DEFAULT_AGENTS]
 	const unknownAgents = agents.filter((agent) => !AGENT_SKILL_FOLDERS[agent])
 	if (unknownAgents.length)
@@ -334,14 +335,6 @@ export function runSync(params: {
 	if (sources.length === 0 && missingDependencies.length === 0)
 		printInfo('No dependency ships skills (look for skills/<name>/SKILL.md).')
 	return { agentsFile }
-}
-
-/** An option `skills sync` does not know throws, so it is never ignored in silence. */
-function refuseUnknownOption(argv: string[]): void {
-	const unknown = argv.find(
-		(argument) => argument.startsWith('--') && !SYNC_OPTIONS.includes(argument),
-	)
-	if (unknown !== undefined) throw new Error(unknownOptionRefusal(unknown))
 }
 
 /** `--agents-file` with `--no-agents-file` throws. */

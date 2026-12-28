@@ -271,7 +271,7 @@ function storeMember(member: string) {
 }
 
 /** A workspace `ws` with its install; the package `at`, in the repository `packages/a`, linked as `linked`. */
-function workspace(params: { name?: string; linked: string; at?: string; plain?: boolean }) {
+function workspace(params: { name?: unknown; linked: string; at?: string; plain?: boolean }) {
 	const root = { 'package.json': '{}' }
 	if (params.plain) folder({ path: 'ws', files: root })
 	else repository({ path: 'ws', files: root })
@@ -310,7 +310,6 @@ describe('foreignCliAnswerOf: an install that serves the project', () => {
 			"a worktree of a clone whose git folder is apart, run by the main checkout's install": () => {
 				repository({ path: 'repo' })
 				const args = ['init', '-q', '--separate-git-dir', join(base, 'apart')]
-				// dialecte-allow raw-git-repository: moves the git folder of a scratch repository
 				git({ root: join(base, 'repo'), args })
 				worktree({ of: 'repo', path: '.worktrees/one' })
 				return { cwd: 'repo/.worktrees/one', invoked: `repo/${BIN}` }
@@ -387,6 +386,9 @@ describe('foreignCliAnswerOf: an install in the repository of the work tree', ()
 })
 
 describe('foreignCliAnswerOf: a workspace above the repository', () => {
+	it('a member whose name is no string, linked by its folder → none', () => {
+		expect(foreignCliAnswerOf(started(workspace({ name: 5, linked: 'a' })))).toBeUndefined()
+	})
 	it('a repository inside the workspace that is no member, under the name of one → refused', () => {
 		workspace({ name: 'a', linked: 'a' })
 		const manifest = { name: 'a', dependencies: { '@dialecte/cli': '1' } }
