@@ -21,7 +21,7 @@ const SHOW_CASES = {
 		{
 			words: ['--json'],
 			standing:
-				'{"required":true,"reasons":[{"kind":"shared","glob":"src/lib/store/**","path":"src"}],"state":"unapproved","by":null,"uncovered":[],"verdict":{"state":"ready","files":["critic-1.md"]}}',
+				'{"schema":1,"design":{"required":true,"reasons":[{"kind":"shared","glob":"src/lib/store/**","path":"src"}],"state":"unapproved","by":null,"uncovered":[]},"verdict":{"state":"ready","files":["critic-1.md"]}}',
 			noted: false,
 		},
 }
