@@ -3,12 +3,15 @@
  * `unregistered-refusal` finding and no `invalid-allow` finding (an allow comment cannot silence the rule).
  * @guard
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { createPackageCopy } from '../../../test/package-copy.ts'
+import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { PACKAGE_COPY_TIMEOUT, STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { checkRules } from './check-rules.ts'
+import { QUERY_NAMES_CACHE_FILE } from './query-names.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -24,17 +27,25 @@ function readCoveredList(): string[] {
 }
 
 describe('the covered modules of the keyed refusals', { timeout: STORE_CASE_TIMEOUT }, () => {
-	it('every covered module → no unregistered-refusal finding, no invalid-allow finding', () => {
-		const covered = readCoveredList()
+	it(
+		'every covered module → no unregistered-refusal finding, no invalid-allow finding',
+		{ timeout: PACKAGE_COPY_TIMEOUT },
+		() => {
+			const covered = readCoveredList()
+			// `checkRules` writes its names cache into the git folder of the package it judges: a copy's
+			const root = createPackageCopy({ root: temporaryFolder('dialecte-package-copy-') })
 
-		// an empty list would make `checkRules` judge the changed files instead
-		expect(covered.length).toBeGreaterThan(0)
-		expect(
-			checkRules({ root: PACKAGE_ROOT, givenFiles: covered, environment: {} }).findings.filter(
-				(finding) => GUARDED_RULES.includes(finding.rule),
-			),
-		).toEqual([])
-	})
+			// an empty list would make `checkRules` judge the changed files instead
+			expect(covered.length).toBeGreaterThan(0)
+			expect(covered.filter((path) => !existsSync(join(root, path)))).toEqual([])
+			expect(
+				checkRules({ root, givenFiles: covered, environment: {} }).findings.filter((finding) =>
+					GUARDED_RULES.includes(finding.rule),
+				),
+			).toEqual([])
+			expect(existsSync(join(root, '.git', QUERY_NAMES_CACHE_FILE))).toBe(true)
+		},
+	)
 
 	it('the modules of the session read and of the session verbs are covered, by their full paths', () => {
 		const expected = [

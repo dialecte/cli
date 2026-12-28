@@ -43,3 +43,9 @@ export const SUITE_GIT_CONFIG_FILE = join(import.meta.dirname, 'suite.gitconfig'
  * folder never created, so npx finds no machine-global package.
  */
 export const SUITE_NPM_PREFIX_FOLDER = 'npm-prefix-absent'
+
+/**
+ * The folder name, inside the suite's guarded temporary folder, npm's cache points at for the whole suite: no test
+ * reads the person's cache.
+ */
+export const SUITE_NPM_CACHE_FOLDER = 'npm-cache'
