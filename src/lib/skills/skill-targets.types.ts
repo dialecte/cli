@@ -19,10 +19,18 @@ export type SkillTargetsParams = {
 	env: Readonly<Record<string, string | undefined>>
 }
 
-/** What a sync of a worktree is asked with, beyond its targets. */
+export type SyncChoicesParams = SkillTargetsParams & {
+	/** The targets a sync may write, in the folders' order. */
+	targets: readonly SkillTarget[]
+}
+
+/** The targets one sync writes, with the vendor it remembers in them. */
+export type SyncGroup = { targets: SkillTarget[]; vendor: VendorId | undefined }
+
+/** What the syncs of a worktree are asked with. */
 export type SyncChoices = {
-	/** The vendor known here, in the main checkout or from the single vendor of a detected host. */
-	vendor: VendorId | undefined
+	/** One per vendor the targets remember, claude's first. */
+	groups: SyncGroup[]
 	/** A manifest of the main checkout says the contributor skills are installed. */
 	contributing: boolean
 }

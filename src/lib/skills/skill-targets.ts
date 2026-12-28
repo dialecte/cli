@@ -7,6 +7,7 @@ import { readGit } from '../git.ts'
 import { detectAgentHosts } from '../models/detect-agent-hosts.ts'
 import { VENDOR_HOSTS } from '../models/model-tiers.constants.ts'
 import { listManifestFolders, readRememberedVendor } from '../models/remembered-vendor.ts'
+import { isVendorId } from '../models/vendor-id.ts'
 import { CLAUDE_AGENTS_FOLDER } from '../stations/station-agents.constants.ts'
 import { CLAUDE_TARGET } from './skill-targets.constants.ts'
 import { AGENT_SKILL_FOLDERS, MANIFEST_FILE } from './sync-skills.constants.ts'
@@ -18,6 +19,7 @@ import type {
 	SkillTargetKind,
 	SkillTargetsParams,
 	SyncChoices,
+	SyncChoicesParams,
 } from './skill-targets.types.ts'
 
 /**
@@ -43,18 +45,42 @@ export function isReachedThroughLink(params: { root: string; path: string }): bo
 	return names.some((_name, index) => isLink(join(params.root, ...names.slice(0, index + 1))))
 }
 
-/** The vendor (here, then the main checkout, then a detected host) and the main checkout's contributor choice. */
-export function syncChoicesOf(params: SkillTargetsParams): SyncChoices {
-	const { worktree, main, env } = params
+/**
+ * The targets grouped by the vendor each remembers, so that no sync changes it, and the main checkout's contributor
+ * choice. A target remembering none joins the first group; where none does, one group, its vendor the one known here,
+ * in the main checkout or from a detected host.
+ */
+export function syncChoicesOf(params: SyncChoicesParams): SyncChoices {
+	const { worktree, main, env, targets } = params
+	const remembered = targets.map((target) => ({
+		target,
+		vendor: vendorOfTarget({ worktree, main, folder: target.folder }),
+	}))
+	const first =
+		remembered.find((entry) => entry.vendor !== undefined)?.vendor ??
+		readRememberedVendor(worktree).vendor ??
+		readRememberedVendor(main).vendor ??
+		singleHostVendorOf({ env })
+	const groups = new Map<VendorId | undefined, SkillTarget[]>()
+	for (const { target, vendor = first } of remembered)
+		groups.set(vendor, [...(groups.get(vendor) ?? []), target])
 	return {
-		vendor:
-			readRememberedVendor(worktree).vendor ??
-			readRememberedVendor(main).vendor ??
-			singleHostVendorOf({ env }),
+		groups: [...groups].map(([vendor, grouped]) => ({ vendor, targets: grouped })),
 		contributing: listManifestFolders(main).some(
 			(folder) => readSyncManifest(join(main, folder)).contributing === true,
 		),
 	}
+}
+
+/** The known vendor the manifest of `folder` remembers in the worktree, else in the main checkout. */
+function vendorOfTarget(params: {
+	worktree: string
+	main: string
+	folder: string
+}): VendorId | undefined {
+	return [params.worktree, params.main]
+		.map((root) => readSyncManifest(join(root, params.folder)).vendor)
+		.find((vendor) => vendor !== undefined && isVendorId(vendor)) as VendorId | undefined
 }
 
 /** The one vendor the detected single-vendor hosts serve; undefined for none or several. */

@@ -18,8 +18,9 @@ worktree - A worktree ready to work in; prune what a merge left
         (the reason on the card), read against package-lock.json (the npm ci to run when it
         differs), hygiene baseline
   add - the skills of the new worktree are synced for each agent folder that a detected host, the
-        worktree or the main checkout asks for (no AGENTS.md, no prompt, no network), with the
-        vendor known in the worktree, the main checkout or from the detected host, and the
+        worktree or the main checkout asks for (no AGENTS.md, no prompt, no network), .claude/skills
+        and the other folders each with the vendor remembered in the worktree, else in the main
+        checkout (a folder remembering none takes another's, or the detected host's), and the
         contributor skills when the main checkout's manifest says so; in a linked worktree what the
         sync writes is excluded from git's lists, through the repository's shared exclude file. The
         card says it in its skills rows (none when no folder asks, and the --json form syncs without

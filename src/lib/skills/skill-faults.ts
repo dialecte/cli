@@ -25,7 +25,7 @@ import {
 } from './sync-skills.ts'
 
 import type { SkillFault, SkillsStartCheck } from './skill-faults.types.ts'
-import type { SkillTarget, SyncChoices } from './skill-targets.types.ts'
+import type { SkillTarget, SyncChoices, SyncGroup } from './skill-targets.types.ts'
 import type { SkillSource, SyncManifest } from './sync-skills.types.ts'
 
 /** The faults of the skills a sync of `folder` installs, against its manifest and the disk. */
@@ -92,7 +92,7 @@ function judgedCheckOf(params: {
 	)
 	if (targets.length === 0) return { kind: 'fine' }
 	const { sources } = discoverSkillSources({ cwd: worktree, runningPackage })
-	const choices = syncChoicesOf({ worktree, main, env })
+	const choices = syncChoicesOf({ worktree, main, env, targets })
 	const contributor = readProfile(worktree) === 'contributor'
 	const faults = targets.flatMap((target) =>
 		targetFaultsOf({ worktree, target, sources, choices, contributor }),
@@ -102,8 +102,10 @@ function judgedCheckOf(params: {
 		kind: 'out-of-sync',
 		worktree,
 		faults: faults.join('; '),
-		targets: targets.map((target) => target.agent).join(','),
-		options: syncOptionsOf({ targets, choices }),
+		syncs: choices.groups.map((group) => ({
+			targets: group.targets.map((target) => target.agent).join(','),
+			options: syncOptionsOf({ group, contributing: choices.contributing }),
+		})),
 	}
 }
 
@@ -141,14 +143,14 @@ function targetFaultsOf(params: {
 		manifest.installed.includes(LOT_SKILL) || writable.some((source) => source.name === LOT_SKILL)
 	const agents =
 		target.agent === CLAUDE_TARGET && holdsLot
-			? stationAgentsFaultOf({ worktree, vendor: choices.vendor })
+			? stationAgentsFaultOf({ worktree, vendor: choices.groups[0].vendor })
 			: undefined
 	return [skills, agents].filter((fault) => fault !== undefined)
 }
 
 function stationAgentsFaultOf(params: {
 	worktree: string
-	vendor: SyncChoices['vendor']
+	vendor: SyncGroup['vendor']
 }): string | undefined {
 	if (params.vendor === undefined)
 		return `${CLAUDE_AGENTS_FOLDER} holds no station agents and no model vendor is remembered: name the project's in the command`
@@ -156,9 +158,10 @@ function stationAgentsFaultOf(params: {
 }
 
 /** `--contributing` and `--vendor`: a vendor is named when known, and asked for when claude needs one. */
-function syncOptionsOf(params: { targets: readonly SkillTarget[]; choices: SyncChoices }): string {
-	const { vendor, contributing } = params.choices
-	const asked = params.targets.some((target) => target.agent === CLAUDE_TARGET)
+function syncOptionsOf(params: { group: SyncGroup; contributing: boolean }): string {
+	const { group, contributing } = params
+	const { vendor } = group
+	const asked = group.targets.some((target) => target.agent === CLAUDE_TARGET)
 		? `<${VENDOR_IDS.join('|')}>`
 		: undefined
 	const named = vendor ?? asked

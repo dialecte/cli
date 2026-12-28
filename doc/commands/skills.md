@@ -101,7 +101,7 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
 - **No session hook**: `skills sync` writes no hook and never edits `.claude/settings.json`. A hook an earlier sync
   wrote stays: delete it by hand if it runs `npx --no-install @dialecte/cli doctor --brief` or
   `npx @dialecte/cli doctor --brief` (the second can download a package). `skills sync` refuses an option it does not
-  know, naming the known ones. An option that takes a value (`--agent`,
+  know: it prints `skills: unknown option {option}` and the usage. An option that takes a value (`--agent`,
   `--from`, `--vendor`) given without one is refused too, with exit 2.
 - **Working on Dialecte**: `npx @dialecte/cli skills sync --from ../ --contributing` takes them from your local
   checkouts, the contributor skills included.

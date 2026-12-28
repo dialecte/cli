@@ -13,7 +13,12 @@ export type StationAgentFaults = { missing: string[]; stale: string[] }
 /** What a station start finds of a worktree's skills. */
 export type SkillsStartCheck =
 	| { kind: 'fine' }
-	/** A sync clears `faults`: its `--agent` value and the options after `--no-agents-file`. */
-	| { kind: 'out-of-sync'; worktree: string; faults: string; targets: string; options: string }
+	/** The syncs clear `faults`: of each, its `--agent` value and the options after `--no-agents-file`. */
+	| {
+			kind: 'out-of-sync'
+			worktree: string
+			faults: string
+			syncs: { targets: string; options: string }[]
+	  }
 	/** No command here is known to clear what stopped the reading. */
 	| { kind: 'unjudged'; worktree: string; reason: string }

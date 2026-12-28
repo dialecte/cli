@@ -184,10 +184,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           refuses (a lot that published meanwhile but has no worktree on disk yet has no work: the
           start goes on)
   start - the skills of the new worktree are synced for each agent folder that a detected host, the
-          worktree or the main checkout asks for (no AGENTS.md, no prompt, no network), with the
-          vendor known in the worktree, the main checkout or from the detected host, and the
-          contributor skills when the main checkout's manifest says so; in a linked worktree what
-          the sync writes is excluded from git's lists, through the repository's shared exclude
+          worktree or the main checkout asks for (no AGENTS.md, no prompt, no network),
+          .claude/skills and the other folders each with the vendor remembered in the worktree, else
+          in the main checkout (a folder remembering none takes another's, or the detected host's),
+          and the contributor skills when the main checkout's manifest says so; in a linked worktree
+          what the sync writes is excluded from git's lists, through the repository's shared exclude
           file. The start's notes say it, in text and --json (none when no folder asks): one for the
           folders synced (skills synced: <folders>), one for the dependencies not installed, whose
           skills are skipped (skills not installed, skipped (nothing removed): <names> - run npm
@@ -881,14 +882,15 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     folder holding no skills, a station agent missing or stale, or no model vendor known for the
     station agents. The line: lot station start: the skills in <worktree> are not in sync with this
     cli: <faults>; nothing started; run cd <worktree> && node <cli> skills sync --agent <targets>
-    --no-agents-file [--contributing] [--vendor <id>], then start again; the faults are joined by ;
-    in the order of the folders, and the vendor ids stand as <anthropic|openai|google|microsoft>
-    when the command needs one and none is known. An entry of your own, a folder reached through a
-    link, one HEAD holds and a simulated lot never refuse. When the skills cannot be judged (two
-    packages ship one skill, a skills manifest of the main checkout does not read) the start goes on
-    with one line, ! lot station: not checked: whether the skills of <worktree> follow this cli:
-    <reason>, and its event records that reason (unchecked); a skills manifest of the worktree that
-    does not read refuses the start as any failed read does
+    --no-agents-file [--contributing] [--vendor <id>], then start again (where the folders remember
+    two vendors, one such sync per vendor, joined by &&); the faults are joined by ; in the order of
+    the folders, and the vendor ids stand as <anthropic|openai|google|microsoft> when the command
+    needs one and none is known. An entry of your own, a folder reached through a link, one HEAD
+    holds and a simulated lot never refuse. When the skills cannot be judged (two packages ship one
+    skill, a skills manifest of the main checkout does not read) the start goes on with one line, !
+    lot station: not checked: whether the skills of <worktree> follow this cli: <reason>, and its
+    event records that reason (unchecked); a skills manifest of the worktree that does not read
+    refuses the start as any failed read does
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its

@@ -36,14 +36,19 @@ function syncedNotesOf(params: BootstrapSkillsParams): string[] {
 	const leftNotes = left.map((target) => leftNoteOf({ worktree, target }))
 	if (managed.length === 0) return leftNotes
 
-	const { vendor, contributing } = syncChoicesOf({ worktree, main, env })
-	const agents = managed.map((target) => target.agent).join(',')
-	const { leftPaths, missingDependencies, notExcluded } = syncCheckout({
-		argv: ['--agent', agents, '--no-agents-file', ...(contributing ? ['--contributing'] : [])],
-		cwd: worktree,
-		vendor,
-		runningPackage,
-	})
+	const { groups, contributing } = syncChoicesOf({ worktree, main, env, targets: managed })
+	const flags = ['--no-agents-file', ...(contributing ? ['--contributing'] : [])]
+	const synced = groups.map((group) =>
+		syncCheckout({
+			argv: ['--agent', agentsOf(group.targets), ...flags],
+			cwd: worktree,
+			vendor: group.vendor,
+			runningPackage,
+		}),
+	)
+	const leftPaths = synced.flatMap((result) => result.leftPaths)
+	const missingDependencies = [...new Set(synced.flatMap((result) => result.missingDependencies))]
+	const notExcluded = new Set(synced.flatMap((result) => result.notExcluded ?? []))
 	const paths = leftPaths.map((path) => relative(worktree, path)).sort()
 	return [
 		`skills synced: ${managed.map((target) => target.folder).join(', ')}`,
@@ -52,11 +57,16 @@ function syncedNotesOf(params: BootstrapSkillsParams): string[] {
 		...(paths.length
 			? [`skills left as they are: ${paths.join(', ')} (not installed by a sync)`]
 			: []),
-		...(vendor === undefined && holdsLotForClaude({ worktree, managed })
-			? [vendorNoteOf({ main, agents })]
+		...(groups[0].vendor === undefined && holdsLotForClaude({ worktree, managed })
+			? [vendorNoteOf({ main, agents: agentsOf(managed) })]
 			: []),
-		...(notExcluded === undefined ? [] : [notExcludedText(notExcluded)]),
+		...[...notExcluded].map((reason) => notExcludedText(reason)),
 	]
+}
+
+/** The `--agent` value of a sync of `targets`. */
+function agentsOf(targets: readonly SkillTarget[]): string {
+	return targets.map((target) => target.agent).join(',')
 }
 
 /** Why a target was not synced; for a committed one, the skills its manifest lists and the worktree does not hold. */

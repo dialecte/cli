@@ -84,6 +84,7 @@ import {
 	STATION_CONTENT_LINES,
 	STATION_LINES,
 	STATION_REFUSALS,
+	STATION_SKILLS_SYNC,
 	STATION_START_REFUSED_STATES,
 	STATION_VERB_WORD,
 } from './lot-station.constants.ts'
@@ -541,9 +542,14 @@ function skillsRefusalLineOf(check: Extract<SkillsStartCheck, { kind: 'out-of-sy
 			worktree: check.worktree,
 			faults: check.faults,
 			folder: shellWord(check.worktree),
-			cli: shellWord(entry),
-			targets: check.targets,
-			options: check.options,
+			syncs: check.syncs
+				.map((sync) =>
+					fillMessage({
+						template: STATION_SKILLS_SYNC,
+						values: { cli: shellWord(entry), ...sync },
+					}),
+				)
+				.join(' && '),
 		},
 	})
 }
