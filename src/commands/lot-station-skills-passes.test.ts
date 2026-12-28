@@ -8,6 +8,12 @@ import { join } from 'node:path'
 import { createStationLot, eventsOf } from '../../test/lot-station-workspace.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import {
+	claudeHostOwnSkillFolder,
+	noHostNoManifestSkillTwice,
+	ownSkillFolderStationVendor,
+	shipOneSkillTwice,
+} from '../../test/skills-station-given.ts'
+import {
 	commitAll,
 	commitForced,
 	createSkillsLot,
@@ -145,6 +151,18 @@ const startedRows: { name: string; given: () => StationLot; committed?: true }[]
 	{ name: 'a vendor that has no station agents -> started', given: vendorWithoutAgents },
 	{ name: "a user's own dialecte-lot folder -> started", given: ownSkillFolder },
 	{ name: "a user's own station agent -> started", given: ownStationAgent },
+	{
+		name: "a user's own dialecte-lot folder, a vendor with station agents -> started",
+		given: ownSkillFolderStationVendor,
+	},
+	{
+		name: 'no host, no manifest, two packages ship one skill -> started, nothing not checked',
+		given: noHostNoManifestSkillTwice,
+	},
+	{
+		name: "a claude host, no manifest, a user's own dialecte-lot folder -> started",
+		given: claudeHostOwnSkillFolder,
+	},
 	{ name: 'a skills folder that is a link -> started', given: linkedFolder },
 	{ name: 'a committed manifest, stale -> started', given: committedStale, committed: true },
 	{
@@ -223,20 +241,11 @@ describe('lot station start the walk or a broken manifest refuses -> today refus
 	)
 })
 
-/** Two dependencies of the worktree shipping one skill name. */
+/** A lot with a claude target whose dependencies ship one skill name twice. */
 function twoPackagesOneSkill(): StationLot {
 	const lot = createSkillsLot()
 	syncSkillsAt({ folder: lot.workspace.repository, agents: 'claude', vendor: 'openai' })
-	writeFiles({
-		root: lot.worktree,
-		files: {
-			'package.json': '{ "name": "scratch", "dependencies": { "a": "1", "b": "1" } }\n',
-			'node_modules/a/package.json': '{ "name": "a", "version": "1.0.0" }\n',
-			'node_modules/a/skills/shared/SKILL.md': '---\n',
-			'node_modules/b/package.json': '{ "name": "b", "version": "1.0.0" }\n',
-			'node_modules/b/skills/shared/SKILL.md': '---\n',
-		},
-	})
+	shipOneSkillTwice(lot)
 	return lot
 }
 

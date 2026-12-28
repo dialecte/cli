@@ -41,6 +41,9 @@ Every Dialecte package ships the agent skills that describe it in `skills/<name>
   other) dependencies into `.claude/skills` and `.agents/skills` (the shared folder other agent harnesses read; add
   `--agent copilot` for `.github/skills`). Links follow your installed versions; rerun after adding a dependency.
   `--copy` writes copies instead of links.
+  A sync in a linked worktree writes its outputs into the repository's shared exclude file (the path
+  `git rev-parse --git-path info/exclude` prints), so they are hidden in every checkout: delete those lines before
+  committing skills. A skill already committed is not affected, and nothing of a target the project commits is excluded.
 - **The cli's own skills**: the `@dialecte/cli` package ships `dialecte-lot` and `dialecte-contributing` in its
   `skills/` folder, next to the engine they describe, so `npx dialecte skills sync` installs them from the cli itself.
   A sync takes skills from three origins: the `skills/` folder of the project's own package (the cwd's package.json), the installed dependencies

@@ -505,7 +505,7 @@ function startChecksOf(params: {
 			const orderLine = ordered ? orderRefusalOf({ request, input, lotFolder, steps }) : undefined
 			if (orderLine !== undefined) return { exit: lotRefusalExit({ lines: [orderLine], json }) }
 			const skills = skillsStartCheckOf({
-				worktree: input.identity.simulated ? null : input.identity.worktree,
+				worktree: input.identity.worktree,
 				env: process.env,
 				runningPackage: findPackageFolder(),
 			})

@@ -21,15 +21,18 @@ worktree - A worktree ready to work in; prune what a merge left
         worktree or the main checkout asks for (no AGENTS.md, no prompt, no network), with the
         vendor known in the worktree, the main checkout or from the detected host, and the
         contributor skills when the main checkout's manifest says so; in a linked worktree what the
-        sync writes is excluded from git's lists. The card says it in its skills rows (none when no
-        folder asks, and the --json form syncs without saying): one for the folders synced (skills
-        synced: <folders>), one for each folder left to the project because it is a link or
-        committed (skills not synced: <folder> is a link|committed: the project keeps it, and lacks
-        <names> here when a committed manifest lists skills the worktree does not hold), one for the
-        entries of your own that stay (skills left as they are: <paths> (not installed by a sync)),
-        and one when no model vendor is known for the station agents, with the sync of the main
-        checkout that remembers one. A sync that fails is one note (skills not synced: <reason>) and
-        never fails the add
+        sync writes is excluded from git's lists, through the repository's shared exclude file. The
+        card says it in its skills rows (none when no folder asks, and the --json form syncs without
+        saying): one for the folders synced (skills synced: <folders>), one for the dependencies not
+        installed, whose skills are skipped (skills not installed, skipped (nothing removed):
+        <names> - run npm install, then sync again), one for each folder left to the project because
+        it is a link or committed (skills not synced: <folder> is a link|committed: the project
+        keeps it, and lacks <names> here when a committed manifest lists skills the worktree does
+        not hold), one for the entries of your own that stay (skills left as they are: <paths> (not
+        installed by a sync)), and one when no model vendor is known for the station agents, with
+        the sync of the main checkout that remembers one. An exclude file that cannot be written is
+        one note (the synced files could not be excluded from git: <reason>) beside the others. A
+        sync that fails is one note (skills not synced: <reason>) and never fails the add
   prune - merged worktrees and branches, committed hand-overs, rehearsal clones: the commands with
           their cd; a worktree whose folder is gone is kept while its HEAD reflog holds work nothing
           else does (git worktree prune would delete that reflog), and git worktree prune waits

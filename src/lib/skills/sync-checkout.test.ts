@@ -1,64 +1,31 @@
 /** What a sync of one checkout prints, and what it keeps out of git's lists in a linked worktree. */
-import { existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
+import {
+	chmodSync,
+	existsSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	symlinkSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
-import {
-	createScratchRepository,
-	git,
-	temporaryFolder,
-	writeFiles,
-} from '../../../test/scratch-repository.ts'
+import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { linesWritten, spyStreams } from '../../../test/stream-spies.ts'
-import { runSync } from '../../commands/skills.ts'
+import { addedLines, checkouts, excludeOf } from '../../../test/sync-checkout-workspace.ts'
+import { runSync, runSyncCommand } from '../../commands/skills.ts'
 import { findPackageFolder } from '../find-package-folder.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { StreamSpies } from '../../../test/stream-spies.types.ts'
 
-const FILES: Readonly<Record<string, string>> = {
-	'package.json': '{ "name": "app", "dependencies": { "demo-package": "1" } }\n',
-	'.gitignore': 'node_modules/\n',
-}
-
-const INSTALLED: Readonly<Record<string, string>> = {
-	'node_modules/demo-package/package.json': '{ "name": "demo-package", "version": "1.0.0" }\n',
-	'node_modules/demo-package/skills/demo/SKILL.md': '---\nname: demo\ndescription: Use it.\n---\n',
-}
-
 afterEach(function restore() {
 	vi.restoreAllMocks()
+	vi.unstubAllEnvs()
 })
-
-/** A main checkout and a linked worktree of it, both with the dependency installed. */
-function checkouts(files: Readonly<Record<string, string>> = {}): {
-	main: string
-	worktree: string
-} {
-	const main = createScratchRepository({ ...FILES, ...files })
-	const worktree = join(temporaryFolder('dialecte-linked-'), 'lot')
-	git({ root: main, args: ['worktree', 'add', '-q', '-b', 'feat/lot', worktree] })
-	writeFiles({ root: main, files: { ...INSTALLED } })
-	writeFiles({ root: worktree, files: { ...INSTALLED } })
-	return { main, worktree }
-}
 
 function sync(folder: string): void {
 	runSync({ argv: ['--agent', 'claude,agents', '--no-agents-file'], cwd: folder })
-}
-
-/** The shared exclude file of the repository of `main`. */
-function excludeOf(main: string): string {
-	return readFileSync(join(main, '.git', 'info', 'exclude'), 'utf8')
-}
-
-/** The lines `after` holds that `before` does not, sorted. */
-function addedLines(params: { before: string; after: string }): string[] {
-	const known = params.before.split('\n')
-	return params.after
-		.split('\n')
-		.filter((line) => line !== '' && !known.includes(line))
-		.sort()
 }
 
 describe('skills sync output', () => {
@@ -233,5 +200,166 @@ describe('a sync that writes no tracked-as-is path -> nothing excluded', () => {
 		sync(folder)
 
 		expect(excludeOf(main)).toBe(before)
+	})
+})
+
+const MANIFEST_OF_CLAUDE = '.claude/skills/.dialecte-skills.json'
+const NEW_SKILL_BESIDE_MANIFEST = ` M ${MANIFEST_OF_CLAUDE}\n?? .claude/skills/demo\n`
+
+const committedRows: {
+	name: string
+	files: Record<string, string>
+	agents: string
+	added: string[]
+	status: string
+}[] = [
+	{
+		name: 'HEAD holds the manifest, a newly shipped skill -> listed by git, the exclude file unchanged',
+		files: { [MANIFEST_OF_CLAUDE]: '{ "installed": [] }\n' },
+		agents: 'claude',
+		added: [],
+		status: NEW_SKILL_BESIDE_MANIFEST,
+	},
+	{
+		name: 'HEAD holds a copy the sync replaces and no manifest -> the outputs listed by git, nothing excluded',
+		files: {
+			'.claude/skills/demo/.dialecte-skill': '',
+			'.claude/skills/demo/SKILL.md': 'old\n',
+		},
+		agents: 'claude',
+		added: [],
+		status: ` D .claude/skills/demo/.dialecte-skill\n D .claude/skills/demo/SKILL.md\n?? ${MANIFEST_OF_CLAUDE}\n?? .claude/skills/demo\n`,
+	},
+	{
+		name: 'claude committed beside agents not committed -> only the agents outputs excluded',
+		files: { [MANIFEST_OF_CLAUDE]: '{ "installed": [] }\n' },
+		agents: 'claude,agents',
+		added: ['/.agents/skills/.dialecte-skills.json', '/.agents/skills/demo'],
+		status: NEW_SKILL_BESIDE_MANIFEST,
+	},
+]
+
+describe('a sync by hand in a linked worktree of a committed target -> nothing of it excluded', () => {
+	it.each(committedRows.map((row) => [row.name, row] as const))(
+		'%s',
+		(_name, { files, agents, added, status }) => {
+			const { main, worktree } = checkouts(files)
+			const before = excludeOf(main)
+			spyStreams()
+
+			runSync({ argv: ['--agent', agents, '--no-agents-file'], cwd: worktree })
+
+			expect({
+				added: addedLines({ before, after: excludeOf(main) }),
+				status: git({ root: worktree, args: ['status', '--porcelain', '--untracked-files=all'] }),
+			}).toEqual({ added, status })
+		},
+	)
+})
+
+describe("a sync by hand in a linked worktree whose HEAD holds only a team's own skill", () => {
+	it('no manifest committed -> the outputs of the sync excluded, git lists nothing', () => {
+		const { main, worktree } = checkouts({ '.claude/skills/team/SKILL.md': 'ours\n' })
+		const before = excludeOf(main)
+		spyStreams()
+
+		runSync({ argv: ['--agent', 'claude', '--no-agents-file'], cwd: worktree })
+
+		expect({
+			added: addedLines({ before, after: excludeOf(main) }),
+			status: git({ root: worktree, args: ['status', '--porcelain', '--untracked-files=all'] }),
+		}).toEqual({
+			added: ['/.claude/skills/.dialecte-skills.json', '/.claude/skills/demo'],
+			status: '',
+		})
+	})
+})
+
+describe("a team's own skill written after a sync by hand in a linked worktree", () => {
+	it('the new skill listed by git, the outputs of the sync not', () => {
+		const { worktree } = checkouts()
+		spyStreams()
+
+		sync(worktree)
+		writeFiles({ root: worktree, files: { '.claude/skills/team/SKILL.md': 'ours\n' } })
+
+		expect(git({ root: worktree, args: ['status', '--porcelain', '--untracked-files=all'] })).toBe(
+			'?? .claude/skills/team/SKILL.md\n',
+		)
+	})
+})
+
+describe('a sync whose exclude file cannot be written', () => {
+	it("the sync's result and lines kept, exit 0, one line with the reason", async () => {
+		const { main, worktree } = checkouts()
+		const exclude = join(realpathSync(main), '.git', 'info', 'exclude')
+		chmodSync(exclude, 0o444)
+		const streams: StreamSpies = spyStreams()
+
+		const { exitCode } = await runSyncCommand({
+			argv: ['--agent', 'claude', '--no-agents-file'],
+			cwd: worktree,
+			interactive: false,
+			input: process.stdin,
+			output: process.stdout,
+		})
+
+		expect({
+			exitCode,
+			installed: existsSync(join(worktree, '.claude/skills/demo/SKILL.md')),
+			stdout: linesWritten(streams.stdout),
+			stderr: linesWritten(streams.stderr),
+		}).toEqual({
+			exitCode: 0,
+			installed: true,
+			stdout: [
+				'✅ demo  (demo-package)',
+				'no station agents: no dependency ships the dialecte-lot skill',
+				'AGENTS.md: left alone (--no-agents-file)',
+			],
+			stderr: [
+				`⚠️  the synced files could not be excluded from git: EACCES: permission denied, open '${exclude}'`,
+			],
+		})
+	})
+})
+
+describe('a sync in a linked worktree whose HEAD cannot be read', () => {
+	it("no commit on its branch -> the sync's result kept, exit 0, one line with the reason, nothing excluded", async () => {
+		const { main, worktree } = checkouts()
+		// a branch with no commit yet: HEAD names nothing
+		git({ root: worktree, args: ['symbolic-ref', 'HEAD', 'refs/heads/unborn'] })
+		// git's message in its own words, whatever the machine's language
+		vi.stubEnv('LC_ALL', 'C')
+		const before = excludeOf(main)
+		const streams: StreamSpies = spyStreams()
+
+		const { exitCode } = await runSyncCommand({
+			argv: ['--agent', 'claude', '--no-agents-file'],
+			cwd: worktree,
+			interactive: false,
+			input: process.stdin,
+			output: process.stdout,
+		})
+
+		expect({
+			exitCode,
+			installed: existsSync(join(worktree, '.claude/skills/demo/SKILL.md')),
+			stdout: linesWritten(streams.stdout),
+			stderr: linesWritten(streams.stderr),
+			exclude: excludeOf(main),
+		}).toEqual({
+			exitCode: 0,
+			installed: true,
+			stdout: [
+				'✅ demo  (demo-package)',
+				'no station agents: no dependency ships the dialecte-lot skill',
+				'AGENTS.md: left alone (--no-agents-file)',
+			],
+			stderr: [
+				'⚠️  the synced files could not be excluded from git: git ls-tree --name-only HEAD -- .claude/skills/ .claude/agents/: fatal: Not a valid object name HEAD',
+			],
+			exclude: before,
+		})
 	})
 })

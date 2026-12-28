@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
+import { notExcludedText, skippedDependenciesNote } from '../../commands/skills.constants.ts'
 import { firstLineOf } from '../error-reason.ts'
 import { VENDOR_IDS } from '../models/model-tiers.constants.ts'
 import { ownCliCommand } from '../own-cli-command.ts'
@@ -37,7 +38,7 @@ function syncedNotesOf(params: BootstrapSkillsParams): string[] {
 
 	const { vendor, contributing } = syncChoicesOf({ worktree, main, env })
 	const agents = managed.map((target) => target.agent).join(',')
-	const { leftPaths } = syncCheckout({
+	const { leftPaths, missingDependencies, notExcluded } = syncCheckout({
 		argv: ['--agent', agents, '--no-agents-file', ...(contributing ? ['--contributing'] : [])],
 		cwd: worktree,
 		vendor,
@@ -46,6 +47,7 @@ function syncedNotesOf(params: BootstrapSkillsParams): string[] {
 	const paths = leftPaths.map((path) => relative(worktree, path)).sort()
 	return [
 		`skills synced: ${managed.map((target) => target.folder).join(', ')}`,
+		...(missingDependencies.length ? [skippedDependenciesNote(missingDependencies)] : []),
 		...leftNotes,
 		...(paths.length
 			? [`skills left as they are: ${paths.join(', ')} (not installed by a sync)`]
@@ -53,6 +55,7 @@ function syncedNotesOf(params: BootstrapSkillsParams): string[] {
 		...(vendor === undefined && holdsLotForClaude({ worktree, managed })
 			? [vendorNoteOf({ main, agents })]
 			: []),
+		...(notExcluded === undefined ? [] : [notExcludedText(notExcluded)]),
 	]
 }
 

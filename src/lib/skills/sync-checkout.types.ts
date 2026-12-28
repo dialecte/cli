@@ -19,9 +19,19 @@ export type SyncCheckoutResult = {
 	lines: SyncLine[]
 	/** The entries of the targets that no sync installed, left untouched (absolute). */
 	leftPaths: string[]
+	/** The dependencies of the checkout not installed, whose skills the sync skipped. */
+	missingDependencies: readonly string[]
+	/** Why the outputs of a linked worktree could not be excluded from git; undefined: nothing failed. */
+	notExcluded: string | undefined
 	/** What became of the `AGENTS.md` section (`left-alone`: `--no-agents-file`). */
 	agentsFile: AgentsFileCheckState | 'left-alone'
 }
+
+/**
+ * The targets of a linked worktree whose outputs a sync may exclude (none elsewhere), under `prefix` from the top, or
+ * why they could not be told.
+ */
+export type Excludable = { prefix: string; agents: readonly string[] } | { failure: string }
 
 /** A new worktree to sync, and the cli whose skills and command it gets. */
 export type BootstrapSkillsParams = SkillTargetsParams & { runningPackage: string }

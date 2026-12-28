@@ -12,6 +12,7 @@ import {
 	committedManifestTwoMissing,
 	committedSkills,
 	linkedFolder,
+	missingDependency,
 	noVendor,
 	twoPackagesOneSkill,
 	usersOwnAgent,
@@ -185,6 +186,15 @@ const rows: Row[] = [
 		name: 'a skill two packages ship -> not synced, with the reason, the lot started',
 		given: twoPackagesOneSkill,
 		notes: () => ['skills not synced: skill "shared" is shipped by both a and b'],
+		untouched: false,
+	},
+	{
+		name: 'a dependency not installed -> synced, a note naming what was skipped',
+		given: missingDependency,
+		notes: () => [
+			'skills synced: .claude/skills',
+			'skills not installed, skipped (nothing removed): absent-package - run npm install, then sync again',
+		],
 		untouched: false,
 	},
 	{

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeFiles } from '../../test/scratch-repository.ts'
+import { missingDependency } from '../../test/skills-start-given.ts'
 import {
 	addedWorktreeOf,
 	addNewWorktree,
@@ -103,6 +104,24 @@ describe('worktree add', () => {
 				rows: ['skills synced: .claude/skills'],
 				manifests: [{ vendor: 'anthropic', contributing: undefined }, 'no manifest'],
 				status: '',
+			})
+		},
+		WORKSPACE_CASE_TIMEOUT,
+	)
+
+	it(
+		'a dependency not installed -> a row naming what was skipped, beside the synced one',
+		() => {
+			const start = missingDependency()
+
+			const { exitCode, output } = addNewWorktree({ start })
+
+			expect({ exitCode, rows: skillsRowsOf(output) }).toEqual({
+				exitCode: 0,
+				rows: [
+					'skills synced: .claude/skills',
+					'skills not installed, skipped (nothing removed): absent-package - run npm install, then sync again',
+				],
 			})
 		},
 		WORKSPACE_CASE_TIMEOUT,

@@ -1,5 +1,5 @@
 /** The repositories whose targets a start of a new worktree leaves, or fails to sync, as `lot start` rows. */
-import { mkdirSync, symlinkSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeFiles } from './scratch-repository.ts'
@@ -78,6 +78,39 @@ export function twoPackagesOneSkill(): StartWorkspace {
 export function agentsOnlyNoVendor(): StartWorkspace {
 	const start = createSkillsStart()
 	syncMain({ start, agents: 'agents', vendor: undefined })
+	return start
+}
+
+/** A dependency that no `node_modules` holds, under a claude host. */
+export function missingDependency(): StartWorkspace {
+	const start = createSkillsStart({
+		files: {
+			'package.json': '{ "name": "demo", "dependencies": { "absent-package": "1.0.0" } }\n',
+		},
+	})
+	vi.stubEnv('CLAUDECODE', '1')
+	return start
+}
+
+/** A synced copy of `dialecte-lot` committed with no manifest, which a sync would replace; claude synced in main. */
+export function committedSkillCopy(): StartWorkspace {
+	const start = createSkillsStart({
+		files: {
+			'.claude/skills/dialecte-lot/.dialecte-skill': '',
+			'.claude/skills/dialecte-lot/SKILL.md': 'old\n',
+		},
+	})
+	syncMain({ start, agents: 'claude', vendor: 'anthropic' })
+	return start
+}
+
+/** A claude host, and a shared exclude file that holds the lot folder's line and cannot be written. */
+export function readOnlyExclude(): StartWorkspace {
+	const start = createSkillsStart()
+	const exclude = join(start.repository, '.git', 'info', 'exclude')
+	appendFileSync(exclude, '.dialecte/\n')
+	chmodSync(exclude, 0o444)
+	vi.stubEnv('CLAUDECODE', '1')
 	return start
 }
 

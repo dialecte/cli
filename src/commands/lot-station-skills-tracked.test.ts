@@ -3,7 +3,7 @@
  * station agents stay byte for byte.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, symlinkSync } from 'node:fs'
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeFiles } from '../../test/scratch-repository.ts'
@@ -88,6 +88,51 @@ describe('the printed command run beside a committed target -> the start goes, n
 				tracked: read(),
 				status: statusOf(lot.worktree),
 			}).toEqual({ synced: 0, exitCode: 0, held: true, tracked: before, status: '' })
+		},
+		STORE_CASE_TIMEOUT,
+	)
+})
+
+/** A synced copy committed in the worktree's `.claude/skills` with no manifest, claude and agents targets of main. */
+function skillCopyCommitted(): StationLot {
+	const lot = createSkillsLot()
+	writeFiles({
+		root: lot.worktree,
+		files: {
+			'.claude/skills/dialecte-lot/.dialecte-skill': '',
+			'.claude/skills/dialecte-lot/SKILL.md': 'old\n',
+		},
+	})
+	commitAll(lot.worktree)
+	syncSkillsAt({ folder: lot.workspace.repository, agents: 'claude,agents', vendor: 'anthropic' })
+	return lot
+}
+
+describe('the printed command run beside a committed copy that has no manifest', () => {
+	it(
+		'the start goes, no claude line excluded, the copy unchanged',
+		() => {
+			const lot = skillCopyCommitted()
+			const exclude = join(lot.workspace.repository, '.git', 'info', 'exclude')
+			function copy() {
+				return trackedTextsOf({ worktree: lot.worktree, folder: '.claude' })
+			}
+			const before = copy()
+			const command = printedCommandOf(startStation({ lot, station: 'test-writer' }).output)
+
+			expect(command).toBeDefined()
+			const synced = spawnSync('sh', ['-c', String(command)], { encoding: 'utf8' })
+			const again = startStation({ lot, station: 'test-writer' })
+
+			expect({
+				synced: synced.status,
+				exitCode: again.exitCode,
+				claudeLines: readFileSync(exclude, 'utf8')
+					.split('\n')
+					.filter((line) => line.includes('.claude')),
+				copy: copy(),
+				status: statusOf(lot.worktree),
+			}).toEqual({ synced: 0, exitCode: 0, claudeLines: [], copy: before, status: '' })
 		},
 		STORE_CASE_TIMEOUT,
 	)

@@ -1,7 +1,7 @@
 /**
  * One sync of a checkout's skills: it works and returns what it says, the caller prints. `.claude/skills` and
- * `.claude/agents` are written only for the claude target; in a linked worktree its outputs are kept out of git's
- * lists.
+ * `.claude/agents` are written only for the claude target; in a linked worktree the outputs of each target the
+ * project does not commit are kept out of git's lists.
  */
 import { dirname, join } from 'node:path'
 
@@ -10,8 +10,10 @@ import {
 	CONTRIBUTOR_SYNC_REFUSAL,
 	copiedNotLinkedLine,
 	ignoredSkillLine,
+	notExcludedText,
 } from '../../commands/skills.constants.ts'
 import { getArg, hasFlag } from '../config.ts'
+import { firstLineOf } from '../error-reason.ts'
 import { isInWorkTree, probeGit, readGit, tryReadGit } from '../git.ts'
 import { listManifestFolders } from '../models/remembered-vendor.ts'
 import { isVendorId } from '../models/vendor-id.ts'
@@ -31,7 +33,7 @@ import { CLAUDE_AGENTS_FOLDER, LOT_SKILL } from '../stations/station-agents.cons
 import { syncStationAgents } from '../stations/sync-station-agents.ts'
 import { excludeLines } from '../worktree/exclude-file.ts'
 import { CLAUDE_TARGET } from './skill-targets.constants.ts'
-import { isReachedThroughLink } from './skill-targets.ts'
+import { isCommitted, isReachedThroughLink } from './skill-targets.ts'
 import { AGENT_SKILL_FOLDERS, DEFAULT_AGENTS, MANIFEST_FILE } from './sync-skills.constants.ts'
 import {
 	discoverSkillSources,
@@ -44,7 +46,12 @@ import {
 import type { VendorId } from '../models/model-tiers.types.ts'
 import type { Profile } from '../profile/profile.types.ts'
 import type { AgentsFileCheckState } from '../stations/agents-file-check.types.ts'
-import type { SyncCheckoutParams, SyncCheckoutResult, SyncLine } from './sync-checkout.types.ts'
+import type {
+	Excludable,
+	SyncCheckoutParams,
+	SyncCheckoutResult,
+	SyncLine,
+} from './sync-checkout.types.ts'
 import type { IgnoredSkillSource, SkillSource } from './sync-skills.types.ts'
 
 /** Installs the skills for the agents of `--agent`; throws on an unknown one. */
@@ -64,18 +71,18 @@ export function syncCheckout(params: SyncCheckoutParams): SyncCheckoutResult {
 		from: getArg(argv, 'from'),
 		runningPackage: params.runningPackage,
 	})
-	const { missingDependencies } = discovered
 	const { selected: sources, leftOut } = selectAudience({
 		sources: discovered.sources,
 		contributing,
 	})
 	const leftOutNames = leftOut.map((source) => source.name)
 	const runningSkills = runningSkillsOf({ sources, from: discovered.fromRunningPackage })
+	const excludable = excludableOf({ cwd, agents })
 	const report = syncSkills({
 		sources,
 		targetFolders,
 		mode: hasFlag(argv, 'copy') || runningSkills.length > 0 ? 'copy' : 'link',
-		keepUnshipped: missingDependencies.length > 0,
+		keepUnshipped: discovered.missingDependencies.length > 0,
 		vendor: params.vendor,
 		leftOut: leftOutNames,
 		contributing,
@@ -88,13 +95,7 @@ export function syncCheckout(params: SyncCheckoutParams): SyncCheckoutResult {
 		removed: report.removed,
 		leftOutNames,
 	})
-	const extras = agents.includes(CLAUDE_TARGET)
-		? syncClaudeCodeExtras({
-				cwd,
-				vendor: params.vendor,
-				lotLeftOut: leftOutNames.includes(LOT_SKILL),
-			})
-		: { lines: [], leftPaths: [] }
+	const extras = syncClaudeCodeExtras({ agents, cwd, vendor: params.vendor, leftOutNames })
 	lines.push(...extras.lines)
 	const agentsCheck = syncAgentsCheck({
 		argv,
@@ -106,14 +107,17 @@ export function syncCheckout(params: SyncCheckoutParams): SyncCheckoutResult {
 	lines.push(
 		...closingLinesOf({
 			conflicts: report.conflicts,
-			missingDependencies,
+			missingDependencies: discovered.missingDependencies,
 			shipped: sources.length,
 		}),
 	)
-	excludeOutputs({ cwd, agents })
+	const notExcluded = excludeOutputs({ cwd, excludable })
+	if (notExcluded !== undefined) lines.push(warned(`⚠️  ${notExcludedText(notExcluded)}`))
 	return {
 		lines,
 		leftPaths: [...report.conflicts, ...extras.leftPaths],
+		missingDependencies: discovered.missingDependencies,
+		notExcluded,
 		agentsFile: agentsCheck.agentsFile,
 	}
 }
@@ -295,12 +299,13 @@ function isContributingSync(params: {
  * Without that target they stay: dropping claude for good is by hand. A settings file is the user's own.
  */
 function syncClaudeCodeExtras(params: {
+	agents: readonly string[]
 	cwd: string
 	vendor: VendorId | undefined
-	/** `dialecte-lot` is shipped but this consumer sync left it out. */
-	lotLeftOut: boolean
+	leftOutNames: readonly string[]
 }): Pick<SyncCheckoutResult, 'lines' | 'leftPaths'> {
 	const { cwd } = params
+	if (!params.agents.includes(CLAUDE_TARGET)) return { lines: [], leftPaths: [] }
 	const manifest = readSyncManifest(join(cwd, AGENT_SKILL_FOLDERS.claude))
 	const vendor = params.vendor ?? manifest.vendor
 	// the agents point at the skills: without dialecte-lot installed for Claude Code there is nothing to point at
@@ -321,7 +326,8 @@ function syncClaudeCodeExtras(params: {
 	if (!hasLot)
 		lines.push(
 			said(
-				params.lotLeftOut
+				// shipped, and this consumer sync left it out
+				params.leftOutNames.includes(LOT_SKILL)
 					? 'no station agents: they come with the contributor skills (--contributing)'
 					: `no station agents: no dependency ships the ${LOT_SKILL} skill`,
 			),
@@ -346,29 +352,56 @@ function syncAgentsCheck(params: {
 	return { lines: agentsFileStateLines(state), agentsFile: state }
 }
 
-/**
- * In a linked worktree, each path the targets' manifests own that git lists as untracked goes to the shared exclude
- * file. A path reached through a link is another folder's: left as git sees it.
- */
-function excludeOutputs(params: { cwd: string; agents: readonly string[] }): void {
+/** The targets of a linked worktree the project does not commit; asked before the sync writes, whose outputs are not the project's. */
+function excludableOf(params: { cwd: string; agents: readonly string[] }): Excludable {
 	const { cwd } = params
-	const place = tryReadGit({
-		root: cwd,
-		args: ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir', '--show-prefix'],
-	})
-	if (place === undefined) return
-	const [gitFolder, commonFolder, prefix] = place.split('\n')
-	if (gitFolder === commonFolder) return
-	const lines = params.agents
-		.flatMap((agent) => ownedPathsOf({ cwd, agent }))
-		.filter((path) => !isReachedThroughLink({ root: cwd, path: dirname(path) }))
-		.filter(
-			(path) =>
-				readGit({ root: cwd, args: ['ls-files', '--others', '--exclude-standard', '--', path] }) !==
-				'',
+	try {
+		const place = tryReadGit({
+			root: cwd,
+			args: [
+				'rev-parse',
+				'--path-format=absolute',
+				'--git-dir',
+				'--git-common-dir',
+				'--show-prefix',
+			],
+		})
+		if (place === undefined) return { prefix: '', agents: [] }
+		const [gitFolder, commonFolder, prefix] = place.split('\n')
+		if (gitFolder === commonFolder) return { prefix, agents: [] }
+		const agents = params.agents.filter(
+			(agent) => !isCommitted({ worktree: cwd, agent, folder: AGENT_SKILL_FOLDERS[agent] }),
 		)
-		.map((path) => `/${prefix}${path}`)
-	if (lines.length) excludeLines({ worktree: cwd, lines })
+		return { prefix, agents }
+	} catch (error) {
+		return { failure: firstLineOf(error) }
+	}
+}
+
+/**
+ * Each path those targets' manifests own that git lists as untracked goes to the shared exclude file. A path reached
+ * through a link is another folder's: left as git sees it. A failure is returned, the sync's work kept.
+ */
+function excludeOutputs(params: { cwd: string; excludable: Excludable }): string | undefined {
+	const { cwd, excludable } = params
+	if ('failure' in excludable) return excludable.failure
+	try {
+		const lines = excludable.agents
+			.flatMap((agent) => ownedPathsOf({ cwd, agent }))
+			.filter((path) => !isReachedThroughLink({ root: cwd, path: dirname(path) }))
+			.filter(
+				(path) =>
+					readGit({
+						root: cwd,
+						args: ['ls-files', '--others', '--exclude-standard', '--', path],
+					}) !== '',
+			)
+			.map((path) => `/${excludable.prefix}${path}`)
+		if (lines.length) excludeLines({ worktree: cwd, lines })
+		return undefined
+	} catch (error) {
+		return firstLineOf(error)
+	}
 }
 
 /** What the manifest of a target owns, its own file included, relative to the checkout. */

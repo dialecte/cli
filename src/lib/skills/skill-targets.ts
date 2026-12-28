@@ -70,20 +70,21 @@ function singleHostVendorOf(params: { env: SkillTargetsParams['env'] }): VendorI
 }
 
 function kindOf(params: { worktree: string; agent: string; folder: string }): SkillTargetKind {
-	const { worktree, folder } = params
-	const agentsFolders = params.agent === CLAUDE_TARGET ? [CLAUDE_AGENTS_FOLDER] : []
-	if ([folder, ...agentsFolders].some((path) => isReachedThroughLink({ root: worktree, path })))
-		return 'link'
-	return isCommitted({ worktree, folder, agentsFolders }) ? 'committed' : 'managed'
+	const { worktree, agent, folder } = params
+	const paths = [folder, ...agentsFoldersOf(agent)]
+	if (paths.some((path) => isReachedThroughLink({ root: worktree, path }))) return 'link'
+	return isCommitted({ worktree, agent, folder }) ? 'committed' : 'managed'
+}
+
+/** The station agents' folder belongs to the claude target alone. */
+function agentsFoldersOf(agent: string): readonly string[] {
+	return agent === CLAUDE_TARGET ? [CLAUDE_AGENTS_FOLDER] : []
 }
 
 /** HEAD holds the manifest, or an entry or a station agent file a sync would replace or remove. */
-function isCommitted(params: {
-	worktree: string
-	folder: string
-	agentsFolders: readonly string[]
-}): boolean {
-	const { worktree, folder, agentsFolders } = params
+export function isCommitted(params: { worktree: string; agent: string; folder: string }): boolean {
+	const { worktree, folder } = params
+	const agentsFolders = agentsFoldersOf(params.agent)
 	const held = readGit({
 		root: worktree,
 		args: [
