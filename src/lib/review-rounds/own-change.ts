@@ -10,11 +10,12 @@ import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit } from '../git.ts'
 import { readManifest, readPackageJson } from '../package-json.ts'
 import { packageRootOf } from '../package-root.ts'
+import { packageDeclarationAt, readPackageDeclaration } from '../tdd/package-declaration.ts'
 import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { isPackageTestCode } from '../tdd/tdd-files.ts'
 import { workTreeTopOf } from './worktree-state.ts'
 
-import type { ManifestRead, PackageJson } from '../package-json.types.ts'
+import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { ChangedFile, OwnChange } from './own-change.types.ts'
 
 /** What the lot changes: its worktree now, or `commit`'s tree when given; throws when git or the lot base cannot be read. */
@@ -27,37 +28,62 @@ export function ownChangeOf(params: { root: string; commit?: string }): OwnChang
 	if ('failure' in base) throw new Error(base.failure)
 	// HEAD as the base would read every committed change as none
 	if (base.kind === 'head') throw new Error(OWN_CHANGE_NO_BASE)
+	const declared = readPackageDeclaration({ root, base })
+	if ('unread' in declared) throw new Error(declared.unread.text)
 	const tree = commit === undefined ? computeStateTree(root) : `${commit}^{tree}`
 	const files = changedFilesOf({ root, from: base.commit, to: tree })
 	return {
 		change: fingerprintOf({ files }),
-		tests: fingerprintOf({ files: testFilesOf({ top: root, packageJson, files }) }),
+		tests: fingerprintOf({
+			files: testFilesOf({
+				top: root,
+				declaration: declared.declaration,
+				base: base.commit,
+				files,
+			}),
+		}),
 	}
 }
 
 /**
  * The files that are test code to the worktree top or to their nearest package below it; a file the top reads as test
- * code counts even if a nested package declares it production. An unreadable nested package.json leaves the top alone.
+ * code counts even if a nested package declares it production. Each package's declaration is the lot base's. A nested
+ * package.json that does not parse leaves the top alone; a parsed one whose declaration is unread throws its text, so no
+ * changed test drops out of the fingerprint.
  */
 function testFilesOf(params: {
 	top: string
-	/** The top's manifest. */
-	packageJson: PackageJson
+	/** What the top declares. */
+	declaration: PackageDeclaration
+	/** The lot base commit the declarations are read at. */
+	base: string
 	files: readonly ChangedFile[]
 }): ChangedFile[] {
 	const { top, files } = params
-	const nested = new Map<string, ManifestRead>()
+	const nested = new Map<string, PackageDeclaration | undefined>()
 	return files.filter((file) => {
-		if (isPackageTestCode({ root: top, file: file.path, packageJson: params.packageJson }))
+		if (isPackageTestCode({ root: top, file: file.path, declaration: params.declaration }))
 			return true
 		const root = packageRootOf(join(top, dirname(file.path)))
 		if (!root?.startsWith(`${top}${sep}`)) return false
-		const read = nested.get(root) ?? readManifest({ root })
-		nested.set(root, read)
-		if ('unread' in read) return false
+		if (!nested.has(root)) nested.set(root, nestedDeclarationOf({ root, base: params.base }))
+		const declaration = nested.get(root)
+		if (declaration === undefined) return false
 		const inPackage = file.path.slice(relative(top, root).length + 1)
-		return isPackageTestCode({ root, file: inPackage, packageJson: read.manifest })
+		return isPackageTestCode({ root, file: inPackage, declaration })
 	})
+}
+
+/** What the nested package at `root` declares at `base`; `undefined` when its package.json does not parse. */
+function nestedDeclarationOf(params: {
+	root: string
+	base: string
+}): PackageDeclaration | undefined {
+	const { root, base } = params
+	if ('unread' in readManifest({ root })) return undefined
+	const read = packageDeclarationAt({ root, commit: base })
+	if ('unread' in read) throw new Error(read.unread.text)
+	return read.declaration
 }
 
 /** Every file that differs between the two trees, with its mode and content id on both sides. */

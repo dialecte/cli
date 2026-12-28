@@ -9,6 +9,7 @@ import { join } from 'node:path'
 
 import { stackedRepository } from '../../../test/land-lot.ts'
 import { linkLot } from '../../../test/lot-stores.ts'
+import { unreadTextOf } from '../../../test/package-declaration-lot.ts'
 import { createScratchRepository, git, writeFiles } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { ownChangeOf } from './own-change.ts'
@@ -86,6 +87,18 @@ function changedNestedPackage(manifest: string, folder = 'test/fixtures/x'): Sce
 	})
 	commitAll({ root })
 	return { root, move: () => writeFiles({ root, files: { [file]: 'export const a = 2\n' } }) }
+}
+
+/** The lot adds a helper that is test code only by what `folder`'s package.json declares; `move` drops that. */
+function droppedDeclaration(folder: string): Scenario {
+	const root = lotRepository()
+	const manifest = `${folder}package.json`
+	const declared = '{ "dialecte": { "tdd": { "production": ["src/tools"] } } }\n'
+	commitOnMain({ root, files: { [manifest]: declared } })
+	rebase({ root })
+	writeFiles({ root, files: { [`${folder}src/tools/seed.script.ts`]: 'export const seed = 1\n' } })
+	commitAll({ root })
+	return { root, move: () => writeFiles({ root, files: { [manifest]: '{}\n' } }) }
 }
 
 const readings: [string, () => Scenario, 'same' | 'differs', 'same' | 'differs'][] = [
@@ -223,6 +236,18 @@ const readings: [string, () => Scenario, 'same' | 'differs', 'same' | 'differs']
 		'differs',
 		'same',
 	],
+	[
+		'production declared at the base, dropped in the worktree → the lot base’s counts',
+		() => droppedDeclaration(''),
+		'differs',
+		'same',
+	],
+	[
+		'a package below the top, its production dropped in the worktree → the lot base’s counts',
+		() => droppedDeclaration('packages/app/'),
+		'differs',
+		'same',
+	],
 ]
 
 const PACKAGE = 'packages/app'
@@ -318,6 +343,13 @@ describe('ownChangeOf', { timeout: STORE_CASE_TIMEOUT }, () => {
 			expect(seen).toEqual({ redAndReview: 'same', atReview: tests, atRed: tests })
 		},
 	)
+
+	it('a package below the top whose build config does not read → throws its text', () => {
+		const { root, folder } = packageBelowTop()
+		writeFiles({ root, files: { [`${PACKAGE}/tsconfig.build.json`]: '{' } })
+
+		expect(() => ownChangeOf({ root })).toThrow(new Error(unreadTextOf(folder)))
+	})
 
 	it("a commit given -> that commit's tree, not the worktree's", () => {
 		const { root } = changedLot(() => undefined)
