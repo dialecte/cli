@@ -207,8 +207,10 @@ import {
 	listDeletedTestFiles,
 	listMovedTestFiles,
 	listTestFilesOfChange,
+	provenElsewhereLines,
 	readLedger,
 	readSyncOutputs,
+	unnamedReceiptsLines,
 } from '../lib/tdd/tdd-files.ts'
 import { recordedTddRun, tddLogResultOf } from '../lib/tdd/tdd-runs.ts'
 import {
@@ -1357,6 +1359,16 @@ async function runRed(params: {
 		})
 	const redMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd red' })
 	if (redMoved !== undefined) return treeRefusalAnswerOf({ refusal: redMoved, json: context.json })
+	// after the tree check: it reads git, and a git that fails is that refusal's to say
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: judgements
+				.map((judgement) => onBase.get(judgement) ?? judgement)
+				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal) return resultOf({ exitCode: 1, lines: [`tdd red: ${ledgerRefusal.refused}`] })
 	confirmAcceptances({
@@ -3149,6 +3161,15 @@ async function runGreen(params: {
 	const greenMoved = treeMovedRefusalOf({ root, start: params.startHash, verb: 'tdd green' })
 	if (greenMoved !== undefined)
 		return treeRefusalAnswerOf({ refusal: greenMoved, json: params.context.json })
+	// after the tree check: it reads git, and a git that fails is that refusal's to say
+	lines.push(
+		...provenElsewhereLines({
+			root,
+			cases: verdicts
+				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
+				.map(({ testCase }) => testCase),
+		}),
+	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal)
 		return resultOf({ exitCode: 1, lines: [`tdd green: ${ledgerRefusal.refused}`] })
@@ -3538,7 +3559,9 @@ async function runStatus(context: TddContext): Promise<CommandResult> {
 	]
 	return resultOf({
 		exitCode: 0,
-		lines: lines.length ? lines : ['tdd status: no test code new or changed since the base'],
+		lines: lines.length
+			? [...lines, ...unnamedReceiptsLines(context)]
+			: ['tdd status: no test code new or changed since the base'],
 	})
 }
 

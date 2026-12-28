@@ -6,13 +6,15 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 
+import { onDiskPathOf } from '../file-system.ts'
 import { computeWorkingState } from '../gate-records/state-hash.ts'
-import { gitFolderOf, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
+import { gitFolderOf, listRepositoryFiles, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { gitBlobIds, readCommittedBytes } from '../handover/committed-bytes.ts'
 import { runningJudge } from '../judge/running-judge.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readPackagePrefix } from '../package-path.ts'
 import { AGENT_SKILL_FOLDERS } from '../skills/sync-skills.constants.ts'
 import { readSyncManifest } from '../skills/sync-skills.ts'
 import {
@@ -22,6 +24,7 @@ import {
 import { lockFolderOf } from '../store/lock-folder.ts'
 import { updateRecord } from '../store/update-record.ts'
 import { LOT_FILE_PATTERN } from '../worktree/worktree.constants.ts'
+import { caseLabel } from './case-id.ts'
 import { matchesGlob } from './match-glob.ts'
 import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
@@ -35,6 +38,9 @@ import {
 	INCLUDE_FILE_PATTERN,
 	LEDGER_LOCK_REFUSAL,
 	LEDGER_VERSION,
+	PROVEN_ELSEWHERE_ROUTE,
+	RESTING_KINDS,
+	UNNAMED_RECEIPTS_LINE,
 	SCRIPT_FILE_PATTERN,
 	SNAPSHOT_FILE_PATTERN,
 	SOURCE_FILE_PATTERN,
@@ -58,6 +64,9 @@ import type {
 	SyncOutputs,
 	TddEntry,
 	TddLedger,
+	TddReceipt,
+	TestCaseId,
+	UnstampedEntry,
 } from './tdd.types.ts'
 import type { ChangeQuery } from './test-code-presence.types.ts'
 
@@ -292,8 +301,111 @@ export function isProductionPath(params: {
 	)
 }
 
-/** The ledger of the worktree, or why it cannot be read (never a stack trace). */
+/**
+ * The ledger as the package at `root` reads it, or why it cannot be read (never a stack trace). The repository top
+ * reads every entry; a package below it, every entry but those of another package that is still there.
+ */
 export function readLedger(root: string): TddLedger | { failure: string } {
+	const ledger = readWorktreeLedger(root)
+	if ('failure' in ledger) return ledger
+	const others = entriesOfOthers({ root, ledger })
+	return others.size === 0
+		? ledger
+		: { ...ledger, entries: ledger.entries.filter((entry) => !others.has(entry)) }
+}
+
+/** The entries of the other packages that are still there: none at the repository top, which reads them all. */
+function entriesOfOthers(params: { root: string; ledger: TddLedger }): Set<TddEntry> {
+	const { root, ledger } = params
+	const named = ledger.entries.filter((entry) => entry.package !== undefined)
+	const own = named.length === 0 ? '' : readPackagePrefix({ root })
+	if (own === '') return new Set()
+	const top = readGit({ root, args: ['rev-parse', '--show-toplevel'] }).trim()
+	return new Set(
+		named.filter(
+			({ package: from = own }) =>
+				from !== own && isAnotherPackage({ folder: join(top, from), root }),
+		),
+	)
+}
+
+/** The folder holds a package that is not the one at `root`: two spellings of one folder name one package. */
+function isAnotherPackage(params: { folder: string; root: string }): boolean {
+	const { folder, root } = params
+	return existsSync(join(folder, 'package.json')) && onDiskPathOf(folder) !== onDiskPathOf(root)
+}
+
+/** The route of the refused `cases` whose only receipts are another package's (same title, same test call); none without one. */
+export function provenElsewhereLines(params: {
+	root: string
+	cases: readonly (TestCaseId & { caseHash?: string })[]
+}): string[] {
+	const { root, cases } = params
+	const ledger = cases.length === 0 ? undefined : readWorktreeLedger(root)
+	if (ledger === undefined || 'failure' in ledger) return []
+	const others = entriesOfOthers({ root, ledger })
+	const proofs = ledger.entries.filter(isProof)
+	const elsewhere = cases.filter(
+		({ file, name, caseHash }) =>
+			proofs.some(
+				(proof) => others.has(proof) && proof.name === name && proof.caseHash === caseHash,
+			) &&
+			!proofs.some((proof) => !others.has(proof) && proof.name === name && proof.file === file),
+	)
+	if (elsewhere.length === 0) return []
+	const labels = elsewhere.map(caseLabel).join(', ')
+	return [fillMessage({ template: PROVEN_ELSEWHERE_ROUTE, values: { cases: labels } })]
+}
+
+/**
+ * The line for the receipts of `ledger` that name no package (an older build wrote them): how many, their cases, how
+ * to prove one anew. A case red anew under this build is out; none in a repository of one package.
+ */
+export function unnamedReceiptsLines(params: { root: string; ledger: TddLedger }): string[] {
+	const proofs = params.ledger.entries.filter(isProof)
+	const anew = new Set(
+		proofs
+			.filter((proof) => proof.package !== undefined && !RESTING_KINDS.includes(proof.kind))
+			.map(caseLabel),
+	)
+	const unnamed = proofs.filter(
+		(proof) => proof.package === undefined && !anew.has(caseLabel(proof)),
+	)
+	if (unnamed.length === 0 || !holdsSeveralPackages(params)) return []
+	const values = {
+		count: String(unnamed.length),
+		cases: [...new Set(unnamed.map(caseLabel))].join(', '),
+	}
+	return [fillMessage({ template: UNNAMED_RECEIPTS_LINE, values })]
+}
+
+/** A receipt that says something of its case: neither a freeze nor a refusal. */
+function isProof(entry: TddEntry): entry is TddReceipt {
+	return entry.kind !== 'freeze' && entry.kind !== 'refused'
+}
+
+/** The repository holds another package than the one at `root`: a folder with a `package.json` and a test file under it. */
+function holdsSeveralPackages(params: { root: string }): boolean {
+	const top = readGit({ root: params.root, args: ['rev-parse', '--show-toplevel'] }).trim()
+	const files = listRepositoryFiles({ root: top, folder: '.' })
+	const folders = files
+		.filter((file) => basename(file) === 'package.json')
+		.map(dirname)
+		// the nearest package first
+		.sort((one, other) => other.length - one.length)
+	const own = readPackagePrefix(params) || '.'
+	return files.some(function isOthersTest(file) {
+		const folder = folders.find((each) => each === '.' || file.startsWith(`${each}/`))
+		return (
+			folder !== undefined &&
+			folder !== own &&
+			isTestFile({ root: join(top, folder), file: relative(folder, file) })
+		)
+	})
+}
+
+/** The ledger file of the worktree, every package's entries. */
+function readWorktreeLedger(root: string): TddLedger | { failure: string } {
 	const path = ledgerPath(root)
 	if (!existsSync(path)) return { version: LEDGER_VERSION, entries: [] }
 	const ledger = ledgerOfText(readFileSync(path, 'utf8'))
@@ -335,14 +447,15 @@ export function ledgerOfText(text: string): TddLedger | { unreadable: LedgerUnre
  */
 export function appendEntries(params: {
 	root: string
-	entries: readonly TddEntry[]
+	entries: readonly UnstampedEntry[]
 	production?: ProductionState
 }): { refused: string } | undefined {
 	if (params.entries.length === 0) return undefined
 	const path = ledgerPath(params.root)
 	// read before the lock is taken: a first read asks git
 	const judge = runningJudge()
-	const entries = params.entries.map((entry) => ({ ...entry, judge }))
+	const own = readPackagePrefix({ root: params.root })
+	const entries = params.entries.map((entry) => ({ ...entry, package: own, judge }))
 	const outcome = updateRecord({
 		path,
 		lockFolder: lockFolderOf({ worktree: params.root, record: path }),

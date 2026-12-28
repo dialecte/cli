@@ -476,7 +476,13 @@ an `accept` entry, and an exemption without a reason are refused, naming what is
 and what the change touches: `{ "tdd": "exempt: <reason>" }` in `.dialecte/lot.json` at the package root
 prints "exempt: <reason> (n production file(s), m test file(s) changed)". The hygiene and the hand-over
 leave the file out (never committed); the hand-over card shows the exemption and the flags. A package that
-does not test with vitest skips the step.
+does not declare vitest skips the step when the change touches no test code of another runner and its own
+receipts hold no red; an unreadable receipts file fails it. A receipt names the package that wrote it: a
+package below the repository top does not read the receipts of another package that has a `package.json`,
+unless that package is gone. So a package renamed as a whole keeps its
+receipts, and a test copied or moved into another package is proven there anew (the refusal prints how). The
+top, when it declares vitest or changes a test of another runner, reads them all. In a repository of several
+packages the step names the receipts that name no package, and how to prove them anew.
 
 A package tunes them in its package.json:
 

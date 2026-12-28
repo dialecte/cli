@@ -228,6 +228,7 @@ describe(
 					message: 'not implemented: add',
 					at: NOW.toISOString(),
 					judge: expect.any(Object),
+					package: '',
 				},
 				{
 					kind: 'freeze',
@@ -237,6 +238,7 @@ describe(
 					},
 					at: NOW.toISOString(),
 					judge: expect.any(Object),
+					package: '',
 				},
 			])
 
@@ -1567,6 +1569,7 @@ describe('a `revised` entry naming a test helper', { timeout: LOT_TDD_SCENARIO_T
 			},
 			at: NOW.toISOString(),
 			judge: expect.any(Object),
+			package: '',
 		})
 	})
 
