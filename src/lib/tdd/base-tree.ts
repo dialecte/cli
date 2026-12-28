@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { absentPackageRefusalOf } from '../base-copy.ts'
 import { NODE_MODULES_CACHE_ENTRY_PATTERN, NODE_MODULES_FOLDER } from './tdd.constants.ts'
 
 import type { ChildProcess } from 'node:child_process'
@@ -21,8 +22,10 @@ export async function copyBaseTree(params: {
 	base: string
 	folder: string
 }): Promise<string | undefined> {
+	const absent = absentPackageRefusalOf({ root: params.root, commit: params.base })
+	if (absent !== undefined) return absent
 	// streamed from git into tar: nothing buffered, the event loop (and the running line) stays live
-	const archive = spawn('git', ['archive', '--format=tar', `${params.base}:./`], {
+	const archive = spawn('git', ['archive', '--format=tar', `${params.base}^{tree}`], {
 		cwd: params.root,
 		stdio: ['ignore', 'pipe', 'pipe'],
 	})

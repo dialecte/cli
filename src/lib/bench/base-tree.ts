@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
+import { absentPackageRefusalOf } from '../base-copy.ts'
 import { linkRehearsalSiblings, removeRehearsalFolder } from '../handover/rehearsal-links.ts'
 import { tailOf } from '../progress/tail-of.ts'
 import { makeScratchFolder } from '../scratch/make-scratch-folder.ts'
@@ -26,7 +27,6 @@ import type { BaseTree } from './base-tree.types.ts'
  * made before any install, `node_modules` a link to the head's when they install the commit's lock, else `install`ed.
  * A step that fails removes what was made and is refused, named.
  */
-// dialecte-allow duplicate-read: tdd's copyBaseTree links every head node_modules entry; the bench links or installs by the base's lock
 export function materializeBaseTree(params: {
 	root: string
 	commit: string
@@ -72,7 +72,6 @@ export function materializeBaseTree(params: {
 }
 
 /** The base tree removed: its links unlinked first (their targets untouched), then its scratch folder. */
-// dialecte-allow duplicate-read: the removal of the bench's own tree, through removeRehearsalFolder
 export function removeBaseTree(tree: BaseTree): void {
 	removeRehearsalFolder({ folder: dirname(tree.folder), links: tree.links })
 }
@@ -89,8 +88,10 @@ function exportPackage(params: {
 }): string | undefined {
 	const { root, commit, folder } = params
 	const refusal = BASE_TREE_REFUSALS.export.replace('{commit}', () => commit)
-	// `<commit>:./` read from the package's folder: the package alone, wherever it sits in its repository
-	const archive = spawnSync('git', ['archive', '--format=tar', `${commit}:./`], {
+	const absent = absentPackageRefusalOf({ root, commit })
+	if (absent !== undefined) return refusal.replace('{reason}', () => absent)
+	// the commit's tree archived from the package's folder: the package alone, wherever it sits in its repository
+	const archive = spawnSync('git', ['archive', '--format=tar', `${commit}^{tree}`], {
 		cwd: root,
 		maxBuffer: 1e10,
 	})
