@@ -228,6 +228,7 @@ export function checkBrief(params: {
 		caseInsensitive,
 		parent: parent?.name,
 	})
+	const wiring = wiringFaults({ plan, fields, value, repository, base })
 	const faults = [
 		...fields.refused,
 		...repository.refused,
@@ -235,7 +236,7 @@ export function checkBrief(params: {
 		...base.refused,
 		...plan.refused,
 		...specHeadingFaults({ steps: value.steps, planText: plan.text }),
-		...wiringFaults({ plan, fields, value, repository, base }),
+		...wiring.refused,
 		...publicTextFaults({ fields, repository: repository.main, value, briefFolder }),
 		...overlaps.refused,
 	]
@@ -253,7 +254,12 @@ export function checkBrief(params: {
 		plan.text === undefined ||
 		plan.bytes === undefined
 	)
-		return { refused, checked: undefined, ...settle }
+		return {
+			refused,
+			checked: undefined,
+			...settle,
+			...(wiring.manifestRead !== undefined && { baseManifestRead: wiring.manifestRead }),
+		}
 	return {
 		...settle,
 		refused,
@@ -930,19 +936,21 @@ function wiringFaults(params: {
 	value: Record<string, unknown>
 	repository: { main: string | undefined }
 	base: { commit: string | undefined }
-}): Refusal[] {
+}): { refused: Refusal[]; manifestRead?: string } {
 	const { brief } = params.fields
 	const planText = params.plan.text
 	const root = params.repository.main
 	const commit = params.base.commit
 	const scope = Array.isArray(params.value.scope) ? (params.value.scope as string[]) : []
-	if (planText === undefined) return []
+	if (planText === undefined) return { refused: [] }
 	const table = wiringTableOf({ text: planText })
 	if (table.faults.length === 0 && brief && root && commit) {
-		// the start reads this manifest itself: its refusal names the read, and no path is judged without it
-		if ('failed' in probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE })) return []
 		const unread = unreadDeclarationRefusals({ root, commit })
-		if (unread.length > 0) return unread
+		if (unread.length > 0) {
+			// always refused here; the start alone may word it as its own read of this manifest (`lot-start`)
+			const probe = probeFileAtRef({ root, ref: commit, path: PACKAGE_MANIFEST_FILE })
+			return { refused: unread, ...('failed' in probe && { manifestRead: probe.read }) }
+		}
 	}
 	const faults: WiringBriefFault[] =
 		table.faults.length > 0 || !brief || !root || !commit
@@ -955,7 +963,7 @@ function wiringFaults(params: {
 					paths: wiringPathsOf({ root, commit, scope, rows: table.rows }),
 					behaviours: brief.steps.map((step) => step.behaviours),
 				})
-	return faults.map(function refusalOfFault(fault) {
+	const refused = faults.map(function refusalOfFault(fault) {
 		const field = fault.step === undefined ? 'plan' : `steps[${fault.step}]`
 		const detail =
 			fault.full === true && fault.values !== undefined
@@ -963,6 +971,7 @@ function wiringFaults(params: {
 				: fault.detail
 		return refusalOf({ field, rule: 'wiring', detail })
 	})
+	return { refused }
 }
 
 /** The declaration the wiring check reads at `commit`, as a `wiring` refusal when it does not read. */

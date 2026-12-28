@@ -95,6 +95,8 @@ export type CheckBriefResult = {
 	settle?: MetLotsSettled
 	/** `--on <lot>` naming no lot a child may start on (33CI CI4): its line, checked before every other fault. */
 	stackRefusal?: string
+	/** git's failed read of the base `package.json`, set beside the `wiring` refusal it gives. */
+	baseManifestRead?: string
 }
 
 /** Settles the open lots a scope meets (`settleMetLots`): what landed leaves the overlaps (FIX-start-settles-landed). */

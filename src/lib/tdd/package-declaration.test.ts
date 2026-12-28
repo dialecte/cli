@@ -1,7 +1,11 @@
 import { realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { writeStoreLot } from '../../../test/brief-workspace.ts'
+import { refusalsOf } from '../../../test/damaged-lot-workspace.ts'
 import { showArguments } from '../../../test/handover-usage.ts'
+import { withJson } from '../../../test/lot-start-workspace.ts'
+import { START_NOW } from '../../../test/lot-start.constants.ts'
 /** Which declaration counts for a lot: the lot base's, else the worktree's, or why neither reads. */
 import {
 	API_PAGE,
@@ -32,8 +36,15 @@ import {
 	LOT_TDD_SCENARIO_TIMEOUT,
 	STORE_CASE_TIMEOUT,
 } from '../../../test/test-timing.constants.ts'
-import { createWiringWorkspace } from '../../../test/wiring-fixtures.ts'
+import {
+	createWiringWorkspace,
+	wiringPlanOf,
+	wiringRowOf,
+	wiringSectionOf,
+} from '../../../test/wiring-fixtures.ts'
 import { runHandoverShow } from '../../commands/handover.ts'
+import { runLot } from '../../commands/lot.ts'
+import { probeGit } from '../git.ts'
 import { checkBrief } from '../store/brief.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
 import { packageDeclarationAt, readPackageDeclaration } from './package-declaration.ts'
@@ -41,6 +52,12 @@ import { packageDeclarationAt, readPackageDeclaration } from './package-declarat
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DeclarationLot } from '../../../test/package-declaration-lot.types.ts'
+
+// every read passes through; one case fails one read
+vi.mock('../git.ts', async function passThrough(importOriginal) {
+	const actual = await importOriginal<typeof import('../git.ts')>()
+	return { ...actual, probeGit: vi.fn(actual.probeGit) }
+})
 
 type Row = {
 	row: string
@@ -54,6 +71,9 @@ afterEach(function restoreEnvironment() {
 
 const CONFIG = 'tsconfig.build.json'
 const BROKEN_CONFIG = '{ "include": ['
+/** The open lot a stacked start stands on, and its branch. */
+const PARENT_LOT = '0005-repo-parent'
+const PARENT_BRANCH = 'feat/parent'
 
 /** A build config leaving out the files `pattern` names. */
 function configLeavingOut(pattern: string): string {
@@ -69,6 +89,31 @@ function loseBaseBlob(params: { root: string; path: string }): void {
 	const { root, path } = params
 	const id = git({ root, args: ['rev-parse', `main:${path}`] }).trim()
 	rmSync(join(root, '.git', 'objects', id.slice(0, 2), id.slice(2)), { force: true })
+}
+
+/**
+ * A wiring workspace with an open parent lot whose branch edits `package.json`, so its head reads, while the base
+ * `package.json` is lost; the base commit, short.
+ */
+function stackedOverLostManifest() {
+	const { workspace, briefPath } = createWiringWorkspace({
+		files: { 'package.json': manifestText(BASE_DIALECTE) },
+	})
+	const root = workspace.repository
+	const commit = git({ root, args: ['rev-parse', '--short', 'main'] }).trim()
+	git({ root, args: ['checkout', '-q', '-b', PARENT_BRANCH] })
+	writeFiles({ root, files: { 'package.json': manifestText(LOT_DIALECTE) } })
+	commitAll(root)
+	git({ root, args: ['checkout', '-q', 'main'] })
+	writeStoreLot({
+		workspace,
+		name: PARENT_LOT,
+		scope: ['src/dataflow/parent.ts'],
+		branch: PARENT_BRANCH,
+		repository: realpathSync(root),
+	})
+	loseBaseBlob({ root, path: 'package.json' })
+	return { workspace, briefPath, commit }
 }
 
 /** A package in a folder no git repository holds. */
@@ -254,6 +299,26 @@ describe('what the lot base holds that git cannot read', () => {
 })
 
 describe('the texts of an unread declaration, whole', () => {
+	it("git cannot tell the package's folder at the lot base → unread, naming the folder and the commit", async () => {
+		const { probeGit: actual } = await vi.importActual<typeof import('../git.ts')>('../git.ts')
+		const { root } = editedLot({ committed: true })
+		const commit = git({ root, args: ['rev-parse', '--short', 'main'] }).trim()
+		vi.mocked(probeGit).mockImplementation(function failingPrefix(params) {
+			return params.args.includes('--show-prefix')
+				? { failed: true, read: 'git rev-parse --show-prefix: fatal: broken' }
+				: actual(params)
+		})
+
+		const read = readPackageDeclaration({ root })
+		vi.mocked(probeGit).mockImplementation(actual)
+
+		expect(read).toEqual({
+			unread: {
+				text: `git cannot read the package's folder at the lot base ${commit} (git rev-parse --show-prefix: fatal: broken): repair the repository, then run the command again`,
+			},
+		})
+	})
+
 	it('a lot base that cannot be resolved → the failure, then the verb that takes --base', () => {
 		const { root } = unresolvedBaseLot({})
 
@@ -368,6 +433,129 @@ describe('the readers of the declaration over an unread one', () => {
 					detail: expect.stringMatching(lostTextOf(`${CONFIG} at the lot base ${commit}`)),
 				},
 			])
+		},
+	)
+
+	it(
+		'a stacked start over a plan with a wiring table, the base package.json git cannot read → a wiring refusal on the plan',
+		{ timeout: STORE_CASE_TIMEOUT },
+		() => {
+			const { briefPath, commit } = stackedOverLostManifest()
+
+			const result = checkBrief({ briefPath, caseInsensitive: false, stackOn: PARENT_LOT })
+
+			expect(result.refused.filter((refusal) => refusal.rule === 'wiring')).toEqual([
+				{
+					rule: 'wiring',
+					field: 'plan',
+					detail: expect.stringMatching(lostTextOf(`package.json at the lot base ${commit}`)),
+				},
+			])
+		},
+	)
+
+	it.each([
+		{ name: 'alone', otherLots: [], rules: ['wiring'] },
+		{
+			name: 'beside another refusal',
+			otherLots: [{ name: '0006-repo-third', scope: ['src/dataflow/'] }],
+			rules: ['wiring', 'overlap'],
+		},
+	])(
+		'lot start --on over a base package.json git cannot read, $name → exit 2, the wiring refusal kept',
+		{ timeout: STORE_CASE_TIMEOUT },
+		(row) => {
+			const { workspace, briefPath, commit } = stackedOverLostManifest()
+			for (const other of row.otherLots) writeStoreLot({ workspace, ...other })
+
+			const started = withJson(
+				runLot({
+					cwd: workspace.workspace,
+					argv: ['start', briefPath, '--on', PARENT_LOT, '--dry-run', '--json'],
+					now: START_NOW,
+				}),
+			)
+
+			const refused = refusalsOf({ json: started.json })
+			expect({
+				exitCode: started.exitCode,
+				rules: refused.map((refusal) => refusal.rule),
+				wiring: refused.find((refusal) => refusal.rule === 'wiring')?.detail,
+			}).toEqual({
+				exitCode: 2,
+				rules: row.rules,
+				wiring: expect.stringMatching(lostTextOf(`package.json at the lot base ${commit}`)),
+			})
+		},
+	)
+
+	it(
+		'a plain lot start over a base package.json git cannot read, with another refusal → exit 2, the wiring refusal beside it',
+		{ timeout: STORE_CASE_TIMEOUT },
+		() => {
+			const { workspace, briefPath } = createWiringWorkspace({
+				files: { 'package.json': manifestText(BASE_DIALECTE) },
+			})
+			writeStoreLot({ workspace, name: '0006-repo-third', scope: ['src/dataflow/'] })
+			loseBaseBlob({ root: workspace.repository, path: 'package.json' })
+
+			const started = withJson(
+				runLot({
+					cwd: workspace.workspace,
+					argv: ['start', briefPath, '--dry-run', '--json'],
+					now: START_NOW,
+				}),
+			)
+
+			expect({
+				exitCode: started.exitCode,
+				rules: refusalsOf({ json: started.json }).map((refusal) => refusal.rule),
+			}).toEqual({ exitCode: 2, rules: ['wiring', 'overlap'] })
+		},
+	)
+
+	it.each([
+		{
+			lost: CONFIG,
+			plan: wiringPlanOf(),
+			detail: 'git cannot read tsconfig.build.json at the lot base',
+		},
+		{
+			lost: 'package.json',
+			plan: wiringPlanOf({ sections: wiringSectionOf({ rows: [wiringRowOf({ step: 'x' })] }) }),
+			detail: 'the Step cell must be a step number',
+		},
+	])(
+		'a plain lot start, base $lost git cannot read, the sole wiring refusal not that of the base package.json read → exit 2, its own refusal',
+		{ timeout: STORE_CASE_TIMEOUT },
+		(row) => {
+			const { workspace, briefPath } = createWiringWorkspace({
+				plan: row.plan,
+				files: { 'package.json': manifestText(BASE_DIALECTE), [CONFIG]: '{}\n' },
+			})
+			loseBaseBlob({ root: workspace.repository, path: row.lost })
+
+			const started = withJson(
+				runLot({
+					cwd: workspace.workspace,
+					argv: ['start', briefPath, '--dry-run', '--json'],
+					now: START_NOW,
+				}),
+			)
+
+			expect({
+				exitCode: started.exitCode,
+				refused: refusalsOf({ json: started.json }),
+			}).toEqual({
+				exitCode: 2,
+				refused: [
+					{
+						field: expect.any(String),
+						rule: 'wiring',
+						detail: expect.stringContaining(row.detail),
+					},
+				],
+			})
 		},
 	)
 })
