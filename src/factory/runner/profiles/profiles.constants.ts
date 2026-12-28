@@ -1,5 +1,13 @@
-import { genericServedModelsOf, genericSessionOptions } from './acp-generic-profile.ts'
-import { claudeSessionOptions, quotaServedModelsOf } from './claude-code-profile.ts'
+import {
+	genericLoadsSkill,
+	genericServedModelsOf,
+	genericSessionOptions,
+} from './acp-generic-profile.ts'
+import {
+	claudeLoadsSkill,
+	claudeSessionOptions,
+	quotaServedModelsOf,
+} from './claude-code-profile.ts'
 
 import type { VendorProfileId } from '../runner.types.ts'
 import type { VendorProfile } from '../session-options.types.ts'
@@ -15,6 +23,7 @@ export const PROFILES: Readonly<Record<VendorProfileId, VendorProfile>> = {
 		defaultEffort: 'default',
 		sessionOptions: claudeSessionOptions,
 		servedModelsOf: quotaServedModelsOf,
+		loadsSkill: claudeLoadsSkill,
 	},
 	'acp-generic': {
 		id: 'acp-generic',
@@ -25,5 +34,6 @@ export const PROFILES: Readonly<Record<VendorProfileId, VendorProfile>> = {
 		defaultEffort: 'default',
 		sessionOptions: genericSessionOptions,
 		servedModelsOf: genericServedModelsOf,
+		loadsSkill: genericLoadsSkill,
 	},
 }

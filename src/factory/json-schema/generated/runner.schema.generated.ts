@@ -93,6 +93,7 @@ export type RunnerEvent =
 			decision: 'allow' | 'reject' | 'cancelled'
 			by: 'rule' | 'outside' | 'runner'
 			because?: string
+			toolCallId?: string
 	  }
 	| {
 			kind: 'prompt-started'
@@ -358,6 +359,10 @@ export type RunnerStationOutcome =
 	  }
 	| {
 			kind: 'outside-verdict'
+	  }
+	| {
+			kind: 'unasked-call'
+			callKind: string
 	  }
 	| {
 			kind: 'relay-failed'

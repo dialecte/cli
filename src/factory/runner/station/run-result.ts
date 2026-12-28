@@ -4,20 +4,23 @@ import { exitRowOf } from './station-words.ts'
 
 import type { PrintObservation } from '../fallback/print-agent.types.ts'
 import type { RunObservation } from '../runner.types.ts'
+import type { UnaskedCall } from '../unasked-call.types.ts'
 import type { StationOutcomeReading, StationRunResult } from './station-run.types.ts'
 
 /**
- * What a run settles to: the runner's own cause beats the prompts' (an interrupt first, then a stop asked from
- * outside, then a stall), else the reading of the prompts.
+ * What a run settles to: the runner's own cause beats the prompts' (an interrupt first, then a call never asked
+ * for, then a stop asked from outside, then a stall), else the reading of the prompts.
  */
 export function settledOf(params: {
 	reading: StationOutcomeReading
 	interrupted: boolean
 	stoppedByOutside: boolean
 	stalled: { silentMs: number } | undefined
+	unasked?: UnaskedCall
 }): StationOutcomeReading {
-	const { reading, interrupted, stoppedByOutside, stalled } = params
+	const { reading, interrupted, stoppedByOutside, stalled, unasked } = params
 	if (interrupted) return { outcome: { kind: 'stopped', by: 'interrupt' } }
+	if (unasked !== undefined) return { outcome: { kind: 'unasked-call', callKind: unasked.kind } }
 	if (stoppedByOutside) return { outcome: { kind: 'stopped', by: 'outside' } }
 	if (stalled !== undefined) return { outcome: { kind: 'stalled', silentMs: stalled.silentMs } }
 	return reading

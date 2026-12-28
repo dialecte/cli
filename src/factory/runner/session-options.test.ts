@@ -60,7 +60,11 @@ const REVIEW_CONFIG: SessionConfig = {
 }
 
 /** Every shell command is asked for, and none written inside a skill runs. */
-const ASKING_SETTINGS = { permissions: { ask: ['Bash'] }, disableSkillShellExecution: true }
+const ASKING_SETTINGS = {
+	permissions: { ask: ['Bash'] },
+	disableSkillShellExecution: true,
+	autoMemoryEnabled: false,
+}
 
 /** The request a profile answers: the config with every capability offered. */
 function requestOf(config: SessionConfig) {
@@ -185,6 +189,17 @@ const GENERIC_REFUSED = [
 	{ description: 'a deny list', config: { ...REVIEW_CONFIG, deny: ['Bash(curl:*)'] } },
 	{ description: 'an allow list', config: { ...REVIEW_CONFIG, deny: [], allow: ['WebFetch'] } },
 ]
+
+describe('acp-generic profile loadsSkill', () => {
+	it('a call that names the Skill tool -> false: the profile reads no tool name', () => {
+		const update = {
+			sessionUpdate: 'tool_call',
+			toolCallId: 'call-1',
+			_meta: { claudeCode: { toolName: 'Skill' } },
+		}
+		expect(ACP_GENERIC_PROFILE.loadsSkill({ update })).toBe(false)
+	})
+})
 
 describe('acp-generic profile sessionOptions', () => {
 	it.each(GENERIC_REFUSED)('$description -> profile-cannot-carry, never dropped', ({ config }) => {

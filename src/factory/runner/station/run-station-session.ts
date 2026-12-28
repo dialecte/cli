@@ -3,6 +3,7 @@ import { runOutcomeOf } from './run-outcome.ts'
 import { runResultOf, settledOf } from './run-result.ts'
 import { stallWatchOf } from './stall-watch.ts'
 import { transcriptOf } from './transcript.ts'
+import { unaskedWatchOf } from './unasked-watch.ts'
 
 import type { AgentConnection, Clock, RunnerRefusal, RunnerSession } from '../runner.types.ts'
 import type { RunBounds, StationPlan, StationRunResult } from './station-run.types.ts'
@@ -19,6 +20,7 @@ export async function runStationSession(params: {
 	if ('refusal' in session) return { session }
 	const transcript = transcriptOf({ session })
 	const watch = stallWatchOf({ session, connection, stallMs: bounds.stallMs, clock })
+	const calls = unaskedWatchOf({ session, connection, clock })
 	try {
 		await session.prompt({ text: plan.prompt, from: 'runner' })
 		const reading = settledOf({
@@ -30,10 +32,12 @@ export async function runStationSession(params: {
 			interrupted: false,
 			stoppedByOutside: false,
 			stalled: watch.stalled(),
+			unasked: calls.unasked(),
 		})
 		return { session, result: runResultOf({ reading, observation: session.observation() }) }
 	} finally {
 		watch.stop()
+		calls.stop()
 		transcript.stop()
 		await session.close()
 	}

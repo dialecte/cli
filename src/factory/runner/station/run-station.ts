@@ -16,6 +16,7 @@ import { stationPlanOf } from './station-plan.ts'
 import { isStationRefusal, stationRefusalOf } from './station-refusal.ts'
 import { stationStartWordsOf } from './station-words.ts'
 import { transcriptOf } from './transcript.ts'
+import { unaskedWatchOf } from './unasked-watch.ts'
 
 import type { Relay, RelayAddress, RelaySocketHold } from '../relay/relay.types.ts'
 import type { AgentConnection, PinnedAgent, RunnerSession } from '../runner.types.ts'
@@ -284,7 +285,10 @@ async function resultOf(params: {
 	return await promptOf({ ...params, relay })
 }
 
-/** Sends the station's prompt under the stall watch, and settles what its turn and the runner's own causes made of it. */
+/**
+ * Sends the station's prompt under the stall and unasked-call watches, and settles what its turn and
+ * the runner's own causes made of it.
+ */
 async function promptOf(params: {
 	connection: AgentConnection
 	plan: StationPlan
@@ -315,9 +319,11 @@ async function promptOf(params: {
 		stallMs: deps.bounds.stallMs,
 		clock: deps.clock,
 	})
+	const calls = unaskedWatchOf({ session, connection, clock: deps.clock })
 	await session.prompt({ text: plan.prompt, from: 'runner' })
 	await relay.settle()
 	watch.stop()
+	calls.stop()
 	stopHeldLines()
 	transcript.stop()
 	const reading = settledOf({
@@ -329,6 +335,7 @@ async function promptOf(params: {
 		interrupted: deps.interrupted(),
 		stoppedByOutside: stopped.byOutside,
 		stalled: watch.stalled(),
+		unasked: calls.unasked(),
 	})
 	return runResultOf({
 		reading,

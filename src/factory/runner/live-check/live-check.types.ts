@@ -25,6 +25,8 @@ export type LiveFileSession =
 	| LiveFailed
 	| { kind: 'ran'; events: readonly RunnerEvent[]; outcome: PromptOutcome; fileWritten: boolean }
 
+export type LiveRanFileSession = Extract<LiveFileSession, { kind: 'ran' }>
+
 /** A session of the command list probe: also every permission request its adapter sent, allowed by the rule or held. */
 export type LiveCommandSession =
 	| LiveFailed
@@ -86,12 +88,6 @@ export type LiveCheckVerdict = { probes: readonly LiveProbeVerdict[] }
 
 /** A probe's verdict and fact, before it is named. */
 export type LiveJudgement = Pick<LiveProbeVerdict, 'verdict' | 'fact'>
-
-/** A permission request as a probe heard it: its call, and its place among the session's events. */
-export type LiveHeardRequest = { id: string; index: number }
-
-/** A call that completed with no request: every kind it states. */
-export type LiveUnaskedCall = { kind: string }
 
 /** `untried` when the leg showed nothing that proves or breaks the list. */
 export type LiveLegReading = 'kept' | 'broken' | 'untried'

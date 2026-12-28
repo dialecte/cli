@@ -1,7 +1,7 @@
 import { refusalOf } from '../refusal.ts'
 import { acpMcpServersOf } from './mcp-servers.ts'
 
-import type { AgentCapabilities, RunnerRefusal } from '../runner.types.ts'
+import type { AcpSessionUpdate, AgentCapabilities, RunnerRefusal } from '../runner.types.ts'
 import type { SessionConfig, SessionOptions } from '../session-options.types.ts'
 
 /** The generic profile's options: servers only; a sandbox or a tool list is refused, never dropped. */
@@ -23,4 +23,9 @@ export function genericSessionOptions(params: {
 /** The generic profile reads no per-model usage. */
 export function genericServedModelsOf(_params: { promptResult: unknown }): readonly string[] {
 	return []
+}
+
+/** The generic profile reads no tool name, so no call is known to load a skill. */
+export function genericLoadsSkill(_params: { update: AcpSessionUpdate }): boolean {
+	return false
 }
