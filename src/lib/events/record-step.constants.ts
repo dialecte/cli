@@ -11,6 +11,9 @@ import type { RecordedStepKind, WorktreeAddParts } from './record-step.types.ts'
 /** The start of the one line a step prints when its events could not be written (D11). */
 export const NOT_RECORDED_PREFIX = 'events: not recorded: '
 
+/** The start of the one line a step prints when the tests fingerprint of its end could not be read. */
+export const TESTS_NOT_RECORDED_PREFIX = 'events: tests fingerprint not recorded: '
+
 /** The start of the one line a step prints when its heavy marker could not be written or removed (its own slot). */
 export const MARKERS_NOT_WRITTEN_PREFIX = 'markers: not written: '
 

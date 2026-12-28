@@ -68,6 +68,8 @@ export const NEXT_STATION_WHY = {
 	noTest: 'step {step}: no test written',
 	redNotProved: 'test-writer step {step} ended, red not proved',
 	testsNotReviewed: 'step {step}: tests not reviewed',
+	otherTestsApproved:
+		'step {step}: the review approved other tests than the red read, a new tdd red is needed',
 	testReviewBack: 'test review back {n} of {max}',
 	testReviewBackLimit: 'test review back {limit} times',
 	notImplemented: 'step {step}: tests approved, not implemented',

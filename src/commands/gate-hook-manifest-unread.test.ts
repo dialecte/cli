@@ -34,13 +34,14 @@ describe('gate --hook in a package folder of a lot', { timeout: STORE_CASE_TIMEO
 		async (_name, text, words) => {
 			const lot = createFrozenEditLot()
 			linkLot({ worktree: lot.worktree, lotFolder: lot.lotFolder })
-			writeFiles({
-				root: lot.worktree,
-				files: { 'packages/a/package.json': PACKAGE_WITH_HOOK, 'package.json': text },
-			})
+			writeFiles({ root: lot.worktree, files: { 'packages/a/package.json': PACKAGE_WITH_HOOK } })
 			git({ root: lot.worktree, args: ['add', '-A'] })
 			git({ root: lot.worktree, args: ['commit', '-q', '-m', 'a package folder'] })
+			// the review starts over a readable manifest; the top one breaks afterwards
 			recordAnchorEnd({ lot })
+			writeFiles({ root: lot.worktree, files: { 'package.json': text } })
+			git({ root: lot.worktree, args: ['add', '-A'] })
+			git({ root: lot.worktree, args: ['commit', '-q', '-m', 'the top manifest'] })
 			overwriteFile({ lot, file: 'src/a.test.ts', text: FROZEN_EDIT_REWRITE })
 			git({ root: lot.worktree, args: ['add', '-A'] })
 

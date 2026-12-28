@@ -850,12 +850,14 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     first); a lot with no end yet is not checked, silently; when the last end recorded no tree or
     git no longer holds it, or a line of events.jsonl cannot be read and nothing is listed, the
     start goes on with one line, ! lot station: not checked: ..., naming why, and its event records
-    that reason (unchecked, also under --json, with the printed lines as uncheckedLines, which is
-    there only when unchecked is; no request sets it); a read the start checks need that fails (git,
-    package.json, the lot's records) refuses the start (exit 2, nothing written), naming the read
-    and the route; the open edit station's refusal comes first. A generate script changed, run by a
-    gate and put back leaves its output accepted (the refusal catches slips, not intent; the output
-    shows in the reviewed diff)
+    that reason (unchecked, also under --json, with the printed lines as uncheckedLines; no request
+    sets it); a judging start, and a start that reopens the lot, records the fingerprints of what
+    the lot changes against its base (change, and tests for its test code alone), read last: one
+    that cannot read them is refused; a read the start checks need that fails (git, package.json,
+    the lot's records) refuses the start (exit 2, nothing written), naming the read and the route;
+    the open edit station's refusal comes first. A generate script changed, run by a gate and put
+    back leaves its output accepted (the refusal catches slips, not intent; the output shows in the
+    reviewed diff)
   station end - refused (exit 2, nothing written, the station left open) while a test-code file (a
     test file or a helper tests use) differs from the freeze the lot's tdd ledger held at the last
     station end, unless a test-writer station is open: the line names the station, the last end (its
@@ -897,9 +899,26 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     it cannot be settled (no start tree, a tree or a start text git no longer holds, a merge or
     rebase in progress, the worktree gone, a damaged line in events.jsonl) the end goes on with one
     line of its own, ! lot station: not checked: ..., and its event records the reasons of both
-    checks, each once (unchecked); --json holds the printed lines as uncheckedLines, only when
-    unchecked is there; a read it needs that fails refuses the end (exit 2, nothing written), naming
-    the read and the route
+    checks, each once (unchecked); --json holds the printed lines as uncheckedLines, with the line
+    of an end written without its fingerprints (next note); a read it needs that fails refuses the
+    end (exit 2, nothing written), naming the read and the route
+  station end - a review reads one content: every end records change and tests (sha256 over the mode
+    and content id before and after of each file differing from the lot base, all files and test
+    code alone), and the end of a judging station with a word of its own is refused (exit 2, nothing
+    written), after the checks above, when change differs from its start's: the refusal names the
+    files that differ from the start's tree (none when git no longer holds it) and two routes, put
+    them back or end with --verdict failed and review again; a file a gate generator rewrote during
+    the review counts; when the fingerprints cannot be read, such an end is refused, and any other
+    end (failed and limit too) is written without them with one line, ! lot station: not checked:
+    the content this end hands over: ...; a judging end whose start recorded no change is written
+    with neither, and with a word of its own says that this review covers nothing; these lines are
+    in uncheckedLines under --json and no event records them; a simulated lot with no worktree, or
+    one whose worktree folder is gone, records neither
+  station status - a red records the fingerprint of the lot's test code: a test review of those same
+    tests stands for it, before or after the red, so unchanged tests are not reviewed twice; an
+    approve with no tests recorded is asked again, an approve of other tests asks a new tdd red (the
+    test-writer once an edit station closed the window), and no approve before an implementer's back
+    stands
   station start test-writer|implementer --reopen - <why> (one line, at most 200 characters) with
     --step <n> reopens a lot that landed through its change request and reads ready: a transition
     reopen (state working, placed at that step, copying the landing's number, url, head and time and

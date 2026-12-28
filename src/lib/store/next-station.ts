@@ -1,5 +1,6 @@
 import { isOwnWord } from '../events/station-words.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { reviewCoverageOf } from '../review-rounds/review-coverage.ts'
 import {
 	AGAIN_VERDICTS,
 	EDIT_STATIONS,
@@ -145,7 +146,12 @@ function indexEntry(params: {
 	if (entry.kind === 'check') {
 		if (entry.throwaway || isNarrowedGreen(entry)) return
 		const points = index.checks.get(entry.check) ?? []
-		points.push({ position, passed: entry.passed, stateHash: entry.stateHash })
+		points.push({
+			position,
+			passed: entry.passed,
+			stateHash: entry.stateHash,
+			tests: entry.tests,
+		})
 		index.checks.set(entry.check, points)
 		return
 	}
@@ -202,6 +208,7 @@ function placeEnd(params: {
 		exit: entry.exit,
 		start,
 		stateHash: entry.stateHash,
+		tests: entry.tests,
 	}
 	if (station === 'independent-reviewer') index.independentEnds.push(end)
 	else if (station === 'fixer' && followsIndependentFix(index)) index.independentFixerEnds.push(end)
@@ -329,15 +336,7 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 	if (!isEnded(written)) return againNext({ walk, end: written, step })
 	const red = claimChecked({ walk, check: 'tdd-red', claim: written })
 	if (red === null && isWindowClosed({ walk, checks: ['tdd-red'], claim: written }))
-		return stationNext({
-			walk,
-			station: 'test-writer',
-			step,
-			why: whyOf({
-				name: 'redWindowClosed',
-				values: { step, edit: closingEditOf({ walk, claim: written }) },
-			}),
-		})
+		return redWindowClosedNext({ walk, written, step })
 	if (red === null)
 		return checkNext({
 			walk,
@@ -354,6 +353,22 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 			why: whyOf({ name: 'notImplementedLow', values: { step } }),
 		})
 	const review = lastEndOf({ ends, station: 'test-reviewer', after: red })
+	const tests = walk.index.checks.get('tdd-red')?.find((point) => point.position === red)?.tests
+	// a person's skip is an end recorded alone: it read nothing and keeps the order rule
+	const skipped =
+		review?.start === null && review.verdict === 'approve' && review.tests === undefined
+	const approval = tests === undefined || skipped ? undefined : approvalOfTests({ ends, tests })
+	if (approval !== undefined)
+		return implementationNext({
+			walk,
+			ends,
+			step,
+			after: Math.max(red, approval.position),
+			why: whyOf({ name: 'notImplemented', values: { step } }),
+		})
+	// no earlier approve stands after the implementer says a test is wrong: a later `back` alone is read first
+	if (review?.verdict !== 'back' && (lastImplementerBack(ends)?.position ?? -1) > red)
+		return stationNext({ walk, station: 'test-writer', step, why: whyOf({ name: 'testWrong' }) })
 	if (review === undefined)
 		return stationNext({
 			walk,
@@ -365,12 +380,86 @@ function stepNext(params: { walk: StationWalk; step: number }): LotStatusStation
 	if (!isOwnWord({ station: review.station, verdict: review.verdict }))
 		return judgedAgainNext({ walk, end: review, subject: `${review.station} step ${step}`, step })
 	if (review.verdict === 'back') return testReviewBackNext({ walk, ends, step, review })
+	// the approve read other tests than the red: a new red carries them, so no second review is asked
+	if (tests !== undefined && !skipped && review.tests !== undefined && review.tests !== tests)
+		return newRedNext({ walk, written, step })
+	// with a fingerprinted red, an approve that read no tests is no review of them
+	if (tests !== undefined && !skipped)
+		return stationNext({
+			walk,
+			station: 'test-reviewer',
+			step,
+			why: whyOf({ name: 'testsNotReviewed', values: { step } }),
+		})
 	return implementationNext({
 		walk,
 		ends,
 		step,
 		after: review.position,
 		why: whyOf({ name: 'notImplemented', values: { step } }),
+	})
+}
+
+/**
+ * The step's test review that approves the red's tests: the last one that read exactly them decides, before or after the
+ * red; `undefined` when it does not approve. The implementer's last `back` says a test is wrong: no earlier one stands.
+ */
+function approvalOfTests(params: { ends: PlacedEnd[]; tests: string }): PlacedEnd | undefined {
+	const { ends, tests } = params
+	const wrong = lastImplementerBack(ends)
+	const reviews = ends.filter(
+		(end) =>
+			end.station === 'test-reviewer' &&
+			end.position > (wrong?.position ?? -1) &&
+			isOwnWord({ station: end.station, verdict: end.verdict }),
+	)
+	const coverage = reviewCoverageOf({
+		readings: reviews.map((end) => ({
+			content: end.tests,
+			word: end.verdict === 'approve' ? 'approve' : 'asks-fixes',
+			by: String(end.position),
+		})),
+		content: tests,
+	})
+	if (coverage.kind !== 'covered') return undefined
+	return reviews.find((review) => String(review.position) === coverage.by)
+}
+
+function lastImplementerBack(ends: PlacedEnd[]): PlacedEnd | undefined {
+	return [...ends].reverse().find((end) => end.station === 'implementer' && end.verdict === 'back')
+}
+
+/** A red of the tests as they are now; once an edit station closed the writer's window, the test-writer. */
+function newRedNext(params: {
+	walk: StationWalk
+	written: PlacedEnd
+	step: number
+}): LotStatusStation {
+	const { walk, written, step } = params
+	if (isWindowClosed({ walk, checks: ['tdd-red'], claim: written }))
+		return redWindowClosedNext(params)
+	return checkNext({
+		walk,
+		check: 'tdd-red',
+		step,
+		why: whyOf({ name: 'otherTestsApproved', values: { step } }),
+	})
+}
+
+function redWindowClosedNext(params: {
+	walk: StationWalk
+	written: PlacedEnd
+	step: number
+}): LotStatusStation {
+	const { walk, written, step } = params
+	return stationNext({
+		walk,
+		station: 'test-writer',
+		step,
+		why: whyOf({
+			name: 'redWindowClosed',
+			values: { step, edit: closingEditOf({ walk, claim: written }) },
+		}),
 	})
 }
 

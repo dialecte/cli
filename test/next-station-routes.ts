@@ -32,8 +32,10 @@ export function ended(params: {
 	verdict?: StationVerdict
 	exit?: number
 	run?: string
+	/** The test fingerprint the end hands over. */
+	tests?: string
 }): TimelineEntry[] {
-	const { station, step, round, verdict, exit, run = nextRun() } = params
+	const { station, step, round, verdict, exit, tests, run = nextRun() } = params
 	const position = {
 		...(step === undefined ? {} : { step }),
 		...(round === undefined ? {} : { round }),
@@ -48,6 +50,7 @@ export function ended(params: {
 			...position,
 			...(verdict === undefined ? {} : { verdict }),
 			...(exit === undefined ? {} : { exit }),
+			...(tests === undefined ? {} : { tests }),
 		},
 	]
 }
@@ -58,6 +61,8 @@ export function checked(params: {
 	passed?: boolean
 	throwaway?: boolean
 	stateHash?: string
+	/** The test fingerprint a red carries. */
+	tests?: string
 }): TimelineEntry {
 	return {
 		kind: 'check',
@@ -65,6 +70,7 @@ export function checked(params: {
 		passed: params.passed ?? true,
 		throwaway: params.throwaway ?? false,
 		...(params.stateHash === undefined ? {} : { stateHash: params.stateHash }),
+		...(params.tests === undefined ? {} : { tests: params.tests }),
 	}
 }
 
@@ -81,6 +87,9 @@ export function routeTaken(params: {
 
 	if (next.kind === 'check' && next.check === 'tdd-green-and-gate-fast')
 		return [...timeline, checked({ check: 'tdd-green' }), checked({ check: 'gate-fast' })]
+	// a red run again carries the tests the last review read: the ones it was asked for
+	if (next.kind === 'check' && next.check === 'tdd-red')
+		return [...timeline, checked({ check: 'tdd-red', tests: testsOfLastReview(timeline) })]
 	if (next.kind === 'check' && next.check !== null)
 		return [...timeline, checked({ check: next.check as CheckName })]
 	if (next.kind === 'station' && next.station !== null) {
@@ -91,11 +100,28 @@ export function routeTaken(params: {
 			fixer: 'fixed',
 		}
 
+		// a test review reads the tests of the last red, as a real one would
+		const tests = next.station === 'test-reviewer' ? testsOfLastRed(timeline) : undefined
+
 		return [
 			...timeline,
-			...ended({ station: next.station, ...position, verdict: verdicts[next.station] }),
+			...ended({ station: next.station, ...position, verdict: verdicts[next.station], tests }),
 		]
 	}
+
+	return undefined
+}
+
+function testsOfLastRed(timeline: TimelineEntry[]): string | undefined {
+	for (const entry of [...timeline].reverse())
+		if (entry.kind === 'check' && entry.check === 'tdd-red') return entry.tests
+
+	return undefined
+}
+
+function testsOfLastReview(timeline: TimelineEntry[]): string | undefined {
+	for (const entry of [...timeline].reverse())
+		if (entry.kind === 'station.end' && entry.station === 'test-reviewer') return entry.tests
 
 	return undefined
 }

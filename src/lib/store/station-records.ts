@@ -312,7 +312,13 @@ function timelineEntryOf(params: {
 		throwaway: event.throwaway === true,
 		...(event.narrowed === true ? { narrowed: true } : {}),
 		...stateHashOf(event),
+		...testsOf(event),
 	}
+}
+
+/** The `tests` fingerprint an event carries, as a field to spread; none when it holds no string. */
+function testsOf(event: LotEvent): { tests?: string } {
+	return typeof event.tests === 'string' ? { tests: event.tests } : {}
 }
 
 /** The `stateHash` an event or a record carries (D29), as a field to spread; none when it holds no string. */
@@ -348,6 +354,8 @@ function stationEntryOf(params: {
 		...(verdict !== undefined && { verdict }),
 		...(typeof event.exit === 'number' && { exit: event.exit }),
 		...stateHashOf(event),
+		...(typeof event.change === 'string' && { change: event.change }),
+		...testsOf(event),
 	}
 }
 

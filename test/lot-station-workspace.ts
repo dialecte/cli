@@ -422,6 +422,13 @@ function recordWalkMove(params: {
 		...(next.round !== null && { round: next.round }),
 	}
 	const verdict = walkVerdictOf({ next, target: params.target })
+	// a test review reads the tests of the last red, as a real one would
+	const tests =
+		next.station === 'test-reviewer'
+			? walkEventsOf(lot)
+					.filter((event) => event.kind === 'step.end' && event.step === 'tdd-red')
+					.at(-1)?.tests
+			: undefined
 	appendWalkEvents({
 		lot,
 		events: [
@@ -432,6 +439,7 @@ function recordWalkMove(params: {
 				kind: 'station.end',
 				...common,
 				...(verdict !== undefined && { verdict }),
+				...(tests !== undefined && { tests }),
 			}),
 		],
 	})

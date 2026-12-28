@@ -57,6 +57,7 @@ import { formatDuration } from '../lib/progress/format-duration.ts'
 import { openProcessLiveOutput } from '../lib/progress/process-live-output.ts'
 import { createStepProgress } from '../lib/progress/step-progress.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
+import { ownChangeOf } from '../lib/review-rounds/own-change.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { answerNextOf } from '../lib/store/lot-next.ts'
@@ -469,6 +470,8 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		function endStateHash(): string | null {
 			return stepEndStateHashOf(root)
 		}
+		/** A red's end carries the fingerprint of the test code it ran, asked the same way. */
+		const redTests = subcommand === 'red' ? { tests: () => ownChangeOf({ root }).tests } : undefined
 		try {
 			const parts =
 				plan?.kind === 'parts' ? await runGreenHookParts({ root, plan: plan.parts }) : undefined
@@ -484,18 +487,19 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 						: await runGreen({ context, admission, startHash })
 			if ('treeMoved' in result) {
 				// nothing was recorded: the step ends with its outcome, no exit, and the command exits 1
-				recorder.end({ outcome: TREE_MOVED_OUTCOME, stateHash: endStateHash })
+				recorder.end({ outcome: TREE_MOVED_OUTCOME, stateHash: endStateHash, ...redTests })
 				const moved = lotFailureExit({ lines: [result.treeMoved], json: hasFlag(argv, 'json') })
 				return underStationLine(moved)
 			}
 			recorder.end({
 				exit: result.exitCode,
 				stateHash: endStateHash,
+				...redTests,
 				...(narrowed && { narrowed: true }),
 			})
 			return underStationLine(result)
 		} catch (error) {
-			recorder.end({ exit: 1, stateHash: endStateHash })
+			recorder.end({ exit: 1, stateHash: endStateHash, ...redTests })
 			throw error
 		}
 	}
