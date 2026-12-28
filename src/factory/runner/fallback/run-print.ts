@@ -9,6 +9,7 @@ import { printResultOf, settledOf } from '../station/run-result.ts'
 import { DIALECTE_RUNNER_AGENT_ENV } from '../station/run-station.constants.ts'
 import { stationRefusalOf } from '../station/station-refusal.ts'
 import { printStartWordsOf } from '../station/station-words.ts'
+import { fingerprintWatchOf } from './fingerprint-watch.ts'
 import { printObservationOf } from './print-observation.ts'
 
 import type { Clock } from '../runner.types.ts'
@@ -103,11 +104,23 @@ async function printStationOf(params: {
 	const { agent, words, line, plan, request } = params
 	const { deps } = request
 	const ending = endingOf({ plan, agent: agent.id, deps })
+	// a change is read and said before the end is recorded: recording runs git, which can start what changed
+	let watch: { change(): string | undefined; say(): void } | undefined
 	const removeHook = deps.onInterrupt(function onInterrupt() {
+		watch?.say()
 		ending.fire()
 	})
 	try {
 		if (ending.fired() || deps.interrupted()) return interruptedRefusalOf()
+		const watched = fingerprintWatchOf({
+			worktree: plan.worktree,
+			deps: {
+				fingerprintAt: deps.fingerprintAt,
+				out: (said) => deps.out(deps.vocabulary.escape(said)),
+			},
+		})
+		if ('refusal' in watched) return watched
+		watch = watched
 		request.onFallback?.({ line, agentId: agent.id })
 		const started = deps.station({
 			cwd: plan.worktree,
@@ -131,12 +144,18 @@ async function printStationOf(params: {
 			bounds: deps.bounds,
 			runChild: deps.runChild,
 		})
+		watched.say()
+		const changed = watched.change()
 		const result = printResultOf({
 			reading: settledOf({
-				reading: printReadingOf({ plan, observation }),
+				// a change outranks whatever the run answered, and its silence
+				reading:
+					changed === undefined
+						? printReadingOf({ plan, observation })
+						: { outcome: { kind: 'print-failed', detail: changed } },
 				interrupted: ending.fired() || deps.interrupted(),
 				stoppedByOutside: false,
-				stalled,
+				stalled: changed === undefined ? stalled : undefined,
 			}),
 			observation,
 		})
@@ -151,6 +170,7 @@ async function printStationOf(params: {
 		}
 	} catch (error) {
 		// a start already recorded still gets its end
+		watch?.say()
 		ending.end({ result: thrownResultOf({ durationMs: ending.elapsedMs() }) })
 		ending.sayRefusal()
 		throw error

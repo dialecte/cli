@@ -120,6 +120,8 @@ export type RunnerDeps = {
 	tiersAt(params: { worktree: string }): ModelTierMap | StationRunRefusal
 	/** The hooks folder git runs the worktree's hooks from; undefined only when the worktree's folder does not exist. */
 	hooksFolderAt(params: { worktree: string }): string | undefined | StationRunRefusal
+	/** What git and npm load in the worktree, by printable name and digest, or the refusal of that reading; never throws. */
+	fingerprintAt(params: { worktree: string }): ReadonlyMap<string, string> | StationRunRefusal
 	/** The faults the station verb finds in the words after `lot station`, by its own field rules; none when fine. */
 	stationFaults(params: { cwd: string; words: readonly string[] }): readonly string[]
 	findExecutable(params: { word: string }): string | undefined

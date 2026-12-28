@@ -1,5 +1,6 @@
 /** The agent's own sign-in asked during the probes. */
 import { isRecord } from '../../is-record.ts'
+import { PRINT_SIGN_IN_TEXT } from '../fallback/print-agents.constants.ts'
 import { refusalOf } from '../refusal.ts'
 import { runRefusalOf } from '../station/start-refusal.ts'
 
@@ -18,10 +19,18 @@ export function signInRefusalIn(
 	return runRefusalOf({ refusal, otherwise: 'agent-refused' })
 }
 
-/** A failed session keeps its refusal's id; a station run keeps its outcome under its result. */
+/** A failed session keeps its refusal's id, a station run its outcome under its result, a print run its result line. */
 function isSignInAsked(session: unknown): boolean {
 	if (!isRecord(session)) return false
 	if (session.refusalId === 'sign-in-needed') return true
+	if (isSignInLine(session.observation)) return true
 	const turn = isRecord(session.result) ? session.result : session
 	return isRecord(turn.outcome) && turn.outcome.kind === 'sign-in-needed'
+}
+
+/** Only an error line: a good answer may quote the same words. */
+function isSignInLine(observation: unknown): boolean {
+	if (!isRecord(observation) || observation.isError !== true) return false
+	const { resultText } = observation
+	return typeof resultText === 'string' && PRINT_SIGN_IN_TEXT.test(resultText)
 }

@@ -20,6 +20,7 @@ import { readHooksFolder } from '../lib/git-hooks.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
 import { personalTiersOf } from '../lib/models/personal-tiers.ts'
 import { escapeControlCharacters } from '../lib/print/print.ts'
+import { programFingerprintOf } from '../lib/program-fingerprint.ts'
 import { isInterrupted, onSignalExit } from '../lib/progress/interrupt-forwarding.ts'
 import { runChild } from '../lib/progress/run-child.ts'
 import { createSystemClock } from '../lib/progress/system-clock.ts'
@@ -61,6 +62,17 @@ export function hooksFolderAt(params: {
 	} catch (error) {
 		const why = errorTextOf(error)
 		return stationRefusalOf({ refusal: 'hooks-folder-unreadable', values: { worktree, why } })
+	}
+}
+
+/** What git and npm load in a worktree; a reading that throws is a refusal. */
+function fingerprintAt(params: { worktree: string }): ReturnType<RunnerDeps['fingerprintAt']> {
+	const { worktree } = params
+	try {
+		return programFingerprintOf({ worktree })
+	} catch (error) {
+		const why = errorTextOf(error)
+		return stationRefusalOf({ refusal: 'fingerprint-unreadable', values: { worktree, why } })
 	}
 }
 
@@ -114,6 +126,7 @@ export function defaultRunnerDeps(params: {
 			}
 		},
 		hooksFolderAt,
+		fingerprintAt,
 		stationFaults: ({ cwd: from, words }) => {
 			const read = readStationRequest({ argv: [...words], cwd: from })
 			return 'faults' in read ? read.faults : []

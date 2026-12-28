@@ -13,7 +13,8 @@ import {
 	GIT_FOLDER_NAME,
 	HUSKY_RUNNER_FILE,
 } from './git-hooks.constants.ts'
-import { mainCheckoutOf, readGit, readGitBytes, readGitConfig, tryReadGit } from './git.ts'
+import { mainCheckoutOf, readGit, readGitBytes, tryReadGit } from './git.ts'
+import { UNSET_GIT_CONFIG_ENVIRONMENT } from './program-fingerprint.constants.ts'
 import { shellQuote } from './shell-quote.ts'
 
 import type {
@@ -24,7 +25,12 @@ import type {
 } from './git-hooks.types.ts'
 
 export function readHooksFolder(root: string): HooksFolder {
-	const configured = readGitConfig({ root, key: 'core.hooksPath' })
+	// as git reads a path (`~` expanded), from the config git finds its hooks in; unset answers an empty line
+	const configured = readGit({
+		root,
+		args: ['config', '--type=path', '--default', '', '--get', 'core.hooksPath'],
+		environment: UNSET_GIT_CONFIG_ENVIRONMENT,
+	}).trim()
 	if (configured)
 		return {
 			configured,

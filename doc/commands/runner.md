@@ -23,7 +23,8 @@ runner - Run the station a lot names next as one session of the pinned agent
         the start records nothing
   run --fallback print - when the agent is missing or refuses at start, runs a non-judging station
     in the agent's print form: shell commands denied, Read, Write and Edit allowed on any path, no
-    relay, start and end recorded without the attestation
+    relay, start and end recorded without the attestation; a run that changed a hook, .npmrc or a
+    git setting ends failed and names it
   run - on the agent, one plain listed command runs without asking: every station pwd and ls
         [<path>], a station that judges also git status, diff, log and show; any other command waits
         for a person or is refused, and no listed command runs the code of the lot or the cli
@@ -36,10 +37,9 @@ runner - Run the station a lot names next as one session of the pinned agent
   a reader whose connection takes nothing for 5 s is dropped the same way
   send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer
     a held permission, end the station as stopped
-  answer - every shell command the model calls is asked for: a listed one is answered by the runner,
-           a denied one is refused, any other is held for a person; reads and searches inside the
-           worktree, and loading a skill, are not asked for; 15 minutes with no event, a held
-           request included, ends the station as stalled
+  answer - of the requests the agent sends, those the station's rule does not answer are held for a
+           person; reads and searches inside the worktree, and loading a skill, are not asked for;
+           15 minutes with no event, a held request included, ends the station as stalled
   judge - one fresh read-only session checks what a file says about the code, claim by claim, and
           prints what does not hold and the tokens used; it reviews nothing, records nothing and
           saves nothing

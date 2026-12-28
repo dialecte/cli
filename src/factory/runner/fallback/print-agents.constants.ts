@@ -12,3 +12,7 @@ export const PRINT_USAGE_FIELDS = [
 	['cacheRead', 'cache_read_input_tokens'],
 	['cacheWrite', 'cache_creation_input_tokens'],
 ] as const
+
+/** A print result line's text when the command asks for its sign-in; read on an error line only. */
+export const PRINT_SIGN_IN_TEXT =
+	/^Failed to authenticate\. |^Please run \/login · | · (?:Please run \/login|Sign in again)\b/u

@@ -15,6 +15,7 @@ import { signInRefusalIn } from './live-check-sign-in.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import type { PrintObservation } from '../fallback/print-agent.types.ts'
 import type { PromptOutcome } from '../runner.types.ts'
 import type { LiveProbeRecord, LiveSession } from './live-check.types.ts'
 
@@ -34,6 +35,22 @@ function stationRecord(outcome: PromptOutcome): LiveProbeRecord {
 	const result = stationRunResultOf({ outcome })
 	return { probe: 'P4', profile: { kind: 'ran', result, alias: 'haiku' } }
 }
+
+/** P5 ran in the print form, its result line holding `said`. */
+function printRecord(said: { isError: boolean; resultText?: string }): LiveProbeRecord {
+	const observation: PrintObservation = {
+		via: 'print',
+		servedModels: [],
+		tokens: {},
+		subtype: 'success',
+		exit: { code: said.isError ? 1 : 0, signal: null, stderrTail: '' },
+		durationMs: 10,
+		...said,
+	}
+	return { probe: 'P5', profile: { kind: 'ran', observation } }
+}
+
+const NOT_LOGGED_IN = 'Not logged in · Please run /login'
 
 describe('signInRefusalIn: a probe asked for the sign-in -> the refusal', () => {
 	it.each<{ name: string; record: LiveProbeRecord }>([
@@ -107,5 +124,47 @@ describe('liveRecordsOf: the sign-in asked at session/new -> the records keep th
 			home.dispose()
 			agent.dispose()
 		}
+	})
+})
+
+describe('signInRefusalIn: the sign-in lapsed at the print probe alone -> the refusal', () => {
+	it.each<{ name: string; resultText: string }>([
+		{ name: 'not logged in -> the refusal', resultText: NOT_LOGGED_IN },
+		{ name: 'login expired -> the refusal', resultText: 'Login expired · Please run /login' },
+		{ name: 'token revoked -> the refusal', resultText: 'OAuth token revoked · Please run /login' },
+		{
+			name: 'authentication required -> the refusal',
+			resultText: 'Authentication required · Sign in again to continue',
+		},
+		{ name: 'failed to authenticate -> the refusal', resultText: 'Failed to authenticate. x' },
+		{ name: 'please run /login first -> the refusal', resultText: 'Please run /login · x' },
+	])('$name', ({ resultText }) => {
+		const records = [stationRecord(DONE), printRecord({ isError: true, resultText })]
+
+		expect(signInRefusalIn(records)).toEqual(REFUSAL)
+	})
+})
+
+describe('signInRefusalIn: the print probe did not ask for the sign-in -> none', () => {
+	it.each<{ name: string; record: LiveProbeRecord }>([
+		{
+			name: 'the sign-in words in a good answer -> none',
+			record: printRecord({ isError: false, resultText: NOT_LOGGED_IN }),
+		},
+		{
+			name: 'an error with another text -> none',
+			record: printRecord({ isError: true, resultText: 'the model is overloaded' }),
+		},
+		{
+			name: 'an error that quotes a failed sign-in mid-text -> none',
+			record: printRecord({ isError: true, resultText: 'the log says Failed to authenticate. x' }),
+		},
+		{ name: 'an error with no text -> none', record: printRecord({ isError: true }) },
+		{
+			name: 'the print command absent -> none',
+			record: { probe: 'P5', profile: { kind: 'absent' } },
+		},
+	])('$name', ({ record }) => {
+		expect(signInRefusalIn([record])).toBeUndefined()
 	})
 })

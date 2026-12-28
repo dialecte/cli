@@ -103,7 +103,7 @@ describe('the command map: runner', () => {
 
 		expect(notes.filter((note) => /^(run - on the agent,|answer - )/u.test(note))).toEqual([
 			'run - on the agent, one plain listed command runs without asking: every station pwd and ls [<path>], a station that judges also git status, diff, log and show; any other command waits for a person or is refused, and no listed command runs the code of the lot or the cli',
-			'answer - every shell command the model calls is asked for: a listed one is answered by the runner, a denied one is refused, any other is held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled',
+			"answer - of the requests the agent sends, those the station's rule does not answer are held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled",
 		])
 	})
 
