@@ -76,9 +76,7 @@ describe('defaultRunnerDeps: the cli values the factory may not import', () => {
 		expect(vocabulary.hosts).toEqual(VENDOR_HOSTS)
 		expect(vocabulary.modelAlias('Sonnet 5.6')).toBe('sonnet')
 		expect(vocabulary.modelAlias('Sol')).toBeUndefined()
-		expect(
-			vocabulary.tokenTotal({ input: 10, output: 20, cacheRead: 30, cacheWrite: 40, total: 100 }),
-		).toBe(100)
+		expect(vocabulary).not.toHaveProperty('tokenTotal')
 		expect(vocabulary.escape('a\rb')).toBe('a\\u{d}b')
 		expect(stateHome.environment).toEqual(ENV)
 	})

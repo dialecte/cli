@@ -147,9 +147,6 @@ export function vocabularyFixtureOf(): RunnerVocabulary {
 		wordLimit: 80,
 		moneyDecimals: 6,
 		decimalPattern: /^\d+(\.\d+)?$/u,
-		tokenTotal(parts) {
-			return parts.input + parts.output + parts.cacheRead + parts.cacheWrite
-		},
 		escape(text) {
 			return Array.from(text, function escaped(character) {
 				const code = character.codePointAt(0) ?? 0

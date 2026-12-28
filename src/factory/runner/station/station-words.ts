@@ -81,7 +81,8 @@ export function stationEndWordsOf(params: {
 	const { observation } = result
 	const verdict = endVerdictOf({ result })
 	const model = modelOf({ observation, vocabulary })
-	const { input, output, cacheRead, cacheWrite } = observation.tokens
+	const { input, output, cacheRead, cacheWrite, total } = observation.tokens
+	const isPartMissing = [input, output, cacheRead, cacheWrite].includes(undefined)
 	return [
 		'--run',
 		run,
@@ -93,6 +94,7 @@ export function stationEndWordsOf(params: {
 		...(output === undefined ? [] : ['--tokens-out', String(output)]),
 		...(cacheRead === undefined ? [] : ['--tokens-cache-read', String(cacheRead)]),
 		...(cacheWrite === undefined ? [] : ['--tokens-cache-write', String(cacheWrite)]),
+		...(isPartMissing && total !== undefined ? ['--tokens-total', String(total)] : []),
 		...(observation.cost === undefined
 			? []
 			: [

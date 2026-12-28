@@ -11,6 +11,7 @@ import {
 	SHORT_HASH_LENGTH,
 	UNPROVEN_REASONS,
 } from './runner-judge.constants.ts'
+import { tokenWordOf } from './runner-render.ts'
 import { RUNNER_LINES } from './runner.constants.ts'
 
 import type { RunnerJudgement } from '../factory/json-schema/generated/runner.schema.generated.ts'
@@ -46,7 +47,7 @@ export function judgementLinesOf(params: {
 					}),
 				]
 			: []),
-		costLineOf({ report, vocabulary }),
+		costLineOf({ report }),
 	]
 
 	return lines.map((line) => vocabulary.escape(line.replace(LINE_BREAK_PATTERN, ' ')))
@@ -152,8 +153,8 @@ function unprovenReasonOf(params: { claim: SettledClaim; lineCount: number }): s
 }
 
 /** What checked the file and what it cost. */
-function costLineOf(params: { report: JudgementReport; vocabulary: RunnerVocabulary }): string {
-	const { report, vocabulary } = params
+function costLineOf(params: { report: JudgementReport }): string {
+	const { report } = params
 	const { kind, observation } = report
 	const { askedTier, servedModels, tokens, partial, durationMs } = observation
 	return fillMessage({
@@ -163,7 +164,7 @@ function costLineOf(params: { report: JudgementReport; vocabulary: RunnerVocabul
 			kindHash: kind.hash.slice(0, SHORT_HASH_LENGTH),
 			tier: askedTier,
 			model: servedModels.length === 0 ? RUNNER_LINES.unknown : servedModels.join('+'),
-			tokens: String(vocabulary.tokenTotal(tokens)),
+			tokens: tokenWordOf({ tokens }),
 			exactness: partial ? RUNNER_LINES.partial : RUNNER_LINES.exact,
 			seconds: (durationMs / 1000).toFixed(JUDGEMENT_DURATION_DECIMALS),
 		},

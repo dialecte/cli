@@ -154,7 +154,7 @@ describe('installFakeAgent', { timeout: AGENT_CASE_TIMEOUT }, () => {
 			const observed = session.observation()
 			expect(observed.setModel).toBe(model)
 			expect(observed.servedModels).toEqual([model])
-			const { input, output, cacheRead, cacheWrite, total } = observed.tokens
+			const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0, total } = observed.tokens
 			expect(Math.min(input, output, cacheRead, cacheWrite)).toBeGreaterThan(0)
 			expect(total).toBe(input + output + cacheRead + cacheWrite)
 		},

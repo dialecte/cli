@@ -31,6 +31,12 @@ import { describe, expect, it } from 'vitest'
 import type { ReportChange } from '../factory/judgement/__tests__/judgement-kit.ts'
 import type { JudgementReport, SettledClaim } from '../factory/judgement/judgement.types.ts'
 
+const ALL_HOLD = '2 claims: 2 hold, 0 absent as said, 0 differ, 0 not found, 0 unproven'
+
+/** The lines of a run whose two claims hold, up to the cost line. */
+const BEFORE_COST = [HEADER, ALL_HOLD, '', APPROVES_NOTHING]
+const COSTED_BY = 'Checked by design-facts (cccccccccccc): tier standard, model model-s'
+
 function linesOf(report: JudgementReport): string[] {
 	const vocabulary = {
 		...vocabularyFixtureOf(),
@@ -62,13 +68,7 @@ describe('judgementLinesOf: an answer -> the counts, the claims that do not hold
 		{
 			name: 'all claims holding, a clean tree -> no claim listed',
 			change: {},
-			lines: [
-				HEADER,
-				'2 claims: 2 hold, 0 absent as said, 0 differ, 0 not found, 0 unproven',
-				'',
-				APPROVES_NOTHING,
-				COST,
-			],
+			lines: [HEADER, ALL_HOLD, '', APPROVES_NOTHING, COST],
 		},
 		{
 			name: 'two models, a partial count -> both named, partial',
@@ -76,10 +76,7 @@ describe('judgementLinesOf: an answer -> the counts, the claims that do not hold
 				observation: { servedModels: ['model-s', 'model-t'], partial: true, askedTier: 'strong' },
 			},
 			lines: [
-				HEADER,
-				'2 claims: 2 hold, 0 absent as said, 0 differ, 0 not found, 0 unproven',
-				'',
-				APPROVES_NOTHING,
+				...BEFORE_COST,
 				'Checked by design-facts (cccccccccccc): tier strong, model model-s+model-t, tokens 1000 (partial), 212.4 s',
 			],
 		},
@@ -87,12 +84,19 @@ describe('judgementLinesOf: an answer -> the counts, the claims that do not hold
 			name: 'no served model -> unknown',
 			change: { observation: { servedModels: [] } },
 			lines: [
-				HEADER,
-				'2 claims: 2 hold, 0 absent as said, 0 differ, 0 not found, 0 unproven',
-				'',
-				APPROVES_NOTHING,
+				...BEFORE_COST,
 				'Checked by design-facts (cccccccccccc): tier standard, model unknown, tokens 1000 (exact), 212.4 s',
 			],
+		},
+		{
+			name: 'nothing held, a partial count -> tokens unknown',
+			change: { observation: { tokens: {}, partial: true } },
+			lines: [...BEFORE_COST, `${COSTED_BY}, tokens unknown (partial), 212.4 s`],
+		},
+		{
+			name: 'parts held and no total -> their figure',
+			change: { observation: { tokens: { input: 100, output: 200 }, partial: true } },
+			lines: [...BEFORE_COST, `${COSTED_BY}, tokens 300 (partial), 212.4 s`],
 		},
 	])('$name', ({ change, lines }) => {
 		expect(outcomeOf(() => linesOf(reportOf(change)))).toEqual(lines)
@@ -186,8 +190,6 @@ describe("judgementLinesOf: an unproven claim -> the engine's reason; after a re
 })
 
 describe('judgementLinesOf: a first answer refused, or looks refused -> one line each says so', () => {
-	const counts = '2 claims: 2 hold, 0 absent as said, 0 differ, 0 not found, 0 unproven'
-
 	it.each<{ name: string; change: ReportChange; said: string[] }>([
 		{ name: 'refused looks', change: { refusedLooks: 2 }, said: [LOOKS_REFUSED] },
 		{
@@ -203,7 +205,7 @@ describe('judgementLinesOf: a first answer refused, or looks refused -> one line
 	])('$name', ({ change, said }) => {
 		expect(outcomeOf(() => linesOf(reportOf(change)))).toEqual([
 			HEADER,
-			counts,
+			ALL_HOLD,
 			'',
 			APPROVES_NOTHING,
 			...said,

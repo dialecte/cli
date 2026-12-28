@@ -84,7 +84,8 @@ export type RunObservation = {
 	setEffort?: string
 	mode?: string
 	servedModels: readonly string[]
-	tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number }
+	/** Each part summed over the turns that reported it; absent when none did. */
+	tokens: Partial<Record<'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'total', number>>
 	peakContext?: { used: number; size: number }
 	cost?: { amount: number; currency: string }
 	prompts: number

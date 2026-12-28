@@ -5,6 +5,7 @@ export const END_FACT_FLAGS: Readonly<Record<string, { values: number; name: str
 	'--tokens-out': { values: 1, name: 'tokens out' },
 	'--tokens-cache-read': { values: 1, name: 'tokens cache read' },
 	'--tokens-cache-write': { values: 1, name: 'tokens cache write' },
+	'--tokens-total': { values: 1, name: 'tokens total' },
 	'--money': { values: 2, name: 'cost' },
 	'--duration': { values: 1, name: 'duration' },
 }

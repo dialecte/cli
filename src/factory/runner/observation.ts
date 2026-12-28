@@ -15,18 +15,34 @@ function usageOf(record: PromptRecord): Record<string, unknown> | undefined {
 	return isRecord(usage) ? usage : undefined
 }
 
-/** The tokens of the prompt results, summed part by part from their `usage` only; a missing part counts 0. */
-export function tokensOf(params: { records: readonly PromptRecord[] }): RunObservation['tokens'] {
-	const sum = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+/** The count a prompt result reports for a part: a finite, non-negative number, else not reported. */
+function reportedCountOf(params: {
+	record: PromptRecord
+	part: keyof RunObservation['tokens']
+}): number | undefined {
+	const count = usageOf(params.record)?.[USAGE_FIELDS[params.part]]
+	return typeof count === 'number' && Number.isFinite(count) && count >= 0 ? count : undefined
+}
+
+/** The tokens of the prompt results, each part summed over the turns that report it; absent when none does. */
+function tokensOf(params: { records: readonly PromptRecord[] }): RunObservation['tokens'] {
+	const sum: RunObservation['tokens'] = {}
 	for (const record of params.records) {
-		const usage = usageOf(record)
-		if (usage === undefined) continue
 		for (const part of TOKEN_PARTS) {
-			const count = usage[USAGE_FIELDS[part]]
-			if (typeof count === 'number') sum[part] += count
+			const count = reportedCountOf({ record, part })
+			if (count !== undefined) sum[part] = (sum[part] ?? 0) + count
 		}
 	}
 	return sum
+}
+
+/** What the token budget counts: each turn's total, else the input and output it reports. */
+export function budgetTokensOf(params: { records: readonly PromptRecord[] }): number {
+	return params.records.reduce(function added(sum, record) {
+		const input = reportedCountOf({ record, part: 'input' }) ?? 0
+		const output = reportedCountOf({ record, part: 'output' }) ?? 0
+		return sum + (reportedCountOf({ record, part: 'total' }) ?? input + output)
+	}, 0)
 }
 
 /** The observation of a session from what the protocol carried: served models, summed tokens, peak context, cost (design SO4-A section 4). */
@@ -53,7 +69,9 @@ export function observationOf(params: ObservationParams): RunObservation {
 		(last, update) => update.cost ?? last,
 		undefined,
 	)
-	const unknownUsage = records.some((record) => usageOf(record) === undefined)
+	const missingPart = records.some((record) =>
+		TOKEN_PARTS.some((part) => reportedCountOf({ record, part }) === undefined),
+	)
 	return {
 		...identity,
 		servedModels,
@@ -64,7 +82,7 @@ export function observationOf(params: ObservationParams): RunObservation {
 		outcomes: records.map((record) => record.outcome),
 		...(exit === undefined ? {} : { exit }),
 		durationMs: params.durationMs,
-		partial: params.running || unknownUsage,
+		partial: params.running || missingPart,
 	}
 }
 

@@ -1,0 +1,3 @@
+### Fixed
+
+- A `dialecte runner run` or `runner judge` whose agent leaves out a part of its token usage no longer counts that part as 0: the ended line and the judgement's cost line mark the tokens `(partial)` and say `unknown` when no count was reported, and `--json` leaves the part out of `observation.tokens`. For a station run, the recorded end holds only the parts reported, and the reported total when the input, output, cache read or cache write is missing; `dialecte lot report` shows its tokens as a lower bound (`≥`). The token budget counts a turn without a total as its input plus output.
