@@ -72,7 +72,12 @@ export function storeOf(root: string): string {
  * repository and worktree and the branch `root` is on, never simulated: create the lot after any checkout (its identity
  * takes `root`'s branch at that moment). The lot folder's real path.
  */
-export function storeLotFolder(params: { root: string; name: string }): string {
+export function storeLotFolder(params: {
+	root: string
+	name: string
+	/** The base the identity records; the fixed one of the records when left out. */
+	base?: { ref: string; commit: string }
+}): string {
 	const { root } = params
 	const store = join(commonGitFolderOf(root), STORE_FOLDER)
 	const taken = existsSync(store)
@@ -91,6 +96,7 @@ export function storeLotFolder(params: { root: string; name: string }): string {
 			storeList: join(root, 'lot-stores'),
 		},
 		name: `${String(index).padStart(4, '0')}-${params.name}`,
+		...(params.base && { base: params.base }),
 		scope: [...STORE_LOT_SCOPE],
 		branch: currentBranch(root),
 		repository: root,

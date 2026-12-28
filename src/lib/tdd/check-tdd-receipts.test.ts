@@ -21,6 +21,9 @@ import {
 	unreadTextOf,
 	unresolvedBaseLot,
 } from '../../../test/package-declaration-lot.ts'
+import { countingStep, createCounter, headOf, runGateIn } from '../../../test/scratch-checks.ts'
+import { git, writeFiles } from '../../../test/scratch-repository.ts'
+import { createVitestPackage } from '../../../test/scratch-vitest-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { readPackageJson } from '../package-json.ts'
@@ -34,13 +37,65 @@ import {
 	OPEN_NOTE_SELF,
 	OPEN_NOTE_STATES,
 } from './file-freeze.constants.ts'
+import { readPackageDeclaration } from './package-declaration.ts'
 import { readLedger } from './tdd-files.ts'
-import { ACCEPT_REASON_PREFIXES, TDD_NEXT_STEPS, UNNAMED_LOT } from './tdd.constants.ts'
+import {
+	ACCEPT_REASON_PREFIXES,
+	LEDGER_VERSION,
+	TDD_BASE_SOURCES,
+	TDD_LEDGER_FILE,
+	TDD_NEXT_STEPS,
+	UNNAMED_LOT,
+} from './tdd.constants.ts'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RebuiltLot } from '../../../test/carry-tdd-workspace.types.ts'
 import type { TddReceipt } from './tdd.types.ts'
+
+// a lot fixture stubs `XDG_STATE_HOME` into its own folder: a later gate would write its state there
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+vi.mock(import('./package-declaration.ts'), async function countedDeclarationReads(importOriginal) {
+	const original = await importOriginal()
+	return { ...original, readPackageDeclaration: vi.fn(original.readPackageDeclaration) }
+})
+
+/** A vitest lot whose base reads, with a commit of its own (`unread`) whose `package.json` does not parse. */
+function lotWithUnreadCommit(): { root: string; unread: string } {
+	const manifest = {
+		name: 'demo',
+		type: 'module',
+		devDependencies: { vitest: '^4.1.8' },
+		dialecte: { gate: { full: [countingStep({ counter: createCounter(), name: 'check' })] } },
+	}
+	const text = `${JSON.stringify(manifest, null, '\t')}\n`
+	const root = createVitestPackage({ files: { 'package.json': text } })
+	git({ root, args: ['checkout', '-q', '-b', 'lot'] })
+	writeFiles({ root, files: { 'package.json': '{' } })
+	commitAll(root)
+	const unread = headOf(root)
+	writeFiles({ root, files: { 'package.json': text } })
+	commitAll(root)
+	return { root, unread }
+}
+
+/** A vitest lot, all committed, whose `dialecte.baseBranch` names no branch: the lot base cannot be resolved. */
+function unresolvedVitestLot(): { root: string } {
+	const root = createVitestPackage({})
+	git({ root, args: ['checkout', '-q', '-b', 'lot'] })
+	const manifest = {
+		name: 'demo',
+		type: 'module',
+		devDependencies: { vitest: '^4.1.8' },
+		dialecte: { baseBranch: 'nowhere' },
+	}
+	writeFiles({ root, files: { 'package.json': `${JSON.stringify(manifest, null, '\t')}\n` } })
+	commitAll(root)
+	return { root }
+}
 
 /** The open note of a row its file's red refused, in the file's `state` (design FRZ-1 D5). */
 function selfNoteOf(state: string): string {
@@ -167,10 +222,104 @@ describe('the gate tdd step: guard, a counted accept', () => {
 describe('the gate tdd step over an unread declaration', () => {
 	it('gate --fast, the lot base not resolvable → failed with the refusal', async () => {
 		const { root } = unresolvedBaseLot({})
+		writeFiles({ root, files: { 'test/helper.ts': 'export const helper = 1\n' } })
 
 		const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
 
 		expect(check).toEqual({ status: 'failed', reason: unreadTextOf(root) })
+	})
+
+	it('gate --fast, the lot base not resolvable, nothing to judge → the declaration is not asked: skipped', async () => {
+		const { root } = unresolvedBaseLot({})
+
+		const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
+
+		expect(check).toEqual({ status: 'skipped', reason: 'the package does not test with vitest' })
+	})
+
+	it('gate --fast, a vitest package with nothing to judge → passes, the declaration not asked', async () => {
+		const { root } = unresolvedVitestLot()
+
+		const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
+
+		expect(check).toEqual({
+			status: 'passed',
+			cases: [],
+			note: 'no test code new or changed since the base',
+		})
+	})
+
+	it('gate --fast, a red in the ledger and no file changed → the declaration is asked: refused', async () => {
+		const { root } = unresolvedVitestLot()
+		const red = {
+			kind: 'red',
+			file: 'src/a.test.ts',
+			name: 'a case',
+			testFileHash: 'a'.repeat(64),
+			caseHash: 'b'.repeat(64),
+			productionHash: 'c'.repeat(64),
+		}
+		writeFiles({
+			root,
+			files: {
+				[`.git/${TDD_LEDGER_FILE}`]: JSON.stringify({ version: LEDGER_VERSION, entries: [red] }),
+			},
+		})
+
+		const check = await checkTddReceipts({ root, packageJson: readPackageJson(root) })
+
+		expect(check).toEqual({ status: 'failed', reason: unreadTextOf(root) })
+	})
+
+	it('a lot exempt from tdd, HEAD naming a commit git lacks → refused with the text', async () => {
+		const root = createVitestPackage({})
+		// no base branch is left: the base is HEAD itself, which only reading it shows missing
+		git({ root, args: ['checkout', '-q', '-b', 'damaged'] })
+		git({ root, args: ['branch', '-q', '-D', 'main'] })
+		writeFiles({
+			root,
+			files: {
+				'.dialecte/lot.json': JSON.stringify({ tdd: 'exempt: a docs lot' }),
+				'.git/refs/heads/damaged': `${'1'.repeat(40)}\n`,
+			},
+		})
+
+		const check = checkTddReceipts({ root, packageJson: readPackageJson(root) })
+
+		await expect(check).resolves.toEqual({ status: 'failed', reason: unreadTextOf(root) })
+	})
+
+	it('a passed flag base is never the base the declaration is read at', async () => {
+		const { root, unread } = lotWithUnreadCommit()
+
+		const check = await checkTddReceipts({
+			root,
+			packageJson: readPackageJson(root),
+			base: { commit: unread, kind: 'flag', source: TDD_BASE_SOURCES.flag },
+			measureLot: true,
+		})
+
+		expect(check.status).toBe('passed')
+		expect(check.details ?? []).toEqual([])
+	})
+
+	it('gate --full --base <ref> → the declaration is the lot base’s, not the ref’s', async () => {
+		const { root, unread } = lotWithUnreadCommit()
+
+		const result = await runGateIn({ cwd: root, argv: ['--full', '--base', unread] })
+
+		expect(result.exitCode).toBe(0)
+		expect(result.output).not.toContain('at the lot base')
+	})
+
+	it('a whole-lot check reads the declaration once', async () => {
+		const { root } = lotWithUnreadCommit()
+		writeFiles({ root, files: { 'test/helper.ts': 'export const helper = 1\n' } })
+		vi.mocked(readPackageDeclaration).mockClear()
+
+		await checkTddReceipts({ root, packageJson: readPackageJson(root), measureLot: true })
+
+		expect(readPackageDeclaration).toHaveBeenCalledTimes(1)
 	})
 
 	it('a base package.json that does not parse, repaired → passes, saying whose declaration counts', async () => {

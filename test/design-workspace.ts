@@ -99,7 +99,12 @@ export function gatedLot(params: { declared: readonly string[]; hook?: boolean }
 			},
 		}),
 	)
-	const lotFolder = storeLotFolder({ root, name: 'gated' })
+	const base = { ref: 'main', commit: git({ root, args: ['rev-parse', 'HEAD'] }).trim() }
+	const lotFolder = storeLotFolder({ root, name: 'gated', base })
+	// main moves after the lot starts: its base stays a commit of its own, readable when a case breaks main's tip
+	writeFileSync(join(root, 'NOTES.md'), 'main moved\n')
+	git({ root, args: ['add', 'NOTES.md'] })
+	git({ root, args: ['commit', '-q', '--no-verify', '-m', 'docs: main moves after the start'] })
 	linkLot({ worktree: root, lotFolder })
 	// a folder of its own, made before the temporary folders are isolated: no other case writes there
 	const designFile = join(temporaryFolder('design-plans-'), 'DESIGN.md')

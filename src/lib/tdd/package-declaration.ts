@@ -40,6 +40,7 @@ import type {
 	WorkTree,
 	WorkTreeRead,
 } from './package-declaration.types.ts'
+import type { TddBase } from './tdd.types.ts'
 
 type Page = { file: string; markdown: string }
 
@@ -50,6 +51,8 @@ type Page = { file: string; markdown: string }
 export function readPackageDeclaration(params: {
 	root: string
 	ref?: string
+	/** The base the caller already resolved: the lot base it is read at, resolved no second time; a `flag` one is not. */
+	base?: TddBase
 }): PackageDeclarationRead {
 	const { root, ref } = params
 	const work = readWorkTree(root)
@@ -58,7 +61,8 @@ export function readPackageDeclaration(params: {
 	const head = probeHeadCommit(root)
 	if ('failed' in head) return gitUnreadOf({ what: DECLARATION_TEXTS.headCommit, why: head.read })
 	if ('no' in head) return workTreeReadOf({ root, work })
-	const lotBase = resolveTddBase({ root, packageJson })
+	const lotBase =
+		params.base && params.base.kind !== 'flag' ? params.base : resolveTddBase({ root, packageJson })
 	const base =
 		'failure' in lotBase && ref !== undefined ? resolveTddBase({ root, packageJson, ref }) : lotBase
 	if ('failure' in base) {

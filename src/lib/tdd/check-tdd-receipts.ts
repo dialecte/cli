@@ -86,7 +86,7 @@ import { readVitestConfigs } from './vitest-configs.ts'
 import { zeroCaseLines } from './zero-case-verdict.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
-import type { PackageDeclaration } from './package-declaration.types.ts'
+import type { PackageDeclaration, PackageDeclarationRead } from './package-declaration.types.ts'
 import type {
 	CaseStatusLine,
 	JudgedCase,
@@ -117,24 +117,49 @@ export async function checkTddReceipts(params: {
 	declaration?: PackageDeclaration
 }): Promise<TddCheck> {
 	const { root, packageJson } = params
-	const read = params.declaration
-		? { declaration: params.declaration }
-		: readPackageDeclaration({ root, ref: params.ref })
-	if ('unread' in read) return { status: 'failed', reason: read.unread.text }
 	const head = params.measureLot || params.ref !== undefined ? undefined : readHeadOrNone(root)
 	const resolved =
 		head !== undefined
 			? { commit: head }
 			: (params.base ?? resolveTddBase({ root, packageJson, ref: params.ref }))
-	if ('failure' in resolved) return { status: 'failed', reason: resolved.failure }
-	const judged = await judgeTddReceipts({
-		root,
-		packageJson,
-		base: resolved.commit,
-		syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
-		declaration: read.declaration,
-	})
-	const note = 'note' in read ? read.note : undefined
+	// HEAD under `--fast` only measures the change: it is never the base the declaration is read at
+	const base = params.base ?? (head === undefined && 'kind' in resolved ? resolved : undefined)
+	let read: PackageDeclarationRead | undefined
+	function readDeclaration(): PackageDeclarationRead {
+		read ??= params.declaration
+			? { declaration: params.declaration }
+			: readPackageDeclaration({ root, ref: params.ref, base })
+		return read
+	}
+	if ('failure' in resolved) {
+		const declared = readDeclaration()
+		return {
+			status: 'failed',
+			reason: 'unread' in declared ? declared.unread.text : resolved.failure,
+		}
+	}
+	/** The declaration, read at the first judge that asks for it; unread, it ends the check. */
+	function declaration(): PackageDeclaration {
+		const declared = readDeclaration()
+		if ('unread' in declared) throw new Error(declared.unread.text)
+		return declared.declaration
+	}
+	let judged: TddCheck
+	try {
+		judged = await judgeTddReceipts({
+			root,
+			packageJson,
+			base: resolved.commit,
+			syncOutputs: params.syncOutputs ?? readSyncOutputs(root),
+			declaration,
+		})
+	} catch (error) {
+		// an unread declaration is named first: what stopped the judge before asking for it is most often its cause
+		const declared = readDeclaration()
+		if ('unread' in declared) return { status: 'failed', reason: declared.unread.text }
+		throw error
+	}
+	const note = read && 'note' in read ? read.note : undefined
 	const check =
 		note === undefined ? judged : { ...judged, details: [note, ...(judged.details ?? [])] }
 	if (!params.measureLot || !('source' in resolved)) return check
@@ -155,7 +180,8 @@ async function judgeTddReceipts(params: {
 	base: string
 	/** The check's sync outputs: never production. */
 	syncOutputs: SyncOutputs
-	declaration: PackageDeclaration
+	/** Asked only where a file, or a ledger red, is judged: a change with neither reads no declaration. */
+	declaration: () => PackageDeclaration
 }): Promise<TddCheck> {
 	const { root, packageJson, base, syncOutputs, declaration } = params
 	const exemption = readTddExemption(root)
@@ -187,7 +213,10 @@ async function judgeTddReceipts(params: {
 	if ('failure' in gone) return { status: 'failed', reason: gone.failure }
 	const moves = readMovedEntries(root)
 	if ('failure' in moves) return { status: 'failed', reason: moves.failure }
-	const testCode = hashChangedTestCode({ root, base, presence, declaration })
+	const testCode =
+		presence.paths.size === 0
+			? new Map<string, string>()
+			: hashChangedTestCode({ root, base, presence, declaration: declaration() })
 	// a change that only deletes test files still lists their cases, as deleted; one that only moves them with their
 	// bytes lists theirs, as the base's (the hook proves them at the production committed)
 	// a red whose file left the change is read by the state, so no early pass while the ledger holds a red
@@ -198,7 +227,15 @@ async function judgeTddReceipts(params: {
 		listMovedTestFiles({ root, base, presence }).length === 0
 	)
 		return { status: 'passed', cases: [], note: 'no test code new or changed since the base' }
-	const asked = { root, packageJson, ledger, base, presence, syncOutputs, declaration }
+	const asked = {
+		root,
+		packageJson,
+		ledger,
+		base,
+		presence,
+		syncOutputs,
+		declaration: declaration(),
+	}
 	const read = await readTddStateWithProofs(asked)
 	if ('failure' in read)
 		return {
@@ -524,7 +561,7 @@ function changesTestsOfOtherRunner(params: {
 	root: string
 	base: string
 	presence: TestCodePresence
-	declaration: PackageDeclaration
+	declaration: () => PackageDeclaration
 }): boolean {
 	const { root, base, presence, declaration } = params
 	const configs = readVitestConfigs({ root })
@@ -543,7 +580,10 @@ function changesTestsOfOtherRunner(params: {
 	const touchesOtherTestCode = [
 		...listChangedSince({ root, base, presence }),
 		...listDeletedSince({ root, base, presence }),
-	].some((file) => !isTestFile({ root, file }) && isPackageTestCode({ root, file, declaration }))
+	].some(
+		(file) =>
+			!isTestFile({ root, file }) && isPackageTestCode({ root, file, declaration: declaration() }),
+	)
 	return touchesOtherTestCode && holdsOtherRunnerFile({ root, configs })
 }
 

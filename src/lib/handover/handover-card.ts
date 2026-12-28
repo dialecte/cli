@@ -700,7 +700,7 @@ function exemptLineOf(params: {
 	const changed = countChangedFiles({
 		root,
 		base,
-		declaration,
+		declaration: () => declaration,
 		syncOutputs: readSyncOutputs(root),
 	})
 	return plainLine(

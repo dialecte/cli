@@ -607,7 +607,7 @@ export function readAtBase(params: {
 export function countChangedFiles(params: {
 	root: string
 	base: string
-	declaration: PackageDeclaration
+	declaration: () => PackageDeclaration
 	syncOutputs: SyncOutputs
 }): { production: number; test: number } {
 	const changed = readGit({
@@ -622,9 +622,11 @@ export function countChangedFiles(params: {
 		(file) => !LOT_FILE_PATTERN.test(file),
 	)
 	const { root, declaration, syncOutputs } = params
-	const test = files.filter((file) => isPackageTestCode({ root, file, declaration })).length
+	const test = files.filter((file) =>
+		isPackageTestCode({ root, file, declaration: declaration() }),
+	).length
 	const production = files.filter((file) =>
-		isProductionPath({ root, file, declaration, syncOutputs }),
+		isProductionPath({ root, file, declaration: declaration(), syncOutputs }),
 	).length
 	return { production, test }
 }
