@@ -1,7 +1,7 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { hashText } from '../tdd/tdd-files.ts'
 import { LOT_FILE } from '../worktree/worktree.constants.ts'
 import { RETIREMENTS_FILE } from './retirements.constants.ts'
 import { STORE_FILES } from './store.constants.ts'
@@ -22,7 +22,9 @@ export function declaredMarkOf(params: {
 		join(lotFolder, RETIREMENTS_FILE),
 	]
 	try {
-		return hashText(JSON.stringify(files.map(contentOf)))
+		return createHash('sha256')
+			.update(JSON.stringify(files.map(contentOf)))
+			.digest('hex')
 	} catch {
 		return undefined
 	}
