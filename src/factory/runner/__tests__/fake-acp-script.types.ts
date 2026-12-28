@@ -78,18 +78,20 @@ export type FakeTurnStep =
 	/** Holds the turn until the file exists: the case releases it. */
 	| { kind: 'wait-for-file'; path: string }
 
+/** The `usage` of a prompt result: an agent may leave a part out or send it as `null`. */
+export type FakeUsage = Partial<
+	Record<
+		'inputTokens' | 'outputTokens' | 'cachedReadTokens' | 'cachedWriteTokens' | 'totalTokens',
+		number | null
+	>
+>
+
 /** How a turn ends. */
 export type FakeTurnEnd =
 	| {
 			kind: 'result'
 			stopReason: string
-			usage?: {
-				inputTokens: number
-				outputTokens: number
-				cachedReadTokens: number
-				cachedWriteTokens: number
-				totalTokens: number
-			}
+			usage?: FakeUsage
 			modelUsage?: readonly { model: string; token_count: number }[]
 			/** The answer reports the model the session is set to as the one that served, in place of `modelUsage`. */
 			servesSetModel?: true

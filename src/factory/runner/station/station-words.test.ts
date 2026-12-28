@@ -116,11 +116,15 @@ const TOKEN_WORDS = [
 	'400',
 ]
 
+/** The four parts of the fixture observation, without its total. */
+const FOUR_PARTS = { input: 100, output: 20, cacheRead: 3000, cacheWrite: 400 }
+
 /** The words of an end: `exit`, an optional verdict, the model, the tail rows change (money, duration). */
 function endWordsOf(params: {
 	exit: number
 	verdict?: string
 	model?: string
+	tokens?: string[]
 	money?: string[]
 	duration?: string
 }): string[] {
@@ -131,7 +135,7 @@ function endWordsOf(params: {
 		String(params.exit),
 		...(params.verdict === undefined ? [] : ['--verdict', params.verdict]),
 		...(params.model === undefined ? [] : ['--model', params.model]),
-		...TOKEN_WORDS,
+		...(params.tokens ?? TOKEN_WORDS),
 		...(params.money ?? ['--money', '0.000000', 'USD']),
 		'--duration',
 		params.duration ?? '12.345',
@@ -327,5 +331,64 @@ describe('stationEndWordsOf: what was observed -> the optional words and their r
 				vocabulary: vocabularyFixtureOf(),
 			}),
 		).toEqual(words)
+	})
+})
+
+/** The end words of the fixture observation holding only these token figures. */
+function tokenEndWordsOf(tokens: string[]): string[] {
+	return endWordsOf({ exit: 0, model: 'sonnet', tokens })
+}
+
+describe('stationEndWordsOf: the token words -> one per part held, the total when a part is missing', () => {
+	it.each<{ name: string; tokens: Partial<RunObservation['tokens']>; words: string[] }>([
+		{
+			name: 'input missing, a total held -> no --tokens-in, --tokens-total added',
+			tokens: { output: 20, cacheRead: 3000, cacheWrite: 400, total: 3520 },
+			words: [...TOKEN_WORDS.slice(2), '--tokens-total', '3520'],
+		},
+		{
+			name: 'cache write missing, a zero held elsewhere -> the zero said, --tokens-total added',
+			tokens: { input: 100, output: 0, cacheRead: 3000, total: 3100 },
+			words: [
+				'--tokens-in',
+				'100',
+				'--tokens-out',
+				'0',
+				'--tokens-cache-read',
+				'3000',
+				'--tokens-total',
+				'3100',
+			],
+		},
+		{
+			name: 'a total only -> --tokens-total alone',
+			tokens: { total: 3520 },
+			words: ['--tokens-total', '3520'],
+		},
+		{
+			name: 'a total of 0 only -> --tokens-total 0',
+			tokens: { total: 0 },
+			words: ['--tokens-total', '0'],
+		},
+		{
+			name: 'a part missing and no total -> no --tokens-total',
+			tokens: { input: 100, output: 20 },
+			words: TOKEN_WORDS.slice(0, 4),
+		},
+		{
+			name: 'the four parts and no total -> the four words',
+			tokens: FOUR_PARTS,
+			words: TOKEN_WORDS,
+		},
+		{ name: 'nothing held -> no token word', tokens: {}, words: [] },
+	])('$name', ({ tokens, words }) => {
+		expect(
+			stationEndWordsOf({
+				plan: stationPlanFixtureOf(),
+				run: 'run-1',
+				result: stationRunResultOf({ observation: runObservationOf({ tokens }) }),
+				vocabulary: vocabularyFixtureOf(),
+			}),
+		).toEqual(tokenEndWordsOf(words))
 	})
 })

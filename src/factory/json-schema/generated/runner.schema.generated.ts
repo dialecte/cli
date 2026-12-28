@@ -35,11 +35,11 @@ export type RunnerAcpObservation = {
 	mode?: string
 	servedModels: readonly string[]
 	tokens: {
-		input: number
-		output: number
-		cacheRead: number
-		cacheWrite: number
-		total: number
+		input?: number
+		output?: number
+		cacheRead?: number
+		cacheWrite?: number
+		total?: number
 	}
 	peakContext?: {
 		used: number

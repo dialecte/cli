@@ -15,7 +15,7 @@ import { runRunner } from './runner.ts'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { StationLot } from '../../test/lot-station-workspace.types.ts'
-import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
+import type { FakeTurn, FakeUsage } from '../factory/runner/__tests__/fake-acp-script.types.ts'
 import type { PinnedAgent } from '../factory/runner/runner.types.ts'
 import type { RunnerDeps } from '../factory/runner/station/station-run.types.ts'
 import type { VerbAnswer } from './__tests__/runner-verb-case.ts'
@@ -234,12 +234,44 @@ describe('runner run: a failed outcome -> the ended line names it, exit 1', () =
 					expect.any(String),
 					expect.stringMatching(
 						new RegExp(
-							`^runner: ${lot.name} test-writer step 1 ended limit, exit 5 \\(rate-limited\\), run ${run}: tokens 0 \\(partial\\), model unknown, \\d+(\\.\\d+)? s$`,
+							`^runner: ${lot.name} test-writer step 1 ended limit, exit 5 \\(rate-limited\\), run ${run}: tokens unknown \\(partial\\), model unknown, \\d+(\\.\\d+)? s$`,
 						),
 					),
 				],
 				stderr: [],
 			})
+		},
+	)
+})
+
+/** A turn that ends `end_turn` reporting only these usage parts. */
+function partialTurnOf(usage: FakeUsage): FakeTurn {
+	return { steps: [], end: { kind: 'result', stopReason: 'end_turn', usage } }
+}
+
+describe('runner run: a turn that leaves out a part -> the held total on the ended line', () => {
+	it.skipIf(process.platform === 'win32').each<{ name: string; usage: FakeUsage; word: string }>([
+		{ name: 'a total only -> the total', usage: { totalTokens: 100 }, word: '100' },
+		{
+			name: 'parts and no total -> their sum',
+			usage: { inputTokens: 10, outputTokens: 20, cachedReadTokens: 30 },
+			word: '60',
+		},
+	])('$name, partial', async ({ usage, word }) => {
+		const { answer } = await ranOf({ turns: [partialTurnOf(usage)] })
+
+		expect(shownOf(answer).stdout.at(-1)).toContain(`: tokens ${word} (partial), model `)
+	})
+
+	it.skipIf(process.platform === 'win32')(
+		'a part absent with --json -> the object passes the schema, the part left out',
+		async () => {
+			const turns = [partialTurnOf({ totalTokens: 100 })]
+
+			const { answer } = await ranOf({ turns, flags: ['--json'] })
+
+			expect(runnerFaultsOf(answer.output)).toEqual([])
+			expect(JSON.parse(answer.output)).toHaveProperty('observation.tokens', { total: 100 })
 		},
 	)
 })

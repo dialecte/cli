@@ -3,10 +3,9 @@ import { runStation } from '../factory/runner/station/run-station.ts'
 import { isStationRefusal } from '../factory/runner/station/station-refusal.ts'
 import { DURATION_DECIMALS } from '../factory/runner/station/station-words.constants.ts'
 import { endVerdictOf } from '../factory/runner/station/station-words.ts'
-import { stationTokenTotal } from '../lib/events/token-totals.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { jsonOf, outliveGoneReaders, printLines, textOf } from '../lib/print/print.ts'
-import { printSafeJsonOf, refusedOf, subjectOf } from './runner-render.ts'
+import { printSafeJsonOf, refusedOf, subjectOf, tokenWordOf } from './runner-render.ts'
 import { RUNNER_LINES } from './runner.constants.ts'
 
 import type { RunnerRun } from '../factory/json-schema/generated/runner.schema.generated.ts'
@@ -47,17 +46,7 @@ function sayFallback(fallback: { line: string; agentId: string }): void {
 	printLines({ stream: 'stderr', lines: [notice] })
 }
 
-/** The tokens as the ended line says them: a print run may have reported only some parts, or none. */
-function tokenWordOf(params: {
-	observation: StationRunReport['result']['observation']
-	deps: RunnerDeps
-}): string {
-	const { observation, deps } = params
-	if (!('via' in observation)) return String(deps.vocabulary.tokenTotal(observation.tokens))
-	return String(stationTokenTotal({ tokens: observation.tokens }).value ?? RUNNER_LINES.unknown)
-}
-
-/** The line of an ended run; a print run may have reported no token and no model. */
+/** The line of an ended run; a run may have reported no token and no model. */
 function endedLineOf(params: { report: StationRunReport; deps: RunnerDeps }): string {
 	const { report, deps } = params
 	const { plan, run, result } = report
@@ -70,7 +59,7 @@ function endedLineOf(params: { report: StationRunReport; deps: RunnerDeps }): st
 			exit: String(result.exit),
 			reason: deps.vocabulary.escape(outcomeTextOf({ outcome: result.outcome })),
 			run,
-			tokens: tokenWordOf({ observation, deps }),
+			tokens: tokenWordOf({ tokens: observation.tokens }),
 			exactness: result.partial ? RUNNER_LINES.partial : RUNNER_LINES.exact,
 			model:
 				observation.servedModels.length === 0

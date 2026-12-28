@@ -1,5 +1,5 @@
 import { eventHubOf } from './event-hub.ts'
-import { budgetVerdictOf, observationOf, tokensOf } from './observation.ts'
+import { budgetTokensOf, budgetVerdictOf, observationOf } from './observation.ts'
 import { permissionDeskOf } from './permission-desk.ts'
 import { PROFILES } from './profiles/profiles.constants.ts'
 import { promptTurnsOf } from './prompt-turns.ts'
@@ -131,7 +131,7 @@ function refusedLimitOf(params: {
 }): keyof RunBudget | undefined {
 	const [over] = budgetVerdictOf({
 		budget: params.budget,
-		totalTokens: tokensOf({ records: params.records }).total,
+		totalTokens: budgetTokensOf({ records: params.records }),
 	})
 	return over
 }

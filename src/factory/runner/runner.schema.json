@@ -196,7 +196,6 @@
 				"servedModels": { "type": "array", "items": { "type": "string" } },
 				"tokens": {
 					"type": "object",
-					"required": ["input", "output", "cacheRead", "cacheWrite", "total"],
 					"additionalProperties": false,
 					"properties": {
 						"input": { "type": "integer", "minimum": 0 },

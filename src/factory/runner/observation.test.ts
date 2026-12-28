@@ -4,13 +4,7 @@
  * turn without a result marked partial; the limits a run is over. Both functions are pure and table-driven; the cases
  * through the fake agent are in `observation-session.test.ts`.
  */
-import {
-	FIRST_USAGE,
-	SECOND_USAGE,
-	SUMMED_TOKENS,
-	ZERO_TOKENS,
-	resultOf,
-} from './__tests__/usage-kit.ts'
+import { FIRST_USAGE, SECOND_USAGE, SUMMED_TOKENS, resultOf } from './__tests__/usage-kit.ts'
 import { budgetVerdictOf, observationOf } from './observation.ts'
 import { PROFILES } from './profiles/profiles.constants.ts'
 
@@ -112,7 +106,7 @@ describe('observationOf: what the protocol carried -> one observation', () => {
 			name: 'a cancelled turn without a result -> partial, no tokens',
 			records: [{ outcome: { kind: 'cancelled' } }],
 			prompts: 1,
-			expected: { tokens: ZERO_TOKENS, outcomes: [{ kind: 'cancelled' }], partial: true },
+			expected: { tokens: {}, outcomes: [{ kind: 'cancelled' }], partial: true },
 		},
 		{
 			name: 'a prompt in flight -> partial, the completed result counted',
@@ -131,6 +125,7 @@ describe('observationOf: what the protocol carried -> one observation', () => {
 			records: [{ outcome: { kind: 'protocol-error', detail: 'bad line' } }],
 			prompts: 1,
 			expected: {
+				tokens: {},
 				outcomes: [{ kind: 'protocol-error', detail: 'bad line' }],
 				partial: true,
 			},
@@ -140,6 +135,7 @@ describe('observationOf: what the protocol carried -> one observation', () => {
 			records: [{ outcome: { kind: 'agent-error', code: -32603, message: 'failed' } }],
 			prompts: 1,
 			expected: {
+				tokens: {},
 				outcomes: [{ kind: 'agent-error', code: -32603, message: 'failed' }],
 				partial: true,
 			},
@@ -148,18 +144,18 @@ describe('observationOf: what the protocol carried -> one observation', () => {
 			name: 'a cancelled turn whose result has no usage -> partial, no tokens',
 			records: [{ outcome: { kind: 'cancelled' }, result: resultOf({ stopReason: 'cancelled' }) }],
 			prompts: 1,
-			expected: { outcomes: [{ kind: 'cancelled' }], partial: true },
+			expected: { tokens: {}, outcomes: [{ kind: 'cancelled' }], partial: true },
 		},
 		{
-			name: 'a result missing usage parts -> the missing parts count 0',
+			name: 'a result missing usage parts -> the missing parts absent, partial',
 			records: [
 				{ outcome: ENDED, result: resultOf({ usage: { inputTokens: 5, totalTokens: 5 } }) },
 			],
 			prompts: 1,
 			expected: {
-				tokens: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0, total: 5 },
+				tokens: { input: 5, total: 5 },
 				outcomes: [ENDED],
-				partial: false,
+				partial: true,
 			},
 		},
 	])('$name', ({ records, updates, running, exit, prompts, expected }) => {
@@ -176,12 +172,96 @@ describe('observationOf: what the protocol carried -> one observation', () => {
 		expect(observation).toEqual({
 			...IDENTITY,
 			servedModels: [],
-			tokens: ZERO_TOKENS,
 			prompts,
 			outcomes: [],
 			durationMs: 42,
 			partial: false,
 			...expected,
+		})
+	})
+})
+
+/** A whole turn without its cache write: the parts it reports. */
+const NO_WRITE = { inputTokens: 1, outputTokens: 2, cachedReadTokens: 3, totalTokens: 10 }
+const { inputTokens: _input, ...NO_INPUT } = SECOND_USAGE
+const { totalTokens: _total, ...NO_TOTAL } = SECOND_USAGE
+/** The sums of both turns when the second does not report its input. */
+const BUT_SECOND_INPUT = { ...SUMMED_TOKENS, input: 10 }
+
+describe('observationOf: a part a turn leaves out or garbles -> partial, the sum without it', () => {
+	it.each<{
+		name: string
+		usages: readonly Record<string, unknown>[]
+		tokens: Partial<typeof SUMMED_TOKENS>
+		partial: boolean
+	}>([
+		{
+			name: 'input left out',
+			usages: [FIRST_USAGE, NO_INPUT],
+			tokens: BUT_SECOND_INPUT,
+			partial: true,
+		},
+		{
+			name: 'output null',
+			usages: [FIRST_USAGE, { ...SECOND_USAGE, outputTokens: null }],
+			tokens: { ...SUMMED_TOKENS, output: 20 },
+			partial: true,
+		},
+		{
+			name: 'cache read negative',
+			usages: [FIRST_USAGE, { ...SECOND_USAGE, cachedReadTokens: -3 }],
+			tokens: { ...SUMMED_TOKENS, cacheRead: 30 },
+			partial: true,
+		},
+		{
+			name: 'cache write a string',
+			usages: [FIRST_USAGE, { ...SECOND_USAGE, cachedWriteTokens: '4' }],
+			tokens: { ...SUMMED_TOKENS, cacheWrite: 40 },
+			partial: true,
+		},
+		{
+			name: 'input not finite',
+			usages: [FIRST_USAGE, { ...SECOND_USAGE, inputTokens: Number.POSITIVE_INFINITY }],
+			tokens: BUT_SECOND_INPUT,
+			partial: true,
+		},
+		{
+			name: 'total left out',
+			usages: [FIRST_USAGE, NO_TOTAL],
+			tokens: { ...SUMMED_TOKENS, total: 100 },
+			partial: true,
+		},
+		{
+			name: 'a part no turn reports -> absent',
+			usages: [NO_WRITE, NO_WRITE],
+			tokens: { input: 2, output: 4, cacheRead: 6, total: 20 },
+			partial: true,
+		},
+		{
+			name: 'no part reported at all -> every part absent',
+			usages: [{}],
+			tokens: {},
+			partial: true,
+		},
+		{
+			name: 'a reported zero -> held, not partial',
+			usages: [{ ...SECOND_USAGE, cachedWriteTokens: 0 }],
+			tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 0, total: 10 },
+			partial: false,
+		},
+	])('$name', ({ usages, tokens, partial }) => {
+		const observation = observationOf({
+			identity: IDENTITY,
+			profile: PROFILES['claude-code'],
+			prompts: usages.length,
+			records: usages.map((usage) => ({ outcome: ENDED, result: resultOf({ usage }) })),
+			updates: [],
+			running: false,
+			durationMs: 42,
+		})
+		expect({ tokens: observation.tokens, partial: observation.partial }).toEqual({
+			tokens,
+			partial,
 		})
 	})
 })

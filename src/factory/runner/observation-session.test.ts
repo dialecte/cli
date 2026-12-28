@@ -10,6 +10,7 @@ import { FIRST_USAGE, SECOND_USAGE, SUMMED_TOKENS, resultEndOf } from './__tests
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import type { FakeUsage } from './__tests__/fake-acp-script.types.ts'
 import type { PromptOutcome, RunnerEvent } from './runner.types.ts'
 
 const kit = lifecycleKitOf()
@@ -19,6 +20,11 @@ afterEach(async () => {
 })
 
 const ENDED: PromptOutcome = { kind: 'ended', stopReason: 'end_turn' }
+const BUDGET_REFUSED: PromptOutcome = {
+	kind: 'budget',
+	stoppedBy: 'runner',
+	limit: 'maxTotalTokens',
+}
 
 describe('a session through the fake agent', () => {
 	it('E-1: two prompts with usage and model usage -> tokens from usage only, served models, peak context, cost, partial false', async () => {
@@ -172,5 +178,88 @@ describe('a session through the fake agent', () => {
 		await session.prompt({ text: 'one', from: 'runner' })
 		clock.advance(9000)
 		expect(session.observation().durationMs).toBe(700)
+	})
+})
+
+describe('a session through the fake agent: a turn without a total counts its input and output', () => {
+	it.each<{ name: string; usages: readonly FakeUsage[]; next: PromptOutcome; sent: number }>([
+		{
+			name: 'no total, input plus output over the limit -> the next prompt refused budget',
+			usages: [{ inputTokens: 30, outputTokens: 21 }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'no total, input plus output at the limit -> sent',
+			usages: [{ inputTokens: 30, outputTokens: 20 }],
+			next: ENDED,
+			sent: 2,
+		},
+		{
+			name: 'total null -> the same fallback',
+			usages: [{ inputTokens: 30, outputTokens: 21, totalTokens: null }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'total negative -> the same fallback',
+			usages: [{ inputTokens: 30, outputTokens: 21, totalTokens: -1 }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'a total of 0 -> counted as 0, never the input plus output',
+			usages: [{ inputTokens: 30, outputTokens: 21, totalTokens: 0 }],
+			next: ENDED,
+			sent: 2,
+		},
+		{
+			name: 'a negative input -> not counted, the output alone over the limit',
+			usages: [{ inputTokens: -1, outputTokens: 51 }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'only input -> the input',
+			usages: [{ inputTokens: 51 }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'only output -> the output',
+			usages: [{ outputTokens: 51 }],
+			next: BUDGET_REFUSED,
+			sent: 1,
+		},
+		{
+			name: 'neither a total nor input nor output -> 0, the cache parts not counted',
+			usages: [{ cachedReadTokens: 1000, cachedWriteTokens: 1000 }],
+			next: ENDED,
+			sent: 2,
+		},
+		{
+			name: 'a total -> it alone, never input plus output',
+			usages: [{ inputTokens: 100, outputTokens: 100, totalTokens: 10 }],
+			next: ENDED,
+			sent: 2,
+		},
+		{
+			name: 'a turn with a total then one without -> both counted',
+			usages: [{ totalTokens: 30 }, { inputTokens: 11, outputTokens: 10 }],
+			next: BUDGET_REFUSED,
+			sent: 2,
+		},
+	])('$name', async ({ usages, next, sent }) => {
+		const turns = usages.map((usage) => turnOf({ end: resultEndOf({ usage }) }))
+		const { fake, session } = await openedOf({
+			kit,
+			script: scriptOf({ turns: [...turns, turnOf({})] }),
+			open: { ...openOf(), budget: { maxContextTokens: 180_000, maxTotalTokens: 50 } },
+		})
+		for (const _usage of usages) await session.prompt({ text: 'counted', from: 'runner' })
+
+		const outcome = await session.prompt({ text: 'next', from: 'runner' })
+
+		expect({ outcome, sent: promptTextsOf(fake).length }).toEqual({ outcome: next, sent })
 	})
 })

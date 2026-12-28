@@ -1915,7 +1915,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     when none, and always for the steps the orchestration runs; a step a person runs by hand during a
     station lands on that station); the heavy steps, the folders (worktree add, throwaways, trash), the review
     rounds from the findings ledger, the events counted (damaged, duplicates, unknown kinds) and the next
-    command. A run whose runner saw a turn without usage, or a run of the command executor whose end holds no `runner`
+    command. A run whose runner saw a turn without usage or with a usage part left out, or a run of the
+    command executor whose end holds no `runner`
     record (a `--fallback print` run), shows its tokens as a lower bound; a relay line names the runs a reader of the
     relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
     reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has no run

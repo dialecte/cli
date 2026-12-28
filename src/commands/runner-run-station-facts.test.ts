@@ -7,7 +7,7 @@ import { startAndEndOf, withStationCase } from './__tests__/station-case.ts'
 
 import { describe, expect, it } from 'vitest'
 
-import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
+import type { FakeTurn, FakeUsage } from '../factory/runner/__tests__/fake-acp-script.types.ts'
 import type { Clock } from '../factory/runner/runner.types.ts'
 
 const VERDICT_CHUNK = { kind: 'chunk' as const, text: 'verdict: approve' }
@@ -16,17 +16,21 @@ const VERDICT_CHUNK = { kind: 'chunk' as const, text: 'verdict: approve' }
 function factTurnOf(
 	facts: {
 		cost?: { amount: number; currency: string }
-		inputTokens?: number
+		inputTokens?: number | null
+		totalTokens?: number
+		/** Replaces the whole usage. */
+		usage?: FakeUsage
 		model?: string
 	} = {},
 ): FakeTurn {
-	const { cost = { amount: 0.25, currency: 'USD' }, inputTokens = 1, model = 'model-a' } = facts
-	const usage = {
+	const { cost = { amount: 0.25, currency: 'USD' }, model = 'model-a' } = facts
+	const { inputTokens = 1, totalTokens = 10 } = facts
+	const usage = facts.usage ?? {
 		inputTokens,
 		outputTokens: 2,
 		cachedReadTokens: 3,
 		cachedWriteTokens: 4,
-		totalTokens: 10,
+		totalTokens,
 	}
 	return {
 		steps: [{ kind: 'usage', used: 10, size: 100, cost }, VERDICT_CHUNK],
@@ -54,7 +58,13 @@ function steppedBackClock(): Clock {
 /** The facts of a recorded end: its money, its token counts, its served model and whether it has a duration. */
 type KeptFacts = {
 	money?: { amount: number; currency: string }
-	tokens?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
+	tokens?: {
+		input?: number
+		output?: number
+		cacheRead?: number
+		cacheWrite?: number
+		total?: number
+	}
 	model?: string
 	isTimed: boolean
 }
@@ -81,8 +91,10 @@ type FactRow = {
 	name: string
 	turn: FakeTurn
 	clock?: () => Clock
-	/** The fact the lot refuses: the only one the line may name. */
-	refused: keyof typeof FACT_WORDS
+	/** The fact the lot refuses: the only one the line may name; none when nothing is refused. */
+	refused?: keyof typeof FACT_WORDS
+	/** The whole line the run says, `{run}` standing for its id; read by its fact's word when left out. */
+	said?: string
 	kept: KeptFacts
 }
 
@@ -146,9 +158,15 @@ describe('runStation: a reported fact the lot would refuse -> the end written wi
 			kept: BUT_INPUT,
 		},
 		{
-			name: 'negative input tokens -> the end without that count, the tokens named',
+			name: 'negative input tokens -> not reported: the end without that count, with the total, nothing named',
 			turn: factTurnOf({ inputTokens: -1 }),
+			kept: { ...BUT_INPUT, tokens: { ...TOKENS_BUT_INPUT, total: 10 } },
+		},
+		{
+			name: 'input null and a fractional total -> the end without either, the tokens named',
+			turn: factTurnOf({ inputTokens: null, totalTokens: 10.5 }),
 			refused: 'tokens',
+			said: 'runner: left out of the end of run {run}, as the lot refuses the value: tokens total',
 			kept: BUT_INPUT,
 		},
 		{
@@ -166,7 +184,7 @@ describe('runStation: a reported fact the lot would refuse -> the end written wi
 		},
 	])(
 		'$name',
-		async ({ turn, clock, refused, kept }) => {
+		async ({ turn, clock, refused, said, kept }) => {
 			await withStationCase({
 				station: 'reviewer',
 				round: 1,
@@ -182,13 +200,15 @@ describe('runStation: a reported fact the lot would refuse -> the end written wi
 						isRefused: 'endRefused' in report,
 						told: told.length,
 						named: namedOf(told),
+						...(said !== undefined && { said: told }),
 					}).toEqual({
 						verdict: 'approve',
 						exit: 0,
 						kept,
 						isRefused: false,
-						told: 1,
-						named: [refused],
+						told: refused === undefined ? 0 : 1,
+						named: refused === undefined ? [] : [refused],
+						...(said !== undefined && { said: [said.replace('{run}', String(end?.run))] }),
 					})
 				},
 			})
@@ -215,6 +235,29 @@ describe('runStation: a token count the lot would refuse -> the runner record st
 							outside: { prompts: 0, answers: 0, cancels: 0 },
 							tokenExactness: 'exact',
 						}),
+					})
+				},
+			})
+		},
+		60_000,
+	)
+})
+
+describe('runStation: an agent that reports a total only -> an end that reads at least', () => {
+	it.skipIf(process.platform === 'win32')(
+		'a total and no part -> the end holds the total alone, its runner atLeast',
+		async () => {
+			await withStationCase({
+				station: 'reviewer',
+				round: 1,
+				script: { turns: [factTurnOf({ usage: { totalTokens: 10 } })] },
+				check: async (run) => {
+					await run.running
+
+					const { end } = startAndEndOf(run.recorded())
+					expect({ tokens: countsOf(end?.tokens), runner: end?.runner }).toEqual({
+						tokens: { total: 10 },
+						runner: expect.objectContaining({ tokenExactness: 'atLeast' }),
 					})
 				},
 			})

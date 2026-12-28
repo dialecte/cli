@@ -14,7 +14,6 @@ import { DECIMAL_PATTERN, STATION_WORD_LIMIT } from '../lib/events/station-event
 import { readStationRequest } from '../lib/events/station-event.ts'
 import { isJudging } from '../lib/events/station-words.ts'
 import { MONEY_DECIMAL_LIMIT } from '../lib/events/token-totals.constants.ts'
-import { stationTokenTotal } from '../lib/events/token-totals.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { readHooksFolder } from '../lib/git-hooks.ts'
 import { MODEL_TIERS, VENDOR_HOSTS } from '../lib/models/model-tiers.constants.ts'
@@ -105,7 +104,6 @@ export function defaultRunnerDeps(params: {
 			wordLimit: STATION_WORD_LIMIT,
 			moneyDecimals: MONEY_DECIMAL_LIMIT,
 			decimalPattern: DECIMAL_PATTERN,
-			tokenTotal: (tokens) => stationTokenTotal({ tokens }).value ?? 0,
 			escape: (text) => escapeControlCharacters({ text }),
 			definitionOf: definitionsOf({ page: definitionPage }),
 			definitionPage,

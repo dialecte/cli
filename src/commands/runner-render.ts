@@ -1,9 +1,11 @@
+import { stationTokenTotal } from '../lib/events/token-totals.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { LINE_FEED } from '../lib/print/print.constants.ts'
 import { escapeControlCharacters, jsonOf, textOf } from '../lib/print/print.ts'
 import { RUNNER_LINES } from './runner.constants.ts'
 
 import type { RunnerRefusal } from '../factory/json-schema/generated/runner.schema.generated.ts'
+import type { RunObservation } from '../factory/runner/runner.types.ts'
 import type { StationRunRefusal } from '../factory/runner/station/station-run.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RunnerFallback } from './runner.types.ts'
@@ -23,6 +25,11 @@ export function subjectOf(params: {
 				? fillMessage({ template: RUNNER_LINES.round, values: { round: String(round) } })
 				: ''
 	return fillMessage({ template: RUNNER_LINES.subject, values: { lot, station, position } })
+}
+
+/** The tokens as a run's line says them: the total of the parts held, unknown when none is. */
+export function tokenWordOf(params: { tokens: RunObservation['tokens'] }): string {
+	return String(stationTokenTotal({ tokens: params.tokens }).value ?? RUNNER_LINES.unknown)
 }
 
 /** A character as JSON text writes it by its code, when a terminal line would have to escape it. */

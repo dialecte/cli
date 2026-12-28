@@ -33,7 +33,6 @@ export type RunnerVocabulary = {
 	wordLimit: number
 	moneyDecimals: number
 	decimalPattern: RegExp
-	tokenTotal(parts: RunObservation['tokens']): number
 	escape(text: string): string
 	/** The section of the running cli's stations page for a station: its lines, or undefined. */
 	definitionOf(station: string): readonly string[] | undefined
