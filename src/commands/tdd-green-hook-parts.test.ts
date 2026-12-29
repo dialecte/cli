@@ -38,9 +38,10 @@ const ADD_TEST = [
 	'',
 ].join('\n')
 const BROKEN_PART_LINE = 'the check part found a broken thing'
+/** Passes on the stub, so the red is taken; fails once the code is written. */
 const BROKEN_PART: GateStep = {
 	name: 'check',
-	run: `echo '${BROKEN_PART_LINE}'; exit 1`,
+	run: `grep -q 'not implemented' src/add.ts || { echo '${BROKEN_PART_LINE}'; exit 1; }`,
 }
 
 /** The `tdd-green` step.end events of the lot, as `[exit, narrowed]`. */
@@ -76,6 +77,8 @@ function receiptLines(root: string): string[] {
 async function lotAtGreen(params: {
 	dialecte?: Record<string, unknown>
 	hook?: GateStep[]
+	/** Counter files emptied after the red: the case counts the green's runs alone. */
+	counters?: string[]
 }): Promise<{ root: string; lot: StationLot }> {
 	const { root, lot } = createLotVitestPackage({
 		files: { 'src/add.ts': STUB },
@@ -85,6 +88,7 @@ async function lotAtGreen(params: {
 	})
 	writeFiles({ root, files: { 'src/add.test.ts': ADD_TEST } })
 	await tdd({ cwd: root, argv: ['red'] })
+	for (const counter of params.counters ?? []) writeFileSync(counter, '')
 	writeFileSync(join(root, 'src/add.ts'), IMPLEMENTED)
 	return { root, lot }
 }
@@ -154,13 +158,16 @@ describe(
 			}).toEqual({
 				refused: true,
 				configError: true,
-				receipts: ['red one plus two → three'],
+				receipts: [],
 			})
 		})
 
 		it('the parts pass → a hook-gate record of the working tree (key and step hash) is stored, and a following gate --hook answers from it without running the part again', async () => {
 			const counter = createCounter()
-			const { root } = await lotAtGreen({ hook: [plainStep({ counter, name: 'check' })] })
+			const { root } = await lotAtGreen({
+				hook: [plainStep({ counter, name: 'check' })],
+				counters: [counter],
+			})
 
 			const green = await tdd({ cwd: root, argv: ['green'] })
 			git({ root, args: ['add', '-A'] })
@@ -200,7 +207,10 @@ describe(
 			{ form: 'case', argv: ['green', 'src/add.test.ts::one plus two → three'] },
 		])('a green narrowed to a $form → no part runs', async ({ argv }) => {
 			const counter = createCounter()
-			const { root } = await lotAtGreen({ hook: [plainStep({ counter, name: 'check' })] })
+			const { root } = await lotAtGreen({
+				hook: [plainStep({ counter, name: 'check' })],
+				counters: [counter],
+			})
 
 			const result = await tdd({ cwd: root, argv })
 
@@ -300,6 +310,7 @@ describe(
 					plainStep({ counter: plain, name: 'check' }),
 					countingStep({ counter: counting, name: 'tests' }),
 				],
+				counters: [plain, counting],
 			})
 
 			const result = await tdd({ cwd: root, argv: ['green'] })

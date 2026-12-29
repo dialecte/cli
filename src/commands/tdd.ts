@@ -40,6 +40,7 @@ import { closestNames } from '../lib/closest-names.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { getArg, hasFlag, positionalArguments } from '../lib/config.ts'
 import { designGateOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
+import { readEvents } from '../lib/events/read-events.ts'
 import { startStep } from '../lib/events/record-step.ts'
 import { realPathOf } from '../lib/file-system.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
@@ -67,6 +68,7 @@ import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { runningStationCheck } from '../lib/store/station-issues.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
+import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
 import { readTreeOrUnreadable, treeMovedRefusalOf } from '../lib/store/tree-moved.ts'
 import { isWholeGreenAsked } from '../lib/store/whole-green-asked.ts'
@@ -124,7 +126,11 @@ import {
 	unaccountedRedsOf,
 } from '../lib/tdd/green-books.ts'
 import { GREEN_HOOK_PARTS_TEXTS } from '../lib/tdd/green-hook-parts.constants.ts'
-import { planGreenHookParts, runGreenHookParts } from '../lib/tdd/green-hook-parts.ts'
+import {
+	planGreenHookParts,
+	planRedHookParts,
+	runGreenHookParts,
+} from '../lib/tdd/green-hook-parts.ts'
 import { redOutdatedRefusalOf } from '../lib/tdd/green-outdated.ts'
 import {
 	budgetDependents,
@@ -135,6 +141,7 @@ import {
 import { listMisplacedHelpers, misplacedHelperLinesOf } from '../lib/tdd/helper-placement.ts'
 import { NO_MOVED_FILES } from '../lib/tdd/judged-by-green.constants.ts'
 import { isCaseJudgedByGreen } from '../lib/tdd/judged-by-green.ts'
+import { lastEditUnproven } from '../lib/tdd/last-edit-unproven.ts'
 import {
 	confirmAcceptances,
 	findCaseEntry,
@@ -309,7 +316,7 @@ import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { ArrivedRun } from '../lib/tdd/arrived-tests.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
-import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
+import type { GreenHookPlan, GreenHookRun } from '../lib/tdd/green-hook-parts.types.ts'
 import type { TddRunSteps } from '../lib/tdd/tdd-runs.types.ts'
 import type {
 	CountingReceipts,
@@ -478,7 +485,10 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 				: greenPartsPlanOf({ context, subcommand })
 		// a whole green's parts still run when the change holds no test file: that refusal is theirs to lift
 		const noCasesToJudge =
-			'refusal' in admission && admission.noTestFile === true && plan?.kind === 'parts'
+			subcommand === 'green' &&
+			'refusal' in admission &&
+			admission.noTestFile === true &&
+			plan?.kind === 'parts'
 		if ('refusal' in admission && !noCasesToJudge) return underStationLine(admission.refusal)
 		if (plan?.kind === 'refused') return underStationLine(plan.result)
 		// the step's events: its lot from the worktree; a refused run writes none; the end after the ledger entry (D12)
@@ -492,8 +502,15 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		/** A red's end carries the fingerprint of the test code it ran, asked the same way. */
 		const redTests = subcommand === 'red' ? { tests: () => ownChangeOf({ root }).tests } : undefined
 		try {
+			const unproven = subcommand === 'red' ? unprovenEditOf({ root }) : undefined
 			const parts =
-				plan?.kind === 'parts' ? await runGreenHookParts({ root, plan: plan.parts }) : undefined
+				plan?.kind === 'parts'
+					? await runGreenHookParts({
+							root,
+							plan: plan.parts,
+							...(unproven && { unproven: { ...unproven, declaration } }),
+						})
+					: undefined
 			if (parts?.passed === false) {
 				recorder.end({ exit: parts.result.exitCode, stateHash: endStateHash })
 				return underStationLine(parts.result)
@@ -518,7 +535,8 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 				// a tree that moved during the run is not the one judged: its state proves nothing
 				...(judged && startHash !== null && endStateHash() === startHash && { judged }),
 			})
-			return underStationLine(result)
+			const forgiven = parts?.passed ? parts.forgiven : undefined
+			return underStationLine(underForgivenSteps({ result, forgiven, json: context.json }))
 		} catch (error) {
 			recorder.end({ exit: 1, stateHash: endStateHash, ...redTests })
 			throw error
@@ -557,18 +575,41 @@ function namesTestTarget(context: TddContext): boolean {
 	return context.targets.files.length > 0 || context.targets.cases.length > 0
 }
 
-/** The parts a green runs first (`planGreenHookParts`); none for a red. */
+/** The tree of the last implementer or fixer of the lot, when no whole green proved that run; `undefined` otherwise. */
+function unprovenEditOf(params: { root: string }): { endTree: string | undefined } | undefined {
+	const lotFolder = ownLotFolderOf({ cwd: params.root })
+	const workTree = workTreeHolding({ from: params.root })
+	if (lotFolder === undefined || workTree === undefined) return undefined
+	const { events } = readEvents({ file: join(lotFolder, STORE_FILES.events) })
+	const end = lastEditUnproven({ events, worktree: realPathOf(workTree) })
+	if (end === undefined) return undefined
+	return { endTree: typeof end.stateTree === 'string' ? end.stateTree : undefined }
+}
+
+/** A red that went on past failing steps: their lines and the one `!` line above its own; `--json` stays as it is. */
+function underForgivenSteps(params: {
+	result: CommandResult
+	forgiven: Extract<GreenHookRun, { passed: true }>['forgiven']
+	json: boolean
+}): CommandResult {
+	const { result, forgiven } = params
+	if (forgiven === undefined || params.json) return result
+	const line = fillMessage({
+		template: GREEN_HOOK_PARTS_TEXTS.forgiven,
+		values: { step: forgiven.steps[0] },
+	})
+	return { ...result, output: joinedOf([forgiven.output, textOf([line]), result.output]) }
+}
+
+/** The parts a run does first: a green's (`planGreenHookParts`), or the check and rules of a red. */
 function greenPartsPlanOf(params: {
 	context: TddContext
 	subcommand: 'red' | 'green'
 }): GreenHookPlan {
-	if (params.subcommand !== 'green') return { kind: 'none' }
 	const { root } = params.context
-	return planGreenHookParts({
-		root,
-		narrowed: namesTestTarget(params.context),
-		inLot: ownLotFolderOf({ cwd: root }) !== undefined,
-	})
+	const inLot = ownLotFolderOf({ cwd: root }) !== undefined
+	if (params.subcommand === 'red') return planRedHookParts({ root, inLot })
+	return planGreenHookParts({ root, narrowed: namesTestTarget(params.context), inLot })
 }
 
 /** `status --legend`: the legend of the status terms, wrapped to the width. */
