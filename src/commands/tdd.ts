@@ -316,8 +316,7 @@ import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { ArrivedRun } from '../lib/tdd/arrived-tests.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
-import type { GreenHookRun } from '../lib/tdd/green-hook-parts.types.ts'
-import type { GreenHookPlan } from '../lib/tdd/green-hook-parts.types.ts'
+import type { GreenHookPlan, GreenHookRun } from '../lib/tdd/green-hook-parts.types.ts'
 import type { TddRunSteps } from '../lib/tdd/tdd-runs.types.ts'
 import type {
 	CountingReceipts,
@@ -506,7 +505,11 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 			const unproven = subcommand === 'red' ? unprovenEditOf({ root }) : undefined
 			const parts =
 				plan?.kind === 'parts'
-					? await runGreenHookParts({ root, plan: plan.parts, ...(unproven && { unproven }) })
+					? await runGreenHookParts({
+							root,
+							plan: plan.parts,
+							...(unproven && { unproven: { ...unproven, declaration } }),
+						})
 					: undefined
 			if (parts?.passed === false) {
 				recorder.end({ exit: parts.result.exitCode, stateHash: endStateHash })

@@ -550,6 +550,28 @@ describe(
 			})
 		})
 
+		it('a hook tier read at a valid base tip, the lot’s own full list invalid → the steps run, the red is recorded', async () => {
+			const counter = createCounter()
+			const { root } = lotAtRed({ hook: [plainStep({ name: 'check', counter })] })
+			const manifestFile = join(root, 'package.json')
+			const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+			manifest.dialecte.gate.full = [{ name: 'x', run: 'true', heavy: 'yes' }]
+			writeFileSync(manifestFile, `${JSON.stringify(manifest)}\n`)
+
+			// a throw is caught so that it fails the assertion, with its text
+			const result = await red({ root }).catch((error: unknown) => ({
+				exitCode: undefined,
+				output: String(error),
+			}))
+
+			expect({
+				exitCode: result.exitCode,
+				thrown: result.exitCode === undefined ? result.output : undefined,
+				runs: countRuns(counter),
+				ledger: leftByRefusalOf(root).ledger,
+			}).toEqual({ exitCode: 0, thrown: undefined, runs: 1, ledger: true })
+		})
+
 		it.each(NO_STEP_PLACES)('$title → no step runs', async ({ make }) => {
 			const counter = createCounter()
 			const root = make(plainStep({ name: 'check', counter }))

@@ -5,7 +5,6 @@ import { realPathOf } from '../file-system.ts'
 import { computeStateTree } from '../gate-records/state-hash.ts'
 import { readGit } from '../git.ts'
 import { treeDiffOf } from '../store/station-issues.ts'
-import { readPackageDeclaration } from './package-declaration.ts'
 import { isPackageTestCode } from './tdd-files.ts'
 
 import type { PackageDeclaration } from './package-declaration.types.ts'
@@ -26,17 +25,15 @@ export function namesOwnFilesOnly(params: {
 	tail: string
 	/** True for the rules step: only its lines of severity `error` count. */
 	rules: boolean
+	/** The declaration the red read at the lot base. */
+	declaration: PackageDeclaration
 }): boolean {
-	const { root, endTree, tail, rules } = params
+	const { root, endTree, tail, rules, declaration } = params
 	if (endTree === undefined) return false
 	// of the rules, only a line of severity `error`: its path, then the severity
 	const lines = tail.split('\n').filter((line) => !rules || /^\S+\s+error\s/.test(line))
 	const named = lines.flatMap((line) => namedFileOf({ root, line }) ?? [])
 	if (named.length === 0) return false
-	const read = readPackageDeclaration({ root })
-	// a red refuses an unread declaration before any step: here it means no more than none declared
-	const declaration =
-		'unread' in read ? { productionFolders: [], generatedDocs: [] } : read.declaration
 	const own = ownFilesOf({ root, endTree, declaration })
 	return own !== undefined && named.every((file) => own.has(file))
 }
@@ -47,8 +44,16 @@ function namedFileOf(params: { root: string; line: string }): string | undefined
 	const path = /^(?:\s*[,╭][-─]\[)?([^\s:()[\]]+)/.exec(params.line)?.[1]
 	if (path === undefined) return undefined
 	const file = isAbsolute(path) ? relative(realPathOf(params.root), path) : join(path)
-	const held = statSync(join(params.root, file), { throwIfNoEntry: false })
-	return held?.isFile() ? file.split(sep).join('/') : undefined
+	return isHeldFile(join(params.root, file)) ? file.split(sep).join('/') : undefined
+}
+
+/** False too for a word no file can be named by: too long, or holding a NUL byte. */
+function isHeldFile(path: string): boolean {
+	try {
+		return statSync(path).isFile()
+	} catch {
+		return false
+	}
 }
 
 /**

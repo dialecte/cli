@@ -17,11 +17,13 @@ const HELD = {
 	'src/pick.ts': 'export const pick = 1\n',
 	'src/pick.test.ts': 'export const first = 1\n',
 	'src/kept.test.ts': 'export const kept = 1\n',
+	'src/test/kit.ts': 'export const kit = 1\n',
 }
 const CHANGED = {
 	'tsconfig.build.json': '{ "extends": "./tsconfig.json" }\n',
 	'src/pick.ts': 'export const pick = 2\n',
 	'src/pick.test.ts': 'export const first = 2\n',
+	'src/test/kit.ts': 'export const kit = 2\n',
 }
 const ADDED = {
 	'src/add.test.ts': 'export const added = 1\n',
@@ -135,6 +137,17 @@ const CASES = [
 		tail: TSC_TEST.replace('src/add.test.ts', 'src/gone.test.ts'),
 		own: false,
 	},
+	{
+		title: 'a line opening with a word too long for a file name',
+		tail: `${'a'.repeat(300)} failed`,
+		own: false,
+	},
+	{
+		title: 'a helper under a declared production folder, changed since',
+		tail: TSC_TEST.replace('src/add.test.ts', 'src/test/kit.ts'),
+		productionFolders: ['src/test'],
+		own: false,
+	},
 ]
 
 /** `run()`'s answer, its failure an assertion's. */
@@ -151,26 +164,36 @@ async function asserted<Answer>(run: () => Answer): Promise<Answer | undefined> 
 }
 
 describe('namesOwnFilesOnly', () => {
-	it.each(CASES)('$title → own files alone: $own', async ({ tail, rules = false, own }) => {
-		const { root, endTree } = changedRepository()
+	it.each(CASES)(
+		'$title → own files alone: $own',
+		async ({ tail, rules = false, productionFolders = [], own }) => {
+			const { root, endTree } = changedRepository()
 
-		const result = await asserted(() =>
-			namesOwnFilesOnly({
-				root,
-				endTree,
-				tail: tail.replace('{root}', realpathSync(root)),
-				rules,
-			}),
-		)
+			const result = await asserted(() =>
+				namesOwnFilesOnly({
+					root,
+					endTree,
+					tail: tail.replace('{root}', realpathSync(root)),
+					rules,
+					declaration: { productionFolders, generatedDocs: [] },
+				}),
+			)
 
-		expect(result).toBe(own)
-	})
+			expect(result).toBe(own)
+		},
+	)
 
 	it('the end recorded no tree → not own files alone', async () => {
 		const { root } = changedRepository()
 
 		const result = await asserted(() =>
-			namesOwnFilesOnly({ root, endTree: undefined, tail: TSC_TEST, rules: false }),
+			namesOwnFilesOnly({
+				root,
+				endTree: undefined,
+				tail: TSC_TEST,
+				rules: false,
+				declaration: { productionFolders: [], generatedDocs: [] },
+			}),
 		)
 
 		expect(result).toBe(false)

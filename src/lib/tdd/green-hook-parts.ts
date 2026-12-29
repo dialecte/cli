@@ -44,6 +44,7 @@ import type { GateStep } from '../gate/gate-config.types.ts'
 import type { StepResult } from '../gate/gate.types.ts'
 import type { PrintedText } from '../print/print.types.ts'
 import type { GreenHookParts, GreenHookPlan, GreenHookRun } from './green-hook-parts.types.ts'
+import type { PackageDeclaration } from './package-declaration.types.ts'
 
 /**
  * The parts a whole `tdd green` runs in the lot's own worktree `root`: none when a file or case is named, outside a lot's
@@ -145,11 +146,12 @@ export async function runGreenHookParts(params: {
 	 * Set at a red whose production no whole green proved: each step runs on its own, and one that fails refuses only
 	 * when it names the writer's own files alone, against the tree `endTree` of the last implementer or fixer.
 	 */
-	unproven?: { endTree: string | undefined }
+	unproven?: { endTree: string | undefined; declaration: PackageDeclaration }
 }): Promise<GreenHookRun> {
 	const { root } = params
 	const { source, packageJson, hookSteps } = params.plan
-	const fullSteps = resolveGateSteps({ source, mode: 'full' })
+	// the full list only keys a green's record: a red reads neither it nor a base for its sake
+	const fullSteps = params.plan.verb === 'green' ? resolveGateSteps({ source, mode: 'full' }) : []
 	const resolved = needsBase([...fullSteps, ...hookSteps]) ? resolveGateBase({ root }) : undefined
 	if (resolved !== undefined && 'refusal' in resolved)
 		return { passed: false, result: { exitCode: 1, output: textOf([resolved.refusal]) } }
@@ -163,7 +165,7 @@ export async function runGreenHookParts(params: {
 			...run,
 			steps: based.steps,
 			lines: based.lines,
-			endTree: params.unproven.endTree,
+			...params.unproven,
 		})
 	const results = await runGateSteps({ ...run, steps: based.steps })
 	const failed = results.find((result) => result.status === 'failed')
@@ -213,9 +215,10 @@ async function runEachOnItsOwn(
 		steps: GateStep[]
 		lines: readonly string[]
 		endTree: string | undefined
+		declaration: PackageDeclaration
 	},
 ): Promise<GreenHookRun> {
-	const { steps, lines, endTree, ...run } = params
+	const { steps, lines, endTree, declaration, ...run } = params
 	const { root } = run
 	const shown: PrintedText[] = []
 	const forgiven: string[] = []
@@ -225,7 +228,13 @@ async function runEachOnItsOwn(
 		const failed = results.find((result) => result.status === 'failed')
 		if (failed === undefined) continue
 		const rules = RULES_STEP_PATTERN.test(failed.step.run)
-		const own = namesOwnFilesOnly({ root, endTree, tail: failed.tail ?? '', rules })
+		const own = namesOwnFilesOnly({
+			root,
+			endTree,
+			tail: failed.tail ?? '',
+			rules,
+			declaration,
+		})
 		const wayOut = own ? wayOutOf({ root, verb: 'red', step: failed.step.name }) : []
 		shown.push(failureOf({ failed, results, lines: [], wayOut }).output)
 		if (own) refused = true
