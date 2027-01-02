@@ -230,6 +230,36 @@ describe(
 				after: ran.before,
 			})
 		})
+
+		it.each<Refused>([
+			[
+				'12b accept <case> --remove reason',
+				inWorktree('accept', 'a.test.ts::x', '--remove', 'reason'),
+				'--remove comes first',
+			],
+			[
+				'12c revised a.test.ts --remove b.test.ts',
+				inWorktree('revised', 'a.test.ts', '--remove', 'b.test.ts'),
+				'--remove comes first',
+			],
+			[
+				'12d gone a.ts --remove x',
+				inWorktree('gone', 'a.ts', '--remove', 'x'),
+				'--remove comes first',
+			],
+		])(
+			'%s, in a package → exit 2 with the one line, no lot.json written',
+			async (_row, line, fault) => {
+				const lot = lotOf({ inPackage: true })
+
+				const ran = await ranOn({ lot, line })
+
+				expect({ result: ran.result, after: ran.after }).toEqual({
+					result: refusalOf({ verb: line.argv[0], fault }),
+					after: ran.before,
+				})
+			},
+		)
 	},
 )
 
