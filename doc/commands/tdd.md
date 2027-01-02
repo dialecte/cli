@@ -136,9 +136,10 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
   uncounted - a red, or a green run proving a case for the first time, taken while production is
               back at an earlier content (a file put back) is written flagged rollback and never
               counted: its line carries not counted (production rolled back), the summary says, the
-              run exits 1, the rollback line names the files and the route follows; the case reads
-              as if the receipt were not there (status, the gate, the hand-over card and the commit
-              hook name it as skipped); a green of cases already green is not flagged
+              run exits 1 (that alone does not fail a red run when each such case keeps an earlier
+              red that still counts), the rollback line names the files and the route follows; the
+              case reads as if the receipt were not there (status, the gate, the hand-over card and
+              the commit hook name it as skipped); a green of cases already green is not flagged
   paths - a test file or case named on red or green may be written from the package root, from the
           repository top or absolute: it is read as the package path, a leading ./ reads from the
           package root (the way out of ambiguous: a top-relative word whose first segment the
@@ -412,11 +413,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     production state the case, or the lot, had already left: a production file moved back from the
     newest content the lot reached to its content at the base or at an earlier receipt. A receipt flagged
     `rollback` is written but never counted: its line carries `not counted (production rolled back)`, the
-    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the
-    run prints the `rollback:` line naming the files, then the route of its kind (a red: prove the code put
-    back first with `tdd green` of the cases already green, or once production moves forward, then `tdd red`,
-    then `tdd green` at production not moved back; a green: run `tdd green` again with the cases already
-    green, or alone once production moves forward), ending with the way out for a lot with no case green yet.
+    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the run
+    prints the `rollback:` line naming the files, then the route of its kind (a red: prove the code put back first
+    with `tdd green` of the cases already green, or once production moves forward, then `tdd red`, then `tdd green`
+    at production not moved back; a green: run `tdd green` again with the cases already green, or alone once
+    production moves forward), ending with the way out for a lot with no case green yet. That alone does not fail a
+    red run when each such case keeps an earlier red that counts (the case's own, at its call text now, not
+    outdated by a later freeze, with no counted green since, and the helpers, fixtures and snapshots it was taken
+    over as they were then): one line then says so instead of the route.
     The ledger keeps, per base and per production state a receipt
     names, the content of each production file changed since that base. The receipts are walked in
     order: an advancing green (a green not flagged `rollback`), or a receipt at a state moving nothing

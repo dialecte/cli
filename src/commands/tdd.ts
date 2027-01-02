@@ -42,7 +42,7 @@ import { getArg, hasFlag, positionalArguments } from '../lib/config.ts'
 import { designGateOf, ownLotFolderOf } from '../lib/design/design-gate.ts'
 import { readEvents } from '../lib/events/read-events.ts'
 import { startStep } from '../lib/events/record-step.ts'
-import { realPathOf } from '../lib/file-system.ts'
+import { isPresent, realPathOf } from '../lib/file-system.ts'
 import { computeStateHash } from '../lib/gate-records/state-hash.ts'
 import { operationInProgressOf } from '../lib/git-operation.ts'
 import { tryReadGit } from '../lib/git.ts'
@@ -93,7 +93,7 @@ import {
 	isCaseForm,
 	ledgerCasesOf,
 } from '../lib/tdd/case-id.ts'
-import { caseProofOf, isProvenAt } from '../lib/tdd/case-proof.ts'
+import { caseProofOf, isProvenAt, standsRed } from '../lib/tdd/case-proof.ts'
 import { createSkippedAsWrittenReader, frozenHashOf } from '../lib/tdd/case-status.ts'
 import { firstLine, notARed } from '../lib/tdd/classify-failure.ts'
 import { countingReceipts, isProvenRedThenGreen, receiptsOf } from '../lib/tdd/counting-receipts.ts'
@@ -276,6 +276,7 @@ import {
 	PROVES_NOTHING,
 	RED_KINDS,
 	REVISION_NOT_NEEDED,
+	ROLLBACK_EARLIER_RED,
 	ROLLBACK_LINE,
 	ROLLBACK_NO_GREEN_ROUTE,
 	ROLLBACK_NOT_COUNTED_END,
@@ -316,6 +317,7 @@ import type { ReadAcceptancesParams } from '../lib/tdd/accept-chain.types.ts'
 import type { ArrivedRun } from '../lib/tdd/arrived-tests.types.ts'
 import type { BaseRedVerdict } from '../lib/tdd/base-red.types.ts'
 import type { Carry, LotCarryParams } from '../lib/tdd/carry-over.types.ts'
+import type { ProofCurrent } from '../lib/tdd/case-proof.types.ts'
 import type { GreenHookPlan, GreenHookRun } from '../lib/tdd/green-hook-parts.types.ts'
 import type { TddRunSteps } from '../lib/tdd/tdd-runs.types.ts'
 import type {
@@ -1246,6 +1248,7 @@ async function runRed(params: {
 				.at(-1),
 	}
 	let notCounted = 0
+	const flagged: Array<{ testCase: TestCaseId; current: ProofCurrent }> = []
 	for (const judgedRun of judgedRuns) {
 		const { file } = judgedRun
 		if ('unresolved' in judgedRun) {
@@ -1261,7 +1264,18 @@ async function runRed(params: {
 			(judgement) =>
 				judgement.kind === 'refused' && judgement.reason?.startsWith(missingExport) === true,
 		)
-		notCounted += judged.filter((judgement) => judgement.flags.includes('rollback')).length
+		const rolledBack = judged.filter((judgement) => judgement.flags.includes('rollback'))
+		notCounted += rolledBack.length
+		flagged.push(
+			...rolledBack.map(({ testCase }) => ({
+				testCase: idOf(testCase),
+				current: {
+					testFileHash: testCode.get(file.file) ?? '',
+					caseHash: testCase.caseHash,
+					dependencies,
+				},
+			})),
+		)
 		for (const judgement of judged) {
 			const recordable = judgement.kind !== 'kept' || judgement.flags.length > 0
 			const receipt: TddReceipt | undefined = recordable
@@ -1441,6 +1455,13 @@ async function runRed(params: {
 	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
 	if (ledgerRefusal) return resultOf({ exitCode: 1, lines: [`tdd red: ${ledgerRefusal.refused}`] })
+	const unproven = countUnproven({
+		context,
+		entries,
+		declared: declarations.declared,
+		flagged,
+		testCode,
+	})
 	confirmAcceptances({
 		root,
 		lotFolder: params.admission.lotFolder,
@@ -1457,7 +1478,7 @@ async function runRed(params: {
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
-	lines.push(...rollbackLinesOf({ notCounted, movedBack, kind: 'red' }))
+	lines.push(...rollbackLinesOf({ notCounted, unproven, movedBack, kind: 'red' }))
 	// the projects the run selected, said before its lines; a file refused before the run is named by no note
 	// read only when a probe ran for this red: a red whose vitest files were all refused before the run probes nothing
 	const notes = selectionNotes({
@@ -1476,6 +1497,7 @@ async function runRed(params: {
 		summary,
 		refused,
 		notCounted,
+		unproven,
 		unjudgedMembers,
 		duplicates,
 		note: namedRedNoteOf({
@@ -3268,7 +3290,15 @@ async function runGreen(params: {
 	const refused = countLines({ lines, label: 'refused' })
 	const unjudgedMembers = countLines({ lines, label: DUPLICATE_LABEL })
 	// counted before: the rollback line is no case line
-	lines.push(...rollbackLinesOf({ notCounted: rollbackLabels.size, movedBack, kind: 'green' }))
+	// a flagged green has no earlier proof to stand on
+	lines.push(
+		...rollbackLinesOf({
+			notCounted: rollbackLabels.size,
+			unproven: rollbackLabels.size,
+			movedBack,
+			kind: 'green',
+		}),
+	)
 	// counted before: the module mock's line names the cause of its cases' refusals, once per file
 	lines.push(...mocking.map(moduleMockLine))
 	const warning = await recordTddPart({ context, at, judged: params.startHash })
@@ -3282,6 +3312,7 @@ async function runGreen(params: {
 		summary,
 		refused,
 		notCounted: rollbackLabels.size,
+		unproven: rollbackLabels.size,
 		unjudgedMembers,
 		duplicates,
 		warning,
@@ -3343,6 +3374,7 @@ async function noCasesResultOf(context: TddContext): Promise<CommandResult> {
 		summary,
 		refused: countLines({ lines, label: 'refused' }),
 		notCounted: 0,
+		unproven: 0,
 		unjudgedMembers: 0,
 		duplicates: [],
 	})
@@ -3870,8 +3902,8 @@ function fileRefusal(params: {
 }
 
 /**
- * A red or green run's result: exit 1 on a refusal, a duplicate member left unjudged or a receipt flagged `rollback`
- * (not counted); `--json` with the groups and the number not counted.
+ * A red or green run's result: exit 1 on a refusal, a duplicate member left unjudged or a case whose receipt flagged
+ * `rollback` (not counted) leaves it unproven; `--json` with the groups and the number not counted.
  */
 function finish(params: {
 	context: TddContext
@@ -3880,6 +3912,8 @@ function finish(params: {
 	refused: number
 	/** The receipts of the run flagged `rollback`: written, never counted. */
 	notCounted: number
+	/** The cases of those receipts with no earlier proof that still counts. */
+	unproven: number
 	/** The duplicate members the run listed without judging them. */
 	unjudgedMembers: number
 	duplicates: readonly DuplicateCaseId[]
@@ -3889,7 +3923,7 @@ function finish(params: {
 	note?: string
 }): CommandResult {
 	const { warning } = params
-	const exitCode = params.refused + params.unjudgedMembers + params.notCounted > 0 ? 1 : 0
+	const exitCode = params.refused + params.unjudgedMembers + params.unproven > 0 ? 1 : 0
 	const note = exitCode === 0 ? params.note : undefined
 	if (params.context.json)
 		return {
@@ -3935,18 +3969,83 @@ function notCountedOf(notCounted: number): string {
 
 /**
  * After the case lines, when a receipt of the run is flagged `rollback` (`notCounted` > 0): the rollback line then
- * the route of the run's kind (the no-green clause ends it).
+ * the route of the run's kind (the no-green clause ends it), or, when no case is left unproven, that the earlier reds
+ * still count.
  */
 function rollbackLinesOf(params: {
 	notCounted: number
+	unproven: number
 	movedBack: readonly string[]
 	kind: 'red' | 'green'
 }): string[] {
 	if (params.notCounted === 0) return []
 	return [
 		ROLLBACK_LINE.replace('{files}', params.movedBack.join(', ')),
-		`${ROLLBACK_UNCOUNTED_ROUTES[params.kind]}; ${ROLLBACK_NO_GREEN_ROUTE}`,
+		params.unproven === 0
+			? ROLLBACK_EARLIER_RED
+			: `${ROLLBACK_UNCOUNTED_ROUTES[params.kind]}; ${ROLLBACK_NO_GREEN_ROUTE}`,
 	]
+}
+
+/**
+ * The flagged cases of a red run with no earlier red that still counts, read over the ledger with the entries the run
+ * wrote: its own freeze may outdate that red. A red whose test code is no longer as its run froze it proves nothing
+ * either (`isTestCodeMoved`).
+ */
+function countUnproven(params: {
+	context: TddContext
+	entries: readonly TddEntry[]
+	declared: RunDeclarations['declared']
+	flagged: ReadonlyArray<{ testCase: TestCaseId; current: ProofCurrent }>
+	/** The changed test code of the run. */
+	testCode: ReadonlyMap<string, string>
+}): number {
+	const { root, ledger, retired } = params.context
+	const written = { ...ledger, entries: [...ledger.entries, ...params.entries] }
+	const declared = { ...params.declared, retired }
+	return params.flagged.filter(({ testCase, current }) => {
+		const proof = caseProofOf({ root, ledger: written, testCase, current, declared })
+		return (
+			!standsRed({ proof }) ||
+			isTestCodeMoved({
+				root,
+				entries: written.entries,
+				at: proof.proof?.at,
+				dependencies: current.dependencies ?? [],
+				testCode: params.testCode,
+			})
+		)
+	}).length
+}
+
+/**
+ * Whether test code that is no test file is another now than the run at `at` froze it: a file that run froze and that
+ * is no longer changed (put back to its lot base text, or deleted), or a changed dependency it did not freeze as it is.
+ * No freeze of this run holds the first kind. The freeze also holds what the run's other test files used, so a run that
+ * leaves those files out still answers for them.
+ */
+function isTestCodeMoved(params: {
+	root: string
+	entries: readonly TddEntry[]
+	at: string | undefined
+	dependencies: readonly string[]
+	testCode: ReadonlyMap<string, string>
+}): boolean {
+	const { root, testCode } = params
+	const freeze = params.entries.find(
+		(entry): entry is TddFreeze => entry.kind === 'freeze' && entry.at === params.at,
+	)
+	const frozen = freeze?.files ?? {}
+	const stoodOn = [
+		...Object.keys(frozen).filter((file) => !testCode.has(file)),
+		...params.dependencies.filter((file) => testCode.has(file)),
+	]
+	function hashNow(file: string): string | undefined {
+		return (
+			testCode.get(file) ?? (isPresent(join(root, file)) ? hashTestCode({ root, file }) : undefined)
+		)
+	}
+	return stoodOn.some((file) => !isTestFile({ root, file }) && hashNow(file) !== frozen[file])
 }
 
 /** The `unfrozen` line of each code helper only accepted or unchanged cases of the red depend on. */

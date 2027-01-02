@@ -840,6 +840,10 @@ export const ROLLBACK_UNCOUNTED_ROUTES = {
 export const ROLLBACK_NO_GREEN_ROUTE =
 	'with no case green yet that passes here: give each file moved back a new content, run tdd green of a case whose red counts and that passes without those files (tdd red, then make it pass, if none has), then put the files back as they are now and run that tdd green again'
 
+/** The route after `ROLLBACK_LINE` when every case a red run flagged keeps an earlier red that still counts. */
+export const ROLLBACK_EARLIER_RED =
+	'not counted, and not needed: each case above keeps its earlier red, which still counts; tdd green then takes production not moved back'
+
 /** What every rollback refusal line starts with; the `refused` entry's reason is the line without it. */
 export const ROLLBACK_REFUSAL_PREFIX = 'red refused: '
 
