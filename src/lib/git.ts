@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
+import { endedBySignalOf } from '../factory/ended-by-signal.ts'
 import { onDiskPathOf, realPathOf } from './file-system.ts'
 import {
 	CAT_FILE_HEADER_PATTERN,
@@ -54,6 +55,8 @@ function noStatusReasonOf(params: {
 }): string | undefined {
 	const { status, error, signal } = params.result
 	if (status !== null) return undefined
+	const ended = endedBySignalOf(params.result)
+	if (ended !== undefined) return ended
 	// a missing folder is reported as `spawnSync git ENOENT`, naming git and not the folder
 	if (error !== undefined)
 		return existsSync(params.root) ? error.message : `no folder ${params.root}`

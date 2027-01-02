@@ -1,6 +1,7 @@
 /** The store's own git: no hook, no inherited repository, and a failure told by the command and git's words. */
 import { spawnSync } from 'node:child_process'
 
+import { endedBySignalOf } from '../ended-by-signal.ts'
 import {
 	DROPPED_GIT_VARIABLES,
 	GIT_ENVIRONMENT,
@@ -31,9 +32,10 @@ export function runRecordGit(params: GitRunParams): GitRun {
 	if (result.status === null) {
 		const code = (result.error as NodeJS.ErrnoException | undefined)?.code
 		const reason =
-			code === 'ENOBUFS'
+			endedBySignalOf(result) ??
+			(code === 'ENOBUFS'
 				? STORE_WHYS.outputTooLarge.replace('{bytes}', String(MOST_GIT_OUTPUT_BYTES))
-				: (code ?? `ended by ${result.signal}`)
+				: (code ?? `ended by ${result.signal}`))
 		return { ok: false, status: null, why: `${command}: ${reason}` }
 	}
 	const stderr = result.stderr.toString().trim()
