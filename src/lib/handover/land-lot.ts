@@ -12,7 +12,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { prepareChangeRequest } from '../change-request/change-request-sources.ts'
 import { FRAGMENT_PATTERN } from '../change-request/change-request.constants.ts'
@@ -35,13 +35,14 @@ import { LANDED_SCHEMA } from '../landing/landed-record.constants.ts'
 import { writeLanded } from '../landing/landed-record.ts'
 import { readLandingState } from '../landing/landing-state.ts'
 import { workSinceLanding, workSinceLandingText } from '../landing/lost-work.ts'
+import { lotBaseOf } from '../landing/lot-base.ts'
 import { landedLineOf } from '../landing/lot-landing.ts'
 import { lotShapeOf } from '../landing/lot-shape.ts'
 import { MERGE_ROLES } from '../landing/merge-into.constants.ts'
 import { mergeInto } from '../landing/merge-into.ts'
 import { readOwnCommits } from '../landing/own-commits.ts'
+import { readStackParent } from '../landing/read-stack-parent.ts'
 import { rebaseOnto } from '../landing/rebase-onto.ts'
-import { readPackageJson } from '../package-json.ts'
 import { workTreeTopOf } from '../review-rounds/worktree-state.ts'
 import { COMMIT_FAULT_LANDING_LINE } from '../rules/commit-messages.constants.ts'
 import { lotCommitFaults, readLotCommits } from '../rules/commit-messages.ts'
@@ -53,13 +54,12 @@ import { readyMarkOf } from '../store/reopen-lot.ts'
 import { openReopenOf } from '../store/reopen-state.ts'
 import { RUN_LOCK_LINES } from '../store/run-lock.constants.ts'
 import { holdsRunLock, takeRunLock } from '../store/run-lock.ts'
-import { SCOPE_REFUSAL_LINES } from '../store/scope-guard.constants.ts'
 import { scopeGuardOf, scopeRefusalLinesOf } from '../store/scope-guard.ts'
+import { readStack, readStackRecord } from '../store/stack.ts'
 import { stationOrderEvidenceRefusalOf } from '../store/station-order-evidence.ts'
 import { STATION_ORDER_EVIDENCE } from '../store/station-order.constants.ts'
 import { STORE_FILES, STORE_REFUSAL } from '../store/store.constants.ts'
 import { appendTransitionIfAny, readTransitions } from '../store/transitions.ts'
-import { resolveTddBase } from '../tdd/tdd-base.ts'
 import { testEvidenceRefusalOf } from '../tdd/test-evidence.ts'
 import { packagePathsOf } from '../worktree/lot-files.ts'
 import { commitFirstRefusal } from '../worktree/uncommitted.ts'
@@ -92,6 +92,7 @@ import type {
 } from '../change-request/change-request.types.ts'
 import type { HostAdapter, HostRefusal, ChangeRequest } from '../host/host.types.ts'
 import type { LandedFact } from '../landing/landed-record.types.ts'
+import type { LandingBase } from '../landing/lot-base.types.ts'
 import type { LotCommit, LotCommitsRange } from '../rules/commit-messages.types.ts'
 import type { KeepDecision } from '../store/keep-decisions.types.ts'
 import type {
@@ -162,6 +163,12 @@ export function landLotHeld(params: LandLotHeldParams): LandingResult {
 	const judgedHead = moved.head
 	const fourth = headMovedRefusal({ worktree, branch, expected: judgedHead, kind: 'after' })
 	if (fourth !== undefined) return fourth
+	// the scope once more, on the moved head, against what the change request merges into
+	const outside = movedScopeRefusalOf({ ...params, stack })
+	if (outside !== undefined)
+		return judgedHead === entryHead
+			? { exitCode: 1, lines: [...lines, ...outside] }
+			: undoMoves({ ...params, entryHead, movedHead: judgedHead, lines: [...lines, ...outside] })
 	const held = heldText({ ...params, stack, known: entered.known, lines })
 	if ('exitCode' in held) return held
 	const last = headMovedRefusal({ worktree, branch, expected: judgedHead, kind: 'after' })
@@ -248,7 +255,7 @@ function enteredLanding(
 	if (committed !== undefined) return refused(committed)
 	// the lot's committed work held to its scope, then its commits' identities, before anything is written: no entry,
 	// no rebase, no push (SAFE 3.4, LEH-SKW A6)
-	const held = landingHoldRefusalOf({ lotFolder: params.lotFolder, worktree })
+	const held = landingHoldRefusalOf({ lotFolder: params.lotFolder, worktree, base })
 	if (held !== undefined) return { exitCode: 1, lines: held }
 	// a failing test on record holds the committed head before anything is written: no entry, no rebase, no push (D5)
 	const testsRefusal = testEvidenceRefusalOf({ lotFolder: params.lotFolder, worktree })
@@ -354,7 +361,12 @@ function heldText(
 ): LandingResult | { rendered: { text: ChangeRequestText; prepared: PreparedChangeRequest } } {
 	const { worktree, base, lines } = params
 	const baseRef = params.stack?.textBase ?? `${ORIGIN_BRANCH_REF_PREFIX}${base}`
-	const designRefusal = landingDesignRefusalOf({ lotFolder: params.lotFolder, worktree, baseRef })
+	const designRefusal = landingDesignRefusalOf({
+		lotFolder: params.lotFolder,
+		worktree,
+		base,
+		baseRef,
+	})
 	if (designRefusal !== undefined) return { exitCode: 1, lines: [...lines, designRefusal] }
 	// rendered on the moved head against origin's base (a lot base sees the base's line too); unrendered pushes nothing
 	const rendered = renderedText({ ...params, baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${base}` })
@@ -639,11 +651,42 @@ function landPairLines(params: { lotFolder: string; now: Date }): string[] {
 	return [...held, ...recorded.notes]
 }
 
-/** Why origin cannot be landed on: its fetch failed, or it holds no base branch; undefined once fetched. */
-function fetchRefusal(params: { worktree: string; base: string }): string | undefined {
+/** The first of `branches` whose copy of origin's branch is a symbolic ref. */
+function symbolicCopyOf(params: { worktree: string; branches: string[] }): string | undefined {
+	return params.branches.find(function isSymbolic(branch) {
+		const ref = `${ORIGIN_BRANCH_REF_PREFIX}${branch}`
+		return (
+			tryReadGit({ root: params.worktree, args: ['symbolic-ref', '--quiet', ref] }) !== undefined
+		)
+	})
+}
+
+/** The branch of the lot a stacked lot was started on, as that lot's record names it; none when not stacked. */
+function parentBranchesOf(params: { lotFolder: string }): string[] {
+	const record = readStackRecord({ lotFolder: params.lotFolder })
+	if (record === undefined) return []
+	const parent = readIdentity({ lotFolder: join(dirname(params.lotFolder), record.parent) })
+	return parent === undefined ? [] : [parent.branch]
+}
+
+/**
+ * Why origin cannot be landed on: its fetch failed, a copy of a branch the holds read is a symbolic ref (a fetch
+ * leaves it where it points), or origin holds no base branch; undefined once fetched.
+ */
+function fetchRefusal(params: {
+	worktree: string
+	base: string
+	lotFolder: string
+}): string | undefined {
 	const fetchProblem = fetchOrigin({ root: params.worktree })
 	if (fetchProblem !== undefined)
 		return LANDING_LINES.fetchFailed.replace('{reason}', () => fetchProblem)
+	const symbolic = symbolicCopyOf({
+		worktree: params.worktree,
+		branches: [params.base, ...parentBranchesOf({ lotFolder: params.lotFolder })],
+	})
+	if (symbolic !== undefined)
+		return LANDING_LINES.symbolicRef.replaceAll('{branch}', () => symbolic)
 	const baseRef = tryReadGit({
 		root: params.worktree,
 		args: ['rev-parse', '--verify', '--quiet', `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`],
@@ -671,7 +714,7 @@ function unreadyRefusal(params: {
 			.replace('{worktree}', () => worktree)
 			.replace('{branch}', () => branch)
 			.replace('{head}', () => current ?? 'detached')
-	const fetched = fetchRefusal({ worktree, base: params.base })
+	const fetched = fetchRefusal({ worktree, base: params.base, lotFolder: params.lotFolder })
 	if (fetched !== undefined) return fetched
 	// the lot's head, else the base's: a lot cut before the template changed takes it at its rebase, checked then
 	const baseRef = `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`
@@ -1332,46 +1375,113 @@ function writeLanding(params: {
 
 /**
  * The design gate of a store lot's landing (DESIGN-GATE section 3): its base snapshot recorded again at `baseRef`, then
- * its design held at the lot base the rebased worktree resolves; undefined for a folder that is no store lot, or when
+ * its design held at the lot base of the rebased worktree over origin's `base`; undefined for a folder that is no store lot, or when
  * the design lets the lot go on.
  */
 function landingDesignRefusalOf(params: {
 	lotFolder: string
 	worktree: string
+	base: string
 	baseRef: string
 }): string | undefined {
 	const { lotFolder, worktree } = params
 	if (readIdentity({ lotFolder }) === undefined) return undefined
 	recordBaseDeclared({ lotFolder, root: worktree, ref: params.baseRef })
-	const base = resolveTddBase({ root: worktree, packageJson: readPackageJson(worktree) })
-	if ('failure' in base) return base.failure
+	const base = landingBaseOf({ lotFolder, worktree, base: params.base })
+	if ('refusal' in base) return base.refusal
 	return designGateOf({ lotFolder, root: worktree, base: base.commit, verb: 'land' }).refusal
 }
 
 /**
- * The holds of a store lot's committed work, its lot base against HEAD (work in progress does not land): its scope
+ * The holds of a store lot's committed work, its lot base over origin's `base` against HEAD (work in progress does not land): its scope
  * (SAFE 3.4), then its commits naming no coding-agent host and holding no forbidden word (LEH-SKW A6); the first
  * refusal's lines, or undefined for a folder that is no store lot or work both holds let through. A base that cannot
- * be resolved refuses with its failure; HEAD against HEAD names nothing, so a landing without a lot base fails closed.
- * The entry check: read before any move (the same base: a fetch moves only origin), where the design hold reads
+ * be read refuses with its reason.
+ * The entry check: read before any move, on origin as just fetched, where the design hold reads
  * after it for the moved base's shared areas; the commits a move writes are held again by `movedCommitsRefusalOf`.
  */
 function landingHoldRefusalOf(params: {
 	lotFolder: string
 	worktree: string
+	base: string
 }): string[] | undefined {
 	const { lotFolder, worktree } = params
 	if (readIdentity({ lotFolder }) === undefined) return undefined
-	const base = resolveTddBase({ root: worktree, packageJson: readPackageJson(worktree) })
-	if ('failure' in base) return [base.failure]
-	if (base.kind === 'head') return [SCOPE_REFUSAL_LINES.noBase]
-	const scope = landingScopeRefusalOf({ lotFolder, worktree, base: base.commit })
+	const base = landingBaseOf(params)
+	if ('refusal' in base) return [base.refusal]
+	const scope = landingScopeRefusalOf({
+		lotFolder,
+		worktree,
+		base: base.commit,
+		openParent: base.openParent,
+	})
 	if (scope !== undefined) return scope
 	const commits = readLotCommits({ root: worktree, base: base.commit })
 	const faulty = commitFaultRefusalOf({ worktree, commits, range: { base: base.commit } })
 	if (faulty !== undefined) return [faulty]
 	const named = landingNameRefusalOf({ lotFolder, worktree, base: base.commit, commits })
 	return named === undefined ? undefined : [named]
+}
+
+/**
+ * The lot base of a landing: `lotBaseOf` over origin's `base`, its stack parent read from that lot's record. Neither
+ * the lot's settings nor a local base branch is read.
+ */
+function landingBaseOf(params: {
+	lotFolder: string
+	worktree: string
+	base: string
+}): LandingBase | { refusal: string } {
+	const { lotFolder, worktree } = params
+	const parent = readStackParent({ lotFolder, root: worktree })
+	if (parent !== undefined && 'refusal' in parent) return refusedBase(parent.refusal)
+	const read = lotBaseOf({
+		root: worktree,
+		head: 'HEAD',
+		baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`,
+		...(parent !== undefined && { parent }),
+	})
+	if ('refusal' in read) return refusedBase(read.refusal)
+	const record = readStack({ lotFolder })
+	if (parent === undefined || parent.landing.kind === 'merged' || record === undefined)
+		return { commit: read.forkPoint }
+	return 'damage' in record
+		? refusedBase(record.damage)
+		: { commit: read.forkPoint, openParent: { lot: record.parent, branch: parent.branch } }
+}
+
+function refusedBase(reason: string): { refusal: string } {
+	return { refusal: LANDING_LINES.unrendered.replace('{reason}', () => reason) }
+}
+
+/**
+ * The scope held again just before the push: from the merge-base with origin's `base`, or on an open parent from the
+ * parent's branch as origin holds it. Undefined for a folder that is no store lot or work the scope covers.
+ */
+function movedScopeRefusalOf(params: {
+	lotFolder: string
+	worktree: string
+	base: string
+	stack: StackLanding | undefined
+}): string[] | undefined {
+	const { lotFolder, worktree, stack } = params
+	if (readIdentity({ lotFolder }) === undefined) return undefined
+	const record = readStack({ lotFolder })
+	const openParent =
+		stack !== undefined && !stack.parentMerged && record !== undefined && !('damage' in record)
+			? { lot: record.parent, branch: stack.changeRequestBase }
+			: undefined
+	const read = lotBaseOf({
+		root: worktree,
+		head: 'HEAD',
+		baseRef: `${ORIGIN_BRANCH_REF_PREFIX}${params.base}`,
+		...(openParent !== undefined && {
+			parent: { branch: openParent.branch, landing: { kind: 'unlanded' } },
+			pushed: true,
+		}),
+	})
+	if ('refusal' in read) return [refusedBase(read.refusal).refusal]
+	return landingScopeRefusalOf({ lotFolder, worktree, base: read.forkPoint, openParent })
 }
 
 /**
@@ -1433,18 +1543,27 @@ function changeEntriesOf(params: { worktree: string; base: string }): LandingCha
 
 /**
  * The scope hold of a store lot's landing (SAFE 3.4): its committed work since `base`, held to its effective scope;
- * the refusal's lines, or undefined for work the scope covers.
+ * the refusal's lines (for a lot on an open parent, where it was measured from), or undefined for work the scope
+ * covers.
  */
 function landingScopeRefusalOf(params: {
 	lotFolder: string
 	worktree: string
 	base: string
+	openParent: LandingBase['openParent']
 }): string[] | undefined {
-	const { lotFolder, worktree } = params
+	const { lotFolder, worktree, openParent } = params
 	const paths = listLotChangePaths({ root: worktree, from: params.base, to: 'HEAD' })
 	const packagePaths = packagePathsOf({ root: workTreeTopOf(worktree) ?? worktree })
 	const refusal = scopeGuardOf({ lotFolder, paths, packagePaths })
-	return refusal === undefined ? undefined : scopeRefusalLinesOf(refusal)
+	if (refusal === undefined) return undefined
+	const lines = scopeRefusalLinesOf(refusal)
+	if (openParent === undefined) return lines
+	const measured = fillMessage({
+		template: LANDING_LINES.parentMeasured,
+		values: { parentBranch: openParent.branch, parent: openParent.lot },
+	})
+	return [...lines, measured]
 }
 
 /**

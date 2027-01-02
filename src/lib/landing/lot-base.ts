@@ -11,6 +11,7 @@
  */
 import { firstLineOf, runBoundedGit } from '../coordination/bounded-git.ts'
 import { FORECAST_STEP_LIMIT_MS, SNAPSHOT_ENVIRONMENT } from '../coordination/forecast.constants.ts'
+import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { baseBranchMergeBaseOf } from '../gate/gate-base.ts'
 import { isAncestorCommit, readCommitOrNone, tryReadGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
@@ -28,22 +29,27 @@ import type { BoundedGitResult } from '../coordination/forecast.types.ts'
 import type { LotBase, LotBaseQuery, LotJoinContext, LotLineFork } from './lot-base.types.ts'
 
 /**
- * The base of the lot `query` names, or why it cannot be read.
+ * The base of the lot `query` names, or why it cannot be read. With `pushed`, the parent's line is origin's copy of its
+ * branch alone, so a commit the parent has not pushed counts as the lot's own.
  *
  * @intent read where a lot lands and what of it is its own, from git
  * @internal
  */
 export function lotBaseOf(query: LotBaseQuery): LotBase | { refusal: string } {
 	const { root, baseRef, parent } = query
+	const pushed = query.pushed === true
+	const templates = pushed
+		? PARENT_REF_TEMPLATES.filter((template) => template.startsWith(ORIGIN_BRANCH_REF_PREFIX))
+		: PARENT_REF_TEMPLATES
 	const head = readCommitOrNone({ root, ref: query.head })
 	if (head === undefined)
 		return refused({ template: LOT_BASE_REFUSALS.noHead, values: { head: query.head } })
 	const parentRefs =
 		parent === undefined
 			? []
-			: PARENT_REF_TEMPLATES.map((template) =>
-					fillMessage({ template, values: { branch: parent.branch } }),
-				).filter((ref) => readCommitOrNone({ root, ref }) !== undefined)
+			: templates
+					.map((template) => fillMessage({ template, values: { branch: parent.branch } }))
+					.filter((ref) => readCommitOrNone({ root, ref }) !== undefined)
 	const open = parent !== undefined && parent.landing.kind !== 'merged'
 	if (open && parentRefs.length === 0)
 		return refused({ template: LOT_BASE_REFUSALS.noParentRef, values: { branch: parent.branch } })
@@ -56,7 +62,10 @@ export function lotBaseOf(query: LotBaseQuery): LotBase | { refusal: string } {
 	// with the base (a child that merged the base holds its line too)
 	const forks: LotLineFork[] = [
 		...parentRefs.flatMap((ref) =>
-			forkPointsOf({ root, ref, head }).map((commit) => ({
+			(pushed
+				? [baseBranchMergeBaseOf({ root, head, ref })].filter(isCommit)
+				: forkPointsOf({ root, ref, head })
+			).map((commit) => ({
 				commit,
 				label: labelOf(ref),
 				side: 'parent' as const,

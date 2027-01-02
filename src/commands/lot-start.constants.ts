@@ -54,6 +54,9 @@ export const START_OVERLAPS_OVER_LIMIT = 'lot start: {message}: nothing written'
 /** The verb the forbidden-word refusal of `--by` and `--reason` names. */
 export const START_VERB = 'start'
 
+/** The branch the lot will land on, as its record holds it. */
+export const START_LANDS_ON_LINE = 'lands on: {branch}'
+
 /** The line of a start: the effort, where it came from, the risk class and its first reason. */
 export const START_EFFORT_LINE = 'effort {effort} ({source}) · risk class {class}: {detail}'
 

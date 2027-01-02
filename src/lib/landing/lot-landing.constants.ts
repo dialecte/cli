@@ -1,7 +1,10 @@
-/** Why a store lot's landing cannot be read: `{lot}` its folder name, `{reason}` the base branch's refusal. */
+/** Why a store lot's landing cannot be read: `{lot}` its folder name, `{reason}` the base branch's refusal,
+ * `{branch}` the branch the lot lands on and `{ref}` how it was read. */
 export const LOT_LANDING_REFUSALS = {
 	noIdentity: 'the lot {lot} has no identity that reads',
 	noBase: '{reason}',
+	noCommit:
+		'{lot} lands on {branch}, and {ref} is no commit here: run git fetch origin, or restore the branch',
 } as const
 
 /** How a landed lot's line names what proved it merged: `{base}`, `{commit}` (short) and `{number}`. */

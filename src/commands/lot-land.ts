@@ -8,12 +8,11 @@ import { basename } from 'node:path'
 
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { hasFlag, positionalArguments } from '../lib/config.ts'
-import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
-import { isAncestorCommit, mainCheckoutOf } from '../lib/git.ts'
+import { isAncestorCommit, mainCheckoutOf, readCommitOrNone } from '../lib/git.ts'
 import { landLotHeld } from '../lib/handover/land-lot.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { moveStaleLanded, readLiveLanded } from '../lib/landing/landed-record.ts'
-import { readPackageJson } from '../lib/package-json.ts'
+import { recordedBaseOf } from '../lib/landing/recorded-base.ts'
 import { textOf } from '../lib/print/print.ts'
 import { readIdentity } from '../lib/store/identity.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
@@ -89,36 +88,62 @@ function runLotLandHeld(held: {
 	// a stale landed fact (it names a commit the lot never made) is set aside: the landing reads git again
 	const live = readLiveLanded({ lotFolder: required.lot })
 	if (live !== undefined && 'stale' in live) moveStaleLanded({ lotFolder: required.lot })
-	const main = mainCheckoutOf(identity.worktree)
-	const base = findBaseBranchRef({ root: main, packageJson: readPackageJson(main) })
-	if ('refusal' in base) return { exitCode: 1, output: textOf([`lot land: ${base.refusal}`]) }
-	// a lot cut from another lot lands only as a stack (33CI CI4): started with --on, its stack.json says on what;
-	// never rebased onto the base branch with its parent's commits. Cut from the base is a cut commit the base holds,
-	// however the brief named it (a branch, a sha)
-	if (
-		readStack({ lotFolder: required.lot }) === undefined &&
-		!isAncestorCommit({ root: main, ancestor: identity.base.commit, descendant: base.ref })
-	)
+	// the branch to land on is the one the lot's record names, never what a checkout's settings say now
+	const recorded = recordedBaseOf({ lotFolder: required.lot })
+	if ('refusal' in recorded)
 		return {
 			exitCode: 1,
-			output: textOf([
-				LOT_LAND_LINES.stacked
-					.replace('{lot}', () => ids[0])
-					.replace('{from}', () => identity.base.ref)
-					.replace('{commit}', () => identity.base.commit.slice(0, 12))
-					.replace('{base}', () => base.branch),
-			]),
+			output: textOf([LOT_LAND_LINES.noBase.replace('{reason}', () => recorded.refusal)]),
 		}
+	const cut = cutRefusalOf({
+		id: ids[0],
+		lotFolder: required.lot,
+		main: mainCheckoutOf(identity.worktree),
+		base: identity.base,
+		branch: recorded.branch,
+	})
+	if (cut !== undefined) return { exitCode: 1, output: textOf([cut]) }
 	const landed = landLotHeld({
 		lock,
 		lot,
 		worktree: identity.worktree,
 		branch: identity.branch,
-		base: base.branch,
+		base: recorded.branch,
 		lotFolder: required.lot,
 		host: params.host ?? createHost(),
 		now: params.now ?? new Date(),
 		...(checked.keep !== undefined && { keep: checked.keep }),
 	})
 	return { exitCode: landed.exitCode, output: textOf(landed.lines) }
+}
+
+/**
+ * Why the lot's cut does not let it land on `branch`: a lot cut from another lot lands only as a stack (33CI CI4),
+ * started with --on, its stack.json says on what; never rebased onto the base branch with its parent's commits. Cut
+ * from the base is a cut commit that origin's copy of the branch holds, however the brief named it. Without that copy
+ * the landing itself refuses.
+ */
+function cutRefusalOf(params: {
+	id: string
+	lotFolder: string
+	main: string
+	base: { ref: string; commit: string }
+	branch: string
+}): string | undefined {
+	const { main, base, branch } = params
+	if (readStack({ lotFolder: params.lotFolder }) !== undefined) return undefined
+	const upstream = `refs/remotes/origin/${branch}`
+	if (readCommitOrNone({ root: main, ref: upstream }) === undefined) return undefined
+	if (isAncestorCommit({ root: main, ancestor: base.commit, descendant: upstream }))
+		return undefined
+	const local = isAncestorCommit({
+		root: main,
+		ancestor: base.commit,
+		descendant: `refs/heads/${branch}`,
+	})
+	return (local ? LOT_LAND_LINES.localBaseOnly : LOT_LAND_LINES.stacked)
+		.replace('{lot}', () => params.id)
+		.replace('{from}', () => base.ref)
+		.replace('{commit}', () => base.commit.slice(0, 12))
+		.replaceAll('{base}', () => branch)
 }

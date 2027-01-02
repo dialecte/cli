@@ -64,7 +64,7 @@ describe(
 				function removeBase(lot: ReadyLot) {
 					removeRefs({ lot, refs: ['refs/heads/main', 'refs/remotes/origin/main'] })
 				},
-				'no base branch found (no dialecte.baseBranch, no origin/HEAD, no main, no master): name it as dialecte.baseBranch in package.json',
+				`${LOT_NAME} lands on main, and origin/main is no commit here: run git fetch origin, or restore the branch`,
 			],
 			[
 				'its record of own commits a folder',

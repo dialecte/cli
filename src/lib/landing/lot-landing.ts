@@ -9,9 +9,9 @@ import { basename, dirname, join } from 'node:path'
 import { finalCardWhere } from '../events/cards-log.ts'
 import { realPathOf } from '../file-system.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
-import { ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
+import { LOCAL_BRANCH_REF, ORIGIN_BRANCH_REF_PREFIX } from '../gate/gate-base.constants.ts'
 import { findBaseBranchRef } from '../gate/gate-base.ts'
-import { readCommitOrNone, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
+import { hasOrigin, readCommitOrNone, readGit, readHeadOrNone, tryReadGit } from '../git.ts'
 import { readLanding } from '../handover/land-record.ts'
 import { GENERIC_NOUNS } from '../host/host.constants.ts'
 import { hostNounsOf } from '../host/select-host.ts'
@@ -33,6 +33,7 @@ import { LANDED_SCHEMA } from './landed-record.constants.ts'
 import { moveStaleLanded, readLiveLanded, writeLanded } from './landed-record.ts'
 import { readLandingState } from './landing-state.ts'
 import { workSinceLanding, workSinceLandingText } from './lost-work.ts'
+import { labelOf } from './lot-base.ts'
 import {
 	HOST_SILENT_TEXT,
 	LANDED_HOST_UNNUMBERED_LINE,
@@ -44,7 +45,9 @@ import {
 	STACK_UNREADABLE,
 } from './lot-landing.constants.ts'
 import { readOwnCommits } from './own-commits.ts'
+import { recordedBaseOf } from './recorded-base.ts'
 
+import type { BaseBranchRef } from '../gate/gate-base.types.ts'
 import type { HostAdapter, HostNouns } from '../host/host.types.ts'
 import type { LotIdentity } from '../store/store.types.ts'
 import type { LandedFact } from './landed-record.types.ts'
@@ -54,8 +57,8 @@ import type { LotLanding, RecordedTips, SettledLot, StatusLanding } from './lot-
  * The landing of the store lot in `lotFolder`: from its landed fact when its folder holds one (no git, no host), else
  * the landing state git reads now, with `host` asked whenever it is given (a verb that acts: a change request opened by
  * hand, its branch deleted on origin after the merge, is still found), or only for a lot that was pushed when
- * `onlyPushed` (a verb that displays: a change request recorded, or its branch on origin); refused when its identity or
- * its base branch does not read.
+ * `onlyPushed` (a verb that displays: a change request recorded, or its branch on origin). The base is the branch the
+ * record of that lot names, whatever `root` is; refused when its identity does not read or that branch is no commit.
  *
  * @intent read whether a store lot landed, once, for every verb
  * @internal
@@ -76,25 +79,22 @@ export function readLotLanding(params: {
 	if (identity === undefined)
 		return { refusal: fillMessage({ template: LOT_LANDING_REFUSALS.noIdentity, values: { lot } }) }
 	const root = params.root ?? repositoryOfLotFolder(lotFolder)
-	const base = findBaseBranchRef({ root, packageJson: readPackageJson(root) })
-	if ('refusal' in base)
-		return {
-			refusal: fillMessage({
-				template: LOT_LANDING_REFUSALS.noBase,
-				values: { reason: base.refusal },
-			}),
-		}
 	// a stale fact is no fact: git reads the landing again (reading never moves it aside)
 	const recorded = readLiveLanded({ lotFolder })
-	if (recorded !== undefined && 'tip' in recorded)
+	const fact = recorded !== undefined && 'tip' in recorded ? recorded : undefined
+	const named = baseOfRecord({ lotFolder, root })
+	// a fact answers even when origin no longer holds the branch: its base is then named as the repository infers it
+	const base = 'refusal' in named && fact !== undefined ? inferredBaseOf({ root }) : named
+	if ('refusal' in base) return base
+	if (fact !== undefined)
 		return {
 			lot,
 			lotFolder,
 			identity,
 			root,
 			base,
-			recorded,
-			state: { kind: 'merged', how: recorded.how, tip: recorded.tip },
+			recorded: fact,
+			state: { kind: 'merged', how: fact.how, tip: fact.tip },
 		}
 	// only a proof says merged: the landed fact above, else git (ancestor, tree) or the host. A registry `committed`
 	// is no proof: a hand-over run commits on the lot's own branch, nothing pushed nor on the base
@@ -117,6 +117,47 @@ export function readLotLanding(params: {
 		...(asked && params.host !== undefined && { host: params.host }),
 	})
 	return { lot, lotFolder, identity, root, base, state }
+}
+
+/**
+ * The base a lot's landing is read against: the branch its record names, as origin holds it where the repository has an
+ * `origin`, else the local branch. A record naming none takes only the name the repository infers.
+ */
+// dialecte-allow duplicate-read: reads the ref a lot's landing is proven against, not a base's declared areas or checks
+function baseOfRecord(params: {
+	lotFolder: string
+	root: string
+}): BaseBranchRef | { refusal: string } {
+	const { lotFolder, root } = params
+	const answer = recordedBaseOf({ lotFolder })
+	const inferred = 'refusal' in answer ? inferredBaseOf({ root }) : undefined
+	if (inferred !== undefined && 'refusal' in inferred) return inferred
+	const branch = 'refusal' in answer ? inferred!.branch : answer.branch
+	const onOrigin = hasOrigin({ root })
+	const ref = onOrigin
+		? `${ORIGIN_BRANCH_REF_PREFIX}${branch}`
+		: LOCAL_BRANCH_REF.replace('{branch}', () => branch)
+	if (readCommitOrNone({ root, ref }) === undefined)
+		return {
+			refusal: fillMessage({
+				template: LOT_LANDING_REFUSALS.noCommit,
+				values: { lot: basename(lotFolder), branch, ref: labelOf(ref) },
+			}),
+		}
+	return { ref, branch, source: inferred?.source ?? 'config' }
+}
+
+/** The base branch the repository at `root` infers (`findBaseBranchRef`), its refusal as a landing says it. */
+function inferredBaseOf(params: { root: string }): BaseBranchRef | { refusal: string } {
+	const { root } = params
+	const found = findBaseBranchRef({ root, packageJson: readPackageJson(root) })
+	if (!('refusal' in found)) return found
+	return {
+		refusal: fillMessage({
+			template: LOT_LANDING_REFUSALS.noBase,
+			values: { reason: found.refusal },
+		}),
+	}
 }
 
 /**

@@ -388,6 +388,17 @@ export function listStagedFiles(root: string): string[] {
 }
 
 /**
+ * Whether the repository at `root` has an `origin` remote.
+ *
+ * @intent tell whether work lands on a host or only in this repository
+ * @internal
+ */
+export function hasOrigin(params: { root: string }): boolean {
+	const remotes = tryReadGit({ root: params.root, args: ['remote'] })?.split('\n') ?? []
+	return remotes.includes(ORIGIN_REMOTE)
+}
+
+/**
  * Fetches `origin` into its remote-tracking refs (pruned) for the repository at `root`, so a base branch read next is
  * the host's (a queue lands there): undefined when it fetched or there is no `origin`; the line saying why not
  * otherwise (offline, a timeout) - the last known refs are then read, nothing thrown.
@@ -396,16 +407,27 @@ export function listStagedFiles(root: string): string[] {
  * @internal
  */
 export function fetchOrigin(params: { root: string }): string | undefined {
-	const remotes = tryReadGit({ root: params.root, args: ['remote'] })?.split('\n') ?? []
-	if (!remotes.includes(ORIGIN_REMOTE)) return undefined
-	const run = spawnSync('git', ['fetch', '--quiet', '--prune', ORIGIN_REMOTE], {
-		cwd: params.root,
-		encoding: 'utf8',
-		timeout: FETCH_TIMEOUT_MS,
-		// never a prompt: a credential or passphrase asked would hold the command until the timeout
-		stdio: ['ignore', 'pipe', 'pipe'],
-		env: { ...process.env, ...FETCH_ENVIRONMENT },
-	})
+	if (!hasOrigin(params)) return undefined
+	// the refspec is the call's own: a rewritten `remote.origin.fetch` never decides what origin's refs read
+	const run = spawnSync(
+		'git',
+		[
+			'fetch',
+			'--quiet',
+			'--prune',
+			'--refmap=',
+			ORIGIN_REMOTE,
+			'+refs/heads/*:refs/remotes/origin/*',
+		],
+		{
+			cwd: params.root,
+			encoding: 'utf8',
+			timeout: FETCH_TIMEOUT_MS,
+			// never a prompt: a credential or passphrase asked would hold the command until the timeout
+			stdio: ['ignore', 'pipe', 'pipe'],
+			env: { ...process.env, ...FETCH_ENVIRONMENT },
+		},
+	)
 	if (run.status === 0) return undefined
 	const reason = run.error?.message ?? (run.stderr.trim().split('\n')[0] || `exit ${run.status}`)
 	return FETCH_FAILED_LINE.replace('{reason}', () => reason)

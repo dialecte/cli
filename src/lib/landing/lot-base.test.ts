@@ -20,10 +20,13 @@ import {
 	headOf,
 	landingRepositoryOf,
 	mergeOnOrigin,
+	pushBranch,
 	stackedChildOf,
 } from '../../../test/landing-repository.ts'
 import { git, writeFiles } from '../../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { LOT_BASE_REFUSALS } from './lot-base.constants.ts'
 import { lotBaseOf } from './lot-base.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -609,3 +612,82 @@ function squashedParentThenEditedOnMain(): {
 	mergeBaseResolving({ worktree: child.worktree, files: EDITED_ON_MAIN })
 	return { repository, worktree: child.worktree, main }
 }
+
+/** The pushed-only read of the base of `head`, a child of the open parent `feat/x`. */
+function pushedBaseOf(params: { root: string; head: string }) {
+	// spread: the query's own key for a read of origin's refs alone
+	const originOnly = { pushed: true }
+	return lotBaseOf({
+		...params,
+		...originOnly,
+		baseRef: ORIGIN_MAIN,
+		parent: { branch: LOT_BRANCH, landing: OPEN },
+	})
+}
+
+/** A commit of `src/w.ts` on the parent's local branch. */
+function commitOnParent(repository: LandingRepository): string {
+	return commitIn({
+		root: repository.worktree,
+		files: { 'src/w.ts': 'export const w = 1\n' },
+		message: 'feat(x): w',
+	})
+}
+
+describe(
+	'lotBaseOf, an open parent read as origin holds it',
+	{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+	() => {
+		it.each<{ name: string; arrange: (repository: LandingRepository) => string }>([
+			{
+				name: 'the parent moved on locally since its push -> origin s branch, forking at the pushed tip',
+				arrange: function movedOnLocally(repository) {
+					pushBranch({ repository })
+					const child = stackedChildOf(repository)
+					commitOnParent(repository)
+					return child.tip
+				},
+			},
+			{
+				name: 'the child holds a parent commit not pushed -> forking at the pushed tip',
+				arrange: function holdsUnpushed(repository) {
+					pushBranch({ repository })
+					commitOnParent(repository)
+					return stackedChildOf(repository).tip
+				},
+			},
+			{
+				name: 'origin s branch moved back under the child -> forking at what it holds now, no reflog read',
+				arrange: function movedBack(repository) {
+					commitOnParent(repository)
+					pushBranch({ repository })
+					const child = stackedChildOf(repository)
+					git({ root: repository.worktree, args: ['reset', '-q', '--hard', repository.tip] })
+					pushBranch({ repository })
+					return child.tip
+				},
+			},
+		])('$name', ({ arrange }) => {
+			const repository = landingRepositoryOf()
+			const head = arrange(repository)
+
+			expect(pushedBaseOf({ root: repository.root, head })).toStrictEqual({
+				ref: `refs/remotes/origin/${LOT_BRANCH}`,
+				label: LOT_BRANCH,
+				forkPoint: repository.tip,
+			})
+		})
+
+		it('a parent never pushed -> refused, its local branch not read', () => {
+			const repository = landingRepositoryOf()
+			const child = stackedChildOf(repository)
+
+			expect(pushedBaseOf({ root: repository.root, head: child.tip })).toStrictEqual({
+				refusal: fillMessage({
+					template: LOT_BASE_REFUSALS.noParentRef,
+					values: { branch: LOT_BRANCH },
+				}),
+			})
+		})
+	},
+)

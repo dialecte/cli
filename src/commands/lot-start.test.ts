@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { PLAN_TEXT } from '../../test/brief-workspace.constants.ts'
-import { briefWith } from '../../test/brief-workspace.ts'
+import { briefWith, nameBaseBranch, writeBriefFile } from '../../test/brief-workspace.ts'
 import {
 	expectedOwnHookEntries,
 	ownCommitLinesOf,
@@ -27,9 +27,10 @@ import {
 	START_NOW,
 	START_USAGE,
 } from '../../test/lot-start.constants.ts'
-import { git } from '../../test/scratch-repository.ts'
+import { git, writeFiles } from '../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
+import { NO_BASE_BRANCH_FOUND } from '../lib/gate/gate-base.constants.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import {
 	OWN_COMMIT_HOOK_FILE,
@@ -113,7 +114,7 @@ const LAYOUT_ROWS: LayoutRow[] = [
 			store: context.start.store,
 			worktree: context.worktree,
 			branch: BRIEF_BRANCH,
-			base: { ref: BRIEF_BASE, commit: context.start.workspace.commit },
+			base: { ref: BRIEF_BASE, commit: context.start.workspace.commit, branch: 'main' },
 			feature: 'dataflow-subscribe',
 			effort: { level: 'medium', source: 'risk' },
 			simulated: false,
@@ -464,4 +465,164 @@ describe('lot start, the options (D8)', { timeout: STORE_CASE_TIMEOUT }, () => {
 				storeList: undefined,
 			})
 		})
+})
+
+type PrintedRow = { title: string; flags: string[]; lots: string[] }
+
+const PRINTED_ROWS: PrintedRow[] = [
+	{ title: 'a start on main', flags: [], lots: [LOT_NAME] },
+	{ title: 'its dry run, which writes nothing', flags: ['--dry-run'], lots: [] },
+]
+
+type RecordedRow = {
+	title: string
+	/** Prepares the workspace; the base the brief names. */
+	baseOf: (start: StartWorkspace) => string
+	branch: string
+}
+
+const RECORDED_ROWS: RecordedRow[] = [
+	{
+		title: 'the main checkout names trunk',
+		baseOf: function namingTrunk(start) {
+			nameBaseBranch({ root: start.repository, branch: 'trunk' })
+			return BRIEF_BASE
+		},
+		branch: 'trunk',
+	},
+	{
+		title: 'the brief names a commit as its base',
+		baseOf: (start) => start.workspace.commit,
+		branch: 'main',
+	},
+]
+
+/** What `run` answers; what it threw, for the assertion to show, when it throws. */
+function asserted<Answer>(run: () => Answer): Answer | { threw: string } {
+	try {
+		return run()
+	} catch (error) {
+		return { threw: String(error) }
+	}
+}
+
+type UnreadRow = { title: string; text: string; problem: string }
+
+const UNREAD_ROWS: UnreadRow[] = [
+	{
+		title: "the main checkout's package.json is not JSON",
+		text: '{',
+		problem: 'it is not JSON',
+	},
+	{
+		title: "the main checkout's package.json is a list",
+		text: '[]',
+		problem: 'it is no JSON object',
+	},
+]
+
+describe('lot start, the branch the lot lands on', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(PRINTED_ROWS)('$title -> prints lands on: main', ({ flags, lots }) => {
+		const start = createStartWorkspace()
+
+		const started = withLines(
+			runLot({
+				cwd: start.cwd,
+				argv: ['start', start.workspace.briefPath, ...flags],
+				now: START_NOW,
+			}),
+		)
+
+		expect({ ...started, lots: createdBy(start).lots }).toEqual({
+			exitCode: 0,
+			lines: expect.arrayContaining(['lands on: main']),
+			lots,
+		})
+	})
+
+	it.each(RECORDED_ROWS)(
+		'$title -> the recorded base holds the branch $branch beside its ref and commit',
+		({ baseOf, branch }) => {
+			const start = createStartWorkspace()
+			const base = baseOf(start)
+			writeBriefFile({ workspace: start.workspace, brief: briefWith({ base }) })
+
+			const started = withLines(
+				runLot({ cwd: start.cwd, argv: ['start', start.workspace.briefPath], now: START_NOW }),
+			)
+
+			expect(started).toEqual({
+				exitCode: 0,
+				lines: expect.arrayContaining([`lands on: ${branch}`]),
+			})
+			expect(
+				recordOf({ folder: join(start.store, LOT_NAME), name: 'identity.json' }),
+			).toHaveProperty('base', { ref: base, commit: start.workspace.commit, branch })
+		},
+	)
+
+	it.each(UNREAD_ROWS)(
+		'$title -> exit 2 refusing the base, nothing written',
+		({ text, problem }) => {
+			const start = createStartWorkspace()
+			writeFiles({ root: start.repository, files: { 'package.json': text } })
+			const path = join(start.repository, 'package.json')
+
+			const started = asserted(() =>
+				withJson(
+					runLot({
+						cwd: start.cwd,
+						argv: ['start', start.workspace.briefPath, '--json'],
+						now: START_NOW,
+					}),
+				),
+			)
+
+			// the other checks that read the file refuse it too, each under its own field
+			expect({ started, created: createdBy(start) }).toStrictEqual({
+				started: {
+					exitCode: 2,
+					json: {
+						refused: expect.arrayContaining([
+							{
+								field: 'base',
+								rule: 'base',
+								detail: `no branch to land on: ${path} cannot be read: ${problem}; fix it, then run the command again`,
+							},
+						]),
+						next: null,
+					},
+				},
+				created: { claims: [], lots: [], worktrees: [], storeList: undefined },
+			})
+		},
+	)
+
+	it('no branch to land on -> exit 2 refusing the base, nothing written', () => {
+		const start = createStartWorkspace({ brief: briefWith({ base: 'trunk' }) })
+		git({ root: start.repository, args: ['branch', '-m', 'main', 'trunk'] })
+
+		const started = withJson(
+			runLot({
+				cwd: start.cwd,
+				argv: ['start', start.workspace.briefPath, '--json'],
+				now: START_NOW,
+			}),
+		)
+
+		expect({ ...started, created: createdBy(start) }).toEqual({
+			exitCode: 2,
+			json: {
+				refused: [
+					{
+						field: 'base',
+						rule: 'base',
+						detail: `no branch to land on: ${NO_BASE_BRANCH_FOUND}`,
+					},
+				],
+				next: null,
+			},
+			created: { claims: [], lots: [], worktrees: [], storeList: undefined },
+		})
+	})
 })

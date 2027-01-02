@@ -16,7 +16,6 @@ import {
 	MISSING_BASE_BRANCH,
 } from '../../../test/landing-lot.constants.ts'
 import {
-	configureMissingBase,
 	landingLotOf,
 	registerLotEntry,
 	staleLandedLotOf,
@@ -33,6 +32,7 @@ import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { runLot } from '../../commands/lot.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
+import { readIdentity } from '../store/identity.ts'
 import { LANDED_FILE, LANDED_STALE_FILE } from './landed-record.constants.ts'
 import { readLanded } from './landed-record.ts'
 import {
@@ -178,10 +178,18 @@ describe('settleLotLanding: one settle per lot', { timeout: STORE_CASE_TIMEOUT }
 
 	it('a lot whose base branch does not resolve → notRead, the refusal named', () => {
 		const lot = landingLotOf()
-		configureMissingBase(lot)
+		const identity = readIdentity({ lotFolder: lot.lotFolder })
+		replaceRecord({
+			folder: lot.lotFolder,
+			name: 'identity.json',
+			text: JSON.stringify({
+				...identity,
+				base: { ...identity?.base, branch: MISSING_BASE_BRANCH },
+			}),
+		})
 
 		expect(settleLotLanding({ lotFolder: lot.lotFolder, now: LANDING_NOW })).toEqual({
-			notRead: expect.stringContaining(MISSING_BASE_BRANCH),
+			notRead: `${lot.name} lands on ${MISSING_BASE_BRANCH}, and origin/${MISSING_BASE_BRANCH} is no commit here: run git fetch origin, or restore the branch`,
 		})
 	})
 

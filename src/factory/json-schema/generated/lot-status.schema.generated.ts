@@ -20,6 +20,7 @@ export type LotStatus =
 export type LotStatusBase = {
 	ref: string
 	commit: string
+	branch?: string
 }
 
 export type LotStatusBeyondCapRow = {

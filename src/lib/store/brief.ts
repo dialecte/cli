@@ -8,10 +8,13 @@ import { forecastLot } from '../coordination/forecast.ts'
 import { errorTextOf } from '../error-reason.ts'
 import { WORKTREE_ADD_STEP } from '../events/lot-report.constants.ts'
 import { readEvents } from '../events/read-events.ts'
+import { findBaseBranchRef } from '../gate/gate-base.ts'
 import { branchExists, mainCheckoutAt, probeFileAtRef, readGit } from '../git.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { unsettledOf } from '../landing/met-lots.ts'
+import { recordedBaseOf } from '../landing/recorded-base.ts'
 import { PACKAGE_MANIFEST_FILE } from '../package-json.constants.ts'
+import { manifestRefusalOf, readManifest } from '../package-json.ts'
 import { packageDeclarationAt } from '../tdd/package-declaration.ts'
 import { wiringFaultsOf } from '../wiring/wiring-faults.ts'
 import { wiringPathsOf } from '../wiring/wiring-reads.ts'
@@ -59,6 +62,7 @@ import {
 	START_WINDOW_MS,
 	STEP_END_KIND,
 	WHOLE_BRIEF_FIELD,
+	BRIEF_LANDING_REFUSAL,
 } from './brief.constants.ts'
 import { readIdentity } from './identity.ts'
 import { KEEP_REASON_LIMIT } from './keep-decisions.constants.ts'
@@ -226,11 +230,13 @@ export function checkBrief(params: {
 		parent: parent?.name,
 	})
 	const wiring = wiringFaults({ plan, fields, value, repository, base })
+	const landing = landingBranchOf({ repository: repository.main, parent })
 	const faults = [
 		...fields.refused,
 		...repository.refused,
 		...branch,
 		...base.refused,
+		...landing.refused,
 		...plan.refused,
 		...specHeadingFaults({ steps: value.steps, planText: plan.text }),
 		...wiring.refused,
@@ -248,6 +254,7 @@ export function checkBrief(params: {
 		!brief ||
 		!repository.main ||
 		!base.commit ||
+		!landing.branch ||
 		plan.text === undefined ||
 		plan.bytes === undefined
 	)
@@ -264,6 +271,7 @@ export function checkBrief(params: {
 			brief,
 			repository: repository.main,
 			commit: base.commit,
+			landsOn: landing.branch,
 			plan: { text: plan.text, bytes: plan.bytes },
 			briefFile: { text, bytes },
 			caseInsensitive,
@@ -281,6 +289,8 @@ function checkedOf(params: {
 	brief: ParsedBrief
 	repository: string
 	commit: string
+	/** The branch the lot lands on. */
+	landsOn: string
 	plan: { text: string; bytes: Buffer }
 	briefFile: { text: string; bytes: Buffer }
 	caseInsensitive: boolean
@@ -299,7 +309,7 @@ function checkedOf(params: {
 	})
 	return {
 		repository: params.repository,
-		base: { ref: brief.base, commit: params.commit },
+		base: { ref: brief.base, commit: params.commit, branch: params.landsOn },
 		branch: brief.branch,
 		feature: brief.feature,
 		goal: brief.goal,
@@ -891,6 +901,35 @@ function resolveBase(params: { value: unknown; repository: string | undefined })
 			commit: undefined,
 		}
 	}
+}
+
+/** The base branch of the repository at `root`, or why none is found, an unreadable package.json among the reasons. */
+function repositoryBaseOf(root: string): { branch: string } | { refusal: string } {
+	const read = readManifest({ root })
+	return 'unread' in read
+		? { refusal: manifestRefusalOf({ unread: read.unread }) }
+		: findBaseBranchRef({ root, packageJson: read.manifest })
+}
+
+/**
+ * The branch the lot will land on, found in the main checkout before the lot has anything to weigh on it; a stacked
+ * lot's is its parent's recorded one, never searched anew.
+ */
+function landingBranchOf(params: {
+	repository: string | undefined
+	parent: StackParent | undefined
+}): { refused: LotStatusRefusal[]; branch: string | undefined } {
+	const { repository, parent } = params
+	if (repository === undefined) return { refused: [], branch: undefined }
+	const found = parent
+		? recordedBaseOf({ lotFolder: parent.lotFolder })
+		: repositoryBaseOf(repository)
+	if ('branch' in found) return { refused: [], branch: found.branch }
+	const detail = fillMessage({
+		template: BRIEF_LANDING_REFUSAL,
+		values: { reason: found.refusal },
+	})
+	return { refused: [refusalOf({ field: 'base', rule: 'base', detail })], branch: undefined }
 }
 
 /** The plan file read (path against the brief file's folder); skipped when the field has no text. */

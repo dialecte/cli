@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
+import { createBriefWorkspace, nameBaseBranch, writeStoreLot } from '../../test/brief-workspace.ts'
 import { FIXTURE_TEMPLATE_PATH } from '../../test/change-request-template.constants.ts'
 import { commitFirstLineFor } from '../../test/commit-first.ts'
 import { recordingHost } from '../../test/land-lot.ts'
@@ -35,6 +35,8 @@ import {
 	LANDED_STALE_FILE,
 } from '../lib/landing/landed-record.constants.ts'
 import { writeLanded } from '../lib/landing/landed-record.ts'
+import { STACK_FILE } from '../lib/store/stack.constants.ts'
+import { STORE_FILES } from '../lib/store/store.constants.ts'
 import { runLotClose } from './lot-close.ts'
 import { LOT_LAND_LINES } from './lot-land.constants.ts'
 import { runLotLand } from './lot-land.ts'
@@ -56,6 +58,10 @@ afterEach(function restoreEnvironment() {
 function landableLot(
 	params: {
 		baseRef?: (main: string) => string
+		/** The branch the record names; a record without one when left out, as an older start wrote it. */
+		branch?: string
+		/** Whether local main holds a commit origin lacks when the lot is cut from it. */
+		unpushed?: boolean
 		/** The version main holds, the one the lot's commit sets, and the lot's commit message. */
 		release?: { main: string; lot: string; message: string }
 	} = {},
@@ -75,6 +81,11 @@ function landableLot(
 	git({ root: workspace.workspace, args: ['init', '-q', '--bare', '-b', 'main', origin] })
 	git({ root: workspace.repository, args: ['remote', 'add', 'origin', origin] })
 	git({ root: workspace.repository, args: ['push', '-q', '-u', 'origin', 'main'] })
+	if (params.unpushed)
+		git({
+			root: workspace.repository,
+			args: ['commit', '-q', '--allow-empty', '-m', 'chore: held locally'],
+		})
 	const worktree = join(workspace.workspace, '.worktrees', '0001-repo-x')
 	git({
 		root: workspace.repository,
@@ -97,12 +108,16 @@ function landableLot(
 		branch: 'feat/x',
 		repository: workspace.repository,
 		worktree,
-		base: { ref: params.baseRef?.(main) ?? 'main', commit: main },
+		base: {
+			ref: params.baseRef?.(main) ?? 'main',
+			commit: main,
+			...(params.branch !== undefined && { branch: params.branch }),
+		},
 		...(release && {
 			brief: { lots: [{ paths: ['src/', 'package.json'], message: release.message }] },
 		}),
 	})
-	return { workspace, lotFolder, worktree }
+	return { workspace, lotFolder, worktree, main }
 }
 
 /** What origin's main commits when it moves on, inside the default brief's scope. */
@@ -343,7 +358,7 @@ describe('dialecte lot land', { timeout: STORE_CASE_TIMEOUT }, () => {
 	})
 
 	it('a base named by its commit, which main holds → not a stack: landed into main', () => {
-		const { workspace } = landableLot({ baseRef: (main) => main.slice(0, 7) })
+		const { workspace } = landableLot({ baseRef: (main) => main.slice(0, 7), branch: 'main' })
 		const { host, calls } = recordingHost()
 
 		const result = runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host })
@@ -372,7 +387,7 @@ describe('dialecte lot land', { timeout: STORE_CASE_TIMEOUT }, () => {
 			branch: 'feat/y',
 			repository: workspace.repository,
 			worktree: child,
-			base: { ref: cut.slice(0, 7), commit: cut },
+			base: { ref: cut.slice(0, 7), commit: cut, branch: 'main' },
 		})
 		const { host, calls } = recordingHost()
 
@@ -395,6 +410,158 @@ describe('dialecte lot land', { timeout: STORE_CASE_TIMEOUT }, () => {
 		expect(runLotLand({ cwd: workspace.repository, argv, host }).exitCode).toBe(2)
 		expect(calls).toEqual([])
 		expect(existsSync(join(lotFolder, 'landing.json'))).toBe(false)
+	})
+})
+
+type LandableLot = ReturnType<typeof landableLot>
+
+/** A landable lot recorded on `trunk`, which origin holds at main's commit. */
+function lotOnTrunk(): LandableLot {
+	const lot = landableLot({ branch: 'trunk' })
+	git({ root: lot.workspace.repository, args: ['push', '-q', 'origin', 'main:trunk'] })
+	return lot
+}
+
+/** `lot land 0001-repo-x` refused: its result, the host's calls and what origin holds of the lot's branch. */
+function refusedLandingOf({ workspace }: LandableLot) {
+	const { host, calls } = recordingHost()
+	const result = runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host })
+	const pushed = git({
+		root: workspace.repository,
+		args: ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/feat/x'],
+	}).trim()
+	return { result, calls, pushed }
+}
+
+describe('dialecte lot land: the branch of the record', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each([
+		{
+			name: 'a record on trunk, the main checkout naming no base branch → opened into trunk',
+			arrange: function onTrunk() {
+				return lotOnTrunk()
+			},
+			into: 'trunk',
+		},
+		{
+			name: 'a record on trunk, the main checkout naming another branch → opened into trunk',
+			arrange: function onTrunkCheckoutElsewhere() {
+				const lot = lotOnTrunk()
+				nameBaseBranch({ root: lot.workspace.repository, branch: 'elsewhere' })
+				return lot
+			},
+			into: 'trunk',
+		},
+		{
+			name: 'a record on main, the main checkout naming another branch → opened into main',
+			arrange: function onMainCheckoutElsewhere() {
+				const lot = landableLot({ branch: 'main' })
+				nameBaseBranch({ root: lot.workspace.repository, branch: 'elsewhere' })
+				return lot
+			},
+			into: 'main',
+		},
+	])('$name', ({ arrange, into }) => {
+		const { workspace } = arrange()
+		const { host, calls } = recordingHost()
+
+		const result = runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host })
+
+		expect({ exitCode: result.exitCode, calls }).toStrictEqual({
+			exitCode: 0,
+			calls: ['read feat/x', `open feat/x -> ${into} "feat: x" draft`],
+		})
+	})
+
+	it.each<{
+		name: string
+		arrange: () => LandableLot
+		exitCode: number
+		output: (lot: LandableLot) => string
+	}>([
+		{
+			name: 'an older record at a short commit → unread, the way out named, the host not asked',
+			arrange: () => landableLot({ baseRef: (main) => main.slice(0, 7) }),
+			exitCode: 1,
+			output: ({ main }) =>
+				`lot land: lot base unread: the record of 0001-repo-x names no branch to land on (it was started at ${main.slice(0, 7)}): stop it (dialecte lot stop 0001-repo-x --reason "<why>"), start it again with a brief that names a new branch (dialecte lot start <brief.json> --from 0001-repo-x), and bring its commits over by hand, nothing pushed`,
+		},
+		{
+			name: 'an older record beside a damaged stack record → unread, to repair by hand, the host not asked',
+			arrange: function damagedStack() {
+				const lot = landableLot()
+				writeFileSync(join(lot.lotFolder, STACK_FILE), '{')
+				return lot
+			},
+			exitCode: 1,
+			output: () =>
+				'lot land: lot base unread: the records of 0001-repo-x do not read (stack.json does not read as a stack record): repair them by hand, nothing pushed',
+		},
+		{
+			name: 'a cut local main holds and origin does not → main to push first, the host not asked',
+			arrange: () => landableLot({ branch: 'main', unpushed: true }),
+			exitCode: 1,
+			output: ({ main }) =>
+				`lot land: 0001-repo-x was cut from ${main.slice(0, 12)}, which the local main holds and origin/main does not: push main first, or start the lot again from origin/main, nothing pushed`,
+		},
+		{
+			name: 'a recorded branch origin does not hold → that origin holds no such branch, the host not asked',
+			arrange: () => landableLot({ branch: 'gone' }),
+			exitCode: 1,
+			output: () => 'lot land: origin holds no branch gone to land on: nothing pushed',
+		},
+		{
+			name: 'a repository with no origin → that origin holds no branch, the host not asked',
+			arrange: function noOrigin() {
+				const lot = landableLot({ branch: 'main' })
+				git({ root: lot.workspace.repository, args: ['remote', 'remove', 'origin'] })
+				return lot
+			},
+			exitCode: 1,
+			output: () => 'lot land: origin holds no branch main to land on: nothing pushed',
+		},
+		{
+			name: 'a lot folder whose identity is gone → damaged, the host not asked',
+			arrange: function noIdentity() {
+				const lot = landableLot()
+				rmSync(join(lot.lotFolder, STORE_FILES.identity))
+				return lot
+			},
+			exitCode: 1,
+			output: () => 'lot land: 0001-repo-x is damaged: dialecte lot status 0001-repo-x says how',
+		},
+	])('$name', ({ arrange, exitCode, output }) => {
+		const lot = arrange()
+
+		const refused = refusedLandingOf(lot)
+
+		expect(refused).toStrictEqual({
+			result: { exitCode, output: output(lot) },
+			calls: [],
+			pushed: '',
+		})
+	})
+
+	it('a lot recorded without a worktree → no worktree to land, the host not asked', () => {
+		const workspace = createBriefWorkspace()
+		writeStoreLot({
+			workspace,
+			name: '0001-repo-x',
+			scope: ['src/'],
+			repository: workspace.repository,
+			simulated: true,
+		})
+		const { host, calls } = recordingHost()
+
+		const result = runLotLand({ cwd: workspace.repository, argv: ['0001-repo-x'], host })
+
+		expect({ result, calls }).toStrictEqual({
+			result: {
+				exitCode: 2,
+				output:
+					'lot land: 0001-repo-x has no worktree to land (a simulated lot, or its identity unreadable)',
+			},
+			calls: [],
+		})
 	})
 })
 
