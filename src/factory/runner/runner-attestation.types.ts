@@ -8,6 +8,6 @@ export type RunnerAttestation = {
 	verdictFrom?: 'station' | 'outside'
 	/** At an end only: how many prompts, answers and cancels readers of the relay sent. */
 	outside?: { prompts: number; answers: number; cancels: number }
-	/** At an end only: `atLeast` when the run was still running or a turn left out a usage part. */
+	/** At an end only: `atLeast` when the run or a turn of it was cut short, or a turn left out a usage part. */
 	tokenExactness?: 'exact' | 'atLeast'
 }

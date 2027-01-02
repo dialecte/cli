@@ -1971,7 +1971,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     or a run started without `--model`, has none. In `--json` each run holds `servedModel`, `served` (`asked`,
     `mixed`, `other` or `unknown`) and `costIndex`, each station and `totals` hold `costIndex`, and
     `costWeights` holds the weights used. A run whose runner saw a turn without usage or with a usage part left
-    out, or a run of the command executor whose end holds no `runner`
+    out, or a turn or a run that was cut short (interrupted, stalled, stopped, over budget or ended by an
+    error), or a run of the command executor whose end holds no `runner`
     record (a `--fallback print` run), shows its tokens as a lower bound; a relay line names the runs a reader of the
     relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
     reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has no run

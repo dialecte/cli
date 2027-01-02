@@ -162,7 +162,7 @@ describe('runStation: an interrupt -> the run stopped by interrupt, one end, the
 					kind: 'station.end',
 					verdict: 'failed',
 					exit: 12,
-					runner: { ...SEEN, tokenExactness: 'exact' },
+					runner: SEEN,
 				})
 				expect(requestsOf({ fake: run.fake, method: 'session/prompt' })).toEqual([])
 				expect(run.locks()).toEqual([])
