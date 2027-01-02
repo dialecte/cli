@@ -101,9 +101,12 @@ function readFileEvents(params: {
 				testModule.errors.push(reportError(error))
 			continue
 		}
+		const state = caseStateOf({ data, failed })
 		testModule.cases.push({
 			name: [...titles.slice(0, nesting), data.name ?? ''].join(CASE_NAME_SEPARATOR),
-			state: caseStateOf({ data, failed }),
+			state,
+			// `t.skip()` does not stop the body: a skipped case on a fail event ran and failed
+			...(state === 'skipped' && !failed && { skipShown: true as const }),
 			project: '',
 			...(data.line !== undefined &&
 				data.column !== undefined && { location: { line: data.line, column: data.column } }),

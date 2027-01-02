@@ -218,6 +218,9 @@ def pytest_runtest_makereport(item, call):
         return
     elif report.skipped and call.when in ("setup", "call"):
         record["state"] = "skipped"
+        # an expected failure (`wasxfail`) ran and failed: its runner did not skip it
+        if not hasattr(report, "wasxfail"):
+            record["skipShown"] = True
     elif report.passed and call.when == "call":
         record["state"] = "passed"
 

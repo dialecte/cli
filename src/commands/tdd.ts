@@ -110,6 +110,7 @@ import {
 	findDuplicateCaseIds,
 	isDuplicateMember,
 } from '../lib/tdd/duplicate-case-ids.ts'
+import { refusedByFailedRun } from '../lib/tdd/failed-green-run.ts'
 import {
 	freezeReaderOf,
 	openFileLinesOf,
@@ -352,6 +353,7 @@ import type {
 	RevisedHelper,
 	RunCase,
 	RunDeclarations,
+	RunnerEnd,
 	RunnerObserver,
 	RunnerParams,
 	GreenRun,
@@ -3035,6 +3037,7 @@ async function runAndResolveGreen(params: {
 	const { admitted, files, movedFiles } = params
 	const { root } = admitted
 	const texts = new Map(files.map((file) => [file.file, file.text]))
+	const ends: RunnerEnd[] = []
 	const modules = await announcedRun({
 		context: admitted,
 		subcommand: 'green',
@@ -3042,9 +3045,10 @@ async function runAndResolveGreen(params: {
 		files: files.map((file) => file.file),
 		// a green records case by case: a hook's error beside another case's failure must not pass
 		refusesOutsideErrors: true,
+		onRunnerEnd: (end) => ends.push(end),
 	})
 	if ('failure' in modules)
-		return { result: runFailureResult({ subcommand: 'green', failure: modules }) }
+		return { result: failedGreenResult({ ...params, texts, ends, failure: modules }) }
 	const { cases, unlisted } = readRunCases({
 		root,
 		declaration: admitted.declaration,
@@ -3073,6 +3077,49 @@ async function runAndResolveGreen(params: {
 	if ('refusal' in targeted) return { result: targeted.refusal }
 	const context: TddContext = { ...admitted, targets: targeted.targets }
 	return { context, modules, cases, unlisted, isSkippedAtThisRun }
+}
+
+/**
+ * A green whose run failed: the failure as printed, then its closed cases recorded as refused and counted, or why the
+ * ledger refused them. A production that cannot be read records nothing.
+ */
+function failedGreenResult(params: {
+	admitted: TddContext
+	files: readonly ChangedTestFile[]
+	movedFiles: ReadonlySet<string>
+	texts: ReadonlyMap<string, string>
+	ends: readonly RunnerEnd[]
+	failure: TestRunFailure
+}): CommandResult {
+	const { admitted, files, movedFiles, texts, ends } = params
+	const { root, ledger, declaration, syncOutputs } = admitted
+	const result = runFailureResult({ subcommand: 'green', failure: params.failure })
+	const read = readTreeOrUnreadable({
+		verb: 'tdd green',
+		read: () => readProductionState(admitted),
+	})
+	if ('unreadable' in read || 'refusal' in read.value) return result
+	const { cases: movedCases } = readRunCases({
+		root,
+		declaration,
+		syncOutputs,
+		modules: ends.flatMap((end) => end.modules),
+		files: files.filter((file) => movedFiles.has(file.file)),
+	})
+	const { entries, line } = refusedByFailedRun({
+		root,
+		ledger,
+		ends,
+		texts,
+		movedCases,
+		productionHash: read.value.hash,
+		at: admitted.now().toISOString(),
+	})
+	// no `production`: a failed run's state would become the newest, and undoing the try would read as a rollback
+	const ledgerRefusal = appendEntries({ root, entries })
+	const added = ledgerRefusal ? `tdd green: ${ledgerRefusal.refused}` : line
+	if (added === undefined) return result
+	return { ...result, output: joinedOf([result.output, textOf([added])]) }
 }
 
 async function runGreen(params: {
@@ -3807,6 +3854,7 @@ async function announcedRun(params: {
 	baseTexts?: RunnerParams['baseTexts']
 	ownCode?: boolean
 	refusesOutsideErrors?: RunnerParams['refusesOutsideErrors']
+	onRunnerEnd?: RunnerParams['onRunnerEnd']
 }): Promise<Awaited<ReturnType<typeof runTestCases>>> {
 	const { context } = params
 	return runTestCases({
@@ -3816,6 +3864,7 @@ async function announcedRun(params: {
 		...(params.baseTexts && { baseTexts: params.baseTexts }),
 		...(params.ownCode && { ownCode: true }),
 		...(params.refusesOutsideErrors && { refusesOutsideErrors: true }),
+		...(params.onRunnerEnd && { onRunnerEnd: params.onRunnerEnd }),
 		...(context.vitestSelection && { vitestSelection: context.vitestSelection }),
 		observer: runnerObserverOf({ context, name: `tdd ${params.subcommand}` }),
 	})

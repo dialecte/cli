@@ -13,6 +13,7 @@ import {
 	REPORTED_MESSAGE_LIMIT,
 	TITLE_CUT_UNKNOWN,
 	UNPRINTABLE_VALUE,
+	VITEST_SKIPPED_MODES,
 } from './tdd-reporter.constants.ts'
 
 import type {
@@ -79,6 +80,9 @@ function reportModule(params: {
 			return {
 				name: testCase.fullName,
 				state: result.state,
+				// the mode at collection, before any hook: a case under a hook that threw keeps `run`
+				...(result.state === 'skipped' &&
+					VITEST_SKIPPED_MODES.includes(testCase.options.mode) && { skipShown: true as const }),
 				project: testCase.project.name,
 				...(testCase.location && { location: testCase.location }),
 				errors: (result.errors ?? []).map(reportError),

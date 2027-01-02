@@ -198,6 +198,18 @@ export type RunnerParams = {
 	 * the vitest run's failure. Default: one run, every project.
 	 */
 	vitestSelection?: VitestSelectionReader
+	/** Called once for each runner process started, when it has ended. Default: none. */
+	onRunnerEnd?: (end: RunnerEnd) => void
+}
+
+/**
+ * How one runner process ended, with the test files it was given and what it reported: `reported`, its report is its
+ * answer; `signal`, a signal ended it; `failed`, any other failed run.
+ */
+export type RunnerEnd = {
+	files: readonly string[]
+	end: 'reported' | 'failed' | 'signal'
+	modules: readonly ReportedModule[]
 }
 
 /**
@@ -233,6 +245,8 @@ export type ReportedCase = {
 	source?: PythonCaseSource
 	/** pytest, in a collect: a skip or a skipif that is true marks the case. */
 	skipMarked?: boolean
+	/** The case is skipped on its runner's own word, not because a hook threw or the run stopped before it. */
+	skipShown?: true
 }
 
 /** An error of a run that no case and no file load holds: where it was thrown, as printed, and the error. */

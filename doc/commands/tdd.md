@@ -246,12 +246,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   of a case is a case of its own), with snapshots never written
   (`--update=none`, CI): a snapshot test's snapshot is written by the test station before the red. One progress
   step per runner, in that order: vitest, `node --test`, pytest; a run that fails stops the later ones. A run is
-  judged on its exit code too. It is a failed run, shown with why, and nothing is recorded, when a signal ended it,
-  when it ends with an exit other than 0 or 1 (5 for pytest), even beside a failed case, or when it ends with 1 and
-  holds no failed case and no file it could not load (a globalSetup teardown that sets the exit code, a describe
-  hook, an unhandled error, a type error). A green also refuses a run that ends with exit 1 and holds an error
-  outside the cases, even beside a failed case. pytest's exit 5 (no case ran) is no failure. No coverage is
-  measured (vitest and pytest-cov): a few files never reach a suite's threshold.
+  judged on its exit code too. It is a failed run, shown with why, when a signal ended it, when it ends with an exit
+  other than 0 or 1 (5 for pytest), even beside a failed case, or when it ends with 1 and holds no failed case and no
+  file it could not load (a globalSetup teardown that sets the exit code, a describe hook, an unhandled error, a type
+  error). A green also refuses a run that ends with exit 1 and holds an error outside the cases, even beside a failed
+  case. Nothing of a failed run is recorded but, by a green, a refusal of each closed case of the files it ran, a
+  case the run's report shows as skipped left as it was (after a signal, only of those shown failed). pytest's exit 5
+  (no case ran) is no failure. No coverage is measured (vitest and pytest-cov): a few files never reach a suite's
+  threshold.
   - A named test file or case is written from the package root, from the repository top or absolute (a leading
     `./` reads from the package root); a name matching no test file of the change is refused. `status` takes
     no test file or case.

@@ -67,6 +67,9 @@ export async function runReportingChild(
 			watchdog: run.watchdog,
 		})
 		const tail = tailLinesOf(execution.output)
+		const stopped = bound.timedOut() || execution.stalled !== undefined
+		if (stopped || !existsSync(reportPath))
+			tellUnjudgedEnd({ run, signalled: endedBySignal && !stopped })
 		if (bound.timedOut())
 			return {
 				failure: `${runner} ran past its bound of ${formatDuration(run.timeoutMs ?? 0)}: stopped`,
@@ -90,6 +93,12 @@ export async function runReportingChild(
 		bound.disarm()
 		rmSync(folder, { recursive: true, force: true })
 	}
+}
+
+/** Tells the end of a process that leaves no report to judge: stopped by the cli, or nothing written. */
+function tellUnjudgedEnd(params: { run: ReportingRun['run']; signalled: boolean }): void {
+	const { run, signalled } = params
+	run.onRunnerEnd?.({ files: run.files, end: signalled ? 'signal' : 'failed', modules: [] })
 }
 
 /** Each input as a JSON file beside the report: the variable that names it, with the file's path. */
@@ -117,6 +126,12 @@ function judgedReport(params: {
 	const report = readReport({ path: params.reportPath, signalled: exit === null })
 	const refusesOutsideErrors = run.run.refusesOutsideErrors === true
 	const failure = exitFailureOf({ runner: run.runner, exit, report, tail, refusesOutsideErrors })
+	const failedEnd = exit === null ? 'signal' : 'failed'
+	run.run.onRunnerEnd?.({
+		files: run.run.files,
+		end: failure === undefined ? 'reported' : failedEnd,
+		modules: report,
+	})
 	return failure ?? report
 }
 

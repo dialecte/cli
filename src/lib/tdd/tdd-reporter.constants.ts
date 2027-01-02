@@ -9,3 +9,6 @@ export const REPORTED_MESSAGE_LIMIT = 4000
 
 /** Stands for a thrown value's field that cannot be written as text. */
 export const UNPRINTABLE_VALUE = '(a value that cannot be printed)'
+
+/** The collection modes by which vitest itself skips a case. */
+export const VITEST_SKIPPED_MODES: readonly string[] = ['skip', 'todo']
