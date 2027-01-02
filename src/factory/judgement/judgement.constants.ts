@@ -1,9 +1,14 @@
+import runRecordSchema from '../records/kinds/judgement-run-1.schema.json' with { type: 'json' }
 import answerSchema from './judgement-answer.schema.json' with { type: 'json' }
 
 import type { ModelTierName } from '../../lib/models/model-tiers.types.ts'
+import type { RunSide } from './judgement.types.ts'
 
 /** The keys a kind's front matter holds: each is required and no other is read. */
-export const JUDGEMENT_KIND_KEYS = ['name', 'description', 'tier', 'access'] as const
+export const JUDGEMENT_KIND_KEYS = ['name', 'description', 'tier', 'side', 'access'] as const
+
+/** The sides a kind can count for; the type makes it name every side and no other. */
+export const RUN_SIDES: Readonly<Record<RunSide, true>> = { orchestration: true, lot: true }
 
 /** The tiers a kind can ask for; the type makes it name every tier and no other. */
 export const JUDGEMENT_TIERS: Readonly<Record<ModelTierName, true>> = {
@@ -85,3 +90,14 @@ export const ANSWER_FORM = `Answer with one JSON object in a fenced \`json\` blo
 - "result": ${QUOTED_RESULTS.slice(0, -1).join(', ')} or ${QUOTED_RESULTS.at(-1)};
 - "at": the place you read, as path:line or path:from-to in the repository; leave it out when there is none;
 - "note": what the code says; for "not-found" and "absent", where you looked.`
+export const RUN_RECORD_AUTHOR = { actor: 'role:runner', via: null } as const
+
+/** The form of a model name a record holds, read from the kind's schema, and the word for any other. */
+export const MODEL_NAME_PATTERN = new RegExp(runRecordSchema.$defs.model.pattern, 'u')
+export const WITHHELD_MODEL = 'withheld'
+
+/** What the text checks of a run's record answer: its kind is local, so no text of it is meant to be asked. */
+export const RUN_RECORD_TEXT_LABEL = 'a text of a run record'
+
+/** The one reason of a writer that threw. */
+export const STORE_FAILED_REASON = 'the record store failed'

@@ -1,25 +1,30 @@
 /**
- * `dialecte runner judge <kind> <file>`: one judgement of one file, said as it starts and as it ends. It records and
- * saves nothing.
+ * `dialecte runner judge <kind> <file>`: one judgement of one file, said as it starts and as it ends. The run's counts
+ * are recorded; no answer is saved.
  */
 import { runJudgement } from '../factory/judgement/run-judgement.ts'
 import { isStationRefusal } from '../factory/runner/station/station-refusal.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
 import { outliveGoneReaders, printLines, textOf } from '../lib/print/print.ts'
+import { isInterrupted } from '../lib/progress/interrupt-forwarding.ts'
 import { judgementDepsOf } from './runner-judge-deps.ts'
 import { judgementLinesOf, judgementObjectOf } from './runner-judge-render.ts'
-import { JUDGEMENT_LINES } from './runner-judge.constants.ts'
+import { FAULT_SEPARATOR, JUDGEMENT_LINES, LINE_BREAK_PATTERN } from './runner-judge.constants.ts'
 import { printSafeJsonOf, refusedOf } from './runner-render.ts'
 import { RUNNER_LINES } from './runner.constants.ts'
 
-import type { JudgementKind } from '../factory/judgement/judgement.types.ts'
-import type { RunObservation } from '../factory/runner/runner.types.ts'
+import type { JudgementStarted } from '../factory/judgement/judgement.types.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RunnerCall } from './runner.types.ts'
 
-/** Says the started line on standard error, so standard output holds what the run gave. */
-function sayJudgementStarted(started: { kind: JudgementKind; observation: RunObservation }): void {
-	const { kind, observation } = started
+/**
+ * Says the started line on standard error, so standard output holds what the run gave; and beside it why the start
+ * was not recorded.
+ */
+function sayJudgementStarted(
+	params: JudgementStarted & { vocabulary: RunnerCall['deps']['vocabulary'] },
+): void {
+	const { kind, observation, notRecorded, vocabulary } = params
 	const line = fillMessage({
 		template: JUDGEMENT_LINES.started,
 		values: {
@@ -30,7 +35,17 @@ function sayJudgementStarted(started: { kind: JudgementKind; observation: RunObs
 			model: observation.setModel ?? RUNNER_LINES.unsetModel,
 		},
 	})
-	printLines({ stream: 'stderr', lines: [line] })
+	const lost =
+		notRecorded === undefined
+			? []
+			: [
+					fillMessage({
+						template: JUDGEMENT_LINES.startNotRecorded,
+						values: { why: notRecorded.join(FAULT_SEPARATOR) },
+					}),
+				]
+	const escaped = lost.map((text) => vocabulary.escape(text.replace(LINE_BREAK_PATTERN, ' ')))
+	printLines({ stream: 'stderr', lines: [line, ...escaped] })
 }
 
 /**
@@ -47,8 +62,12 @@ export async function judgeVerb(call: RunnerCall): Promise<CommandResult> {
 		file,
 		cwd,
 		deps: judgementDepsOf({ cwd, deps }),
-		onStarted: sayJudgementStarted,
+		onStarted: function onStarted(started) {
+			sayJudgementStarted({ ...started, vocabulary: deps.vocabulary })
+		},
 	})
+	// the signal stops the agent before this process ends by it: nothing is said, and no exit code set, until then
+	await isInterrupted()?.handled
 	// a judgement has no print form: its refusal names no route to one
 	if (isStationRefusal(report)) {
 		return refusedOf({ refusal: { refusal: report.refusal, line: report.line }, json })

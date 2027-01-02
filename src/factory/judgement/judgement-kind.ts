@@ -8,13 +8,14 @@ import {
 	KIND_FILE_PATTERN,
 	PLACEHOLDER_NAMES,
 	PLACEHOLDER_PATTERN,
+	RUN_SIDES,
 	TEXT_PLACEHOLDER,
 } from './judgement.constants.ts'
 
 import { parse } from 'yaml'
 
 import type { ModelTierName } from '../../lib/models/model-tiers.types.ts'
-import type { JudgementKind, JudgementKindKey } from './judgement.types.ts'
+import type { JudgementKind, JudgementKindKey, RunSide } from './judgement.types.ts'
 
 /** The kind `name` read from the bytes of its file, or one fault for each thing wrong with them. */
 export function judgementKindOf(params: {
@@ -35,6 +36,7 @@ export function judgementKindOf(params: {
 		name,
 		description: String(front.description),
 		tier: front.tier as ModelTierName,
+		side: front.side as RunSide,
 		prompt,
 		hash: createHash('sha256').update(bytes).digest('hex'),
 	}
@@ -80,6 +82,10 @@ function valueFaultOf(params: {
 			return Object.hasOwn(JUDGEMENT_TIERS, value)
 				? undefined
 				: `tier: ${value} is none of ${Object.keys(JUDGEMENT_TIERS).join(', ')}`
+		case 'side':
+			return Object.hasOwn(RUN_SIDES, value)
+				? undefined
+				: `side: ${value} is none of ${Object.keys(RUN_SIDES).join(', ')}`
 		case 'access':
 			return value === JUDGEMENT_ACCESS ? undefined : `access: ${value} is not ${JUDGEMENT_ACCESS}`
 	}

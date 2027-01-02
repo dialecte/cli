@@ -2,6 +2,7 @@
 name: design-facts
 description: Checks what a design says about the code against the code, claim by claim.
 tier: standard
+side: lot
 access: read
 ---
 

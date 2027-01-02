@@ -90,8 +90,8 @@ function fallbackOf(params: { verb: string; words: string[] }): {
 }
 
 /**
- * `dialecte runner <verb> ...` as a result. `run` is refused from a linked worktree of the lot's repository as `lot`
- * is; every verb is refused inside a runner agent.
+ * `dialecte runner <verb> ...` as a result. `run` and `judge`, which write records, are refused from a linked
+ * worktree of the repository they are about as `lot` is; every verb is refused inside a runner agent.
  */
 export async function runRunner(params: RunRunnerParams): Promise<CommandResult> {
 	const { argv, cwd, env } = params
@@ -113,7 +113,7 @@ export async function runRunner(params: RunRunnerParams): Promise<CommandResult>
 			values: { verb, usage: usageOf({ verb }) },
 		})
 	}
-	if (verb === 'run') {
+	if (verb === 'run' || verb === 'judge') {
 		const floor = floorRefusalResultOf({
 			cwd,
 			argv,

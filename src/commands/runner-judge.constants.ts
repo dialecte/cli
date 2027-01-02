@@ -25,6 +25,9 @@ export const JUDGEMENT_LINES = {
 	claim: '- line {line}, {result}: {claim}: {said}{place}',
 	place: ' ({at})',
 	noAnswer: 'No answer: {why}',
+	/** Said on standard error beside the started line. */
+	startNotRecorded: 'runner: the start of this judgement is not recorded: {why}',
+	notRecorded: 'This run is not recorded: {why}',
 	approvesNothing: 'A check of facts, not a review: it approves nothing.',
 	looksRefused:
 		'{count} reads or searches of the agent were refused: what it did not find is unproven',

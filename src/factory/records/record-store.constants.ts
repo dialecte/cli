@@ -4,8 +4,8 @@
  */
 export const REF_ROOTS = { shared: 'refs/atelier', local: 'refs/atelier-local' } as const
 
-/** The subject kind a stream is made from, and its stream's first part. */
-export const LOT_STREAM = { subjectKind: 'lot', prefix: 'lots/' } as const
+/** Each subject kind a stream is made from, and its stream's first part. */
+export const SUBJECT_STREAMS = { lot: 'lots/', runs: 'runs/' } as const
 
 /**
  * The one spelling of a stream's name. A ref is a file name: on a disk that ignores case, two cases of one name are one

@@ -16,18 +16,24 @@ import {
 } from './compose-record.ts'
 import { newestKindOf } from './kind-registry.ts'
 import { readForJudge } from './read-records.ts'
-import { readRefHead, readRefStream, refNameOf, streamNameFaultOf } from './read-stream.ts'
+import {
+	readRefHead,
+	readRefStream,
+	refNameOf,
+	streamNameFaultOf,
+	streamOf,
+} from './read-stream.ts'
 import { runRecordGit } from './record-git.ts'
 import {
 	CONFIGURED_HOOK_KEYS,
 	DEFAULT_TRIES,
 	INDEX_FOLDER_PREFIX,
-	LOT_STREAM,
 	MOST_RECORD_BYTES,
 	RECORD_COMMIT_MESSAGE,
 	RECORD_FILE_MODE,
 	RECORD_IDENTITY,
 	STORE_WHYS,
+	SUBJECT_STREAMS,
 	SWAP_SETTINGS,
 } from './record-store.constants.ts'
 import { REFUSAL_WHYS } from './records.constants.ts'
@@ -175,8 +181,7 @@ function faultsOfWritten(params: {
 	if (contentFaults.length > 0) return contentFaults
 	const { subject, writtenAt } = record
 	if (!isRealTime(writtenAt)) return [{ field: 'writtenAt', why: STORE_WHYS.notWrittenAt }]
-	const isOfTheStream =
-		subject.kind === LOT_STREAM.subjectKind && `${LOT_STREAM.prefix}${subject.id}` === append.stream
+	const isOfTheStream = isStreamSubject(subject) && streamOf({ subject }) === append.stream
 	if (!isOfTheStream) return [{ field: 'subject', why: STORE_WHYS.otherSubject }]
 	return standingFaultsOf({
 		record,
@@ -184,6 +189,13 @@ function faultsOfWritten(params: {
 			return value as FactoryRecord
 		}),
 	})
+}
+
+/** Whether a subject is of a kind that has a stream. */
+function isStreamSubject(
+	subject: FactoryRecord['subject'],
+): subject is { kind: keyof typeof SUBJECT_STREAMS; id: string } {
+	return Object.hasOwn(SUBJECT_STREAMS, subject.kind)
 }
 
 /** A time of the envelope's form that no calendar holds does not come back the same. */

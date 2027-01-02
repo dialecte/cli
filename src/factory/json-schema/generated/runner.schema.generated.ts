@@ -179,6 +179,7 @@ export type RunnerJudgement =
 			refused?: readonly string[]
 			refusedLooks: number
 			observation: RunnerAcpObservation
+			notRecorded?: readonly string[]
 	  }
 	| {
 			schema: 1
@@ -194,6 +195,7 @@ export type RunnerJudgement =
 			refused?: readonly string[]
 			refusedLooks: number
 			observation: RunnerAcpObservation
+			notRecorded?: readonly string[]
 	  }
 	| {
 			schema: 1
@@ -209,6 +211,7 @@ export type RunnerJudgement =
 			refused?: readonly string[]
 			refusedLooks: number
 			observation: RunnerAcpObservation
+			notRecorded?: readonly string[]
 	  }
 
 /** `runner list`: the live sessions. */

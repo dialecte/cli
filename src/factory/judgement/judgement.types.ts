@@ -8,6 +8,7 @@ import type {
 	RunnerSession,
 } from '../runner/runner.types.ts'
 import type { RunnerDeps, StationRunOutcome } from '../runner/station/station-run.types.ts'
+import type { KeepRunParams, KeepRunResult } from './judgement-run-record.types.ts'
 import type { JUDGEMENT_KIND_KEYS } from './judgement.constants.ts'
 
 export type { JudgementAnswer }
@@ -15,11 +16,15 @@ export type { JudgementAnswer }
 /** A key of a kind's front matter. */
 export type JudgementKindKey = (typeof JUDGEMENT_KIND_KEYS)[number]
 
+/** The side of the orchestration share a kind's runs count for. */
+export type RunSide = 'orchestration' | 'lot'
+
 /** A judgement kind as read from its file: `hash` is the sha256 of the file's bytes. */
 export type JudgementKind = {
 	name: string
 	description: string
 	tier: ModelTierName
+	side: RunSide
 	prompt: string
 	hash: string
 }
@@ -57,6 +62,8 @@ export type JudgementReport = {
 	/** How many reads and searches of the agent the rule refused. */
 	refusedLooks: number
 	observation: RunObservation
+	/** Why the end of the run was not recorded, when it was not. */
+	notRecorded?: readonly string[]
 }
 
 export type JudgementDeps = Pick<
@@ -77,6 +84,16 @@ export type JudgementDeps = Pick<
 	subjectOf(params: { file: string }): JudgementSubject | { why: string }
 	/** Undefined outside every work tree. */
 	treeOf(params: { cwd: string }): JudgementTree | undefined
+	/** Keeps one record of a run. */
+	keepRun(params: KeepRunParams): KeepRunResult
+}
+
+/** What is told once the session is open, before the first prompt. */
+export type JudgementStarted = {
+	kind: JudgementKind
+	observation: RunObservation
+	/** Why the start of the run was not recorded, when it was not. */
+	notRecorded?: readonly string[]
 }
 
 /** What a judgement runs on, all of it settled before any agent starts. */

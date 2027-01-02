@@ -16,7 +16,7 @@ const RUN_USAGE = 'dialecte runner run <lot> [--json]'
 const JUDGE_USAGE = 'dialecte runner judge <kind> <file> [--json]'
 
 const JUDGE_NOTE =
-	'judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; it reviews nothing, records nothing and saves nothing'
+	"judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; it reviews nothing and saves no answer; the run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is refused from a cli too old, stale, or started from a linked worktree of the repository it is about"
 
 const EXIT_CODES = [
 	'0  run: the station ended with exit 0; judge: an answer was given, also when claims differ; the other verbs: done',
@@ -125,7 +125,7 @@ describe('the command map: runner', () => {
 })
 
 describe('the judge verb in help and on the command page', () => {
-	it('the entry -> a note saying it reviews, records and saves nothing', () => {
+	it('the entry -> a note saying what is kept, where, and that no answer is saved', () => {
 		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
 
 		expect(notes.filter((note) => note.startsWith('judge - '))).toEqual([JUDGE_NOTE])
