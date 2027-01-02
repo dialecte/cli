@@ -688,6 +688,20 @@ function wentOnLineOf(step: string): string {
 	return `! tdd red: ${step} fails and the red goes on: no whole tdd green proved the last implementer or fixer, its production may be unfinished; repair now what names a test file, it freezes with this red`
 }
 
+/** The commit the lot of `root` is measured from. */
+function lotBaseOf(root: string): string {
+	return git({ root, args: ['rev-parse', 'HEAD'] }).trim()
+}
+
+/** The `!` line of a red not checked because git lost the tree of the implementer's end. */
+function treeGoneLineOf(params: { root: string; lot: StationLot }): string {
+	const end = readEvents({ file: params.lot.eventsFile })
+		.events.filter((event) => event.kind === 'station.end')
+		.at(-1)
+	const base = lotBaseOf(params.root).slice(0, 12)
+	return `! tdd red: not checked: whether production changed after the last edit station ended: git no longer holds the tree of the end of run implementer-1 (${end?.at}) (lot base at that end: ${base}, now: ${base}); each red of this run records it; the end of the next edit station that changes a file closes it, and a red taken after that end is checked`
+}
+
 /** A station event of the implementer's run as the station verbs write it; its end records the tree it hands over. */
 function recordImplementer(params: {
 	root: string
@@ -707,6 +721,7 @@ function recordImplementer(params: {
 		step: 1,
 		stateHash: hashStateTree(stateTree),
 		stateTree,
+		lotBase: lotBaseOf(root),
 		...fields,
 	})
 	appendFileSync(lot.eventsFile, `${JSON.stringify(event)}\n`)
@@ -927,7 +942,7 @@ describe(
 		)
 
 		it('not proved, the end’s tree gone from git → the lines shown under the ! line, the red recorded', async () => {
-			const { root, check } = await implementedLot({ end: { stateTree: '0'.repeat(40) } })
+			const { root, lot, check } = await implementedLot({ end: { stateTree: '0'.repeat(40) } })
 			const lines = [typeErrorIn(TWICE_TEST_FILE)]
 			writeFileSync(check.output, `${lines.join('\n')}\n`)
 
@@ -936,9 +951,14 @@ describe(
 			expect({
 				exitCode: result.exitCode,
 				block: result.output.includes(failedBlockOf({ step: 'check', lines })),
-				marked: markedLinesOf(result.output),
+				marked: markedLinesOf(result.output).sort(),
 				recorded: recordsTwice(root),
-			}).toEqual({ exitCode: 0, block: true, marked: [wentOnLineOf('check')], recorded: true })
+			}).toEqual({
+				exitCode: 0,
+				block: true,
+				marked: [wentOnLineOf('check'), treeGoneLineOf({ root, lot })].sort(),
+				recorded: true,
+			})
 		})
 
 		it.each(TWO_STEPS)(

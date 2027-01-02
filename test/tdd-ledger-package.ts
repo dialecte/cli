@@ -71,7 +71,7 @@ export function repository(committed: Record<string, string> = {}): string {
 
 /** The line a refusal prints for `cases` whose receipts another package holds. */
 export function elsewhereLine(cases: string): string {
-	return `receipts of another package do not count here: ${cases} - prove it in this one (in a lot, end a running test-writer station first): ${PROVE_ANEW}`
+	return `receipts of another package do not count here: ${cases} - ${PROVE_ANEW}`
 }
 
 /** Writes one file of the package at `root`. */
@@ -163,7 +163,7 @@ export async function copiedRepository() {
 	return { root, packageA, packageC }
 }
 
-/** The printed steps: the code broken as `broken`, red; back with one more line, green; the line out, green. */
+/** A red over changed code, outside a lot: the code broken as `broken`, red; back with one more line, green; the line out, green. */
 export async function walk(params: {
 	folder: string
 	broken: string
@@ -306,8 +306,8 @@ export async function movedUnderHook(params: { away: boolean }): Promise<string>
 	return packageB
 }
 
-/** The printed steps in `packages/b`, to their end: the red's cases and the summary of each green. */
-export async function walkPrinted(params: { folder: string; away: boolean }) {
+/** A red over changed code in `packages/b`, outside a lot, to its end: the red's cases and the summary of each green. */
+export async function walkChangedCode(params: { folder: string; away: boolean }) {
 	const { folder, away } = params
 	if (!away) {
 		const { red, green, again } = await walk({ folder, broken: NONE_TEXT })

@@ -82,7 +82,8 @@ async function writeRecords(params: { root: string; scenario: RejudgeScenario })
 	if (scenario.retiredRed !== undefined) {
 		const { testCase, caseHash } = listed(scenario.retiredRed)
 		receipts.push({ ...receiptOf({ kind: 'red', caseHash, at: RED_AT }), ...testCase })
-		appendRetiredLine({ lotFolder, line: retirementOf(scenario.retiredRed) })
+		const line = retirementOf(scenario.retiredRed)
+		appendRetiredLine({ lotFolder, line: { ...line, at: scenario.retiredAt ?? line.at } })
 	}
 	writeFileSync(ledgerPath(root), `${JSON.stringify(ledgerOf(receipts))}\n`)
 	for (const accept of accepts) {

@@ -61,6 +61,8 @@ export type OpenEditNote = {
 export type StationState = {
 	stateHash?: string
 	stateTree?: string
+	/** The commit the lot is measured from when the tree was read; absent when it cannot be read. */
+	lotBase?: string
 	/** The fingerprint of what the lot changes. */
 	change?: string
 	/** The same over its test code alone. */

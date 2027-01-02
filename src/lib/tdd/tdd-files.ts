@@ -29,6 +29,7 @@ import { matchesGlob } from './match-glob.ts'
 import { LS_TREE_ARGS } from './production-hash.constants.ts'
 import { hashProductionTree } from './production-hash.ts'
 import { isPytestTestFile } from './pytest-test-file.ts'
+import { isRetiredReceipt, withoutRetired } from './retired-reds.ts'
 import { listSuiteInfrastructure } from './suite-infrastructure.ts'
 import { resolveTddBase } from './tdd-base.ts'
 import {
@@ -56,6 +57,7 @@ import { testCodeTokens } from './test-code-tokens.ts'
 import type { WorkingState } from '../gate-records/gate-records.types.ts'
 import type { PackageJson } from '../package-json.types.ts'
 import type { PackageDeclaration } from './package-declaration.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	ChangedTestFile,
 	HashedEntry,
@@ -335,12 +337,16 @@ function isAnotherPackage(params: { folder: string; root: string }): boolean {
 	return existsSync(join(folder, 'package.json')) && onDiskPathOf(folder) !== onDiskPathOf(root)
 }
 
-/** The route of the refused `cases` whose only receipts are another package's (same title, same test call); none without one. */
+/**
+ * The route of the refused `cases` whose only receipts are another package's (same title, same test call); none without
+ * one. `retired`: this package's, cut from its own receipts alone (a label repeats between packages).
+ */
 export function provenElsewhereLines(params: {
 	root: string
 	cases: readonly (TestCaseId & { caseHash?: string })[]
+	retired: readonly RetiredRed[]
 }): string[] {
-	const { root, cases } = params
+	const { root, cases, retired } = params
 	const ledger = cases.length === 0 ? undefined : readWorktreeLedger(root)
 	if (ledger === undefined || 'failure' in ledger) return []
 	const others = entriesOfOthers({ root, ledger })
@@ -350,7 +356,13 @@ export function provenElsewhereLines(params: {
 			proofs.some(
 				(proof) => others.has(proof) && proof.name === name && proof.caseHash === caseHash,
 			) &&
-			!proofs.some((proof) => !others.has(proof) && proof.name === name && proof.file === file),
+			!proofs.some(
+				(proof) =>
+					!others.has(proof) &&
+					proof.name === name &&
+					proof.file === file &&
+					!isRetiredReceipt({ retired, receipt: proof }),
+			),
 	)
 	if (elsewhere.length === 0) return []
 	const labels = elsewhere.map(caseLabel).join(', ')
@@ -361,8 +373,12 @@ export function provenElsewhereLines(params: {
  * The line for the receipts of `ledger` that name no package (an older build wrote them): how many, their cases, how
  * to prove one anew. A case red anew under this build is out; none in a repository of one package.
  */
-export function unnamedReceiptsLines(params: { root: string; ledger: TddLedger }): string[] {
-	const proofs = params.ledger.entries.filter(isProof)
+export function unnamedReceiptsLines(params: {
+	root: string
+	ledger: TddLedger
+	retired: readonly RetiredRed[]
+}): string[] {
+	const proofs = withoutRetired(params).entries.filter(isProof)
 	const anew = new Set(
 		proofs
 			.filter((proof) => proof.package !== undefined && !RESTING_KINDS.includes(proof.kind))

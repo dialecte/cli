@@ -13,7 +13,7 @@ import { caseLabel } from './case-id.ts'
 import { RETIRED_STORE_KIND } from './retired-reds.constants.ts'
 
 import type { RetiredRed, RetiredRedLine } from './retired-reds.types.ts'
-import type { TestCaseId } from './tdd.types.ts'
+import type { TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
 
 /** The retirements of `package` in a lot folder, oldest first; none without the file. A torn line, another kind is skipped. */
 export function readRetiredReds(params: {
@@ -90,4 +90,32 @@ export function retiredCutOf(params: {
 			(latest, through) => (latest === undefined || through > latest ? through : latest),
 			undefined,
 		)
+}
+
+/** The receipt is at or before the cut of its case: a person retired or voided it. */
+export function isRetiredReceipt(params: {
+	retired: readonly RetiredRed[]
+	receipt: TddReceipt
+}): boolean {
+	const { retired, receipt } = params
+	const cut = retiredCutOf({ retired, testCase: receipt })
+	return cut !== undefined && receipt.at <= cut
+}
+
+/**
+ * The ledger as a judging reader takes it: less every receipt a retirement names, its freezes and its recorded
+ * production states kept.
+ */
+export function withoutRetired(params: {
+	ledger: TddLedger
+	retired: readonly RetiredRed[]
+}): TddLedger {
+	const { ledger, retired } = params
+	if (retired.length === 0) return ledger
+	return {
+		...ledger,
+		entries: ledger.entries.filter(
+			(entry) => entry.kind === 'freeze' || !isRetiredReceipt({ retired, receipt: entry }),
+		),
+	}
 }

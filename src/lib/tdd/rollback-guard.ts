@@ -24,6 +24,7 @@ import type {
  * base's states. With production states
  * recorded, only the receipts of the current base count (a lot committed before starts another story); a ledger
  * without them (an older run) is read whole. Refusals stand at no state: a refused rollback leaves the state put back.
+ * `ledger` is read without voided receipts (`withoutRetired`).
  */
 export function wholeStateReturnOf(params: {
 	ledger: TddLedger
@@ -55,7 +56,8 @@ export function wholeStateReturnOf(params: {
  * when it has none). The group follows that last guard receipt: `refusing` when it was taken at another production than
  * `productionHash`, `ownProduction` when it was taken at this one (a failure there is not production's). A case gone or
  * moved has no changed file of its name; an edited case or one whose test code changed is left out by the caller, which
- * knows the case's hash and dependencies now.
+ * knows the case's hash and dependencies now. `ledger` is read without voided receipts (`withoutRetired`), here and in
+ * `isGuardAt`.
  */
 export function guardCasesOf(params: {
 	ledger: TddLedger

@@ -33,6 +33,7 @@ import { supersededLinesOf } from './moved-entry-use.ts'
 import { ORPHANED_REDS_REASON } from './orphaned-reds.constants.ts'
 import { readPackageDeclaration } from './package-declaration.ts'
 import { namesRedOnBaseCase } from './red-on-base-entries.ts'
+import { readRetiredRedsOf, withoutRetired } from './retired-reds.ts'
 /**
  * The `tdd` step of `dialecte gate`: every test-code file changed since the base (HEAD: the uncommitted
  * lot; a `--base` ref or `--full`: the whole branch) is as the red run that last froze it left it, and
@@ -178,7 +179,10 @@ function withUnnamedReceipts(params: { root: string; check: TddCheck }): TddChec
 	const { root, check } = params
 	const ledger = readLedger(root)
 	// an unreadable ledger is the judgement's to say
-	const unnamed = 'failure' in ledger ? [] : unnamedReceiptsLines({ root, ledger })
+	const unnamed =
+		'failure' in ledger
+			? []
+			: unnamedReceiptsLines({ root, ledger, retired: readRetiredRedsOf({ root }) })
 	if (unnamed.length === 0) return check
 	return { ...check, details: [...(check.details ?? []), ...unnamed] }
 }
@@ -308,8 +312,10 @@ async function judgeTddReceipts(params: {
 			line.status !== 'accepted' &&
 			line.status !== 'revised',
 	)
+	const retired = readRetiredRedsOf({ root })
+	const judging = withoutRetired({ ledger, retired })
 	const restingOnRollback = open.filter((line) =>
-		restsOnRollback({ receipts: receiptsOf({ ledger, testCase: line }) }),
+		restsOnRollback({ receipts: receiptsOf({ ledger: judging, testCase: line }) }),
 	)
 	const revisedHelpers = listRevisedHelpers({ ledger, testCode, revisions: counted.revisions })
 	const evidence = [
@@ -458,6 +464,7 @@ async function judgeTddReceipts(params: {
 		...provenElsewhereLines({
 			root,
 			cases: open.filter(({ status }) => status === 'missing receipt'),
+			retired,
 		}),
 	)
 	// a shared id names no single case: whatever else is wrong, the step says it first

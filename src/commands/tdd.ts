@@ -65,6 +65,7 @@ import { judgedKeyOf } from '../lib/store/judged-key.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { answerNextOf } from '../lib/store/lot-next.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
+import { productionDriftOf } from '../lib/store/production-drift.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { runningStationCheck } from '../lib/store/station-issues.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
@@ -172,7 +173,12 @@ import {
 } from '../lib/tdd/production-states.ts'
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
-import { readRetiredRedsOf, retiredCutOf, sourcesUpToRetired } from '../lib/tdd/retired-reds.ts'
+import {
+	readRetiredRedsOf,
+	retiredCutOf,
+	sourcesUpToRetired,
+	withoutRetired,
+} from '../lib/tdd/retired-reds.ts'
 import {
 	answerWordsOf,
 	lotAnswerOf,
@@ -483,10 +489,11 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		trashBaseRunLeftovers()
 		// the state this run judges: its record is written only while the tree is still it
 		const startHash = stepEndStateHashOf(root)
-		const { unchecked, ...admission } = admitRun({ context, subcommand })
-		/** The result with the `!` line of the station check not made, and the declaration's note, under it. */
+		const { unchecked, driftLine, ...admission } = admitRun({ context, subcommand })
+		/** The result with the `!` lines of the checks not made, and the declaration's note, under it. */
 		function underStationLine(result: CommandResult): CommandResult {
-			return underRunLines({ result, lines: [unchecked, note], json: context.json })
+			const lines = [unchecked, driftLine, note]
+			return underRunLines({ result, lines, json: context.json })
 		}
 		const narrowed = subcommand === 'green' && namesTestTarget(context)
 		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
@@ -685,12 +692,16 @@ function stepEndStateHashOf(root: string): string | null {
 
 /**
  * What a `red` or `green` run reads before it runs, or the refusal that stops it there. First the lot's running edit
- * station: a file it may not write refuses the run; a check not made gives the `!` line in `unchecked`.
+ * station: a file it may not write refuses the run; a check not made gives the `!` line in `unchecked`. Then, for a
+ * red, production changed since the last edit station ended: refused, or not checked (`driftLine`, and the mark).
  */
-function admitRun(params: {
-	context: TddContext
-	subcommand: 'red' | 'green'
-}): (TddRunAdmission | { refusal: CommandResult; noTestFile?: true }) & { unchecked?: string } {
+function admitRun(params: { context: TddContext; subcommand: 'red' | 'green' }): (
+	| TddRunAdmission
+	| { refusal: CommandResult; noTestFile?: true }
+) & {
+	unchecked?: string
+	driftLine?: string
+} {
 	const { context, subcommand } = params
 	const check = runningStationCheck({
 		cwd: context.root,
@@ -698,8 +709,17 @@ function admitRun(params: {
 		declaration: context.declaration,
 	})
 	if (check.kind === 'refused') return { refusal: resultOf({ exitCode: 1, lines: check.lines }) }
+	const unchecked = check.kind === 'unchecked' ? { unchecked: check.line } : {}
+	// a lot's own worktree only: elsewhere no edit station hands anything over
+	const lotFolder = subcommand === 'red' ? ownLotFolderOf({ cwd: context.root }) : undefined
+	const worktree = lotFolder && workTreeHolding({ from: context.root })
+	const drift =
+		lotFolder && worktree ? productionDriftOf({ lotFolder, worktree, verb: 'tdd red' }) : undefined
+	if (drift?.kind === 'refused')
+		return { refusal: resultOf({ exitCode: 2, lines: drift.lines }), ...unchecked }
 	const admission = admitChange(params)
-	return check.kind === 'unchecked' ? { ...admission, unchecked: check.line } : admission
+	if (drift?.kind !== 'unchecked') return { ...admission, ...unchecked }
+	return { ...admission, ...unchecked, driftUnchecked: drift.mark, driftLine: drift.line }
 }
 
 /**
@@ -974,7 +994,9 @@ async function runRed(params: {
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
 	// a red is never taken on production that went back on the lot's greens (LEH-SKW A3): the whole state first
-	const wholeState = wholeStateReturnOf({ ledger: admitted.ledger, production })
+	// a voided receipt weighs on no rollback
+	const judging = withoutRetired(admitted)
+	const wholeState = wholeStateReturnOf({ ledger: judging, production })
 	if (wholeState)
 		return rollbackRefusal({
 			context: admitted,
@@ -988,7 +1010,7 @@ async function runRed(params: {
 				}),
 			],
 		})
-	const movedBack = filesMovedBack({ ledger: admitted.ledger, current: production })
+	const movedBack = filesMovedBack({ ledger: judging, current: production })
 	const focused = files.filter(
 		(file) => findOnlyMarkers({ text: file.text, file: file.file }).length > 0,
 	)
@@ -1287,6 +1309,11 @@ async function runRed(params: {
 		)
 		for (const judgement of judged) {
 			const recordable = judgement.kind !== 'kept' || judgement.flags.length > 0
+			// null: the earlier red it is taken from was checked
+			const driftUnchecked =
+				judgement.driftUnchecked === undefined
+					? params.admission.driftUnchecked
+					: judgement.driftUnchecked
 			const receipt: TddReceipt | undefined = recordable
 				? {
 						kind: judgement.kind,
@@ -1302,6 +1329,7 @@ async function runRed(params: {
 						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
 						...(judgement.onBase && { onBase: { ...judgement.onBase, at } }),
 						...overlayFieldsOf(judgement),
+						...(judgement.kind === 'red' && driftUnchecked && { driftUnchecked }),
 						at,
 					}
 				: undefined
@@ -1462,6 +1490,7 @@ async function runRed(params: {
 				.map((judgement) => onBase.get(judgement) ?? judgement)
 				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
 				.map(({ testCase }) => testCase),
+			retired: context.retired,
 		}),
 	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
@@ -1553,8 +1582,9 @@ function guardsOfRed(params: {
 	productionHash: string
 }): { refusing: GuardCase[]; guards: GuardCase[]; leftOut: boolean } {
 	const { context, testCode, listDependencies } = params
+	const judging = withoutRetired(context)
 	const groups = guardCasesOf({
-		ledger: context.ledger,
+		ledger: judging,
 		files: new Set(params.changed.map((file) => file.file)),
 		productionHash: params.productionHash,
 	})
@@ -1572,7 +1602,7 @@ function guardsOfRed(params: {
 			}),
 		)
 		return isGuardAt({
-			ledger: context.ledger,
+			ledger: judging,
 			guard,
 			dependencies,
 			productionHash: params.productionHash,
@@ -2731,6 +2761,7 @@ function judgeMoved(params: {
 		flags: ['moved'],
 		// the case it is carried from, then those that case's own red answers for
 		movedFrom: [{ case: fromLabel, at: carry.red.at }, ...(carry.red.movedFrom ?? [])],
+		driftUnchecked: carry.red.driftUnchecked ?? null,
 		productionHash: carry.red.productionHash,
 		...overlayFieldsOf(params.onBase),
 	}
@@ -2832,6 +2863,7 @@ function judgeCarried(params: {
 		flags: [...new Set<ReceiptFlag>([...(red.flags ?? []), CARRIED_FLAG])],
 		productionHash: red.productionHash,
 		carriedFrom: { lot, at: red.at },
+		driftUnchecked: red.driftUnchecked ?? null,
 		...overlayFieldsOf(params.onBase),
 	}
 }
@@ -3108,7 +3140,8 @@ function failedGreenResult(params: {
 	})
 	const { entries, line } = refusedByFailedRun({
 		root,
-		ledger,
+		// a voided receipt closes no case
+		ledger: withoutRetired({ ledger, retired: admitted.retired }),
 		ends,
 		texts,
 		movedCases,
@@ -3162,7 +3195,9 @@ async function runGreen(params: {
 	// a folder among the production paths cannot be hashed: refused, nothing recorded
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
-	const movedBack = filesMovedBack({ ledger, current: production })
+	// a voided receipt weighs on no rollback
+	const judging = withoutRetired({ ledger, retired: context.retired })
+	const movedBack = filesMovedBack({ ledger: judging, current: production })
 	// red's reader over green's modules and resolver: both judge one dependency list
 	const listDependencies = testDependenciesReaderOf({
 		root,
@@ -3262,7 +3297,7 @@ async function runGreen(params: {
 		.map(({ testCase }) => ({ ...idOf(testCase), caseHash: testCase.caseHash }))
 	// a green at code put back is flagged for each case it proves with no advancing green before
 	const rollbackLabels = new Set(
-		rollbackCasesOf({ ledger, cases: proven, movedBack }).map(caseLabel),
+		rollbackCasesOf({ ledger: judging, cases: proven, movedBack }).map(caseLabel),
 	)
 	for (const { testCase, proof, refusal, reading } of verdicts) {
 		const base = {
@@ -3382,6 +3417,7 @@ async function runGreen(params: {
 			cases: verdicts
 				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
 				.map(({ testCase }) => testCase),
+			retired: context.retired,
 		}),
 	)
 	const ledgerRefusal = appendEntries({ root, entries, production })

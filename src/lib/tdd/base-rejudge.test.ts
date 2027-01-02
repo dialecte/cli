@@ -216,9 +216,10 @@ describe('rejudgeBaseEvidence', function () {
 			expected: { cases: [LOST_CASE], holds: true, planned: [AFTER_CODE_ENTRY] },
 		},
 		{
-			row: 'J14 a marked pass, a later red, that red retired: the case is run again, does not hold',
+			row: 'J14 a marked pass, a later red, that red retired: the case owes its proof anew, not re-judged',
 			scenario: { ...LOST_PASS, retiredRed: ADDS },
-			expected: { cases: [LOST_CASE], holds: false, planned: [AFTER_CODE_ENTRY] },
+			starts: 0,
+			expected: { cases: [], holds: true, planned: [] },
 		},
 		{
 			row: 'J15 a lost pass accepted on base at an older case hash: planned, holds',

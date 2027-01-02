@@ -22,7 +22,7 @@ import {
 	stepOf,
 	stripPackages,
 	tdd,
-	walkPrinted,
+	walkChangedCode,
 	write,
 } from '../../test/tdd-ledger-package.ts'
 import {
@@ -348,19 +348,22 @@ describe('the gate tdd step without vitest', { timeout: LOT_TDD_SCENARIO_TIMEOUT
 	it.each([
 		{ id: 'the code in the same package', away: false, greens: [GREEN_SUMMARY, GREEN_SUMMARY] },
 		{ id: 'the code in another package', away: true, greens: [GREEN_SUMMARY] },
-	])('18: a moved test, $id: the printed steps walked -> the commit goes through', async (row) => {
-		const { away, greens } = row
-		const folder = await movedUnderHook({ away })
-		const refused = await tdd({ cwd: folder, verb: 'red' })
+	])(
+		'18: a moved test, $id: a red over changed code, outside a lot -> the commit goes through',
+		async (row) => {
+			const { away, greens } = row
+			const folder = await movedUnderHook({ away })
+			const refused = await tdd({ cwd: folder, verb: 'red' })
 
-		const walked = await walkPrinted({ folder, away })
-		const commit = commitThroughHook(folder)
+			const walked = await walkChangedCode({ folder, away })
+			const commit = commitThroughHook(folder)
 
-		expect({ route: refused.route, ...walked, commit }).toEqual({
-			route: [elsewhereLine(CASE_ONE)],
-			red: [`red ${CASE_ONE}`],
-			greens,
-			commit: { status: 0, tdd: ['ok    tdd  1 case(s) of the change: 1 red then green'] },
-		})
-	})
+			expect({ route: refused.route, ...walked, commit }).toEqual({
+				route: [elsewhereLine(CASE_ONE)],
+				red: [`red ${CASE_ONE}`],
+				greens,
+				commit: { status: 0, tdd: ['ok    tdd  1 case(s) of the change: 1 red then green'] },
+			})
+		},
+	)
 })

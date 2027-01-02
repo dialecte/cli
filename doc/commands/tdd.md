@@ -194,6 +194,19 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
               and the module that makes it test code, and the move into a test folder; a declared
               production folder, a setup file and a file production code of the change imports
               (directly or through another) are not named
+  drift - in a store lot's own worktree, tdd red is refused (exit 2, on standard error, nothing run
+          or recorded) when production changed after the last edit station ended and no edit station
+          is open: each file edited, added, deleted, put back to HEAD or committed since that end,
+          in any package, judged by its own package (a package nested in test code is test code; one
+          whose manifest cannot be read counts its files as production; a file a recorded generator
+          run wrote is not named; git-ignored files and files under .dialecte/ are not seen); the
+          way out is to undo each change in the worktree, no commit needed; at another lot base,
+          with an end that recorded no lot base or no tree, or when a read fails or an events line
+          cannot be read, the red is taken under one ! line (none with --json) saying that it was
+          not checked, closed by the end of the next edit station that changes a file; an edit
+          station that changed nothing is never the one compared with, so it closes nothing; outside
+          a lot, and before the first end of an edit station that changed something, nothing is
+          compared
   accept|revised - an entry of the lot file counts only with its lot store evidence (lot accept, lot
                    revised); one without is shown on its case's line and never counted
   base - the change is measured from the lot base: HEAD's fork point from the base branch (the newer
@@ -415,14 +428,16 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     production state the case, or the lot, had already left: a production file moved back from the
     newest content the lot reached to its content at the base or at an earlier receipt. A receipt flagged
     `rollback` is written but never counted: its line carries `not counted (production rolled back)`, the
-    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the run
-    prints the `rollback:` line naming the files, then the route of its kind (a red: prove the code put back first
-    with `tdd green` of the cases already green, or once production moves forward, then `tdd red`, then `tdd green`
-    at production not moved back; a green: run `tdd green` again with the cases already green, or alone once
-    production moves forward), ending with the way out for a lot with no case green yet. That alone does not fail a
-    red run when each such case keeps an earlier red that counts (the case's own, at its call text now, not
-    outdated by a later freeze, with no counted green since, and the helpers, fixtures and snapshots it was taken
-    over as they were then): one line then says so instead of the route.
+    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the run prints
+    the `rollback:` line naming the files, then the route of its kind (a red: prove the code put back first with `tdd
+    green` of the cases already green, or once production moves forward, then `tdd red`, then `tdd green` at production
+    not moved back; a green: run `tdd green` again with the cases already green, or alone once production moves
+    forward), ending with the way out for a lot with no case green yet: production stays as it is, a person voids (`lot
+    voided`) the red of each case whose receipts were taken at the later code, then `tdd red`; a voided case needs a
+    new red and its green, or a person's signature (a package new in the lot has no such way yet). That alone does not
+    fail a red run when each such case keeps an earlier red that counts (the case's own, at its call text now, not
+    outdated by a later freeze, with no counted green since, and the helpers, fixtures and snapshots it was taken over
+    as they were then): one line then says so instead of the route.
     The ledger keeps, per base and per production state a receipt
     names, the content of each production file changed since that base. The receipts are walked in
     order: an advancing green (a green not flagged `rollback`), or a receipt at a state moving nothing
@@ -442,16 +457,30 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `red after green` when the case's own last receipt is a green (or a kept one) at the same production state;
     `red on base` when a revised case earned it on the base's production (below), its production hash the
     base's. `tdd status`, the hand-over card and `tdd status --legend` show the flag.
+  - In a store lot's own worktree, `tdd red` is also refused (exit 2, no step, test, receipt, freeze or event)
+    when production changed after the last edit station ended and no edit station is open. The refusal names each
+    file, the station, its run and the way back: undo the change in the worktree, from the tree that station handed
+    over; to make a case fail, edit its test in a test-writer station. The two whole trees are compared, each file
+    judged by its own package. The station compared with is the last edit station that has a start, changed
+    something and kept one lot base from its start to its end. At another lot base (a rebase), with no recorded lot
+    base or tree, or when a read fails or an events line cannot be read, the red is taken under one `!` line saying
+    that it was not checked; the end of the next edit station that changes a file closes it. Outside a lot, and
+    before the first such end, nothing is compared. `tdd green` is not concerned.
+    Each `red` receipt of a run that was not checked holds why, with the lot base at that end and now
+    (`driftUnchecked`). A red carried from another lot or moved from an earlier case holds the mark of the red it
+    is taken from, and none when that one has none. While a case's last red that counts (not voided, not flagged
+    rollback) holds a mark, `lot review` and the hand-over card list the case; a later checked red takes it off.
   - A rollback red is refused whole (exit 1, one `refused` entry at this production, no receipt and no freeze, then
     the route of its kind): a production back at a state the lot left after a green (`red refused: production is
     back at a state the lot left at <at> after the green of <case> (rollback)`; its route: `tdd green` of the cases
-    already green, then `tdd red`, or the no-green clause), or a guard case failing at a production other than the
+    already green, then `tdd red`, or the no-green clause, a person's `lot voided`), or a guard case failing at a production other than the
     one its last guard receipt (green or kept) was taken at (`red refused: <case>, green at <at>, fails at this production: production went back
     on a green`; its route, in the test station: edit the case's call and declare it with `lot revised`, then
     `tdd red`, or put its test file back as its last red froze it, `tdd green` of it, make the change again and
     `tdd red`; a case deleted instead keeps its red until a person retires it with `lot gone`). A guard case
     failing at the production its last green or kept receipt was taken at is not refused: it is judged red,
-    flagged `red after green` unless a case-form `lot revised` names it. A guard case is a case of a changed test file of the lot
+    flagged `red after green` unless a case-form `lot revised` names it. A receipt a person voided or retired
+    weighs on neither refusal, on no `rollback` flag and guards nothing. A guard case is a case of a changed test file of the lot
     whose last receipt (refusals left out) is a green or a kept one, at that receipt's test call, its dependent test
     code as frozen. For a guard taken at another production, each changed helper, fixture or snapshot it depends on
     is either at the bytes of its green (those of the newest freeze before that receipt), or as its newest freeze left

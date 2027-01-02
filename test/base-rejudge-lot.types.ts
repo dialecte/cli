@@ -23,4 +23,6 @@ export type RejudgeScenario = {
 	declared?: string[]
 	/** A case given a red after its verdict, that red then retired. */
 	retiredRed?: string
+	/** When the person retired it. Default: the red's own time. */
+	retiredAt?: string
 }

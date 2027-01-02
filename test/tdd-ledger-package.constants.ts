@@ -17,4 +17,4 @@ export const VITEST_MANIFEST = { devDependencies: { vitest: '^4' } }
 export const GREEN_SUMMARY = 'tdd green: 1 green, 0 unchanged, 0 refused'
 /** The way out a refusal prints, word for word. */
 export const PROVE_ANEW =
-	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, and run tdd green; take those lines out, and run tdd green again. When the code is in another package, put the line in a production file of this one instead, keep it, and stop after the first tdd green'
+	"in a lot, a person accepts the case, from its package's folder in the main checkout: lot accept '<file>::<case>' <reason> --by <person> --lot <lot>; then run tdd red in the lot's worktree, which records it; never edit production to earn a red; for a package that is new in the lot there is no way yet: a person cannot sign for it from the main checkout"

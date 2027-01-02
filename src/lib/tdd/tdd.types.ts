@@ -363,6 +363,8 @@ export type TddReceipt = TestCaseId & {
 	movedFrom?: AnsweredRed[]
 	/** A `revised`: what the lot base answered for it; absent on one an older cli wrote. */
 	onBase?: RevisedOnBase
+	/** A red: why production was not compared with the last edit station's (the mark); absent when it was. */
+	driftUnchecked?: string
 	/** ISO date. */
 	at: string
 }
@@ -803,6 +805,8 @@ export type TddRunAdmission = {
 	configs: VitestConfigs
 	/** The module resolver of the run, built once at admission. */
 	resolveModule: ModuleResolver
+	/** Why a red could not compare production with the last edit station's (the mark); absent when it did. */
+	driftUnchecked?: string
 }
 
 /** An error as vitest hands it to a reporter: its message, name and parsed stack. */
@@ -909,6 +913,8 @@ export type RedJudgement = {
 	carriedFrom?: { lot: string; at: string }
 	/** A red carried by a `moved` entry: the reds it is carried from (the receipt's `movedFrom`). */
 	movedFrom?: AnsweredRed[]
+	/** A red taken from an earlier red: that red's mark, null when it holds none; undefined takes the run's own. */
+	driftUnchecked?: string | null
 	/** A new or changed case that ran green: its refusal takes the lot base's verdict once the run's base run is done. */
 	ranGreen?: true
 	/** A red case awaiting its green whose test code changed around it: this entry covers it, its base run decides. */
