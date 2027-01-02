@@ -56,6 +56,7 @@ import {
 	registryOfLotFolder,
 } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
+import { lotBaseNowOf } from '../lib/store/production-drift.ts'
 import { REOPEN_LINES } from '../lib/store/reopen-lot.constants.ts'
 import { dequeueForReopen, reopenOf } from '../lib/store/reopen-lot.ts'
 import { openReopenOf } from '../lib/store/reopen-state.ts'
@@ -1076,14 +1077,16 @@ function startRefusalOf(params: {
 }
 
 /**
- * The state a station event carries of the lot identity's worktree (D29): its git tree and that tree's hash. None for a
- * lot with no worktree, or whose worktree folder is gone. Throws when the tree cannot be read.
+ * The state a station event carries of the lot identity's worktree (D29): its git tree, that tree's hash and the lot
+ * base. None for a lot with no worktree, or whose worktree folder is gone. Throws when the tree cannot be read.
  */
 function treeStateOf(params: { worktree: string | null }): StationState {
 	const { worktree } = params
 	if (worktree === null || !existsSync(worktree)) return {}
 	const stateTree = computeStateTree(worktree)
-	return { stateHash: hashStateTree(stateTree), stateTree }
+	// a base that cannot be read is left out: no start and no end is refused over it
+	const lotBase = lotBaseNowOf({ worktree })?.commit
+	return { stateHash: hashStateTree(stateTree), stateTree, ...(lotBase && { lotBase }) }
 }
 
 /**

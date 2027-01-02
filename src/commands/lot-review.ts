@@ -28,6 +28,7 @@ import { parseRound, readArguments } from '../lib/review-rounds/round-arguments.
 import { readStandardLine } from '../lib/standard/read-standard-line.ts'
 import { reopenReviewReasonOf } from '../lib/store/reopen-lot.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
+import { driftUncheckedLineOf } from '../lib/tdd/drift-unchecked-reds.ts'
 import { testEvidenceOf } from '../lib/tdd/test-evidence.ts'
 import { unknownFailuresText } from '../lib/tdd/tests-record-rules.ts'
 import { readTestsRecord } from '../lib/tdd/tests-record.ts'
@@ -340,14 +341,19 @@ function checksLine(checks: ChangeRequestChecks | { refusal: string }): string {
 	})
 }
 
-/** What never goes on the change request page: the brief's goal and steps, tests, decisions, findings, standard. */
+/**
+ * What never goes on the change request page: the brief's goal and steps, tests, the reds taken with production not
+ * checked, decisions, findings, standard.
+ */
 function privateLines(place: LotPlace): string[] {
 	const folder = place.lotFolder
+	const unchecked = driftUncheckedLineOf({ worktree: place.worktree })
 	return [
 		'',
 		...briefLines(folder),
 		'',
 		testsLine({ folder, worktree: place.worktree }),
+		...(unchecked ? [unchecked] : []),
 		'',
 		LOT_REVIEW_LINES.decisions,
 		...orNone(

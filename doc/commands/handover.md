@@ -299,7 +299,9 @@ the merge queue runs and what its ruleset requires. Nothing is configured: a `ci
     cases (`dialecte tdd status --flags` lists them); cases whose only flag is `test code changed around it`
     and whose receipts are otherwise only unchanged are counted apart (a case flagged rollback or red after
     green never is), as
-    `helper code changed near unchanged cases (noise)`.
+    `helper code changed near unchanged cases (noise)`. Last, one line for the lot when a red was taken with
+    production not checked (`! reds taken with production not checked: <count> case(s): <case> (<why>); ...`,
+    each case under its package folder); it changes no gate, land or approve verdict.
   - `notes`: the lots file's `gates` text, as written; only on the cards printed before a run (the
     written card, a rehearsal's), never on the card after a real run.
 

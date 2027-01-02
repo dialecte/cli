@@ -5,11 +5,19 @@
 import { rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
+import { readEvents } from '../src/lib/events/read-events.ts'
+import { readPackageJson } from '../src/lib/package-json.ts'
+import { EDIT_STATIONS } from '../src/lib/store/next-station.constants.ts'
+import { walkStationOf } from '../src/lib/store/station-order.ts'
+import { STORE_FILES } from '../src/lib/store/store.constants.ts'
 import { GREEN_BALANCE_DETAILS } from '../src/lib/tdd/green-books.constants.ts'
+import { resolveTddBase } from '../src/lib/tdd/tdd-base.ts'
 import { rebuiltLot, tddIn } from './carry-tdd-workspace.ts'
+import { isWalkRecord } from './lot-station-workspace.ts'
 import { refusedLineOf } from './orphaned-reds-lot.ts'
 import { ADD_FILE, ADD_IMPORT, MOVE_REASON, REVISE_REASON } from './red-passed-to-lot.constants.ts'
 import { writeFiles } from './scratch-repository.ts'
+import { recordRaw } from './tdd-drift-lot.ts'
 import {
 	handToImplementer,
 	lotVerbIn,
@@ -61,7 +69,8 @@ export function write(params: { lot: RedPassedLot; files: Record<string, string>
 
 /**
  * `files`, production only, written by the lot's implementer: a running test-writer is handed over first, and the
- * implementer that call started is ended after, so the test files the scenario writes next are no station's.
+ * implementer that call started is ended after, so the test files the scenario writes next are no station's. With no
+ * implementer to start once an edit station has ended, the write is recorded as one implementer run, raw.
  */
 export async function writeProduction(params: {
 	lot: RedPassedLot
@@ -71,10 +80,39 @@ export async function writeProduction(params: {
 	const before = stationStartOf(root).run
 	await handToImplementer({ root })
 	const { name, run } = stationStartOf(root)
+	if (run === before) return writeAsImplementer({ ...params, name })
 	write(params)
-	if (run === before) return
 	const argv = ['station', name, 'end', 'implementer', '--run', run]
 	await lotVerbIn({ root, argv, now: new Date() })
+}
+
+/** `files` written; between a raw implementer start and end when an edit station of the lot has ended. */
+function writeAsImplementer(params: {
+	lot: RedPassedLot
+	files: Record<string, string>
+	name: string
+}): void {
+	const { root } = params.lot
+	const eventsFile = join(params.lot.lot.lotFolder, STORE_FILES.events)
+	const ended = readEvents({ file: eventsFile }).events.some(
+		(event) =>
+			event.kind === 'station.end' &&
+			!isWalkRecord(event) &&
+			EDIT_STATIONS.some((edit) => edit === walkStationOf(String(event.station))),
+	)
+	if (!ended) return write(params)
+	const base = resolveTddBase({ root, packageJson: readPackageJson(root) })
+	if ('failure' in base) throw new Error(base.failure)
+	const side = {
+		root,
+		lot: { name: params.name, eventsFile },
+		run: `written-${readEvents({ file: eventsFile }).events.length}`,
+		station: 'implementer',
+		fields: { lotBase: base.commit },
+	}
+	recordRaw({ ...side, kind: 'station.start' })
+	write(params)
+	recordRaw({ ...side, kind: 'station.end' })
 }
 
 export function remove(params: { lot: RedPassedLot; file: string }): void {

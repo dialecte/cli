@@ -86,3 +86,5 @@ export const LOST_PASS_OLDER_ACCEPT: RejudgeScenario = {
 
 /** When an older engine's healing wrote its accepted receipt. */
 export const HEALED_AT = '2026-11-23T10:00:00.000Z'
+/** A retirement signed after the accept line was written. */
+export const RETIRED_AFTER_ACCEPT_AT = '2026-11-24T10:00:00.000Z'

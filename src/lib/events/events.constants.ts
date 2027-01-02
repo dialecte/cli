@@ -63,7 +63,7 @@ const STATION_FIELDS: readonly string[] = [
 	'started',
 ]
 
-/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), the runner's `runner` attestation, why its check could not be made (`unchecked`), the state hash of the worktree at its start with the tree id behind it, and, on a judging or reopening start, the change and tests fingerprints of what it reads. */
+/** The fields a station start may carry: the station fields, the `ordered` mark the cli writes (NXT-1 D2), the runner's `runner` attestation, why its check could not be made (`unchecked`), the state hash of the worktree at its start with the tree id behind it and the lot base, and, on a judging or reopening start, the change and tests fingerprints of what it reads. */
 const STATION_START_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	ORDERED_FIELD,
@@ -71,6 +71,7 @@ const STATION_START_FIELDS: readonly string[] = [
 	UNCHECKED_FIELD,
 	'stateHash',
 	'stateTree',
+	'lotBase',
 	'change',
 	'tests',
 ]
@@ -80,6 +81,7 @@ const STATION_END_FIELDS: readonly string[] = [
 	...STATION_FIELDS,
 	'stateHash',
 	'stateTree',
+	'lotBase',
 	'change',
 	'tests',
 	'ledgerEntries',

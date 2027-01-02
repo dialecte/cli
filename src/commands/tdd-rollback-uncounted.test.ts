@@ -467,7 +467,7 @@ describe(
 				redSubRollback: tailOf(redSub.output).rollback,
 				redSubClause: tailOf(redSub.output).route.includes(ROLLBACK_NO_GREEN_ROUTE),
 				redSubClauseLiteral: redSub.output.includes(
-					'with no case green yet that passes here: give each file moved back a new content, run tdd green of a case whose red counts and that passes without those files (tdd red, then make it pass, if none has), then put the files back as they are now and run that tdd green again',
+					"with no case green yet that passes here: leave production as it is; in a lot, a person voids the red of each case whose receipts were taken at the later code, from its package's folder in the main checkout (lot voided '<file>::<case>' <reason> --by <person> --lot <lot>), then run tdd red again; a voided case needs a new red and its green, or a person's signature; for a package that is new in the lot there is no way yet: a person cannot sign for it from the main checkout",
 				),
 				greenFlagged: [greenFlagged.exitCode, caseLines(greenFlagged.output)],
 				greenFlaggedClause: tailOf(greenFlagged.output).route.includes(ROLLBACK_NO_GREEN_ROUTE),

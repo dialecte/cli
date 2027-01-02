@@ -13,6 +13,8 @@ describe('EVENT_FIELDS_BY_KIND: what a reused green reads', () => {
 	it.each([
 		{ kind: 'step.end', field: 'judged' },
 		{ kind: 'station.end', field: 'judgedKey' },
+		{ kind: 'station.start', field: 'lotBase' },
+		{ kind: 'station.end', field: 'lotBase' },
 	])('$kind → the reader keeps its $field', ({ kind, field }) => {
 		expect(EVENT_FIELDS_BY_KIND[kind]).toContain(field)
 	})

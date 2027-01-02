@@ -62,10 +62,12 @@ import { shellQuote, shellWord } from '../shell-quote.ts'
 import { readRecordedStandardLine, readStandardLine } from '../standard/read-standard-line.ts'
 import { STACK_CARD_LINE_NAME } from '../store/stack.constants.ts'
 import { readStack, stackTextOf } from '../store/stack.ts'
+import { workTreeHolding } from '../store/store-folder.ts'
 import { CHANGE_UNKNOWN } from '../tdd/accept-chain.constants.ts'
 import { ACCEPT_STANDING_NOTES } from '../tdd/accept-standing.constants.ts'
 import { caseLabel, ledgerCasesOf } from '../tdd/case-id.ts'
 import { countingReceipts, describeSkippedReceipts } from '../tdd/counting-receipts.ts'
+import { driftUncheckedLineOf } from '../tdd/drift-unchecked-reds.ts'
 import { writtenLinesOf } from '../tdd/duplicate-case-ids.ts'
 import {
 	entryNamesCase,
@@ -694,6 +696,8 @@ function tddSection(params: {
 		}),
 		...flagLines(ofChange),
 	)
+	const unchecked = driftUncheckedLineOf({ worktree: workTreeHolding({ from: root }) ?? root })
+	if (unchecked) lines.push(plainLine(unchecked))
 	return {
 		lines,
 		declarations:

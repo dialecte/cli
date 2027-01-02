@@ -23,7 +23,7 @@ import { caseLabel } from './case-id.ts'
 import { findCaseEntry, readDeclaredCases } from './lot-declaration.ts'
 import { readPackageDeclaration } from './package-declaration.ts'
 import { readProductionState } from './production-states.ts'
-import { readRetiredRedsOf } from './retired-reds.ts'
+import { readRetiredRedsOf, withoutRetired } from './retired-reds.ts'
 import {
 	appendEntries,
 	hashTestCode,
@@ -55,9 +55,10 @@ export function baseEvidenceCasesOf(params: {
 	hashes: CaseHashes
 }): BaseEvidenceCase[] {
 	const { ledger, retired, hashes } = params
+	const judging = withoutRetired({ ledger, retired })
 	return [...hashes.values()].flatMap(function candidateOf({ testCase, caseHash }) {
 		if (lastRedReceiptOf({ ledger, testCase, retired }) !== undefined) return []
-		const verdict = lastBaseVerdictOf({ ledger, testCase, caseHash })
+		const verdict = lastBaseVerdictOf({ ledger: judging, testCase, caseHash })
 		if (!verdict) return []
 		const shape = isRanGreenReason({ reason: verdict.reason ?? '' }) ? 'ran green' : 'revised'
 		return [{ testCase, caseHash, shape, was: verdictClassOf(verdict) }]
