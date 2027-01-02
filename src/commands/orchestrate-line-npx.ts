@@ -2,7 +2,6 @@
  * What `npx --no-install dialecte` would run in a folder (`npxRunsTheCli`): true only where npm would run the bin of
  * `@dialecte/cli`. Whatever the rule does not know is refused; no process is run and npm is never asked.
  */
-import { existsSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 
 import { manifestOf, textOf } from '../lib/cli-floor/running-cli.ts'
@@ -28,7 +27,7 @@ export function npxRunsTheCli(params: { folder: string }): boolean {
 	if (isPresent(join(folder, NPM_SETTINGS_FILE)) || isBelowWorkspace({ folder })) return false
 	if (manifest.name === CLI_PACKAGE) {
 		const bin = onlyCliBinOf({ manifest })
-		return bin !== undefined && existsSync(join(folder, bin))
+		return bin !== undefined && isExecutableFile(join(folder, bin))
 	}
 	return !offersOwnBin({ manifest }) && leadsToInstalledCli({ folder })
 }

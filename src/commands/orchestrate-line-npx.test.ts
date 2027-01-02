@@ -25,13 +25,18 @@ function writeManifest(params: { folder: string; manifest: object }): void {
 	writeAt({ root: params.folder, path: 'package.json', text: JSON.stringify(params.manifest) })
 }
 
+/** The `dist/cli.js` of the package at `folder`, with the file mode `mode`. */
+function writeBin(params: { folder: string; mode?: number }): void {
+	writeAt({ root: params.folder, path: 'dist/cli.js' })
+	chmodSync(join(params.folder, 'dist/cli.js'), params.mode ?? 0o755)
+}
+
 /** `node_modules/.bin/dialecte` of `folder`, leading to the bin of the installed package `name`. */
 function install(params: { folder: string; name?: string }): void {
 	const name = params.name ?? '@dialecte/cli'
 	const installed = join(params.folder, 'node_modules', name)
 	writeManifest({ folder: installed, manifest: { ...CLI_MANIFEST, name } })
-	writeAt({ root: installed, path: 'dist/cli.js' })
-	chmodSync(join(installed, 'dist/cli.js'), 0o755)
+	writeBin({ folder: installed })
 	mkdirSync(join(params.folder, 'node_modules/.bin'), { recursive: true })
 	symlinkSync(`../${name}/dist/cli.js`, join(params.folder, 'node_modules/.bin/dialecte'))
 }
@@ -69,12 +74,12 @@ const RUNS: Record<string, Build> = {
 	'F27 a package above that declares no workspaces': member('{"name":"parent"}'),
 	"F2 the cli's own package, without .bin": (root) => {
 		writeManifest({ folder: root, manifest: CLI_MANIFEST })
-		writeAt({ root, path: 'dist/cli.js' })
+		writeBin({ folder: root })
 		return root
 	},
 	"F2 the cli's own package with a string bin": (root) => {
 		writeManifest({ folder: root, manifest: { name: '@dialecte/cli', bin: 'dist/cli.js' } })
-		writeAt({ root, path: 'dist/cli.js' })
+		writeBin({ folder: root })
 		return root
 	},
 }
@@ -89,7 +94,7 @@ const DOES_NOT_RUN: Record<string, Build> = {
 	"F27 the cli's own package with two bin keys that name dialecte": (root) => {
 		const bin = { dialecte: 'dist/cli.js', 'x/dialecte': 'other.js' }
 		writeManifest({ folder: root, manifest: { ...CLI_MANIFEST, bin } })
-		writeAt({ root, path: 'dist/cli.js' })
+		writeBin({ folder: root })
 		writeAt({ root, path: 'other.js' })
 		return root
 	},
@@ -114,7 +119,7 @@ const DOES_NOT_RUN: Record<string, Build> = {
 	},
 	"F27 the cli's own package with an .npmrc": (root) => {
 		writeManifest({ folder: root, manifest: CLI_MANIFEST })
-		writeAt({ root, path: 'dist/cli.js' })
+		writeBin({ folder: root })
 		writeAt({ root, path: '.npmrc' })
 		return root
 	},
@@ -149,6 +154,11 @@ const DOES_NOT_RUN: Record<string, Build> = {
 		writeManifest({ folder: root, manifest: { name: 'pkg-a' } })
 		writeAt({ root, path: 'node_modules/.bin/dialecte' })
 		chmodSync(join(root, 'node_modules/.bin/dialecte'), 0o755)
+		return root
+	},
+	"F27 the cli's own package with a bin without the execute bit": (root) => {
+		writeManifest({ folder: root, manifest: CLI_MANIFEST })
+		writeBin({ folder: root, mode: 0o644 })
 		return root
 	},
 	"F27 the cli's own package without its bin file": (root) => {

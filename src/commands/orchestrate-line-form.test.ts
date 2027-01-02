@@ -65,6 +65,7 @@ function writeCliPackage(folder: string): void {
 		text: JSON.stringify({ name: '@dialecte/cli', bin: { dialecte: 'dist/cli.js' } }),
 	})
 	writeAt({ root: folder, path: 'dist/cli.js' })
+	chmodSync(join(folder, 'dist/cli.js'), 0o755)
 	writeAt({ root: folder, path: 'src/cli.ts' })
 }
 
@@ -72,7 +73,6 @@ function writeCliPackage(folder: string): void {
 function writeInstallingPackage(folder: string): void {
 	writeAt({ root: folder, path: 'package.json', text: JSON.stringify({ name: 'pkg-a' }) })
 	writeCliPackage(join(folder, 'node_modules/@dialecte/cli'))
-	chmodSync(join(folder, 'node_modules/@dialecte/cli/dist/cli.js'), 0o755)
 	mkdirSync(join(folder, 'node_modules/.bin'), { recursive: true })
 	symlinkSync('../@dialecte/cli/dist/cli.js', join(folder, 'node_modules/.bin/dialecte'))
 }
