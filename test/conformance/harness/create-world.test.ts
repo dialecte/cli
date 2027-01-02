@@ -15,7 +15,7 @@ import { delimiter, join, sep } from 'node:path'
 import { PRINT_AGENTS } from '../../../src/factory/runner/fallback/print-agents.constants.ts'
 import { PINNED_AGENTS } from '../../../src/factory/runner/pinned-agents.constants.ts'
 import { runCliProcess } from '../../forged-cli-run.ts'
-import { git, temporaryFolder } from '../../scratch-repository.ts'
+import { git, initializeRepository, temporaryFolder } from '../../scratch-repository.ts'
 import { createWorld } from './create-world.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -69,8 +69,24 @@ function resolved(params: { command: string; path: string }): string {
 	return found ?? ''
 }
 
+/** The subject, author date and committer date, in epoch seconds, of each commit of the repository. */
+function startDatesOf(repository: string): string {
+	return git({ root: repository, args: ['log', '--format=%s %at %ct'] })
+}
+
 afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
+})
+
+describe('initializeRepository', () => {
+	it('given a date, commits its chore: start on it, as author and as committer', () => {
+		const repository = initializeRepository({
+			root: temporaryFolder('dialecte-dated-'),
+			date: '2001-02-03T04:05:06Z',
+		})
+
+		expect(startDatesOf(repository)).toBe('chore: start 981173106 981173106\n')
+	})
 })
 
 describe('createWorld', { timeout: WORLD_CASE_TIMEOUT }, () => {
@@ -105,6 +121,15 @@ describe('createWorld', { timeout: WORLD_CASE_TIMEOUT }, () => {
 				},
 			),
 		).toEqual([])
+	})
+
+	it('commits its chore: start on one fixed date, as author and as committer', async () => {
+		const folder = realpathSync(temporaryFolder('dialecte-world-'))
+
+		const world = await createWorld({ folder })
+
+		// 2026-01-01T00:00:00Z: a commit on the clock would differ between worlds built in different seconds
+		expect(startDatesOf(world.repository)).toBe('chore: start 1767225600 1767225600\n')
 	})
 
 	it('puts its fake host first on the PATH, the host and its state inside the world', async () => {

@@ -94,12 +94,16 @@ export function cloneRepository(params: { origin: string; into: string }): strin
 	return params.into
 }
 
-/** A repository on `main` with one commit holding `files`, made in `root` (a folder of the test's own). */
+/**
+ * A repository on `main` with one commit holding `files`, made in `root` (a folder of the test's own). `date`, when
+ * given, is that commit's author and committer date, so its id does not change with the clock.
+ */
 export function initializeRepository(params: {
 	root: string
 	files?: Record<string, string>
+	date?: string
 }): string {
-	const { root } = params
+	const { root, date } = params
 	const files = params.files ?? {}
 	mkdirSync(root, { recursive: true })
 	// dialecte-allow raw-git-repository: the scratch helper itself, which gives the repository its identity below
@@ -109,7 +113,8 @@ export function initializeRepository(params: {
 	git({ root, args: ['config', 'commit.gpgsign', 'false'] })
 	writeFiles({ root, files: { 'README.md': 'scratch\n', ...files } })
 	git({ root, args: ['add', '-A'] })
-	git({ root, args: ['commit', '-q', '-m', 'chore: start'] })
+	const dates = date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : undefined
+	git({ root, args: ['commit', '-q', '-m', 'chore: start'], env: dates })
 	return root
 }
 
@@ -120,9 +125,17 @@ export function writeFiles(params: { root: string; files: Record<string, string>
 	}
 }
 
-/** Runs git in the repository; throws with its output when it fails. */
-export function git(params: { root: string; args: string[] }): string {
-	const result = spawnSync('git', params.args, { cwd: params.root, encoding: 'utf8' })
+/** Runs git in the repository, `env` added to this process's; throws with its output when it fails. */
+export function git(params: {
+	root: string
+	args: string[]
+	env?: Record<string, string>
+}): string {
+	const result = spawnSync('git', params.args, {
+		cwd: params.root,
+		env: { ...process.env, ...params.env },
+		encoding: 'utf8',
+	})
 	if (result.status !== 0)
 		throw new Error(`git ${params.args.join(' ')} failed: ${result.stderr}${result.stdout}`)
 	return result.stdout
