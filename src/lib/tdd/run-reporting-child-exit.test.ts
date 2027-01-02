@@ -15,7 +15,7 @@ import { runNodeCases } from './run-node-cases.ts'
 import { runPytestCases } from './run-pytest-cases.ts'
 import { runReportingChild } from './run-reporting-child.ts'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const FAILED_REPORT = JSON.stringify([
 	{
@@ -76,6 +76,36 @@ describe('runReportingChild judges the exit', () => {
 			failure: 'vitest was ended by a signal:',
 			tail: ['failed: /package/src/add.test.ts > bad'],
 		})
+	})
+})
+
+describe('runReportingChild tells how each process ended', () => {
+	const KILL = "process.kill(process.pid, 'SIGKILL')\nsetInterval(() => {}, 1000)"
+	const FILES = ['src/add.test.ts']
+
+	it.each([
+		{ end: 'reported', report: '[]', ending: 'process.exitCode = 0' },
+		{ end: 'failed', report: '[]', ending: 'process.exitCode = 1' },
+		{ end: 'signal', report: FAILED_REPORT, ending: KILL },
+	])('onRunnerEnd is called once, with $end', async ({ end, report, ending }) => {
+		const onRunnerEnd = vi.fn()
+		const run = {
+			root: temporaryFolder('dialecte-runner-exit-'),
+			files: FILES,
+			filter: 'all' as const,
+			onRunnerEnd,
+		}
+		const script = `require('node:fs').writeFileSync(process.env.DIALECTE_TDD_REPORT, ${JSON.stringify(report)})\n${ending}`
+
+		await runReportingChild({
+			runner: 'vitest',
+			command: process.execPath,
+			args: ['-e', script],
+			environment: {},
+			run,
+		})
+
+		expect(onRunnerEnd.mock.calls).toEqual([[{ files: FILES, end, modules: JSON.parse(report) }]])
 	})
 })
 
