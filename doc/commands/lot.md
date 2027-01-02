@@ -2075,8 +2075,9 @@ ledger: its production exists already, so every passing case would be refused at
    input-required one is refused naming `lot stop`; one canceled by its `abandoned.json` marker only is refused until
    the run its marker names ends; a committed or landed one has its work on main already.
 2. Start the new lot with `--from <lot>`. The start copies the source's ledger (and its `.dialecte/lot.json` when it
-   has one) into the new lot's folder, `carry/ledger.json` and `carry/lot.json`, with their sha256 in `carry.json`:
-   the source's worktree may be pruned afterwards. `--dry-run` names what it would carry and writes nothing.
+   has one) into the new lot's folder, `carry/ledger.json` and `carry/lot.json`, and the source lot folder's
+   retirements of reds (when it has any) into `carry/retirements.jsonl`, with their sha256 in `carry.json`: the
+   source's worktree may be pruned afterwards. A red a person retired in the source is not carried. `--dry-run` names what it would carry and writes nothing.
 3. Bring the work over (the cherry-pick), then run `dialecte tdd red` before any other production edit: a case's red
    is carried only when its test code is byte-identical to what the source's named green ran, as the source's own
    status counted it, and the lot's whole production surface reads as it did at that green. Any production edit before

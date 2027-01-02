@@ -635,7 +635,10 @@ function admitLot(params: {
 		return { refusal: resultOf({ exitCode: 2, lines: [designRefusal] }) }
 	// the lot's own worktree only: a review throwaway of the lot carries nothing (design B6)
 	const lotFolder = ownLotFolderOf({ cwd: root })
-	const carry = lotFolder === undefined ? undefined : readCarry({ lotFolder })
+	const carry =
+		lotFolder === undefined
+			? undefined
+			: readCarry({ lotFolder, package: readPackagePrefix({ root }) })
 	if (carry !== undefined && 'failure' in carry)
 		return { refusal: resultOf({ exitCode: 2, lines: [`tdd red: ${carry.failure}`] }) }
 	return { carry }
@@ -2316,7 +2319,8 @@ function readLotCarries(params: {
 
 /**
  * A case only the lot carry can prove: passing, of the change, with no counted receipt but refusals, no `accept` or
- * `revised` entry naming it, no `moved` decision. `judgePass` answers such a case `PROVES_NOTHING`.
+ * `revised` entry naming it, no `moved` decision, no retirement of its red in this lot (a case put back after one
+ * starts without proof). `judgePass` answers such a case `PROVES_NOTHING`.
  */
 function isLotCarryCandidate(params: {
 	context: TddContext
@@ -2330,6 +2334,7 @@ function isLotCarryCandidate(params: {
 	if (params.moved.has(caseLabel(testCase))) return false
 	if (findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' })) return false
 	if (findCaseEntry({ entries: params.revisions, testCase, list: 'revised' })) return false
+	if (retiredCutOf({ retired: params.context.retired, testCase: idOf(testCase) })) return false
 	return countingOfCase({
 		context: params.context,
 		testCase: idOf(testCase),

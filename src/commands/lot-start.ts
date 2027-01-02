@@ -60,6 +60,7 @@ import {
 	CARRY_DECLARATION_COPY_NAME,
 	CARRY_DRY_RUN_LINE,
 	CARRY_LEDGER_COPY_NAME,
+	CARRY_RETIREMENTS_COPY_NAME,
 	CARRY_SCHEMA,
 	CARRY_SIMULATE_USAGE,
 	CARRY_START_LINE,
@@ -1307,7 +1308,7 @@ export function writeStartRecordsTo(params: {
 	stack: StartStack | undefined
 	/** The first `keep` line of a start with `--keep` or a brief `keep`. */
 	keep?: KeepLine
-	/** `--from <lot>`: `carry.json` and the copies of the source's ledger and lot file. */
+	/** `--from <lot>`: `carry.json` and the copies of the source's ledger, lot file and retirements. */
 	carry?: CarrySource
 }): void {
 	const { folder, brief, risk, now, stack } = params
@@ -1327,8 +1328,8 @@ export function writeStartRecordsTo(params: {
 }
 
 /**
- * `carry.json` and `carry/ledger.json` (`carry/lot.json` when the source has a lot file), the bytes as the check read
- * them: `tdd red` reads only these copies, checked against the sha256 recorded beside them (FIX-receipt-carry-over D2).
+ * `carry.json` and `carry/ledger.json` (`carry/lot.json` when the source has a lot file, `carry/retirements.jsonl`
+ * when it holds retirements), the bytes as the check read them: `tdd red` reads only these copies, checked against the sha256 recorded beside them (FIX-receipt-carry-over D2).
  */
 function writeCarryRecords(params: { folder: string; carry: CarrySource; now: Date }): void {
 	const { folder, carry } = params
@@ -1337,6 +1338,8 @@ function writeCarryRecords(params: { folder: string; carry: CarrySource; now: Da
 	writeFileSync(join(copies, CARRY_LEDGER_COPY_NAME), carry.ledger.bytes)
 	if (carry.declaration !== undefined)
 		writeFileSync(join(copies, CARRY_DECLARATION_COPY_NAME), carry.declaration.bytes)
+	if (carry.retirements !== undefined)
+		writeFileSync(join(copies, CARRY_RETIREMENTS_COPY_NAME), carry.retirements.bytes)
 	const record: CarryFile = {
 		schema: CARRY_SCHEMA,
 		from: basename(carry.lot),
@@ -1344,6 +1347,7 @@ function writeCarryRecords(params: { folder: string; carry: CarrySource; now: Da
 		at: params.now.toISOString(),
 		ledger: carry.ledger.hash,
 		...(carry.declaration !== undefined && { declaration: carry.declaration.hash }),
+		...(carry.retirements !== undefined && { retirements: carry.retirements.hash }),
 		receipts: carry.receipts,
 	}
 	writeFileSync(join(folder, STORE_FILES.carry), recordText(record))

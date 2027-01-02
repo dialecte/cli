@@ -217,7 +217,9 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
             slice of that lot's green are byte-identical now: a red flagged carried (that red's
             flags kept, carried from <lot>: its red of <time>), whose green runs again; else refused
             not carried from <lot>: <why>, or carried from <lot>, but it passes on the base
-            production; carry.json or a copy of it unreadable or changed since the start refuses the
+            production; a red a person retired (lot gone, lot voided) is not carried, whether it was
+            retired in the canceled lot (not carried from <lot>: its red was retired by <who>) or in
+            this one; carry.json or a copy of it unreadable or changed since the start refuses the
             whole red run (exit 2, nothing recorded)
   log - each red and green run of a lot's own worktree is kept, one file per run, in tdd-runs in the
         lot folder: its arguments, exit, duration, each runner call and its whole output (outside a
@@ -545,9 +547,11 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     or a production file differs, naming it; the canceled lot proved it otherwise than by a red, holds no green of it,
     recorded no production state for that green, or its base no longer reads). A case accepted, revised, of the base
     or with a receipt of its own is judged exactly as without a source. Greens are never carried: `tdd green` runs
-    each carried case at today's tree. `carry.json`, `carry/ledger.json` or `carry/lot.json` in the lot folder
-    unreadable, missing or changed since the start (their sha256 recorded in `carry.json`) refuses the whole red run,
-    exit 2, naming the file, nothing recorded.
+    each carried case at today's tree. A red a person retired (`lot gone`, `lot voided`) is not carried: one retired
+    in the canceled lot is refused with `not carried from <lot>: its red was retired by <who>`, and a case whose red
+    is retired in the rebuilt lot carries nothing from then on. `carry.json`, `carry/ledger.json`, `carry/lot.json` or
+    `carry/retirements.jsonl` in the lot folder unreadable, missing or changed since the start (their sha256 recorded
+    in `carry.json`) refuses the whole red run, exit 2, naming the file, nothing recorded.
   - `green` runs the changed test files: each case needs a red receipt, its file, its test call and its
     test code as frozen, production changed since its red ("nothing in production changed since red"),
     and a pass. A case with a red receipt that the run gave no verdict in its project (its file failed to load

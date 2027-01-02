@@ -11,13 +11,17 @@ import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import {
 	CARRY_DECLARATION_COPY_NAME,
 	CARRY_LEDGER_COPY_NAME,
+	CARRY_RETIREMENTS_COPY_NAME,
 	CARRY_SCHEMA,
 } from '../store/carry-source.constants.ts'
 import { STORE_FILES } from '../store/store.constants.ts'
+import { lastRedReceiptOf } from './accept-evidence.ts'
 import { NOT_CARRIED, NOT_CARRIED_REASONS, CARRY_RECORD_FAILURES } from './carry-over.constants.ts'
+import { caseLabel } from './case-id.ts'
 import { caseProofOf } from './case-proof.ts'
 import { frozenHashOf, lastIndexOf, lastInvalidatingFreeze } from './case-status.ts'
 import { readDeclaredCases } from './lot-declaration.ts'
+import { retiredCutOf, retiredRedsIn } from './retired-reds.ts'
 import { hashTestCodeText, ledgerOfText } from './tdd-files.ts'
 import { DELETED_PRODUCTION_FILE, PYTHON_FILE_PATTERN } from './tdd.constants.ts'
 
@@ -29,6 +33,7 @@ import type {
 	CarryProof,
 	LotCarryParams,
 } from './carry-over.types.ts'
+import type { RetiredRed } from './retired-reds.types.ts'
 import type { LotCaseEntry, MovedCarry, TddEntry, TddFreeze } from './tdd.types.ts'
 
 /**
@@ -67,13 +72,22 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 	const { carry, testCase, root, dependencies } = params
 	const { ledger, acceptances, revisions } = carry
 	const { entries } = ledger
+	const retired = carry.retired ?? []
+	// asked first: a retired red is neither a proof to carry nor a missing green
+	const retirement = retirementOfLastRed({ ledger, testCase, retired })
+	if (retirement !== undefined)
+		return {
+			why: fillMessage({
+				template: NOT_CARRIED_REASONS.retired,
+				values: { by: retirement.by },
+			}),
+		}
 	const read = caseProofOf({
 		root,
 		ledger,
 		testCase,
 		current: { testFileHash: params.testFileHash, caseHash: params.caseHash, dependencies },
-		// another lot's ledger: its retirements are not read
-		declared: { acceptances, revisions, retired: [] },
+		declared: { acceptances, revisions, retired },
 	})
 	const { proof } = read
 	if (!proof) return { why: NOT_CARRIED_REASONS.noGreen }
@@ -103,6 +117,20 @@ function sourceProofOf(params: LotCarryParams): CarryProof | { why: string } {
 			: [],
 	)
 	return { proof, greens }
+}
+
+/** The retirement that cuts the source's newest red of the case; undefined when none reaches it. */
+function retirementOfLastRed(params: {
+	ledger: Carry['ledger']
+	testCase: LotCarryParams['testCase']
+	retired: readonly RetiredRed[]
+}): RetiredRed | undefined {
+	const { ledger, testCase, retired } = params
+	const cut = retiredCutOf({ retired, testCase })
+	const red = lastRedReceiptOf({ ledger, testCase })
+	if (cut === undefined || red === undefined || red.at > cut) return undefined
+	const label = caseLabel(testCase)
+	return retired.filter((line) => line.case === label && line.through === cut).at(-1)
 }
 
 /**
@@ -225,15 +253,20 @@ function notCarriedOf(params: { lot: string; why: string }): MovedCarry {
 }
 
 /**
- * The carry the lot of `lotFolder` was started with (`lot start --from`): `carry.json`, the ledger copy and the lot
- * file copy, each copy's sha256 checked against the record; undefined when the lot carries nothing (no `carry.json`).
+ * The carry the lot of `lotFolder` was started with (`lot start --from`): `carry.json`, the ledger copy, the lot file
+ * copy and the retirements copy (those of `package`), each copy's sha256 checked against the record; undefined when
+ * the lot carries nothing (no `carry.json`).
  * Any fault (a record unreadable or of another shape, a copy missing, changed since the start, or no ledger of this
  * cli) is a failure naming the file: `tdd red` then records nothing (D7).
  *
  * @intent read the records a rebuilt lot carries receipts from
  * @internal
  */
-export function readCarry(params: { lotFolder: string }): Carry | CarryFailure | undefined {
+export function readCarry(params: {
+	lotFolder: string
+	/** The package's path from the repository top: whose retirements are read. */
+	package: string
+}): Carry | CarryFailure | undefined {
 	const recordPath = join(params.lotFolder, STORE_FILES.carry)
 	if (!existsSync(recordPath)) return undefined
 	const record = carryFileOf(recordPath)
@@ -250,7 +283,13 @@ export function readCarry(params: { lotFolder: string }): Carry | CarryFailure |
 		hash: record.declaration,
 	})
 	if ('failure' in declaration) return declaration
-	return { from: record.from, ledger, ...declaration }
+	const retirements = readCarryRetirements({
+		file: join(copies, CARRY_RETIREMENTS_COPY_NAME),
+		hash: record.retirements,
+		package: params.package,
+	})
+	if ('failure' in retirements) return retirements
+	return { from: record.from, ledger, ...declaration, ...retirements }
 }
 
 /** `carry.json` at `path` when it holds a record of this cli's shape; the failure naming it otherwise. */
@@ -268,13 +307,14 @@ function carryFileOf(path: string): CarryFile | CarryFailure {
 
 function isCarryFile(value: unknown): value is CarryFile {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-	const { schema, from, ledger, declaration } = value as Record<string, unknown>
+	const { schema, from, ledger, declaration, retirements } = value as Record<string, unknown>
 	return (
 		schema === CARRY_SCHEMA &&
 		typeof from === 'string' &&
 		from !== '' &&
 		typeof ledger === 'string' &&
-		(declaration === undefined || typeof declaration === 'string')
+		(declaration === undefined || typeof declaration === 'string') &&
+		(retirements === undefined || typeof retirements === 'string')
 	)
 }
 
@@ -314,6 +354,23 @@ function readCarryDeclaration(params: {
 	if ('failure' in revisions)
 		return failureOf({ template: CARRY_RECORD_FAILURES.declaration, file, why: revisions.failure })
 	return { acceptances, revisions }
+}
+
+/**
+ * The retirements of `package` in their copy, checked against its recorded sha256; none when the start copied none. A
+ * copy without its record, or a record without its copy, is a failure naming the file.
+ */
+function readCarryRetirements(params: {
+	file: string
+	hash: string | undefined
+	package: string
+}): Pick<Carry, 'retired'> | CarryFailure {
+	const { file, hash } = params
+	if (hash === undefined)
+		return existsSync(file) ? failureOf({ template: CARRY_RECORD_FAILURES.unrecorded, file }) : {}
+	const checked = checkedCopyOf({ file, hash })
+	if (typeof checked !== 'string') return checked
+	return { retired: retiredRedsIn({ file, package: params.package }) }
 }
 
 function failureOf(params: { template: string; file: string; why?: string }): CarryFailure {

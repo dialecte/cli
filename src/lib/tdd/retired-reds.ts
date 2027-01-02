@@ -21,9 +21,15 @@ export function readRetiredReds(params: {
 	package: string
 }): RetiredRed[] {
 	if (params.lotFolder === undefined) return []
-	return readStoreLines<RetiredRedLine>({
+	return retiredRedsIn({
 		file: join(params.lotFolder, STORE_FILES.retirements),
+		package: params.package,
 	})
+}
+
+/** The retirements of `package` in the retirements file `file`, as `readRetiredReds` reads a lot folder's. */
+export function retiredRedsIn(params: { file: string; package: string }): RetiredRed[] {
+	return readStoreLines<RetiredRedLine>({ file: params.file })
 		.filter(
 			(line) =>
 				line.kind === RETIRED_STORE_KIND &&

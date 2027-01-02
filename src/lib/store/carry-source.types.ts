@@ -24,6 +24,8 @@ export type CarrySource = CarrySourceState & {
 	ledger: CarryRecord
 	/** The source's `.dialecte/lot.json`; absent when the lot has none. */
 	declaration?: CarryRecord
+	/** The source lot folder's `retirements.jsonl`; absent when the lot has none. */
+	retirements?: CarryRecord
 	/** The bases of the ledger's production states that git can read. */
 	bases: string[]
 	/** How many red receipts the ledger holds: what `tdd red` may carry. */
@@ -32,7 +34,8 @@ export type CarrySource = CarrySourceState & {
 
 /**
  * `carry.json`: the canceled lot a start carries receipts from, its state then, when, the sha256 of the copies beside
- * it (`carry/ledger.json`, `carry/lot.json` when the source had one) and how many red receipts the ledger holds.
+ * it (`carry/ledger.json`, `carry/lot.json` and `carry/retirements.jsonl` when the source had one) and how many red
+ * receipts the ledger holds.
  */
 export type CarryFile = {
 	schema: 1
@@ -41,6 +44,7 @@ export type CarryFile = {
 	at: string
 	ledger: string
 	declaration?: string
+	retirements?: string
 	receipts: number
 }
 

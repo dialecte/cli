@@ -10,7 +10,7 @@ export const NOT_CARRIED = 'not carried from {lot}: {why}'
 
 /**
  * Why a case is not carried; `{file}` the first file that differs (or the pytest file whose freeze recorded no
- * conftests), `{files}` the conftests that differ, `{kind}` what the source proved it by.
+ * conftests), `{files}` the conftests that differ, `{kind}` what the source proved it by, `{by}` who retired its red.
  */
 export const NOT_CARRIED_REASONS = {
 	callDiffers: 'its test call differs from the one the source proved',
@@ -20,6 +20,7 @@ export const NOT_CARRIED_REASONS = {
 	conftestsUnrecorded: 'the source recorded no conftests for its test file {file}',
 	notRed: 'the source proved it by {kind}: only a red is carried',
 	noGreen: 'the source holds no green of it to compare',
+	retired: 'its red was retired by {by}',
 	productionDiffers: 'the production file {file} differs from the one the source ran on',
 	unrecorded: 'the source recorded no production state for its green',
 	baseUnreadable: 'git cannot read the base the source measured its green from',
@@ -29,8 +30,9 @@ export const NOT_CARRIED_REASONS = {
 export const CARRIED_FLAG = 'carried'
 
 /**
- * Why the carry records of a lot (`carry.json`, `carry/ledger.json`, `carry/lot.json`) cannot be trusted: `tdd red`
- * refuses the whole run on any of them and records nothing. `{file}` the file, `{why}` the lot file's own fault.
+ * Why the carry records of a lot (`carry.json`, `carry/ledger.json`, `carry/lot.json`, `carry/retirements.jsonl`)
+ * cannot be trusted: `tdd red` refuses the whole run on any of them and records nothing. `{file}` the file, `{why}`
+ * the lot file's own fault.
  */
 export const CARRY_RECORD_FAILURES = {
 	notJson: 'the carry record {file} cannot be read (not JSON): nothing recorded',

@@ -238,6 +238,14 @@ describe('lot voided in the command map', () => {
 	})
 })
 
+describe('a retired red in the command map of tdd', () => {
+	it('the carried note says a retired red is not carried', () => {
+		const notes = (COMMAND_MAP.tdd.notes ?? []).filter((note) => note.startsWith('carried - '))
+
+		expect(notes.map((note) => /\bretired\b/.test(note))).toEqual([true])
+	})
+})
+
 describe('dialecte --help --json, renamed', () => {
 	it('every old form with its new one, the words after dialecte, in the table order', () => {
 		expect(helpJson().renamed).toEqual([

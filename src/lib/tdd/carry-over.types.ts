@@ -1,3 +1,4 @@
+import type { RetiredRed } from './retired-reds.types.ts'
 import type {
 	LotCaseEntry,
 	ProductionState,
@@ -7,14 +8,16 @@ import type {
 } from './tdd.types.ts'
 
 /**
- * What `tdd red` carries receipts from: the canceled lot's name, its ledger as `lot start --from` copied it, and the
- * lot file entries (`accept`, `revised`) that copy counted with.
+ * What `tdd red` carries receipts from: the canceled lot's name, its ledger as `lot start --from` copied it, the
+ * lot file entries (`accept`, `revised`) that copy counted with, and the package's retirements of reds.
  */
 export type Carry = {
 	from: string
 	ledger: TddLedger
 	acceptances: readonly LotCaseEntry[]
 	revisions: readonly LotCaseEntry[]
+	/** Absent when the start copied no retirements. */
+	retired?: readonly RetiredRed[]
 }
 
 /** Why `carry.json` or one of its copies is no carry: the file named, the reason in one line. */
