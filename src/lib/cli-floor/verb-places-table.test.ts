@@ -7,7 +7,7 @@
 import { LOT_CASE_LIST_VERBS } from '../../commands/lot.constants.ts'
 import { COMMAND_MAP } from '../command-map/command-map.constants.ts'
 import { verbOf } from '../command-map/command-surface.ts'
-import { VERB_PLACES } from './verb-places.constants.ts'
+import { NAMELESS_VERBS, VERB_PLACES } from './verb-places.constants.ts'
 
 import { describe, expect, it } from 'vitest'
 
@@ -141,5 +141,15 @@ describe('VERB_PLACES', () => {
 		expect(ROWS.filter((row) => row.verb === 'renew')).toEqual([
 			{ command: 'lot', verb: 'renew', place: 'workplace' },
 		])
+	})
+
+	it('stats is a plain anywhere row that names no lot: it reads every store', () => {
+		expect({
+			rows: ROWS.filter((row) => row.verb === 'stats'),
+			nameless: NAMELESS_VERBS,
+		}).toEqual({
+			rows: [{ command: 'lot', verb: 'stats', place: 'anywhere' }],
+			nameless: ['prune', 'stats'],
+		})
 	})
 })

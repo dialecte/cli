@@ -34,6 +34,7 @@ const SCHEMA_NAMES = [
 	'lot-report-kept.schema.json',
 	'lot-risk.schema.json',
 	'lot-session.schema.json',
+	'lot-stats.schema.json',
 	'lot-status.schema.json',
 	'orchestrate-gather.schema.json',
 	'orchestrate-lanes.schema.json',

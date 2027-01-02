@@ -47,6 +47,7 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot report <id> [--json]
   dialecte lot report --feature <name> [--simulated] [--json]
   dialecte lot report --kept [--json]
+  dialecte lot stats [--days <n>] [--json]
   dialecte lot export <id> <dir> [--json]
   dialecte lot brief <id> --from <brief.json> --by <who> --reason <text>
   dialecte lot describe <id> [--print] [--json]
@@ -1156,6 +1157,14 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            from its cards.log line), a kept lot marked kept; next: the lot's own next command, for a
            committed or canceled lot kept on purpose whose worktree or branch is left lot unkeep
            (prune would keep everything); a kept lot adds a kept line and kept in --json
+  stats - what the landed lots of the last --days <n> days used (a whole number from 1 to 3650,
+          default 30), from every store of the list and of the folder it runs from; reads files only
+          (no git, no process, nothing written): a row per risk class (median tokens and cost index
+          over the lots whose totals are exact, lower bounds and unknowns counted beside it), per
+          station (runs, tokens, index, time) and per tier (runs by how they were served), and the
+          reported money; a landed.json that does not read is counted apart; station runs only: a
+          session outside a station is not counted; --json { schema: 1, from, to, lots, byClass,
+          byStation, byTier, money, damaged, costWeights } under lot-stats.schema.json
   report --kept - every lot kept on purpose of every store of the list and of the folder it runs
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch
@@ -1314,10 +1323,10 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            the lot's worktree; scope: --add from the main checkout, where --by says; brief: where
            --by says (a path move or an appended lot from the main checkout); choice: where --by
            says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
-           anywhere; status: anywhere; session: anywhere; report: anywhere; prime: anywhere; result:
-           anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt: anywhere;
-           revised: anywhere; gone: --by from the main checkout, anywhere; voided: --by from the
-           main checkout, anywhere; moved: anywhere; mutation: anywhere
+           anywhere; status: anywhere; session: anywhere; report: anywhere; stats: anywhere; prime:
+           anywhere; result: anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt:
+           anywhere; revised: anywhere; gone: --by from the main checkout, anywhere; voided: --by
+           from the main checkout, anywhere; moved: anywhere; mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -1329,6 +1338,7 @@ exit codes:
   2  station: usage; refused (a field (an end without --run, or naming step, round or attempt), the lot state, --event with other fields, over 4,096 bytes, a review end without a verdict; a --reopen refused; a start the walk does not ask; a skip refused); --run naming no start
   1  report: --feature names no lot
   2  report: usage; unknown or ambiguous id
+  2  stats: usage (--days out of range, an id or a word, an unknown option)
   1  export: the check failed twice, nothing left
   2  export: usage; refused
   3  wait, result: input-required
@@ -1341,9 +1351,9 @@ exit codes:
 e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "a finding"
 ```
 
-Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `voided`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
+Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `voided`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `stats`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
-Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--handoff`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--handoff`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--days`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
 
 ## Where each verb runs
 
@@ -1395,6 +1405,7 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot status`                | anywhere                                                                |
 | `lot session`               | anywhere                                                                |
 | `lot report`                | anywhere                                                                |
+| `lot stats`                 | anywhere                                                                |
 | `lot prime`                 | anywhere                                                                |
 | `lot result`                | anywhere                                                                |
 | `lot wait`                  | anywhere                                                                |
@@ -2009,6 +2020,14 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     current folder, then the totals by station and by tier; simulated lots are counted apart and listed by
     `--simulated`; a lot whose folder is gone is listed from its `cards.log` line. Exit 1 when the feature names
     no lot, 2 for an unknown or ambiguous id.
+  - `dialecte lot stats [--days <n>] [--json]` says what landed lots used. It counts the lots whose landed fact
+    is dated within the last `<n>` days (30 by default), in every store of the store list and the current folder;
+    it reads files only (no git, no process, nothing written) and runs from any folder. A row per risk class gives
+    the median tokens and cost index over the lots whose totals are exact, with the lower bounds and unknowns
+    counted beside it; a row per station gives its runs, tokens, index and time; a row per tier says how many of
+    its runs were served as asked, mixed, by another model or unknown; the last rows give the reported money and,
+    when a `landed.json` does not read, the damaged line counting such files: their lots are in no figure. Only
+    station runs are counted: a session outside a station is not, and the text ends by saying so.
   - The hand-over card gains a `usage` row (tokens, agents, runs, agent time, and the report's command) when the
     hand-over folder is a lot folder holding a station event; `handover show --json` carries `usage`. A folder
     with no station event shows no row.

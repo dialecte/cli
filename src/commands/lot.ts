@@ -118,6 +118,7 @@ import {
 } from './lot-start.constants.ts'
 import { askedClassOf, finishStart, prepareStart, startLot } from './lot-start.ts'
 import { lotStation } from './lot-station.ts'
+import { lotStats } from './lot-stats.ts'
 import { lotStatus } from './lot-status.ts'
 import { lotStop } from './lot-stop.ts'
 import { runLotVerify } from './lot-verify.ts'
@@ -379,6 +380,7 @@ export function runLot(params: {
 	if (verb === 'station')
 		return lotStation({ cwd: params.cwd, argv: words, now: params.now, host: params.host })
 	if (verb === 'report') return lotReport({ cwd: params.cwd, argv: words, now: params.now })
+	if (verb === 'stats') return lotStats({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'export') return lotExport({ cwd: params.cwd, argv: words })
 	if (verb === 'forecast') return lotForecast({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'result')

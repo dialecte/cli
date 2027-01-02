@@ -1,0 +1,328 @@
+/**
+ * Which lots the statistics count (OB3a-1): the lots of every store of the store list and of the current folder's
+ * store whose landed fact is live and dated within the window. A damaged fact is counted apart; a stale one is none.
+ */
+import { realpathSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { createBriefWorkspace, writeStoreLot } from '../../../test/brief-workspace.ts'
+import { writeStoreListFile } from '../../../test/lot-stores.ts'
+import { effortLineOf, writeRiskLines } from '../../../test/risk-workspace.ts'
+import { temporaryFolder } from '../../../test/scratch-repository.ts'
+import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
+import { lotTotalOf } from '../events/token-totals.ts'
+import { LANDED_FILE, LANDED_SCHEMA } from '../landing/landed-record.constants.ts'
+import { OWN_COMMITS_FILE } from '../landing/own-commits.constants.ts'
+import { buildLotStats } from './lot-stats.ts'
+import { readLotStats } from './read-lot-stats.ts'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { BriefWorkspace } from '../../../test/brief-workspace.types.ts'
+import type { LotStats, StatsLot } from './lot-stats.types.ts'
+
+const NOW = new Date('2027-01-02T12:00:00.000Z')
+const DAYS = 30
+const FROM = '2026-12-03T12:00:00.000Z'
+const TO = '2027-01-02T12:00:00.000Z'
+
+const FIRST_DAY = '2026-12-03T13:00:00.000Z'
+const DAY_BEFORE = '2026-12-02T12:00:00.000Z'
+const LATER = '2026-12-20T09:00:00.000Z'
+/** The first day of the window, before the instant it starts. */
+const FIRST_DAY_TOO_EARLY = '2026-12-03T11:00:00.000Z'
+
+const TIP = 'a'.repeat(40)
+const OTHER_TIP = 'b'.repeat(40)
+
+afterEach(function restoreEnvironment() {
+	vi.unstubAllEnvs()
+})
+
+/** What a lot's folder records of its landing. */
+type Landing =
+	| { kind: 'landed'; at: string }
+	| { kind: 'never' }
+	| { kind: 'stale'; at: string }
+	| { kind: 'damaged' }
+
+type StoreSetup = {
+	repository: string
+	lots: { name: string; landing: Landing }[]
+}
+
+function writeLandedText(params: {
+	folder: string
+	how: 'host' | 'ancestor'
+	tip: string
+	at: string
+}) {
+	const { folder, how, tip, at } = params
+	writeFileSync(
+		join(folder, LANDED_FILE),
+		`${JSON.stringify({ schema: LANDED_SCHEMA, how, tip, base: 'main', at })}\n`,
+	)
+}
+
+function writeLanding(params: { folder: string; landing: Landing }): void {
+	const { folder, landing } = params
+	if (landing.kind === 'never') return
+	if (landing.kind === 'damaged') {
+		writeFileSync(join(folder, LANDED_FILE), '{ not json\n')
+		return
+	}
+	if (landing.kind === 'landed') {
+		writeLandedText({ folder, how: 'host', tip: TIP, at: landing.at })
+		return
+	}
+	// a fact by ancestry naming a commit the lot never made
+	writeFileSync(join(folder, OWN_COMMITS_FILE), `created ${TIP}\n`)
+	writeLandedText({ folder, how: 'ancestor', tip: OTHER_TIP, at: landing.at })
+}
+
+/** A repository whose store holds the lots, each with its landing. */
+function createStore(params: StoreSetup): BriefWorkspace {
+	const workspace = createBriefWorkspace({
+		repositoryFolder: params.repository,
+	})
+	for (const { name, landing } of params.lots) {
+		const folder = writeStoreLot({
+			workspace,
+			name,
+			scope: ['src/'],
+			repository: workspace.repository,
+		})
+		writeLanding({ folder, landing })
+	}
+	return workspace
+}
+
+/** A listed lot with no station run. */
+function listedLot(params: {
+	lot: string
+	repository: string
+	landedAt: string
+	riskClass?: StatsLot['riskClass']
+}): StatsLot {
+	return {
+		riskClass: null,
+		...params,
+		runs: [],
+		tokens: lotTotalOf({ totals: [] }),
+		costIndex: lotTotalOf({ totals: [] }),
+		money: [],
+	}
+}
+
+/** What the read gives for these lots, in this order: by the time landed, then by name. */
+function statsOf(params: { lots: StatsLot[]; damaged: number }): LotStats {
+	return buildLotStats({
+		from: FROM,
+		to: TO,
+		lots: params.lots,
+		damaged: params.damaged,
+	})
+}
+
+/** The read of the window; what the read threw when it did, so a case fails by its assertion. */
+function readFrom(params: { cwd: string }): LotStats | string {
+	try {
+		return readLotStats({ cwd: params.cwd, now: NOW, days: DAYS })
+	} catch (error) {
+		return String(error)
+	}
+}
+
+type ReadRow = {
+	name: string
+	stores: StoreSetup[]
+	/** The stores of the list, by position in `stores`. */
+	listed: number[]
+	/** The store whose repository the read runs in, by position; a folder outside every repository when left out. */
+	current?: number
+	lots: StatsLot[]
+	damaged: number
+}
+
+const LANDED_LOT = {
+	name: '0001-repo-a-first',
+	landing: { kind: 'landed', at: LATER },
+} as const
+const LISTED = listedLot({
+	lot: LANDED_LOT.name,
+	repository: 'repo-a',
+	landedAt: LATER,
+})
+
+const READ_ROWS: ReadRow[] = [
+	{
+		name: 'two stores: landed on the first day, the day before it, never, stale and damaged -> the first alone, damaged 1',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [
+					{
+						name: '0001-repo-a-first',
+						landing: { kind: 'landed', at: FIRST_DAY },
+					},
+					{
+						name: '0002-repo-a-before',
+						landing: { kind: 'landed', at: DAY_BEFORE },
+					},
+					{ name: '0003-repo-a-never', landing: { kind: 'never' } },
+				],
+			},
+			{
+				repository: 'repo-b',
+				lots: [
+					{ name: '0004-repo-b-stale', landing: { kind: 'stale', at: LATER } },
+					{ name: '0005-repo-b-damaged', landing: { kind: 'damaged' } },
+				],
+			},
+		],
+		listed: [0, 1],
+		lots: [
+			listedLot({
+				lot: '0001-repo-a-first',
+				repository: 'repo-a',
+				landedAt: FIRST_DAY,
+			}),
+		],
+		damaged: 1,
+	},
+	{
+		name: 'a lot of each of two listed stores -> both, each under its repository',
+		stores: [
+			{ repository: 'repo-a', lots: [LANDED_LOT] },
+			{
+				repository: 'repo-b',
+				lots: [
+					{
+						name: '0002-repo-b-second',
+						landing: { kind: 'landed', at: LATER },
+					},
+				],
+			},
+		],
+		listed: [0, 1],
+		lots: [
+			LISTED,
+			listedLot({
+				lot: '0002-repo-b-second',
+				repository: 'repo-b',
+				landedAt: LATER,
+			}),
+		],
+		damaged: 0,
+	},
+	{
+		name: 'dates in another order than the names -> the order of the time landed',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [
+					LANDED_LOT,
+					{ name: '0002-repo-a-earlier', landing: { kind: 'landed', at: FIRST_DAY } },
+				],
+			},
+		],
+		listed: [0],
+		lots: [
+			listedLot({ lot: '0002-repo-a-earlier', repository: 'repo-a', landedAt: FIRST_DAY }),
+			LISTED,
+		],
+		damaged: 0,
+	},
+	{
+		name: 'landed at one time, the store of the later name listed first -> the order of the names',
+		stores: [
+			{ repository: 'repo-a', lots: [LANDED_LOT] },
+			{
+				repository: 'repo-b',
+				lots: [{ name: '0002-repo-b-second', landing: { kind: 'landed', at: LATER } }],
+			},
+		],
+		listed: [1, 0],
+		lots: [LISTED, listedLot({ lot: '0002-repo-b-second', repository: 'repo-b', landedAt: LATER })],
+		damaged: 0,
+	},
+	{
+		name: 'landed on the first day of the window, before the instant it starts -> not counted',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [{ name: '0001-repo-a-early', landing: { kind: 'landed', at: FIRST_DAY_TOO_EARLY } }],
+			},
+		],
+		listed: [0],
+		lots: [],
+		damaged: 0,
+	},
+	{
+		name: 'damaged facts of two stores -> both counted, neither a lot',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [{ name: '0001-repo-a-x', landing: { kind: 'damaged' } }],
+			},
+			{
+				repository: 'repo-b',
+				lots: [{ name: '0002-repo-b-y', landing: { kind: 'damaged' } }],
+			},
+		],
+		listed: [0, 1],
+		lots: [],
+		damaged: 2,
+	},
+	{
+		name: "the current folder's store, in no list -> counted",
+		stores: [{ repository: 'repo-a', lots: [LANDED_LOT] }],
+		listed: [],
+		current: 0,
+		lots: [LISTED],
+		damaged: 0,
+	},
+	{
+		name: "the current folder's store, also listed -> counted once",
+		stores: [{ repository: 'repo-a', lots: [LANDED_LOT] }],
+		listed: [0],
+		current: 0,
+		lots: [LISTED],
+		damaged: 0,
+	},
+	{
+		name: 'a folder outside every repository and an empty list -> nothing',
+		stores: [{ repository: 'repo-a', lots: [LANDED_LOT] }],
+		listed: [],
+		lots: [],
+		damaged: 0,
+	},
+]
+
+describe('readLotStats: the lots counted', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(READ_ROWS)('$name', ({ stores, listed, current, lots, damaged }) => {
+		const workspaces = stores.map(createStore)
+		writeStoreListFile({
+			stores: listed.map((index) => realpathSync(workspaces[index].store)),
+		})
+		const folders = workspaces.map((workspace) => workspace.repository)
+		const outside = temporaryFolder('dialecte-stats-outside-')
+
+		expect(readFrom({ cwd: folders[current ?? -1] ?? outside })).toEqual(statsOf({ lots, damaged }))
+	})
+
+	it("a lot's risk class is the one its records hold", () => {
+		const workspace = createStore({
+			repository: 'repo-a',
+			lots: [LANDED_LOT],
+		})
+		writeRiskLines({
+			folder: join(workspace.store, LANDED_LOT.name),
+			lines: [effortLineOf({ effort: 'high', class: 'high' })],
+		})
+
+		expect(readFrom({ cwd: workspace.repository })).toEqual(
+			statsOf({ lots: [{ ...LISTED, riskClass: 'high' }], damaged: 0 }),
+		)
+	})
+})

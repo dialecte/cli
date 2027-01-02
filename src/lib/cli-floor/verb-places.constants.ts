@@ -73,6 +73,7 @@ export const VERB_PLACES = [
 	{ command: 'lot', verb: 'status', place: 'anywhere' },
 	{ command: 'lot', verb: 'session', place: 'anywhere' },
 	{ command: 'lot', verb: 'report', place: 'anywhere' },
+	{ command: 'lot', verb: 'stats', place: 'anywhere' },
 	{ command: 'lot', verb: 'prime', place: 'anywhere' },
 	{ command: 'lot', verb: 'result', place: 'anywhere' },
 	{ command: 'lot', verb: 'wait', place: 'anywhere' },
@@ -129,8 +130,8 @@ export const FORM_WORD_POSITIONS: Readonly<Record<string, number | undefined>> =
 /** The verbs whose refusals name the verb alone, never its form (the form is a step of the verb's own walk). */
 export const BARE_VERB_TEXTS: readonly string[] = ['station']
 
-/** The verbs that name no lot, whatever their words: their words are flags. */
-export const NAMELESS_VERBS: readonly string[] = ['prune']
+/** The verbs that name no lot, whatever their words: their words are flags and their values. */
+export const NAMELESS_VERBS: readonly string[] = ['prune', 'stats']
 
 /** The flag that asks for JSON: a refusal then answers `{ error, next: null }`. */
 export const JSON_FLAG = '--json'

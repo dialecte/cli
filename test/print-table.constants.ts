@@ -273,6 +273,12 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['report', FORGED_WORD, '--json'],
 	},
+	'lot stats': {
+		argv: ['stats', FORGED_WORD],
+		quotes: false,
+		reason: USAGE_ONLY,
+		json: ['stats', FORGED_WORD, '--json'],
+	},
 	'lot export': {
 		argv: ['export', FORGED_WORD, 'a-folder'],
 		quotes: true,

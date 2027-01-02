@@ -1,0 +1,158 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-stats.schema.json",
+	"$comment": "Output of `dialecte lot stats --json`, schema version 1.",
+	"title": "The answer of lot stats --json",
+	"type": "object",
+	"required": [
+		"schema",
+		"from",
+		"to",
+		"lots",
+		"byClass",
+		"byStation",
+		"byTier",
+		"money",
+		"damaged",
+		"costWeights"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"schema": { "const": 1 },
+		"from": { "type": "string" },
+		"to": { "type": "string" },
+		"lots": { "type": "array", "items": { "$ref": "#/$defs/lot" } },
+		"byClass": { "type": "array", "items": { "$ref": "#/$defs/classRow" } },
+		"byStation": { "type": "array", "items": { "$ref": "#/$defs/stationRow" } },
+		"byTier": { "type": "array", "items": { "$ref": "#/$defs/tierRow" } },
+		"money": { "type": "array", "items": { "$ref": "#/$defs/money" } },
+		"damaged": {
+			"description": "The landed.json files that did not read: such a lot is counted here and is not among lots.",
+			"type": "integer",
+			"minimum": 0
+		},
+		"costWeights": { "$ref": "#/$defs/costWeights" }
+	},
+	"$defs": {
+		"count": { "type": "integer", "minimum": 0 },
+		"figure": { "type": ["number", "null"] },
+		"lotTotal": {
+			"type": "object",
+			"required": ["value", "exact", "notExact", "stations"],
+			"additionalProperties": false,
+			"properties": {
+				"value": { "$ref": "#/$defs/figure" },
+				"exact": { "type": "boolean" },
+				"notExact": { "$ref": "#/$defs/count" },
+				"stations": { "$ref": "#/$defs/count" }
+			}
+		},
+		"total": {
+			"type": "object",
+			"required": ["value", "exactness"],
+			"additionalProperties": false,
+			"properties": {
+				"value": { "$ref": "#/$defs/figure" },
+				"exactness": { "enum": ["exact", "atLeast", "unknown"] }
+			}
+		},
+		"money": {
+			"type": "object",
+			"required": ["currency", "amount"],
+			"additionalProperties": false,
+			"properties": {
+				"currency": { "type": "string" },
+				"amount": { "type": "number" },
+				"unknownStations": { "$ref": "#/$defs/count" }
+			}
+		},
+		"lot": {
+			"description": "One landed lot of the window and what its station runs used.",
+			"type": "object",
+			"required": ["lot", "repository", "landedAt", "riskClass", "tokens", "costIndex", "money"],
+			"additionalProperties": false,
+			"properties": {
+				"lot": { "type": "string" },
+				"repository": { "type": "string" },
+				"landedAt": { "type": "string" },
+				"riskClass": { "enum": ["light", "medium", "high", null] },
+				"tokens": { "$ref": "#/$defs/lotTotal" },
+				"costIndex": { "$ref": "#/$defs/lotTotal" },
+				"money": { "type": "array", "items": { "$ref": "#/$defs/money" } }
+			}
+		},
+		"spread": {
+			"description": "Over the exact lots alone, the lower bounds and unknowns counted beside them.",
+			"type": "object",
+			"required": ["median", "lowest", "highest", "exact", "lowerBound", "unknown"],
+			"additionalProperties": false,
+			"properties": {
+				"median": { "$ref": "#/$defs/figure" },
+				"lowest": { "$ref": "#/$defs/figure" },
+				"highest": { "$ref": "#/$defs/figure" },
+				"exact": { "$ref": "#/$defs/count" },
+				"lowerBound": { "$ref": "#/$defs/count" },
+				"unknown": { "$ref": "#/$defs/count" }
+			}
+		},
+		"classRow": {
+			"type": "object",
+			"required": ["riskClass", "lots", "tokens", "costIndex"],
+			"additionalProperties": false,
+			"properties": {
+				"riskClass": { "enum": ["light", "medium", "high", "unknown"] },
+				"lots": { "$ref": "#/$defs/count" },
+				"tokens": { "$ref": "#/$defs/spread" },
+				"costIndex": { "$ref": "#/$defs/spread" }
+			}
+		},
+		"stationRow": {
+			"type": "object",
+			"required": ["station", "runs", "tokens", "costIndex", "seconds"],
+			"additionalProperties": false,
+			"properties": {
+				"station": { "type": "string" },
+				"runs": { "$ref": "#/$defs/count" },
+				"tokens": { "$ref": "#/$defs/total" },
+				"costIndex": { "$ref": "#/$defs/total" },
+				"seconds": { "$ref": "#/$defs/figure" }
+			}
+		},
+		"served": {
+			"description": "How many runs were served under each word.",
+			"type": "object",
+			"required": ["asked", "mixed", "other", "unknown"],
+			"additionalProperties": false,
+			"properties": {
+				"asked": { "$ref": "#/$defs/count" },
+				"mixed": { "$ref": "#/$defs/count" },
+				"other": { "$ref": "#/$defs/count" },
+				"unknown": { "$ref": "#/$defs/count" }
+			}
+		},
+		"tierRow": {
+			"type": "object",
+			"required": ["tier", "runs", "served", "tokens", "costIndex"],
+			"additionalProperties": false,
+			"properties": {
+				"tier": { "enum": ["fast", "standard", "strong", "frontier", "unknown"] },
+				"runs": { "$ref": "#/$defs/count" },
+				"served": { "$ref": "#/$defs/served" },
+				"tokens": { "$ref": "#/$defs/total" },
+				"costIndex": { "$ref": "#/$defs/total" }
+			}
+		},
+		"costWeights": {
+			"description": "The weight per tier the cost indexes were computed with.",
+			"type": "object",
+			"required": ["fast", "standard", "strong", "frontier"],
+			"additionalProperties": false,
+			"properties": {
+				"fast": { "type": "number" },
+				"standard": { "type": "number" },
+				"strong": { "type": "number" },
+				"frontier": { "type": "number" }
+			}
+		}
+	}
+}
