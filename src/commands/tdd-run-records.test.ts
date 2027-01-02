@@ -1,6 +1,6 @@
 /** Each `tdd red` and `tdd green` of a lot's worktree is kept in the lot folder, one record per run. */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { existingBehaviourLot } from '../../test/accept-standing-lot.ts'
 import { reviewThrowawayOf } from '../../test/carry-tdd-workspace.ts'
@@ -20,7 +20,30 @@ import { createLotVitestPackage } from '../../test/tdd-store-lot-package.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { runTdd } from './tdd.ts'
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** The other run's record, written at the asked path just before the next publish of a run record; none: no seam. */
+const meanwhile = vi.hoisted((): { text: string | undefined } => ({ text: undefined }))
+
+// passes through, but for the armed case: another run takes the number between the listing and the publish
+vi.mock('../lib/store/publish.ts', async function takeTheNumberFirst(importOriginal) {
+	const original = await importOriginal<typeof import('../lib/store/publish.ts')>()
+	return {
+		...original,
+		publishOnce(params: Parameters<typeof original.publishOnce>[0]): boolean {
+			const { text } = meanwhile
+			if (text !== undefined && basename(dirname(params.path)) === 'tdd-runs') {
+				meanwhile.text = undefined
+				writeFileSync(params.path, text)
+			}
+			return original.publishOnce(params)
+		},
+	}
+})
+
+beforeEach(function disarm() {
+	meanwhile.text = undefined
+})
 
 type RunRecord = {
 	steps: { name: string; files: number; failed: boolean; durationMs: number }[]
@@ -119,6 +142,23 @@ describe('the record of a run', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 		expect(answer.warnings).toEqual([expect.stringContaining('tdd-runs')])
 	})
 
+	it('a number taken between the listing and the write → the next one, the record there unchanged', async () => {
+		const { root, lotFolder } = runLot([RUN_FAILING_CALL])
+		meanwhile.text = 'another run'
+
+		const red = await ran({ root, argv: ['red'] })
+
+		expect({
+			names: recordNames(lotFolder),
+			first: readFileSync(join(lotFolder, 'tdd-runs', '1.json'), 'utf8'),
+			warnings: red.warnings,
+		}).toEqual({ names: ['1.json', '2.json'], first: 'another run', warnings: [] })
+		expect(recordOf({ lotFolder, run: 2 })).toMatchObject({
+			run: 2,
+			output: red.output.split('\n'),
+		})
+	})
+
 	it('a red that asks the lot base, then one that does not → two steps, then one', async () => {
 		const { root, lotFolder } = runLot([RUN_PASSING_CALL])
 
@@ -126,7 +166,7 @@ describe('the record of a run', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 		writeFiles({ root, files: { [RUN_TEST_FILE]: runTestText([RUN_FAILING_CALL]) } })
 		await ran({ root, argv: ['red'] })
 
-		const step = { files: 1, failed: expect.any(Boolean), durationMs: expect.any(Number) }
+		const step = { files: 1, failed: false, durationMs: expect.any(Number) }
 		expect(recordOf({ lotFolder, run: 1 }).steps).toEqual([
 			{ ...step, name: 'tdd red: vitest' },
 			{ ...step, name: 'tdd red on the lot base: vitest' },
