@@ -16,6 +16,16 @@ export const BUILD_FOLDER_PREFIX = 'dialecte-dist.build-'
 /** The file moved into `dist/` last: the cli's bin, so it never runs ahead of the files it loads. */
 export const LAST_SWAPPED_FILE = 'cli.js'
 
+/** The one platform a file another process has open cannot be renamed over. */
+export const HELD_FILE_PLATFORM = 'win32'
+
+/** What a rename answers there while a process has the file open. */
+export const HELD_FILE_CODES: readonly string[] = ['EPERM', 'EACCES', 'EBUSY']
+
+/** How long one file of `dist/` is waited for, and the pause between two tries. */
+export const HELD_FILE_WAIT_MS = 5_000
+export const HELD_FILE_PAUSE_MS = 25
+
 /** The flag tsup takes the out folder with, and every spelling of it. */
 export const OUT_DIR_FLAG = '--out-dir'
 export const OUT_DIR_FLAGS: readonly string[] = [OUT_DIR_FLAG, '--outDir', '-d']
