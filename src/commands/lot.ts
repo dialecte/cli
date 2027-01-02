@@ -111,6 +111,7 @@ import { LOT_RISK_EFFORT_OPTION, LOT_RISK_VALUE_OPTIONS } from './lot-risk.const
 import { runLotRisk } from './lot-risk.ts'
 import { runLotScope } from './lot-scope.ts'
 import { lotSession } from './lot-session.ts'
+import { runLotSettings } from './lot-settings.ts'
 import {
 	START_EFFORT_ATTEMPTS,
 	START_EFFORT_PROMPT,
@@ -408,6 +409,7 @@ export function runLot(params: {
 			now: params.now,
 			...(params.host !== undefined && { seams: { host: params.host } }),
 		})
+	if (verb === 'settings') return runLotSettings({ cwd: params.cwd, argv: words, now: params.now })
 	if (verb === 'keep' || verb === 'unkeep')
 		return runLotKeepDecision({ cwd: params.cwd, argv: [verb, ...words], now: params.now })
 	const reviewRound = runReviewRoundVerb({ cwd: params.cwd, verb, words, now: params.now })

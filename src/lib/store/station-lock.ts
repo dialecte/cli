@@ -23,6 +23,18 @@ import type { StationLockRun, UnderStationLockParams } from './station-lock.type
 export function underStationLock<Value>(
 	params: UnderStationLockParams<Value>,
 ): StationLockRun<Value> {
+	const { lotFolder, work } = params
+	return underStationLockFor({ lotFolder, work, verb: STATION_VERB })
+}
+
+/**
+ * `underStationLock` for a verb other than `lot station`: the same lock, its busy line naming `verb`.
+ *
+ * @internal
+ */
+export function underStationLockFor<Value>(
+	params: UnderStationLockParams<Value> & { verb: string },
+): StationLockRun<Value> {
 	const lockPath = join(params.lotFolder, STATION_LOCK_FILE)
 	let take: PidLockTake
 	try {
@@ -39,7 +51,7 @@ export function underStationLock<Value>(
 			refused: fillMessage({
 				template,
 				values: {
-					verb: STATION_VERB,
+					verb: params.verb,
 					lot: basename(params.lotFolder),
 					pid: String(pid),
 					started: started ?? '',

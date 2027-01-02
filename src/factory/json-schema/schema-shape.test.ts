@@ -56,6 +56,7 @@ describe('every shipped schema against the subset (T-4)', () => {
 				'lot-report-kept.schema.json',
 				'lot-risk.schema.json',
 				'lot-session.schema.json',
+				'lot-settings.schema.json',
 				'lot-stats.schema.json',
 				'lot-status.schema.json',
 				'orchestrate-gather.schema.json',

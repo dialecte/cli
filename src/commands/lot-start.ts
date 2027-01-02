@@ -2,7 +2,8 @@
  * `dialecte lot start <brief.json> [--effort low|medium|high] [--by <who> --reason <text>] [--simulate <scenario>]
  * [--dry-run] [--json]`: checks the brief, derives the scope's risk class (an effort below it needs `--by` and
  * `--reason`), claims an index, publishes the lot folder with its `risk.jsonl`, makes the worktree and its link (33S
- * section 5, `lot start`, in order; 33L1 section 5). A simulated start records the overlap and branch findings instead of refusing, copies the scenario
+ * section 5, `lot start`, in order; 33L1 section 5). A real start pins the hashes of the repository's settings in the
+ * lot's records; refused settings stop it. A simulated start records the overlap and branch findings instead of refusing, copies the scenario
  * into the lot and makes no worktree, branch or link (33S section 8). Each step
  * is an exported function, so the race of two starts can be played in a forced order.
  */
@@ -53,6 +54,8 @@ import {
 	RISK_GO_AHEAD_PART,
 	RISK_SCHEMA,
 } from '../lib/risk/risk.constants.ts'
+import { settingsPinOf } from '../lib/settings-pin/settings-pin.ts'
+import { appendSettingsRecords } from '../lib/settings-pin/settings-record.ts'
 import { bootstrapSkills } from '../lib/skills/bootstrap-skills.ts'
 import { BRIEF_EFFORTS } from '../lib/store/brief.constants.ts'
 import { briefRepositoryOf, checkBrief, overlapHoldOf } from '../lib/store/brief.ts'
@@ -157,6 +160,7 @@ import type { StepHandle, WorktreeAddParts } from '../lib/events/record-step.typ
 import type { MetLotsSettled } from '../lib/landing/met-lots.types.ts'
 import type { PrintedText } from '../lib/print/print.types.ts'
 import type { RiskDerivation } from '../lib/risk/risk.types.ts'
+import type { SettingsPin } from '../lib/settings-pin/settings-pin.types.ts'
 import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type {
 	CarryFile,
@@ -186,6 +190,7 @@ import type {
 	StartGoAhead,
 	StartRisk,
 	StartSeams,
+	StartSettings,
 	StartStack,
 	SymlinkFunction,
 } from './lot-start.types.ts'
@@ -360,6 +365,13 @@ function prepareStartChecks(params: {
 	} catch (error) {
 		return { exit: thrownOutput({ error, json }), settle: checked.settle }
 	}
+	// the last check, read once: what is checked here is what the start pins; a simulated lot has no pin
+	const settings = simulation === undefined ? settingsPinOf({ root: brief.repository }) : undefined
+	if (settings !== undefined && 'refused' in settings)
+		return {
+			exit: lotRefusalExit({ lines: [settings.refused], json }),
+			settle: checked.settle,
+		}
 	return {
 		prepared: {
 			brief,
@@ -379,6 +391,7 @@ function prepareStartChecks(params: {
 			stack,
 			keep,
 			carry,
+			settings,
 			settle: checked.settle,
 		},
 	}
@@ -713,6 +726,7 @@ function sweptStartOf(params: { prepared: PreparedStart; risk: StartRisk }): Com
 				stack: prepared.stack,
 				keep: prepared.keep,
 				carry: prepared.carry,
+				settings: prepared.settings,
 			})
 		} catch (error) {
 			return thrownOutput({ error, json })
@@ -1005,6 +1019,8 @@ function startChecked(params: {
 	keep: KeepLine | undefined
 	/** `--from <lot>`: the canceled lot whose receipts ride the publish rename (never with a simulation). */
 	carry: CarrySource | undefined
+	/** The settings the start checked, pinned in the lot's records (never with a simulation). */
+	settings: SettingsPin | undefined
 }): CommandResult {
 	const { brief, now, seams, json, simulation, risk, stack, keep, carry } = params
 	const store = locateStore({ from: brief.repository })?.store
@@ -1053,7 +1069,16 @@ function startChecked(params: {
 		...(simulation === undefined
 			? {
 					beforeIdentity: function writeStartRecords(temporary: string) {
-						writeStartRecordsTo({ folder: temporary, brief, risk, now, stack, keep, carry })
+						writeStartRecordsTo({
+							folder: temporary,
+							brief,
+							risk,
+							now,
+							stack,
+							keep,
+							carry,
+							settings: params.settings && { pin: params.settings, lot: name, store },
+						})
 					},
 				}
 			: keep !== undefined && {
@@ -1298,7 +1323,7 @@ function riskLinesOf(params: {
 
 /**
  * The records a real start publishes with its folder: its risk lines, accepted overlaps, plan entry and stack, and the
- * first line of its keep when given (KEEP 3.4).
+ * first line of its keep when given (KEEP 3.4), and the pin of its settings.
  *
  * @internal
  */
@@ -1312,8 +1337,10 @@ export function writeStartRecordsTo(params: {
 	keep?: KeepLine
 	/** `--from <lot>`: `carry.json` and the copies of the source's ledger, lot file and retirements. */
 	carry?: CarrySource
+	/** The settings to pin: one line in the folder, one in the git common folder under the lot's name. */
+	settings?: StartSettings
 }): void {
-	const { folder, brief, risk, now, stack } = params
+	const { folder, brief, risk, now, stack, settings } = params
 	writeStartRiskLines({ folder, risk, now })
 	// the lot is never visible without its keep: the line rides the publish rename with the risk lines
 	if (params.keep !== undefined) appendKeepLine({ lotFolder: folder, line: params.keep })
@@ -1327,6 +1354,15 @@ export function writeStartRecordsTo(params: {
 			record: { schema: STACK_SCHEMA, parent: stack.parent },
 		})
 	if (params.carry !== undefined) writeCarryRecords({ folder, carry: params.carry, now })
+	if (settings !== undefined)
+		appendSettingsRecords({
+			lotFolder: folder,
+			lot: settings.lot,
+			commonFolder: dirname(settings.store),
+			at: now.toISOString(),
+			entry: { op: 'pin' },
+			pin: settings.pin,
+		})
 }
 
 /**

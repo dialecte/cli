@@ -237,6 +237,11 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		argv: ['scope', FORGED_WORD, '--drop', 'a.md', '--by', 'a-person', '--reason', 'a reason'],
 		quotes: true,
 	},
+	'lot settings': {
+		argv: ['settings', FORGED_WORD],
+		quotes: true,
+		json: ['settings', FORGED_WORD, '--json'],
+	},
 	'lot keep': {
 		argv: ['keep', FORGED_WORD, '--by', 'a-person', '--reason', 'a reason'],
 		quotes: true,

@@ -6,6 +6,7 @@ import type {
 	WriteGitConfigFunction,
 } from '../lib/landing/own-commits.types.ts'
 import type { RiskDerivation } from '../lib/risk/risk.types.ts'
+import type { SettingsPin } from '../lib/settings-pin/settings-pin.types.ts'
 import type { BriefEffort, CheckedBrief } from '../lib/store/brief.types.ts'
 import type { CarrySource } from '../lib/store/carry-source.types.ts'
 import type { KeepLine } from '../lib/store/keep-decisions.types.ts'
@@ -116,9 +117,14 @@ export type PreparedStart = {
 	keep: KeepLine | undefined
 	/** `--from <lot>`: the canceled lot the start carries receipts from, as checked; none without. */
 	carry: CarrySource | undefined
+	/** The settings of the brief's repository as checked, for the lot's pin; none for a simulated start. */
+	settings: SettingsPin | undefined
 	/** What the settle of the lots the scope met found (FIX-start-settles-landed); none when none was met. */
 	settle: MetLotsSettled | undefined
 }
+
+/** The pin a real start writes: the settings as checked, the lot's name and its store. */
+export type StartSettings = { pin: SettingsPin; lot: string; store: string }
 
 /** The parent of a stacked start (`--on`): its lot name. Where the lot forks is read from git when it lands. */
 export type StartStack = { parent: string }

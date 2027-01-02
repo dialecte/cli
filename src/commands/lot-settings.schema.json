@@ -1,0 +1,204 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "lot-settings.schema.json",
+	"$comment": "Output of `dialecte lot settings <id> --json`, schema version 1, and the lines of its two records.",
+	"title": "The answer of lot settings --json",
+	"$ref": "#/$defs/json",
+	"$defs": {
+		"json": {
+			"description": "The two settings records of a lot; no personal hash.",
+			"type": "object",
+			"required": ["schema", "lot", "repository", "personal", "personalUnreadable"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"lot": {
+					"type": "string"
+				},
+				"repository": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/repositoryRecord"
+					}
+				},
+				"personal": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/personalChange"
+					}
+				},
+				"personalUnreadable": {
+					"type": "integer",
+					"minimum": 0
+				}
+			}
+		},
+		"repositoryRecord": {
+			"description": "One line of a lot folder's settings records.",
+			"oneOf": [
+				{
+					"$ref": "#/$defs/pinRecord"
+				},
+				{
+					"$ref": "#/$defs/runRecord"
+				},
+				{
+					"$ref": "#/$defs/repinRecord"
+				}
+			]
+		},
+		"pinRecord": {
+			"description": "The settings pinned at a lot's start.",
+			"type": "object",
+			"required": ["schema", "at", "op", "code", "profiles", "policy"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"op": {
+					"const": "pin"
+				},
+				"code": {
+					"type": "string"
+				},
+				"profiles": {
+					"type": "string"
+				},
+				"policy": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"runRecord": {
+			"description": "The settings of a station start.",
+			"type": "object",
+			"required": ["schema", "at", "op", "run", "code", "profiles", "policy"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"op": {
+					"const": "run"
+				},
+				"run": {
+					"type": "string"
+				},
+				"code": {
+					"type": "string"
+				},
+				"profiles": {
+					"type": "string"
+				},
+				"policy": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"repinRecord": {
+			"description": "The settings a person pinned anew.",
+			"type": "object",
+			"required": ["schema", "at", "op", "by", "reason", "code", "profiles", "policy"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"op": {
+					"const": "repin"
+				},
+				"by": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				},
+				"code": {
+					"type": "string"
+				},
+				"profiles": {
+					"type": "string"
+				},
+				"policy": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"personalRecord": {
+			"description": "One line of a lot's personal records, kept on this machine: in no output.",
+			"type": "object",
+			"required": ["schema", "at", "op", "personal"],
+			"additionalProperties": false,
+			"properties": {
+				"schema": {
+					"const": 1
+				},
+				"at": {
+					"type": "string"
+				},
+				"op": {
+					"enum": ["pin", "run", "repin"]
+				},
+				"run": {
+					"type": "string"
+				},
+				"personal": {
+					"type": "string"
+				}
+			}
+		},
+		"personalChange": {
+			"description": "A personal record as shown: changed or not against the one before it.",
+			"type": "object",
+			"required": ["at", "op", "changed"],
+			"additionalProperties": false,
+			"properties": {
+				"at": {
+					"type": "string"
+				},
+				"op": {
+					"enum": ["pin", "run", "repin"]
+				},
+				"run": {
+					"type": "string"
+				},
+				"changed": {
+					"type": "boolean"
+				}
+			}
+		}
+	}
+}

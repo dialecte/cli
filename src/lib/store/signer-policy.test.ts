@@ -54,6 +54,8 @@ const FORMS_OF_USAGE: Record<string, Partial<Record<SignerForm, SignerPolicy>>> 
 	},
 	'lot decide': { 'decide.fixed': 'person-or-orchestrator' },
 	'plan mark': { 'plan.mark': 'person-or-orchestrator' },
+	// the cast: the form joins the policy's own type
+	'lot settings': { ['settings.repin' as SignerForm]: 'person' },
 }
 
 /** Every usage line of the command map that names `--by`. */
@@ -129,6 +131,27 @@ describe('the void form', () => {
 			reads: [{ form: 'voided' }],
 			form: 'voided',
 			operands: { options: { lot: 'lot' } },
+		})
+	})
+})
+
+describe('the re-pin form', () => {
+	it('lot settings --repin -> a person signs it, a form of its own read from the flag, its lot a path', () => {
+		const policies: Partial<Record<string, SignerPolicy>> = SIGNER_POLICY
+		const reads: Partial<Record<string, unknown>> = SIGNER_FORM_READS
+
+		expect({
+			policy: policies['settings.repin'],
+			reads: reads['lot settings'],
+			form: signerFormOf({ command: 'lot', argv: ['settings', 'a-lot', '--repin'] }),
+			read: signerFormOf({ command: 'lot', argv: ['settings', 'a-lot'] }),
+			operands: SIGNER_PATH_OPERANDS['lot settings'],
+		}).toEqual({
+			policy: 'person',
+			reads: [{ flag: '--repin', form: 'settings.repin' }],
+			form: 'settings.repin',
+			read: undefined,
+			operands: { positional: 'lot' },
 		})
 	})
 })
