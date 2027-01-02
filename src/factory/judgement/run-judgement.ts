@@ -8,34 +8,36 @@ import { runRefusalOf } from '../runner/station/start-refusal.ts'
 import { isStationRefusal, stationRefusalOf } from '../runner/station/station-refusal.ts'
 import { transcriptOf } from '../runner/station/transcript.ts'
 import { judgementAnswerOf, settledClaimsOf } from './judgement-answer.ts'
+import { judgementEndingOf } from './judgement-ending.ts'
 import { judgementKindOf } from './judgement-kind.ts'
 import { judgementPromptOf, retryPromptOf } from './judgement-prompt.ts'
 import { judgementRuleOf } from './judgement-rule.ts'
 import { JUDGEMENT_ACCESS, JUDGEMENT_TEXT_LIMIT } from './judgement.constants.ts'
 
-import type { RunObservation } from '../runner/runner.types.ts'
 import type { StationRunRefusal } from '../runner/station/station-run.types.ts'
+import type { JudgementEnding } from './judgement-ending.types.ts'
 import type {
 	JudgementConversation,
 	JudgementDeps,
 	JudgementEnd,
 	JudgementExchange,
-	JudgementKind,
 	JudgementPlan,
 	JudgementReport,
+	JudgementStarted,
 	JudgementTurn,
 } from './judgement.types.ts'
 
 /**
  * One judgement of one file as one fresh session of the pinned agent: refused before any agent starts, else
- * reported. No request is ever held for a person, and nothing is recorded.
+ * reported. No request is ever held for a person. A run whose session opened is recorded when it opens and when it
+ * ends.
  */
 export async function runJudgement(params: {
 	kind: string
 	file: string
 	cwd: string
 	deps: JudgementDeps
-	onStarted(started: { kind: JudgementKind; observation: RunObservation }): void
+	onStarted(started: JudgementStarted): void
 }): Promise<JudgementReport | StationRunRefusal> {
 	const { deps, onStarted } = params
 	const plan = judgementPlanOf(params)
@@ -53,9 +55,12 @@ export async function runJudgement(params: {
 		return runRefusalOf({ refusal: connection, otherwise: 'agent-refused' })
 	}
 
+	const ending = judgementEndingOf({ plan, keepRun: deps.keepRun })
 	let isHooked = false
 	const removeHook = deps.onInterrupt(function onInterrupt() {
 		isHooked = true
+		// written before the stop begins: the signal ends the process once the agent is gone
+		ending.fire()
 		void connection.stop()
 	})
 	function isInterrupted(): boolean {
@@ -89,6 +94,7 @@ export async function runJudgement(params: {
 			session,
 			refusedLooks: judged.refusedLooks,
 			isInterrupted,
+			ending,
 			onStarted,
 		})
 	} finally {
@@ -141,25 +147,38 @@ function judgementPlanOf(params: {
 	return { kind, subject, tree, row, resolved }
 }
 
-/** The judgement on its open session: the prompt, one resend for a fault of form, the report, the session closed. */
+/**
+ * The judgement on its open session: the start kept, the prompt, one resend for a fault of form, the end kept, the
+ * report, the session closed.
+ */
 async function judgementOnSession(
 	params: JudgementConversation & {
-		onStarted(started: { kind: JudgementKind; observation: RunObservation }): void
+		ending: JudgementEnding
+		onStarted(started: JudgementStarted): void
 	},
 ): Promise<JudgementReport | StationRunRefusal> {
-	const { plan, session, refusedLooks, isInterrupted, onStarted } = params
+	const { plan, session, refusedLooks, isInterrupted, ending, onStarted } = params
 	const { kind, subject, tree } = plan
 	try {
 		if (isInterrupted()) return interruptedRefusalOf()
-		onStarted({ kind, observation: session.observation() })
+		const startLost = ending.open({ session })
+		onStarted({
+			kind,
+			observation: session.observation(),
+			...(startLost !== undefined && { notRecorded: startLost }),
+		})
 		const exchange = await exchangeOf(params)
+		const observation = session.observation()
+		ending.end({ end: exchange.end, observation })
+		const endLost = ending.notRecorded()
 		return {
 			kind,
 			subject,
 			tree,
 			...exchange,
 			refusedLooks: refusedLooks(),
-			observation: session.observation(),
+			observation,
+			...(endLost !== undefined && { notRecorded: endLost }),
 		}
 	} finally {
 		await session.close()

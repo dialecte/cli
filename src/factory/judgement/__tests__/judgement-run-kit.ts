@@ -20,6 +20,7 @@ import type {
 	FakeTurn,
 	FakeTurnStep,
 } from '../../runner/__tests__/fake-acp-script.types.ts'
+import type { KeepRunParams } from '../judgement-run-record.types.ts'
 import type { JudgementDeps } from '../judgement.types.ts'
 import type { Claim } from './judgement-kit.ts'
 
@@ -86,20 +87,42 @@ export type RunCase = {
 	file?: string
 }
 
+/** A `keepRun` that keeps a list: each call's params in order, the `n`th answered as `kept-n` of December. */
+export function keptRunsOf() {
+	const kept: KeepRunParams[] = []
+	function keepRun(params: KeepRunParams) {
+		kept.push(params)
+		return { id: `kept-${kept.length}`, month: '2026-12' }
+	}
+	return { kept, keepRun }
+}
+
 /** A judgement ready to run on the fake agent, from `src` of its repository; `run` turns nothing into a value. */
 export function judgementRunOf(params: RunCase = {}) {
 	const { turns, script, deps: change, kind = 'design-facts', file = 'DESIGN-A.md' } = params
 	const folders = judgedFoldersOf()
 	const home = shortStateHome()
-	const fake = fakeClaudeRowOf({ script: { ...script, turns: turns?.(folders) ?? [] } })
+	const fake = fakeClaudeRowOf({
+		script: { ...script, turns: turns?.(folders) ?? [] },
+	})
 	onTestFinished(function removeAgent() {
 		fake.dispose()
 		home.dispose()
 	})
-	const subject = { name: 'DESIGN-A.md', hash: sha256Of(JUDGED_TEXT), text: JUDGED_TEXT }
-	const tree = { root: folders.repository, head: 'a'.repeat(40), changed: false }
+	const subject = {
+		name: 'DESIGN-A.md',
+		hash: sha256Of(JUDGED_TEXT),
+		text: JUDGED_TEXT,
+	}
+	const tree = {
+		root: folders.repository,
+		head: 'a'.repeat(40),
+		changed: false,
+	}
 	const bytes = shippedKindBytesOf({ name: 'design-facts' }) ?? Buffer.from('')
+	const { kept, keepRun } = keptRunsOf()
 	const base: JudgementDeps = {
+		keepRun,
 		vocabulary: vocabularyFixtureOf(),
 		tiersAt: () => vocabularyFixtureOf().tiers,
 		findExecutable: ({ word }) => word,
@@ -125,7 +148,7 @@ export function judgementRunOf(params: RunCase = {}) {
 			onStarted: (each) => void started.push(each),
 		})
 	}
-	return { run, fake, folders, subject, tree, bytes, started }
+	return { run, fake, folders, subject, tree, bytes, started, kept }
 }
 
 /** A turn that says nothing until the runner cancels it. */
@@ -147,7 +170,7 @@ export function silentRunOf(params: { turns: readonly FakeTurn[] }) {
 		turns: () => turns,
 		deps: (base) => ({ clock, bounds: { ...base.bounds, stallMs } }),
 	})
-	const { fake } = judged
+	const { fake, kept } = judged
 	async function run() {
 		let isOver = false
 		function over(): void {
@@ -162,11 +185,13 @@ export function silentRunOf(params: { turns: readonly FakeTurn[] }) {
 		clock.advance(stallMs)
 		return running
 	}
-	return { run, fake }
+	return { run, fake, kept }
 }
 
 /** Each thing that stops a run before its agent, from the last one looked at to the first. */
-export const NOT_INSTALLED: RunCase = { deps: () => ({ findExecutable: () => undefined }) }
+export const NOT_INSTALLED: RunCase = {
+	deps: () => ({ findExecutable: () => undefined }),
+}
 export function noTierDepsOf(base: JudgementDeps) {
 	const vocabulary = { ...base.vocabulary, modelAlias: () => undefined }
 	return { findExecutable: () => undefined, vocabulary }
@@ -239,7 +264,12 @@ export const FIRST_PROMPT_FAILURES: {
 	},
 	{
 		name: 'a rate limit',
-		turns: [{ steps: [], end: { kind: 'error', code: JSON_RPC_RATE_LIMITED, message: 'no' } }],
+		turns: [
+			{
+				steps: [],
+				end: { kind: 'error', code: JSON_RPC_RATE_LIMITED, message: 'no' },
+			},
+		],
 		outcome: { kind: 'rate-limited' },
 	},
 	{

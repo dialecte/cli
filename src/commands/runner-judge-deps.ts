@@ -37,7 +37,13 @@ export function judgementDepsOf(call: Pick<RunnerCall, 'cwd' | 'deps'>): Judgeme
 				: undefined,
 		subjectOf: ({ file }) => subjectAt({ path: resolve(cwd, file) }),
 		treeOf: ({ cwd: from }) => treeAt({ folder: from }),
+		keepRun: keepNoRun,
 	}
+}
+
+/** Stands for the writer until the command is wired to it. */
+function keepNoRun(): never {
+	throw new Error('not implemented: keepRun')
 }
 
 /** The judged file, its hash and its text from the same bytes, or why it cannot be judged. */
