@@ -26,9 +26,9 @@
 		"byClass": { "type": "array", "items": { "$ref": "#/$defs/classRow" } },
 		"byStation": { "type": "array", "items": { "$ref": "#/$defs/stationRow" } },
 		"byTier": { "type": "array", "items": { "$ref": "#/$defs/tierRow" } },
-		"money": { "type": "array", "items": { "$ref": "#/$defs/money" } },
+		"money": { "type": "array", "items": { "$ref": "#/$defs/moneyRow" } },
 		"damaged": {
-			"description": "The lots whose records do not read: such a lot is counted here and is not among lots.",
+			"description": "The lots left out because their landed fact, own commits or events file cannot be read: counted here and not among lots. An unreadable risk record counts as class unknown.",
 			"type": "integer",
 			"minimum": 0
 		},
@@ -72,10 +72,35 @@
 				"unknownStations": { "$ref": "#/$defs/count" }
 			}
 		},
+		"skippedLines": {
+			"description": "The unreadable event lines behind these figures: when above 0, tokens, cost index, time and money amount are lower bounds. Each lot's lines count once per row it reaches.",
+			"type": "integer",
+			"minimum": 0
+		},
+		"moneyRow": {
+			"type": "object",
+			"required": ["currency", "amount", "skippedLines"],
+			"additionalProperties": false,
+			"properties": {
+				"currency": { "type": "string" },
+				"amount": { "type": "number" },
+				"unknownStations": { "$ref": "#/$defs/count" },
+				"skippedLines": { "$ref": "#/$defs/skippedLines" }
+			}
+		},
 		"lot": {
 			"description": "One landed lot of the window and what its station runs used.",
 			"type": "object",
-			"required": ["lot", "repository", "landedAt", "riskClass", "tokens", "costIndex", "money"],
+			"required": [
+				"lot",
+				"repository",
+				"landedAt",
+				"riskClass",
+				"tokens",
+				"costIndex",
+				"money",
+				"skippedLines"
+			],
 			"additionalProperties": false,
 			"properties": {
 				"lot": { "type": "string" },
@@ -84,7 +109,8 @@
 				"riskClass": { "enum": ["light", "medium", "high", null] },
 				"tokens": { "$ref": "#/$defs/lotTotal" },
 				"costIndex": { "$ref": "#/$defs/lotTotal" },
-				"money": { "type": "array", "items": { "$ref": "#/$defs/money" } }
+				"money": { "type": "array", "items": { "$ref": "#/$defs/money" } },
+				"skippedLines": { "$ref": "#/$defs/skippedLines" }
 			}
 		},
 		"spread": {
@@ -114,7 +140,7 @@
 		},
 		"stationRow": {
 			"type": "object",
-			"required": ["station", "runs", "tokens", "costIndex", "seconds", "untimed"],
+			"required": ["station", "runs", "tokens", "costIndex", "seconds", "untimed", "skippedLines"],
 			"additionalProperties": false,
 			"properties": {
 				"station": { "type": "string" },
@@ -126,7 +152,8 @@
 					"description": "The runs with no time: when above 0, seconds is a lower bound.",
 					"type": "integer",
 					"minimum": 0
-				}
+				},
+				"skippedLines": { "$ref": "#/$defs/skippedLines" }
 			}
 		},
 		"served": {
@@ -143,14 +170,15 @@
 		},
 		"tierRow": {
 			"type": "object",
-			"required": ["tier", "runs", "served", "tokens", "costIndex"],
+			"required": ["tier", "runs", "served", "tokens", "costIndex", "skippedLines"],
 			"additionalProperties": false,
 			"properties": {
 				"tier": { "enum": ["fast", "standard", "strong", "frontier", "unknown"] },
 				"runs": { "$ref": "#/$defs/count" },
 				"served": { "$ref": "#/$defs/served" },
 				"tokens": { "$ref": "#/$defs/total" },
-				"costIndex": { "$ref": "#/$defs/total" }
+				"costIndex": { "$ref": "#/$defs/total" },
+				"skippedLines": { "$ref": "#/$defs/skippedLines" }
 			}
 		},
 		"costWeights": {

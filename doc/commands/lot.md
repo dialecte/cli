@@ -1162,10 +1162,13 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           (no git, no process, nothing written): a row per risk class (median tokens and cost index
           over the lots whose totals are exact, lower bounds and unknowns counted beside it), per
           station (runs, tokens, index, time, marked ≥ when a run has none) and per tier (runs by
-          how they were served), and the reported money; a lot whose records do not read is counted
-          apart and a store that cannot be listed is named; station runs only: a session outside a
-          station is not counted; --json { schema: 1, from, to, lots, byClass, byStation, byTier,
-          money, damaged, unlisted, costWeights } under lot-stats.schema.json
+          how they were served), and the reported money; a lot whose landed fact, own commits or
+          events file cannot be read is left out and counted as damaged, an unreadable risk record
+          counts as class unknown, unreadable event lines are counted as skippedLines and make the
+          figures they reach lower bounds (≥), and a store that cannot be listed is named; station
+          runs only: a session outside a station is not counted; --json { schema: 1, from, to, lots,
+          byClass, byStation, byTier, money, damaged, unlisted, costWeights } under
+          lot-stats.schema.json
   report --kept - every lot kept on purpose of every store of the list and of the folder it runs
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch

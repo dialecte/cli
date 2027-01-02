@@ -60,12 +60,16 @@ function secondsOf(seconds: number): StationRunRow['time'] {
 	return { measuredSeconds: seconds, reportedSeconds: null, seconds }
 }
 
+/** The count of skipped event lines an expected object holds beside its own fields. */
+type Skipped = { skippedLines: number }
+
 /** A landed lot whose totals are those of its runs. */
 function lotOf(params: {
 	lot: string
 	riskClass: StatsLot['riskClass']
 	runs: StationRunRow[]
-}): StatsLot {
+	skippedLines?: number
+}): StatsLot & Skipped {
 	return {
 		lot: params.lot,
 		repository: 'repo-a',
@@ -75,6 +79,7 @@ function lotOf(params: {
 		tokens: lotTotalOf({ totals: params.runs.map((run) => run.tokens) }),
 		costIndex: lotTotalOf({ totals: params.runs.map((run) => run.costIndex) }),
 		money: sumLotMoney({ money: params.runs.map((run) => run.money) }),
+		skippedLines: params.skippedLines ?? 0,
 	}
 }
 
@@ -310,6 +315,7 @@ describe('buildLotStats: the whole answer', () => {
 					costIndex: exact(1600),
 					seconds: 60,
 					untimed: 0,
+					skippedLines: 0,
 				},
 			],
 			byTier: [
@@ -319,9 +325,10 @@ describe('buildLotStats: the whole answer', () => {
 					served: { asked: 1, mixed: 0, other: 0, unknown: 0 },
 					tokens: exact(100),
 					costIndex: exact(1600),
+					skippedLines: 0,
 				},
 			],
-			money: [{ currency: 'USD', amount: 2 }],
+			money: [{ currency: 'USD', amount: 2, skippedLines: 0 }],
 			damaged: 1,
 			costWeights: TIER_WEIGHTS,
 		})
@@ -338,7 +345,7 @@ function lotsOfRuns(params: { lots: StationRunRow[][] }): StatsLot[] {
 type StationGroupRow = {
 	name: string
 	lots: StationRunRow[][]
-	expected: (LotStats['byStation'][number] & { untimed: number })[]
+	expected: (LotStats['byStation'][number] & { untimed: number } & Skipped)[]
 }
 
 const STATION_ROWS: StationGroupRow[] = [
@@ -356,6 +363,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: exact(2400),
 				seconds: 90,
 				untimed: 0,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -375,6 +383,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: atLeast(1600),
 				seconds: 60,
 				untimed: 1,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -394,6 +403,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: UNKNOWN,
 				seconds: 60,
 				untimed: 0,
+				skippedLines: 0,
 			},
 			{
 				station: 'reviewer',
@@ -402,6 +412,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: UNKNOWN,
 				seconds: null,
 				untimed: 1,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -424,6 +435,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: exact(1600),
 				seconds: 30,
 				untimed: 0,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -438,6 +450,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				costIndex: UNKNOWN,
 				seconds: 60,
 				untimed: 2,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -453,7 +466,11 @@ describe('buildLotStats: by station', () => {
 	})
 })
 
-type TierGroupRow = { name: string; lots: StationRunRow[][]; expected: LotStats['byTier'] }
+type TierGroupRow = {
+	name: string
+	lots: StationRunRow[][]
+	expected: (LotStats['byTier'][number] & Skipped)[]
+}
 
 const TIER_ROWS: TierGroupRow[] = [
 	{
@@ -471,6 +488,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 1, mixed: 0, other: 0, unknown: 1 },
 				tokens: exact(150),
 				costIndex: atLeast(1600),
+				skippedLines: 0,
 			},
 		],
 	},
@@ -491,6 +509,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 1, mixed: 1, other: 2, unknown: 1 },
 				tokens: UNKNOWN,
 				costIndex: UNKNOWN,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -509,6 +528,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 1, mixed: 0, other: 0, unknown: 0 },
 				tokens: exact(10),
 				costIndex: exact(40),
+				skippedLines: 0,
 			},
 			{
 				tier: 'strong',
@@ -516,6 +536,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 1, mixed: 0, other: 0, unknown: 0 },
 				tokens: atLeast(100),
 				costIndex: atLeast(1600),
+				skippedLines: 0,
 			},
 		],
 	},
@@ -538,6 +559,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 1, mixed: 0, other: 0, unknown: 0 },
 				tokens: exact(100),
 				costIndex: exact(1600),
+				skippedLines: 0,
 			},
 			{
 				tier: 'unknown',
@@ -545,6 +567,7 @@ const TIER_ROWS: TierGroupRow[] = [
 				served: { asked: 0, mixed: 0, other: 0, unknown: 3 },
 				tokens: exact(60),
 				costIndex: UNKNOWN,
+				skippedLines: 0,
 			},
 		],
 	},
@@ -560,7 +583,11 @@ describe('buildLotStats: by tier', () => {
 	})
 })
 
-type MoneyRow = { name: string; lots: StationRunRow[][]; expected: LotStats['money'] }
+type MoneyRow = {
+	name: string
+	lots: StationRunRow[][]
+	expected: (LotStats['money'][number] & Skipped)[]
+}
 
 const MONEY_ROWS: MoneyRow[] = [
 	{
@@ -569,7 +596,7 @@ const MONEY_ROWS: MoneyRow[] = [
 			[runOf({ money: { amount: 0.1, currency: 'USD' } })],
 			[runOf({ money: { amount: 0.2, currency: 'USD' } })],
 		],
-		expected: [{ currency: 'USD', amount: 0.3 }],
+		expected: [{ currency: 'USD', amount: 0.3, skippedLines: 0 }],
 	},
 	{
 		name: 'two currencies and runs with none -> a sum each, the runs without counted over all lots',
@@ -579,8 +606,8 @@ const MONEY_ROWS: MoneyRow[] = [
 			[runOf({})],
 		],
 		expected: [
-			{ currency: 'EUR', amount: 1.5, unknownStations: 3 },
-			{ currency: 'USD', amount: 2, unknownStations: 3 },
+			{ currency: 'EUR', amount: 1.5, unknownStations: 3, skippedLines: 0 },
+			{ currency: 'USD', amount: 2, unknownStations: 3, skippedLines: 0 },
 		],
 	},
 	{
@@ -593,5 +620,30 @@ const MONEY_ROWS: MoneyRow[] = [
 describe('buildLotStats: money', () => {
 	it.each(MONEY_ROWS)('$name', ({ lots, expected }) => {
 		expect(buildLotStats(inputOf({ lots: lotsOfRuns({ lots }) })).money).toEqual(expected)
+	})
+})
+
+/** A run of one station, tier and currency: every row of the sums takes it. */
+const PAID_RUN = runOf({
+	tokens: exact(100),
+	costIndex: exact(1600),
+	money: { amount: 1, currency: 'USD' },
+})
+
+describe('buildLotStats: skipped lines', () => {
+	it("2 lines of a lot of two runs, 1 of another, then a clean lot -> 3 on each row, a lot's lines once", () => {
+		const lots = [
+			{ runs: [PAID_RUN, { ...PAID_RUN, run: 'run-2' }], skippedLines: 2 },
+			{ runs: [PAID_RUN], skippedLines: 1 },
+			{ runs: [PAID_RUN], skippedLines: 0 },
+		].map((lot, index) => lotOf({ lot: `000${index + 1}-a-lot`, riskClass: 'light', ...lot }))
+
+		const { byStation, byTier, money } = buildLotStats(inputOf({ lots }))
+
+		expect({ byStation, byTier, money }).toMatchObject({
+			byStation: [{ station: 'implementer', runs: 4, skippedLines: 3 }],
+			byTier: [{ tier: 'strong', runs: 4, skippedLines: 3 }],
+			money: [{ currency: 'USD', amount: 4, skippedLines: 3 }],
+		})
 	})
 })

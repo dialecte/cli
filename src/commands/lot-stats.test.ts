@@ -115,6 +115,8 @@ type LotSetup = {
 	/** The time its landed fact holds; `damaged`: a fact that does not read; none: never landed. */
 	landed?: string
 	runs?: RunSetup[]
+	/** Written after the events of its runs: a line no record can be read from. */
+	tail?: string
 }
 
 type StoreSetup = { repository: string; lots: LotSetup[] }
@@ -128,10 +130,10 @@ function writeLot(params: { workspace: BriefWorkspace; lot: LotSetup }): void {
 		repository: workspace.repository,
 	})
 	const events = eventsOf({ runs: lot.runs ?? [] })
-	if (events.length > 0)
+	if (events.length > 0 || lot.tail !== undefined)
 		writeFileSync(
 			join(folder, STORE_FILES.events),
-			events.map((event) => `${JSON.stringify(event)}\n`).join(''),
+			`${events.map((event) => `${JSON.stringify(event)}\n`).join('')}${lot.tail ?? ''}`,
 		)
 	if (lot.riskClass !== undefined)
 		writeRiskLines({
@@ -447,6 +449,45 @@ const TIED_TEXT = [
 	LAST_LINE,
 ]
 
+/** The one exact run, then a line cut before its end. */
+const SKIPPED_LINE_LOT: LotSetup = { ...ONE_RUN_LOT, tail: '{"at":"2026-12-20T10:50' }
+
+const SKIPPED_LINE_TEXT = [
+	'1 lot landed since 2026-12-03 · repo-a 1',
+	'high         1 lot · tokens unknown (1 lower bound) · index unknown (1 lower bound)',
+	'implementer  1 run · tokens ≥ 1.4M · index ≥ 22.4M · ≥ 42m',
+	'strong       1 run (1 as asked) · tokens ≥ 1.4M · index ≥ 22.4M',
+	'money        ≥ 2 USD',
+	LAST_LINE,
+]
+
+/** A clean lot paid in EUR, before the lot with a skipped line, paid in USD. */
+const CLEAN_EUR_LOT: LotSetup = {
+	name: '0001-repo-a-clean',
+	riskClass: 'high',
+	landed: LANDED_AT,
+	runs: [
+		servedRun({
+			station: 'verifier',
+			tier: 'fast',
+			tokens: tokensOf({ input: 2_000_000 }),
+			money: 3,
+			currency: 'EUR',
+		}),
+	],
+}
+
+const TWO_CURRENCY_SKIPPED_TEXT = [
+	'2 lots landed since 2026-12-03 · repo-a 2',
+	'high         2 lots · tokens median 2M (1 exact, 1 lower bound) · index median 2M (1 exact, 1 lower bound)',
+	'verifier     1 run · tokens 2M · index 2M · 10m',
+	'implementer  1 run · tokens ≥ 1.4M · index ≥ 22.4M · ≥ 42m',
+	'fast         1 run (1 as asked) · tokens 2M · index 2M',
+	'strong       1 run (1 as asked) · tokens ≥ 1.4M · index ≥ 22.4M',
+	'money        3 EUR, ≥ 2 USD',
+	LAST_LINE,
+]
+
 type TextRow = {
 	name: string
 	stores: StoreSetup[]
@@ -616,6 +657,23 @@ const TEXT_ROWS: TextRow[] = [
 			LAST_LINE,
 		],
 	},
+	{
+		name: 'a lot with a skipped event line -> tokens, index, time and money marked as lower bounds',
+		stores: [{ repository: 'repo-a', lots: [SKIPPED_LINE_LOT] }],
+		words: [],
+		lines: SKIPPED_LINE_TEXT,
+	},
+	{
+		name: 'a clean lot in EUR, then a lot with a skipped line in USD -> the USD sum alone marked',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [CLEAN_EUR_LOT, { ...SKIPPED_LINE_LOT, name: '0002-repo-a-skipped' }],
+			},
+		],
+		words: [],
+		lines: TWO_CURRENCY_SKIPPED_TEXT,
+	},
 ]
 
 describe('lot stats: the text', { timeout: STORE_CASE_TIMEOUT }, () => {
@@ -657,7 +715,7 @@ function servedCount(params: { asked?: number; unknown?: number }) {
 	return { asked: 0, mixed: 0, other: 0, unknown: 0, ...params }
 }
 
-function lightLot(params: { lot: string; repository: string }): LotStats['lots'][number] {
+function lightLot(params: { lot: string; repository: string }): ExpectedStats['lots'][number] {
 	return {
 		...params,
 		landedAt: LANDED_AT,
@@ -665,12 +723,19 @@ function lightLot(params: { lot: string; repository: string }): LotStats['lots']
 		tokens: NOT_REPORTED,
 		costIndex: NOT_REPORTED,
 		money: [],
+		skippedLines: 0,
 	}
 }
 
-/** The document as expected: the answer with the untimed runs per station and the stores not listed. */
-type ExpectedStats = Omit<LotStats, 'byStation'> & {
-	byStation: (LotStats['byStation'][number] & { untimed: number })[]
+/** The count of skipped event lines an expected object holds beside its own fields. */
+type Skipped = { skippedLines: number }
+
+/** The document as expected: the answer with the untimed runs per station, the skipped lines and the stores not listed. */
+type ExpectedStats = Omit<LotStats, 'lots' | 'byStation' | 'byTier' | 'money'> & {
+	lots: (LotStats['lots'][number] & Skipped)[]
+	byStation: (LotStats['byStation'][number] & { untimed: number } & Skipped)[]
+	byTier: (LotStats['byTier'][number] & Skipped)[]
+	money: (LotStats['money'][number] & Skipped)[]
 	unlisted: string[]
 }
 
@@ -687,6 +752,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			tokens: { value: 32_000_000, exact: true, notExact: 0, stations: 2 },
 			costIndex: { value: 36_000_000, exact: true, notExact: 0, stations: 2 },
 			money: [{ currency: 'USD', amount: 2, unknownStations: 1 }],
+			skippedLines: 0,
 		},
 		{
 			lot: '0002-repo-b-bound',
@@ -696,6 +762,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			tokens: { value: 22_000_000, exact: false, notExact: 1, stations: 2 },
 			costIndex: { value: 20_000_000, exact: false, notExact: 1, stations: 2 },
 			money: [{ currency: 'USD', amount: 1.2, unknownStations: 1 }],
+			skippedLines: 0,
 		},
 		lightLot({ lot: '0003-repo-b-light', repository: 'repo-b' }),
 		lightLot({ lot: '0004-repo-a-light', repository: 'repo-a' }),
@@ -717,6 +784,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			costIndex: { value: 48_000_000, exactness: 'atLeast' },
 			seconds: 22_200,
 			untimed: 0,
+			skippedLines: 0,
 		},
 		{
 			station: 'reviewer',
@@ -725,6 +793,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			costIndex: { value: 8_000_000, exactness: 'atLeast' },
 			seconds: 7_440,
 			untimed: 0,
+			skippedLines: 0,
 		},
 	],
 	byTier: [
@@ -734,6 +803,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			served: servedCount({ asked: 2 }),
 			tokens: { value: 4_000_000, exactness: 'atLeast' },
 			costIndex: { value: 8_000_000, exactness: 'atLeast' },
+			skippedLines: 0,
 		},
 		{
 			tier: 'strong',
@@ -741,6 +811,7 @@ const TWO_STORES_JSON: ExpectedStats = {
 			served: servedCount({ asked: 2, unknown: 2 }),
 			tokens: { value: 50_000_000, exactness: 'atLeast' },
 			costIndex: { value: 48_000_000, exactness: 'atLeast' },
+			skippedLines: 0,
 		},
 		{
 			tier: 'unknown',
@@ -748,9 +819,10 @@ const TWO_STORES_JSON: ExpectedStats = {
 			served: servedCount({ unknown: 2 }),
 			tokens: UNKNOWN_TOTAL,
 			costIndex: UNKNOWN_TOTAL,
+			skippedLines: 0,
 		},
 	],
-	money: [{ currency: 'USD', amount: 3.2, unknownStations: 6 }],
+	money: [{ currency: 'USD', amount: 3.2, unknownStations: 6, skippedLines: 0 }],
 	damaged: 0,
 	unlisted: [],
 	costWeights: TIER_WEIGHTS,

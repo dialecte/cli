@@ -18,6 +18,8 @@ export type StatsLot = {
 	tokens: LotTokenTotal
 	costIndex: LotTokenTotal
 	money: readonly MoneySum[]
+	/** The unreadable event lines of the lot: when above 0, its figures are lower bounds. */
+	skippedLines: number
 }
 
 /** Over the exact lots alone; `median` null when there is none. */
@@ -45,6 +47,8 @@ export type StatsStationRow = {
 	seconds: number | null
 	/** The runs with no time: when above 0, `seconds` is a lower bound. */
 	untimed: number
+	/** The unreadable event lines of the lots with a run here: when above 0, the sums are lower bounds. */
+	skippedLines: number
 }
 
 export type StatsTierRow = {
@@ -54,6 +58,13 @@ export type StatsTierRow = {
 	served: Record<ServedWord, number>
 	tokens: StationTokenTotal
 	costIndex: StationTokenTotal
+	/** The unreadable event lines of the lots with a run here: when above 0, the sums are lower bounds. */
+	skippedLines: number
+}
+
+export type StatsMoneyRow = MoneySum & {
+	/** The unreadable event lines of the lots summed here: when above 0, `amount` is a lower bound. */
+	skippedLines: number
 }
 
 export type LotStats = {
@@ -64,8 +75,8 @@ export type LotStats = {
 	byClass: StatsClassRow[]
 	byStation: StatsStationRow[]
 	byTier: StatsTierRow[]
-	money: MoneySum[]
-	/** The lots whose records do not read: such a lot is counted here and is not among `lots`. */
+	money: StatsMoneyRow[]
+	/** The lots left out: their landed fact, own commits or events file cannot be read. */
 	damaged: number
 	/** The stores that cannot be listed: their lots are in no figure. */
 	unlisted: string[]

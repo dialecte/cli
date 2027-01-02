@@ -17,6 +17,7 @@ import {
 
 import type {
 	LotStats,
+	StatsMoneyRow,
 	StatsSpread,
 	StatsStationRow,
 	StatsTextRow,
@@ -99,7 +100,7 @@ function stationRowOf(row: StatsStationRow): StatsTextRow {
 			counted({ count: row.runs, noun: 'run' }),
 			`${STATS_WORDS.tokens} ${formatTokenTotal(row.tokens)}`,
 			`${STATS_WORDS.index} ${formatTokenTotal(row.costIndex)}`,
-			durationText({ seconds: row.seconds, untimed: row.untimed }),
+			durationText(row),
 		].join(STATS_PART_SEPARATOR),
 	}
 }
@@ -119,11 +120,19 @@ function tierRowOf(row: StatsTierRow): StatsTextRow {
 	}
 }
 
-/** A time as `40s`, `4m`, `1h 5m`, `≥ ` before it when a run has none; `time unknown` when no run has one. */
-function durationText(params: { seconds: number | null; untimed: number }): string {
+/**
+ * A time as `40s`, `4m`, `1h 5m`, `≥ ` before it when a run has none or event lines were skipped; `time unknown` when
+ * no run has one.
+ */
+function durationText(params: {
+	seconds: number | null
+	untimed: number
+	skippedLines: number
+}): string {
 	if (params.seconds === null) return `${STATS_WORDS.time} ${UNKNOWN_TEXT}`
 	const time = timeText({ seconds: params.seconds })
-	return params.untimed > 0 ? `${AT_LEAST_PREFIX}${time}` : time
+	const bounded = params.untimed > 0 || params.skippedLines > 0
+	return bounded ? `${AT_LEAST_PREFIX}${time}` : time
 }
 
 /** Seconds in the largest units that hold them. */
@@ -140,14 +149,20 @@ function moneyText(params: { stats: LotStats }): string {
 	const { money, byStation } = params.stats
 	const [first] = money
 	if (first === undefined) return UNKNOWN_TEXT
-	const sums = money.map((sum) => `${sum.amount} ${sum.currency}`).join(STATS_ITEM_SEPARATOR)
+	const sums = money.map(moneySumText).join(STATS_ITEM_SEPARATOR)
 	// every sum counts the same runs without money
 	if (first.unknownStations === undefined) return sums
 	const runs = byStation.reduce((total, row) => total + row.runs, 0)
 	return `${sums} (${first.unknownStations} of ${runs} ${STATS_WORDS.reportedNone})`
 }
 
-/** The row saying how many lots' records did not read; none when all did. */
+/** `3.2 USD`, `≥ ` before it when event lines were skipped. */
+function moneySumText(sum: StatsMoneyRow): string {
+	const text = `${sum.amount} ${sum.currency}`
+	return sum.skippedLines > 0 ? `${AT_LEAST_PREFIX}${text}` : text
+}
+
+/** The row saying how many lots were left out as unreadable; none when all read. */
 function damagedRows(params: { damaged: number }): StatsTextRow[] {
 	const { damaged } = params
 	if (damaged === 0) return []

@@ -11,6 +11,8 @@ import { riskStandingOf } from '../risk/risk-records.ts'
 import { MS_PER_DAY } from './lot-stats.constants.ts'
 import { buildLotStats } from './lot-stats.ts'
 
+import type { StationRunRow } from '../events/lot-report.types.ts'
+import type { LotTokenTotal, StationTokenTotal } from '../events/token-totals.types.ts'
 import type { LotStats, RiskClass, StatsLot } from './lot-stats.types.ts'
 
 /** The statistics of the lots landed in the last `days` days before `now`, a lot landed at the first instant included. */
@@ -32,7 +34,10 @@ export function readLotStats(params: { cwd: string; now: Date; days: number }): 
 	})
 }
 
-/** One lot folder: counted when its live landed fact is dated `from` or later; records that do not read are damaged. */
+/**
+ * One lot folder: counted when its live landed fact is dated `from` or later; `damaged`, and left out, when that fact,
+ * its own commits or its events file cannot be read.
+ */
 function readLot(params: { store: string; lot: string; from: number }): {
 	lot?: StatsLot
 	damaged: boolean
@@ -57,7 +62,7 @@ function readRecords(params: { store: string; lot: string; from: number }): {
 	if (fact === undefined || 'stale' in fact) return { damaged: false }
 	if ('damage' in fact) return { damaged: true }
 	if (Date.parse(fact.at) < params.from) return { damaged: false }
-	const { summary } = readStationRuns({ lotFolder })
+	const { summary, damaged: skippedLines } = readStationRuns({ lotFolder })
 	return {
 		damaged: false,
 		lot: {
@@ -65,12 +70,37 @@ function readRecords(params: { store: string; lot: string; from: number }): {
 			repository: repositoryOf({ store }),
 			landedAt: fact.at,
 			riskClass: riskClassOf({ lotFolder }),
-			runs: summary.runs,
-			tokens: summary.tokens.total,
-			costIndex: summary.costIndex,
+			runs: summary.runs.map((run) => boundedRun({ run, skippedLines })),
+			tokens: boundedLotTotal({ total: summary.tokens.total, skippedLines }),
+			costIndex: boundedLotTotal({ total: summary.costIndex, skippedLines }),
 			money: summary.money,
+			skippedLines,
 		},
 	}
+}
+
+/** A lot's total, never exact when event lines were skipped: what they held is not in it. */
+function boundedLotTotal(params: { total: LotTokenTotal; skippedLines: number }): LotTokenTotal {
+	const { total, skippedLines } = params
+	if (skippedLines === 0) return total
+	return { ...total, exact: false, notExact: total.stations }
+}
+
+/** A run of a lot with skipped event lines: what it reported reads as a lower bound. */
+function boundedRun(params: { run: StationRunRow; skippedLines: number }): StationRunRow {
+	const { run, skippedLines } = params
+	if (skippedLines === 0) return run
+	return {
+		...run,
+		tokens: boundedTotal({ total: run.tokens }),
+		costIndex: boundedTotal({ total: run.costIndex }),
+	}
+}
+
+/** An exact total as a lower bound; an unknown one stays unknown. */
+function boundedTotal(params: { total: StationTokenTotal }): StationTokenTotal {
+	const { total } = params
+	return total.exactness === 'exact' ? { ...total, exactness: 'atLeast' } : total
 }
 
 /** The folder name of the repository of a store: `<repository>/<git folder>/<store>`. */

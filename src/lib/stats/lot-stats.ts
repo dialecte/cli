@@ -14,6 +14,7 @@ import type {
 	LotStats,
 	StatsClassRow,
 	StatsLot,
+	StatsMoneyRow,
 	StatsSpread,
 	StatsStationRow,
 	StatsTierRow,
@@ -34,9 +35,9 @@ export function buildLotStats(params: {
 		to: params.to,
 		lots: params.lots.map(({ runs: _runs, ...lot }) => lot),
 		byClass: classRows({ lots: params.lots }),
-		byStation: stationRows({ runs }),
-		byTier: tierRows({ runs }),
-		money: sumLotMoney({ money: runs.map((run) => run.money) }),
+		byStation: stationRows({ lots: params.lots, runs }),
+		byTier: tierRows({ lots: params.lots, runs }),
+		money: moneyRows({ lots: params.lots, runs }),
 		damaged: params.damaged,
 		unlisted: [...params.unlisted],
 		costWeights: TIER_WEIGHTS,
@@ -87,7 +88,10 @@ function medianOf(params: { sorted: readonly number[] }): number | null {
 }
 
 /** One row per station, in the order of first appearance. */
-function stationRows(params: { runs: readonly StationRunRow[] }): StatsStationRow[] {
+function stationRows(params: {
+	lots: readonly StatsLot[]
+	runs: readonly StationRunRow[]
+}): StatsStationRow[] {
 	const byStation = groupedBy({ items: params.runs, keyOf: (run) => run.station })
 	return [...byStation].map(([station, runs]) => ({
 		station,
@@ -96,6 +100,7 @@ function stationRows(params: { runs: readonly StationRunRow[] }): StatsStationRo
 		costIndex: sumStationTotals({ totals: runs.map((run) => run.costIndex) }),
 		seconds: secondsOf({ runs }),
 		untimed: runs.filter((run) => run.time.seconds === null).length,
+		skippedLines: skippedLinesOf({ lots: params.lots, reaches: (run) => run.station === station }),
 	}))
 }
 
@@ -107,7 +112,10 @@ function secondsOf(params: { runs: readonly StationRunRow[] }): number | null {
 }
 
 /** One row per tier that has a run, in the order of the tier names, `unknown` last. */
-function tierRows(params: { runs: readonly StationRunRow[] }): StatsTierRow[] {
+function tierRows(params: {
+	lots: readonly StatsLot[]
+	runs: readonly StationRunRow[]
+}): StatsTierRow[] {
 	const byTier = groupedBy({ items: params.runs, keyOf: tierOf })
 	return STATS_TIER_ORDER.flatMap((tier) => {
 		const runs = byTier.get(tier)
@@ -119,9 +127,34 @@ function tierRows(params: { runs: readonly StationRunRow[] }): StatsTierRow[] {
 				served: servedCounts({ runs }),
 				tokens: sumStationTotals({ totals: runs.map((run) => run.tokens) }),
 				costIndex: sumStationTotals({ totals: runs.map((run) => run.costIndex) }),
+				skippedLines: skippedLinesOf({ lots: params.lots, reaches: (run) => tierOf(run) === tier }),
 			},
 		]
 	})
+}
+
+/** The money sums, each with the skipped lines of the lots that reported its currency. */
+function moneyRows(params: {
+	lots: readonly StatsLot[]
+	runs: readonly StationRunRow[]
+}): StatsMoneyRow[] {
+	return sumLotMoney({ money: params.runs.map((run) => run.money) }).map((sum) => ({
+		...sum,
+		skippedLines: skippedLinesOf({
+			lots: params.lots,
+			reaches: (run) => run.money?.currency === sum.currency,
+		}),
+	}))
+}
+
+/** The skipped lines of the lots with a run in a row, each lot's counted once. */
+function skippedLinesOf(params: {
+	lots: readonly StatsLot[]
+	reaches: (run: StationRunRow) => boolean
+}): number {
+	return params.lots
+		.filter((lot) => lot.runs.some(params.reaches))
+		.reduce((sum, lot) => sum + lot.skippedLines, 0)
 }
 
 /** The run's tier when it is a tier name, else `unknown`. */

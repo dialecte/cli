@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { createBriefWorkspace, writeStoreLot } from '../../../test/brief-workspace.ts'
 import { writeStoreListFile } from '../../../test/lot-stores.ts'
+import { stationRun } from '../../../test/report-events.ts'
 import { effortLineOf, writeRiskLines } from '../../../test/risk-workspace.ts'
 import { temporaryFolder } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
@@ -109,13 +110,16 @@ function createStore(params: StoreSetup): BriefWorkspace {
 	return workspace
 }
 
+/** The count of skipped event lines an expected object holds beside its own fields. */
+type Skipped = { skippedLines: number }
+
 /** A listed lot with no station run. */
 function listedLot(params: {
 	lot: string
 	repository: string
 	landedAt: string
 	riskClass?: StatsLot['riskClass']
-}): StatsLot {
+}): StatsLot & Skipped {
 	return {
 		riskClass: null,
 		...params,
@@ -123,6 +127,7 @@ function listedLot(params: {
 		tokens: lotTotalOf({ totals: [] }),
 		costIndex: lotTotalOf({ totals: [] }),
 		money: [],
+		skippedLines: 0,
 	}
 }
 
@@ -401,5 +406,249 @@ describe('readLotStats: a store that cannot be listed', { timeout: STORE_CASE_TI
 		expect(readFrom({ cwd: temporaryFolder('dialecte-stats-outside-') })).toEqual(
 			statsOf({ lots: [LISTED], damaged: 0, unlisted: [unlisted] }),
 		)
+	})
+})
+
+type RunFigures = {
+	run: string
+	station: string
+	tier: string
+	end: string
+	tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+	money: { amount: number; currency: string }
+}
+
+/** The lines of an exact command run started at 10:00, served as asked. */
+function exactRunLines(params: RunFigures): string {
+	const { run, station, tier, end, tokens, money } = params
+	return stationRun({
+		run,
+		station,
+		start: '10:00',
+		end,
+		startFields: { executor: 'command', model: 'model-a', tier },
+		endFields: { model: 'model-a', tokens, money, runner: { tokenExactness: 'exact' } },
+	})
+		.map((event) => `${JSON.stringify(event)}\n`)
+		.join('')
+}
+
+/** Two exact runs: 3520 tokens and an index of 8320 (strong), 1280 and 1120 (standard); 2 USD together. */
+const TWO_EXACT_RUNS = [
+	exactRunLines({
+		run: 'run-1',
+		station: 'implementer',
+		tier: 'strong',
+		end: '10:10',
+		tokens: { input: 100, output: 20, cacheRead: 3000, cacheWrite: 400 },
+		money: { amount: 1.5, currency: 'USD' },
+	}),
+	exactRunLines({
+		run: 'run-2',
+		station: 'reviewer',
+		tier: 'standard',
+		end: '10:10',
+		tokens: { input: 200, output: 30, cacheRead: 1000, cacheWrite: 50 },
+		money: { amount: 0.5, currency: 'USD' },
+	}),
+].join('')
+
+/** One exact run of five minutes: 20 tokens, an index of 20 (fast), 3 EUR. */
+const CLEAN_RUN = exactRunLines({
+	run: 'run-3',
+	station: 'verifier',
+	tier: 'fast',
+	end: '10:05',
+	tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 5 },
+	money: { amount: 3, currency: 'EUR' },
+})
+
+/** A line that is no record, and a line cut before its end. */
+const UNREADABLE_LINE = '{ not json\n'
+const TORN_LINE = '{"at":"2026-12-20T10:20'
+
+/** The figures of the lots read and of the sums over them. */
+function skippedFiguresOf(stats: LotStats) {
+	return {
+		damaged: stats.damaged,
+		lots: stats.lots.map(({ lot, tokens, costIndex, money, ...rest }) => ({
+			lot,
+			skippedLines: (rest as { skippedLines?: number }).skippedLines,
+			tokens,
+			costIndex,
+			money,
+		})),
+		byClass: stats.byClass,
+		byStation: stats.byStation,
+		byTier: stats.byTier,
+		money: stats.money,
+	}
+}
+
+function atLeast(value: number) {
+	return { value, exactness: 'atLeast' }
+}
+
+function exact(value: number) {
+	return { value, exactness: 'exact' }
+}
+
+const SERVED_ASKED = { asked: 1, mixed: 0, other: 0, unknown: 0 }
+
+/** The class spread of one exact lot of 20 beside one lower bound. */
+const ONE_EXACT_ONE_BOUND = {
+	median: 20,
+	lowest: 20,
+	highest: 20,
+	exact: 1,
+	lowerBound: 1,
+	unknown: 0,
+}
+const ONE_UNKNOWN = {
+	median: null,
+	lowest: null,
+	highest: null,
+	exact: 0,
+	lowerBound: 0,
+	unknown: 1,
+}
+
+const CLEAN_LOT = {
+	name: '0002-repo-a-clean',
+	landing: { kind: 'landed', at: LATER },
+} as const
+
+type SkippedRow = {
+	name: string
+	/** Each lot of one store with the text of its events.jsonl. */
+	lots: { lot: StoreSetup['lots'][number]; events: string }[]
+	expected: object
+}
+
+const SKIPPED_ROWS: SkippedRow[] = [
+	{
+		name: 'two exact runs and 2 unreadable lines, beside a clean lot -> its sums lower bounds, the clean ones exact',
+		lots: [
+			{ lot: LANDED_LOT, events: `${UNREADABLE_LINE}${TWO_EXACT_RUNS}${TORN_LINE}` },
+			{ lot: CLEAN_LOT, events: CLEAN_RUN },
+		],
+		expected: {
+			damaged: 0,
+			lots: [
+				{
+					lot: LANDED_LOT.name,
+					skippedLines: 2,
+					tokens: { value: 4800, exact: false, notExact: 2, stations: 2 },
+					costIndex: { value: 9440, exact: false, notExact: 2, stations: 2 },
+					money: [{ currency: 'USD', amount: 2 }],
+				},
+				{
+					lot: CLEAN_LOT.name,
+					skippedLines: 0,
+					tokens: { value: 20, exact: true, notExact: 0, stations: 1 },
+					costIndex: { value: 20, exact: true, notExact: 0, stations: 1 },
+					money: [{ currency: 'EUR', amount: 3 }],
+				},
+			],
+			byClass: [
+				{
+					riskClass: 'unknown',
+					lots: 2,
+					tokens: ONE_EXACT_ONE_BOUND,
+					costIndex: ONE_EXACT_ONE_BOUND,
+				},
+			],
+			byStation: [
+				{
+					station: 'implementer',
+					runs: 1,
+					tokens: atLeast(3520),
+					costIndex: atLeast(8320),
+					seconds: 600,
+					untimed: 0,
+					skippedLines: 2,
+				},
+				{
+					station: 'reviewer',
+					runs: 1,
+					tokens: atLeast(1280),
+					costIndex: atLeast(1120),
+					seconds: 600,
+					untimed: 0,
+					skippedLines: 2,
+				},
+				{
+					station: 'verifier',
+					runs: 1,
+					tokens: exact(20),
+					costIndex: exact(20),
+					seconds: 300,
+					untimed: 0,
+					skippedLines: 0,
+				},
+			],
+			byTier: [
+				{
+					tier: 'fast',
+					runs: 1,
+					served: SERVED_ASKED,
+					tokens: exact(20),
+					costIndex: exact(20),
+					skippedLines: 0,
+				},
+				{
+					tier: 'standard',
+					runs: 1,
+					served: SERVED_ASKED,
+					tokens: atLeast(1280),
+					costIndex: atLeast(1120),
+					skippedLines: 2,
+				},
+				{
+					tier: 'strong',
+					runs: 1,
+					served: SERVED_ASKED,
+					tokens: atLeast(3520),
+					costIndex: atLeast(8320),
+					skippedLines: 2,
+				},
+			],
+			money: [
+				{ currency: 'EUR', amount: 3, skippedLines: 0 },
+				{ currency: 'USD', amount: 2, skippedLines: 2 },
+			],
+		},
+	},
+	{
+		name: 'an unreadable line alone -> the figures unknown, 1 skipped line',
+		lots: [{ lot: LANDED_LOT, events: UNREADABLE_LINE }],
+		expected: {
+			damaged: 0,
+			lots: [
+				{
+					lot: LANDED_LOT.name,
+					skippedLines: 1,
+					tokens: { value: null, exact: false, notExact: expect.any(Number), stations: 0 },
+					costIndex: { value: null, exact: false, notExact: expect.any(Number), stations: 0 },
+					money: [],
+				},
+			],
+			byClass: [{ riskClass: 'unknown', lots: 1, tokens: ONE_UNKNOWN, costIndex: ONE_UNKNOWN }],
+			byStation: [],
+			byTier: [],
+			money: [],
+		},
+	},
+]
+
+describe('readLotStats: a lot with skipped event lines', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(SKIPPED_ROWS)('$name', ({ lots, expected }) => {
+		const workspace = createStore({ repository: 'repo-a', lots: lots.map(({ lot }) => lot) })
+		for (const { lot, events } of lots)
+			writeFileSync(join(workspace.store, lot.name, STORE_FILES.events), events)
+
+		const read = readFrom({ cwd: workspace.repository })
+
+		expect(typeof read === 'string' ? read : skippedFiguresOf(read)).toEqual(expected)
 	})
 })
