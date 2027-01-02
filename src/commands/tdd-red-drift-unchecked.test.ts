@@ -7,9 +7,10 @@ import { join } from 'node:path'
 
 import { looseObjectOf } from '../../test/lot-station-workspace.ts'
 import { git } from '../../test/scratch-repository.ts'
-import { FAILING_TEST, REORDERED_ADD, TEST_FILE } from '../../test/tdd-drift-lot.constants.ts'
+import { ADD, FAILING_TEST, REORDERED_ADD, TEST_FILE } from '../../test/tdd-drift-lot.constants.ts'
 import * as drift from '../../test/tdd-drift-lot.ts'
 import { LOT_TDD_SCENARIO_TIMEOUT } from '../../test/test-timing.constants.ts'
+import { runTdd } from './tdd.ts'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -272,6 +273,14 @@ const NOT_CHECKED = [
 	},
 ]
 
+/** The failing case beside one that passes already: `tdd red` refuses the second. */
+const RED_AND_PASSING = `${FAILING_TEST}it('one plus one → two', () => { expect(add(1, 1)).toBe(2) })\n`
+
+/** The kind of each receipt and why its red was not checked. */
+function marksOf(root: string) {
+	return drift.receiptsOf(root).map(({ kind, driftUnchecked }) => ({ kind, driftUnchecked }))
+}
+
 describe('tdd red: not checked', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	it.each(NOT_CHECKED)('$title → taken, said not checked', async ({ arrange }) => {
 		const { root, reason, before, now } = await arrange()
@@ -349,5 +358,40 @@ describe('tdd red: not checked', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 			{ exitCode: 0, files: [], marked: [] },
 			{ exitCode: 2, files: ['  production: src/add.ts'], marked: [] },
 		])
+	})
+
+	it('each red of the run holds why, with both lot bases; its refusal and the green do not', async () => {
+		const made = drift.createDriftLot()
+		await drift.runStation({
+			...made,
+			station: 'test-writer',
+			change: () => drift.put({ root: made.root, file: TEST_FILE, content: RED_AND_PASSING }),
+		})
+		const before = drift.shortMainOf(made.root)
+		const { run } = drift.lastEndOf(made.lot)
+		drift.rebaseOnMovedBase({ root: made.root })
+		const now = drift.shortMainOf(made.root)
+
+		await drift.redIn({ root: made.root })
+		drift.put({
+			root: made.root,
+			file: 'src/add.ts',
+			content: ADD.replace('right\n', 'right + 1\n'),
+		})
+		await runTdd({ cwd: made.root, argv: ['green'], now: () => new Date() })
+
+		const mark = `the lot base changed since the end of run ${run} (lot base at that end: ${before}, now: ${now})`
+		expect(marksOf(made.root)).toEqual([
+			{ kind: 'red', driftUnchecked: mark },
+			{ kind: 'refused', driftUnchecked: undefined },
+			{ kind: 'green', driftUnchecked: undefined },
+			{ kind: 'refused', driftUnchecked: undefined },
+		])
+	})
+
+	it('a red taken checked holds no mark', async () => {
+		const made = await drift.redTakenLot()
+
+		expect(marksOf(made.root)).toEqual([{ kind: 'red', driftUnchecked: undefined }])
 	})
 })

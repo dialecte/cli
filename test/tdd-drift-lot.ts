@@ -3,12 +3,16 @@
  * outside any edit station do to it: stations run through the verb, raw station records, a moved lot base. The
  * workspace stubs the environment: the caller restores it (`vi.unstubAllEnvs`).
  */
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { runLotReview } from '../src/commands/lot-review.ts'
 import { runTdd } from '../src/commands/tdd.ts'
 import { readEvents } from '../src/lib/events/read-events.ts'
 import { computeStateTree, hashStateTree } from '../src/lib/gate-records/state-hash.ts'
+import { LANDING_FILE } from '../src/lib/handover/land-lot.constants.ts'
+import { ledgerPath } from '../src/lib/tdd/tdd-files.ts'
+import { recordingHost } from './land-lot.ts'
 import { lotCommand } from './lot-command.ts'
 import { RUN_TOKEN } from './lot-station-workspace.constants.ts'
 import { isWalkRecord, recordWalkUpTo, withRunTokenIn } from './lot-station-workspace.ts'
@@ -216,4 +220,66 @@ export function loseBaseBranch(root: string): () => void {
 		content: JSON.stringify({ ...manifest, dialecte: { baseBranch: 'nowhere' } }),
 	})
 	return () => put({ root, file: 'package.json', content: original })
+}
+
+/** The receipts of the ledger of `root` as written, the freezes left out. */
+export function receiptsOf(root: string): Array<Record<string, unknown>> {
+	const { entries } = JSON.parse(readFileSync(ledgerPath(root), 'utf8')) as {
+		entries: Array<Record<string, unknown>>
+	}
+	return entries.filter((entry) => entry.kind !== 'freeze')
+}
+
+/** Every receipt of `kind` in the ledger of `root` given `fields`, everything else of the file kept. */
+export function rewriteReceipts(params: {
+	root: string
+	kind: string
+	fields: Record<string, unknown>
+}): void {
+	const file = ledgerPath(params.root)
+	const ledger = JSON.parse(readFileSync(file, 'utf8')) as {
+		entries: Array<Record<string, unknown>>
+	}
+	const entries = ledger.entries.map((entry) =>
+		entry.kind === params.kind ? { ...entry, ...params.fields } : entry,
+	)
+	writeFileSync(file, JSON.stringify({ ...ledger, entries }))
+}
+
+/** The lines of `lot review <lot>` run in `root`, with no change request on the host. */
+export function reviewLinesOf(params: { root: string; lot: Pick<StationLot, 'name'> }): string[] {
+	const { host } = recordingHost({})
+	return runLotReview({ cwd: params.root, argv: [params.lot.name], host }).output.split('\n')
+}
+
+/** `lot review` of the lot once it holds a draft pull request at its HEAD. */
+export function landedReviewOf(made: { root: string; lot: StationLot }): string[] {
+	const head = git({ root: made.root, args: ['rev-parse', 'HEAD'] }).trim()
+	const url = 'https://host.test/pull/7'
+	writeFileSync(
+		join(made.lot.lotFolder, LANDING_FILE),
+		JSON.stringify({
+			schema: 1,
+			number: 7,
+			url,
+			branch: 'feat/x',
+			head,
+			replaced: [],
+			at: new Date().toISOString(),
+		}),
+	)
+	const { host } = recordingHost({
+		existing: {
+			number: 7,
+			url,
+			title: 'feat(x): x',
+			body: '',
+			state: 'open',
+			draft: true,
+			queued: false,
+			head,
+			filesUrl: `${url}/files`,
+		},
+	})
+	return runLotReview({ cwd: made.root, argv: [made.lot.name], host }).output.split('\n')
 }

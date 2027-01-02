@@ -1302,6 +1302,11 @@ async function runRed(params: {
 		)
 		for (const judgement of judged) {
 			const recordable = judgement.kind !== 'kept' || judgement.flags.length > 0
+			// null: the earlier red it is taken from was checked
+			const driftUnchecked =
+				judgement.driftUnchecked === undefined
+					? params.admission.driftUnchecked
+					: judgement.driftUnchecked
 			const receipt: TddReceipt | undefined = recordable
 				? {
 						kind: judgement.kind,
@@ -1317,6 +1322,7 @@ async function runRed(params: {
 						...(judgement.onLotBase && { onLotBase: judgement.onLotBase }),
 						...(judgement.onBase && { onBase: { ...judgement.onBase, at } }),
 						...overlayFieldsOf(judgement),
+						...(judgement.kind === 'red' && driftUnchecked && { driftUnchecked }),
 						at,
 					}
 				: undefined
@@ -2746,6 +2752,7 @@ function judgeMoved(params: {
 		flags: ['moved'],
 		// the case it is carried from, then those that case's own red answers for
 		movedFrom: [{ case: fromLabel, at: carry.red.at }, ...(carry.red.movedFrom ?? [])],
+		driftUnchecked: carry.red.driftUnchecked ?? null,
 		productionHash: carry.red.productionHash,
 		...overlayFieldsOf(params.onBase),
 	}
@@ -2847,6 +2854,7 @@ function judgeCarried(params: {
 		flags: [...new Set<ReceiptFlag>([...(red.flags ?? []), CARRIED_FLAG])],
 		productionHash: red.productionHash,
 		carriedFrom: { lot, at: red.at },
+		driftUnchecked: red.driftUnchecked ?? null,
 		...overlayFieldsOf(params.onBase),
 	}
 }

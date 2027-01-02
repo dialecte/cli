@@ -2210,7 +2210,8 @@ every render, naming the file: remove it, and the next render runs that check an
 The change request page is the review tool: its changed-files view holds the file tree, the full files and the line comments.
 `dialecte lot review <id>` adds the half that never goes on the host: it prints the lot's state, its change request with the
 head it is at, the head the lot landed and the worktree's HEAD, the checks, the brief's goal and steps, the tests
-record, `decisions.md`, every finding with its text and state, the standard line, and what `lot approve` would refuse;
+record and under it the cases whose red was taken with production not checked (one line, none when there is none),
+`decisions.md`, every finding with its text and state, the standard line, and what `lot approve` would refuse;
 then it opens the changed files. It writes nothing.
 
 Points that can be public are line comments on the change request, prefixed `blocking:`, `should-fix:` or `nit:`

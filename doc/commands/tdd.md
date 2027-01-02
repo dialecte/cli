@@ -464,6 +464,10 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     base or tree, or when a read fails or an events line cannot be read, the red is taken under one `!` line saying
     that it was not checked; the end of the next edit station that changes a file closes it. Outside a lot, and
     before the first such end, nothing is compared. `tdd green` is not concerned.
+    Each `red` receipt of a run that was not checked holds why, with the lot base at that end and now
+    (`driftUnchecked`). A red carried from another lot or moved from an earlier case holds the mark of the red it
+    is taken from, and none when that one has none. While a case's last red that counts (not voided, not flagged
+    rollback) holds a mark, `lot review` and the hand-over card list the case; a later checked red takes it off.
   - A rollback red is refused whole (exit 1, one `refused` entry at this production, no receipt and no freeze, then
     the route of its kind): a production back at a state the lot left after a green (`red refused: production is
     back at a state the lot left at <at> after the green of <case> (rollback)`; its route: `tdd green` of the cases
