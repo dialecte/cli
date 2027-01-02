@@ -7,6 +7,7 @@ import { stallWatchOf } from '../runner/station/stall-watch.ts'
 import { runRefusalOf } from '../runner/station/start-refusal.ts'
 import { isStationRefusal, stationRefusalOf } from '../runner/station/station-refusal.ts'
 import { transcriptOf } from '../runner/station/transcript.ts'
+import { unaskedWatchOf } from '../runner/station/unasked-watch.ts'
 import { judgementAnswerOf, settledClaimsOf } from './judgement-answer.ts'
 import { judgementEndingOf } from './judgement-ending.ts'
 import { judgementKindOf } from './judgement-kind.ts'
@@ -15,6 +16,7 @@ import { judgementRuleOf } from './judgement-rule.ts'
 import { JUDGEMENT_ACCESS, JUDGEMENT_TEXT_LIMIT } from './judgement.constants.ts'
 
 import type { StationRunRefusal } from '../runner/station/station-run.types.ts'
+import type { UnaskedWatch } from '../runner/station/unasked-watch.types.ts'
 import type { JudgementEnding } from './judgement-ending.types.ts'
 import type {
 	JudgementConversation,
@@ -187,12 +189,14 @@ async function judgementOnSession(
 
 /** The end of the conversation, with the faults of a first answer that was sent back. */
 async function exchangeOf(conversation: JudgementConversation): Promise<JudgementExchange> {
-	const { plan, session, isInterrupted } = conversation
+	const { plan, deps, connection, session, isInterrupted } = conversation
 	const { kind, subject, tree } = plan
 	const transcript = transcriptOf({ session, limit: JUDGEMENT_TEXT_LIMIT })
+	// one watch for both prompts: a call opened on the first may complete on the second
+	const calls = unaskedWatchOf({ session, connection, clock: deps.clock })
 	try {
 		const prompt = judgementPromptOf({ kind, subject, repository: tree.root })
-		const first = await turnOf({ ...conversation, transcript, text: prompt })
+		const first = await turnOf({ ...conversation, transcript, calls, text: prompt })
 		if ('failed' in first) return { end: first.failed }
 		const firstRead = judgementAnswerOf(first)
 		if ('answer' in firstRead) return { end: answeredOf({ ...conversation, ...firstRead }) }
@@ -203,7 +207,7 @@ async function exchangeOf(conversation: JudgementConversation): Promise<Judgemen
 			return { end: { state: 'failed', outcome }, refused }
 		}
 		const retry = retryPromptOf({ faults: refused })
-		const second = await turnOf({ ...conversation, transcript, text: retry })
+		const second = await turnOf({ ...conversation, transcript, calls, text: retry })
 		if ('failed' in second) return { end: second.failed, refused }
 		const secondRead = judgementAnswerOf(second)
 		if ('answer' in secondRead) {
@@ -212,6 +216,7 @@ async function exchangeOf(conversation: JudgementConversation): Promise<Judgemen
 		return { end: { state: 'invalid-answer', faults: secondRead.faults }, refused }
 	} finally {
 		transcript.stop()
+		calls.stop()
 	}
 }
 
@@ -219,10 +224,11 @@ async function exchangeOf(conversation: JudgementConversation): Promise<Judgemen
 async function turnOf(
 	params: JudgementConversation & {
 		transcript: ReturnType<typeof transcriptOf>
+		calls: UnaskedWatch
 		text: string
 	},
 ): Promise<JudgementTurn> {
-	const { deps, connection, session, transcript, text, isInterrupted } = params
+	const { deps, connection, session, transcript, calls, text, isInterrupted } = params
 	const watch = stallWatchOf({
 		session,
 		connection,
@@ -236,6 +242,7 @@ async function turnOf(
 			interrupted: isInterrupted(),
 			stoppedByOutside: false,
 			stalled: watch.stalled(),
+			unasked: calls.unasked(),
 		})
 		if (outcome.kind !== 'ended' || outcome.stopReason !== 'end_turn') {
 			return { failed: { state: 'failed', outcome } }

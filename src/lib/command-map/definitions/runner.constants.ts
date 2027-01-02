@@ -30,7 +30,7 @@ export const RUNNER_DEFINITION = defineCommand({
 			'a reader whose connection takes nothing for 5 s is dropped the same way',
 			'send, cancel, answer, stop - one frame to a live session: queue a prompt, cancel the turn, answer a held permission, end the station as stopped',
 			"answer - of the requests the agent sends, those the station's rule does not answer are held for a person; reads and searches inside the worktree, and loading a skill, are not asked for; 15 minutes with no event, a held request included, ends the station as stalled",
-			"judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; it reviews nothing and saves no answer; the run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is refused from a cli too old, stale, or started from a linked worktree of the repository it is about",
+			"judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends it with no answer; it reviews nothing and saves no answer; the run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is refused from a cli too old, stale, or started from a linked worktree of the repository it is about",
 			'--json - one object per call, attach one frame per line, each described by runner.schema.json (schema 1)',
 		],
 		exitCodes: [
