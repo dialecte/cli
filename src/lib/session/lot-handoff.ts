@@ -11,10 +11,14 @@ import { appendRecord } from '../../factory/records/append-record.ts'
 import { composeRecord } from '../../factory/records/compose-record.ts'
 import { HANDOFF_KIND, RECORD_KINDS } from '../../factory/records/kinds/record-kinds.constants.ts'
 import { readForDisplay } from '../../factory/records/read-records.ts'
-import { readStream, refNameOf, streamNameFaultOf } from '../../factory/records/read-stream.ts'
+import {
+	readStream,
+	refNameOf,
+	streamNameFaultOf,
+	streamOf,
+} from '../../factory/records/read-stream.ts'
 import {
 	DAMAGE_WHYS,
-	LOT_STREAM,
 	MOST_RECORD_BYTES,
 	STORE_WHYS,
 } from '../../factory/records/record-store.constants.ts'
@@ -60,7 +64,7 @@ import type {
 
 /** The stream of a lot's records. */
 export function handoffStreamOf(params: { lot: string }): string {
-	return `${LOT_STREAM.prefix}${params.lot.toLowerCase()}`
+	return streamOf({ subject: { kind: 'lot', id: params.lot.toLowerCase() } })
 }
 
 /** Why the lot's stream cannot be named; nothing when it can. */
@@ -245,7 +249,7 @@ export function recordHandoff(params: RecordHandoffParams): RecordedHandoff {
 				draft: {
 					stamp,
 					kind: HANDOFF_KIND,
-					subject: { kind: LOT_STREAM.subjectKind, id: params.lot.toLowerCase() },
+					subject: { kind: 'lot', id: params.lot.toLowerCase() },
 					author: {
 						actor: `role:${station}`,
 						onBehalfOf: HANDOFF_ON_BEHALF_OF,

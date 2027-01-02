@@ -18,7 +18,7 @@ export type ComposeOnStream = (stream: readonly FactoryRecord[]) => ComposeRecor
 export type AppendRecordParams = {
 	/** A folder of the repository that keeps the record. */
 	root: string
-	/** `lots/<lot>`. */
+	/** The stream of the record's subject, as `streamOf` names it: `lots/<lot>`, `runs/<month>`. */
 	stream: string
 	kind: string
 	registry: KindRegistry

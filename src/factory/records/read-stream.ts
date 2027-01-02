@@ -12,6 +12,7 @@ import {
 	REF_ROOTS,
 	STORE_WHYS,
 	STREAM_NAME_PATTERN,
+	SUBJECT_STREAMS,
 } from './record-store.constants.ts'
 import { RECORD_PATH_PATTERN } from './records.constants.ts'
 
@@ -80,6 +81,14 @@ function whyOfRef(params: { why: string; ref: string }): string {
 	return params.why.replace('{ref}', function refName() {
 		return params.ref
 	})
+}
+
+/** The name of the stream that keeps the records about a subject. */
+export function streamOf(params: {
+	subject: { kind: keyof typeof SUBJECT_STREAMS; id: string }
+}): string {
+	const { kind, id } = params.subject
+	return `${SUBJECT_STREAMS[kind]}${id}`
 }
 
 /** The records of a stream in the order they were appended, of the visibility asked. */
