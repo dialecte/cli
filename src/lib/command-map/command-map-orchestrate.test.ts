@@ -102,6 +102,19 @@ describe('the command map: orchestrate', () => {
 		})
 	})
 
+	it('help -> the person-lines note names the form a line must have', () => {
+		const entry = entryNamed('orchestrate') as CommandEntry
+		const { commands } = JSON.parse(renderCommandJson({ name: 'orchestrate', entry })) as Omit<
+			HelpJson,
+			'renamed'
+		>
+		const note = commands[0]?.notes?.find((candidate) => candidate.startsWith('person-lines - '))
+
+		expect(note).toContain(
+			'a line is judged only in the form cd <absolute path> && <this cli> ..., with <this cli> being npx --no-install dialecte in a folder that installs @dialecte/cli, node with the file of the cli that judges, or dialecte, which is trusted by its name; every other form is refused with its reason',
+		)
+	})
+
 	it('help -> the gather notes and exit codes', () => {
 		const entry = entryNamed('orchestrate') as CommandEntry
 		const { commands } = JSON.parse(renderCommandJson({ name: 'orchestrate', entry })) as Omit<

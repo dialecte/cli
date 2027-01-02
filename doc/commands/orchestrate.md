@@ -35,7 +35,10 @@ orchestrate - The orchestrator state of a workspace
                  would refuse with the reasons, or not checked for a verb that is not judged), each
                  open question as it is; only approve lines are judged, by the verb's own readers,
                  and nothing is run or written; a damaged line is listed as damage, the rest is
-                 still listed
+                 still listed; a line is judged only in the form cd <absolute path> && <this cli>
+                 ..., with <this cli> being npx --no-install dialecte in a folder that installs
+                 @dialecte/cli, node with the file of the cli that judges, or dialecte, which is
+                 trusted by its name; every other form is refused with its reason
   --queue - the queue file (relative to the current folder); there is no default: person-lines
             requires it, turn-input may leave it out
   person-lines --json - the versioned document { schema, queue, outcome, open, closed, drivers,
