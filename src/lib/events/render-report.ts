@@ -19,7 +19,9 @@ import { formatLotTokens, formatTokens, formatTokenTotal } from './format-tokens
 import { HEAVY_PART_SEPARATOR } from './lot-report.constants.ts'
 import {
 	ALWAYS_LISTED_FAMILIES,
+	ASKED_MODEL_TEXT,
 	COLUMN_GAP,
+	COST_INDEX_LABEL,
 	EMPTY_CELL,
 	ITEM_SEPARATOR,
 	LABEL_WIDTH,
@@ -230,7 +232,7 @@ function runCells(params: { run: StationRunRow; suites: string }): string[] {
 		run.round === null ? EMPTY_CELL : String(run.round),
 		textCell({ value: run.agent }),
 		textCell({ value: run.tier }),
-		textCell({ value: run.model }),
+		modelCell({ run }),
 		formatTokenTotal(run.tokens),
 		run.status === 'ended' ? durationText({ seconds: run.time.seconds }) : run.status,
 		params.suites,
@@ -238,6 +240,15 @@ function runCells(params: { run: StationRunRow; suites: string }): string[] {
 			? EMPTY_CELL
 			: run.skills.map((skill) => escapedCell(skill.name)).join(ITEM_SEPARATOR),
 	]
+}
+
+/** The served model when known, the one set behind it when they differ; else the run's model. */
+function modelCell(params: { run: StationRunRow }): string {
+	const { model, servedModel, served } = params.run
+	if (servedModel === null) return textCell({ value: model })
+	if ((served !== 'mixed' && served !== 'other') || model === null) return escapedCell(servedModel)
+	const asked = fillMessage({ template: ASKED_MODEL_TEXT, values: { model } })
+	return escapedCell(`${servedModel} ${asked}`)
 }
 
 /** A host text cell, escaped; `-` when not given. */
@@ -271,7 +282,7 @@ function suitesCell(params: {
 		.join(ITEM_SEPARATOR)
 }
 
-/** `5 runs · 5 agents · ≥ 592k tokens (4 of 5 not exact) · in 300k (4 unknown) · out 110k · money unknown`. */
+/** `5 runs · 5 agents · ≥ 592k tokens (4 of 5 not exact) · in 300k (4 unknown) · out 110k · money unknown`, `index <n>` after the tokens when some run has one. */
 function agentsText(params: { report: ReportedLot }): string {
 	const { report } = params
 	const { total, fields } = report.totals.tokens
@@ -279,7 +290,7 @@ function agentsText(params: { report: ReportedLot }): string {
 		counted({ count: report.runs.length, noun: 'run' }),
 		counted({ count: report.agents.length, noun: 'agent' }),
 	]
-	parts.push(formatLotTokens({ total }))
+	parts.push(formatLotTokens({ total }), ...costIndexParts({ total: report.totals.costIndex }))
 	if (total.value !== null) {
 		for (const [field, label] of [
 			['input', 'in'],
@@ -295,6 +306,15 @@ function agentsText(params: { report: ReportedLot }): string {
 	}
 	parts.push(moneyText({ money: report.totals.money, stations: report.runs.length }))
 	return parts.join(PART_SEPARATOR)
+}
+
+/** `index ≥ 1.4M (1 of 2 not exact)`; nothing when no run has a cost index. */
+function costIndexParts(params: { total: LotTokenTotal }): string[] {
+	const { value, exact, notExact, stations } = params.total
+	if (value === null) return []
+	const count = formatTokenTotal({ value, exactness: exact ? 'exact' : 'atLeast' })
+	const bound = exact ? '' : ` (${notExact} of ${stations} not exact)`
+	return [`${COST_INDEX_LABEL} ${count}${bound}`]
 }
 
 /**

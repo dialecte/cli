@@ -3,6 +3,7 @@
  * sections 7 and 12): reads files only, writes nothing, starts no process (nothing this module reaches imports a
  * child process).
  */
+import { TIER_WEIGHTS } from '../lib/events/cost-index.constants.ts'
 import { readFeatureReport, readKeptLots, readLotReport } from '../lib/events/read-lot-report.ts'
 import {
 	renderFeatureReport,
@@ -158,8 +159,10 @@ function lotReportJson(params: { report: ReportedLot }): LotReportJson {
 				total,
 			},
 			money: report.totals.money,
+			costIndex: report.totals.costIndex,
 			time: report.totals.time,
 		},
+		costWeights: TIER_WEIGHTS,
 		agents: report.agents,
 		skills: report.skills,
 		suites: report.suites.families,

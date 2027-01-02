@@ -2,6 +2,7 @@ import { ROUND_FOLDER_PATTERN } from '../gate-records/gate-records.constants.ts'
 import { isTerminalState } from '../store/lot-state.ts'
 import { MS_PER_SECOND } from './attribute-steps.constants.ts'
 import { attributeStepsToRuns, timeBreakdown } from './attribute-steps.ts'
+import { costIndexOf } from './cost-index.ts'
 import {
 	FOLDER_KIND,
 	STATION_KIND_PREFIX,
@@ -16,9 +17,11 @@ import {
 } from './lot-report.constants.ts'
 import { firstEventOf, pairRuns, runsOfKind } from './pair-runs.ts'
 import { outsideCountsOf } from './runner-attestation.ts'
+import { servedWordOf } from './served-model.ts'
 import { SKILL_ASKED, SKILL_SEEN } from './station-event.constants.ts'
 import {
 	lotTokenTotals,
+	lotTotalOf,
 	stationTokenTotal,
 	sumLotMoney,
 	sumMoney,
@@ -56,7 +59,7 @@ export function buildLotReport(params: LotReportInput): LotReport {
 	const stepRuns = runsOfKind({ runs: paired.runs, prefix: STEP_KIND_PREFIX })
 	const terminal = isTerminalState(identity.state)
 	const summary = summarizeStationRuns({ stationRuns, terminal })
-	const { runs } = summary
+	const { runs, agents, ...summed } = summary
 	const roundNumbers = roundsOf({ ledger: params.ledger, roundFolders: params.roundFolders })
 	const reported = new Map(stationRuns.map((run) => [run.run, reportedSuitesOf({ run })]))
 	return {
@@ -69,8 +72,7 @@ export function buildLotReport(params: LotReportInput): LotReport {
 		stations: stationRows({ runs, reported }),
 		runs,
 		totals: {
-			tokens: summary.tokens,
-			money: summary.money,
+			...summed,
 			time: timeBreakdown({
 				from: identity.created,
 				to: terminal ? lastTimeOf({ params }) : params.now,
@@ -81,7 +83,7 @@ export function buildLotReport(params: LotReportInput): LotReport {
 				waits: waitsOf({ events: paired.events }),
 			}),
 		},
-		agents: summary.agents,
+		agents,
 		skills: skillCounts({ lists: runs.map((row) => row.skills) }),
 		suites: countSuites({
 			now: params.now,
@@ -125,6 +127,7 @@ export function summarizeStationRuns(params: {
 		runs,
 		tokens: lotTokenTotals({ stations: params.stationRuns.map((run) => tokensOf({ run })) }),
 		money: sumLotMoney({ money: runs.map((row) => row.money) }),
+		costIndex: lotTotalOf({ totals: runs.map((row) => row.costIndex) }),
 		agents: agentCounts({ runs }),
 	}
 }
@@ -170,6 +173,10 @@ function waitsOf(params: { events: readonly LotEvent[] }): WaitTime[] {
 /** One station run's row: its fields (the start's, else the end's), tokens, money, time, skills and status. */
 function stationRunRow(params: { run: EventRun; terminal: boolean }): StationRunRow {
 	const { run } = params
+	const tokens = tokensOf({ run })
+	const tier = textOf({ run, name: 'tier' })
+	const servedModel = servedModelOf({ run })
+	const served = servedWordOf({ set: setModelOf({ run }), served: servedModel })
 	return {
 		run: run.run,
 		station: textOf({ run, name: 'station' }) ?? '',
@@ -180,10 +187,13 @@ function stationRunRow(params: { run: EventRun; terminal: boolean }): StationRun
 		executor: textOf({ run, name: 'executor' }),
 		vendor: textOf({ run, name: 'vendor' }),
 		model: textOf({ run, name: 'model' }),
-		tier: textOf({ run, name: 'tier' }),
+		tier,
 		effort: textOf({ run, name: 'effort' }),
 		session: textOf({ run, name: 'session' }),
-		tokens: stationTokenTotal({ tokens: tokensOf({ run }) }),
+		tokens: stationTokenTotal({ tokens }),
+		servedModel,
+		served,
+		costIndex: costIndexOf({ tokens, tier, served }),
 		money: moneyOf({ run }),
 		time: runTimeOf({ run }),
 		verdict: textOf({ run, name: 'verdict' }),
@@ -192,6 +202,18 @@ function stationRunRow(params: { run: EventRun; terminal: boolean }): StationRun
 		status: run.end !== undefined ? 'ended' : params.terminal ? 'no end' : 'running',
 		outside: outsideCountsOf({ value: runnerOfEnd({ run })?.outside }),
 	}
+}
+
+/** The model the run set: the start's alone, never the one its end names. */
+function setModelOf(params: { run: EventRun }): string | null {
+	const model = params.run.start?.model
+	return typeof model === 'string' ? model : null
+}
+
+/** The model that answered: the end's, of a command run alone (a host types its own end). */
+function servedModelOf(params: { run: EventRun }): string | null {
+	const { start, end } = params.run
+	return start?.executor === 'command' && typeof end?.model === 'string' ? end.model : null
 }
 
 /** A run's field as text: the start's when it holds one, else the end's; `null` when neither does. */
@@ -323,6 +345,7 @@ function stationRows(params: {
 			runs: rows.length,
 			tokens: sumStationTotals({ totals: rows.map((row) => row.tokens) }),
 			money: sumMoney({ money: rows.map((row) => row.money) }),
+			costIndex: sumStationTotals({ totals: rows.map((row) => row.costIndex) }),
 			seconds: seconds.length === 0 ? null : seconds.reduce((sum, value) => sum + value, 0),
 			agents: agentCounts({ runs: rows }),
 			skills: skillCounts({ lists: rows.map((row) => row.skills) }),

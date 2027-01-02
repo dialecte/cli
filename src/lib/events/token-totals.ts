@@ -38,21 +38,23 @@ export function lotTokenTotals(params: {
 	stations: readonly (ReportedTokens | null | undefined)[]
 }): LotTokenTotals {
 	const totals = params.stations.map((tokens) => stationTokenTotal({ tokens }))
-	const values = totals
-		.map((total) => total.value)
-		.filter((value): value is number => value !== null)
-	const notExact = totals.filter((total) => total.exactness !== 'exact').length
 	const fields = Object.fromEntries(
 		TOKEN_FIELDS.map((field) => [field, fieldSumOf({ stations: params.stations, field })]),
 	) as Record<TokenField, FieldSum>
+	return { total: lotTotalOf({ totals }), fields }
+}
+
+/** Station totals as a lot's: the known values added, with how many of the totals were not exact. */
+export function lotTotalOf(params: { totals: readonly StationTokenTotal[] }): LotTokenTotal {
+	const values = params.totals
+		.map((total) => total.value)
+		.filter((value): value is number => value !== null)
+	const notExact = params.totals.filter((total) => total.exactness !== 'exact').length
 	return {
-		total: {
-			value: values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0),
-			exact: totals.length > 0 && notExact === 0,
-			notExact,
-			stations: totals.length,
-		},
-		fields,
+		value: values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0),
+		exact: params.totals.length > 0 && notExact === 0,
+		notExact,
+		stations: params.totals.length,
 	}
 }
 
@@ -114,7 +116,7 @@ export function sumLotMoney(params: {
 }
 
 /** A reported token count, or `null` when the field holds no number. */
-function knownOf(params: { value: number | null | undefined }): number | null {
+export function knownOf(params: { value: number | null | undefined }): number | null {
 	return typeof params.value === 'number' ? params.value : null
 }
 
