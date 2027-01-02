@@ -14,7 +14,13 @@ import {
 	VALID_BRIEF,
 } from './brief-workspace.constants.ts'
 import { headOf, storeOf } from './handover-store-scenario.ts'
-import { initializeRepository, isolateGitConfig, temporaryFolder } from './scratch-repository.ts'
+import {
+	git,
+	initializeRepository,
+	isolateGitConfig,
+	temporaryFolder,
+	writeFiles,
+} from './scratch-repository.ts'
 import { entryOf, identityOf, transitionOf, writeRecordFile } from './store-records.ts'
 
 import { vi } from 'vitest'
@@ -108,7 +114,7 @@ export function writeStoreLot(params: {
 	/** The identity's feature; the fixed one of the records when left out. */
 	feature?: string
 	/** The identity's base; the fixed one of the records when left out. */
-	base?: { ref: string; commit: string }
+	base?: { ref: string; commit: string; branch?: string }
 	/** Brief fields over the valid brief's (its public text, its lots), as a start with them would publish. */
 	brief?: Record<string, unknown>
 }): string {
@@ -159,6 +165,20 @@ export function writeStoreLot(params: {
 		})
 	}
 	return lotFolder
+}
+
+/**
+ * The checkout at `root` names `branch` as its base branch: the branch made at HEAD, `package.json` written and left
+ * uncommitted.
+ */
+export function nameBaseBranch(params: { root: string; branch: string }): void {
+	git({ root: params.root, args: ['branch', params.branch] })
+	writeFiles({
+		root: params.root,
+		files: {
+			'package.json': `${JSON.stringify({ name: 'scratch', dialecte: { baseBranch: params.branch } })}\n`,
+		},
+	})
 }
 
 /** `<rule>:<first segment of the field>` of each refusal, sorted: what a table row compares. */

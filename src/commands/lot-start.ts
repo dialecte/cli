@@ -132,6 +132,7 @@ import {
 	START_DISK_REFUSAL_DRY_RUN,
 	START_DISK_UNKNOWN,
 	START_EFFORT_LINE,
+	START_LANDS_ON_LINE,
 	START_FLAGS,
 	START_KEEP_TEXTS,
 	START_OVERLAP_LINE,
@@ -462,7 +463,7 @@ function stackedBriefOf(brief: CheckedBrief): {
 	const parent = brief.stackParent
 	if (parent === undefined) return { brief, stack: undefined }
 	return {
-		brief: { ...brief, base: { ref: parent.branch, commit: parent.head } },
+		brief: { ...brief, base: { ...brief.base, ref: parent.branch, commit: parent.head } },
 		stack: { parent: parent.name },
 	}
 }
@@ -654,6 +655,7 @@ function finishStartChecked(params: {
 			json,
 		})
 	const riskLines = [
+		START_LANDS_ON_LINE.replace('{branch}', () => prepared.brief.base.branch),
 		...riskLinesOf({ effort, derivation, goAhead: prepared.goAhead }),
 		designNeedLine(startDesignNeedOf({ brief, declaredHigh: prepared.declaredHigh })),
 		...startOverlapLinesOf({ brief, goAhead: prepared.goAhead, now: prepared.now }),

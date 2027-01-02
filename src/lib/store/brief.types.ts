@@ -58,7 +58,7 @@ export type CheckedBrief = {
 	/** The main checkout of the repository (a linked worktree given is replaced by it). */
 	repository: string
 	/** The base as given and the full commit it resolved to. */
-	base: LotStatusBase
+	base: LotStatusBase & { branch: string }
 	branch: string
 	feature: string
 	goal: string

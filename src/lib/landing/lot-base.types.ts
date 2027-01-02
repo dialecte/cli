@@ -16,6 +16,14 @@ export type LotBaseQuery = {
 	baseRef: string
 	/** The lot it was started on; left out for a lot cut from the base. */
 	parent?: StackParent
+	/** Read the parent as origin holds it only: never its local branch nor a reflog. */
+	pushed?: boolean
+}
+
+/** The base a landing holds a lot from; `openParent` is the lot it is still stacked on, with that lot's branch. */
+export type LandingBase = {
+	commit: string
+	openParent?: { lot: string; branch: string }
 }
 
 /**

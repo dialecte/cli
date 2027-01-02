@@ -7,10 +7,11 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { writeStoreLot } from '../../test/brief-workspace.ts'
+import { nameBaseBranch, writeStoreLot } from '../../test/brief-workspace.ts'
 import { refusalsOf } from '../../test/damaged-lot-workspace.ts'
 import {
 	addOtherRepository,
+	createdBy,
 	createStartWorkspace,
 	entriesOf,
 	recordOf,
@@ -74,7 +75,14 @@ function parentBranchIn(repository: string): string {
 }
 
 /** A workspace whose store holds the open parent lot (its branch made, one commit ahead of main); the tip. */
-function stackedWorkspace(params: { later?: Transition[]; registry?: 'committed' } = {}): {
+function stackedWorkspace(
+	params: {
+		later?: Transition[]
+		registry?: 'committed'
+		/** The parent's recorded base; the fixed one of the records, on main, when left out. */
+		base?: { ref: string; commit: string; branch?: string }
+	} = {},
+): {
 	start: StartWorkspace
 	tip: string
 } {
@@ -88,6 +96,7 @@ function stackedWorkspace(params: { later?: Transition[]; registry?: 'committed'
 		repository: start.repository,
 		later: params.later,
 		registry: params.registry,
+		base: params.base,
 	})
 	return { start, tip }
 }
@@ -116,8 +125,46 @@ describe('lot start --on', { timeout: STORE_CASE_TIMEOUT }, () => {
 			head: git({ root: identity.worktree, args: ['rev-parse', 'HEAD'] }).trim(),
 		}).toEqual({
 			stack: { schema: 1, parent: PARENT },
-			base: { ref: PARENT_BRANCH, commit: tip },
+			base: { ref: PARENT_BRANCH, commit: tip, branch: 'main' },
 			head: tip,
+		})
+	})
+
+	it("the main checkout names another branch since the parent's start → the child records the parent's branch", () => {
+		const { start, tip } = stackedWorkspace({
+			base: { ref: 'main', commit: 'a'.repeat(40), branch: 'release' },
+		})
+		nameBaseBranch({ root: start.repository, branch: 'trunk' })
+
+		const started = startOn({ start, on: PARENT })
+
+		expect(started.exitCode).toBe(0)
+		const child = childFolderOf({ start, others: [PARENT] })
+		expect(recordOf({ folder: child, name: 'identity.json' })).toHaveProperty('base', {
+			ref: PARENT_BRANCH,
+			commit: tip,
+			branch: 'release',
+		})
+	})
+
+	it('a parent whose record names no branch to land on → exit 2 refusing the base, nothing written', () => {
+		const { start } = stackedWorkspace({ base: { ref: 'abc1234', commit: 'a'.repeat(40) } })
+
+		const started = startOn({ start, on: PARENT })
+
+		expect({ ...started, created: createdBy(start) }).toEqual({
+			exitCode: 2,
+			json: {
+				refused: [
+					{
+						field: 'base',
+						rule: 'base',
+						detail: `no branch to land on: lot base unread: the record of ${PARENT} names no branch to land on (it was started at abc1234): stop it (dialecte lot stop ${PARENT} --reason "<why>"), start it again with a brief that names a new branch (dialecte lot start <brief.json> --from ${PARENT}), and bring its commits over by hand`,
+					},
+				],
+				next: null,
+			},
+			created: { claims: [], lots: [PARENT], worktrees: [], storeList: undefined },
 		})
 	})
 

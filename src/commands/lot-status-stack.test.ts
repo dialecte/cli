@@ -167,6 +167,8 @@ describe('the stack line', { timeout: STORE_CASE_TIMEOUT }, () => {
 			root: workspace.repository,
 			args: ['config', 'remote.origin.url', 'https://github.com/o/r.git'],
 		})
+		// what a fetch of that origin would have left: its copy of main
+		git({ root: workspace.repository, args: ['update-ref', 'refs/remotes/origin/main', 'main'] })
 
 		expect(
 			withLines(runLot(statusArgumentsOf({ workspace, lot: CHILD, answers: {} }))).lines,

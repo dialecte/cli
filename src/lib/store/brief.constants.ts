@@ -155,3 +155,6 @@ export const SECTION_FAULTS = {
 		'{field} holds a task box: a box above the kept heading follows the records, so a tick there never stays',
 	length: `sections must hold at most ${SECTIONS_MAX_LENGTH} characters, headings and texts together`,
 } as const
+
+/** Why a start has no branch to land its lot on (`{reason}`: no base branch, or a parent's record that names none). */
+export const BRIEF_LANDING_REFUSAL = 'no branch to land on: {reason}'

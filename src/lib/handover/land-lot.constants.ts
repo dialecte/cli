@@ -10,7 +10,12 @@ export const PUSH_REJECTED_PATTERN = /!\s*\[(rejected|remote rejected)\].*$/m
 export const LANDING_LINES = {
 	updated: '{changeRequestNoun} #{number} updated from the lot records',
 	unrendered: 'lot land: {reason}',
+	// under the scope refusal of a lot on an open parent: a path named may be the parent's own
+	parentMeasured:
+		"  measured from origin/{parentBranch}: a path of {parent}'s own means {parent} has work not pushed: land {parent} again first, never add it to this lot's scope",
 	noBase: 'lot land: origin holds no branch {base} to land on: nothing pushed',
+	symbolicRef:
+		"lot land: refs/remotes/origin/{branch} is a symbolic ref, not a copy of origin's branch: remove it (git symbolic-ref --delete refs/remotes/origin/{branch}), then land again, nothing pushed",
 	notOnBranch:
 		'lot land: {worktree} is not on {branch} (HEAD is {head}): switch to it first, nothing pushed',
 	fetchFailed:

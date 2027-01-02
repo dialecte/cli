@@ -31,6 +31,9 @@
 				},
 				"commit": {
 					"type": "string"
+				},
+				"branch": {
+					"type": "string"
 				}
 			}
 		},
