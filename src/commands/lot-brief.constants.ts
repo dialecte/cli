@@ -1,3 +1,5 @@
+import { LOT_BRIEF_JUDGE_REFUSALS } from './lot-brief-judge.constants.ts'
+
 /**
  * `dialecte lot brief`: its lines; `{lot}` the lot, `{field}` a brief field, `{path}` a lot path, `{entry}`, `{from}`,
  * `{to}` and `{owner}` commit entries counted from 1, `{message}` a commit entry's message.
@@ -18,22 +20,16 @@ export const LOT_BRIEF_LINES = {
 		'lot brief: {lot}: a path move runs from the main checkout {main} of the lot repository: nothing written',
 	noMainCheckout:
 		'lot brief: {lot}: no main checkout of the lot repository is found, so no path move is judged; git worktree list in the lot repository names it, then lot brief {lot} again from there: nothing written',
-	moveScopeUnread:
-		'lot brief: {lot}: its scope-changes.jsonl holds {count} line(s) that do not read, so no move is judged; dialecte lot status {lot} says how: nothing written',
-	moveOutsideScope:
-		'lot brief: {path} lies outside the scope of {lot}: lot scope {lot} --add {path} --by <person or orchestrator> --reason <why>, then lot brief again: nothing written',
-	committedUnread:
-		'lot brief: {lot}: its committed paths cannot be read, so no move is judged: {reason}: nothing written',
+	moveScopeUnread: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.scopeUnread}: nothing written`,
+	moveOutsideScope: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.outsideScope}: nothing written`,
+	committedUnread: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.committedUnread}: nothing written`,
 	noWorktree: 'the lot names no worktree',
 	missingWorktree: 'its worktree {path} is missing',
 	headBase:
 		'its lot base resolves to HEAD (no base branch is found or configured), which land refuses too',
-	inFlightUnplaced:
-		'lot brief: {path} is committed in no entry: place it into entry {entry}, the last existing one, before an entry is appended: nothing written',
-	movedCommitted:
-		'lot brief: {path} is committed under entry {owner}: a committed path keeps its entry, it cannot go to {to}: nothing written',
-	movedOwned:
-		'lot brief: entry {entry} owns committed work: {path}, not committed, cannot move into or out of it; place it into an open entry or append one: nothing written',
+	inFlightUnplaced: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.inFlightUnplaced}: nothing written`,
+	movedCommitted: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.movedCommitted}: nothing written`,
+	movedOwned: `lot brief: ${LOT_BRIEF_JUDGE_REFUSALS.movedOwned}: nothing written`,
 	entry: 'entry {entry}',
 	noEntry: 'no entry',
 	refused: 'lot brief: {detail}: nothing written',

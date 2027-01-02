@@ -1,24 +1,19 @@
 /**
  * The path moves of `dialecte lot brief` (SCE-1): a brief's commit entries read, the signer and place of a move, the
- * moves judged against the lot's effective scope and the paths its worktree committed, and the lines a move prints.
+ * moves judged against the lot's effective scope and committed paths, and the lines a move prints.
  */
-import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 
-import { listLotChangePaths } from '../lib/git.ts'
-import { readPackageJson } from '../lib/package-json.ts'
 import { moveFaultOf, moveSetOf, unplacedCommittedOf } from '../lib/store/brief-moves.ts'
 import { normaliseScopeEntry } from '../lib/store/brief-scope.ts'
-import { readIdentity } from '../lib/store/identity.ts'
-import { lotScopeOf } from '../lib/store/lot-records.ts'
 import { isCoveredBy } from '../lib/store/scope-changes.ts'
 import { mainCheckoutPlaceOf, signerRefusalOf } from '../lib/store/signer-rules.ts'
-import { resolveTddBase } from '../lib/tdd/tdd-base.ts'
+import { LOT_BRIEF_JUDGE_REFUSALS } from './lot-brief-judge.constants.ts'
 import { LOT_BRIEF_LINES } from './lot-brief.constants.ts'
 
-import type { LotStatusScope } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { EntryPaths, MoveFault, PathMove } from '../lib/store/brief-moves.types.ts'
 import type { BriefLot } from '../lib/store/brief.types.ts'
+import type { CommittedRead, ScopeRead } from './lot-brief-judge.types.ts'
 
 /** The commit entries of a brief's `lots`, read as far as they read (each entry's text paths, normalised). */
 export function entryPathsOf(value: unknown): EntryPaths {
@@ -51,7 +46,6 @@ export function writtenPathsOf(lists: unknown[]): Map<string, string> {
 	)
 }
 
-// dialecte-allow duplicate-read: a move takes a person or the orchestrator, where `personSignerRefusal` takes a person only
 /**
  * Why the signer cannot move paths (SCE-1 D4): `--by` reads as the lot's session or a station, no main checkout of the
  * lot's repository is found, or the verb does not run from it; undefined for a person or the orchestrator there. No
@@ -73,90 +67,62 @@ export function moveSignerRefusalOf(params: {
 
 /**
  * The moves of a brief that passed its field checks, judged (SCE-1 D2, D3): each placed path covered by the lot's
- * effective scope (`isCoveredBy`), an unreadable scope refused; then the lot's committed paths read in its worktree and
- * the whole move set judged by `moveFaultOf`. The moves, or the refusal's line.
+ * effective scope (`isCoveredBy`), an unreadable scope refused; then the lot's committed paths, read only once the
+ * scope check passes, and the whole move set judged by `moveFaultOf`. The moves, or the bare refusal.
  */
 export function judgedMovesOf(params: {
-	lotFolder: string
+	lot: string
 	before: EntryPaths
 	after: EntryPaths
+	scope: () => ScopeRead
+	committed: () => CommittedRead
 }): { moves: PathMove[] } | { refusal: string } {
-	const { lotFolder, before, after } = params
-	const lot = basename(lotFolder)
-	const scope = lotScopeOf({ lotFolder })
-	const effective = scope.effective
-	if (effective === null) return { refusal: scopeUnreadLineOf({ lot, scope }) }
+	const { lot, before, after } = params
+	const scope = params.scope()
+	if ('unreadable' in scope)
+		return {
+			refusal: LOT_BRIEF_JUDGE_REFUSALS.scopeUnread
+				.replaceAll('{lot}', () => lot)
+				.replace('{count}', String(scope.unreadable)),
+		}
 	const outside = moveSetOf({ before, after, committed: [] }).find(
 		(move) =>
-			move.to !== undefined && !effective.some((entry) => isCoveredBy({ path: move.path, entry })),
+			move.to !== undefined &&
+			!scope.entries.some((entry) => isCoveredBy({ path: move.path, entry })),
 	)
 	if (outside !== undefined)
 		return {
-			refusal: LOT_BRIEF_LINES.moveOutsideScope
+			refusal: LOT_BRIEF_JUDGE_REFUSALS.outsideScope
 				.replaceAll('{path}', () => outside.path)
 				.replaceAll('{lot}', () => lot),
 		}
-	const committed = committedPathsOf({ lotFolder })
+	const committed = params.committed()
 	if ('failure' in committed)
 		return {
-			refusal: LOT_BRIEF_LINES.committedUnread
+			refusal: LOT_BRIEF_JUDGE_REFUSALS.committedUnread
 				.replace('{lot}', () => lot)
 				.replace('{reason}', () => committed.failure),
 		}
 	const moves = moveSetOf({ before, after, committed: committed.paths })
 	const fault = moveFaultOf({ moves, before, committed: committed.paths })
-	if (fault !== undefined) return { refusal: moveFaultLineOf(fault) }
+	if (fault !== undefined) return { refusal: moveFaultTextOf(fault) }
 	const unplaced = unplacedCommittedOf({ before, after, committed: committed.paths })
 	if (unplaced === undefined) return { moves }
 	return {
-		refusal: LOT_BRIEF_LINES.inFlightUnplaced
+		refusal: LOT_BRIEF_JUDGE_REFUSALS.inFlightUnplaced
 			.replace('{path}', () => unplaced)
 			.replace('{entry}', String(before.length)),
 	}
 }
 
-/**
- * The line of a scope with no effective entries: the count of its lines that do not read, or the damage line when the
- * record holds no count.
- */
-function scopeUnreadLineOf(params: { lot: string; scope: LotStatusScope }): string {
-	const { lot, scope } = params
-	if (scope.unreadable === undefined) return LOT_BRIEF_LINES.damaged.replaceAll('{lot}', () => lot)
-	return LOT_BRIEF_LINES.moveScopeUnread
-		.replaceAll('{lot}', () => lot)
-		.replace('{count}', String(scope.unreadable))
-}
-
-/**
- * The paths the lot committed: its lot base against its branch HEAD, read in the lot's own worktree as land reads them
- * (both sides of a rename, deletions); the failure when the lot names no worktree, its worktree is missing (checked
- * before any git read there), its base does not read, or its base is head-kind (land refuses it too).
- */
-function committedPathsOf(params: {
-	lotFolder: string
-}): { paths: string[] } | { failure: string } {
-	const worktree = readIdentity(params)?.worktree
-	if (typeof worktree !== 'string') return { failure: LOT_BRIEF_LINES.noWorktree }
-	if (!existsSync(worktree))
-		return { failure: LOT_BRIEF_LINES.missingWorktree.replace('{path}', () => worktree) }
-	const base = resolveTddBase({ root: worktree, packageJson: readPackageJson(worktree) })
-	if ('failure' in base) return base
-	if (base.kind === 'head') return { failure: LOT_BRIEF_LINES.headBase }
-	try {
-		return { paths: listLotChangePaths({ root: worktree, from: base.commit, to: 'HEAD' }) }
-	} catch (error) {
-		return { failure: (error as Error).message }
-	}
-}
-
-// dialecte-allow duplicate-read: one move fault's line, where `briefFaultLines` orders every check of a new brief
-/** The line of a refused move: refusal (1) names the committed path, refusal (2) the entry (1-based). */
-function moveFaultLineOf(fault: MoveFault): string {
+// dialecte-allow duplicate-read: one move fault's text, where `judgeNewBrief` orders every check of a new brief
+/** The bare refusal of a move: refusal (1) names the committed path, refusal (2) the entry (1-based). */
+function moveFaultTextOf(fault: MoveFault): string {
 	if (fault.kind === 'owned')
-		return LOT_BRIEF_LINES.movedOwned
+		return LOT_BRIEF_JUDGE_REFUSALS.movedOwned
 			.replace('{path}', () => fault.path)
 			.replace('{entry}', String(fault.entry + 1))
-	return LOT_BRIEF_LINES.movedCommitted
+	return LOT_BRIEF_JUDGE_REFUSALS.movedCommitted
 		.replace('{path}', () => fault.path)
 		.replace('{owner}', String(fault.owner + 1))
 		.replace(
@@ -206,7 +172,6 @@ function appendedLinesOf(params: {
 	)
 }
 
-// dialecte-allow duplicate-read: a path move between commit entries, where `movedLines` prints a moved tdd case
 /** What one move says, entries 1-based: moved between entries, placed from no entry, or removed from one. */
 function movedLineOf(params: { move: PathMove; path: string }): string {
 	const { move } = params

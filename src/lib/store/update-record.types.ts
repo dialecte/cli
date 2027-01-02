@@ -21,3 +21,15 @@ export type UpdateRecordParams = {
 	/** Called once the temporary file is written and before it replaces the record. */
 	afterTemporaryWritten?: TemporaryFileSeam
 }
+
+export type WithRecordLockParams<Result> = {
+	/** The record the refusal names. */
+	path: string
+	/** The folder that holds the record lock (`lockFolderOf`). */
+	lockFolder: string
+	/** The synchronous work of the hold. */
+	run: () => Result
+}
+
+/** What `withRecordLock` answers: what the work answered, or the line of a lock not taken within the wait. */
+export type WithRecordLockOutcome<Result> = { ran: Result } | { refused: string }
