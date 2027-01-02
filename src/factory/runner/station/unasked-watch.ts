@@ -1,4 +1,4 @@
-/** The watch of a station run on a call that completed and was never asked for. */
+/** The watch of a run on a call that completed and was never asked for. */
 import { PROFILES } from '../profiles/profiles.constants.ts'
 import { toolUpdateOf, unaskedCallOf } from '../unasked-call.ts'
 import { closeFollowUpOf } from './stall-watch.ts'
