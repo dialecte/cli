@@ -79,9 +79,17 @@ function lotOf(params: {
 }
 
 /** The input of the sums for these lots, over the test window with nothing damaged. */
-function inputOf(params: { lots: StatsLot[] }): Parameters<typeof buildLotStats>[0] {
-	return { from: FROM, to: TO, lots: params.lots, damaged: 0 }
+function inputOf(params: { lots: StatsLot[]; damaged?: number; unlisted?: string[] }): SumsInput {
+	return {
+		from: FROM,
+		to: TO,
+		lots: params.lots,
+		damaged: params.damaged ?? 0,
+		unlisted: params.unlisted ?? [],
+	}
 }
+
+type SumsInput = Parameters<typeof buildLotStats>[0] & { unlisted: string[] }
 
 function spreadOf(params: Partial<StatsSpread>): StatsSpread {
 	return {
@@ -248,8 +256,9 @@ describe('buildLotStats: the classes', () => {
 })
 
 describe('buildLotStats: the whole answer', () => {
-	it('no lot -> empty lists, the window, the damaged count and the weights', () => {
-		expect(buildLotStats({ from: FROM, to: TO, lots: [], damaged: 2 })).toEqual({
+	it('no lot -> empty lists, the window, the damaged count, the unlisted stores and the weights', () => {
+		expect(buildLotStats(inputOf({ lots: [], damaged: 2, unlisted: ['/a-store'] }))).toEqual({
+			unlisted: ['/a-store'],
 			schema: 1,
 			from: FROM,
 			to: TO,
@@ -279,7 +288,8 @@ describe('buildLotStats: the whole answer', () => {
 		const { runs: _runs, ...listed } = lot
 		const spread = { exact: 1, lowerBound: 0, unknown: 0 }
 
-		expect(buildLotStats({ from: FROM, to: TO, lots: [lot], damaged: 1 })).toEqual({
+		expect(buildLotStats(inputOf({ lots: [lot], damaged: 1 }))).toEqual({
+			unlisted: [],
 			schema: 1,
 			from: FROM,
 			to: TO,
@@ -299,6 +309,7 @@ describe('buildLotStats: the whole answer', () => {
 					tokens: exact(100),
 					costIndex: exact(1600),
 					seconds: 60,
+					untimed: 0,
 				},
 			],
 			byTier: [
@@ -324,7 +335,11 @@ function lotsOfRuns(params: { lots: StationRunRow[][] }): StatsLot[] {
 	)
 }
 
-type StationGroupRow = { name: string; lots: StationRunRow[][]; expected: LotStats['byStation'] }
+type StationGroupRow = {
+	name: string
+	lots: StationRunRow[][]
+	expected: (LotStats['byStation'][number] & { untimed: number })[]
+}
 
 const STATION_ROWS: StationGroupRow[] = [
 	{
@@ -340,6 +355,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				tokens: exact(150),
 				costIndex: exact(2400),
 				seconds: 90,
+				untimed: 0,
 			},
 		],
 	},
@@ -358,6 +374,7 @@ const STATION_ROWS: StationGroupRow[] = [
 				tokens: atLeast(100),
 				costIndex: atLeast(1600),
 				seconds: 60,
+				untimed: 1,
 			},
 		],
 	},
@@ -370,8 +387,22 @@ const STATION_ROWS: StationGroupRow[] = [
 			],
 		],
 		expected: [
-			{ station: 'implementer', runs: 1, tokens: exact(100), costIndex: UNKNOWN, seconds: 60 },
-			{ station: 'reviewer', runs: 1, tokens: UNKNOWN, costIndex: UNKNOWN, seconds: null },
+			{
+				station: 'implementer',
+				runs: 1,
+				tokens: exact(100),
+				costIndex: UNKNOWN,
+				seconds: 60,
+				untimed: 0,
+			},
+			{
+				station: 'reviewer',
+				runs: 1,
+				tokens: UNKNOWN,
+				costIndex: UNKNOWN,
+				seconds: null,
+				untimed: 1,
+			},
 		],
 	},
 	{
@@ -392,6 +423,21 @@ const STATION_ROWS: StationGroupRow[] = [
 				tokens: exact(100),
 				costIndex: exact(1600),
 				seconds: 30,
+				untimed: 0,
+			},
+		],
+	},
+	{
+		name: 'two runs with no time and a timed one, over two lots -> untimed 2',
+		lots: [[runOf({}), runOf({ run: 'run-2', time: secondsOf(60) })], [runOf({})]],
+		expected: [
+			{
+				station: 'implementer',
+				runs: 3,
+				tokens: UNKNOWN,
+				costIndex: UNKNOWN,
+				seconds: 60,
+				untimed: 2,
 			},
 		],
 	},

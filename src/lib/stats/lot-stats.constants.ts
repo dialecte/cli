@@ -50,13 +50,14 @@ export const STATS_USAGE_TEXTS = {
 export const STATS_LINES = {
 	header: '{lots} landed since {date} · {repositories}',
 	nothing: 'no lot landed in the last {days}',
-	damagedOne: '1 landed.json does not read: its lot is not counted',
-	damagedMany: '{count} landed.json do not read: their lots are not counted',
+	damagedOne: "1 lot's records do not read: it is not counted",
+	damagedMany: "{count} lots' records do not read: they are not counted",
+	unlisted: '{path} cannot be listed: its lots are not counted',
 	last: 'station runs only: a session outside a station is not counted',
 } as const
 
 /** The labels of the rows that are no class, station or tier. */
-export const STATS_LABELS = { money: 'money', damaged: 'damaged' } as const
+export const STATS_LABELS = { money: 'money', damaged: 'damaged', unlisted: 'unlisted' } as const
 
 /** The narrowest label column, and the spaces after the longest label. */
 export const STATS_LABEL = { minimum: 10, gap: 2 } as const

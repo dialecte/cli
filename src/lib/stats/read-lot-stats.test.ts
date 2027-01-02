@@ -2,7 +2,7 @@
  * Which lots the statistics count (OB3a-1): the lots of every store of the store list and of the current folder's
  * store whose landed fact is live and dated within the window. A damaged fact is counted apart; a stale one is none.
  */
-import { realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createBriefWorkspace, writeStoreLot } from '../../../test/brief-workspace.ts'
@@ -13,6 +13,7 @@ import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { lotTotalOf } from '../events/token-totals.ts'
 import { LANDED_FILE, LANDED_SCHEMA } from '../landing/landed-record.constants.ts'
 import { OWN_COMMITS_FILE } from '../landing/own-commits.constants.ts'
+import { STORE_FILES } from '../store/store.constants.ts'
 import { buildLotStats } from './lot-stats.ts'
 import { readLotStats } from './read-lot-stats.ts'
 
@@ -35,9 +36,20 @@ const FIRST_DAY_TOO_EARLY = '2026-12-03T11:00:00.000Z'
 const TIP = 'a'.repeat(40)
 const OTHER_TIP = 'b'.repeat(40)
 
+/** What puts back the modes a case took away. */
+const unlocks: (() => void)[] = []
+
 afterEach(function restoreEnvironment() {
+	for (const unlock of unlocks.splice(0)) unlock()
 	vi.unstubAllEnvs()
 })
+
+/** Takes every access to `path` away until the case ends. */
+function lock(path: string): void {
+	const { mode } = statSync(path)
+	chmodSync(path, 0o000)
+	unlocks.push(() => chmodSync(path, mode))
+}
 
 /** What a lot's folder records of its landing. */
 type Landing =
@@ -53,7 +65,7 @@ type StoreSetup = {
 
 function writeLandedText(params: {
 	folder: string
-	how: 'host' | 'ancestor'
+	how: 'host' | 'ancestor' | 'tree'
 	tip: string
 	at: string
 }) {
@@ -115,13 +127,14 @@ function listedLot(params: {
 }
 
 /** What the read gives for these lots, in this order: by the time landed, then by name. */
-function statsOf(params: { lots: StatsLot[]; damaged: number }): LotStats {
-	return buildLotStats({
-		from: FROM,
-		to: TO,
-		lots: params.lots,
-		damaged: params.damaged,
-	})
+function statsOf(params: {
+	lots: StatsLot[]
+	damaged: number
+	unlisted?: string[]
+}): LotStats & { unlisted: string[] } {
+	const unlisted = params.unlisted ?? []
+	const input = { from: FROM, to: TO, lots: params.lots, damaged: params.damaged, unlisted }
+	return { ...buildLotStats(input), unlisted }
 }
 
 /** The read of the window; what the read threw when it did, so a case fails by its assertion. */
@@ -323,6 +336,70 @@ describe('readLotStats: the lots counted', { timeout: STORE_CASE_TIMEOUT }, () =
 
 		expect(readFrom({ cwd: workspace.repository })).toEqual(
 			statsOf({ lots: [{ ...LISTED, riskClass: 'high' }], damaged: 0 }),
+		)
+	})
+})
+
+type UnreadRow = {
+	name: string
+	/** Makes a record of this landed lot's folder throw on read. */
+	breakRecords: (folder: string) => void
+}
+
+const UNREAD_ROWS: UnreadRow[] = [
+	{
+		name: 'events.jsonl of mode 000',
+		breakRecords: (folder) => {
+			const events = join(folder, STORE_FILES.events)
+			writeFileSync(events, '')
+			lock(events)
+		},
+	},
+	{
+		name: 'a landed fact by tree and an own-commits.log that is a folder',
+		breakRecords: (folder) => {
+			mkdirSync(join(folder, OWN_COMMITS_FILE))
+			writeLandedText({ folder, how: 'tree', tip: TIP, at: LATER })
+		},
+	},
+]
+
+describe('readLotStats: records that throw on read', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(UNREAD_ROWS)(
+		'$name, in two lots -> no throw, both counted as damaged, the lots before and after counted',
+		({ breakRecords }) => {
+			const landing = { kind: 'landed', at: LATER } as const
+			const unread = ['0002-repo-a-unread', '0003-repo-a-unread']
+			const after = '0004-repo-a-after'
+			const workspace = createStore({
+				repository: 'repo-a',
+				lots: [LANDED_LOT, ...[...unread, after].map((name) => ({ name, landing }))],
+			})
+			for (const name of unread) breakRecords(join(workspace.store, name))
+
+			expect(readFrom({ cwd: workspace.repository })).toEqual(
+				statsOf({
+					lots: [LISTED, listedLot({ lot: after, repository: 'repo-a', landedAt: LATER })],
+					damaged: 2,
+				}),
+			)
+		},
+	)
+})
+
+describe('readLotStats: a store that cannot be listed', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it('a listed store of mode 000 -> named in unlisted, the lots of the other store counted', () => {
+		const first = createStore({ repository: 'repo-a', lots: [LANDED_LOT] })
+		const second = createStore({
+			repository: 'repo-b',
+			lots: [{ name: '0002-repo-b-second', landing: { kind: 'landed', at: LATER } }],
+		})
+		const unlisted = realpathSync(second.store)
+		writeStoreListFile({ stores: [realpathSync(first.store), unlisted] })
+		lock(unlisted)
+
+		expect(readFrom({ cwd: temporaryFolder('dialecte-stats-outside-') })).toEqual(
+			statsOf({ lots: [LISTED], damaged: 0, unlisted: [unlisted] }),
 		)
 	})
 })

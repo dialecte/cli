@@ -1161,10 +1161,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           default 30), from every store of the list and of the folder it runs from; reads files only
           (no git, no process, nothing written): a row per risk class (median tokens and cost index
           over the lots whose totals are exact, lower bounds and unknowns counted beside it), per
-          station (runs, tokens, index, time) and per tier (runs by how they were served), and the
-          reported money; a landed.json that does not read is counted apart; station runs only: a
-          session outside a station is not counted; --json { schema: 1, from, to, lots, byClass,
-          byStation, byTier, money, damaged, costWeights } under lot-stats.schema.json
+          station (runs, tokens, index, time, marked ≥ when a run has none) and per tier (runs by
+          how they were served), and the reported money; a lot whose records do not read is counted
+          apart and a store that cannot be listed is named; station runs only: a session outside a
+          station is not counted; --json { schema: 1, from, to, lots, byClass, byStation, byTier,
+          money, damaged, unlisted, costWeights } under lot-stats.schema.json
   report --kept - every lot kept on purpose of every store of the list and of the folder it runs
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch
@@ -2024,10 +2025,12 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     is dated within the last `<n>` days (30 by default), in every store of the store list and the current folder;
     it reads files only (no git, no process, nothing written) and runs from any folder. A row per risk class gives
     the median tokens and cost index over the lots whose totals are exact, with the lower bounds and unknowns
-    counted beside it; a row per station gives its runs, tokens, index and time; a row per tier says how many of
-    its runs were served as asked, mixed, by another model or unknown; the last rows give the reported money and,
-    when a `landed.json` does not read, the damaged line counting such files: their lots are in no figure. Only
-    station runs are counted: a session outside a station is not, and the text ends by saying so.
+    counted beside it; a row per station gives its runs, tokens, index and time, with `≥ ` before the time when a
+    run has none (`--json`: `untimed`, the number of such runs); a row per tier says how many of its runs were
+    served as asked, mixed, by another model or unknown; the last rows give the reported money; when a lot's
+    records do not read, the damaged line counting such lots (`damaged`); and one line per store that cannot be
+    listed (`unlisted`). The lots of both are in no figure. Only station runs are counted: a session outside a
+    station is not, and the text ends by saying so.
   - The hand-over card gains a `usage` row (tokens, agents, runs, agent time, and the report's command) when the
     hand-over folder is a lot folder holding a station event; `handover show --json` carries `usage`. A folder
     with no station event shows no row.

@@ -1,6 +1,6 @@
 /** The text of `lot stats` (OB3a-1): a header, a row per class, station and tier, the money, what is not counted. */
 import { counted } from '../counted.ts'
-import { UNKNOWN_TEXT } from '../events/format-tokens.constants.ts'
+import { AT_LEAST_PREFIX, UNKNOWN_TEXT } from '../events/format-tokens.constants.ts'
 import { formatTokens, formatTokenTotal } from '../events/format-tokens.ts'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import {
@@ -36,6 +36,7 @@ export function renderLotStats(params: { stats: LotStats; days: number }): strin
 	const rows = [
 		...(empty ? [] : countedRows({ stats })),
 		...damagedRows({ damaged: stats.damaged }),
+		...unlistedRows({ unlisted: stats.unlisted }),
 	]
 	return [head, ...padded({ rows }), STATS_LINES.last]
 }
@@ -98,7 +99,7 @@ function stationRowOf(row: StatsStationRow): StatsTextRow {
 			counted({ count: row.runs, noun: 'run' }),
 			`${STATS_WORDS.tokens} ${formatTokenTotal(row.tokens)}`,
 			`${STATS_WORDS.index} ${formatTokenTotal(row.costIndex)}`,
-			durationText({ seconds: row.seconds }),
+			durationText({ seconds: row.seconds, untimed: row.untimed }),
 		].join(STATS_PART_SEPARATOR),
 	}
 }
@@ -118,9 +119,15 @@ function tierRowOf(row: StatsTierRow): StatsTextRow {
 	}
 }
 
-/** A time as `40s`, `4m`, `1h 5m`; `time unknown` when no run has one. */
-function durationText(params: { seconds: number | null }): string {
+/** A time as `40s`, `4m`, `1h 5m`, `≥ ` before it when a run has none; `time unknown` when no run has one. */
+function durationText(params: { seconds: number | null; untimed: number }): string {
 	if (params.seconds === null) return `${STATS_WORDS.time} ${UNKNOWN_TEXT}`
+	const time = timeText({ seconds: params.seconds })
+	return params.untimed > 0 ? `${AT_LEAST_PREFIX}${time}` : time
+}
+
+/** Seconds in the largest units that hold them. */
+function timeText(params: { seconds: number }): string {
 	const seconds = Math.floor(params.seconds)
 	if (seconds < SECONDS_PER_MINUTE) return `${seconds}s`
 	const minutes = Math.floor(seconds / SECONDS_PER_MINUTE)
@@ -140,7 +147,7 @@ function moneyText(params: { stats: LotStats }): string {
 	return `${sums} (${first.unknownStations} of ${runs} ${STATS_WORDS.reportedNone})`
 }
 
-/** The row saying how many landed facts did not read; none when all did. */
+/** The row saying how many lots' records did not read; none when all did. */
 function damagedRows(params: { damaged: number }): StatsTextRow[] {
 	const { damaged } = params
 	if (damaged === 0) return []
@@ -149,6 +156,14 @@ function damagedRows(params: { damaged: number }): StatsTextRow[] {
 			? STATS_LINES.damagedOne
 			: fillMessage({ template: STATS_LINES.damagedMany, values: { count: String(damaged) } })
 	return [{ label: STATS_LABELS.damaged, value }]
+}
+
+/** One row per store that cannot be listed. */
+function unlistedRows(params: { unlisted: readonly string[] }): StatsTextRow[] {
+	return params.unlisted.map((path) => ({
+		label: STATS_LABELS.unlisted,
+		value: fillMessage({ template: STATS_LINES.unlisted, values: { path } }),
+	}))
 }
 
 /** Each row with its label padded to the widest one. */

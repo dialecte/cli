@@ -10,8 +10,10 @@ export type LotStats = {
 	byStation: readonly LotStatsStationRow[]
 	byTier: readonly LotStatsTierRow[]
 	money: readonly LotStatsMoney[]
-	/** The landed.json files that did not read: such a lot is counted here and is not among lots. */
+	/** The lots whose records do not read: such a lot is counted here and is not among lots. */
 	damaged: number
+	/** The stores that cannot be listed: their lots are in no figure. */
+	unlisted: readonly string[]
 	costWeights: LotStatsCostWeights
 }
 
@@ -82,6 +84,8 @@ export type LotStatsStationRow = {
 	tokens: LotStatsTotal
 	costIndex: LotStatsTotal
 	seconds: LotStatsFigure
+	/** The runs with no time: when above 0, seconds is a lower bound. */
+	untimed: number
 }
 
 export type LotStatsTierRow = {

@@ -43,6 +43,8 @@ export type StatsStationRow = {
 	tokens: StationTokenTotal
 	costIndex: StationTokenTotal
 	seconds: number | null
+	/** The runs with no time: when above 0, `seconds` is a lower bound. */
+	untimed: number
 }
 
 export type StatsTierRow = {
@@ -63,8 +65,10 @@ export type LotStats = {
 	byStation: StatsStationRow[]
 	byTier: StatsTierRow[]
 	money: MoneySum[]
-	/** The `landed.json` files that did not read: such a lot is counted here and is not among `lots`. */
+	/** The lots whose records do not read: such a lot is counted here and is not among `lots`. */
 	damaged: number
+	/** The stores that cannot be listed: their lots are in no figure. */
+	unlisted: string[]
 	costWeights: Readonly<Record<ModelTierName, number>>
 }
 

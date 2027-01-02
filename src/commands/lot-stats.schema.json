@@ -14,6 +14,7 @@
 		"byTier",
 		"money",
 		"damaged",
+		"unlisted",
 		"costWeights"
 	],
 	"additionalProperties": false,
@@ -27,9 +28,14 @@
 		"byTier": { "type": "array", "items": { "$ref": "#/$defs/tierRow" } },
 		"money": { "type": "array", "items": { "$ref": "#/$defs/money" } },
 		"damaged": {
-			"description": "The landed.json files that did not read: such a lot is counted here and is not among lots.",
+			"description": "The lots whose records do not read: such a lot is counted here and is not among lots.",
 			"type": "integer",
 			"minimum": 0
+		},
+		"unlisted": {
+			"description": "The stores that cannot be listed: their lots are in no figure.",
+			"type": "array",
+			"items": { "type": "string" }
 		},
 		"costWeights": { "$ref": "#/$defs/costWeights" }
 	},
@@ -108,14 +114,19 @@
 		},
 		"stationRow": {
 			"type": "object",
-			"required": ["station", "runs", "tokens", "costIndex", "seconds"],
+			"required": ["station", "runs", "tokens", "costIndex", "seconds", "untimed"],
 			"additionalProperties": false,
 			"properties": {
 				"station": { "type": "string" },
 				"runs": { "$ref": "#/$defs/count" },
 				"tokens": { "$ref": "#/$defs/total" },
 				"costIndex": { "$ref": "#/$defs/total" },
-				"seconds": { "$ref": "#/$defs/figure" }
+				"seconds": { "$ref": "#/$defs/figure" },
+				"untimed": {
+					"description": "The runs with no time: when above 0, seconds is a lower bound.",
+					"type": "integer",
+					"minimum": 0
+				}
 			}
 		},
 		"served": {

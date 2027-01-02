@@ -19,12 +19,13 @@ import type {
 	StatsTierRow,
 } from './lot-stats.types.ts'
 
-/** The statistics of the lots landed between `from` and `to`; `damaged` is carried as given. */
+/** The statistics of the lots landed between `from` and `to`; `damaged` and `unlisted` are carried as given. */
 export function buildLotStats(params: {
 	from: string
 	to: string
 	lots: readonly StatsLot[]
 	damaged: number
+	unlisted: readonly string[]
 }): LotStats {
 	const runs = params.lots.flatMap((lot) => lot.runs)
 	return {
@@ -37,6 +38,7 @@ export function buildLotStats(params: {
 		byTier: tierRows({ runs }),
 		money: sumLotMoney({ money: runs.map((run) => run.money) }),
 		damaged: params.damaged,
+		unlisted: [...params.unlisted],
 		costWeights: TIER_WEIGHTS,
 	}
 }
@@ -93,6 +95,7 @@ function stationRows(params: { runs: readonly StationRunRow[] }): StatsStationRo
 		tokens: sumStationTotals({ totals: runs.map((run) => run.tokens) }),
 		costIndex: sumStationTotals({ totals: runs.map((run) => run.costIndex) }),
 		seconds: secondsOf({ runs }),
+		untimed: runs.filter((run) => run.time.seconds === null).length,
 	}))
 }
 

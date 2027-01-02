@@ -16,7 +16,8 @@ import type { LotStats, RiskClass, StatsLot } from './lot-stats.types.ts'
 /** The statistics of the lots landed in the last `days` days before `now`, a lot landed at the first instant included. */
 export function readLotStats(params: { cwd: string; now: Date; days: number }): LotStats {
 	const from = new Date(params.now.getTime() - params.days * MS_PER_DAY)
-	const reads = walkStores({ cwd: params.cwd }).flatMap((walked) => {
+	const walk = walkStores({ cwd: params.cwd })
+	const reads = walk.flatMap((walked) => {
 		if (!('lotNames' in walked)) return []
 		const { store, lotNames } = walked
 		return lotNames.map((lot) => readLot({ store, lot, from: from.getTime() }))
@@ -27,11 +28,25 @@ export function readLotStats(params: { cwd: string; now: Date; days: number }): 
 		to: params.now.toISOString(),
 		lots,
 		damaged: reads.filter((read) => read.damaged).length,
+		unlisted: walk.flatMap((walked) => ('lotNames' in walked ? [] : [walked.store])),
 	})
 }
 
-/** One lot folder: counted when its live landed fact is dated `from` or later; a fact that does not read is damaged. */
+/** One lot folder: counted when its live landed fact is dated `from` or later; records that do not read are damaged. */
 function readLot(params: { store: string; lot: string; from: number }): {
+	lot?: StatsLot
+	damaged: boolean
+} {
+	try {
+		return readRecords(params)
+	} catch {
+		// one damaged lot must not refuse the statistics of every other
+		return { damaged: true }
+	}
+}
+
+/** The lot as its records hold it; throws when one cannot be read. */
+function readRecords(params: { store: string; lot: string; from: number }): {
 	lot?: StatsLot
 	damaged: boolean
 } {

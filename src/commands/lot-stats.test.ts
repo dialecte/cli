@@ -2,7 +2,7 @@
  * `dialecte lot stats [--days <n>] [--json]` (OB3a-1): the lots landed in the window from every store, as text and as
  * `--json`; it runs from any folder, names no lot, and reads files only.
  */
-import { realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
@@ -16,6 +16,7 @@ import { STORE_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { faultLinesOf, schemaFaultsOf } from '../factory/json-schema/schema-faults.ts'
 import { lotUsageLine, renderLotUsage } from '../lib/command-map/render-help.ts'
 import { TIER_WEIGHTS } from '../lib/events/cost-index.constants.ts'
+import { lotTotalOf } from '../lib/events/token-totals.ts'
 import { LANDED_FILE, LANDED_SCHEMA } from '../lib/landing/landed-record.constants.ts'
 import { textOf } from '../lib/print/print.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
@@ -38,9 +39,20 @@ const TEN_DAYS_AGO = '2026-12-23T12:00:00.000Z'
 const SCHEMA_FILE = 'lot-stats.schema.json'
 const LAST_LINE = 'station runs only: a session outside a station is not counted'
 
+/** What puts back the modes a case took away. */
+const unlocks: (() => void)[] = []
+
 afterEach(function restoreEnvironment() {
+	for (const unlock of unlocks.splice(0)) unlock()
 	vi.unstubAllEnvs()
 })
+
+/** Takes every access to `path` away until the case ends. */
+function lock(path: string): void {
+	const { mode } = statSync(path)
+	chmodSync(path, 0o000)
+	unlocks.push(() => chmodSync(path, mode))
+}
 
 type Tokens = {
 	input: number
@@ -532,7 +544,7 @@ const TEXT_ROWS: TextRow[] = [
 		words: [],
 		lines: [
 			...ONE_RUN_LINES,
-			'damaged      1 landed.json does not read: its lot is not counted',
+			"damaged      1 lot's records do not read: it is not counted",
 			LAST_LINE,
 		],
 	},
@@ -547,7 +559,7 @@ const TEXT_ROWS: TextRow[] = [
 		words: [],
 		lines: [
 			...BARE_LINES,
-			'damaged   2 landed.json do not read: their lots are not counted',
+			"damaged   2 lots' records do not read: they are not counted",
 			LAST_LINE,
 		],
 	},
@@ -557,7 +569,7 @@ const TEXT_ROWS: TextRow[] = [
 		words: [],
 		lines: [
 			'no lot landed in the last 30 days',
-			'damaged   1 landed.json does not read: its lot is not counted',
+			"damaged   1 lot's records do not read: it is not counted",
 			LAST_LINE,
 		],
 	},
@@ -572,7 +584,35 @@ const TEXT_ROWS: TextRow[] = [
 		words: [],
 		lines: [
 			'no lot landed in the last 30 days',
-			'damaged   2 landed.json do not read: their lots are not counted',
+			"damaged   2 lots' records do not read: they are not counted",
+			LAST_LINE,
+		],
+	},
+	{
+		name: 'a station with a timed run and one with no time -> its time marked as a lower bound',
+		stores: [
+			{
+				repository: 'repo-a',
+				lots: [
+					{
+						name: '0001-repo-a-partly',
+						riskClass: 'light',
+						landed: LANDED_AT,
+						runs: [
+							{ station: 'implementer', start: '10:00', end: '10:10', host: true },
+							{ station: 'implementer', start: null, end: '10:20', host: true },
+						],
+					},
+				],
+			},
+		],
+		words: [],
+		lines: [
+			'1 lot landed since 2026-12-03 · repo-a 1',
+			'light        1 lot · tokens unknown (1 unknown) · index unknown (1 unknown)',
+			'implementer  2 runs · tokens unknown · index unknown · ≥ 10m',
+			'unknown      2 runs (2 unknown) · tokens unknown · index unknown',
+			'money        unknown',
 			LAST_LINE,
 		],
 	},
@@ -628,7 +668,13 @@ function lightLot(params: { lot: string; repository: string }): LotStats['lots']
 	}
 }
 
-const TWO_STORES_JSON: LotStats = {
+/** The document as expected: the answer with the untimed runs per station and the stores not listed. */
+type ExpectedStats = Omit<LotStats, 'byStation'> & {
+	byStation: (LotStats['byStation'][number] & { untimed: number })[]
+	unlisted: string[]
+}
+
+const TWO_STORES_JSON: ExpectedStats = {
 	schema: 1,
 	from: FROM,
 	to: TO,
@@ -670,6 +716,7 @@ const TWO_STORES_JSON: LotStats = {
 			tokens: { value: 50_000_000, exactness: 'atLeast' },
 			costIndex: { value: 48_000_000, exactness: 'atLeast' },
 			seconds: 22_200,
+			untimed: 0,
 		},
 		{
 			station: 'reviewer',
@@ -677,6 +724,7 @@ const TWO_STORES_JSON: LotStats = {
 			tokens: { value: 4_000_000, exactness: 'atLeast' },
 			costIndex: { value: 8_000_000, exactness: 'atLeast' },
 			seconds: 7_440,
+			untimed: 0,
 		},
 	],
 	byTier: [
@@ -704,10 +752,11 @@ const TWO_STORES_JSON: LotStats = {
 	],
 	money: [{ currency: 'USD', amount: 3.2, unknownStations: 6 }],
 	damaged: 0,
+	unlisted: [],
 	costWeights: TIER_WEIGHTS,
 }
 
-const NOTHING_JSON: LotStats = {
+const NOTHING_JSON: ExpectedStats = {
 	schema: 1,
 	from: FROM,
 	to: TO,
@@ -717,6 +766,7 @@ const NOTHING_JSON: LotStats = {
 	byTier: [],
 	money: [],
 	damaged: 0,
+	unlisted: [],
 	costWeights: TIER_WEIGHTS,
 }
 
@@ -744,7 +794,7 @@ function answerOf(result: CommandResult) {
 	}
 }
 
-type JsonRow = { name: string; stores: StoreSetup[]; json: LotStats }
+type JsonRow = { name: string; stores: StoreSetup[]; json: ExpectedStats }
 
 const JSON_ROWS: JsonRow[] = [
 	{
@@ -784,6 +834,107 @@ describe('lot stats --json', { timeout: STORE_CASE_TIMEOUT }, () => {
 
 	it('a document with an extra key faults', () => {
 		expect(statsFaultsOf({ ...NOTHING_JSON, extra: 1 })).toEqual(['$.extra: unknown key'])
+	})
+})
+
+type UnlistedRow = {
+	name: string
+	stores: StoreSetup[]
+	/** The lines before the `unlisted` one. */
+	before: string[]
+	json: ExpectedStats
+	/** The plain files the store list ends with, each in place of a store folder. */
+	plainFiles: string[]
+}
+
+const UNLISTED_ROWS: UnlistedRow[] = [
+	{
+		name: 'nothing landed elsewhere',
+		stores: [{ repository: 'repo-a', lots: [BARE_LOT] }],
+		plainFiles: [],
+		before: ['no lot landed in the last 30 days'],
+		json: NOTHING_JSON,
+	},
+	{
+		name: 'a lot landed in another store',
+		stores: [
+			{ repository: 'repo-a', lots: [{ ...BARE_LOT, name: '0002-repo-a-hidden' }] },
+			{ repository: 'repo-b', lots: [{ ...BARE_LOT, name: '0001-repo-b-bare' }] },
+		],
+		plainFiles: [],
+		before: [
+			'1 lot landed since 2026-12-03 · repo-b 1',
+			'light     1 lot · tokens unknown (1 unknown) · index unknown (1 unknown)',
+			'money     unknown',
+		],
+		json: {
+			...NOTHING_JSON,
+			lots: [
+				{
+					...lightLot({ lot: '0001-repo-b-bare', repository: 'repo-b' }),
+					tokens: lotTotalOf({ totals: [] }),
+					costIndex: lotTotalOf({ totals: [] }),
+				},
+			],
+			byClass: [
+				{
+					riskClass: 'light',
+					lots: 1,
+					tokens: { ...NO_SPREAD, unknown: 1 },
+					costIndex: { ...NO_SPREAD, unknown: 1 },
+				},
+			],
+		},
+	},
+	{
+		name: 'two stores, one of mode 000 and one a plain file',
+		stores: [{ repository: 'repo-a', lots: [BARE_LOT] }],
+		plainFiles: ['dialecte-lots'],
+		before: ['no lot landed in the last 30 days'],
+		json: NOTHING_JSON,
+	},
+	{
+		name: 'a damaged lot in another store',
+		stores: [
+			{ repository: 'repo-a', lots: [{ ...BARE_LOT, name: '0002-repo-a-hidden' }] },
+			{ repository: 'repo-b', lots: [damagedLot('0001-repo-b-damaged')] },
+		],
+		plainFiles: [],
+		before: [
+			'no lot landed in the last 30 days',
+			"damaged   1 lot's records do not read: it is not counted",
+		],
+		json: { ...NOTHING_JSON, damaged: 1 },
+	},
+]
+
+describe('lot stats: a store that cannot be listed', { timeout: STORE_CASE_TIMEOUT }, () => {
+	it.each(UNLISTED_ROWS)('$name -> named in the text and in --json', (row) => {
+		const { stores, before, json } = row
+		const paths = createStores({ stores }).map((workspace) => realpathSync(workspace.store))
+		const folder = realpathSync(temporaryFolder('dialecte-stats-file-'))
+		const files = row.plainFiles.map((name) => join(folder, name))
+		for (const file of files) writeFileSync(file, '')
+		writeStoreListFile({ stores: [...paths, ...files] })
+		const unlisted = [paths[0], ...files]
+		lock(paths[0])
+
+		const text = statsRun({ words: [] })
+
+		expect({
+			text: { exitCode: text.exitCode, output: text.output },
+			json: answerOf(statsRun({ words: ['--json'] })),
+		}).toEqual({
+			text: {
+				exitCode: 0,
+				output: textOf([
+					...before,
+					...unlisted.map((path) => `unlisted  ${path} cannot be listed: its lots are not counted`),
+					LAST_LINE,
+				]),
+			},
+			json: { exitCode: 0, json: { ...json, unlisted }, faults: [] },
+		})
 	})
 })
 
