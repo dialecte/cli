@@ -2030,10 +2030,13 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     the median tokens and cost index over the lots whose totals are exact, with the lower bounds and unknowns
     counted beside it; a row per station gives its runs, tokens, index and time, with `≥ ` before the time when a
     run has none (`--json`: `untimed`, the number of such runs); a row per tier says how many of its runs were
-    served as asked, mixed, by another model or unknown; the last rows give the reported money; when a lot's
-    records do not read, the damaged line counting such lots (`damaged`); and one line per store that cannot be
-    listed (`unlisted`). The lots of both are in no figure. Only station runs are counted: a session outside a
-    station is not, and the text ends by saying so.
+    served as asked, mixed, by another model or unknown; the last rows give the reported money. A lot whose landed
+    fact, own commits or events file cannot be read is left out, and a line counts such lots (`damaged`); a store
+    that cannot be listed gets a line of its own (`unlisted`), and its lots are in no figure. A lot whose risk
+    record cannot be read counts as class unknown. Unreadable event lines are skipped and counted
+    (`skippedLines`): the lot's figures, and the station, tier and money sums it reaches, are then lower bounds
+    (`≥`) or unknown; a row the lot shows no run for is not marked. Only station runs are counted: a session
+    outside a station is not, and the text ends by saying so.
   - The hand-over card gains a `usage` row (tokens, agents, runs, agent time, and the report's command) when the
     hand-over folder is a lot folder holding a station event; `handover show --json` carries `usage`. A folder
     with no station event shows no row.
