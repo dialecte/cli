@@ -44,6 +44,16 @@ afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
+/** The base's words of each row of `CANNOT_RUN_CHANGES`, which its exact entry records. */
+const CANNOT_RUN_WORDS: Record<string, string> = {
+	'a helper throwing on a new export of a file that also removes one, an exact entry → revised, the line names the helper':
+		'the base gives no answer (error (not a red): FRESH missing on the base)',
+	'a load failure on a new key of a declined file, an exact entry → revised, the line names the key':
+		'the base gives no answer (type-error (not a red): RULES.next is not a function)',
+	'a message built from a new key of a declined file, an exact entry → revised, the line names the key':
+		"the base gives no answer (type-error (not a red): Cannot read properties of undefined (reading 'replace'))",
+}
+
 const COMMITTED = { [ADD_FILE]: ADD_SUBTRACTING_TEXT, [LIMITS_FILE]: LIMITS_BASE_TEXT }
 const TABLE_WRITTEN = {
 	[ADD_FILE]: ADD_AND_MULTIPLY_TEXT,
@@ -80,7 +90,11 @@ describe(
 				third: redOnBaseOf({ root, id: `${ADD_TEST_FILE}::row 2` }),
 			}).toEqual({
 				exitCode: 0,
-				line: statusLineOf({ label: 'revised', id: MULTIPLYING_ROW, detail: REVISION_REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: MULTIPLYING_ROW,
+					detail: `${REVISION_REASON}  the base gives no answer (missing-export (not a red): multiply is not a function)`,
+				}),
 				evidence: [
 					lotSymbolEvidenceLineOf({ file: ADD_TEST_FILE, names: 'multiply', target: ADD_FILE }),
 					lotSymbolEvidenceLineOf({ file: ADD_TEST_FILE, names: 'FRESH', target: LIMITS_FILE }),
@@ -90,7 +104,7 @@ describe(
 			})
 		})
 
-		it.each(Object.entries(CANNOT_RUN_CHANGES))('%s', async (_name, change) => {
+		it.each(Object.entries(CANNOT_RUN_CHANGES))('%s', async (name, change) => {
 			const root = await createBaseRedPackage({
 				runner: 'vitest',
 				committed: change.committed,
@@ -110,7 +124,11 @@ describe(
 				}),
 			}).toEqual({
 				exitCode: 0,
-				line: statusLineOf({ label: 'revised', id: ADD_CASE, detail: REVISION_REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: ADD_CASE,
+					detail: `${REVISION_REASON}  ${CANNOT_RUN_WORDS[name]}`,
+				}),
 				evidence: change.evidence.map(lotSymbolEvidenceLineOf),
 			})
 		})

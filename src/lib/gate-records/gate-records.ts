@@ -25,7 +25,7 @@ import { computeStateHash, hashStateTree } from './state-hash.ts'
 
 import type { StepResult } from '../gate/gate.types.ts'
 import type { AllowedCounts } from '../rules/allow-comments.types.ts'
-import type { CaseStatus, DuplicateCaseId } from '../tdd/tdd.types.ts'
+import type { CaseStatus, DuplicateCaseId, JudgedCase } from '../tdd/tdd.types.ts'
 import type {
 	CheckKey,
 	DraftedGateRecord,
@@ -304,6 +304,15 @@ export function readJudgedCases(params: {
 }): ReadonlyMap<string, CaseStatus> | undefined {
 	const cases = judgedTddStep(params)?.cases
 	return cases && new Map(cases.map((judged) => [judged.label, judged.status]))
+}
+
+/** The cases of that gate record a `revised` entry made something of, or that a red on the base flags. */
+export function readJudgedRevisions(params: {
+	root: string
+	stateHash: string
+}): readonly JudgedCase[] {
+	const cases = judgedTddStep(params)?.cases ?? []
+	return cases.filter((judged) => judged.revision || judged.flags)
 }
 
 /**

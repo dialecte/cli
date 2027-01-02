@@ -48,6 +48,7 @@ import { readPackageDeclaration } from './package-declaration.ts'
 import { pythonBaseTextsOf } from './python-case.ts'
 import { readMoves } from './read-moves.ts'
 import { readRetiredReds } from './retired-reds.ts'
+import { lotBaseToCompareOf, revisionLineOf } from './revised-on-base.ts'
 import { acceptedOnlyHelpersOf, helperNoteOf } from './route-notes.ts'
 import { runTestCases } from './run-test-cases.ts'
 import { everyCaseSelected } from './run-time-skip.constants.ts'
@@ -300,6 +301,7 @@ export async function readTddStateWithProofs(params: {
 	function dependenciesOf(file: string): string[] {
 		return listDependencies(file).dependencies
 	}
+	const lotBase = lotBaseToCompareOf({ root, packageJson: params.packageJson, ledger })
 	const proofs = new Map<string, CaseProof>()
 	const statusLines = cases.map(function statusLine(testCase): CaseStatusLine {
 		const id = { file: testCase.file, name: testCase.name, project: testCase.project }
@@ -339,19 +341,36 @@ export async function readTddStateWithProofs(params: {
 			counting,
 			lot: lotFolder === undefined ? undefined : basename(lotFolder),
 		})
+		const flags = flagsOf({ ledger, testCase: id })
+		const revision = revisionLineOf({
+			root,
+			ledger,
+			testCase: id,
+			dependencies: dependenciesOf(testCase.file),
+			lotBase,
+			status,
+			flags,
+			revisions: verifiedEntriesOf(declared.revisions),
+		})
+		// `tdd status` prints the base's words as the first note of a `revised` case
+		const notes =
+			status === 'revised' && revision?.words !== undefined
+				? [revision.words, ...allNotes]
+				: allNotes
 		return {
 			...id,
+			...(revision && { revision }),
 			// a moved case with no receipt yet is the base's case, as a file moved with its bytes
 			status:
 				status === 'missing receipt' && movedCases.has(caseLabel(id)) && !asked.has(caseLabel(id))
 					? 'unchanged'
 					: status,
-			flags: flagsOf({ ledger, testCase: id }),
+			flags,
 			...(skipped.length && { skipped: [...skipped] }),
 			...shown,
 			caseHash: testCase.caseHash,
 			dependencies: dependenciesOf(testCase.file),
-			...(allNotes.length && { notes: allNotes }),
+			...(notes.length && { notes }),
 		}
 	})
 	// a file no vitest config includes is no test code tdd measures

@@ -562,13 +562,19 @@ export const ONLY_REFUSAL =
 
 export const TEST_CODE_CHANGED_SINCE_RED = 'test code changed since its red and it passes'
 
-/** The refusal of a case with a green whose test code then changed and that passes: a revision does not judge it again. */
+/** The refusal of a case with a green before its last red, whose test code then changed and that passes. */
 export const TEST_CODE_CHANGED_AFTER_GREEN =
 	'test code changed since its red, after its green, and it passes'
 
-/** The detail of a refusal `TEST_CODE_CHANGED_AFTER_GREEN`: `{reason}` the reason, `{files}` the changed test code. */
-export const TEST_CODE_CHANGED_AFTER_GREEN_DETAIL =
-	'{reason} ({files}): a revision does not judge it again: put that test code back as its red froze it, then tdd red'
+/** The route of a red whose test code changed after a green, or that a later red outdated: the exact entry. */
+const EXACT_ENTRY_ROUTE =
+	'in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
+
+/** A refusal with no route to name: `{reason}` the reason, `{files}` the changed test code. */
+export const TEST_CODE_CHANGED_NO_ROUTE_DETAIL = '{reason} ({files})'
+
+/** The detail of a refusal `TEST_CODE_CHANGED_AFTER_GREEN`: `{reason}`, `{files}` the changed test code, `{lot}`, `{case}`. */
+export const TEST_CODE_CHANGED_AFTER_GREEN_DETAIL = `${TEST_CODE_CHANGED_NO_ROUTE_DETAIL}: ${EXACT_ENTRY_ROUTE}`
 
 /**
  * The detail of a refusal `TEST_CODE_CHANGED_SINCE_RED` (the receipt keeps the reason): `{reason}` the reason, `{files}` the
@@ -581,8 +587,7 @@ export const TEST_CODE_CHANGED_DETAIL =
  * The refusal of `tdd green` for a case whose red a later red run outdated: `{at}` the run's time, `{files}` the test
  * code it froze, `{lot}` the lot id, `{case}` the case id as tdd prints it. `<reason>` stays a placeholder: the lane writes it.
  */
-export const RED_OUTDATED =
-	'its red no longer proves its test code: a red run at {at} froze {files} after it; in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {case} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
+export const RED_OUTDATED = `its red no longer proves its test code: a red run at {at} froze {files} after it; ${EXACT_ENTRY_ROUTE}`
 
 /**
  * Why the read rule skips a receipt: its lot file entry is gone, or a red then a green of its case hash

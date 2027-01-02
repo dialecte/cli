@@ -542,11 +542,13 @@ describe('a case revised at review', { timeout: 240_000 }, () => {
 		const result = await gate({ cwd: root, argv: ['--declare', 'src/'] })
 
 		expect(red.exitCode).toBe(0)
-		expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
-		expect(status.output).toBe(`revised  ${CASE}`)
+		expect(caseLines(red.output)).toEqual([
+			`revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
+		])
+		expect(status.output).toBe(`revised  ${CASE}  the base can't load src/add.ts`)
 		expect(result.output.split('\n').slice(1, 3)).toEqual([
 			'ok    tdd  1 case(s) of the change: 1 revised',
-			`        revised  ${CASE}  ${REASON}`,
+			`        revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
 		])
 	})
 
@@ -918,7 +920,9 @@ describe(
 			const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
 
 			expect(red.exitCode).toBe(0)
-			expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
+			expect(caseLines(red.output)).toEqual([
+				`revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
+			])
 			expect(red.output.split('\n').at(-1)).toMatch(
 				/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
 			)
@@ -947,13 +951,13 @@ describe(
 			const result = await gate({ cwd: root, argv: ['--declare', 'src/', '--declare', 'test/'] })
 
 			expect(red.exitCode).toBe(0)
-			expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}`])
+			expect(caseLines(red.output)).toEqual([`revised  ${CASE}  ${REASON}  passes on the base too`])
 			expect(red.output.split('\n').at(-1)).toMatch(
 				/; frozen: src\/add\.test\.ts, test\/fixtures\/expected\.ts$/,
 			)
 			expect(result.output.split('\n').slice(1, 3)).toEqual([
 				'ok    tdd  1 case(s) of the change: 1 revised',
-				`        revised  ${CASE}  ${REASON}`,
+				`        revised  ${CASE}  ${REASON}  passes on the base too`,
 			])
 		})
 
@@ -989,7 +993,7 @@ describe(
 
 			expect(caseLines(red.output)).toEqual([
 				`accepted  ${CASE}  existing behaviour (passes on the lot base): pins existing behaviour`,
-				`revised  ${SUB_CASE}  ${REASON}`,
+				`revised  ${SUB_CASE}  ${REASON}  passes on the base too`,
 			])
 			expect(red.output.split('\n').at(-1)).toMatch(
 				/; frozen: src\/add\.test\.ts, src\/sub\.test\.ts$/,
@@ -1070,7 +1074,7 @@ describe(
 
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
-				`revised  src/add.test.ts::add > one plus two → three  ${REASON}`,
+				`revised  src/add.test.ts::add > one plus two → three  ${REASON}  passes on the base too`,
 				UNTOUCHED,
 				expect.stringMatching(/^refused {2}src\/add\.test\.ts::add > two plus two → four {2}/),
 			])
@@ -1088,7 +1092,7 @@ describe(
 
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
-				`revised  src/add.test.ts::add > one plus two → three  ${REASON}`,
+				`revised  src/add.test.ts::add > one plus two → three  ${REASON}  passes on the base too`,
 				UNTOUCHED,
 				expect.stringMatching(/^refused {2}src\/sub\.test\.ts::sub > three minus one → two {2}/),
 			])
@@ -1124,7 +1128,7 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(caseLines(red.output)).toEqual([
-				`revised  src/add.test.ts::add > one plus two  ${REASON}`,
+				`revised  src/add.test.ts::add > one plus two  ${REASON}  passes on the base too`,
 				expect.stringMatching(/^refused {2}src\/add\.test\.ts::add > two plus two {2}/),
 			])
 		})
@@ -1148,7 +1152,7 @@ describe(
 			expect(red.exitCode).toBe(1)
 			expect(caseLines(red.output)).toEqual([
 				expect.stringMatching(/^refused {2}src\/add\.test\.ts::sum > one plus two → three {2}/),
-				`revised  src/sub.test.ts::sub > three minus one → two  ${REASON}`,
+				`revised  src/sub.test.ts::sub > three minus one → two  ${REASON}  passes on the base too`,
 			])
 		})
 
@@ -1209,13 +1213,13 @@ describe(
 			const result = await gate({ cwd: root, argv: ['--declare', 'src/'] })
 
 			expect(caseLines(red.output)).toEqual([
-				`revised  ${CASE}  ${REASON}`,
+				`revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
 				expect.stringMatching(/^kept {5}src\/sub\.test\.ts::sub > three minus one → two/),
 			])
 			expect(result.exitCode).toBe(0)
 			expect(result.output.split('\n').slice(1, 5)).toEqual([
 				'ok    tdd  2 case(s) of the change: 1 red then green, 1 revised',
-				`        revised  ${CASE}  ${REASON}`,
+				`        revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
 				expect.stringMatching(
 					/^ {8}unused revised entry {2}src\/sub\.test\.ts {2}.*only red there/,
 				),
@@ -1369,7 +1373,9 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 				),
 			),
 		])
-		expect(caseLines(exactRed.output)).toEqual([`revised  ${CASE}  ${REASON}`])
+		expect(caseLines(exactRed.output)).toEqual([
+			`revised  ${CASE}  ${REASON}  the base can't load src/add.ts`,
+		])
 	})
 
 	it('a glob entry over a file: a case made red again after its green keeps "red after green"; only the case recorded revised drops it', async () => {
@@ -1396,7 +1402,7 @@ describe('what a file or glob revised entry never covers', { timeout: 240_000 },
 		const red = await tdd({ cwd: root, argv: ['red'] })
 
 		expect(caseLines(red.output)).toEqual([
-			`revised  src/add.test.ts::add > one plus two → three  ${REASON}`,
+			`revised  src/add.test.ts::add > one plus two → three  ${REASON}  the base can't load src/add.ts`,
 			expect.stringMatching(
 				/^red {6}src\/add\.test\.ts::add > zero plus zero → zero {2}assertion: .*flags: red after green$/,
 			),

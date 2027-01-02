@@ -129,7 +129,11 @@ describe(
 			}).toEqual({
 				verbs: [0, 0],
 				exitCode: 0,
-				line: statusLineOf({ label: 'revised', id: ADD_CASE, detail: PRINTED_ROUTE_REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: ADD_CASE,
+					detail: `${PRINTED_ROUTE_REASON}  the base can't load src/total.ts`,
+				}),
 				kinds: ['refused', 'revised'],
 			})
 		})

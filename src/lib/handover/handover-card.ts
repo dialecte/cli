@@ -42,6 +42,7 @@ import {
 	readJudgedCases,
 	readJudgedDuplicates,
 	readJudgedMoves,
+	readJudgedRevisions,
 } from '../gate-records/gate-records.ts'
 import { computeStateTree, hashStateTree } from '../gate-records/state-hash.ts'
 import { subjectOf } from '../git-subject.ts'
@@ -84,6 +85,7 @@ import {
 } from '../tdd/lot-declaration.ts'
 import { DECLARATION_TEXTS } from '../tdd/package-declaration.constants.ts'
 import { readPackageDeclaration } from '../tdd/package-declaration.ts'
+import { namesRedOnBaseCase } from '../tdd/red-on-base-entries.ts'
 import { readRetiredRedsOf } from '../tdd/retired-reds.ts'
 import { shortCommitOf } from '../tdd/tdd-base.ts'
 import {
@@ -165,7 +167,10 @@ import type { CardLine, CardSection, SectionCard } from '../card/card.types.ts'
 import type { CardGateLine } from '../gate-records/gate-records.types.ts'
 import type { PackageDeclaration } from '../tdd/package-declaration.types.ts'
 import type { RetiredRed } from '../tdd/retired-reds.types.ts'
+import type { ListedRevision } from '../tdd/revised-on-base.types.ts'
 import type {
+	JudgedCase,
+	CaseStatusLine,
 	CaseStatus,
 	DeclaredCaseEntry,
 	DuplicateCaseId,
@@ -352,6 +357,7 @@ export function buildHandoverCard(params: {
 	const tdd = tddSection({
 		root,
 		judged: readJudgedCases({ root, stateHash: tddStateHash }),
+		revisions: readJudgedRevisions({ root, stateHash: tddStateHash }),
 		moved: readJudgedMoves({ root, stateHash: tddStateHash }),
 		duplicates: readJudgedDuplicates({ root, stateHash: tddStateHash }),
 	})
@@ -529,6 +535,8 @@ function mergeLine(merge: MergeLot): string {
 function tddSection(params: {
 	root: string
 	judged: ReadonlyMap<string, CaseStatus> | undefined
+	/** What the `revised` entries made of the cases, as the same gate record holds it. */
+	revisions: readonly JudgedCase[]
 	/** The grouped lines of the cases moved from the base, as the same gate record holds them. */
 	moved: readonly string[]
 	/** The case ids more than one case holds, as the same gate record holds them. */
@@ -538,6 +546,13 @@ function tddSection(params: {
 	declarations: number
 } {
 	const { root, judged } = params
+	const words = new Map(
+		params.revisions.flatMap(({ label, revision }) =>
+			revision?.words === undefined ? [] : [[label, revision.words] as const],
+		),
+	)
+	const redOnBase = redOnBaseCasesOf(params.revisions)
+	const redOnBaseListed = redOnBaseListedOf(params.revisions)
 	const lines: CardLine[] = []
 	const exemption = readTddExemption(root)
 	const packageJson = readPackageJson(root)
@@ -564,6 +579,7 @@ function tddSection(params: {
 		lines.push(
 			...toReadLines({
 				revised: [],
+				words,
 				unverifiedRevised: [],
 				revisedHelpers: [],
 				gone,
@@ -622,8 +638,10 @@ function tddSection(params: {
 		ofChange: ofChange.filter((receipt) => judged?.get(caseLabel(receipt)) === 'revised'),
 		judged,
 		declared: declaredRevisions,
-		// an entry a helper used is no unused entry, as at the gate
-		used: (entry) => namesRevisedHelper({ entry, helpers: revisedHelpers }),
+		// an entry a helper or a red on the base used is no unused entry, as at the gate
+		used: (entry) =>
+			namesRevisedHelper({ entry, helpers: revisedHelpers }) ||
+			namesRedOnBaseCase({ entry, lines: redOnBase }),
 		kind: 'revised',
 		list: 'revised',
 	})
@@ -665,7 +683,8 @@ function tddSection(params: {
 	const unused = judged ? [...accepted.unused, ...revised.unused] : []
 	lines.push(
 		...toReadLines({
-			revised: revised.listed,
+			revised: [...revised.listed, ...redOnBaseListed],
+			words,
 			unverifiedRevised: revised.unverified,
 			revisedHelpers,
 			gone,
@@ -679,6 +698,7 @@ function tddSection(params: {
 		lines,
 		declarations:
 			revised.listed.length +
+			redOnBaseListed.length +
 			revised.unverified.length +
 			revisedHelpers.length +
 			gone.length +
@@ -686,6 +706,25 @@ function tddSection(params: {
 			unused.length +
 			skipped.length,
 	}
+}
+
+/** The cases of the gate record a red on the base flags, as the gate's reader of used entries takes them. */
+function redOnBaseCasesOf(revisions: readonly JudgedCase[]): CaseStatusLine[] {
+	return revisions.flatMap(function flaggedCase(judged): CaseStatusLine[] {
+		const { file, name, project, status, flags, dependencies } = judged
+		if (file === undefined || name === undefined || project === undefined || !flags) return []
+		return [{ file, name, project, status, flags, dependencies }]
+	})
+}
+
+/** The cases an entry made red on the base, listed to read like revised ones; a `revised` case is listed by its receipt. */
+function redOnBaseListedOf(revisions: readonly JudgedCase[]): ListedRevision[] {
+	return revisions.flatMap(function listedCase(judged): ListedRevision[] {
+		const { file, name, project, status, revision } = judged
+		if (status === 'revised' || revision?.reason === undefined) return []
+		if (file === undefined || name === undefined || project === undefined) return []
+		return [{ receipt: { file, name, project }, entry: { reason: revision.reason } }]
+	})
 }
 
 /** The card line of a package exempt from tdd: its reason, with the count of files changed since the base. */
@@ -887,10 +926,13 @@ function acceptedLines(params: {
 /**
  * The entries a person must read: a head line counting each kind (`to read ↓` at the right edge), then
  * one entry each - `revised <file> › <case title>` (the title cut to one row) with its reason on the next
- * line, `gone <file> (<reason>)`, `retired <case> (<by>: <reason>)`, the unused entries - each wrapped under its text column.
+ * line and under it the words of the base's answer, `gone <file> (<reason>)`,
+ * `retired <case> (<by>: <reason>)`, the unused entries - each wrapped under its text column.
  */
 function toReadLines(params: {
-	revised: readonly DeclaredReceipt[]
+	revised: readonly ListedRevision[]
+	/** The words of the base's answer, by case label: put under the entry's reason. */
+	words: ReadonlyMap<string, string>
 	/** The revised entries the lot store does not back that name a case a receipt names: in their row's place, to read. */
 	unverifiedRevised: readonly DeclaredCaseEntry[]
 	/** The helpers a red run froze for a `revised` entry: `revised <helper>`, no case title. */
@@ -926,7 +968,9 @@ function toReadLines(params: {
 				text: `${receipt.file}${CASE_TITLE_SEPARATOR}${receipt.name}${receipt.project ? ` [${receipt.project}]` : ''}`,
 				cut: true,
 			}),
-			{ text: `${' '.repeat(hang)}${entry.reason}`, hang, plain: entry.reason },
+			...[entry.reason, params.words.get(caseLabel(receipt))].flatMap((text): CardLine[] =>
+				text === undefined ? [] : [{ text: `${' '.repeat(hang)}${text}`, hang, plain: text }],
+			),
 		]),
 		...unverifiedRevised.map((entry): CardLine => {
 			const text = `${entry.case}  ${fillMessage({ template: UNVERIFIED_REVISION_LINE, values: { why: entry.unverified ?? '' } })}`
@@ -954,7 +998,7 @@ function toReadLines(params: {
 
 /** The head parts of the to-read lines: the count of each kind of entry, in the order the entries follow. */
 function toReadHeadOf(params: {
-	revised: readonly DeclaredReceipt[]
+	revised: readonly ListedRevision[]
 	unverifiedRevised: readonly DeclaredCaseEntry[]
 	revisedHelpers: readonly RevisedHelper[]
 	gone: readonly LotGoneEntry[]

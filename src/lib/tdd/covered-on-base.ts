@@ -10,11 +10,13 @@ import { revisedVerdictFieldsOf } from './base-verdict-fields.ts'
 import { caseLabel, isCaseForm } from './case-id.ts'
 import { firstLine } from './classify-failure.ts'
 import { coveringRevisionOf, findCaseEntry } from './lot-declaration.ts'
+import { lotAnswerOf } from './revised-on-base.ts'
 import {
 	BASE_CANNOT_JUDGE_ROUTE,
 	TEST_CODE_CHANGED_AFTER_GREEN,
 	TEST_CODE_CHANGED_AFTER_GREEN_DETAIL,
 	TEST_CODE_CHANGED_DETAIL,
+	TEST_CODE_CHANGED_NO_ROUTE_DETAIL,
 	TEST_CODE_CHANGED_SINCE_RED,
 	UNNAMED_LOT,
 } from './tdd.constants.ts'
@@ -41,8 +43,8 @@ export function coveringEntryOf(params: {
 
 /**
  * The refusal of a passing case whose test code changed after its proof and that no entry covers: it names the changed
- * files and, without a green, the route to a revision judged on the lot base (a run with no lot names none); with a
- * green, that a revision does not judge it again. The receipt keeps the reason.
+ * files and the route to a revision judged on the lot base: without a green a covering entry, with one the exact entry.
+ * A run with no lot names no route. The receipt keeps the reason.
  */
 export function testCodeChangedRefusal(params: {
 	testCase: RunCase
@@ -53,12 +55,13 @@ export function testCodeChangedRefusal(params: {
 	const { testCase, afterGreen } = params
 	const reason = afterGreen ? TEST_CODE_CHANGED_AFTER_GREEN : TEST_CODE_CHANGED_SINCE_RED
 	const files = params.files.join(', ')
-	const detail = afterGreen
-		? fillMessage({ template: TEST_CODE_CHANGED_AFTER_GREEN_DETAIL, values: { reason, files } })
-		: params.lot === undefined
-			? reason
+	const detail =
+		params.lot === undefined
+			? afterGreen
+				? fillMessage({ template: TEST_CODE_CHANGED_NO_ROUTE_DETAIL, values: { reason, files } })
+				: reason
 			: fillMessage({
-					template: TEST_CODE_CHANGED_DETAIL,
+					template: afterGreen ? TEST_CODE_CHANGED_AFTER_GREEN_DETAIL : TEST_CODE_CHANGED_DETAIL,
 					values: { reason, files, lot: params.lot, case: shellWord(caseLabel(testCase)) },
 				})
 	return { testCase, kind: 'refused', detail, reason, flags: [] }
@@ -88,6 +91,7 @@ export function coveredVerdictOf(params: {
 			detail: covering.entry.reason,
 			reason: covering.entry.reason,
 			flags: [],
+			onBase: lotAnswerOf({ verdict, base: context.base, atLotBase: context.atLotBase }),
 			...(verdict.evidence && { evidence: verdict.evidence }),
 		}
 	const afterRed =

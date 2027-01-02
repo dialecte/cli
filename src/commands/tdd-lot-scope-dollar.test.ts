@@ -75,8 +75,8 @@ describe(
 			expect({ exitCode: red.exitCode, lines: caseLines(red.output) }).toEqual({
 				exitCode: 1,
 				lines: [
-					`revised  src/add.test.ts::add > 'one plus two'  ${REASON}`,
-					`revised  src/add.test.ts::add > 'two plus two'  ${REASON}`,
+					`revised  src/add.test.ts::add > 'one plus two'  ${REASON}  passes on the base too`,
+					`revised  src/add.test.ts::add > 'two plus two'  ${REASON}  passes on the base too`,
 					expect.stringMatching(/^refused {2}src\/add\.test\.ts::add > 'three plus two' {2}/),
 				],
 			})

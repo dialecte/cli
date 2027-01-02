@@ -820,8 +820,29 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing: it is no base evidence for `lot accept`. A moved or carried case whose base run times out
     keeps its carried red, as with any refused base verdict. The lot's tree is never touched: the throwaway folder (it holds
     its owner's process id) is removed after the run, and the next `tdd red` or `tdd green` trashes those a
-    killed run left (older than the running process, their owner gone). A revised case that is a case of
-    the base is recorded revised at once, with no base run. The `case` may also be a file path or
+    killed run left (older than the running process, their owner gone). Every passing case recorded revised
+    (proven before, or a case of the base) is asked on the base too, in one run for them, apart from the cases a
+    covering entry sends there: it stays revised and exit 0 whatever the base says, and its receipt holds the
+    answer in `onBase`: `answer` (`passes`, `red` or `none`), with `none` the `lacks` (the production files the
+    lot adds that the test loads) or else the `why` (the first line of the cause), the `base` commit and the time
+    `at` of the run. A run measured from another base than the lot base starts no such run and records `none`.
+    `tdd red` and the gate put the answer in words after the entry's reason, `tdd green` and `tdd status` after
+    the case, and the hand-over card under the reason: `passes on the base too`, `fails on the base`, `the base
+    can't load <files>` or `the base gives no answer (<why>)`. `tdd green` keeps the answer on the receipt it
+    records again; a receipt of an older cli holds none and gets no words. `status --json` gives such a case
+    `revision`: the `entry` that names it, its `reason` and the `words`.
+    The words are true when they are printed: when a later red froze the case's file or a helper it reads at
+    another text, or the lot base is now another commit (a rebase, a merge of the base branch), every surface says
+    `its test code changed after the base was asked: run dialecte tdd red` or `the lot base changed after it was
+    asked: run dialecte tdd red` instead (a `the run is measured from another base` answer keeps its words). With
+    nothing changed, a `tdd red` measured from the lot base then asks again, under the entry that still stands, as
+    it does for a receipt with no answer; elsewhere it says `revision not needed`. A `the base gives no answer` of
+    the lot base itself is not asked twice.
+    A case its entry made red on the base carries the `red on base` flag, which the gate keeps after later reds and
+    greens: `status --json` and the gate record give it `revision` too, with `red on base` as its words.
+    After a green, a red awaiting its green whose test code changed around it and that passes goes to the base
+    only under the exact entry: a file, helper or glob entry, or none, refuses it, and the line names the
+    `lot revised` command to run. The `case` may also be a file path or
     a glob over file paths (`scripts/**/*.test.ts`: `**` any folders, `*` and `?` within one), relative
     to the package root, without `::`: it applies to every case of the matching files, with one reason.
     A file or glob entry never covers a case whose last proof is a red still waiting for its green, and

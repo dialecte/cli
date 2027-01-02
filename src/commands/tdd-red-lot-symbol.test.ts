@@ -121,7 +121,11 @@ describe(
 				kinds: receiptsOfCase({ root, id: ADD_CASE }).map((receipt) => receipt.kind),
 			}).toEqual({
 				exitCode: 0,
-				line: statusLineOf({ label: 'revised', id: ADD_CASE, detail: REVISION_REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: ADD_CASE,
+					detail: `${REVISION_REASON}  the base can't load src/total.ts`,
+				}),
 				kinds: ['revised'],
 			})
 		})
@@ -153,7 +157,11 @@ describe(
 				kinds: receiptsOfCase({ root: lot.root, id: SUM_CASE_ID }).map((receipt) => receipt.kind),
 			}).toEqual({
 				exitCode: 0,
-				line: statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: HELPER_REVISION_REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: SUM_CASE_ID,
+					detail: `${HELPER_REVISION_REASON}  the base can't load src/total.ts`,
+				}),
 				kinds: ['red', 'revised'],
 			})
 		})
@@ -184,7 +192,11 @@ describe(
 			}).toEqual({
 				exitCode: 0,
 				lines: [
-					statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: HELPER_REVISION_REASON }),
+					statusLineOf({
+						label: 'revised',
+						id: SUM_CASE_ID,
+						detail: `${HELPER_REVISION_REASON}  the base gives no answer (type-error (not a red): Cannot read properties of undefined (reading 'total'))`,
+					}),
 					KINDS_EVIDENCE_LINE,
 				],
 				kinds: ['red', 'revised'],
@@ -210,7 +222,11 @@ describe(
 				caseLineOf({ output: red.output, id: ADDED_ROW_ID }),
 				lineUnderCaseOf({ output: red.output, id: ADDED_ROW_ID }),
 			]).toEqual([
-				statusLineOf({ label: 'revised', id: ADDED_ROW_ID, detail: HELPER_REVISION_REASON }),
+				statusLineOf({
+					label: 'revised',
+					id: ADDED_ROW_ID,
+					detail: `${HELPER_REVISION_REASON}  the base gives no answer (type-error (not a red): Cannot read properties of undefined (reading 'total'))`,
+				}),
 				KINDS_EVIDENCE_LINE,
 			])
 		})
@@ -247,7 +263,11 @@ describe(
 				caseLineOf({ output: red.output, id: SUM_CASE_ID }),
 				lineUnderCaseOf({ output: red.output, id: SUM_CASE_ID }),
 			]).toEqual([
-				statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: HELPER_REVISION_REASON }),
+				statusLineOf({
+					label: 'revised',
+					id: SUM_CASE_ID,
+					detail: `${HELPER_REVISION_REASON}  the base gives no answer (type-error (not a red): Cannot read properties of undefined (reading 'total'))`,
+				}),
 				KINDS_EVIDENCE_LINE,
 			])
 		})

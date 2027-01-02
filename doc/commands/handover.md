@@ -292,8 +292,8 @@ the merge queue runs and what its ruleset requires. Nothing is configured: a `ci
     of earlier lots (cases outside the change), which the lot file no longer names, on one line
     (`earlier lots: 410 accepted, 12 revised (not in the lot file)`); then
     `<n> revised · <m> gone · <k> unused · <j> skipped` with `to read ↓` at its right edge and one entry each: a revised case `<file> › <title>` (named by the lot file exactly, or by a file or glob entry)
-    with its reason under it, a helper a red run froze for a `revised` entry as `revised <helper>` with its
-    reason under it, a `gone` entry with its reason (whether one covers a finding is the gate's
+    with its reason under it and, under that, what the lot base answered for the case when its receipt holds an answer (`tdd red`'s words), a helper a red run froze for a `revised` entry as `revised <helper>` with its
+    reason under it, a case its entry made red on the base as a revised case with `red on base` under the reason (the entry is then not called unused), a `gone` entry with its reason (whether one covers a finding is the gate's
     to say), an `accept` or `revised` entry no case used, a case of the change whose receipts the read
     rule skips (`skipped <file> › <title>: 1 accepted receipt (no longer declared)`). Then one line per kind of flag with its count of
     cases (`dialecte tdd status --flags` lists them); cases whose only flag is `test code changed around it`

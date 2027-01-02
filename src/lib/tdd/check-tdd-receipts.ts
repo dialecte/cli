@@ -77,6 +77,7 @@ import {
 	DUPLICATE_LABEL,
 	DUPLICATE_LINES_DETAIL,
 	MOVED_ENTRY_NOT_NEEDED,
+	RED_ON_BASE_FLAG,
 	TDD_BASE_LINE,
 	TDD_NEXT_STEPS,
 	UNUSED_ENTRY_CLOSEST,
@@ -290,6 +291,12 @@ async function judgeTddReceipts(params: {
 		testFileHash: line.testFileHash,
 		...(line.movedFile && { movedFile: line.movedFile }),
 		...(line.skippedAsWritten && { skippedAsWritten: line.skippedAsWritten }),
+		...(line.revision && { revision: line.revision }),
+		// the hand-over card asks the gate's own reader which entries a red on the base used
+		...(line.flags.includes(RED_ON_BASE_FLAG) && {
+			flags: line.flags,
+			dependencies: line.dependencies,
+		}),
 	}))
 	const listed = { cases, proofs }
 	// the grouped moved lines, kept in the gate record for the hand-over card
@@ -311,7 +318,7 @@ async function judgeTddReceipts(params: {
 			.filter((line) => line.status === 'revised')
 			.map(
 				(line) =>
-					`revised  ${caseLabel(line)}  ${findCaseEntry({ entries: counted.revisions, testCase: line, list: 'revised' })?.reason ?? '(no longer in the lot file)'}`,
+					`revised  ${caseLabel(line)}  ${findCaseEntry({ entries: counted.revisions, testCase: line, list: 'revised' })?.reason ?? '(no longer in the lot file)'}${line.revision?.words === undefined ? '' : `  ${line.revision.words}`}`,
 			),
 		...state.cases
 			.filter((line) => line.status === 'accepted')
