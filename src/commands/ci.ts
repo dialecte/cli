@@ -1,7 +1,8 @@
 /**
  * `dialecte ci sync [--dry-run] | check | publish-decision`: the CI-first file set shipped as a template
  * (`templates/ci/`). `sync` writes it into the package (workflows, PR template, `.nvmrc`, `changes/.gitkeep`) and
- * deletes the retired and unselected files it manages; `check` reports what differs (CI runs it in `_check.yml`);
+ * deletes the retired and unselected files it manages, and adds the cli's missing lines to `.gitignore`; `check`
+ * reports what differs (CI runs it in `_check.yml`);
  * `publish-decision` is the publish guard `_check-npm-version.yml` runs on the push to main. The repository's own
  * `_test.yml` is never written: it is checked against what ci.yml needs of it.
  */
@@ -17,6 +18,8 @@ import {
 	renderCiFiles,
 	templatePathsAtFork,
 } from '../lib/ci/ci-template.ts'
+import { IGNORE_FILE } from '../lib/ci/ignore-lines.constants.ts'
+import { ignoreFileWith } from '../lib/ci/ignore-lines.ts'
 import { unifiedDiff } from '../lib/ci/text-diff.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { printLines, printOut, textOf } from '../lib/print/print.ts'
@@ -65,7 +68,10 @@ export function runCi(params: {
 	const atFork = templatePathsAtFork({ root: params.cwd, runningPackage, paths: dropped })
 	const planned = planCiSync({
 		root: params.cwd,
-		wanted: renderCiFiles({ facts: read.facts, template }),
+		wanted: new Map([
+			...renderCiFiles({ facts: read.facts, template }),
+			[IGNORE_FILE, ignoreFileWith({ root: params.cwd })],
+		]),
 		managed: [...template.keys(), ...atFork.held, ...RETIRED_PATHS],
 	})
 	const undecided = atFork.undecided.filter(

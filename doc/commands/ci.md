@@ -28,6 +28,9 @@ ci - The CI files shipped as a template: write them into the package, report dri
          step; --dry-run writes nothing
   check - the same comparison, read-only: each drifted file with its diff, then the fix; the
           template's _check.yml runs it on every `pull_request` run
+  ignore lines - sync adds to .gitignore each line the cli needs that it lacks, under one comment
+    (/.dialecterc.local*, a person's own settings); check reports a missing one; the rest of the
+    file is never changed
   publish-decision - the publish guard of the push to main (BEFORE, GITHUB_OUTPUT): publish above
                      npm's latest, a pre-release under next, a missing release tag pushed alone, a
                      failed npm query refused
@@ -60,6 +63,9 @@ node_modules restore fails on a cache miss instead of running without the locked
 
 `sync` deletes only the files it knows: the retired `pr.yml` and `_lint.yml`, and the template's own reusables no job
 of the package calls. Any other file under `.github/workflows/` is listed as the repository's own and left as it is.
+
+`sync` also adds to `.gitignore` each line the cli needs that the file lacks, today `/.dialecterc.local*` (a person's
+own settings), under one comment; `check` reports a missing one. The rest of the file is never changed.
 
 What stays by hand, per repository: the repository settings and ruleset (the merge queue on main, `ci-ok` the only
 required check, one entry per merge: the publish decision relies on it), and npm trusted publishing, which names
