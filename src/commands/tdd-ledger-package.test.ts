@@ -57,7 +57,7 @@ afterEach(function restoreEnvironment() {
 	vi.unstubAllEnvs()
 })
 
-const UNNAMED_LINE = `2 receipt(s) name no package (an older build wrote them, and another package may count them as its own): ${CASE_ONE} - to prove one anew in its own package, edit its test call (a comment does not count; in a lot, do it in a test-writer station and end that station), then ${PROVE_ANEW}`
+const UNNAMED_LINE = `2 receipt(s) name no package (an older build wrote them, and another package may count them as its own): ${CASE_ONE} - they still count here; to answer one anew when it holds a red, a person first voids that red, from its package's folder in the main checkout: lot voided '<file>::<case>' <reason> --by <person> --lot <lot>; then, ${PROVE_ANEW}`
 
 describe('the ledger names its package', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 	it('P1: tdd red in packages/a then at the top -> the entries name packages/a, then the empty string', async () => {
@@ -188,7 +188,7 @@ describe('the ledger names its package', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, 
 		})
 	})
 
-	it('P8: the printed steps walked in packages/c -> green with no rollback, then a second case too', async () => {
+	it('P8: a red over changed code in packages/c, outside a lot -> green with no rollback, then a second case too', async () => {
 		const { packageC } = await copiedRepository()
 		const refused = await tdd({ cwd: packageC, verb: 'red' })
 
@@ -289,34 +289,37 @@ describe('the ledger names its package', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, 
 			aside: B_FILE,
 			walkedRed: [`red ${CASE_ONE}`],
 		},
-	])('P11: the route beside a proven case: $id -> passed, no rollback', async (row) => {
-		const root = repository()
-		const packageA = join(root, 'packages/a')
-		const packageB = join(root, 'packages/b')
-		await prove({ folder: packageA })
-		const other = row.other.replace('test_one', 'test_b')
-		await prove({ folder: packageB, file: B_FILE, text: other, suffix: '# b\n' })
-		write({ folder: packageB, file: ADD_PYTEST_FILE, text: ADD_ONE_PYTEST_TEXT })
-		const refused = await tdd({ cwd: packageB, verb: 'red' })
-		const { broken, aside } = row
-		const code = `${ADDER_IMPLEMENTED_TEXT}# b\n`
-		const walked = await walk({ folder: packageB, broken, aside, code })
-		const step = await stepOf(packageB)
+	])(
+		'P11: a red over changed code beside a proven case, outside a lot: $id -> passed, no rollback',
+		async (row) => {
+			const root = repository()
+			const packageA = join(root, 'packages/a')
+			const packageB = join(root, 'packages/b')
+			await prove({ folder: packageA })
+			const other = row.other.replace('test_one', 'test_b')
+			await prove({ folder: packageB, file: B_FILE, text: other, suffix: '# b\n' })
+			write({ folder: packageB, file: ADD_PYTEST_FILE, text: ADD_ONE_PYTEST_TEXT })
+			const refused = await tdd({ cwd: packageB, verb: 'red' })
+			const { broken, aside } = row
+			const code = `${ADDER_IMPLEMENTED_TEXT}# b\n`
+			const walked = await walk({ folder: packageB, broken, aside, code })
+			const step = await stepOf(packageB)
 
-		expect({
-			refused: [refused.cases, refused.route],
-			red: walked.red.cases,
-			green: walked.again.cases,
-			rollback: walked.rollback,
-			step: step.status,
-		}).toEqual({
-			refused: [[`refused ${CASE_ONE}`, `kept ${CASE_B}`], [elsewhereLine(CASE_ONE)]],
-			red: row.walkedRed,
-			green: [`green ${CASE_ONE}`, `green ${CASE_B}`],
-			rollback: [],
-			step: 'passed',
-		})
-	})
+			expect({
+				refused: [refused.cases, refused.route],
+				red: walked.red.cases,
+				green: walked.again.cases,
+				rollback: walked.rollback,
+				step: step.status,
+			}).toEqual({
+				refused: [[`refused ${CASE_ONE}`, `kept ${CASE_B}`], [elsewhereLine(CASE_ONE)]],
+				red: row.walkedRed,
+				green: [`green ${CASE_ONE}`, `green ${CASE_B}`],
+				rollback: [],
+				step: 'passed',
+			})
+		},
+	)
 
 	it('P12: receipts that name no package, in several packages -> the gate and tdd status name them', async () => {
 		const root = repository()
@@ -368,7 +371,7 @@ describe('the ledger names its package', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, 
 		})
 	})
 
-	it('P13: the line route walked in packages/a, its test call edited -> passed, the line gone', async () => {
+	it('P13: a red over changed code in packages/a, its test call edited, outside a lot -> passed, the line gone', async () => {
 		const root = repository()
 		const packageA = join(root, 'packages/a')
 		await prove({ folder: packageA })

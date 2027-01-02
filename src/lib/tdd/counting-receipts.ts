@@ -8,7 +8,7 @@
  */
 import { counted } from '../counted.ts'
 import { findCaseEntry } from './lot-declaration.ts'
-import { retiredCutOf } from './retired-reds.ts'
+import { isRetiredReceipt } from './retired-reds.ts'
 import { SKIPPED_RECEIPT_REASONS } from './tdd.constants.ts'
 
 import type { CountingReceiptsParams } from './counting-receipts.types.ts'
@@ -48,8 +48,8 @@ function skipReasonOf(params: {
 	retired: readonly RetiredRed[]
 }): SkippedReceiptReason | undefined {
 	const { receipt, testCase } = params
-	const cut = retiredCutOf({ retired: params.retired, testCase })
-	if (cut !== undefined && receipt.at <= cut) return SKIPPED_RECEIPT_REASONS.retired
+	// a receipt of the case (`receiptsOf`): its own cut is the case's
+	if (isRetiredReceipt({ retired: params.retired, receipt })) return SKIPPED_RECEIPT_REASONS.retired
 	if (isRollbackReceipt(receipt)) return SKIPPED_RECEIPT_REASONS.rollback
 	if (receipt.kind === 'accepted') {
 		if (!findCaseEntry({ entries: params.acceptances, testCase, list: 'accept' }))

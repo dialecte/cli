@@ -517,21 +517,24 @@ export const NO_RED_RECEIPT = 'no red receipt: the test station runs tdd red fir
 export const CUT_TITLE_RED_RECEIPT =
 	'no red receipt under this title, its red sits under a cut title: lot moved {cut} {whole} "<reason>", then tdd red, then tdd green'
 
-/** How a case is proven in a package whose code is right already: every content is one the lot never had. */
-const PROVE_ANEW_STEPS =
-	'change the code to a content it never had, so that this case fails and the cases already proven here still pass (or move their test files out for this run), and run tdd red; put the code back, and any test file you moved out, with one more line (an empty one will do) in each code file you changed, and run tdd green; take those lines out, and run tdd green again. When the code is in another package, put the line in a production file of this one instead, keep it, and stop after the first tdd green'
+/** What the texts below end with: where a person's verbs do not reach. */
+const NEW_PACKAGE_LIMIT =
+	'for a package that is new in the lot there is no way yet: a person cannot sign for it from the main checkout'
+
+/** How a case whose code is right already is answered: a person signs, production stays as it is. */
+export const PROVE_ANEW_STEPS = `in a lot, a person accepts the case, from its package's folder in the main checkout: lot accept '<file>::<case>' <reason> --by <person> --lot <lot>; then run tdd red in the lot's worktree, which records it; never edit production to earn a red; ${NEW_PACKAGE_LIMIT}`
 
 /**
  * The line `tdd red`, `tdd green` and the gate print when a case they refuse holds its receipts in another package:
  * `{cases}` the cases. The route holds before and after a first refused run.
  */
-export const PROVEN_ELSEWHERE_ROUTE = `receipts of another package do not count here: {cases} - prove it in this one (in a lot, end a running test-writer station first): ${PROVE_ANEW_STEPS}`
+export const PROVEN_ELSEWHERE_ROUTE = `receipts of another package do not count here: {cases} - ${PROVE_ANEW_STEPS}`
 
 /** The kinds of receipt that rest on an earlier one of their case: they prove nothing anew. */
 export const RESTING_KINDS: readonly ReceiptKind[] = ['green', 'kept']
 
 /** The line of the gate and `tdd status` for receipts of an older build: `{count}` them, `{cases}` their cases. */
-export const UNNAMED_RECEIPTS_LINE = `{count} receipt(s) name no package (an older build wrote them, and another package may count them as its own): {cases} - to prove one anew in its own package, edit its test call (a comment does not count; in a lot, do it in a test-writer station and end that station), then ${PROVE_ANEW_STEPS}`
+export const UNNAMED_RECEIPTS_LINE = `{count} receipt(s) name no package (an older build wrote them, and another package may count them as its own): {cases} - they still count here; to answer one anew when it holds a red, a person first voids that red, from its package's folder in the main checkout: lot voided '<file>::<case>' <reason> --by <person> --lot <lot>; then, ${PROVE_ANEW_STEPS}`
 
 export const TDD_SUBCOMMANDS = ['red', 'green', 'status', 'log'] as const
 
@@ -842,8 +845,7 @@ export const ROLLBACK_UNCOUNTED_ROUTES = {
  * The clause both routes end with, for a lot with no case green yet: how to leave the put-back state when nothing
  * already green can prove it.
  */
-export const ROLLBACK_NO_GREEN_ROUTE =
-	'with no case green yet that passes here: give each file moved back a new content, run tdd green of a case whose red counts and that passes without those files (tdd red, then make it pass, if none has), then put the files back as they are now and run that tdd green again'
+export const ROLLBACK_NO_GREEN_ROUTE = `with no case green yet that passes here: leave production as it is; in a lot, a person voids the red of each case whose receipts were taken at the later code, from its package's folder in the main checkout (lot voided '<file>::<case>' <reason> --by <person> --lot <lot>), then run tdd red again; a voided case needs a new red and its green, or a person's signature; ${NEW_PACKAGE_LIMIT}`
 
 /** The route after `ROLLBACK_LINE` when every case a red run flagged keeps an earlier red that still counts. */
 export const ROLLBACK_EARLIER_RED =

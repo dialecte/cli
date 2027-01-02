@@ -16,6 +16,7 @@ import type { TddReceipt } from './tdd.types.ts'
 const FIRST_AT = '2026-11-21T10:00:00.000Z'
 const SECOND_AT = '2026-11-22T10:00:00.000Z'
 const RETIRED_AT = '2026-11-23T10:00:00.000Z'
+const AFTER_RETIREMENT_AT = '2026-11-24T10:00:00.000Z'
 
 const PASSED = 'it ran green and passes on the lot base: existing behaviour'
 const AFTER_CODE = 'it ran green and fails on the lot base: written after the code'
@@ -46,6 +47,8 @@ function verdictOf(reason: string, caseHash: string = NOW_HASH): TddReceipt {
 }
 
 const RED = receiptOf({ kind: 'red', caseHash: NOW_HASH, at: SECOND_AT })
+/** The marked pass of a run on the lot base, its time left to the row. */
+const LATER_PASS = { kind: 'refused', caseHash: NOW_HASH, reason: PASSED, onLotBase: true } as const
 
 describe('baseEvidenceCasesOf', function () {
 	it.each<Row>([
@@ -70,8 +73,14 @@ describe('baseEvidenceCasesOf', function () {
 			expected: [],
 		},
 		{
-			row: 'C5 a marked pass and a red retired after it: present',
+			row: 'C5 a marked pass and a red retired after it: the case owes its proof anew, not re-judged',
 			receipts: [verdictOf(PASSED), RED],
+			retired: [RETIREMENT],
+			expected: [],
+		},
+		{
+			row: 'a marked pass recorded after the red was retired: judged again',
+			receipts: [verdictOf(PASSED), RED, receiptOf({ ...LATER_PASS, at: AFTER_RETIREMENT_AT })],
 			retired: [RETIREMENT],
 			expected: [{ case: LABEL, shape: 'ran green', was: 'passes' }],
 		},

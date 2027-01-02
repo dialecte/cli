@@ -173,7 +173,12 @@ import {
 } from '../lib/tdd/production-states.ts'
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
-import { readRetiredRedsOf, retiredCutOf, sourcesUpToRetired } from '../lib/tdd/retired-reds.ts'
+import {
+	readRetiredRedsOf,
+	retiredCutOf,
+	sourcesUpToRetired,
+	withoutRetired,
+} from '../lib/tdd/retired-reds.ts'
 import {
 	answerWordsOf,
 	lotAnswerOf,
@@ -989,7 +994,9 @@ async function runRed(params: {
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
 	// a red is never taken on production that went back on the lot's greens (LEH-SKW A3): the whole state first
-	const wholeState = wholeStateReturnOf({ ledger: admitted.ledger, production })
+	// a voided receipt weighs on no rollback
+	const judging = withoutRetired(admitted)
+	const wholeState = wholeStateReturnOf({ ledger: judging, production })
 	if (wholeState)
 		return rollbackRefusal({
 			context: admitted,
@@ -1003,7 +1010,7 @@ async function runRed(params: {
 				}),
 			],
 		})
-	const movedBack = filesMovedBack({ ledger: admitted.ledger, current: production })
+	const movedBack = filesMovedBack({ ledger: judging, current: production })
 	const focused = files.filter(
 		(file) => findOnlyMarkers({ text: file.text, file: file.file }).length > 0,
 	)
@@ -1483,6 +1490,7 @@ async function runRed(params: {
 				.map((judgement) => onBase.get(judgement) ?? judgement)
 				.filter(({ kind, testCase }) => kind === 'refused' && testCase.state === 'passed')
 				.map(({ testCase }) => testCase),
+			retired: context.retired,
 		}),
 	)
 	const ledgerRefusal = appendEntries({ root, entries, production })
@@ -1574,8 +1582,9 @@ function guardsOfRed(params: {
 	productionHash: string
 }): { refusing: GuardCase[]; guards: GuardCase[]; leftOut: boolean } {
 	const { context, testCode, listDependencies } = params
+	const judging = withoutRetired(context)
 	const groups = guardCasesOf({
-		ledger: context.ledger,
+		ledger: judging,
 		files: new Set(params.changed.map((file) => file.file)),
 		productionHash: params.productionHash,
 	})
@@ -1593,7 +1602,7 @@ function guardsOfRed(params: {
 			}),
 		)
 		return isGuardAt({
-			ledger: context.ledger,
+			ledger: judging,
 			guard,
 			dependencies,
 			productionHash: params.productionHash,
@@ -3185,7 +3194,9 @@ async function runGreen(params: {
 	// a folder among the production paths cannot be hashed: refused, nothing recorded
 	if ('refusal' in production) return resultOf({ exitCode: 2, lines: [production.refusal] })
 	const productionHash = production.hash
-	const movedBack = filesMovedBack({ ledger, current: production })
+	// a voided receipt weighs on no rollback
+	const judging = withoutRetired({ ledger, retired: context.retired })
+	const movedBack = filesMovedBack({ ledger: judging, current: production })
 	// red's reader over green's modules and resolver: both judge one dependency list
 	const listDependencies = testDependenciesReaderOf({
 		root,
@@ -3285,7 +3296,7 @@ async function runGreen(params: {
 		.map(({ testCase }) => ({ ...idOf(testCase), caseHash: testCase.caseHash }))
 	// a green at code put back is flagged for each case it proves with no advancing green before
 	const rollbackLabels = new Set(
-		rollbackCasesOf({ ledger, cases: proven, movedBack }).map(caseLabel),
+		rollbackCasesOf({ ledger: judging, cases: proven, movedBack }).map(caseLabel),
 	)
 	for (const { testCase, proof, refusal, reading } of verdicts) {
 		const base = {
@@ -3405,6 +3416,7 @@ async function runGreen(params: {
 			cases: verdicts
 				.filter(({ refusal, testCase }) => refusal !== undefined && testCase.state === 'passed')
 				.map(({ testCase }) => testCase),
+			retired: context.retired,
 		}),
 	)
 	const ledgerRefusal = appendEntries({ root, entries, production })

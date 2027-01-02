@@ -38,10 +38,20 @@ export const PERSON_ROUTE_PATHS = [
 	'GREEN_BALANCE_REASONS.leftFile',
 	// the route of a revised case passing on the lot base: its `lot voided` is a person's, which the retire verb takes for a listed case holding a red
 	'PERSON_ACCEPT_RED_REFUSALS.passesOnBaseAfterRed',
+	// receipts of another package: a person's `lot accept`, which the accept reader takes for a case holding no red in this package
+	'PROVEN_ELSEWHERE_ROUTE',
+	// the clause of the two texts around it: the same accept, for a case holding no red receipt
+	'PROVE_ANEW_STEPS',
 	// `lot gone` with no signature: the retire verb refuses it, and a person signs it from the main checkout
 	'RETIRE_LINES.noSignature',
 	// `lot voided` with no signature: the retire verb refuses it, and a person signs it from the main checkout
 	'RETIRE_LINES.voided.noSignature',
+	// no case green yet: a person's `lot voided`, which the retire verb takes for a listed case holding a red
+	'ROLLBACK_NO_GREEN_ROUTE',
 	// the guard refusal route's last clause: a case deleted keeps its red until a person retires it with `lot gone`
 	'ROLLBACK_ROUTE.guard',
+	// the whole-state refusal ends with the no-green clause: the same `lot voided` precondition
+	'ROLLBACK_ROUTE.wholeState',
+	// receipts that name no package: a person's `lot voided` for a case holding a red, then the `lot accept` of one holding none
+	'UNNAMED_RECEIPTS_LINE',
 ]
