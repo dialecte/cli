@@ -19,8 +19,8 @@ export function judgementEndingOf(params: {
 	let lost: readonly string[] | undefined
 
 	function keep(each: { observation: RunObservation; end?: JudgementEnd }): KeepRunResult {
-		const body = judgementRunBodyOf({ kind, subject, tree, ...each })
 		try {
+			const body = judgementRunBodyOf({ kind, subject, tree, ...each })
 			return keepRun({ root: tree.root, body, ...(start !== undefined && { start }) })
 		} catch {
 			// the runner's own words: the caught message may name a path

@@ -6,17 +6,18 @@ import { randomBytes } from 'node:crypto'
 
 import { appendRecord } from '../records/append-record.ts'
 import { composeRecord } from '../records/compose-record.ts'
-import { RECORD_KINDS } from '../records/kinds/record-kinds.constants.ts'
+import { JUDGEMENT_RUN_KIND, RECORD_KINDS } from '../records/kinds/record-kinds.constants.ts'
 import { streamOf } from '../records/read-stream.ts'
+import { REFUSAL_WHYS } from '../records/records.constants.ts'
 import { recordStampOf } from '../records/ulid.ts'
 import {
 	MODEL_NAME_PATTERN,
 	RUN_RECORD_AUTHOR,
-	RUN_RECORD_KIND,
 	RUN_RECORD_TEXT_LABEL,
 	WITHHELD_MODEL,
 } from './judgement.constants.ts'
 
+import type { RecordFault } from '../records/records.types.ts'
 import type { RunObservation } from '../runner/runner.types.ts'
 import type {
 	JudgementRunBody,
@@ -54,7 +55,10 @@ export function judgementRunBodyOf(params: {
 	}
 }
 
-/** One record in the stream of the start's month, else of `now`; it replaces `start` when given. */
+/**
+ * One record in the stream of the start's month, else of `now`; it replaces `start` when given. A write that fails
+ * is tried once more under the same id: an interrupt of the terminal also ends the git child of the store.
+ */
 export function keepJudgementRun(params: KeepRunParams & { now?: Date }): KeepRunResult {
 	const { root, body, start, now = new Date() } = params
 	const month = start?.month ?? now.toISOString().slice(0, 'yyyy-mm'.length)
@@ -67,7 +71,7 @@ export function keepJudgementRun(params: KeepRunParams & { now?: Date }): KeepRu
 		return composeRecord({
 			draft: {
 				stamp,
-				kind: RUN_RECORD_KIND,
+				kind: JUDGEMENT_RUN_KIND,
 				subject,
 				author: RUN_RECORD_AUTHOR,
 				parents: [],
@@ -79,17 +83,26 @@ export function keepJudgementRun(params: KeepRunParams & { now?: Date }): KeepRu
 			repositories,
 		})
 	}
-	const appended = appendRecord({
-		root,
-		stream: streamOf({ subject }),
-		kind: RUN_RECORD_KIND,
-		registry: RECORD_KINDS,
-		checks,
-		repositories,
-		compose,
-	})
-	if (appended.ok) return { id: appended.record.id, month }
+	function append() {
+		return appendRecord({
+			root,
+			stream: streamOf({ subject }),
+			kind: JUDGEMENT_RUN_KIND,
+			registry: RECORD_KINDS,
+			checks,
+			repositories,
+			compose,
+		})
+	}
+	let appended = append()
+	if (!appended.ok) appended = append()
+	if (appended.ok || isAlreadyKept(appended.faults)) return { id: stamp.id, month }
 	return { faults: appended.faults.map(({ field, why }) => `${field}: ${why}`) }
+}
+
+/** Whether the store refuses the id as already in the stream: the first try did write. */
+function isAlreadyKept(faults: readonly RecordFault[]): boolean {
+	return faults.some(({ field, why }) => field === 'id' && why === REFUSAL_WHYS.alreadyInStream)
 }
 
 function recordedModelOf(name: string): string {

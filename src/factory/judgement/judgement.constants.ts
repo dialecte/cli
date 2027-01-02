@@ -90,9 +90,6 @@ export const ANSWER_FORM = `Answer with one JSON object in a fenced \`json\` blo
 - "result": ${QUOTED_RESULTS.slice(0, -1).join(', ')} or ${QUOTED_RESULTS.at(-1)};
 - "at": the place you read, as path:line or path:from-to in the repository; leave it out when there is none;
 - "note": what the code says; for "not-found" and "absent", where you looked.`
-
-/** The kind of the record of one judgement run, and who writes it: the cli itself, no agent. */
-export const RUN_RECORD_KIND = 'judgement-run'
 export const RUN_RECORD_AUTHOR = { actor: 'role:runner', via: null } as const
 
 /** The form of a model name a record holds, read from the kind's schema, and the word for any other. */

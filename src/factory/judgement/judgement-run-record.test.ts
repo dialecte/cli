@@ -12,15 +12,14 @@ import {
 import { PRIVATE_REPOSITORIES, QUIET_CHECKS } from '../records/__tests__/test-kinds.constants.ts'
 import { composeRecord } from '../records/compose-record.ts'
 import { RECORD_KINDS } from '../records/kinds/record-kinds.constants.ts'
-import { readStream } from '../records/read-stream.ts'
+import { FILE_HASH, HEAD, HOLDING, OBSERVATION, reportOf } from './__tests__/judgement-kit.ts'
 import {
-	FILE_HASH,
-	HEAD,
-	HOLDING,
-	KIND_HASH,
-	OBSERVATION,
-	reportOf,
-} from './__tests__/judgement-kit.ts'
+	DECEMBER_REF,
+	ENDED_BODY,
+	STARTED_BODY,
+	decemberOf,
+	recordOf,
+} from './__tests__/run-record-kit.ts'
 import { judgementRunBodyOf, keepJudgementRun } from './judgement-run-record.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -29,35 +28,6 @@ import type { RunObservation } from '../runner/runner.types.ts'
 import type { StationRunOutcome } from '../runner/station/station-run.types.ts'
 import type { JudgementRunBody, KeepRunResult, KeptRun } from './judgement-run-record.types.ts'
 import type { JudgementEnd } from './judgement.types.ts'
-
-const DECEMBER_REF = 'refs/atelier-local/runs/2026-12'
-
-const STARTED_BODY: JudgementRunBody = {
-	judgement: 'design-facts',
-	kindHash: KIND_HASH,
-	side: 'lot',
-	inputs: [
-		{ what: 'file', hash: FILE_HASH },
-		{ what: 'head', hash: HEAD },
-	],
-	askedTier: 'standard',
-}
-
-const ENDED_BODY: JudgementRunBody = {
-	...STARTED_BODY,
-	end: {
-		state: 'answered',
-		servedModels: ['model-s'],
-		tokens: {
-			input: 100,
-			output: 200,
-			cacheRead: 300,
-			cacheWrite: 400,
-			total: 1000,
-		},
-		exactness: 'exact',
-	},
-}
 
 const ANSWERED_END: JudgementEnd = { state: 'answered', claims: HOLDING }
 
@@ -277,40 +247,6 @@ describe('judgementRunBodyOf: every kind of outcome -> a body the schema accepts
 		expect(composedOf({ body: judgementRunBodyOf(run) })).toMatchObject({ ok: true })
 	})
 })
-
-/** The records of December's stream in a repository, as stored; the fault of a read as it is. */
-function decemberOf(params: { root: string }) {
-	const { root } = params
-	const read = readStream({
-		root,
-		stream: 'runs/2026-12',
-		visibility: 'local',
-	})
-	return read.ok ? read.records.map(({ value }) => value) : read.faults
-}
-
-/** The whole record of a kept run. */
-function recordOf(params: {
-	kept: KeptRun
-	at: string
-	body: JudgementRunBody
-	supersedes?: readonly string[]
-}) {
-	const { kept, at, body, supersedes = [] } = params
-	return {
-		envelope: 1,
-		id: kept.id,
-		kind: 'judgement-run',
-		kindVersion: 1,
-		subject: { kind: 'runs', id: kept.month },
-		author: { actor: 'role:runner', via: null },
-		writtenAt: at,
-		parents: [],
-		supersedes,
-		visibility: 'local',
-		body,
-	}
-}
 
 describe('keepJudgementRun: an end -> replaces its start in the month the run started in', () => {
 	it.each([
