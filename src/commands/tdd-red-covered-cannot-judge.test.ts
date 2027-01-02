@@ -118,9 +118,17 @@ describe(
 				greenLine: caseLineOf({ output: green.output, id: SUM_CASE_ID }),
 				greenExit: green.exitCode,
 			}).toEqual({
-				redLine: statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: REASON }),
+				redLine: statusLineOf({
+					label: 'revised',
+					id: SUM_CASE_ID,
+					detail: `${REASON}  the base can't load src/total.ts`,
+				}),
 				baseRuns: [[SUM_CASE_ID]],
-				greenLine: statusLineOf({ label: 'revised', id: SUM_CASE_ID }),
+				greenLine: statusLineOf({
+					label: 'revised',
+					id: SUM_CASE_ID,
+					detail: "the base can't load src/total.ts",
+				}),
 				greenExit: 0,
 			})
 		})
@@ -153,7 +161,11 @@ describe(
 				line: caseLineOf({ output: red.output, id: SUM_CASE_ID }),
 				baseRuns: askedLabels(),
 			}).toEqual({
-				line: statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: REASON }),
+				line: statusLineOf({
+					label: 'revised',
+					id: SUM_CASE_ID,
+					detail: `${REASON}  the base gives no answer (it lacks a file the test reads)`,
+				}),
 				baseRuns: [[SUM_CASE_ID]],
 			})
 		})

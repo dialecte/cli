@@ -10,6 +10,7 @@ import type { LotSymbolEvidence } from './lot-symbol-evidence.types.ts'
 import type { MovedEntryUseLine } from './moved-entry-use.types.ts'
 import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { RetiredRed } from './retired-reds.types.ts'
+import type { RevisedOnBase, RevisionLine } from './revised-on-base.types.ts'
 import type { RUNNER_ORDER, SKIPPED_RECEIPT_REASONS, TDD_SUBCOMMANDS } from './tdd.constants.ts'
 import type { TestCodePath, TestCodePresence } from './test-code-presence.types.ts'
 
@@ -346,6 +347,8 @@ export type TddReceipt = TestCaseId & {
 	carriedFrom?: { lot: string; at: string }
 	/** A red of the target of a `moved` entry: the reds of the earlier cases it answers for; absent when none. */
 	movedFrom?: AnsweredRed[]
+	/** A `revised`: what the lot base answered for it; absent on one an older cli wrote. */
+	onBase?: RevisedOnBase
 	/** ISO date. */
 	at: string
 }
@@ -513,6 +516,8 @@ export type CaseStatusLine = TestCaseId & {
 	notes?: string[]
 	/** The test code its file depends on (helpers, fixtures); `readTddState` sets it. */
 	dependencies?: string[]
+	/** What a `revised` entry made of a `revised` case; `readTddState` sets it. */
+	revision?: RevisionLine
 }
 
 /**
@@ -669,7 +674,11 @@ export type TddSubcommand = (typeof TDD_SUBCOMMANDS)[number]
  * adds its id and what the hook reads of it (absent from records written before them).
  */
 export type JudgedCase = Partial<
-	TestCaseId & Pick<CaseStatusLine, 'testFileHash' | 'movedFile' | 'skippedAsWritten'>
+	TestCaseId &
+		Pick<
+			CaseStatusLine,
+			'testFileHash' | 'movedFile' | 'skippedAsWritten' | 'revision' | 'flags' | 'dependencies'
+		>
 > & {
 	label: string
 	status: CaseStatus
@@ -890,6 +899,10 @@ export type RedJudgement = {
 	ranGreen?: true
 	/** A red case awaiting its green whose test code changed around it: this entry covers it, its base run decides. */
 	coveredBy?: LotCaseEntry
+	/** A `revised` still to be asked on the lot base: its base run is to come. */
+	asksBase?: true
+	/** What the lot base answered for a `revised`. */
+	onBase?: Omit<RevisedOnBase, 'at'>
 	/** The verdict is a run on the lot base's: the receipt carries the mark. */
 	onLotBase?: true
 	/** The production files the base run laid over the base. */

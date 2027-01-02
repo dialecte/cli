@@ -206,13 +206,15 @@ const GUARDS_WITH_ENTRY: EnteredGuard[] = [
 		row: 'J15 red then green, the helper edited, a test file entry → revised with the reason',
 		lot: greenThenHelperEdited,
 		entry: SUM_TEST_FILE,
-		line: () => statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: REASON }),
+		line: () =>
+			statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: `${REASON}  fails on the base` }),
 	},
 	{
 		row: 'an exact entry on a case with a green and changed test code → revised (:2021 unchanged)',
 		lot: greenThenHelperEdited,
 		entry: SUM_CASE_ID,
-		line: () => statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: REASON }),
+		line: () =>
+			statusLineOf({ label: 'revised', id: SUM_CASE_ID, detail: `${REASON}  fails on the base` }),
 	},
 ]
 

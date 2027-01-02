@@ -1318,7 +1318,7 @@ describe(
 			})
 		})
 
-		it('a vitest case revised that the base holds, passing now → recorded revised at once, and the base is never run', async () => {
+		it('a vitest case revised that the base holds, passing now → recorded revised after one base run', async () => {
 			const log = join(temporaryFolder('dialecte-loads-log-'), 'loads.log')
 			const root = await createBaseRedPackage({
 				runner: 'vitest',
@@ -1338,9 +1338,11 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(red.exitCode).toBe(0)
-			expect(caseLines(red.output)).toEqual([`revised  ${ADD_CASE}  ${REVISION_REASON}`])
+			expect(caseLines(red.output)).toEqual([
+				`revised  ${ADD_CASE}  ${REVISION_REASON}  fails on the base`,
+			])
 			expect(receiptLines(root)).toEqual(['revised add > one'])
-			expect(readFileSync(log, 'utf8')).toBe('loaded\n')
+			expect(readFileSync(log, 'utf8')).toBe('loaded\nloaded\n')
 		})
 
 		it('a revised file entry naming the test file, its case passing now and failing on the base production → red on base', async () => {
@@ -1374,7 +1376,9 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(red.exitCode).toBe(0)
-			expect(caseLines(red.output)).toEqual([`revised  ${ADD_CASE}  ${REVISION_REASON}`])
+			expect(caseLines(red.output)).toEqual([
+				`revised  ${ADD_CASE}  ${REVISION_REASON}  the base gives no answer (missing-export (not a red): multiply is not a function)`,
+			])
 			expect(receiptLines(root)).toEqual(['revised add > one'])
 			expect(receiptsOf(root).map((receipt) => receipt.kind)).toEqual(['revised'])
 			expect(frozenFiles(root)).toEqual([ADD_TEST_FILE])
@@ -1531,7 +1535,9 @@ describe(
 			const red = await tdd({ cwd: root, argv: ['red'] })
 
 			expect(red.exitCode).toBe(0)
-			expect(caseLines(red.output)).toEqual([`revised  ${ADD_CASE}  ${REVISION_REASON}`])
+			expect(caseLines(red.output)).toEqual([
+				`revised  ${ADD_CASE}  ${REVISION_REASON}  the base gives no answer (it lacks a file the test reads)`,
+			])
 			expect(receiptsOf(root).map((receipt) => receipt.kind)).toEqual(['revised'])
 			expect(frozenFiles(root)).toEqual([ADD_TEST_FILE])
 		})

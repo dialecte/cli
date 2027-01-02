@@ -1,11 +1,12 @@
 /**
  * `tdd red` and a red outdated by a sibling's freeze (design RDB-1a D1 J14b/J14c, J10; step 2 rows 2.5, 2.7-2.9): a
  * case that stays refused on the base is judged there again at the next red run, without its entry it is refused
- * naming the files the freeze changed, and a case with a green before its last red is never judged by a revision.
+ * naming the files the freeze changed, and a case with a green before its last red is judged by no file entry.
  */
 import {
 	caseLineOf,
 	filled,
+	quotedCase,
 	receiptsOfCase,
 	statusLineOf,
 	testCodeChangedLineOf,
@@ -97,7 +98,7 @@ describe(
 	{ timeout: LOT_TDD_SCENARIO_TIMEOUT },
 	() => {
 		it.each(AFTER_GREEN_ROWS)(
-			'$row → refused, a revision does not judge it again (J10)',
+			'$row → refused, naming the exact lot revised command (J10)',
 			async ({ entries }) => {
 				const lot = await redGreenRedThenHelperEdited()
 				await reviseInStation({
@@ -117,7 +118,11 @@ describe(
 					line: statusLineOf({
 						label: 'refused',
 						id: SUM_CASE_ID,
-						detail: filled(AFTER_GREEN_PIN, { files: HELPER_FILE }),
+						detail: filled(AFTER_GREEN_PIN, {
+							files: HELPER_FILE,
+							lot: lot.lot.name,
+							quoted: quotedCase(SUM_CASE_ID),
+						}),
 					}),
 					reason: AFTER_GREEN_REASON,
 				})

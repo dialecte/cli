@@ -175,7 +175,11 @@ function notARedLineOf(lot: string): unknown {
 		),
 	)
 }
-const REVISED_LINE = statusLineOf({ label: 'revised', id: KEEPS_ID, detail: SIBLING_EDIT_REASON })
+const REVISED_LINE = statusLineOf({
+	label: 'revised',
+	id: KEEPS_ID,
+	detail: `${SIBLING_EDIT_REASON}  the base can't load src/case-id.ts`,
+})
 
 const MODULE_ROWS: ModuleRow[] = [
 	{
@@ -225,7 +229,14 @@ describe('the lot-added module the base cannot load', { timeout: LOT_TDD_SCENARI
 			}),
 			reds: redLines({ lot: lot.name }),
 			greenExitCode: 0,
-			greenLines: [greenLineOf(MAPS_ID), statusLineOf({ label: 'revised', id: KEEPS_ID })],
+			greenLines: [
+				greenLineOf(MAPS_ID),
+				statusLineOf({
+					label: 'revised',
+					id: KEEPS_ID,
+					detail: "the base can't load src/case-id.ts",
+				}),
+			],
 		})
 	})
 })

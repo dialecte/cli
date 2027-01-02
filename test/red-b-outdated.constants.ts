@@ -33,9 +33,9 @@ export const GREEN_HELPER_REFUSAL =
 export const GREEN_HELPER_POINTER =
 	'if only accepted or unchanged cases depend on such a helper, no red freezes it on its own: dialecte tdd status names its route'
 
-/** The refusal of a case that passes after its green and its second red (J10): `{files}` the changed test code. */
+/** The refusal of a case that passes after its green and its second red (J10): `{files}` the changed test code, `{lot}` the lot, `{quoted}` the case. */
 export const AFTER_GREEN_PIN =
-	'test code changed since its red, after its green, and it passes ({files}): a revision does not judge it again: put that test code back as its red froze it, then tdd red'
+	'test code changed since its red, after its green, and it passes ({files}): in a test-writer station (lot station {lot} start test-writer --step <n>): lot revised {quoted} <reason>, then tdd red judges it on the lot base (or records it revised when the base cannot run it)'
 export const AFTER_GREEN_REASON = 'test code changed since its red, after its green, and it passes'
 
 /** The production of J10's lot: its case passes with the helper at 4, so `tdd green` records it. */

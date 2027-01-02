@@ -209,7 +209,7 @@ describe('the RED-B cycle on one lot', () => {
 				line: statusLineOf({
 					label: 'revised',
 					id: SUM_CASE_ID,
-					detail: TEST_FILE_REVISION_REASON,
+					detail: `${TEST_FILE_REVISION_REASON}  fails on the base`,
 				}),
 			})
 
