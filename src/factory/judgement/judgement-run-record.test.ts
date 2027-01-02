@@ -218,6 +218,26 @@ const EVERY_OUTCOME: {
 	'print-failed': { kind: 'print-failed', detail: 'a detail' },
 }
 
+/** Only a turn that ended by itself reports its whole count. */
+const EXACTNESS_OF: { [Kind in StationRunOutcome['kind']]: 'exact' | 'atLeast' } = {
+	ended: 'exact',
+	cancelled: 'atLeast',
+	budget: 'atLeast',
+	'rate-limited': 'atLeast',
+	'sign-in-needed': 'atLeast',
+	'agent-error': 'atLeast',
+	'mode-escaped': 'atLeast',
+	exited: 'atLeast',
+	'protocol-error': 'atLeast',
+	stalled: 'atLeast',
+	stopped: 'atLeast',
+	'no-verdict': 'atLeast',
+	'outside-verdict': 'atLeast',
+	'unasked-call': 'atLeast',
+	'relay-failed': 'atLeast',
+	'print-failed': 'atLeast',
+}
+
 /** The record of a body as the store composes it. */
 function composedOf(params: { body: JudgementRunBody }) {
 	return composeRecord({
@@ -242,9 +262,30 @@ describe('judgementRunBodyOf: every kind of outcome -> a body the schema accepts
 
 		expect(judgementRunBodyOf(run)).toEqual({
 			...ENDED_BODY,
-			end: { ...ENDED_BODY.end, state: 'failed', outcome: outcome.kind },
+			end: {
+				...ENDED_BODY.end,
+				state: 'failed',
+				outcome: outcome.kind,
+				exactness: EXACTNESS_OF[outcome.kind],
+			},
 		})
 		expect(composedOf({ body: judgementRunBodyOf(run) })).toMatchObject({ ok: true })
+	})
+
+	it('a cancelled turn the agent reports as zeros -> the zeros kept, at least', () => {
+		const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+		const run = runOf({
+			observation: { tokens, partial: false, servedModels: [] },
+			end: { state: 'failed', outcome: { kind: 'stopped', by: 'interrupt' } },
+		})
+
+		expect(judgementRunBodyOf(run).end).toStrictEqual({
+			state: 'failed',
+			outcome: 'stopped',
+			servedModels: [],
+			tokens,
+			exactness: 'atLeast',
+		})
 	})
 })
 

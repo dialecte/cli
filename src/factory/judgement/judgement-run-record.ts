@@ -114,11 +114,13 @@ function recordedEndOf(params: {
 	observation: RunObservation
 }): NonNullable<JudgementRunBody['end']> {
 	const { end, observation } = params
+	const isCut = end.state === 'failed' && end.outcome.kind !== 'ended'
 	return {
 		state: end.state,
 		...(end.state === 'failed' && { outcome: end.outcome.kind }),
 		servedModels: [...new Set(observation.servedModels.map(recordedModelOf))],
 		tokens: { ...observation.tokens },
-		exactness: observation.partial ? 'atLeast' : 'exact',
+		// a turn that did not end by itself was cut: what the agent reports for it, zeros included, is not its count
+		exactness: observation.partial || isCut ? 'atLeast' : 'exact',
 	}
 }
