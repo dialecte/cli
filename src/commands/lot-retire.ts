@@ -1,6 +1,6 @@
 /**
- * `lot gone <case> <reason> --by <who> --lot <lot>`: a person retires the red receipts of a case that left its test
- * file, so that nothing counts or carries them.
+ * `lot gone|voided <case> <reason> --by <who> --lot <lot>`: a person retires the red receipts of a case, so that
+ * nothing counts or carries them: `gone` of a case that left its test file, `voided` of one still in it.
  */
 import { basename, join, relative } from 'node:path'
 
@@ -32,64 +32,62 @@ import { readCaseHashes } from '../lib/tdd/tdd-state.ts'
 import {
 	RETIRE_LOT_PLACEHOLDER,
 	RETIRE_NO_WORKTREE_FAILURE,
-	RETIRE_VERB,
+	VOID_VERB,
 } from './lot-retire-parts.constants.ts'
 import { RETIRE_LINES } from './lot-retire.constants.ts'
 import { LOT_ACCEPT_SIGNATURE_OPTIONS } from './lot.constants.ts'
 
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { RetiredRed } from '../lib/tdd/retired-reds.types.ts'
-import type { TddLedger, TestCaseId } from '../lib/tdd/tdd.types.ts'
-import type { RetireWords } from './lot-retire.types.ts'
+import type { CaseIdResolution, TddLedger, TestCaseId } from '../lib/tdd/tdd.types.ts'
+import type { RetireMode, RetireModeLines, RetireWords } from './lot-retire.types.ts'
 
 /** The retirement of the case the words name, in the lot the words name. */
 export async function runLotRetire(params: {
+	mode: RetireMode
 	cwd: string
 	words: readonly string[]
 	now: Date
 }): Promise<CommandResult> {
-	const { cwd, now } = params
+	const { mode, cwd, now } = params
 	const parsed = retireWordsOf(params.words)
 	if (parsed === undefined || parsed.words.length !== 2 || parsed.words.some(isBlank))
 		return { exitCode: 2, output: renderLotUsage() }
 	const [entry, reason] = parsed.words
 	if (parsed.by === undefined)
-		return resultOf({ exitCode: 2, lines: [noSignatureLineOf({ cwd, entry, reason })] })
+		return resultOf({ exitCode: 2, lines: [noSignatureLineOf({ mode, cwd, entry, reason })] })
 	const { by } = parsed
 	const required = requireLot({ argument: parsed.lot, cwd, mode: 'write' })
 	if ('exitCode' in required) return required
 	const lotFolder = required.lot
-	const refusal = signerRefusalOf({ form: 'gone', verb: RETIRE_VERB, by, cwd, lotFolder })
+	const refusal = signerRefusalOf({ form: mode, verb: mode, by, cwd, lotFolder })
 	if (refusal !== undefined) return resultOf({ exitCode: 2, lines: [refusal] })
 	const seat = seatOf({ cwd, lotFolder })
-	if (seat === undefined) return failureResultOf({ failure: RETIRE_NO_WORKTREE_FAILURE })
+	if (seat === undefined) return failureResultOf({ mode, failure: RETIRE_NO_WORKTREE_FAILURE })
 	const ledger = readLedger(seat.root)
-	if ('failure' in ledger) return failureResultOf({ failure: ledger.failure })
+	if ('failure' in ledger) return failureResultOf({ mode, failure: ledger.failure })
 	// the case is read among the package's cases with a red receipt: what a retirement acts on
 	const reds = ledgerCasesOf({ ledger, kind: 'red' })
 	const resolved = resolveCaseId({ written: entry, known: reds, projects: 'exact' })
 	if (!('cases' in resolved))
-		return resultOf({
-			exitCode: 2,
-			lines: [
-				noRedLineOf({
-					ledger,
-					testCase: caseReadingOf({ written: entry, known: reds }),
-					entry,
-					lot: basename(lotFolder),
-				}),
-				caseIdRefusalOf({ written: entry, resolution: resolved, known: reds }),
-			],
+		return unknownCaseResultOf({
+			mode,
+			ledger,
+			resolution: resolved,
+			known: reds,
+			entry,
+			lot: basename(lotFolder),
 		})
 	const [testCase] = resolved.cases
 	// the case's file as it is before the listing: the line is appended only while it is still the one judged
 	const fileBefore = caseFileHashOf({ root: seat.root, file: testCase.file })
 	const listed = await readCaseHashes({ root: seat.root })
-	if ('failure' in listed) return failureResultOf({ failure: listed.failure })
+	if ('failure' in listed) return failureResultOf({ mode, failure: listed.failure })
 	const moved = caseFileMovedRefusalOf({ root: seat.root, file: testCase.file, before: fileBefore })
 	if (moved !== undefined) return lotFailureExit({ lines: [moved], json: false })
 	const retired = readRetiredReds({ lotFolder, package: seat.packagePath })
 	const refused = retireRefusalOf({
+		mode,
 		ledger,
 		retired,
 		testCase,
@@ -99,6 +97,7 @@ export async function runLotRetire(params: {
 	})
 	if (refused !== undefined) return resultOf({ exitCode: 2, lines: [refused] })
 	return writeRetirement({
+		mode,
 		lotFolder,
 		packagePath: seat.packagePath,
 		ledger,
@@ -110,8 +109,29 @@ export async function runLotRetire(params: {
 	})
 }
 
+/** Exit 2 for a case the ledger's reds do not resolve: the no-red line of the mode, then what the id misses. */
+function unknownCaseResultOf(params: {
+	mode: RetireMode
+	ledger: TddLedger
+	resolution: Exclude<CaseIdResolution, { cases: unknown[] }>
+	known: TestCaseId[]
+	entry: string
+	lot: string
+}): CommandResult {
+	const { mode, ledger, resolution, known, entry, lot } = params
+	const testCase = caseReadingOf({ written: entry, known })
+	return resultOf({
+		exitCode: 2,
+		lines: [
+			noRedLineOf({ mode, ledger, testCase, entry, lot }),
+			caseIdRefusalOf({ written: entry, resolution, known }),
+		],
+	})
+}
+
 /** Appends the retirement line to the lot store and prints the success line; a store failure is the failure result. */
 function writeRetirement(params: {
+	mode: RetireMode
 	lotFolder: string
 	packagePath: string
 	ledger: TddLedger
@@ -121,7 +141,7 @@ function writeRetirement(params: {
 	by: string
 	now: Date
 }): CommandResult {
-	const { lotFolder, ledger, testCase, entry, reason, by } = params
+	const { mode, lotFolder, ledger, testCase, entry, reason, by } = params
 	const receipts = receiptsOf({ ledger, testCase })
 	const redAt = latestAt(receipts.filter((receipt) => receipt.kind === 'red'))
 	const through = latestAt(receipts)
@@ -140,13 +160,16 @@ function writeRetirement(params: {
 			},
 		})
 	} catch (error) {
-		return failureResultOf({ failure: error instanceof Error ? error.message : String(error) })
+		return failureResultOf({
+			mode,
+			failure: error instanceof Error ? error.message : String(error),
+		})
 	}
 	return resultOf({
 		exitCode: 0,
 		lines: [
 			fillMessage({
-				template: RETIRE_LINES.retired,
+				template: linesOfMode(mode).retired,
 				values: { case: entry, redAt: redAt ?? '', by },
 			}),
 		],
@@ -154,10 +177,12 @@ function writeRetirement(params: {
 }
 
 /**
- * Why the retirement is refused, first match: no red receipt, already covered, still listed; undefined when it
- * stands. `entry` is the case as typed and `lot` the lot's name, both printed in the lines.
+ * Why the retirement is refused, first match: no red receipt, already covered, then the case's listed-ness (`gone`
+ * refuses one still listed, `voided` one no longer listed); undefined when it stands. `entry` is the case as typed and
+ * `lot` the lot's name, both printed in the lines.
  */
 function retireRefusalOf(params: {
+	mode: RetireMode
 	ledger: TddLedger
 	retired: readonly RetiredRed[]
 	testCase: TestCaseId
@@ -165,16 +190,22 @@ function retireRefusalOf(params: {
 	entry: string
 	lot: string
 }): string | undefined {
-	const { ledger, retired, testCase, entry, lot } = params
+	const { mode, ledger, retired, testCase, entry, lot } = params
 	const reds = receiptsOf({ ledger, testCase }).filter((receipt) => receipt.kind === 'red')
-	if (reds.length === 0) return noRedLineOf({ ledger, testCase, entry, lot })
+	if (reds.length === 0) return noRedLineOf({ mode, ledger, testCase, entry, lot })
 	const redAt = latestAt(reds) ?? ''
 	const cut = retiredCutOf({ retired, testCase })
 	if (cut !== undefined && redAt <= cut)
-		return fillMessage({ template: RETIRE_LINES.already, values: { case: entry, redAt } })
-	if (params.stillListed)
-		return fillMessage({ template: RETIRE_LINES.stillListed, values: { case: entry } })
-	return undefined
+		return fillMessage({ template: linesOfMode(mode).already, values: { case: entry, redAt } })
+	// `voided` acts on a case that is listed, `gone` on one that is not
+	if (params.stillListed === (mode === VOID_VERB)) return undefined
+	const template = mode === VOID_VERB ? RETIRE_LINES.voided.notListed : RETIRE_LINES.stillListed
+	return fillMessage({ template, values: { case: entry } })
+}
+
+/** The texts of the mode. */
+function linesOfMode(mode: RetireMode): RetireModeLines {
+	return mode === VOID_VERB ? RETIRE_LINES.voided : RETIRE_LINES
 }
 
 /** The words without `--by <who> --lot <lot>`, both or neither; undefined for one alone, a repeat or an empty value. */
@@ -215,20 +246,26 @@ function latestAt(receipts: readonly { at: string }[]): string | undefined {
 }
 
 /** Exit 1 with the listing or ledger failure, nothing written. */
-function failureResultOf(params: { failure: string }): CommandResult {
+function failureResultOf(params: { mode: RetireMode; failure: string }): CommandResult {
+	const template = linesOfMode(params.mode).listingFailure
 	return resultOf({
 		exitCode: 1,
-		lines: [fillMessage({ template: RETIRE_LINES.listingFailure, values: params })],
+		lines: [fillMessage({ template, values: { failure: params.failure } })],
 	})
 }
 
 /** The line that tells a lane to hand the retirement to a person, naming the full form with its words quoted. */
-function noSignatureLineOf(params: { cwd: string; entry: string; reason: string }): string {
+function noSignatureLineOf(params: {
+	mode: RetireMode
+	cwd: string
+	entry: string
+	reason: string
+}): string {
 	const { cwd } = params
 	const main = mainCheckoutPlaceOf({ cwd })?.main
 	const lotFolder = ownLotFolderOf({ cwd })
 	return fillMessage({
-		template: RETIRE_LINES.noSignature,
+		template: linesOfMode(params.mode).noSignature,
 		values: {
 			case: shellWord(params.entry),
 			reason: shellWord(params.reason),
@@ -240,12 +277,14 @@ function noSignatureLineOf(params: { cwd: string; entry: string; reason: string 
 
 /** The line of a case with no red receipt: with the projects that hold the label when the lookup missed only for its suffix. */
 function noRedLineOf(params: {
+	mode: RetireMode
 	ledger: TddLedger
 	testCase: TestCaseId
 	entry: string
 	lot: string
 }): string {
-	const { ledger, testCase, entry, lot } = params
+	const { mode, ledger, testCase, entry, lot } = params
+	const lines = linesOfMode(mode)
 	const projects = [
 		...new Set(
 			ledger.entries.flatMap((held) =>
@@ -260,9 +299,9 @@ function noRedLineOf(params: {
 		),
 	]
 	if (projects.length === 0)
-		return fillMessage({ template: RETIRE_LINES.noRed, values: { case: entry, lot } })
+		return fillMessage({ template: lines.noRed, values: { case: entry, lot } })
 	return fillMessage({
-		template: RETIRE_LINES.noRedProjects,
+		template: lines.noRedProjects,
 		values: { case: entry, lot, projects: projects.join(', ') },
 	})
 }

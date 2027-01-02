@@ -16,7 +16,7 @@ export const TDO_ADD_TEST_CALL_EDITED = TDO_ADD_TEST_GROWN.replace('.toEqual(', 
 export const PERSON_ROUTE_FOLDERS = ['src/lib/tdd', 'src/commands']
 
 /** What a text names to be a route a person signs: a person-signed verb and a literal `--by <` signer. */
-export const PERSON_ROUTE_VERBS = ['lot accept', 'lot gone']
+export const PERSON_ROUTE_VERBS = ['lot accept', 'lot gone', 'lot voided']
 export const PERSON_ROUTE_SIGNER = '--by <'
 
 /**
@@ -38,6 +38,8 @@ export const PERSON_ROUTE_PATHS = [
 	'GREEN_BALANCE_REASONS.leftFile',
 	// `lot gone` with no signature: the retire verb refuses it, and a person signs it from the main checkout
 	'RETIRE_LINES.noSignature',
+	// `lot voided` with no signature: the retire verb refuses it, and a person signs it from the main checkout
+	'RETIRE_LINES.voided.noSignature',
 	// the guard refusal route's last clause: a case deleted keeps its red until a person retires it with `lot gone`
 	'ROLLBACK_ROUTE.guard',
 ]

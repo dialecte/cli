@@ -1,6 +1,7 @@
 /**
- * The retirements of a lot: the red of a case that left its test file, retired by a person (never counted, never
- * carried). The lot store's `retirements.jsonl` is read and appended here, never rewritten.
+ * The retirements of a lot: the red of a case a person retired (`lot gone`, the case left its test file) or voided
+ * (`lot voided`, the case is still in it), never counted, never carried. The lot store's `retirements.jsonl` is
+ * read and appended here, never rewritten.
  */
 import { join } from 'node:path'
 

@@ -1,5 +1,8 @@
-/** The lot verb a retirement is signed on (`lot gone <case> ... --by`): the verb the signer refusals name. */
+/** The lot verb that retires the red of a case that left its test file (`lot gone <case> ... --by`), signed on. */
 export const RETIRE_VERB = 'gone'
+
+/** The lot verb that voids the red of a case still in its test file (`lot voided <case> ... --by`), signed on. */
+export const VOID_VERB = 'voided'
 
 /** The word the `noSignature` line holds for the lot when no lot holds the current folder. */
 export const RETIRE_LOT_PLACEHOLDER = '<lot>'
