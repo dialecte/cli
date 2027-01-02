@@ -4,6 +4,7 @@ export const CARRY_SCHEMA = 1
 /** The names of the copies a start with `--from` writes inside `STORE_FILES.carryCopies`. */
 export const CARRY_LEDGER_COPY_NAME = 'ledger.json'
 export const CARRY_DECLARATION_COPY_NAME = 'lot.json'
+export const CARRY_RETIREMENTS_COPY_NAME = 'retirements.jsonl'
 
 /** The words a refusal for a live source names: the command that settles it. */
 export const CARRY_STOP_COMMAND = 'lot stop'

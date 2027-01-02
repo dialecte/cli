@@ -76,7 +76,9 @@ describe('lot gone over a case that left the change', { timeout: LOT_TDD_SCENARI
 		expect({
 			refused: gone.exitCode !== 0,
 			printed: gone.lines.filter((line) => line === printed),
-			newText: printed.endsWith('a red is retired only when its case left the file or the change'),
+			newText: printed.endsWith(
+				'a red is retired only when its case left the file or the change; when its red no longer stands for the case, a person voids it with lot voided',
+			),
 		}).toEqual({ refused: true, printed: [printed], newText: true })
 	})
 })

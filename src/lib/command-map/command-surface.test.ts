@@ -199,6 +199,53 @@ describe('dialecte --help --json, verbs and flags of the real map', () => {
 	})
 })
 
+/** The lot notes whose head is `head` (`<head> - ...`). */
+function lotNotesOf(head: string): string[] {
+	return (COMMAND_MAP.lot.notes ?? []).filter((note) => note.startsWith(`${head} - `))
+}
+
+describe('lot voided in the command map', () => {
+	it('is a verb of lot, with its one usage line and one note of its own', () => {
+		const { usage } = COMMAND_MAP.lot
+
+		expect({
+			verb: mapLotVerbs().includes('voided'),
+			usage: usage.filter((line) => line.startsWith('dialecte lot voided ')),
+			notes: lotNotesOf('voided').length,
+		}).toEqual({
+			verb: true,
+			usage: ['dialecte lot voided <case> <reason> --by <who> --lot <lot>'],
+			notes: 1,
+		})
+	})
+
+	it('the note of a person’s gone names lot voided for a case still in its file', () => {
+		expect(lotNotesOf('gone <case> --by').map((note) => note.includes('lot voided'))).toEqual([
+			true,
+		])
+	})
+
+	it('the note of start --from names the retirements copy and its hash in the carry.json record', () => {
+		const notes = (COMMAND_MAP.lot.notes ?? []).filter((note) => note.startsWith('start - --from '))
+
+		// the declaration of the record: `carry.json ({ schema, ..., retirements })`
+		expect(
+			notes.map((note) => [
+				note.includes('retirements.jsonl'),
+				/carry\.json \(\{[^}]*\bretirements\b/.test(note),
+			]),
+		).toEqual([[true, true]])
+	})
+})
+
+describe('a retired red in the command map of tdd', () => {
+	it('the carried note says a retired red is not carried', () => {
+		const notes = (COMMAND_MAP.tdd.notes ?? []).filter((note) => note.startsWith('carried - '))
+
+		expect(notes.map((note) => /\bretired\b/.test(note))).toEqual([true])
+	})
+})
+
 describe('dialecte --help --json, renamed', () => {
 	it('every old form with its new one, the words after dialecte, in the table order', () => {
 		expect(helpJson().renamed).toEqual([

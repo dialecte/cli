@@ -286,6 +286,7 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 	'lot accept': { argv: ['accept', FORGED_WORD, 'a reason'], quotes: true },
 	'lot revised': { argv: ['revised', FORGED_WORD], quotes: false, reason: WRITES_DECLARATION },
 	'lot gone': { argv: ['gone', FORGED_WORD], quotes: false, reason: WRITES_DECLARATION },
+	'lot voided': { argv: ['voided', FORGED_WORD], quotes: false, reason: USAGE_ONLY },
 	'lot moved': { argv: ['moved', FORGED_WORD], quotes: false, reason: WRITES_DECLARATION },
 	'lot mutation': { argv: ['mutation', FORGED_WORD], quotes: true },
 	'lot finding': {

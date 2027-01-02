@@ -84,6 +84,7 @@ import {
 	LEDGER_VERSION,
 	LOT_VERBS,
 	PASSES_ON_BASE_TOO_AFTER_RED,
+	PASSES_ON_BASE_TOO_AFTER_RED_PRIOR,
 	ROUND_EVIDENCE_PREFIX,
 } from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -102,7 +103,7 @@ import { runLotPrune } from './lot-prune.ts'
 import { lotRenew } from './lot-renew.ts'
 import { lotReport } from './lot-report.ts'
 import { lotResult } from './lot-result.ts'
-import { RETIRE_VERB } from './lot-retire-parts.constants.ts'
+import { RETIRE_VERB, VOID_VERB } from './lot-retire-parts.constants.ts'
 import { runLotRetire } from './lot-retire.ts'
 import { runLotReview } from './lot-review.ts'
 import { LOT_RISK_EFFORT_OPTION, LOT_RISK_VALUE_OPTIONS } from './lot-risk.constants.ts'
@@ -155,7 +156,7 @@ import { testStationRouteOf } from './test-station-route.ts'
  * `dialecte lot exempt <reason>` / `lot accept <case> <reason>` / `lot revised <case|file|glob> <reason>` /
  * `lot gone <file|glob> <reason>` / `lot moved <from> <to> <reason>` / `lot mutation <off|changed|audit|gate>`: writes the lot declaration `.dialecte/lot.json` of the package in the
  * current folder, formatted, keeping what it already holds. An acceptance names one case; a revision a
- * case, a file or a glob; a gone entry a file or a glob (`lot gone <case> <reason> --by <who> --lot <lot>` is a person's retirement of a red, run by `runLotRetire`); a moved entry two cases, or a file and the file
+ * case, a file or a glob; a gone entry a file or a glob (`lot gone|voided <case> <reason> --by <who> --lot <lot>` is a person's retirement of a red, run by `runLotRetire`); a moved entry two cases, or a file and the file
  * or glob its cases moved to (`tdd red` carries their red). `lot accept|revised|gone|moved --remove <entry>`
  * drops the entry written exactly so (a list left empty leaves the file): a receipt only ever exempts, so its removal
  * makes tdd and the gate stricter and needs no proof.
@@ -231,7 +232,12 @@ export async function run(argv: string[]): Promise<void> {
 export async function runLotCommand(params: RunLotCommandParams): Promise<CommandResult> {
 	const [verb, ...words] = params.argv
 	if (isRetirement({ verb, words }))
-		return await runLotRetire({ cwd: params.cwd, words, now: params.now ?? new Date() })
+		return await runLotRetire({
+			mode: verb === VOID_VERB ? VOID_VERB : RETIRE_VERB,
+			cwd: params.cwd,
+			words,
+			now: params.now ?? new Date(),
+		})
 	if (isCaseFormMove({ verb, words })) return await writeCaseMove({ cwd: params.cwd, words })
 	if (isCaseListVerb(verb))
 		return await runCaseListVerb({
@@ -454,9 +460,10 @@ function runDeclarationVerb(params: {
 	return writeDeclared({ read, verb: verb ?? '', words })
 }
 
-/** `lot gone <case> ...`: the retirement of a red, told from the file or glob form by what its first word names. */
+/** `lot gone|voided <case> ...`: the retirement of a red, told from a file or glob form by what its first word names. */
 function isRetirement(params: { verb: string | undefined; words: readonly string[] }): boolean {
-	return params.verb === RETIRE_VERB && isCaseForm(params.words[0] ?? '')
+	const { verb } = params
+	return (verb === RETIRE_VERB || verb === VOID_VERB) && isCaseForm(params.words[0] ?? '')
 }
 
 /**
@@ -1122,7 +1129,8 @@ function personAcceptRedRefusalOf(params: {
 							(receipt) =>
 								receipt.caseHash === caseHash &&
 								receipt.kind === 'refused' &&
-								receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED,
+								(receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED ||
+									receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED_PRIOR),
 					  )
 					? 'passesOnBaseAfterRed'
 					: 'editedSince'

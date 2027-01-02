@@ -1,6 +1,7 @@
 /**
- * The retirements of a lot: the red of a case that left its test file, retired by a person (never counted, never
- * carried). The lot store's `retirements.jsonl` is read and appended here, never rewritten.
+ * The retirements of a lot: the red of a case a person retired (`lot gone`, the case left its test file) or voided
+ * (`lot voided`, the case is still in it), never counted, never carried. The lot store's `retirements.jsonl` is
+ * read and appended here, never rewritten.
  */
 import { join } from 'node:path'
 
@@ -20,9 +21,15 @@ export function readRetiredReds(params: {
 	package: string
 }): RetiredRed[] {
 	if (params.lotFolder === undefined) return []
-	return readStoreLines<RetiredRedLine>({
+	return retiredRedsIn({
 		file: join(params.lotFolder, STORE_FILES.retirements),
+		package: params.package,
 	})
+}
+
+/** The retirements of `package` in the retirements file `file`, as `readRetiredReds` reads a lot folder's. */
+export function retiredRedsIn(params: { file: string; package: string }): RetiredRed[] {
+	return readStoreLines<RetiredRedLine>({ file: params.file })
 		.filter(
 			(line) =>
 				line.kind === RETIRED_STORE_KIND &&
@@ -53,6 +60,21 @@ export function readRetiredRedsOf(params: { root: string }): RetiredRed[] {
 /** One line appended to the lot store's `retirements.jsonl`, in one write. */
 export function appendRetiredLine(params: { lotFolder: string; line: RetiredRedLine }): void {
 	appendStoreLine({ file: join(params.lotFolder, STORE_FILES.retirements), line: params.line })
+}
+
+/**
+ * The earlier titles of a moved case, nearest first, up to the first one a person retired: that title itself stays a
+ * source (a red taken after its retirement moves on), none behind it does.
+ */
+export function sourcesUpToRetired<Source extends { from: TestCaseId }>(params: {
+	sources: readonly Source[]
+	retired: readonly RetiredRed[]
+}): Source[] {
+	const { sources, retired } = params
+	const first = sources.findIndex(
+		(source) => retiredCutOf({ retired, testCase: source.from }) !== undefined,
+	)
+	return first === -1 ? [...sources] : sources.slice(0, first + 1)
 }
 
 /** The cut of a case: the latest `through` of its retirements; undefined when none retires it. */

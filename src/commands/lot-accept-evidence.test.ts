@@ -74,10 +74,10 @@ const DOUBLE_REASON = 'two plus two was already four on the lot base'
 const BASE_VERDICT = 'it ran green and passes on the lot base: existing behaviour'
 /**
  * The base-too refusal of a revised case that already holds a red receipt (a red at any caseHash leaves the accept no
- * evidence): it offers no `lot accept`, only the route that works, a new red.
+ * evidence): it offers no `lot accept`, only a new red from an edit of the test, or a person's `lot voided`.
  */
 const BASE_TOO_AFTER_RED =
-	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: an edit that makes the case fail, then tdd red'
+	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: in a test-writer station edit the test so it fails on the unchanged production (lot revised), then tdd red; when the case is a guard by nature, a person voids its red: lot voided <case> <reason>'
 /**
  * After the lot's start (`CARRY_NOW`) and before `TDD_NOW`, the time the last `tdd red` and `lot accept` run at: a first
  * red, then the test station starts, then the edited case is revised.

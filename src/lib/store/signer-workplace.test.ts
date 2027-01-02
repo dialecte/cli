@@ -1,7 +1,6 @@
 /**
- * The dispatch refusal of `--by orchestrator` from a lot's workplace (SGN-1 D1): a form a person or the orchestrator signs
- * (and a person-only form) is told the main checkout route alone, with the runnable line, never `--by lot-session`; an
- * `any` form keeps the lot-session route; `lot brief` is told both, a path move being signed from the main checkout.
+ * The dispatch refusal of `--by orchestrator` from a lot's workplace (SGN-1 D1): a form a person or the orchestrator signs, or a person alone,
+ * is told the main checkout route alone, never `--by lot-session`; an `any` form keeps the lot-session route; `lot brief` is told both.
  */
 import { realpathSync } from 'node:fs'
 
@@ -252,6 +251,15 @@ const ROWS: Row[] = [
 	{
 		place: 'worktree',
 		route: 'main',
+		title: 'lot voided (a person-only form)',
+		command: 'lot',
+		argv: (name) => ['voided', 'c', 'r', '--by', 'orchestrator', '--lot', name],
+		verb: 'lot voided',
+		runnable: 'lot voided c r --by <person> --lot {lot}',
+	},
+	{
+		place: 'worktree',
+		route: 'main',
 		title: 'lot snapshot --beyond-cap (a person-only form)',
 		command: 'lot',
 		argv: (name) => [
@@ -295,7 +303,6 @@ const ROWS: Row[] = [
 	},
 ]
 
-/** What each route's refusal tells, as the case title reads it. */
 const OUTCOME_OF_ROUTE = {
 	main: 'the main checkout route, the runnable line',
 	'lot-session': 'the lot-session route, sign --by lot-session',

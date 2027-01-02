@@ -36,7 +36,11 @@ import type { TddLedger, TddReceipt, TestCaseId } from './tdd.types.ts'
 export function acceptEvidenceOf(params: AcceptEvidenceParams): AcceptEvidence {
 	const { testCase, current, ledger } = params
 	const label = caseLabel(testCase)
-	const receipts = receiptsOf({ ledger, testCase })
+	// a receipt a person retired says nothing: neither a red, a refusal nor a base verdict
+	const cut = retiredCutOf({ retired: params.retired ?? [], testCase })
+	const receipts = receiptsOf({ ledger, testCase }).filter(
+		(receipt) => cut === undefined || receipt.at > cut,
+	)
 	const lastRed = lastRedReceiptOf({ ledger, testCase, retired: params.retired })
 	if (lastRed !== undefined)
 		return {

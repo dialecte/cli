@@ -19,6 +19,7 @@ import { readIdentity } from './identity.ts'
 import { readCheckedLotState, registryOfLotFolder } from './lot-records.ts'
 import { isCanceledByMarkerOnly, lotState } from './lot-state.ts'
 import { requiredLotOf } from './resolve-lot.ts'
+import { STORE_FILES } from './store.constants.ts'
 
 import type {
 	CarryRecord,
@@ -60,8 +61,8 @@ export function checkCarrySourceState(params: {
 }
 
 /**
- * What a start copies from the checked source: its ledger and declaration read whole, and the bases of the ledger git
- * can read; every refusal at once otherwise.
+ * What a start copies from the checked source: its ledger, declaration and retirements read whole, and the bases of
+ * the ledger git can read; every refusal at once otherwise.
  *
  * @intent read what a start carries from a canceled lot
  * @internal
@@ -107,14 +108,24 @@ export function checkCarrySource(params: {
 		...(declaration !== undefined && 'refusal' in declaration ? [declaration.refusal] : []),
 	]
 	if (refusals.length > 0 || 'refusals' in ledger) return { refusals }
+	const retirements = readCarryRetirements({ lotFolder: source.lot })
 	return {
 		...source,
 		worktree,
 		ledger: ledger.record,
 		...(declaration !== undefined && !('refusal' in declaration) && { declaration }),
+		...(retirements !== undefined && { retirements }),
 		bases: ledger.bases,
 		receipts: ledger.receipts,
 	}
+}
+
+/** The source lot folder's `retirements.jsonl`, read once as bytes; undefined when absent. */
+function readCarryRetirements(params: { lotFolder: string }): CarryRecord | undefined {
+	const file = join(params.lotFolder, STORE_FILES.retirements)
+	if (!existsSync(file)) return undefined
+	const bytes = readFileSync(file)
+	return { bytes, hash: sha256Of(bytes) }
 }
 
 /** One refusal line of a carry check, `{lot}` and `{state}` filled. */

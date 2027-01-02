@@ -1039,6 +1039,13 @@ export const PASSES_ON_BASE_TOO =
  * accept no evidence (design LEH-SKW A1 row 1, `lastRedReceiptOf`), so only a new red proves it. Never base evidence.
  */
 export const PASSES_ON_BASE_TOO_AFTER_RED =
+	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: in a test-writer station edit the test so it fails on the unchanged production (lot revised), then tdd red; when the case is a guard by nature, a person voids its red: lot voided <case> <reason>'
+
+/**
+ * The text of `PASSES_ON_BASE_TOO_AFTER_RED` stored in the ledgers of lots started before it named `lot voided`:
+ * read as the same refusal, never written. Deleted when no ledger carries it.
+ */
+export const PASSES_ON_BASE_TOO_AFTER_RED_PRIOR =
 	'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: an edit that makes the case fail, then tdd red'
 
 /** The name prefix of the folder a reporting run writes its report and inputs in: removed when the run ends. */

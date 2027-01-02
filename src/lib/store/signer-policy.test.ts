@@ -5,7 +5,12 @@
 import { createScratchRepository } from '../../../test/scratch-repository.ts'
 import { STORE_CASE_TIMEOUT } from '../../../test/test-timing.constants.ts'
 import { COMMAND_MAP } from '../command-map/command-map.constants.ts'
-import { SIGNER_POLICY } from './signer-policy.constants.ts'
+import {
+	SIGNER_FORM_READS,
+	SIGNER_PATH_OPERANDS,
+	SIGNER_POLICY,
+} from './signer-policy.constants.ts'
+import { signerFormOf } from './signer-policy.ts'
 import { signerRefusalOf } from './signer-rules.ts'
 
 import { describe, expect, it } from 'vitest'
@@ -36,6 +41,8 @@ const FORMS_OF_USAGE: Record<string, Partial<Record<SignerForm, SignerPolicy>>> 
 	'lot station': { 'station.skip': 'person' },
 	'lot accept': { accept: 'person' },
 	'lot gone': { gone: 'person' },
+	// the cast: the table's key type is the policy's own, which the form joins
+	'lot voided': { ['voided' as SignerForm]: 'person' },
 	'lot snapshot': { 'beyond-cap': 'person' },
 	'lot choice': { choice: 'any' },
 	'lot verify': { verify: 'person-orchestrator-or-independent' },
@@ -105,4 +112,23 @@ describe('the signer policy table', { timeout: STORE_CASE_TIMEOUT }, () => {
 			})
 		},
 	)
+})
+
+describe('the void form', () => {
+	it('lot voided -> a person signs it, a form of its own, its --lot a lot path', () => {
+		const policies: Partial<Record<string, SignerPolicy>> = SIGNER_POLICY
+		const reads: Partial<Record<string, unknown>> = SIGNER_FORM_READS
+
+		expect({
+			policy: policies.voided,
+			reads: reads['lot voided'],
+			form: signerFormOf({ command: 'lot', argv: ['voided', 'a.test.ts::a', 'why'] }),
+			operands: SIGNER_PATH_OPERANDS['lot voided'],
+		}).toEqual({
+			policy: 'person',
+			reads: [{ form: 'voided' }],
+			form: 'voided',
+			operands: { options: { lot: 'lot' } },
+		})
+	})
 })
