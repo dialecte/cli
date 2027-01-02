@@ -3,7 +3,7 @@
  * and the words after the cli's own, quotes taken off; every other text gives the one reason it is refused with.
  */
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { realPathOf } from '../lib/file-system.ts'
@@ -160,6 +160,14 @@ const TAKEN: Record<string, Taken> = {
 			return `cd ${world.folder} && node ./inspect ${APPROVE}`
 		},
 		folder: repoOf,
+		words: APPROVE_WORDS,
+	},
+	'F3 node with the cli bin in a folder that holds the PATH delimiter': {
+		line: (world) => {
+			mkdirSync(join(world.root, `a${delimiter}b`))
+			return `cd '${join(world.root, `a${delimiter}b`)}' && node ${world.cli}/dist/cli.js ${APPROVE}`
+		},
+		folder: (world) => join(world.root, `a${delimiter}b`),
 		words: APPROVE_WORDS,
 	},
 	"F3 node with the cli's source entry": {

@@ -3,7 +3,7 @@
  * `@dialecte/cli`. Every folder is built from small files and links; npm is never started.
  */
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 import { temporaryFolder } from '../../test/scratch-repository.ts'
 import { npxRunsTheCli } from './orchestrate-line-npx.ts'
@@ -97,6 +97,11 @@ const DOES_NOT_RUN: Record<string, Build> = {
 		writeBin({ folder: root })
 		writeAt({ root, path: 'other.js' })
 		return root
+	},
+	'F27 a folder that holds the PATH delimiter': (root) => {
+		const folder = join(root, `a${delimiter}b`)
+		mkdirSync(folder)
+		return installing({ name: 'pkg-a' })(folder)
 	},
 	'F27 an installed bin without the execute bit': (root) => {
 		installing({ name: 'pkg-a' })(root)
