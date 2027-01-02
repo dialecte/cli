@@ -17,11 +17,16 @@ import { dirname, join, relative, sep } from 'node:path'
 import { fillMessage } from '../knowledge/standard/fill-message.ts'
 import { releasePidLock, takePidLock } from '../pid-lock.ts'
 import { isProcessAlive } from '../process-alive.ts'
+import { createSystemClock } from '../progress/system-clock.ts'
 import {
 	ASKING_FLAGS,
 	BIN_NOT_BUILT,
 	BUILD_CACHE_FOLDER,
 	BUILD_FOLDER_PREFIX,
+	HELD_FILE_CODES,
+	HELD_FILE_PAUSE_MS,
+	HELD_FILE_PLATFORM,
+	HELD_FILE_WAIT_MS,
 	KILLED_BUILD_EXIT,
 	LAST_SWAPPED_FILE,
 	OUT_DIR,
@@ -34,6 +39,7 @@ import {
 	WATCH_REFUSED,
 } from './build-swap.constants.ts'
 
+import type { Clock } from '../progress/clock.types.ts'
 import type { BuildAndSwapParams } from './build-swap.types.ts'
 
 /**
@@ -66,7 +72,9 @@ export async function buildAndSwap(params: BuildAndSwapParams): Promise<number> 
 			if (writesNothing({ flags, built })) return exitCode
 			throw new Error(fillMessage({ template: BIN_NOT_BUILT, values: { bin: LAST_SWAPPED_FILE } }))
 		}
-		swapUnderLock({ root, built, deadlineMs: params.lockDeadlineMs ?? SWAP_LOCK_DEADLINE_MS })
+		const clock = params.clock ?? createSystemClock()
+		const deadlineMs = params.lockDeadlineMs ?? SWAP_LOCK_DEADLINE_MS
+		swapUnderLock({ root, built, deadlineMs, clock })
 		return exitCode
 	} finally {
 		rmSync(built, { recursive: true, force: true })
@@ -97,7 +105,12 @@ function sweepLeftBuilds(cache: string): void {
 }
 
 /** Moves the build into `dist/` while holding the swap lock; refused when a live process keeps it. */
-function swapUnderLock(params: { root: string; built: string; deadlineMs: number }): void {
+function swapUnderLock(params: {
+	root: string
+	built: string
+	deadlineMs: number
+	clock: Clock
+}): void {
 	const lockPath = join(params.root, SWAP_LOCK)
 	const take = takePidLock({ lockPath, deadlineMs: params.deadlineMs })
 	if ('heldBy' in take) {
@@ -105,7 +118,7 @@ function swapUnderLock(params: { root: string; built: string; deadlineMs: number
 		throw new Error(fillMessage({ template: SWAP_LOCK_HELD, values }))
 	}
 	try {
-		swapFolder({ from: params.built, into: join(params.root, OUT_DIR) })
+		swapFolder({ from: params.built, into: join(params.root, OUT_DIR), clock: params.clock })
 	} finally {
 		releasePidLock({ lockPath })
 	}
@@ -115,8 +128,8 @@ function swapUnderLock(params: { root: string; built: string; deadlineMs: number
  * Renames each file of `from` over its counterpart in `into`, the bin last, then deletes the files of `into` that
  * `from` did not hold and the folders left empty. `into` itself is neither removed nor renamed.
  */
-function swapFolder(params: { from: string; into: string }): void {
-	const { from, into } = params
+function swapFolder(params: { from: string; into: string; clock: Clock }): void {
+	const { from, into, clock } = params
 	mkdirSync(into, { recursive: true })
 	const files = filesUnder(from)
 	const others = files.filter((file) => file !== LAST_SWAPPED_FILE)
@@ -125,12 +138,36 @@ function swapFolder(params: { from: string; into: string }): void {
 		const target = join(into, file)
 		clearWay({ into, file })
 		mkdirSync(dirname(target), { recursive: true })
-		renameSync(join(from, file), target)
+		renameOnceFree({ from: join(from, file), to: target, clock })
 	}
 	const swapped = new Set(files)
 	for (const stale of filesUnder(into).filter((file) => !swapped.has(file)))
 		rmSync(join(into, stale), { force: true })
 	pruneEmptyFolders(into)
+}
+
+/**
+ * Renames, waiting for a file another process has open: on Windows the refusal is tried again until the wait of this
+ * file has passed, then thrown as it came. Anything else is thrown at the first try.
+ */
+function renameOnceFree(params: { from: string; to: string; clock: Clock }): void {
+	const { from, to, clock } = params
+	const deadline = clock.now() + HELD_FILE_WAIT_MS
+	for (;;) {
+		try {
+			renameSync(from, to)
+			return
+		} catch (error) {
+			if (!isHeldFile(error) || clock.now() >= deadline) throw error
+			clock.sleep(HELD_FILE_PAUSE_MS)
+		}
+	}
+}
+
+/** Whether a rename was refused because a process has the file open. */
+function isHeldFile(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code
+	return process.platform === HELD_FILE_PLATFORM && HELD_FILE_CODES.includes(code ?? '')
 }
 
 /**
