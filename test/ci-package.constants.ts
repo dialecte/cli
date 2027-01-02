@@ -24,6 +24,7 @@ export const PLAIN_PACKAGE_PATHS = [
 	'.github/workflows/_tag-release.yml',
 	'.github/workflows/ci.yml',
 	'.github/workflows/publish.yml',
+	'.gitignore',
 	'.nvmrc',
 	'changes/.gitkeep',
 ] as const

@@ -14,6 +14,7 @@ export const CI_DEFINITION = defineCommand({
 			'the repository owns .github/workflows/_test.yml (ci.yml calls it: a workflow_call trigger; a mode input of type string gets pr on a `pull_request` run, full in the merge queue) and every other workflow file the template does not name; they are listed, never written',
 			'sync - writes what differs from the template, deletes the retired files (pr.yml, _lint.yml) and the reusables no job of the package calls; an update prints its diff; a second run is in step; --dry-run writes nothing',
 			"check - the same comparison, read-only: each drifted file with its diff, then the fix; the template's _check.yml runs it on every `pull_request` run",
+			"ignore lines - sync adds to .gitignore each line the cli needs that it lacks, under one comment (/.dialecterc.local*, a person's own settings); check reports a missing one; the rest of the file is never changed",
 			"publish-decision - the publish guard of the push to main (BEFORE, GITHUB_OUTPUT): publish above npm's latest, a pre-release under next, a missing release tag pushed alone, a failed npm query refused",
 			'publish.yml keeps its name and its push trigger: npm trusted publishing names the file',
 			"in a linked worktree of the cli's own repository, check and sync compare with and write from that worktree's template",
