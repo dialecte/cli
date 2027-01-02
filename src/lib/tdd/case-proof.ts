@@ -65,6 +65,20 @@ export function isProvenAt(params: { proof: CaseProof; productionHash: string })
 }
 
 /**
+ * The case still owes its green on a red that counts: its own red, at its call text now, not outdated by a later freeze,
+ * with no counted green since.
+ *
+ * @intent tell whether a case still stands on its red
+ * @internal
+ */
+export function standsRed(params: { proof: CaseProof }): boolean {
+	const { status, proof, counting, outdatedBy } = params.proof
+	if (proof === undefined || status !== 'red' || outdatedBy !== undefined) return false
+	// `outdatedBy` is undefined after a green too, while a later freeze turns the status back to red
+	return !counting.slice(counting.indexOf(proof) + 1).some((receipt) => receipt.kind === 'green')
+}
+
+/**
  * The newest counting receipt taken at the test file as it is now, of a run that passed the case (`PASS_KINDS`) or
  * refused it; undefined when no run at these bytes of the file judged it. A receipt taken at other bytes of the file
  * (edited since, or edited then put back) proves nothing now.

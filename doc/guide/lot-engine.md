@@ -61,7 +61,8 @@ The steps above are refusals, so they hold whichever agent drives the lot. So do
 
 - a red or a green taken while production code is put back is written flagged `rollback` and never counted: the run
   exits 1, the case reads as if the receipt were not there, and the gate's tdd step fails until a receipt taken at
-  production not moved back proves it ([tdd](../commands/tdd.md)).
+  production not moved back proves it. Such a receipt alone does not fail a red run when each such case keeps an earlier red
+  that still counts ([tdd](../commands/tdd.md)).
 
 For a next fix case, run its test on the previous round's snapshot (`dialecte lot delta --worktree`) before its red is
 taken.
