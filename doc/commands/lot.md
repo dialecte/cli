@@ -1963,7 +1963,9 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     records `stateHash`, the state hash of the lot's worktree, and `stateTree`, the git tree id it is the sha256 of
     (both left out when the worktree cannot be read; a retry compares neither): a check the station ran on that tree inside its run counts for its claim. The station
     names `shared` and `outside` are the report's own labels and are refused. A `start` records `stateHash` and
-    `stateTree` too, what the station's own writes are compared with. A `start` of any
+    `stateTree` too, what the station's own writes are compared with. A `start` and an `end` record `lotBase`, the
+    commit the lot is measured from when the tree was read (left out when it cannot be read, which refuses neither;
+    a retry does not compare it): what `tdd red` compares production across. A `start` of any
     station is refused (exit 2, nothing written) while uncommitted test code or production changed after the last `end`
     (its `stateTree` against the tree now), outside any station; markdown outside test code is free, deletions are not
     counted. A station that writes every listed kind (test-writer test code, implementer and implementer-strong

@@ -150,13 +150,13 @@ async function stubOnly(): Promise<string> {
 	return root
 }
 
-/** Production changed once the test-writer has ended. */
+/** The test written once the test-writer has ended. */
 async function writerEnded(): Promise<string> {
 	const { root, lot } = await writerPackage()
 	const { run } = stationStartOf(root)
 	const argv = ['station', lot.name, 'end', 'test-writer', '--run', run]
 	await lotCommand({ cwd: root, argv, now: NOW })
-	writeFiles({ root, files: { 'src/add.ts': REORDERED_ADD, [TEST_FILE]: FAILING } })
+	writeFiles({ root, files: { [TEST_FILE]: FAILING } })
 	return root
 }
 

@@ -803,6 +803,8 @@ export type TddRunAdmission = {
 	configs: VitestConfigs
 	/** The module resolver of the run, built once at admission. */
 	resolveModule: ModuleResolver
+	/** Why a red could not compare production with the last edit station's (the mark); absent when it did. */
+	driftUnchecked?: string
 }
 
 /** An error as vitest hands it to a reporter: its message, name and parsed stack. */

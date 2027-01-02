@@ -65,6 +65,7 @@ import { judgedKeyOf } from '../lib/store/judged-key.ts'
 import { lotFailureExit } from '../lib/store/lot-exits.ts'
 import { answerNextOf } from '../lib/store/lot-next.ts'
 import { readLotStateInput, registryOfLotFolder } from '../lib/store/lot-records.ts'
+import { productionDriftOf } from '../lib/store/production-drift.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { runningStationCheck } from '../lib/store/station-issues.ts'
 import { workTreeHolding } from '../lib/store/store-folder.ts'
@@ -483,10 +484,11 @@ async function runTddHeld(params: TddRunParams & TddRunSteps): Promise<CommandRe
 		trashBaseRunLeftovers()
 		// the state this run judges: its record is written only while the tree is still it
 		const startHash = stepEndStateHashOf(root)
-		const { unchecked, ...admission } = admitRun({ context, subcommand })
-		/** The result with the `!` line of the station check not made, and the declaration's note, under it. */
+		const { unchecked, driftLine, ...admission } = admitRun({ context, subcommand })
+		/** The result with the `!` lines of the checks not made, and the declaration's note, under it. */
 		function underStationLine(result: CommandResult): CommandResult {
-			return underRunLines({ result, lines: [unchecked, note], json: context.json })
+			const lines = [unchecked, driftLine, note]
+			return underRunLines({ result, lines, json: context.json })
 		}
 		const narrowed = subcommand === 'green' && namesTestTarget(context)
 		// the plan reads the gate source: only a run that is admitted, or refused for no test file alone, asks for it
@@ -685,12 +687,16 @@ function stepEndStateHashOf(root: string): string | null {
 
 /**
  * What a `red` or `green` run reads before it runs, or the refusal that stops it there. First the lot's running edit
- * station: a file it may not write refuses the run; a check not made gives the `!` line in `unchecked`.
+ * station: a file it may not write refuses the run; a check not made gives the `!` line in `unchecked`. Then, for a
+ * red, production changed since the last edit station ended: refused, or not checked (`driftLine`, and the mark).
  */
-function admitRun(params: {
-	context: TddContext
-	subcommand: 'red' | 'green'
-}): (TddRunAdmission | { refusal: CommandResult; noTestFile?: true }) & { unchecked?: string } {
+function admitRun(params: { context: TddContext; subcommand: 'red' | 'green' }): (
+	| TddRunAdmission
+	| { refusal: CommandResult; noTestFile?: true }
+) & {
+	unchecked?: string
+	driftLine?: string
+} {
 	const { context, subcommand } = params
 	const check = runningStationCheck({
 		cwd: context.root,
@@ -698,8 +704,17 @@ function admitRun(params: {
 		declaration: context.declaration,
 	})
 	if (check.kind === 'refused') return { refusal: resultOf({ exitCode: 1, lines: check.lines }) }
+	const unchecked = check.kind === 'unchecked' ? { unchecked: check.line } : {}
+	// a lot's own worktree only: elsewhere no edit station hands anything over
+	const lotFolder = subcommand === 'red' ? ownLotFolderOf({ cwd: context.root }) : undefined
+	const worktree = lotFolder && workTreeHolding({ from: context.root })
+	const drift =
+		lotFolder && worktree ? productionDriftOf({ lotFolder, worktree, verb: 'tdd red' }) : undefined
+	if (drift?.kind === 'refused')
+		return { refusal: resultOf({ exitCode: 2, lines: drift.lines }), ...unchecked }
 	const admission = admitChange(params)
-	return check.kind === 'unchecked' ? { ...admission, unchecked: check.line } : admission
+	if (drift?.kind !== 'unchecked') return { ...admission, ...unchecked }
+	return { ...admission, ...unchecked, driftUnchecked: drift.mark, driftLine: drift.line }
 }
 
 /**

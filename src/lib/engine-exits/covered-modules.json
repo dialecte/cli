@@ -11,6 +11,7 @@
 	"src/lib/store/running-edit-refusal.ts",
 	"src/lib/store/station-kind-refusal.ts",
 	"src/lib/store/read-drift.ts",
+	"src/lib/store/production-drift.ts",
 	"src/lib/store/last-end.ts",
 	"src/lib/store/station-check.ts",
 	"src/lib/store/station-issues.ts",

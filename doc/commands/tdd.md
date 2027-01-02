@@ -194,6 +194,19 @@ tdd - Receipts that each new test failed on an assertion before the code, then p
               and the module that makes it test code, and the move into a test folder; a declared
               production folder, a setup file and a file production code of the change imports
               (directly or through another) are not named
+  drift - in a store lot's own worktree, tdd red is refused (exit 2, on standard error, nothing run
+          or recorded) when production changed after the last edit station ended and no edit station
+          is open: each file edited, added, deleted, put back to HEAD or committed since that end,
+          in any package, judged by its own package (a package nested in test code is test code; one
+          whose manifest cannot be read counts its files as production; a file a recorded generator
+          run wrote is not named; git-ignored files and files under .dialecte/ are not seen); the
+          way out is to undo each change in the worktree, no commit needed; at another lot base,
+          with an end that recorded no lot base or no tree, or when a read fails or an events line
+          cannot be read, the red is taken under one ! line (none with --json) saying that it was
+          not checked, closed by the end of the next edit station that changes a file; an edit
+          station that changed nothing is never the one compared with, so it closes nothing; outside
+          a lot, and before the first end of an edit station that changed something, nothing is
+          compared
   accept|revised - an entry of the lot file counts only with its lot store evidence (lot accept, lot
                    revised); one without is shown on its case's line and never counted
   base - the change is measured from the lot base: HEAD's fork point from the base branch (the newer
@@ -442,6 +455,15 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     `red after green` when the case's own last receipt is a green (or a kept one) at the same production state;
     `red on base` when a revised case earned it on the base's production (below), its production hash the
     base's. `tdd status`, the hand-over card and `tdd status --legend` show the flag.
+  - In a store lot's own worktree, `tdd red` is also refused (exit 2, no step, test, receipt, freeze or event)
+    when production changed after the last edit station ended and no edit station is open. The refusal names each
+    file, the station, its run and the way back: undo the change in the worktree, from the tree that station handed
+    over; to make a case fail, edit its test in a test-writer station. The two whole trees are compared, each file
+    judged by its own package. The station compared with is the last edit station that has a start, changed
+    something and kept one lot base from its start to its end. At another lot base (a rebase), with no recorded lot
+    base or tree, or when a read fails or an events line cannot be read, the red is taken under one `!` line saying
+    that it was not checked; the end of the next edit station that changes a file closes it. Outside a lot, and
+    before the first such end, nothing is compared. `tdd green` is not concerned.
   - A rollback red is refused whole (exit 1, one `refused` entry at this production, no receipt and no freeze, then
     the route of its kind): a production back at a state the lot left after a green (`red refused: production is
     back at a state the lot left at <at> after the green of <case> (rollback)`; its route: `tdd green` of the cases
