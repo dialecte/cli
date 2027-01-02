@@ -1,7 +1,13 @@
 /** The gate's `tdd` step: the receipts of the change's test cases (`checkTddReceipts`) as a step result. */
 import { checkTddReceipts } from '../tdd/check-tdd-receipts.ts'
-import { TDD_STEP } from '../tdd/tdd.constants.ts'
+import { NOTHING_CHANGED_SINCE_RED, TDD_STEP } from '../tdd/tdd.constants.ts'
 import { THROWAWAY_TDD_NOTE } from './changed-from.constants.ts'
+import {
+	HOOK_TDD_GREEN_AGAIN_LINE,
+	HOOK_TDD_PROVEN_STATUSES,
+	HOOK_TDD_REFUSED_LINE,
+} from './hook-tdd.constants.ts'
+import { TDD_STEP_REFUSED_REASON } from './tdd-step.constants.ts'
 
 import type { PackageJson } from '../package-json.types.ts'
 import type { TddBase, TddCheck } from '../tdd/tdd.types.ts'
@@ -35,8 +41,34 @@ export async function runTddStep(params: {
 		measureLot: params.measureLot || own,
 		...(own && lot ? { base: lot.lotBase } : params.base && { base: params.base }),
 	})
-	const result = tddStepResultOf(check)
+	const result = failRefusedCases({ check, result: tddStepResultOf(check) })
 	return lot && !own ? withThrowawayNote(result) : result
+}
+
+/**
+ * `result`, failed when a closed case of a passed `check` was refused at its last run at its test file, but for
+ * `nothing in production changed since red` (the case passed). The hook judges this itself (`listStaleCases`).
+ */
+function failRefusedCases(params: { check: TddCheck; result: StepResult }): StepResult {
+	const { check, result } = params
+	if (result.status !== 'passed') return result
+	const refused = (check.cases ?? []).filter(function isRefused(judged) {
+		if (!HOOK_TDD_PROVEN_STATUSES.includes(judged.status) || judged.skippedAsWritten) return false
+		const lastRun = check.proofs?.get(judged.label)?.lastRun
+		return lastRun?.kind === 'refused' && lastRun.reason !== NOTHING_CHANGED_SINCE_RED
+	})
+	if (refused.length === 0) return result
+	// the passing note no longer stands
+	const { note: _passedNote, ...judged } = result
+	return {
+		...judged,
+		status: 'failed',
+		reason: TDD_STEP_REFUSED_REASON.replace('{count}', () => String(refused.length)),
+		tail: [
+			...refused.map(({ label }) => HOOK_TDD_REFUSED_LINE.replace('{label}', () => label)),
+			HOOK_TDD_GREEN_AGAIN_LINE,
+		].join('\n'),
+	}
 }
 
 /** `result` with the note saying a review throwaway judges its uncommitted work only. */
