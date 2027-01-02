@@ -96,6 +96,23 @@ describe('readGit and readGitBytes: a git that did not run', function describeFa
 	)
 
 	it(
+		'1.5: readGitBytes, git killed with its input unread -> the signal named, not the broken pipe',
+		{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
+		function namesSignalDespiteUnreadInput() {
+			const root = repositoryRoot()
+
+			const thrown = thrownBy(() =>
+				readGitBytes({ root, args: KILLED_ARGS, input: 'x'.repeat(UNREAD_INPUT_LENGTH) }),
+			)
+
+			expect(thrown).toEqual({
+				name: 'Error',
+				message: `git ${KILLED_ARGS.join(' ')}: ended by SIGKILL`,
+			})
+		},
+	)
+
+	it(
 		'1.6: readGit, status 0 with an input git never reads -> the output, no throw',
 		{ timeout: SCRATCH_GIT_CASE_TIMEOUT },
 		function readsOutputDespiteUnreadInput() {
