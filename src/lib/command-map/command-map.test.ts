@@ -179,6 +179,23 @@ describe('the command map', () => {
 		expect(note).toContain('--json')
 	})
 
+	it('the lot section lists lot settings and its --repin, and the note says the limit of the pin', () => {
+		const notes = COMMAND_MAP.lot.notes ?? []
+
+		expect({
+			usage: COMMAND_MAP.lot.usage.filter((line) => line.startsWith('dialecte lot settings ')),
+			notes: notes.filter((note) => note.startsWith('settings - ')),
+		}).toEqual({
+			usage: [
+				'dialecte lot settings <id> [--json]',
+				'dialecte lot settings <id> --repin --by <who> --reason <text>',
+			],
+			notes: [
+				'settings - a lot pins the hashes of its settings at its start; a policy changed mid-lot refuses the next station start until lot settings <id> --repin, signed by a person from the main checkout; with both settings record files deleted, the next station start pins again',
+			],
+		})
+	})
+
 	const REVIEW_ROUND_LINES = [
 		'dialecte lot finding <id|folder> --round <n> --severity <blocking|should-fix|nit> --at <file:line> <finding>',
 		'dialecte lot decide <id|folder> <finding> <open | fix-to-verify | fixed <round> [note] --by <who> | accepted <reason> | logged <where>>',

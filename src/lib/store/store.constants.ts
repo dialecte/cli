@@ -30,6 +30,8 @@ export const STORE_FILES: StoreFileNames = {
 	scopeChanges: 'scope-changes.jsonl',
 	// `lot start --keep`, `lot keep` and `lot unkeep` append the lot's keep decisions here (KEEP)
 	keep: 'keep.jsonl',
+	// the repository half of the lot's settings pin, appended at its start and at each station start
+	settings: 'settings.jsonl',
 	// `lot station skip` appends a person's skip of the walk's next review here (NXT-1 D2)
 	stationSkips: 'station-skips.jsonl',
 	// the review's public rows, written whole by `lot finding`, `lot decide`, `lot verify` and a review station's end

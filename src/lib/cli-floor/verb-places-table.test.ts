@@ -137,6 +137,20 @@ describe('VERB_PLACES', () => {
 		])
 	})
 
+	it('settings: --repin from the main checkout, checked by the verb with the signer route, the read anywhere', () => {
+		expect(ROWS.filter((row) => row.verb === 'settings')).toEqual([
+			{
+				command: 'lot',
+				verb: 'settings',
+				form: '--repin',
+				place: 'main',
+				checkedBy: 'verb',
+				signerRoute: true,
+			},
+			{ command: 'lot', verb: 'settings', place: 'anywhere' },
+		])
+	})
+
 	it("renew is a plain workplace row: the driving session's own act on its lot", () => {
 		expect(ROWS.filter((row) => row.verb === 'renew')).toEqual([
 			{ command: 'lot', verb: 'renew', place: 'workplace' },

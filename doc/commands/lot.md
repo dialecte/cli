@@ -23,6 +23,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   dialecte lot renew <id> [--reason <text>] [--force] [--json]
   dialecte lot stop <id> --reason <text> [--by <who>] [--json]
   dialecte lot scope <id> [--drop <path>]... [--add <path>]... [--overlap-ok] --by <who> --reason <text>
+  dialecte lot settings <id> [--json]
+  dialecte lot settings <id> --repin --by <who> --reason <text>
   dialecte lot keep <id> --by <who> --reason <why> [--json]
   dialecte lot unkeep <id> --by <who> --reason <why> [--json]
   dialecte lot station <id> start <station> [--step <n>] [--round <n>] [--attempt <n>] [--agent <name>] [--executor host|command] [--vendor <name>] [--model <name>] [--tier <name>] [--effort <word>] [--session <id>] [--skill <name|path>]... [--skill-asked <name|path>]... [--event <id>] [--reopen <why>] [--json]
@@ -138,6 +140,9 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           the worktrees made outside the engine, one outside the engine line (--json outside), never
           removed; a free disk that cannot be read is one line (--json diskUnread) and refuses
           nothing; a simulated start does none of the three
+  start - also refused (exit 2, no lot made; a dry run too) while the settings of the brief's
+          repository are refused: a value outside its policy bound, or a policy or settings file
+          that does not read; the refusal names each. A simulated start reads none
   start - --keep <why> or the brief's keep (one line of at most 200 characters) keeps the lot on
           purpose from its start: its first keep.jsonl line, signed by --by (orchestrator in any
           casing recorded orchestrator) or caller, is written with its records before the lot is
@@ -758,6 +763,17 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
           that cannot be written exits 1; an added path meeting a lot that merged on the host but
           was never closed settles that lot first, as lot start does (settled <lot>: …), and the add
           goes on
+  settings - a lot pins the hashes of its settings at its start; a policy changed mid-lot refuses
+             the next station start until lot settings <id> --repin, signed by a person from the
+             main checkout; with both settings record files deleted, the next station start pins
+             again
+  settings [--json] - the read prints each record of the repository half with its hashes, and each
+    record of the personal half only as changed or same, never a hash; a record that does not read
+    in the repository half refuses it
+  settings --repin - refused (exit 2, nothing written) on a simulated lot, a lot closed to it, a lot
+    without its worktree, while the worktree's settings are refused, while a line of the repository
+    records does not read, for a --reason holding a forbidden word or making a record line over
+    4,096 bytes, and for a --by that is not a person's signature from the main checkout
   keep - keeps a lot's items on purpose (its worktree, review throwaways and branches stay after it
          is committed or canceled): appends { schema, at, op: keep, by, reason } to the lot folder's
          keep.jsonl and a keep.changed event, in any state, damaged included; --by and --reason
@@ -863,6 +879,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     already), other words supersede it (hand-off: replaced), a run ended without a note takes one
     later; refused for a start, beside --from, for a simulated lot and for a lot whose id cannot
     name a record stream; --json adds handoff: recorded|already|replaced
+  station start - also refused (exit 2, nothing written), last of its checks, while the settings of
+    the lot's worktree are refused, while the policy differs from the one the lot is pinned under,
+    or while the repository's settings records hold no pin or a line that does not read; lot
+    settings <id> --repin is the way out for a changed policy or a missing pin. A simulated lot, a
+    lot without its worktree and a station end read none
   station start - refused (exit 2, nothing written) while an edit station of the lot (test-writer,
     implementer, fixer) is open, the walk's running start: the line names it and its end, dialecte
     lot station <lot> end <station> --run <run>; the lot state's refusals, a round refusal and a
@@ -1335,13 +1356,14 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            from the main checkout; snapshot: --beyond-cap from the main checkout, anywhere; accept:
            --by from the main checkout, anywhere; risk: anywhere; design: --approve | --waive
            outside the lot's worktree, anywhere; unkeep: outside the lot's worktree; answer: outside
-           the lot's worktree; scope: --add from the main checkout, where --by says; brief: where
-           --by says (a path move or an appended lot from the main checkout); choice: where --by
-           says; start: anywhere; stop: anywhere; keep: anywhere; describe: anywhere; recap:
-           anywhere; status: anywhere; session: anywhere; report: anywhere; stats: anywhere; prime:
-           anywhere; result: anywhere; wait: anywhere; forecast: anywhere; export: anywhere; exempt:
-           anywhere; revised: anywhere; gone: --by from the main checkout, anywhere; voided: --by
-           from the main checkout, anywhere; moved: anywhere; mutation: anywhere
+           the lot's worktree; scope: --add from the main checkout, where --by says; settings:
+           --repin from the main checkout, anywhere; brief: where --by says (a path move or an
+           appended lot from the main checkout); choice: where --by says; start: anywhere; stop:
+           anywhere; keep: anywhere; describe: anywhere; recap: anywhere; status: anywhere; session:
+           anywhere; report: anywhere; stats: anywhere; prime: anywhere; result: anywhere; wait:
+           anywhere; forecast: anywhere; export: anywhere; exempt: anywhere; revised: anywhere;
+           gone: --by from the main checkout, anywhere; voided: --by from the main checkout,
+           anywhere; moved: anywhere; mutation: anywhere
 
 exit codes:
   1  risk --effort: the line could not be written
@@ -1351,6 +1373,8 @@ exit codes:
   2  report --kept: an id, --feature or --simulated beside it
   1  station: the event could not be written, or another station start or end held the station lock of the lot for 10 s; a reopen the host refused at the queue step or that could not be recorded
   2  station: usage; refused (a field (an end without --run, or naming step, round or attempt), the lot state, --event with other fields, over 4,096 bytes, a review end without a verdict; a --reopen refused; a start the walk does not ask; a skip refused); --run naming no start
+  1  settings: the re-pin could not be written, or another verb held the station lock of the lot for 10 s
+  2  settings: usage; unknown or ambiguous id; records that do not read; a --repin refused, as for a damaged store lot (damage alone does not refuse the read)
   1  report: --feature names no lot
   2  report: usage; unknown or ambiguous id
   2  stats: usage (--days out of range, an id or a word, an unknown option)
@@ -1366,9 +1390,9 @@ exit codes:
 e.g. dialecte lot finding ../handover --round 1 --severity nit --at src/a.ts:3 "a finding"
 ```
 
-Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `voided`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `stats`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
+Verbs: `start`, `status`, `forecast`, `risk`, `wait`, `answer`, `result`, `prime`, `session`, `renew`, `stop`, `scope`, `settings`, `keep`, `unkeep`, `station`, `exempt`, `accept`, `revised`, `gone`, `voided`, `moved`, `mutation`, `finding`, `decide`, `snapshot`, `choice`, `standard`, `delta`, `recap`, `verify`, `report`, `stats`, `export`, `brief`, `describe`, `review`, `approve`, `design`, `land`, `close`, `prune`
 
-Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--handoff`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--days`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
+Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`, `--json`, `--on`, `--keep`, `--from`, `--against`, `--class`, `--timeout`, `--host`, `--force`, `--drop`, `--add`, `--repin`, `--step`, `--round`, `--attempt`, `--agent`, `--executor`, `--vendor`, `--model`, `--tier`, `--session`, `--skill`, `--skill-asked`, `--event`, `--reopen`, `--run`, `--tokens-in`, `--tokens-out`, `--tokens-cache-read`, `--tokens-cache-write`, `--tokens-total`, `--money`, `--duration`, `--exit`, `--verdict`, `--suite`, `--handoff`, `--lot`, `--remove`, `--severity`, `--at`, `--beyond-cap`, `--worktree`, `--note`, `--feature`, `--simulated`, `--kept`, `--days`, `--print`, `--no-open`, `--comments`, `--from-plan`, `--approve`, `--waive`, `--all`, `--yes`
 
 ## Where each verb runs
 
@@ -1410,6 +1434,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
 | `lot answer`                | outside the lot's worktree                                              |
 | `lot scope --add`           | from the main checkout                                                  |
 | `lot scope`                 | where --by says                                                         |
+| `lot settings --repin`      | from the main checkout                                                  |
+| `lot settings`              | anywhere                                                                |
 | `lot brief`                 | where --by says (a path move or an appended lot from the main checkout) |
 | `lot choice`                | where --by says                                                         |
 | `lot start`                 | anywhere                                                                |

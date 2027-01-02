@@ -68,6 +68,16 @@ export const STATION_REFUSALS = {
 export const STATION_SKILLS_SYNC =
 	'node {cli} skills sync --agent {targets} --no-agents-file{options}'
 
+const REPIN_ROUTE = 'a person runs dialecte lot settings {lot} --repin --by <who> --reason <text>'
+
+/** Why the settings pin refuses a station start; `{problem}` the text of the settings reader. */
+export const STATION_SETTINGS_REFUSALS = {
+	refused: '{verb} start: the settings are refused, nothing started: {problem}',
+	unreadable: '{verb} start: nothing started: {problem}',
+	noPin: `{verb} start: {problem}, nothing started; ${REPIN_ROUTE}`,
+	policyChanged: `{verb} start: the policy changed since the lot {lot} was pinned, nothing started; ${REPIN_ROUTE}`,
+} as const
+
 /** The status and write-error lines of `lot station`. */
 export const STATION_LINES = {
 	writeFailed: '{verb}: the event could not be written in {file}: {message}',

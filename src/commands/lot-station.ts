@@ -41,6 +41,15 @@ import { STATION_VERB } from '../lib/review-rounds/review-rounds.constants.ts'
 import { isRoundStation, roundRefusal } from '../lib/review-rounds/round-cap.ts'
 import { HANDOFF_LINES } from '../lib/session/lot-handoff.constants.ts'
 import { handoffStreamFaultOf, recordHandoff } from '../lib/session/lot-handoff.ts'
+import { SETTINGS_PIN_TEXTS } from '../lib/settings-pin/settings-pin.constants.ts'
+import { settingsPinOf } from '../lib/settings-pin/settings-pin.ts'
+import {
+	appendSettingsRecords,
+	personalRecordsFileOf,
+	pinnedPolicyOf,
+	readSettingsRecords,
+	repositoryFileOf,
+} from '../lib/settings-pin/settings-record.ts'
 import { shellWord } from '../lib/shell-quote.ts'
 import { skillsStartCheckOf } from '../lib/skills/skill-faults.ts'
 import { SKILL_NAME_PATTERN } from '../lib/skills/skill-file.constants.ts'
@@ -51,6 +60,7 @@ import { judgedKeyOf } from '../lib/store/judged-key.ts'
 import { heldTreeOf } from '../lib/store/last-end.ts'
 import { lotFailureExit, lotRefusalExit, lotUsageExit } from '../lib/store/lot-exits.ts'
 import {
+	commonFolderOfLotFolder,
 	readBriefStepCount,
 	readLotStateInput,
 	registryOfLotFolder,
@@ -85,6 +95,7 @@ import {
 	STATION_CONTENT_LINES,
 	STATION_LINES,
 	STATION_REFUSALS,
+	STATION_SETTINGS_REFUSALS,
 	STATION_SKILLS_SYNC,
 	STATION_START_REFUSED_STATES,
 	STATION_VERB_WORD,
@@ -102,6 +113,7 @@ import type {
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { OwnChange } from '../lib/review-rounds/own-change.types.ts'
 import type { HandoffOutcome } from '../lib/session/lot-handoff.constants.ts'
+import type { StationSettings } from '../lib/settings-pin/settings-pin.types.ts'
 import type { SkillsStartCheck } from '../lib/skills/skill-faults.types.ts'
 import type { UnreadStationLinesParams } from '../lib/store/object-route.types.ts'
 import type { ReopenDecision } from '../lib/store/reopen-decision.types.ts'
@@ -230,6 +242,7 @@ function recordStationEvent(args: {
 			const written = writeStation({
 				decision: { write },
 				reopen,
+				settings: started.settings,
 				input,
 				lotFolder,
 				file,
@@ -424,13 +437,14 @@ function overLimitExit(params: { event: LotEvent; json: boolean }): CommandResul
 }
 
 /**
- * The writes of a decided call, in order: the reopen's queue step and transition, then the event. The
- * exit of a refusal or a failure, else the reopen's lines and the landing it supersedes. A failed event after a reopen
- * transition says so: the retry finds the lot reopened.
+ * The writes of a decided call, in order: the reopen's queue step and transition, the settings lines of a start, then
+ * the event. The exit of a refusal or a failure, else the reopen's lines and the landing it supersedes. A failed event
+ * after a reopen transition says so: the retry finds the lot reopened.
  */
 function writeStation(params: {
 	decision: { write: LotEvent }
 	reopen: ReopenDecision
+	settings: StationSettings | undefined
 	input: LotStateInput
 	lotFolder: string
 	file: string
@@ -445,6 +459,7 @@ function writeStation(params: {
 		stepped = result
 	}
 	try {
+		appendRunRecords({ ...params, event: decision.write })
 		writeEvent({ file, event: decision.write, limit: EVENT_LINE_LIMIT })
 	} catch (error) {
 		return {
@@ -467,10 +482,11 @@ function writeStation(params: {
 
 /**
  * What a start is checked against before anything is written: the runner's attestation first (a reopen start too),
- * then the reopen decision, then the running edit station and the changed-files refusal, then the walk's order (NXT-1 D1) for
- * a start that reopens nothing; the refusal's exit, else the reopen decision, whether the order check accepted the
- * start (its event then carries the `ordered` mark), the attestation and the tree state the event carries and, when the
- * changed files could not be checked, why. A read that fails anywhere in it refuses the start, naming the read and the route.
+ * then the reopen decision, then the running edit station and the changed-files refusal, then the walk's order (NXT-1
+ * D1) for a start that reopens nothing; the refusal's exit, else the reopen decision, whether the order check accepted
+ * the start (its event then carries the `ordered` mark), the attestation and the tree state the event carries and, when
+ * the changed files could not be checked, why; and, read last, the settings of the worktree against the lot's pin. A
+ * read that fails anywhere in it refuses the start, naming the read and the route.
  */
 function startChecksOf(params: {
 	request: StationRequest
@@ -487,6 +503,7 @@ function startChecksOf(params: {
 			runner?: RunnerRecord
 			state?: StationState
 			unchecked?: Unchecked
+			settings?: StationSettings
 	  } {
 	const { request, input, lotFolder, decision, json } = params
 	if (!('write' in decision) || decision.write.kind !== 'station.start')
@@ -519,7 +536,10 @@ function startChecksOf(params: {
 			// a review reads one content, and a reopen opens a round of review: their starts record it
 			const reads = !ordered || isJudging({ station: request.station })
 			const content = reads ? contentOf({ worktree: input.identity.worktree, state: tree }) : {}
-			return { reopen, ordered, runner, state: { ...tree, ...content }, unchecked }
+			const pinned = stationSettingsOf({ identity: input.identity, lotFolder })
+			if ('lines' in pinned) return { exit: lotRefusalExit({ lines: pinned.lines, json }) }
+			const { settings } = pinned
+			return { reopen, ordered, runner, state: { ...tree, ...content }, unchecked, settings }
 		},
 		unreadLinesOf: (problem) =>
 			unreadStartLines({
@@ -531,6 +551,65 @@ function startChecksOf(params: {
 			}),
 	})
 	return 'kind' in checked ? { exit: lotRefusalExit({ lines: checked.lines, json }) } : checked
+}
+
+/**
+ * The settings of the lot's worktree as a start records them, or the lines that refuse it. Nothing is read for a
+ * simulated lot or without the worktree. A record deleted whole pins again, unless the personal one shows the lot
+ * was pinned.
+ */
+function stationSettingsOf(params: {
+	identity: LotIdentity
+	lotFolder: string
+}): { settings?: StationSettings } | { lines: string[] } {
+	const { identity, lotFolder } = params
+	const { worktree, name: lot, simulated } = identity
+	if (simulated || worktree === null || !existsSync(worktree)) return {}
+	function refusalOf({ template, problem = '' }: { template: string; problem?: string }) {
+		return { lines: [fillMessage({ template, values: { verb: STATION_VERB, lot, problem } })] }
+	}
+	const pin = settingsPinOf({ root: worktree })
+	if ('refused' in pin)
+		return refusalOf({ template: STATION_SETTINGS_REFUSALS.refused, problem: pin.refused })
+	const read = readSettingsRecords({ lotFolder })
+	if ('refused' in read) {
+		const { noPin, unreadable } = STATION_SETTINGS_REFUSALS
+		return refusalOf({
+			template: read.kind === 'no-pin' ? noPin : unreadable,
+			problem: read.refused,
+		})
+	}
+	const pinned = pinnedPolicyOf(read)
+	if (pinned === undefined) {
+		const commonFolder = commonFolderOfLotFolder(lotFolder)
+		if (existsSync(personalRecordsFileOf({ commonFolder, lot }))) {
+			const values = { file: repositoryFileOf({ lotFolder }) }
+			const problem = fillMessage({ template: SETTINGS_PIN_TEXTS.noPin, values })
+			return refusalOf({ template: STATION_SETTINGS_REFUSALS.noPin, problem })
+		}
+	} else if (pinned.policy !== pin.repository.policy)
+		return refusalOf({ template: STATION_SETTINGS_REFUSALS.policyChanged })
+	return { settings: { pin, unpinned: pinned === undefined } }
+}
+
+/** The run lines of a start in the two settings records, after its pin when the lot has none; nothing for an end. */
+function appendRunRecords(params: {
+	settings: StationSettings | undefined
+	event: LotEvent
+	input: LotStateInput
+	lotFolder: string
+}): void {
+	const { settings, event, input, lotFolder } = params
+	if (settings === undefined) return
+	const record = {
+		lotFolder,
+		lot: input.identity.name,
+		commonFolder: commonFolderOfLotFolder(lotFolder),
+		at: event.at,
+		pin: settings.pin,
+	}
+	if (settings.unpinned) appendSettingsRecords({ ...record, entry: { op: 'pin' } })
+	appendSettingsRecords({ ...record, entry: { op: 'run', run: String(event.run) } })
 }
 
 /** The refusal of a start whose worktree skills a sync would change, with that sync. */

@@ -66,6 +66,7 @@ const STRICT: Row[] = [
 		place: 'main',
 		words: [LOT, '--add', 'src/n.ts', '--by', 'person-a', '--reason', 'r'],
 	},
+	{ verb: 'settings', place: 'main', words: [LOT, '--repin', '--by', 'person-a', '--reason', 'r'] },
 	{ verb: 'keep', place: 'worktree', words: [LOT, '--by', 'person-a', '--reason', 'r'] },
 	{ verb: 'unkeep', place: 'main', words: [LOT, '--by', 'person-a', '--reason', 'r'] },
 	{ verb: 'station', place: 'worktree', words: [LOT, 'start', 'implement'] },
