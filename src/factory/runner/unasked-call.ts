@@ -1,4 +1,4 @@
-/** The one judge of a tool call that completed with no permission request. */
+/** The one judge of a tool call that ran without permission. */
 import { UNASKED_KINDS } from './unasked-call.constants.ts'
 
 import type { AcpSessionUpdate } from './runner.types.ts'
@@ -29,15 +29,20 @@ export function isExemptCall(params: { updates: readonly ToolUpdate[]; id: strin
 	return kinds.length > 0 && kinds.every((kind) => UNASKED_KINDS.includes(kind))
 }
 
-/** The first call that completed with no request of its own heard before; undefined when there is none. */
+/**
+ * The first completed call that no one allowed; undefined when there is none. The last request or answer heard for a
+ * call before it completed counts, whatever its kind; with none heard, only a call that only looks may run.
+ */
 export function unaskedCallOf(params: {
 	updates: readonly ToolUpdate[]
 	heard: readonly HeardRequest[]
 }): UnaskedCall | undefined {
 	const { updates, heard } = params
-	const unasked = updates.find(function completedUnasked({ id, status, index }) {
-		if (status !== 'completed' || isExemptCall({ updates, id })) return false
-		return !heard.some((request) => request.id === id && request.index < index)
+	const unasked = updates.find(function ranWithoutPermission({ id, status, index }) {
+		if (status !== 'completed') return false
+		const last = heard.filter((request) => request.id === id && request.index < index).at(-1)
+		if (last === undefined) return !isExemptCall({ updates, id })
+		return last.isWithheld === true
 	})
 	if (unasked === undefined) return undefined
 	return { kind: kindsOf({ updates, id: unasked.id }).join(', ') || 'none' }

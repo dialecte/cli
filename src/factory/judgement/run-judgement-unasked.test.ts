@@ -1,4 +1,4 @@
-/** A judgement of the fake agent and a tool call that completed with no permission request: it gives no answer. */
+/** A judgement of the fake agent and a tool call that ran without permission: it gives no answer. */
 import { join } from 'node:path'
 
 import { agentAliveOf, eventually, promptTextsOf } from '../runner/__tests__/chat-kit.ts'
@@ -112,6 +112,40 @@ describe('runJudgement: a call completed with no request of its own -> no answer
 			refused: 'refused' in report ? report.refused : undefined,
 			prompts: promptTextsOf(fake).length,
 		}).toEqual({ end: UNASKED, refused, prompts })
+	})
+})
+
+describe('runJudgement: a refused look that completes all the same -> no answer', () => {
+	it('the agent ignores the cancel and gives a sound answer -> failed as unasked-call, read, one prompt', async () => {
+		const { run, fake } = judgementRunOf({
+			turns: ({ repository }) => [
+				ignoringTurnOf({
+					steps: [
+						updateStep({
+							sessionUpdate: 'tool_call',
+							status: 'pending',
+							title: 'a read',
+							kind: 'read',
+						}),
+						asked({ kind: 'read', path: join(repository, '..', 'elsewhere.ts') }),
+						updateStep({ sessionUpdate: 'tool_call_update', status: 'completed' }),
+					],
+					text: answerTextOf([SOUND]),
+				}),
+			],
+		})
+
+		const report = await run()
+
+		expect({
+			end: 'end' in report ? report.end : report,
+			prompts: promptTextsOf(fake).length,
+			answers: answeredOptionsOf(fake),
+		}).toEqual({
+			end: { state: 'failed', outcome: { kind: 'unasked-call', callKind: 'read' } },
+			prompts: 1,
+			answers: [{ outcome: { outcome: 'selected', optionId: 'no' } }],
+		})
 	})
 })
 
