@@ -12,7 +12,7 @@ import {
 } from './verb-options.constants.ts'
 
 import type { CommandResult } from '../command-result.types.ts'
-import type { ListedCommandName, UsageOption, VerbOptions } from './command-map.types.ts'
+import type { OptionCheckParams, UsageOption, VerbOptions } from './command-map.types.ts'
 
 /**
  * The usage refusal (exit 2) of a command line holding an option its verb's usage lines do not name, a value
@@ -21,39 +21,49 @@ import type { ListedCommandName, UsageOption, VerbOptions } from './command-map.
  * `--json`, when the verb takes it, the refusal is `{ error, usage, next: null }`, as `health` and `inbox` answer
  * theirs.
  */
-export function unknownOptionRefusal(params: {
-	name: ListedCommandName
-	/** The words after the command's name, its verb first when it has one. */
-	argv: readonly string[]
-	/** The verb the lines without one stand for too (`handover <lots.json>` is `handover write`). */
-	defaultVerb?: string
-	/** Per verb, options no usage line names that the verb still accepts. */
-	hidden?: Readonly<Record<string, readonly string[]>>
-}): CommandResult | undefined {
+export function unknownOptionRefusal(params: OptionCheckParams): CommandResult | undefined {
+	const { name, argv } = params
+	const fault = optionFaultOf(params)
+	if (fault === undefined) return undefined
+	const { options } = readOptionsOf(params)
+	const usage = renderCommandSection({ name, entry: COMMAND_MAP[name] })
+	if (options.flags.includes(JSON_OPTION) && argv.includes(`--${JSON_OPTION}`))
+		return { exitCode: 2, output: jsonOf({ error: fault, usage, next: null }, 2) }
+	return { exitCode: 2, output: textOf([`${name}: ${fault}`, '', ...linesOf(usage)]) }
+}
+
+/** What `unknownOptionRefusal` refuses a command line for, as words; undefined when every option is known. */
+export function optionFaultOf(params: OptionCheckParams): string | undefined {
+	const { options, words, hidden } = readOptionsOf(params)
+	if (words.includes(END_OF_OPTIONS) && !options.endsOptions)
+		return `unknown option ${END_OF_OPTIONS}`
+	const read = readArguments({
+		argv: words,
+		valueOptions: options.valueOptions,
+		flags: [...options.flags, ...hidden],
+	})
+	return typeof read === 'string' ? read : undefined
+}
+
+/** The options of the verb a command line names, its hidden ones, and the words after the verb. */
+function readOptionsOf(params: OptionCheckParams): {
+	options: VerbOptions
+	words: readonly string[]
+	hidden: readonly string[]
+} {
 	const { name, argv } = params
 	const entry = COMMAND_MAP[name]
 	const verbs = commandSurfaceOf({ name, entry }).verbs
 	const verb = verbs.includes(argv[0] ?? '') ? argv[0] : undefined
-	const options = verbOptionsOf({
-		name,
-		usage: entry.usage,
-		accepted: verb === undefined ? [undefined, params.defaultVerb] : [verb],
-	})
-	const words = verb === undefined ? argv : argv.slice(1)
-	const hidden = verb === undefined ? [] : (params.hidden?.[verb] ?? [])
-	const read =
-		words.includes(END_OF_OPTIONS) && !options.endsOptions
-			? `unknown option ${END_OF_OPTIONS}`
-			: readArguments({
-					argv: words,
-					valueOptions: options.valueOptions,
-					flags: [...options.flags, ...hidden],
-				})
-	if (typeof read !== 'string') return undefined
-	const usage = renderCommandSection({ name, entry })
-	if (options.flags.includes(JSON_OPTION) && argv.includes(`--${JSON_OPTION}`))
-		return { exitCode: 2, output: jsonOf({ error: read, usage, next: null }, 2) }
-	return { exitCode: 2, output: textOf([`${name}: ${read}`, '', ...linesOf(usage)]) }
+	return {
+		options: verbOptionsOf({
+			name,
+			usage: entry.usage,
+			accepted: verb === undefined ? [undefined, params.defaultVerb] : [verb],
+		}),
+		words: verb === undefined ? argv : argv.slice(1),
+		hidden: verb === undefined ? [] : (params.hidden?.[verb] ?? []),
+	}
 }
 
 /**

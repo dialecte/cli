@@ -110,6 +110,11 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
     a merge, so run the command again; if still refused, npm run build in the checkout, and while
     that build fails run the checkout's own sources, node <checkout>/src/cli.ts lot …; an installed
     cli and a run from the sources are never stale
+  every verb - an option the verb's usage lines do not name is refused before the verb runs (exit 2,
+    nothing written or pushed), a value option followed by another option needs a value, and a
+    one-dash option is never taken as text; a text that starts with an option's name follows --
+    where the verb takes a text, and stands after a word in a reason of accept, revised, gone,
+    voided, moved and exempt
   streams - every result prints through one writer, standard output for exit 0 and for an answer (a
             lot's state, wait's and result's exits, a forecast's verdict), standard error for every
             other exit (a refusal, a failure such as a forecast record that could not be written),
