@@ -338,6 +338,77 @@ describe('lot report: unknown is never 0', { timeout: STORE_CASE_TIMEOUT }, () =
 	})
 })
 
+describe(
+	'lot report --json: the served model and the cost index',
+	{ timeout: STORE_CASE_TIMEOUT },
+	() => {
+		/** A lot with one implementer run from 10:00 to 10:06, started by `executor`. */
+		function lotWithOneRun(params: { executor: string }) {
+			const lot = createStationLot()
+			appendLotEvents({
+				lot,
+				events: stationRun({
+					run: 'run-served',
+					station: 'implementer',
+					start: '10:00',
+					end: '10:06',
+					startFields: { executor: params.executor, model: 'alpha', tier: 'standard' },
+					endFields: {
+						model: 'maker-alpha-5-6',
+						tokens: { input: 100, output: 20, cacheRead: 3000, cacheWrite: 400 },
+						runner: {
+							session: 'session-r-1',
+							agent: 'agent-a',
+							processStarted: 'started',
+							tokenExactness: 'exact',
+						},
+					},
+				}),
+			})
+			return lot
+		}
+
+		const WEIGHTS = { fast: 1, standard: 4, strong: 16, frontier: 48 }
+
+		it('a command run → the new keys in runs, stations and totals, and the weights used', () => {
+			const lot = lotWithOneRun({ executor: 'command' })
+
+			expect(
+				answerOf(runLot({ cwd: lot.cwd, argv: ['report', lot.name, '--json'], now: REPORT_NOW })),
+			).toMatchObject({
+				exitCode: 0,
+				json: {
+					runs: [
+						{
+							model: 'alpha',
+							servedModel: 'maker-alpha-5-6',
+							served: 'asked',
+							costIndex: { value: 2080, exactness: 'exact' },
+						},
+					],
+					stations: [{ costIndex: { value: 2080, exactness: 'exact' } }],
+					totals: { costIndex: { value: 2080, exact: true, notExact: 0, stations: 1 } },
+					costWeights: WEIGHTS,
+				},
+			})
+		})
+
+		it('a host run alone → the index unknown, never 0, the weights still there', () => {
+			const lot = lotWithOneRun({ executor: 'host' })
+
+			expect(
+				answerOf(runLot({ cwd: lot.cwd, argv: ['report', lot.name, '--json'], now: REPORT_NOW })),
+			).toMatchObject({
+				json: {
+					runs: [{ servedModel: null, served: 'unknown', costIndex: { value: null } }],
+					totals: { costIndex: { value: null, exact: false, notExact: 1, stations: 1 } },
+					costWeights: WEIGHTS,
+				},
+			})
+		})
+	},
+)
+
 describe('lot report: the events file', { timeout: STORE_CASE_TIMEOUT }, () => {
 	it('two damaged lines, two of an unknown kind and a second end of a run → counted in JSON and in the events line', () => {
 		const lot = createRecordedLot({ state: 'committed' })

@@ -1,7 +1,13 @@
 import type { RunnerAttestation } from '../../factory/runner/runner-attestation.types.ts'
 import type { QuestionTime, RunAttributedStep, TimeBreakdown } from './attribute-steps.types.ts'
 import type { LotEvent } from './event.types.ts'
-import type { LotTokenTotals, MoneySum, StationTokenTotal } from './token-totals.types.ts'
+import type { ServedWord } from './served-model.types.ts'
+import type {
+	LotTokenTotal,
+	LotTokenTotals,
+	MoneySum,
+	StationTokenTotal,
+} from './token-totals.types.ts'
 import type { MutationRunTime, SuiteReport, WorktreeRecordTimes } from './unrecorded-steps.types.ts'
 
 /** The lot's identity fields the report prints. */
@@ -86,6 +92,12 @@ export type StationRunRow = {
 	effort: string | null
 	session: string | null
 	tokens: StationTokenTotal
+	/** The model that answered, of a command run alone; `null` otherwise. */
+	servedModel: string | null
+	/** Whether the served model is the one the start set. */
+	served: ServedWord
+	/** The parts that cost times the tier's weight; `unknown` unless served as asked. */
+	costIndex: StationTokenTotal
 	money: { amount: number; currency: string } | null
 	time: RunTime
 	verdict: string | null
@@ -102,6 +114,8 @@ export type StationRunsSummary = {
 	runs: StationRunRow[]
 	tokens: LotTokenTotals
 	money: MoneySum[]
+	/** The runs' cost indexes added. */
+	costIndex: LotTokenTotal
 	agents: AgentCount[]
 }
 
@@ -112,6 +126,8 @@ export type StationRow = {
 	/** Exact when every run is exact, unknown when none reported, else at least. */
 	tokens: StationTokenTotal
 	money: MoneySum[]
+	/** The runs' cost indexes summed, as the tokens are. */
+	costIndex: StationTokenTotal
 	/** Seconds: each run's `seconds` summed; `null` when no run has one. */
 	seconds: number | null
 	agents: AgentCount[]
@@ -153,6 +169,7 @@ export type LotReport = {
 	totals: {
 		tokens: LotTokenTotals
 		money: MoneySum[]
+		costIndex: LotTokenTotal
 		time: TimeBreakdown
 	}
 	agents: AgentCount[]

@@ -1128,12 +1128,17 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   report - reads files only (no git, no process, nothing written): the lot's stations, tokens,
            money, time, suites per station by time, heavy steps, folders and review rounds from its
            events.jsonl, transitions, ledger and cards.log; a number nobody reported is unknown,
-           never 0, and a step family whose runs may be unrecorded reads unknown with the reason;
-           --feature lists every lot of that feature in every store (simulated ones counted apart,
-           listed by --simulated; a lot whose folder is gone is read from its cards.log line), a
-           kept lot marked kept; next: the lot's own next command, for a committed or canceled lot
-           kept on purpose whose worktree or branch is left lot unkeep (prune would keep
-           everything); a kept lot adds a kept line and kept in --json
+           never 0; a run's model is the one that served it, (asked <model>) behind it when it
+           differs from the one set; the agents line holds the cost index when a run has one: (input
+           + output + cache write) x the asked tier's weight (fast 1, standard 4, strong 16,
+           frontier 48), for a command run served as asked only; --json holds per run servedModel,
+           served (asked, mixed, other, unknown) and costIndex, costIndex per station and in totals,
+           and the weights used in costWeights; a step family whose runs may be unrecorded reads
+           unknown with the reason; --feature lists every lot of that feature in every store
+           (simulated ones counted apart, listed by --simulated; a lot whose folder is gone is read
+           from its cards.log line), a kept lot marked kept; next: the lot's own next command, for a
+           committed or canceled lot kept on purpose whose worktree or branch is left lot unkeep
+           (prune would keep everything); a kept lot adds a kept line and kept in --json
   report --kept - every lot kept on purpose of every store of the list and of the folder it runs
     from, real, simulated and damaged, each read once and filtered on its keep first: <name>
     <state>  kept since <date> by <who>: <why>  · worktree present|gone|unknown · branch
@@ -1959,8 +1964,14 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
     when none, and always for the steps the orchestration runs; a step a person runs by hand during a
     station lands on that station); the heavy steps, the folders (worktree add, throwaways, trash), the review
     rounds from the findings ledger, the events counted (damaged, duplicates, unknown kinds) and the next
-    command. A run whose runner saw a turn without usage or with a usage part left out, or a run of the
-    command executor whose end holds no `runner`
+    command. The model column names the model that served a run of the command executor, with `(asked <model>)`
+    behind it when it differs from the one its start set (`maker-gamma-5-5 (asked alpha)`). The agents line adds
+    the cost index when some run has one: (input + output + cache write) times the weight of the asked tier
+    (`fast` 1, `standard` 4, `strong` 16, `frontier` 48), only for a run served by the model set; a host run,
+    or a run started without `--model`, has none. In `--json` each run holds `servedModel`, `served` (`asked`,
+    `mixed`, `other` or `unknown`) and `costIndex`, each station and `totals` hold `costIndex`, and
+    `costWeights` holds the weights used. A run whose runner saw a turn without usage or with a usage part left
+    out, or a run of the command executor whose end holds no `runner`
     record (a `--fallback print` run), shows its tokens as a lower bound; a relay line names the runs a reader of the
     relay acted on. A number nobody reported is `unknown` in the text and `null` in `--json`, never 0. A step family
     reads unknown, with the reason, when the worktree's cli writes no step events, when a record of a step has no run

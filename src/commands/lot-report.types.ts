@@ -1,4 +1,5 @@
 import type { LotStatusKept } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
+import type { TIER_WEIGHTS } from '../lib/events/cost-index.constants.ts'
 import type { LotReport } from '../lib/events/lot-report.types.ts'
 import type { FieldSum, LotTokenTotal } from '../lib/events/token-totals.types.ts'
 import type { SuiteReport } from '../lib/events/unrecorded-steps.types.ts'
@@ -31,8 +32,11 @@ export type LotReportJson = Pick<
 			total: LotTokenTotal
 		}
 		money: LotReport['totals']['money']
+		costIndex: LotReport['totals']['costIndex']
 		time: LotReport['totals']['time']
 	}
+	/** The weight per tier the cost indexes were computed with. */
+	costWeights: typeof TIER_WEIGHTS
 	/** The families of the lot's worktree, flat. */
 	suites: SuiteReport['families']
 	/** The families of the review throwaways, flat. */

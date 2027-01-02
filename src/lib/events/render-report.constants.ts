@@ -33,6 +33,12 @@ export const STATION_COLUMNS: readonly string[] = [
 	'skills',
 ]
 
+/** Behind the served model when it is not the one set. */
+export const ASKED_MODEL_TEXT = '(asked {model})'
+
+/** Before the lot's cost index on the `agents` line. */
+export const COST_INDEX_LABEL = 'index'
+
 /** The index of the suites column: a `shared` or `outside stations` row starts its suites there. */
 export const SUITES_COLUMN = 8
 
