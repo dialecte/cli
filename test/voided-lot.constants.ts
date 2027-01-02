@@ -19,3 +19,29 @@ export const A4_CASE = {
 	name: A4_LABEL.slice(`${RETIRE_FILE}::`.length),
 	project: '',
 }
+
+/** After the void: `lot accept`, the `tdd red` that judges the case again, the runs after it. */
+export const VOIDED_ACCEPT_AT = new Date('2026-11-24T10:10:00.000Z')
+export const VOIDED_RED_AGAIN_AT = new Date('2026-11-24T10:05:00.000Z')
+export const VOIDED_ACCEPTED_AT = new Date('2026-11-24T10:15:00.000Z')
+export const VOIDED_GREEN_AT = new Date('2026-11-24T10:20:00.000Z')
+
+/** The reason the accept gives. */
+export const VOIDED_ACCEPT_REASON = 'the case is a guard: the lot base does it already'
+
+/** A4 moved twice (B, C), its describe renamed and its call unchanged, and the reason the move is declared with. */
+export const MOVED_B_DESCRIBE = 'sums'
+export const MOVED_C_DESCRIBE = 'totals'
+const A4_TITLE = A4_LABEL.slice(A4_LABEL.lastIndexOf(' > ') + ' > '.length)
+export const MOVED_B_LABEL = `${RETIRE_FILE}::${MOVED_B_DESCRIBE} > ${A4_TITLE}`
+export const MOVED_C_LABEL = `${RETIRE_FILE}::${MOVED_C_DESCRIBE} > ${A4_TITLE}`
+export const MOVED_ENTRY_REASON = 'the describe was renamed'
+
+/** The times of the moved lot's runs, after A4's red at `A4_RED_AT`. */
+export const MOVED_B_RED_AT = new Date('2026-11-24T09:40:00.000Z')
+export const MOVED_B_AGAIN_AT = new Date('2026-11-24T10:05:00.000Z')
+export const MOVED_B_OWN_RED_AT = new Date('2026-11-24T10:10:00.000Z')
+export const MOVED_C_RED_AT = new Date('2026-11-24T10:20:00.000Z')
+export const MOVED_GREEN_AT = new Date('2026-11-24T10:30:00.000Z')
+export const MOVED_GONE_AT = new Date('2026-11-24T10:40:00.000Z')
+export const MOVED_LAST_GREEN_AT = new Date('2026-11-24T10:50:00.000Z')

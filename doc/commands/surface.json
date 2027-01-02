@@ -116,6 +116,7 @@
 				"accept",
 				"revised",
 				"gone",
+				"voided",
 				"moved",
 				"mutation",
 				"finding",

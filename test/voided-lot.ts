@@ -1,7 +1,8 @@
 /**
  * The lot `lot voided` acts on: A4 red on the buggy production through the real `tdd red`, its case still in its file.
  * With `revised`, A4 is then revised in place inside a running test-writer station (`lot revised`) to a body that passes
- * on the lot base, and `tdd red` refuses it. The verb is called only through `runLotCommand`.
+ * on the lot base, and `tdd red` refuses it. With `base: 'fixed'` the lot base is right, A4 was red against the lot's own
+ * broken production, and the production is put right before the revision. The verb is called only through `runLotCommand`.
  */
 import { basename } from 'node:path'
 
@@ -14,6 +15,7 @@ import {
 	RETIRE_AT,
 	RETIRE_BUGGY,
 	RETIRE_FILE,
+	RETIRE_FIXED,
 	RETIRE_PRODUCTION,
 	SUM_CALL,
 } from './retire-lot.constants.ts'
@@ -35,12 +37,12 @@ import type { StrandedLot } from './retire-lot.types.ts'
  * to the base bytes; `revised` runs the revision and the refused `tdd red` after the red.
  */
 export async function voidedLotOf(
-	params: { revised?: boolean; committedCall?: string } = {},
+	params: { revised?: boolean; committedCall?: string; base?: 'buggy' | 'fixed' } = {},
 ): Promise<StrandedLot> {
 	const committedCalls = params.committedCall === undefined ? [] : [params.committedCall]
 	const lot = await rebuiltLot({
 		committed: {
-			[RETIRE_PRODUCTION]: RETIRE_BUGGY,
+			[RETIRE_PRODUCTION]: params.base === 'fixed' ? RETIRE_FIXED : RETIRE_BUGGY,
 			[RETIRE_FILE]: retireTestOf([SUM_CALL, ...committedCalls]),
 		},
 		source: { canned: true },
@@ -53,6 +55,8 @@ export async function voidedLotOf(
 	const name = basename(lot.lotFolder)
 	await tddIn({ cwd: lot.worktree, argv: ['red'], now: A4_RED_AT })
 	if (params.revised !== true) return { lot, name }
+	if (params.base === 'fixed')
+		writeFiles({ root: lot.worktree, files: { [RETIRE_PRODUCTION]: RETIRE_FIXED } })
 	await verbOf({
 		cwd: lot.worktree,
 		argv: ['station', name, 'start', 'test-writer', '--step', '1'],

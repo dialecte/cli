@@ -171,7 +171,7 @@ import {
 } from '../lib/tdd/production-states.ts'
 import { pythonBaseTextsOf } from '../lib/tdd/python-case.ts'
 import { applyMoves, readMoves } from '../lib/tdd/read-moves.ts'
-import { readRetiredRedsOf } from '../lib/tdd/retired-reds.ts'
+import { readRetiredRedsOf, retiredCutOf, sourcesUpToRetired } from '../lib/tdd/retired-reds.ts'
 import {
 	guardCasesOf,
 	guardRunCaseOf,
@@ -2439,7 +2439,8 @@ function ownCodeOf(params: {
  * earlier case (`findMovedFroms`; a file entry speaks only for the cases of the change) whose last counted red froze the
  * case's test call under its earlier name and every changed test code it depends on as it is now carries; none: a
  * refusal naming why (a case entry's earlier case holds no red, an earlier red froze another call or other test code),
- * or nothing when only file entries whose earlier files hold no red of it name the case (the normal path).
+ * or nothing when only file entries whose earlier files hold no red of it name the case (the normal path). A case the
+ * lot retired carries nothing, nor does a title behind a retired one (`sourcesUpToRetired`).
  */
 function readMovedCarries(params: {
 	context: TddContext
@@ -2471,9 +2472,12 @@ function readMovedCarries(params: {
 	for (const testCase of params.cases) {
 		if (testCase.state !== 'passed') continue
 		if (countedOf(idOf(testCase)).some((receipt) => PROOF_KINDS.includes(receipt.kind))) continue
-		const froms = findMovedFroms({ entries: params.moves, testCase, known }).filter(
-			({ entry }) => isCaseForm(entry.to) || testCase.ofChange,
-		)
+		// a case the lot retired carries nothing: its own red is not brought back from an earlier title
+		if (retiredCutOf({ retired: context.retired, testCase: idOf(testCase) })) continue
+		const froms = sourcesUpToRetired({
+			sources: findMovedFroms({ entries: params.moves, testCase, known }),
+			retired: context.retired,
+		}).filter(({ entry }) => isCaseForm(entry.to) || testCase.ofChange)
 		const carry = movedCarryOf({ ...params, testCase, froms, countedOf })
 		if (carry) carries.set(caseLabel(testCase), carry)
 	}

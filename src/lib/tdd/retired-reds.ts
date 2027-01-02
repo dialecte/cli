@@ -56,6 +56,21 @@ export function appendRetiredLine(params: { lotFolder: string; line: RetiredRedL
 	appendStoreLine({ file: join(params.lotFolder, STORE_FILES.retirements), line: params.line })
 }
 
+/**
+ * The earlier titles of a moved case, nearest first, up to the first one a person retired: that title itself stays a
+ * source (a red taken after its retirement moves on), none behind it does.
+ */
+export function sourcesUpToRetired<Source extends { from: TestCaseId }>(params: {
+	sources: readonly Source[]
+	retired: readonly RetiredRed[]
+}): Source[] {
+	const { sources, retired } = params
+	const first = sources.findIndex(
+		(source) => retiredCutOf({ retired, testCase: source.from }) !== undefined,
+	)
+	return first === -1 ? [...sources] : sources.slice(0, first + 1)
+}
+
 /** The cut of a case: the latest `through` of its retirements; undefined when none retires it. */
 export function retiredCutOf(params: {
 	retired: readonly RetiredRed[]

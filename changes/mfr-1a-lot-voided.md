@@ -1,0 +1,3 @@
+### Added
+
+- `lot voided <case> <reason> --by <who> --lot <lot>`: a person voids the red of a case that is still in its test file, one that proves nothing or no longer stands for the case. Every receipt of the case written up to then is skipped, so the case reads as never run: `tdd red` proves it again, or finds that it passes on the lot base and `lot accept` can record it, or a person accepts it. A voided red is not carried back to the case, or past it, through a `lot moved` entry. A case that left its test file is still `lot gone`'s, and `lot gone` on a case still listed now names `lot voided`.

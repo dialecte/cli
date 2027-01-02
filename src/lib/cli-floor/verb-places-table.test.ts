@@ -111,6 +111,20 @@ describe('VERB_PLACES', () => {
 		).toEqual(NAMELESS.map(() => expect.arrayContaining(['verb'])))
 	})
 
+	it('voided has the rows of gone: --by from the main checkout with the signer route, else anywhere, checked by the verb', () => {
+		expect(ROWS.filter((row) => row.verb === 'voided')).toEqual([
+			{
+				command: 'lot',
+				verb: 'voided',
+				form: '--by',
+				place: 'main',
+				checkedBy: 'verb',
+				signerRoute: true,
+			},
+			{ command: 'lot', verb: 'voided', place: 'anywhere', checkedBy: 'verb' },
+		])
+	})
+
 	it('prime is a plain anywhere row: a reader, run from the worktree or the main checkout', () => {
 		expect(ROWS.filter((row) => row.verb === 'prime')).toEqual([
 			{ command: 'lot', verb: 'prime', place: 'anywhere' },

@@ -89,6 +89,15 @@ export const VERB_PLACES = [
 		signerRoute: true,
 	},
 	{ command: 'lot', verb: 'gone', place: 'anywhere', checkedBy: 'verb' },
+	{
+		command: 'lot',
+		verb: 'voided',
+		form: '--by',
+		place: 'main',
+		checkedBy: 'verb',
+		signerRoute: true,
+	},
+	{ command: 'lot', verb: 'voided', place: 'anywhere', checkedBy: 'verb' },
 	{ command: 'lot', verb: 'moved', place: 'anywhere', checkedBy: 'verb' },
 	{ command: 'lot', verb: 'mutation', place: 'anywhere', checkedBy: 'verb' },
 ] as const satisfies readonly VerbPlaceRow[]
