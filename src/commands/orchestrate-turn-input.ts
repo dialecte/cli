@@ -8,7 +8,7 @@ import { basename, join, resolve } from 'node:path'
 import { sha256Of } from '../lib/corpus/corpus-lock.ts'
 import { errorTextOf } from '../lib/error-reason.ts'
 import { findBaseBranchRef } from '../lib/gate/gate-base.ts'
-import { isInWorkTree, readGit } from '../lib/git.ts'
+import { readGit } from '../lib/git.ts'
 import { readStoreEntries } from '../lib/handover/handover-store-read.ts'
 import { readStartDiskFree } from '../lib/heavy/disk-floor.ts'
 import { readMachineLoad } from '../lib/heavy/machine-load.ts'
@@ -18,6 +18,7 @@ import { readPersonQueue } from '../lib/orchestrator/read-person-queue.ts'
 import { turnInputLinesOf } from '../lib/orchestrator/turn-input.ts'
 import { readPackageJson } from '../lib/package-json.ts'
 import { textOf } from '../lib/print/print.ts'
+import { workTreeTopOf } from '../lib/review-rounds/worktree-state.ts'
 import { isOpenRealLot, readCheckedLotState } from '../lib/store/lot-records.ts'
 import { listLotFolderNames, locateStore } from '../lib/store/store-folder.ts'
 import { lotStatusOfInput } from './lot-status.ts'
@@ -65,9 +66,11 @@ function documentAnswer(params: {
 	queue: PersonQueueRead | undefined
 }): CommandResult {
 	const { run, texts, queue } = params
-	const { root, role, host } = run
-	if (!isInWorkTree(root)) {
-		const values = { repository: root }
+	const { role, host } = run
+	// every read is of the whole work tree, whichever folder of it was named
+	const root = workTreeTopOf(run.root)
+	if (root === undefined) {
+		const values = { repository: run.root }
 		const reason = fillMessage({ template: TURN_INPUT_REFUSALS.noRepository, values })
 		return refused({ exitCode: 1, reason })
 	}
@@ -95,7 +98,9 @@ function documentAnswer(params: {
 
 /** The newest commits of the base ref, each as its short hash and subject. */
 function commitsOf(params: { root: string; ref: string }): readonly string[] {
-	const args = ['log', `-${TURN_INPUT_COMMIT_COUNT}`, '--format=%h %s', params.ref, '--']
+	const count = `-${TURN_INPUT_COMMIT_COUNT}`
+	// a configured signature check would add its own lines among the commits
+	const args = ['log', count, '--no-show-signature', '--format=%h %s', params.ref, '--']
 	return readGit({ root: params.root, args }).split('\n').filter(Boolean)
 }
 

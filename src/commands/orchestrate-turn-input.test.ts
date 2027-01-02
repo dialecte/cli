@@ -1,6 +1,6 @@
 /** `orchestrate turn-input`: scratch repositories and stores, a fake host, the printed document whole. */
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
 import { createBriefWorkspace, writeStoreLot } from '../../test/brief-workspace.ts'
@@ -385,6 +385,157 @@ describe('orchestrate turn-input, the document', () => {
 				'Sign nothing unread.',
 				`>>> end of rules sha256 ${hashOf(RULES)}`,
 			].join('\n'),
+		})
+	})
+})
+
+/** The turn of the steward over `--repository`, with the two texts it needs and nothing else handed. */
+function stewardTurn(params: { repository: string; host: HostAdapter }) {
+	const files = temporaryFolder('dialecte-turn-input-')
+	writeFileSync(join(files, 'arrived.md'), 'nothing new\n')
+	writeFileSync(join(files, 'rules.md'), RULES)
+	return runOrchestrate({
+		cwd: files,
+		argv: [
+			'turn-input',
+			'--role',
+			'steward',
+			'--rules',
+			'rules.md',
+			'--arrived',
+			'arrived.md',
+			'--repository',
+			params.repository,
+		],
+		environment: {},
+		home: '/home-none',
+		host: params.host,
+		now: NOW,
+		machine: { loadAverage: 0 },
+	})
+}
+
+/** The document of `stewardTurn` with no open change request and no queue. */
+function stewardDocument(params: {
+	repository: string
+	commits: readonly string[]
+	lots: string
+}): string {
+	return [
+		'1. turn',
+		'role: steward',
+		'time: 2027-01-02T10:00:00.000Z',
+		`repository: ${params.repository}`,
+		`head: ${git({ root: params.repository, args: ['rev-parse', 'HEAD'] }).trim()}`,
+		'',
+		'2. open change requests',
+		'no open change request',
+		'',
+		'3. newest commits of the base branch as last fetched',
+		...params.commits.map((subject) => `- "${subject}"`),
+		'',
+		'4. open lots',
+		params.lots,
+		'',
+		'5. waiting for the person',
+		'no queue given',
+		'',
+		'6. this machine',
+		'load: 0.0',
+		'free disk: 1024.0 GB',
+		'',
+		TEXTS_TITLE,
+		`<<< arrived "arrived.md" sha256 ${hashOf('nothing new\n')}`,
+		'nothing new',
+		`>>> end of arrived sha256 ${hashOf('nothing new\n')}`,
+		`<<< rules "rules.md" sha256 ${hashOf(RULES)}`,
+		'Sign nothing unread.',
+		`>>> end of rules sha256 ${hashOf(RULES)}`,
+	].join('\n')
+}
+
+/** The hashes and subjects of `ref`, newest first, whatever the repository says of signatures. */
+function subjectsOf(params: { root: string; ref: string }): string[] {
+	const args = ['log', '--no-show-signature', '--format=%h %s', params.ref]
+	return git({ root: params.root, args }).trim().split('\n')
+}
+
+/** Puts a commit holding a signature header on the branch checked out, written as an object of its own. */
+function commitSigned(params: { root: string; subject: string }): void {
+	const { root } = params
+	const person = 'Scratch <scratch@example.com> 1700000000 +0000'
+	const object = [
+		`tree ${git({ root, args: ['rev-parse', 'HEAD^{tree}'] }).trim()}`,
+		`parent ${git({ root, args: ['rev-parse', 'HEAD'] }).trim()}`,
+		`author ${person}`,
+		`committer ${person}`,
+		'gpgsig -----BEGIN PGP SIGNATURE-----',
+		' ',
+		' c2lnbmVk',
+		' -----END PGP SIGNATURE-----',
+		'',
+		`${params.subject}\n`,
+	].join('\n')
+	const file = join(temporaryFolder('dialecte-signed-'), 'commit')
+	writeFileSync(file, object)
+	const id = git({ root, args: ['hash-object', '-t', 'commit', '-w', file] }).trim()
+	git({ root, args: ['update-ref', 'HEAD', id] })
+}
+
+describe('orchestrate turn-input, the repository it reads', () => {
+	it('--repository a subfolder of a repository whose base branch is configured -> the view of the whole repository', () => {
+		const workspace = createBriefWorkspace()
+		const repository = realpathSync(workspace.repository)
+		const manifest = JSON.stringify({ dialecte: { baseBranch: 'develop' } })
+		writeFileSync(join(repository, 'package.json'), manifest)
+		git({ root: repository, args: ['add', 'package.json'] })
+		commit({ root: repository, subject: 'chore: name the base branch' })
+		git({ root: repository, args: ['checkout', '-q', '-b', 'develop'] })
+		commit({ root: repository, subject: 'fix: only on develop' })
+		git({ root: repository, args: ['checkout', '-q', 'main'] })
+		const open = writeStoreLot({
+			workspace,
+			name: '0848-cli-nine',
+			scope: ['src/'],
+			repository,
+		})
+		const subfolder = join(repository, 'docs')
+		mkdirSync(subfolder, { recursive: true })
+		const roots = askedRoots()
+
+		const answer = stewardTurn({ repository: subfolder, host: hostWith({ roots }) })
+
+		expect({ answer, listed: roots.listed }).toEqual({
+			answer: {
+				exitCode: 0,
+				output: stewardDocument({
+					repository,
+					commits: subjectsOf({ root: repository, ref: 'develop' }),
+					lots: openLotLineOf(open),
+				}),
+			},
+			listed: new Set([repository]),
+		})
+	})
+
+	it('log.showSignature set and a signed commit on the base -> part 3 lists the commits alone', () => {
+		const repository = realpathSync(createScratchRepository())
+		commitSigned({ root: repository, subject: 'feat: signed' })
+		const verifier = join(temporaryFolder('dialecte-verifier-'), 'verifier')
+		writeFileSync(verifier, '#!/bin/sh\necho "gpg: no public key" >&2\nexit 1\n')
+		chmodSync(verifier, 0o755)
+		git({ root: repository, args: ['config', 'gpg.program', verifier] })
+		git({ root: repository, args: ['config', 'log.showSignature', 'true'] })
+
+		const answer = stewardTurn({ repository, host: hostWith() })
+
+		expect(answer).toEqual({
+			exitCode: 0,
+			output: stewardDocument({
+				repository,
+				commits: subjectsOf({ root: repository, ref: 'main' }),
+				lots: 'no open lot',
+			}),
 		})
 	})
 })
