@@ -8,6 +8,7 @@ import {
 	LOT_HIDDEN_OPTIONS,
 	LOT_OPTION_CHECKED_VERBS,
 	LOT_OPTION_REFUSAL,
+	LOT_REMOVE_NOT_FIRST,
 	LOT_REMOVE_VERBS,
 	OPTION_WORD_PATTERN,
 } from './lot-options.constants.ts'
@@ -17,17 +18,20 @@ import type { CommandResult } from '../lib/command-result.types.ts'
 
 /**
  * The refusal (exit 2) of a `lot` line, its verb first: a value option followed by an option word, or a one-dash option
- * given as a word, for every verb; an option the verb does not take, for `LOT_OPTION_CHECKED_VERBS`. Undefined when the
- * verb may run.
+ * given as a word, for every verb; an option the verb does not take, for `LOT_OPTION_CHECKED_VERBS`; then, for
+ * `LOT_REMOVE_VERBS`, a `--remove` that is not the first word. Undefined when the verb may run, and for a line of those
+ * verbs whose first word is `--remove`, which is not checked.
  */
 export function lotOptionRefusalOf(params: { argv: readonly string[] }): CommandResult | undefined {
 	const [verb = '', ...words] = params.argv
-	if (LOT_REMOVE_VERBS.includes(verb) && words[0] === LOT_REMOVE_OPTION) return undefined
+	const isRemoveVerb = LOT_REMOVE_VERBS.includes(verb)
+	if (isRemoveVerb && words[0] === LOT_REMOVE_OPTION) return undefined
 	const fault =
 		wordFaultOf({ verb, words }) ??
 		(LOT_OPTION_CHECKED_VERBS.includes(verb)
 			? optionFaultOf({ name: 'lot', argv: params.argv, hidden: LOT_HIDDEN_OPTIONS })
-			: undefined)
+			: undefined) ??
+		(isRemoveVerb && words.includes(LOT_REMOVE_OPTION) ? LOT_REMOVE_NOT_FIRST : undefined)
 	if (fault === undefined) return undefined
 	return lotRefusalExit({
 		lines: [fillMessage({ template: LOT_OPTION_REFUSAL, values: { verb, fault } })],

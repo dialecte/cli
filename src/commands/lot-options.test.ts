@@ -219,6 +219,17 @@ describe(
 				})
 			},
 		)
+
+		it('12 moved a.ts --remove b.ts, in a package → exit 2 with the one line, no lot.json written', async () => {
+			const lot = lotOf({ inPackage: true })
+
+			const ran = await ranOn({ lot, line: inWorktree('moved', 'a.ts', '--remove', 'b.ts') })
+
+			expect({ result: ran.result, after: ran.after }).toEqual({
+				result: refusalOf({ verb: 'moved', fault: '--remove comes first' }),
+				after: ran.before,
+			})
+		})
 	},
 )
 
@@ -304,6 +315,21 @@ describe(
 				exitCode: ran.result.exitCode,
 				records: Object.values(ran.after.lotFolder).some((text) =>
 					text.includes('--json is ignored'),
+				),
+				working: lotStateNameOf(lot) === 'working',
+			}).toEqual({ exitCode: 0, records: true, working: false })
+		})
+
+		it('8b stop <lot> --reason "--dry-run=true is ignored" → stopped, that text its reason (guard)', async () => {
+			const lot = lotOf()
+			const reason = '--dry-run=true is ignored'
+
+			const ran = await ranOn({ lot, line: inWorktree('stop', LOT, '--reason', reason) })
+
+			expect({
+				exitCode: ran.result.exitCode,
+				records: Object.values(ran.after.lotFolder).some((text) =>
+					text.includes(JSON.stringify(reason)),
 				),
 				working: lotStateNameOf(lot) === 'working',
 			}).toEqual({ exitCode: 0, records: true, working: false })

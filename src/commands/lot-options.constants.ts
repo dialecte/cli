@@ -20,6 +20,9 @@ export const LOT_OPTION_CHECKED_VERBS: readonly string[] = [
 /** The verbs whose `--remove <entry>` form reads its entry as it stands, one an older cli wrote as an option too. */
 export const LOT_REMOVE_VERBS: readonly string[] = Object.keys(LOT_REMOVE_KEYS)
 
+/** The fault of a `--remove` written after another word, which the verb would take for a text. */
+export const LOT_REMOVE_NOT_FIRST = '--remove comes first'
+
 /**
  * The options a `lot` verb accepts that no usage line names: `land --draft`, which answers its own refusal, and
  * `land --json`, which the busy refusal prints.
