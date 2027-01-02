@@ -1,7 +1,7 @@
 /**
- * What a person line would do if run now (P5, `lineReadinessOf`): its form is read first (`lineFormOf`), then the verb's own readers
- * judge it without running it. A refusal reads as the verb prints it for the same words, the host is not asked for
- * anything the verb would not ask first, and nothing is written.
+ * What a person line would do if run now (P5, `lineReadinessOf`): its form is read first (`lineFormOf`), then the
+ * verb's own readers judge it without running it. A refusal reads as the verb prints it for the same words, the host
+ * is not asked for anything the verb would not ask first, and nothing is written.
  */
 import { placeRefusalOf } from '../lib/cli-floor/verb-places.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'

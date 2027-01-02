@@ -2,7 +2,7 @@
  * The form of a person line (`lineFormOf`): `cd <absolute path> && <this cli> ...` and nothing else gives its folder
  * and the words after the cli's own, quotes taken off; every other text gives the one reason it is refused with.
  */
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../test/scratch-repository.ts'
@@ -72,6 +72,7 @@ function writeCliPackage(folder: string): void {
 function writeInstallingPackage(folder: string): void {
 	writeAt({ root: folder, path: 'package.json', text: JSON.stringify({ name: 'pkg-a' }) })
 	writeCliPackage(join(folder, 'node_modules/@dialecte/cli'))
+	chmodSync(join(folder, 'node_modules/@dialecte/cli/dist/cli.js'), 0o755)
 	mkdirSync(join(folder, 'node_modules/.bin'), { recursive: true })
 	symlinkSync('../@dialecte/cli/dist/cli.js', join(folder, 'node_modules/.bin/dialecte'))
 }
@@ -149,6 +150,14 @@ const TAKEN: Record<string, Taken> = {
 		line: (world) => {
 			symlinkSync(join(world.cli, 'dist/cli.js'), join(world.folder, 'judge.js'))
 			return `cd ${world.folder} && node judge.js ${APPROVE}`
+		},
+		folder: repoOf,
+		words: APPROVE_WORDS,
+	},
+	'F3 node with ./inspect, a path and not the debugger command': {
+		line: (world) => {
+			symlinkSync(join(world.cli, 'dist/cli.js'), join(world.folder, 'inspect'))
+			return `cd ${world.folder} && node ./inspect ${APPROVE}`
 		},
 		folder: repoOf,
 		words: APPROVE_WORDS,
@@ -466,6 +475,20 @@ const REFUSED: Record<string, Refused> = {
 	'F28 U+2003': { line: approveWith("--reason 'a\u2003'"), reason: HIDDEN },
 	'F28 U+3000': { line: approveWith("--reason 'a\u3000'"), reason: HIDDEN },
 	'F28 a lone surrogate': { line: approveWith("--reason 'a\uD800'"), reason: HIDDEN },
+	"F31 node's debugger command inspect, a link of that name in the folder": {
+		line: (world) => {
+			symlinkSync(join(world.cli, 'dist/cli.js'), join(world.folder, 'inspect'))
+			return `cd ${world.folder} && node inspect ${APPROVE}`
+		},
+		reason: NOT_THIS_CLI,
+	},
+	"F31 node's debugger command inspect, in quotes": {
+		line: (world) => {
+			symlinkSync(join(world.cli, 'dist/cli.js'), join(world.folder, 'inspect'))
+			return `cd ${world.folder} && node 'inspect' ${APPROVE}`
+		},
+		reason: NOT_THIS_CLI,
+	},
 	'F31 a file that starts with -': {
 		line: (world) => {
 			symlinkSync(join(world.cli, 'dist/cli.js'), join(world.folder, '-v'))

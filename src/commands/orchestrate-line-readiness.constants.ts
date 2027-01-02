@@ -62,11 +62,14 @@ export const LINE_DOT_PARTS: readonly string[] = ['.', '..']
 /** The word that runs the cli's file. */
 export const LINE_NODE_WORD = 'node'
 
+/** The word after `node` that is its debugger command, not a file. */
+export const LINE_NODE_DEBUGGER_WORD = 'inspect'
+
 /** What keeps `npx` from fetching a package. */
 export const LINE_NPX_OPTION = '--no-install'
 
 /** The project file of npm's settings, which can change what `npx` runs. */
 export const NPM_SETTINGS_FILE = '.npmrc'
 
-/** What npm cuts a `bin` key at: the bin is named by the last part. */
-export const BIN_KEY_SEPARATOR_PATTERN = /[/\\:]/
+/** What npm reads as `/` in a `bin` key before it takes the key's base name as the bin's name. */
+export const BIN_KEY_SEPARATOR_PATTERN = /[\\:]/g

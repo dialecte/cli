@@ -2,7 +2,7 @@
  * What `npx --no-install dialecte` would run in a folder (`npxRunsTheCli`): true only where npm would run the bin of
  * `@dialecte/cli`. Every folder is built from small files and links; npm is never started.
  */
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { temporaryFolder } from '../../test/scratch-repository.ts'
@@ -31,6 +31,7 @@ function install(params: { folder: string; name?: string }): void {
 	const installed = join(params.folder, 'node_modules', name)
 	writeManifest({ folder: installed, manifest: { ...CLI_MANIFEST, name } })
 	writeAt({ root: installed, path: 'dist/cli.js' })
+	chmodSync(join(installed, 'dist/cli.js'), 0o755)
 	mkdirSync(join(params.folder, 'node_modules/.bin'), { recursive: true })
 	symlinkSync(`../${name}/dist/cli.js`, join(params.folder, 'node_modules/.bin/dialecte'))
 }
@@ -83,6 +84,20 @@ const DOES_NOT_RUN: Record<string, Build> = {
 	'F27 a bin key x/dialecte': installing({ name: 'pkg-a', bin: { 'x/dialecte': 'x.js' } }),
 	'F27 a bin key x\\dialecte': installing({ name: 'pkg-a', bin: { 'x\\dialecte': 'x.js' } }),
 	'F27 a bin key x:dialecte': installing({ name: 'pkg-a', bin: { 'x:dialecte': 'x.js' } }),
+	'F27 a bin key dialecte/': installing({ name: 'pkg-a', bin: { 'dialecte/': 'x.js' } }),
+	'F27 a bin key x/dialecte/': installing({ name: 'pkg-a', bin: { 'x/dialecte/': 'x.js' } }),
+	"F27 the cli's own package with two bin keys that name dialecte": (root) => {
+		const bin = { dialecte: 'dist/cli.js', 'x/dialecte': 'other.js' }
+		writeManifest({ folder: root, manifest: { ...CLI_MANIFEST, bin } })
+		writeAt({ root, path: 'dist/cli.js' })
+		writeAt({ root, path: 'other.js' })
+		return root
+	},
+	'F27 an installed bin without the execute bit': (root) => {
+		installing({ name: 'pkg-a' })(root)
+		chmodSync(join(root, 'node_modules/@dialecte/cli/dist/cli.js'), 0o644)
+		return root
+	},
 	'F27 a string bin under a name ending in /dialecte': installing({
 		name: '@foo/dialecte',
 		bin: 'x.js',
@@ -133,6 +148,7 @@ const DOES_NOT_RUN: Record<string, Build> = {
 	'F27 a .bin/dialecte that is a script, not a link': (root) => {
 		writeManifest({ folder: root, manifest: { name: 'pkg-a' } })
 		writeAt({ root, path: 'node_modules/.bin/dialecte' })
+		chmodSync(join(root, 'node_modules/.bin/dialecte'), 0o755)
 		return root
 	},
 	"F27 the cli's own package without its bin file": (root) => {

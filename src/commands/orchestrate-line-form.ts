@@ -20,6 +20,7 @@ import {
 	LINE_FORM_REASONS,
 	LINE_HIDDEN_PATTERN,
 	LINE_JOIN_OPERATOR,
+	LINE_NODE_DEBUGGER_WORD,
 	LINE_NODE_WORD,
 	LINE_NOTE_CHARACTERS,
 	LINE_NPX_OPTION,
@@ -138,7 +139,8 @@ function cliWordCountOf(params: {
 		return second === LINE_NPX_OPTION && third === CLI_BIN && npxRunsTheCli({ folder })
 			? 3
 			: undefined
-	if (first !== LINE_NODE_WORD || second === undefined || second.startsWith('-')) return undefined
+	if (first !== LINE_NODE_WORD || second === undefined) return undefined
+	if (second.startsWith('-') || second === LINE_NODE_DEBUGGER_WORD) return undefined
 	return isCliFile({ file: resolve(folder, second), cliFolder }) ? 2 : undefined
 }
 
