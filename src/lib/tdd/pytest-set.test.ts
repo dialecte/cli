@@ -83,6 +83,30 @@ describe('a set of a pytest pattern', () => {
 			file: 'tests/]_a.py',
 			expected: true,
 		},
+		{
+			row: 'K11: a hyphen last is a member',
+			option: 'python_files = [a-]_*.py',
+			file: 'tests/-_a.py',
+			expected: true,
+		},
+		{
+			row: 'K12: a caret first is a member',
+			option: 'python_files = [^a]_*.py',
+			file: 'tests/^_a.py',
+			expected: true,
+		},
+		{
+			row: 'K13: a caret first makes no complement',
+			option: 'python_files = [^a]_*.py',
+			file: 'tests/b_a.py',
+			expected: false,
+		},
+		{
+			row: 'K14: a range with equal ends holds its end',
+			option: 'python_files = [a-a]_*.py',
+			file: 'tests/a_a.py',
+			expected: true,
+		},
 	])('$row', function (row) {
 		expect(collects(row)).toBe(row.expected)
 	})

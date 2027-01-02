@@ -154,6 +154,29 @@ describe('tdd log', { timeout: LOT_TDD_SCENARIO_TIMEOUT }, () => {
 		})
 	})
 
+	it('runs 1, 2 and 10 → listed by number', async () => {
+		const root = logLot()
+		const record = { at: RUN_NOW.toISOString(), exit: 0, durationMs: 1, argv: ['red'] }
+		writeFiles({
+			root: join(`${ownLotFolderOf({ cwd: root })}`, STORE_FILES.tddRuns),
+			files: Object.fromEntries(
+				[1, 2, 10].map((run) => [
+					`${run}.json`,
+					`${JSON.stringify({ ...record, run, steps: [], output: [], package: '' })}\n`,
+				]),
+			),
+		})
+
+		const log = await ran({ cwd: root, argv: ['log'] })
+
+		expect(log).toEqual({
+			exit: 0,
+			lines: [1, 2, 10].map((run) =>
+				expect.stringMatching(listLine({ run, exit: 0, argv: 'red' })),
+			),
+		})
+	})
+
 	it.each(['7', 'seven'])('an unknown run %s → exit 2, naming the list', async (word) => {
 		const root = logLot()
 		await ran({ cwd: root, argv: ['red'] })
