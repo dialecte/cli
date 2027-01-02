@@ -36,7 +36,7 @@ export type OrchestratePersonLinesEntry = {
  * What a person line would do if the person ran it now, judged without running it.
  *
  * - `ready`: the verb would take it (`reasons` empty).
- * - `refused`: the verb would refuse it, or its form is not a line to run; `reasons` holds each reason, one per entry. A line whose form is refused (no `cd <absolute path> &&`, a note, a placeholder, a missing folder) has `verb` null.
+ * - `refused`: the verb would refuse it, or its form is not a line to run; `reasons` holds each reason, one per entry. A line is judged only in the form `cd <absolute path> && <this cli> ...`; a line whose form is refused (no `cd <absolute path> &&`, a character that does not show, a `$`, a backtick or `!`, a second command, a note, a placeholder, other shell syntax, a `.` or `..` in the folder, a missing folder, a command that is not this cli) or that only prints the help has `verb` null.
  * - `unchecked`: the form passed but the verb is not one that is judged; `reasons` is `['not an approve line']`.
  */
 export type OrchestratePersonLinesReadiness = {

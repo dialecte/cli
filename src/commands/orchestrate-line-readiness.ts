@@ -1,33 +1,25 @@
 /**
- * What a person line would do if run now (P5, `lineReadinessOf`): its form is read first, then the verb's own readers
+ * What a person line would do if run now (P5, `lineReadinessOf`): its form is read first (`lineFormOf`), then the verb's own readers
  * judge it without running it. A refusal reads as the verb prints it for the same words, the host is not asked for
  * anything the verb would not ask first, and nothing is written.
  */
-import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
-
 import { placeRefusalOf } from '../lib/cli-floor/verb-places.ts'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { createHost } from '../lib/host/select-host.ts'
 import { fillMessage } from '../lib/knowledge/standard/fill-message.ts'
-import { shellCommands, shellWords } from '../lib/tdd/shell-words.ts'
+import { parseInvocation } from '../lib/parse-invocation.ts'
 import { approvalReadinessOf } from './lot-approve-readiness.ts'
 import { approvePreHostOf, openChangeRequestOf } from './lot-approve.ts'
 import { designApprovalReadinessOf } from './lot-design-approve-readiness.ts'
 import { SYSTEM_TEMPORARY_ROOTS } from './lot-design.constants.ts'
 import { designAskOf, designLotPlaceOf, designNotAtWorkOf } from './lot-design.ts'
-import {
-	LINE_FORM_REASONS,
-	LINE_JOIN_OPERATOR,
-	LINE_OPERATOR_PATTERN,
-	LINE_NOTE_CHARACTERS,
-	LINE_PLACEHOLDER_PATTERN,
-} from './orchestrate-line-readiness.constants.ts'
+import { lineFormOf } from './orchestrate-line-form.ts'
+import { LINE_FORM_REASONS } from './orchestrate-line-readiness.constants.ts'
 
 import type { OrchestratePersonLinesReadiness } from '../factory/json-schema/generated/orchestrate-person-lines.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
-import type { JudgedVerb, LineForm } from './orchestrate-line-readiness.types.ts'
+import type { JudgedVerb } from './orchestrate-line-readiness.types.ts'
 
 export function lineReadinessOf(params: {
 	text: string
@@ -35,19 +27,15 @@ export function lineReadinessOf(params: {
 	sharedTemporaryRoots?: readonly string[]
 	now?: Date
 }): OrchestratePersonLinesReadiness {
-	const form = formOf({ text: params.text })
+	const form = lineFormOf({ text: params.text })
 	if ('reason' in form) return { state: 'refused', verb: null, reasons: [form.reason] }
 	const { folder, words } = form
-	const lotAt = words.indexOf('lot')
-	const [name, ...rest] = lotAt < 0 ? [] : words.slice(lotAt + 1)
-	const verb: JudgedVerb | undefined =
-		name === 'approve'
-			? 'approve'
-			: name === 'design' && rest.includes('--approve')
-				? 'design-approve'
-				: undefined
+	const [command, name, ...rest] = words
+	const verb = command === 'lot' ? judgedVerbOf({ name, rest }) : undefined
 	if (verb === undefined)
 		return { state: 'unchecked', verb: null, reasons: [LINE_FORM_REASONS.notApprove] }
+	if (parseInvocation({ argv: words, commandNames: ['lot'] }).kind !== 'run')
+		return { state: 'refused', verb: null, reasons: [LINE_FORM_REASONS.onlyHelp] }
 	const argv = [name as string, ...rest]
 	const placeRefusal = placeRefusalOf({ cwd: folder, argv })
 	if (placeRefusal !== undefined)
@@ -62,60 +50,15 @@ export function lineReadinessOf(params: {
 		: refusedBy({ verb, result: refusal, lotVerb: name as string })
 }
 
-/** The folder and the command's words of a line of the form `cd <absolute path> && <command>`; else the reason it is not. */
-function formOf(params: { text: string }): LineForm {
-	const { text } = params
-	const commands = shellCommands(text)
-	const words = shellWords(text)
-	const [first] = commands
-	const folder = first?.[1]
-	if (
-		commands.length < 2 ||
-		first?.length !== 2 ||
-		first[0] !== 'cd' ||
-		folder === undefined ||
-		!isAbsolute(folder) ||
-		words[2] !== LINE_JOIN_OPERATOR
-	)
-		return { reason: LINE_FORM_REASONS.noCd }
-	if (
-		commands.length > 2 ||
-		LINE_OPERATOR_PATTERN.test(unquotedOf(text).replace(LINE_JOIN_OPERATOR, ''))
-	)
-		return { reason: LINE_FORM_REASONS.manyCommands }
-	if (hasNote({ text })) return { reason: LINE_FORM_REASONS.note }
-	const placeholder = commands.flat().find((word) => LINE_PLACEHOLDER_PATTERN.test(word))
-	if (placeholder !== undefined)
-		return {
-			reason: fillMessage({
-				template: LINE_FORM_REASONS.placeholder,
-				values: { word: placeholder },
-			}),
-		}
-	if (!existsSync(folder))
-		return {
-			reason: fillMessage({ template: LINE_FORM_REASONS.noFolder, values: { path: folder } }),
-		}
-	return { folder, words: commands[1] as string[] }
-}
-
-/** Whether the text holds a `(` or a `#` outside quotes. */
-function hasNote(params: { text: string }): boolean {
-	return [...unquotedOf(params.text)].some((character) => LINE_NOTE_CHARACTERS.includes(character))
-}
-
-/** The characters of the text outside quotes, as the shell reads them: a backslash escapes the next character (inside double quotes too, never inside single quotes), which is left out. */
-function unquotedOf(text: string): string {
-	let quote: string | undefined
-	let unquoted = ''
-	for (let index = 0; index < text.length; index += 1) {
-		const character = text[index] as string
-		if (character === '\\' && quote !== "'") index += 1
-		else if (quote !== undefined) quote = character === quote ? undefined : quote
-		else if (character === "'" || character === '"') quote = character
-		else unquoted += character
-	}
-	return unquoted
+/** The judged verb `lot <name> <rest>` asks for; undefined for any other. */
+function judgedVerbOf(params: {
+	name: string | undefined
+	rest: readonly string[]
+}): JudgedVerb | undefined {
+	if (params.name === 'approve') return 'approve'
+	return params.name === 'design' && params.rest.includes('--approve')
+		? 'design-approve'
+		: undefined
 }
 
 /** A refusal's result as the readiness: a usage refusal named as such, the others line by line. */
