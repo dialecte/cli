@@ -25,6 +25,7 @@ import { PACKAGE_ROOT, WORLD_BRANCH } from './build-cli.constants.ts'
 import {
 	DISK_PIN_PRELOAD,
 	WORLD_BRIEF,
+	WORLD_COMMIT_DATE,
 	WORLD_LAYOUT,
 	WORLD_PACKAGE_FILES,
 	WORLD_PLAN_TEXT,
@@ -63,6 +64,7 @@ function createRepository(params: { folder: string }): { repository: string; rem
 	const { folder } = params
 	const repository = initializeRepository({
 		root: join(folder, WORLD_LAYOUT.repository),
+		date: WORLD_COMMIT_DATE,
 		files: {
 			...WORLD_PACKAGE_FILES,
 			[CI_WORKFLOW_PATH]: readFileSync(join(PACKAGE_ROOT, CI_WORKFLOW_PATH), 'utf8'),

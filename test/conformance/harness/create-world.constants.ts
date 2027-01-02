@@ -20,6 +20,12 @@ export const WORLD_LAYOUT = {
 	agent: 'agent',
 } as const
 
+/**
+ * The date of the world's setup commit, as author and committer: two worlds built in different seconds have the same
+ * base ids. Only that commit: a walk's own commits stay on the clock, which the reading of a landed lot relies on.
+ */
+export const WORLD_COMMIT_DATE = '2026-01-01T00:00:00Z'
+
 /** The one step of the lot, as the plan heads it. */
 const STEP_HEADING = '## 1. Greet'
 
