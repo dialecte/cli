@@ -76,6 +76,18 @@ gate - The package's Definition of Done with the real counts
     --changed word removed, those files that HEAD holds appended): a pass clears their keys, a
     failing owed file fails the step, and no record answers the run while a step would run owed
     files (scoped steps, --full, --release and --hook run no such pass)
+  in a lot's own worktree a --fast, --full or --release gate that failed or did not finish stays on
+    the lot's tests.json, one entry per package, tree and kind (--release counts as --full): its
+    start written before the first step (a run that cannot write it runs nothing, exit 1), a failed
+    step the moment it is judged (any step, hygiene and tdd included, with counts or not); while one
+    stands on the tree being landed, lot land and lot approve refuse, naming the step and the
+    command; a green --fast, --full or --release gate of the package on that tree answers a run that
+    did not finish and a failed --fast one, a failed --full one takes a green --full or --release
+    gate; a record older than the failure answers no failure, so the command says --no-reuse; on
+    another tree the gate has not run; a step of the list skipped by dialecte.gate.skip is accepted
+    (lot review shows it with its reason), one skipped with no reason counts as not run: the run
+    stays unfinished and names it, and a failed entry of its own package, tree and kind turns
+    unfinished too
   the default lists end with a scoped rules step (dialecte rules); a step whose run starts with the
     word dialecte, or in the cli's own package with node src/cli.ts, runs as the gate's own cli (its
     node and entry file, never node_modules/.bin); in the cli's own package so does an npm run

@@ -174,7 +174,7 @@ describe(
 			).toBeDefined()
 		})
 
-		it('G-18 that failure fixed (uncommitted), the step passing → exit 0, the failure cleared, still no counts, nothing refuses', async () => {
+		it('G-18 that failure fixed (uncommitted), the step passing → exit 0, the failure cleared, still no counts, the red tree refused until the fix is committed', async () => {
 			const { lot, state } = lotWithCommit({ step: SCRIPT_STEP })
 			writeFileSync(join(state, FAILING_FILE), '')
 			await runGate({ cwd: lot.worktree, argv: [] })
@@ -187,9 +187,14 @@ describe(
 			expect(gatePartOf(lot)?.tests).toBeUndefined()
 			expect(gatePartOf(lot)?.testFiles).toBeUndefined()
 			expect(result.exitCode).toBe(0)
-			expect(
-				testEvidenceRefusalOf({ lotFolder: lot.lotFolder, worktree: lot.worktree }),
-			).toBeUndefined()
+			// HEAD is still the tree the red run read
+			const evidence = { lotFolder: lot.lotFolder, worktree: lot.worktree }
+			const onRedTree = testEvidenceRefusalOf(evidence)
+			git({ root: lot.worktree, args: ['commit', '-qam', 'fix: a'] })
+			expect([onRedTree, testEvidenceRefusalOf(evidence)]).toEqual([
+				`gate --fast failed at its unit step on this tree: fix it, then run dialecte gate --fast --no-reuse in ${lot.worktree}`,
+				undefined,
+			])
 		})
 	},
 )

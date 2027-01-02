@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { renderLotUsage } from '../lib/command-map/render-help.ts'
 import { resultOf } from '../lib/command-result.ts'
 import { SHORT_SHA_LENGTH } from '../lib/gate-records/gate-records.constants.ts'
+import { readGateRecords, readReleaseRecord } from '../lib/gate-records/gate-records.ts'
 import { headStateHashOf } from '../lib/gate-records/state-hash.ts'
 import { readGit } from '../lib/git.ts'
 import { readLanding, unfinishedLandingOf } from '../lib/handover/land-record.ts'
@@ -457,7 +458,45 @@ function testsLine(params: { folder: string; worktree: string }): string {
 						template: LOT_REVIEW_LINES.gate,
 						values: { mode: part.mode, head: gateHeadOf({ part, worktree: params.worktree }) },
 					})
-	return fillMessage({ template: LOT_REVIEW_LINES.tests, values: { tdd, gate } })
+	const treeHash = headStateHashOf({ root: params.worktree })
+	const shownGate =
+		part === undefined || part.mode === null || part.stateHash === treeHash
+			? gate
+			: fillMessage({ template: LOT_REVIEW_LINES.gateElsewhere, values: { gate } })
+	const tests = fillMessage({
+		template: LOT_REVIEW_LINES.tests,
+		values: { tdd, gate: shownGate },
+	})
+	const skipped = skippedStepsOf({ worktree: params.worktree, treeHash })
+	return skipped.length === 0
+		? tests
+		: fillMessage({
+				template: LOT_REVIEW_LINES.testsSkipped,
+				values: { tests, steps: skipped.join(LOT_REVIEW_LIST_SEPARATOR) },
+			})
+}
+
+/**
+ * The steps the gates of this tree skipped by choice, each with the reason `dialecte.gate.skip` gave and its gate: the
+ * worktree's fast, full and release records, whichever of them the tests line names.
+ */
+function skippedStepsOf(params: { worktree: string; treeHash: string | undefined }): string[] {
+	const { worktree, treeHash } = params
+	const release = readReleaseRecord(worktree)
+	return [...readGateRecords(worktree), ...(release === undefined ? [] : [release])]
+		.filter((record) => record.stateHash === treeHash)
+		.flatMap((record) =>
+			record.steps.flatMap((step) =>
+				step.optedOut === undefined
+					? []
+					: [
+							fillMessage({
+								template: LOT_REVIEW_LINES.skippedStep,
+								values: { step: step.name, reason: step.optedOut, mode: record.mode },
+							}),
+						],
+			),
+		)
 }
 
 /** Each finding of the ledger with its text and state as written. */

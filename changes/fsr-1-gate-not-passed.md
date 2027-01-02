@@ -1,0 +1,3 @@
+### Fixed
+
+- A gate that failed or was stopped in a lot's worktree no longer leaves the lot's tests record reading an older pass. `lot land` and `lot approve` now refuse while such a `--fast`, `--full` or `--release` run stands on the tree being landed, naming the step that failed, or saying the run is unfinished, with the command to run. Any step counts, one that reports no test counts too. A green gate of the same package on that tree clears it; a failed full gate takes a green full gate. A listed step skipped with no reason counts as not run: the run stays unfinished until the script is added or the reason is written in `dialecte.gate.skip`. `lot review` now shows each step skipped with its reason, and says when the gate it names did not run on the current tree.

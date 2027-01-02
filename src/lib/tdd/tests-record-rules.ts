@@ -15,13 +15,15 @@ import type { TestsRecord, TestsRecordGate } from './tests-record.types.ts'
 
 /**
  * The first field of `record` its writers never write so, by one rule per field: the types the judgement reads and
- * their values (a gate mode, a case status); undefined when every field holds. The gate part first, then the tdd part.
+ * their values (a gate mode, a case status); undefined when every field holds. The gate part first, then the tdd part,
+ * then the runs.
  */
 export function testsRecordFault(params: { record: TestsRecord }): string | undefined {
-	const { gate, tdd } = params.record as { gate?: unknown; tdd?: unknown }
+	const { gate, tdd, runs } = params.record as { gate?: unknown; tdd?: unknown; runs?: unknown }
 	return (
 		(gate === undefined ? undefined : gatePartFault(gate)) ??
-		(tdd === undefined ? undefined : tddPartFault(tdd))
+		(tdd === undefined ? undefined : tddPartFault(tdd)) ??
+		(runs === undefined ? undefined : runsFault(runs))
 	)
 }
 
@@ -69,6 +71,28 @@ function tddPartFault(tdd: unknown): string | undefined {
 		if (!isCaseStatus(testCase.status)) return 'status'
 	}
 	return undefined
+}
+
+/** `runs` when it is no list of run entries. */
+function runsFault(runs: unknown): string | undefined {
+	return Array.isArray(runs) && runs.every(isRunEntry) ? undefined : 'runs'
+}
+
+/** An entry of a gate run that did not pass (`GateRunEntry`), numbered. */
+function isRunEntry(entry: unknown): boolean {
+	if (!isObject(entry) || !isGateSeq(entry.seq)) return false
+	const named =
+		typeof entry.package === 'string' &&
+		typeof entry.stateHash === 'string' &&
+		typeof entry.at === 'string' &&
+		typeof entry.head === 'string' &&
+		(entry.kind === 'fast' || entry.kind === 'full')
+	if (!named) return false
+	if (entry.state === 'failed') return typeof entry.step === 'string'
+	return (
+		entry.state === 'unfinished' &&
+		(entry.leftOut === undefined || typeof entry.leftOut === 'string')
+	)
 }
 
 /** An entry of the ledger as `foldGateRecords` writes it: named, nameless or unknown, each numbered. */

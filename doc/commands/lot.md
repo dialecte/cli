@@ -295,16 +295,19 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
            (landing.json's) with the head it is at, the head the lot landed and the worktree's HEAD,
            its checks (one line, ci <state> on <head12>: run <ids> · <n> checks[ · failing <names>][
            · pending <names>]), the brief's goal and steps (title, spec, behaviours), tests.json's
-           tdd counts and gate run (a tests.json that does not read, or holds a field no writer
-           writes, prints tests: tests.json cannot be read: <why>), decisions.md, every finding of
-           the ledger with its text and state, the standard line, and what lot approve would refuse,
-           every reason it gives, read by the same reader (or the approve command when it would
-           approve); it writes only the checks it reads, to the lot folder's ci.jsonl (one line per
-           read, pending and failing reads too; a refused host read writes nothing); then opens the
-           change request's changed files in the browser (--no-open names the page only; an opener
-           that fails is named, never an exit); a lot without a landing prints its private half and
-           names lot land <id>, the host never asked; a landing that stopped before its change
-           request was recorded (landing.json with a head and no number) names lot land <lot> again
+           tdd counts and gate run (a gate part of another tree says not run on this tree; then
+           skipped <step>: <reason> (gate --<mode>) for each step the fast, full and release records
+           of the committed tree skipped by dialecte.gate.skip) (a tests.json that does not read, or
+           holds a field no writer writes, prints tests: tests.json cannot be read: <why>),
+           decisions.md, every finding of the ledger with its text and state, the standard line, and
+           what lot approve would refuse, every reason it gives, read by the same reader (or the
+           approve command when it would approve); it writes only the checks it reads, to the lot
+           folder's ci.jsonl (one line per read, pending and failing reads too; a refused host read
+           writes nothing); then opens the change request's changed files in the browser (--no-open
+           names the page only; an opener that fails is named, never an exit); a lot without a
+           landing prints its private half and names lot land <id>, the host never asked; a landing
+           that stopped before its change request was recorded (landing.json with a head and no
+           number) names lot land <lot> again
   review --comments - the change request's line comments come back as findings of round <n> in the
     lot's findings ledger: a thread's first comment only (replies discuss it), each once
     (pulled-comments.jsonl records the comment and its finding; a second pull answers already), its
@@ -318,34 +321,35 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
             refuses), its checks ran on that head and are green (a check run again counts by its
             newest run; a failing or pending check, or none yet, refuses) and hold the ci-ok job
             green (the suite's evidence: another green check never stands for it, and a host that
-            reads no checks refuses with its reason), the lot's tests.json holds no failing test and
-            reads (as lot land holds it; no gate part is asked for), its walk (read with the lot's
-            state set aside, a ready lot's too) asks for no step station and holds no open run when
-            its first station start carries the ordered mark, and no finding but a nit is open
-            (open, or a fix still to verify), and its text renders over the live body, and a lot
-            reopened after it landed has been reviewed again (refused, before the host is asked,
-            while the lot reads reopened, until lot land lands it again; then when no approving
-            reviewer round at or after the reopen round exists; then when the tree moved since that
-            round and no lot verify or later round covers it); the checks it reads are written to
-            the lot folder's ci.jsonl first, before its approval line and on a refusal too (a
-            refused host read writes nothing), so a refusal after the read keeps that ci.jsonl line
-            and approves nothing; a lot not at work, without a landing, or whose change request the
-            host cannot find (or refuses to read) is refused before the read, nothing written; a
-            closed change request is read, its checks kept in ci.jsonl, then refused; every reason
-            is named at once (the text checked once a stacked lot's route stands; a checks read the
-            host refuses named alone), for a lot at work the same reasons lot review's approve line
-            prints; then appends { schema, at, by, reason?, number, head } to the lot folder's
-            approvals.jsonl, which review.jsonl shows as a person's approve verdict with that head
-            (a change request text rendered on another head, after a later commit or a rebase,
-            leaves it out; the body names it by kind only, never the name; the orchestrator in any
-            casing and spacing is recorded as orchestrator), renders the change request's text again
-            from the records, makes a draft ready and queues it (the host's auto-merge or queue; a
-            lot started with --on whose change request still merges into its parent's branch queues
-            as a stack up to it through the host's stack merge, and only on a host with stacks once
-            the parent's change request, read by the parent's branch, is queued (auto-merge on or in
-            the host's queue), refused otherwise, nothing approved or queued (the checks read kept
-            in ci.jsonl): approve the parent first, or land it again once the parent merged); the
-            only verb that queues, lot land never does; a queue the host refuses after the up-front
+            reads no checks refuses with its reason), the lot's tests.json holds no failing test, no
+            gate run that failed or did not finish on the committed tree, and reads (as lot land
+            holds it; no gate part is asked for), its walk (read with the lot's state set aside, a
+            ready lot's too) asks for no step station and holds no open run when its first station
+            start carries the ordered mark, and no finding but a nit is open (open, or a fix still
+            to verify), and its text renders over the live body, and a lot reopened after it landed
+            has been reviewed again (refused, before the host is asked, while the lot reads
+            reopened, until lot land lands it again; then when no approving reviewer round at or
+            after the reopen round exists; then when the tree moved since that round and no lot
+            verify or later round covers it); the checks it reads are written to the lot folder's
+            ci.jsonl first, before its approval line and on a refusal too (a refused host read
+            writes nothing), so a refusal after the read keeps that ci.jsonl line and approves
+            nothing; a lot not at work, without a landing, or whose change request the host cannot
+            find (or refuses to read) is refused before the read, nothing written; a closed change
+            request is read, its checks kept in ci.jsonl, then refused; every reason is named at
+            once (the text checked once a stacked lot's route stands; a checks read the host refuses
+            named alone), for a lot at work the same reasons lot review's approve line prints; then
+            appends { schema, at, by, reason?, number, head } to the lot folder's approvals.jsonl,
+            which review.jsonl shows as a person's approve verdict with that head (a change request
+            text rendered on another head, after a later commit or a rebase, leaves it out; the body
+            names it by kind only, never the name; the orchestrator in any casing and spacing is
+            recorded as orchestrator), renders the change request's text again from the records,
+            makes a draft ready and queues it (the host's auto-merge or queue; a lot started with
+            --on whose change request still merges into its parent's branch queues as a stack up to
+            it through the host's stack merge, and only on a host with stacks once the parent's
+            change request, read by the parent's branch, is queued (auto-merge on or in the host's
+            queue), refused otherwise, nothing approved or queued (the checks read kept in
+            ci.jsonl): approve the parent first, or land it again once the parent merged); the only
+            verb that queues, lot land never does; a queue the host refuses after the up-front
             queue-kind check keeps the approval (exit 1) and the same approval run again answers
             already approved, writing nothing, and queues; --by orchestrator (in any casing and
             spacing) approves the cli's own lots only (the package named @dialecte/cli), every other
@@ -535,17 +539,19 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
          this tree or another, and the run that clears it (dialecte gate --<mode>, or --release;
          --release alone for a failure no file names; dialecte tdd green for a red tdd case); a
          tests.json that does not read, or holds a field its writers never write so, refuses the
-         same way (fails closed); a pass of another tree, or no tests.json, lands as before (CI
-         tests the pushed head); the failures are the gate part's ledger, folded in the order of the
-         repository's gate sequence (each record's number, never its time): a failure stays until a
-         run numbered after it ran its key, or a passed step selecting every test covers its
-         project, and nothing in that run failed it, or a whole-suite pass (every test step
-         selecting every test and skipping no file: gate --full, or gate --release whose scoped
-         steps select against the empty tree); a reused run speaks for its tree and for the run it
-         replays: it clears a failure seen on another tree, or seen before the run it replays, never
-         one seen on its tree after that run; a run that tested nothing, a run numbered before the
-         part's last and a commit hook's run change nothing; a test file the committed HEAD no
-         longer holds stops counting
+         same way (fails closed); a gate run of the committed tree that failed or did not finish
+         refuses too, naming the step (or saying the run is unfinished), the package and the command
+         (dialecte gate --<kind>, with --no-reuse after a failure); a pass of another tree, or no
+         tests.json, lands as before (CI tests the pushed head); the failures are the gate part's
+         ledger, folded in the order of the repository's gate sequence (each record's number, never
+         its time): a failure stays until a run numbered after it ran its key, or a passed step
+         selecting every test covers its project, and nothing in that run failed it, or a
+         whole-suite pass (every test step selecting every test and skipping no file: gate --full,
+         or gate --release whose scoped steps select against the empty tree); a reused run speaks
+         for its tree and for the run it replays: it clears a failure seen on another tree, or seen
+         before the run it replays, never one seen on its tree after that run; a run that tested
+         nothing, a run numbered before the part's last and a commit hook's run change nothing; a
+         test file the committed HEAD no longer holds stops counting
   land - then the walk of a lot whose first station start carries the ordered mark (a start the
          walk's order accepted) is held: a walk that still asks for a step station (test-writer,
          test-reviewer, implementer) or holds an open run, or still asks a step-level check (tdd
