@@ -1025,7 +1025,8 @@ lot - A lot: started from a brief into the lot store, its declaration .dialecte/
   accept --by - a person's accept never counts for a case with a red receipt: refused (exit 2,
     nothing written), naming the case's route: none when it is proven, tdd green for a red at this
     version, else putting the test file back, or the test station's lot revised then tdd red (an
-    edit that makes it fail when it passes on the base too)
+    edit of the test that makes it fail when it passes on the base too, or, for a guard by nature, a
+    person's lot voided)
   gone <case> --by - a person retires the red receipts of a case that left its test file or the
     change (run from the main checkout of the lot's repository; never an orchestrator, a lot session
     or a station): every receipt of the case written up to now is skipped (retired), so tdd green
@@ -1648,7 +1649,8 @@ Flags: `--effort`, `--overlap-ok`, `--by`, `--reason`, `--dry-run`, `--simulate`
   `tdd red`). A person's accept never counts for a case with a red receipt, so `lot accept --by` refuses it before
   writing anything (exit 2) and names the case's route: none when it is proven, `tdd green` for a red at the case as
   it is now, else putting the test file back as its red froze it, or the test station's `lot revised` then `tdd red`
-  (an edit that makes the case fail when it passes on the lot base too). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
+  (an edit of the test that makes it fail when it passes on the lot base too, or, for a guard by nature, a person's
+  `lot voided`). Without any, outside the lot's own worktree, or `--by` from a linked worktree, from
   another repository, or by an orchestrator, a lot session or a station, it is refused, nothing written. A `lot
   revised` runs only in the lot's worktree while a test-writer station of the lot runs (`lot station <lot> start
   test-writer --step <n>`): otherwise it is refused naming the running station, or, on a waiting, ready or closed

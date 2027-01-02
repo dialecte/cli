@@ -36,6 +36,8 @@ export const PERSON_ROUTE_PATHS = [
 	'GREEN_BALANCE_REASONS.leftChange',
 	// the reason text the detail above reads from (file lost the case)
 	'GREEN_BALANCE_REASONS.leftFile',
+	// the route of a revised case passing on the lot base: its `lot voided` is a person's, which the retire verb takes for a listed case holding a red
+	'PERSON_ACCEPT_RED_REFUSALS.passesOnBaseAfterRed',
 	// `lot gone` with no signature: the retire verb refuses it, and a person signs it from the main checkout
 	'RETIRE_LINES.noSignature',
 	// `lot voided` with no signature: the retire verb refuses it, and a person signs it from the main checkout

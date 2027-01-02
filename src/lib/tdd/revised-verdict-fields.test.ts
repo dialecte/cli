@@ -42,7 +42,7 @@ describe('revisedVerdictFieldsOf', function () {
 			expected: {
 				kind: 'refused',
 				reason:
-					'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: an edit that makes the case fail, then tdd red',
+					'passes on the base too: the revision proves nothing, and its red receipt rules out an accept; prove it red: in a test-writer station edit the test so it fails on the unchanged production (lot revised), then tdd red; when the case is a guard by nature, a person voids its red: lot voided <case> <reason>',
 				onLotBase: true,
 			},
 		},

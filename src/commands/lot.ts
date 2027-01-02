@@ -84,6 +84,7 @@ import {
 	LEDGER_VERSION,
 	LOT_VERBS,
 	PASSES_ON_BASE_TOO_AFTER_RED,
+	PASSES_ON_BASE_TOO_AFTER_RED_PRIOR,
 	ROUND_EVIDENCE_PREFIX,
 } from '../lib/tdd/tdd.constants.ts'
 import { LOT_FILE } from '../lib/worktree/worktree.constants.ts'
@@ -1128,7 +1129,8 @@ function personAcceptRedRefusalOf(params: {
 							(receipt) =>
 								receipt.caseHash === caseHash &&
 								receipt.kind === 'refused' &&
-								receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED,
+								(receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED ||
+									receipt.reason === PASSES_ON_BASE_TOO_AFTER_RED_PRIOR),
 					  )
 					? 'passesOnBaseAfterRed'
 					: 'editedSince'

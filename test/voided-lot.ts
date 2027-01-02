@@ -4,10 +4,11 @@
  * on the lot base, and `tdd red` refuses it. With `base: 'fixed'` the lot base is right, A4 was red against the lot's own
  * broken production, and the production is put right before the revision. The verb is called only through `runLotCommand`.
  */
-import { symlinkSync } from 'node:fs'
+import { rmSync, symlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { readIdentity } from '../src/lib/store/identity.ts'
+import { appendEntries, ledgerPath, readLedger } from '../src/lib/tdd/tdd-files.ts'
 import { briefWith, writeBriefFile } from './brief-workspace.ts'
 import { rebuiltLot, tddIn } from './carry-tdd-workspace.ts'
 import { lotCommand } from './lot-command.ts'
@@ -98,6 +99,19 @@ async function verbOf(params: { cwd: string; argv: string[]; now: Date }): Promi
 	const result = await lotCommand(params)
 	if (result.exitCode !== 0)
 		throw new Error(`lot ${params.argv.join(' ')} failed (${result.exitCode}): ${result.output}`)
+}
+
+/** The ledger of the lot's worktree rewritten with `reason` on its refused receipts, as another cli version stored it. */
+export function storeRefusalReason(params: { stranded: StrandedLot; reason: string }): void {
+	const { worktree } = params.stranded.lot
+	const ledger = readLedger(worktree)
+	if ('failure' in ledger) throw new Error(`the ledger does not read: ${ledger.failure}`)
+	const entries = ledger.entries.map((entry) =>
+		entry.kind === 'refused' ? { ...entry, reason: params.reason } : entry,
+	)
+	rmSync(ledgerPath(worktree))
+	const refused = appendEntries({ root: worktree, entries })
+	if (refused !== undefined) throw new Error(`the ledger refused the entries: ${refused.refused}`)
 }
 
 /** `lot <retireVerb> <words>` from `cwd`; `gone` and `voided` take the same words. */
