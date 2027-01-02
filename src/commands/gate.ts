@@ -136,6 +136,7 @@ import { shellQuote, shellWord } from '../lib/shell-quote.ts'
 import { lotRefusalExit } from '../lib/store/lot-exits.ts'
 import { takeWorktreeRunLock } from '../lib/store/run-lock.ts'
 import { TREE_MOVED_OUTCOME } from '../lib/store/tree-moved.constants.ts'
+import { keepGateRun } from '../lib/tdd/gate-run-keeper.ts'
 import { isStackedLotWorktree } from '../lib/tdd/tdd-base.ts'
 import { TDD_BASE_SOURCES, TDD_STEP } from '../lib/tdd/tdd.constants.ts'
 import { UNFOLDED_GATE_REFUSAL } from '../lib/tdd/tests-record.constants.ts'
@@ -161,6 +162,7 @@ import type { GateMode, StepResult } from '../lib/gate/gate.types.ts'
 import type { OwedLedger } from '../lib/gate/owed-keys.types.ts'
 import type { LiveOutput, RunningStep } from '../lib/progress/step-progress.types.ts'
 import type { Refusal } from '../lib/refusal.types.ts'
+import type { GateRunKeeper } from '../lib/tdd/gate-run-keeper.types.ts'
 import type { TddBase } from '../lib/tdd/tdd.types.ts'
 import type {
 	GatePhase,
@@ -341,19 +343,9 @@ async function runModeGateHeld(params: GateRunParams & { mode: GateMode }): Prom
 		mode === 'fast'
 			? undefined
 			: startLongRun({ holdAwake: params.holdAwake, runClocks: params.runClocks })
-	const read = readGateSetup(params)
-	if ('refused' in read) return read.refused
-	// the store, the record files and the lot's folder, read once before any hold
-	const lot = testsRecordFolderOf({ cwd })
-	const store = resolveGateStore({
-		root: cwd,
-		...(read.checkStore && { checkStore: read.checkStore }),
-		lotWorktree: isLotWorktree(lot),
-	})
-	if ('refused' in store) return nothingRun({ why: store.refused })
-	const record = { store, paths: gateRecordPathsOf(cwd), lot }
-	const unfolded = refuseUnfolded(record)
-	if (unfolded) return unfolded
+	const opened = openModeGate(params)
+	if ('refused' in opened) return opened.refused
+	const { read, record, keeper } = opened
 	const setup = { ...read, ...lotMeasureOf({ cwd, argv, mode, setup: read }) }
 	const view = viewOf({ live: params.live })
 	if (view.progress) for (const line of setup.noticeLines) view.live?.writeLine(textOf([line]))
@@ -374,9 +366,15 @@ async function runModeGateHeld(params: GateRunParams & { mode: GateMode }): Prom
 		view,
 	})
 	const worktreeFailed = worktree.results.some((result) => result.status === 'failed')
+	// a failed generator that changed the tree stands on both trees
+	if (worktree.failedTree) keeper.noteFailed(worktree.results)
 	const { owed, reuse } = findOwedAndReuse({ cwd, argv, mode, setup, failed: worktreeFailed })
+	const notMoved = keeper.moveTo(worktree.failedTree ?? reuse.keyBefore?.tree)
+	if (notMoved !== undefined) return endUnmovedRun({ recorder, worktree, why: notMoved })
+	keeper.noteFailed(worktree.results)
 	const checked = await runListSteps({
 		cwd,
+		onResult: (result) => keeper.noteFailed([result]),
 		owed,
 		mode,
 		setup,
@@ -385,11 +383,13 @@ async function runModeGateHeld(params: GateRunParams & { mode: GateMode }): Prom
 		reuse,
 		failed: worktreeFailed,
 	})
+	// the steps never announced (a declared step with no script) are judged by now
+	keeper.noteFailed(checked.results)
 	const results = [...worktree.results, ...checked.results]
 	const absentLines = [...absentDerivedLines({ setup, mode }), ...setup.leftToCiLines]
 	if (view.progress) for (const line of absentLines) view.live?.writeLine(textOf([line]))
 	const sleptMs = sleptSinceStart?.()
-	const recorded = recordGateRun({ cwd, mode, setup, results, reuse, sleptMs, record })
+	const recorded = recordGateRun({ cwd, mode, setup, results, reuse, sleptMs, record, keeper })
 	endGateEvents({ recorder, argv, worktree, checked, reuse, recorded })
 	// the last step in a lot's worktree: its forecast, a warning only (33CO 4.2, Q6); a release runs none
 	const forecast = mode === 'release' ? undefined : runGateForecast({ cwd })
@@ -408,6 +408,48 @@ async function runModeGateHeld(params: GateRunParams & { mode: GateMode }): Prom
 		...(recorded.notOnRecord !== undefined && { notOnRecord: recorded.notOnRecord }),
 		reused: reuse.reused?.record,
 	})
+}
+
+/**
+ * What a run holds before its first step: its setup, where its records go, and its start on the lot's tests.json; a
+ * refusal of any of them is the run's answer.
+ */
+function openModeGate(params: GateRunParams & { mode: GateMode }):
+	| { refused: CommandResult }
+	| {
+			read: GateSetup & { leftToCiLines: string[] }
+			record: GateRecordPlace
+			keeper: GateRunKeeper
+	  } {
+	const { cwd, mode } = params
+	const read = readGateSetup(params)
+	if ('refused' in read) return read
+	// the store, the record files and the lot's folder, read once before any hold
+	const lot = testsRecordFolderOf({ cwd })
+	const store = resolveGateStore({
+		root: cwd,
+		...(read.checkStore && { checkStore: read.checkStore }),
+		lotWorktree: isLotWorktree(lot),
+	})
+	if ('refused' in store) return { refused: nothingRun({ why: store.refused }) }
+	const record = { store, paths: gateRecordPathsOf(cwd), lot }
+	const unfolded = refuseUnfolded(record)
+	if (unfolded) return { refused: unfolded }
+	const kept = keepGateRun({ record, cwd, mode })
+	if ('refused' in kept) return { refused: nothingRun({ why: kept.refused }) }
+	return { read, record, keeper: kept.keeper }
+}
+
+/** A run whose start cannot follow the tree its generators made: its gate step ends failed, and no list step runs. */
+function endUnmovedRun(params: {
+	recorder: StepHandle
+	worktree: GatePhase
+	why: string
+}): CommandResult {
+	const { results, durations } = params.worktree
+	const parts = partsOf({ results, durations, reused: new Set() })
+	params.recorder.end({ exit: 1, parts, reuse: reuseOf(parts), stateHash: null })
+	return nothingRun({ why: params.why })
 }
 
 /** A run refused before its steps (a store it may not use, a sequence it cannot hold): exit 1, nothing run. */
@@ -531,7 +573,7 @@ function showStepLive(params: { view: GateView; result: StepResult; running?: Ru
  * The worktree's own steps, run every time: the hygiene (`--fast` only), then the tdd step unless it failed, then -
  * `--fast` and `--full`, after a passing tdd step - the generators of the list's steps (`runStepGenerators`), before
  * any key is read: their `generated:` line, or the failed generator as a failed step; the trees around them are given
- * to the run's recorder.
+ * to the run's recorder, and a failed generator answers the tree after them when they changed it (`failedTree`).
  */
 async function runWorktreeSteps(params: {
 	cwd: string
@@ -541,7 +583,7 @@ async function runWorktreeSteps(params: {
 	setup: LotSetup
 	recorder: StepHandle
 	view: GateView
-}): Promise<GatePhase & { generatedLine?: string }> {
+}): Promise<GatePhase & { generatedLine?: string; failedTree?: string }> {
 	const { cwd, argv, mode, recorder, view } = params
 	const tddBase = sharedTddBaseOf({ cwd, gateBase: params.setup.gateBase })
 	const phase: GatePhase = { results: [], durations: new Map(), shown: new Set() }
@@ -589,7 +631,7 @@ async function runWorktreeSteps(params: {
 		phase.results.push(generated.failed)
 		if (view.progress) showStepLive({ view, result: generated.failed })
 		if (view.progress) phase.shown.add(generated.failed)
-		return phase
+		return { ...phase, failedTree: generated.generated?.after }
 	}
 	const generatedLine = generated && renderGeneratedLine(generated.runs)
 	if (generatedLine && view.progress) view.live?.writeLine(textOf([generatedLine]))
@@ -699,6 +741,8 @@ async function runListSteps(params: {
 	failed: boolean
 	/** The lot's open ledger entries (a fast run): handed to the steps that run owed files. */
 	owed?: OwedLedger
+	/** Told each step's judged result (its serial rerun included) the moment it ends. */
+	onResult: (result: StepResult) => void
 }): Promise<GatePhase> {
 	const { setup, view, recorder } = params
 	const phase: GatePhase = { results: [], durations: new Map(), shown: new Set() }
@@ -739,6 +783,7 @@ async function runListSteps(params: {
 			const finishPart = recorder.startPart({ name: step.name, heavy: step.heavy === true })
 			const running = view.progress?.start({ name: step.name, detail: step.run })
 			return function finished(result) {
+				params.onResult(result)
 				phase.durations.set(result, finishPart())
 				if (running) {
 					showStepLive({ view, result, running })
@@ -811,6 +856,7 @@ function recordGateRun(params: {
 	reuse: GateReuse
 	sleptMs: number | undefined
 	record: GateRecordPlace
+	keeper: GateRunKeeper
 }): RecordedRun & {
 	key?: CheckKey
 	notStored: string[]
@@ -844,7 +890,7 @@ function recordGateRun(params: {
 			]),
 		),
 	})
-	const put = putOnRecord({ place: params.record, drafted })
+	const put = putOnRecord({ place: params.record, drafted, keeper: params.keeper })
 	const stored = put.written !== undefined && (drafted?.stored ?? false)
 	return {
 		stored,
@@ -865,9 +911,14 @@ function recordGateRun(params: {
  * Under one hold, in this order: the worktree's current records folded into the lot's tests.json (in a lot's own
  * worktree); when that fold cannot be written, this run's record is not written (the earlier record stays for the next
  * fold) and the run is not on record; else the record numbered, written and stored, then folded again. A refused hold
- * writes nothing: the run is not on record. A run with no record and no lot holds nothing.
+ * writes nothing: the run is not on record. A run with no record and no lot holds nothing. A run on record and folded
+ * ends what it answers of the lot's gate runs (`keeper`).
  */
-function putOnRecord(params: { place: GateRecordPlace; drafted: DraftedGateRecord | undefined }): {
+function putOnRecord(params: {
+	place: GateRecordPlace
+	drafted: DraftedGateRecord | undefined
+	keeper: GateRunKeeper
+}): {
 	written?: GateRecord
 	testsWarning?: string
 	notOnRecord?: string
@@ -885,7 +936,8 @@ function putOnRecord(params: { place: GateRecordPlace; drafted: DraftedGateRecor
 			const testsWarning =
 				folder === undefined || written === undefined
 					? undefined
-					: refreshGatePart({ held, folder, paths })
+					: (refreshGatePart({ held, folder, paths }) ??
+						params.keeper.endUnder({ held, record: written }))
 			return {
 				...(written !== undefined && { written }),
 				...(testsWarning !== undefined && { testsWarning }),

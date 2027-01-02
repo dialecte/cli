@@ -1,8 +1,11 @@
 /**
  * What the lot's tests record says of its committed HEAD (D4), read once for `lot land`, `lot approve` and `lot
- * review`'s approve line: a failure on record refuses, whatever tree it was seen on, until a run that covers it
- * records a pass; a record that does not read refuses; a pass of another tree never counts as passing.
+ * review`'s approve line: a failing test on record refuses, whatever tree it was seen on, until a run that covers it
+ * records a pass; a gate run that failed or did not finish (`runs`) counts on its own tree only; a record that does not
+ * read refuses; a pass of another tree never counts as passing.
  */
+import { join } from 'node:path'
+
 import { failingDetail } from '../gate-records/card-gates.ts'
 import { SHORT_SHA_LENGTH } from '../gate-records/gate-records.constants.ts'
 import { headStateHashOf } from '../gate-records/state-hash.ts'
@@ -18,7 +21,8 @@ import { testsRecordFault } from './tests-record-rules.ts'
 import { TESTS_FILE_FAULTS } from './tests-record.constants.ts'
 import { readTestsFile } from './tests-record.ts'
 
-import type { EvidenceFailure, TestEvidence } from './test-evidence.types.ts'
+import type { GateRunEntry } from './gate-runs.types.ts'
+import type { EvidenceFailure, FailingTests, TestEvidence } from './test-evidence.types.ts'
 import type {
 	TestFailure,
 	TestsFileRead,
@@ -28,10 +32,10 @@ import type {
 
 /**
  * The reason `lot land` and `lot approve` refuse the lot in `lotFolder` whose worktree is `worktree`: a failure on its
- * tests record, or a record (or committed HEAD) that cannot be read; undefined when the evidence passes, is stale or
- * absent.
+ * tests record, a gate run of that tree that failed or did not finish, or a record (or committed HEAD) that cannot be
+ * read; undefined when the evidence passes, is stale or absent.
  *
- * @intent tell, once for lot land, lot approve and lot review, whether a failing test stands on the lot's record
+ * @intent tell, once for lot land, lot approve and lot review, whether a failing test or a gate run that did not pass stands on the lot's record
  * @internal
  */
 export function testEvidenceRefusalOf(params: {
@@ -78,11 +82,16 @@ export function testEvidenceFrom(params: {
 			why: fillMessage({ template: TESTS_FILE_FAULTS.field, values: { field } }),
 		}
 	const { gate, tdd } = read.record
-	const failures = [
+	// a run stands for its own tree only: on another tree nothing ran
+	const runs = (read.record.runs ?? []).filter((run) => run.stateHash === treeHash)
+	const failures: EvidenceFailure[] = [
 		...(gate === undefined ? [] : gateFailuresOf({ gate, treeHash, heldFiles: params.heldFiles })),
 		...(tdd === undefined ? [] : tddFailuresOf({ tdd, treeHash })),
+		...runs.flatMap((run) => (run.state === 'failed' ? [{ part: 'run' as const, run }] : [])),
 	]
 	if (failures.length > 0) return { state: 'failing', failures }
+	const unfinished = runs.flatMap((run) => (run.state === 'unfinished' ? [run] : []))
+	if (unfinished.length > 0) return { state: 'unfinished', runs: unfinished }
 	if (gate === undefined && tdd === undefined) return { state: 'none' }
 	const current = gate?.stateHash === treeHash && (tdd === undefined || tdd.stateHash === treeHash)
 	return current ? { state: 'passing' } : { state: 'stale' }
@@ -99,8 +108,25 @@ export function evidenceRefusalOf(params: {
 			template: TEST_EVIDENCE_TEXTS.unreadable,
 			values: { why: evidence.why, worktree },
 		})
+	if (evidence.state === 'unfinished')
+		return evidence.runs
+			.map((run) => runText({ run, worktree }))
+			.join(TEST_EVIDENCE_TEXTS.itemSeparator)
 	if (evidence.state !== 'failing') return undefined
-	const items = evidence.failures.map(itemOf)
+	const tests = evidence.failures.flatMap((failure) => (failure.part === 'run' ? [] : [failure]))
+	const runs = evidence.failures.flatMap((failure) =>
+		failure.part === 'run' ? [runText({ run: failure.run, worktree })] : [],
+	)
+	return [
+		...(tests.length === 0 ? [] : [failingTestsText({ failures: tests, worktree })]),
+		...runs,
+	].join(TEST_EVIDENCE_TEXTS.itemSeparator)
+}
+
+/** The failing tests as one reason: the first few, how many more, and the fixes. */
+function failingTestsText(params: { failures: readonly FailingTests[]; worktree: string }): string {
+	const { failures, worktree } = params
+	const items = failures.map(itemOf)
 	const shown = items.slice(0, EVIDENCE_ITEMS_SHOWN)
 	const more = items.length - shown.length
 	return fillMessage({
@@ -112,10 +138,32 @@ export function evidenceRefusalOf(params: {
 					? [fillMessage({ template: TEST_EVIDENCE_TEXTS.more, values: { more: String(more) } })]
 					: []),
 			].join(TEST_EVIDENCE_TEXTS.itemSeparator),
-			fix: fixesOf({ failures: evidence.failures, worktree }).join(
-				TEST_EVIDENCE_TEXTS.fixSeparator,
-			),
+			fix: fixesOf({ failures, worktree }).join(TEST_EVIDENCE_TEXTS.fixSeparator),
 		},
+	})
+}
+
+/** A gate run that did not pass, with the command that answers it, run in the folder of its package. */
+function runText(params: { run: GateRunEntry; worktree: string }): string {
+	const { run, worktree } = params
+	const values = {
+		kind: run.kind,
+		where:
+			run.package === ''
+				? ''
+				: fillMessage({ template: TEST_EVIDENCE_TEXTS.runWhere, values: { package: run.package } }),
+		folder: join(worktree, run.package),
+	}
+	if (run.state === 'failed')
+		return fillMessage({
+			template: TEST_EVIDENCE_TEXTS.runFailed,
+			values: { ...values, step: run.step },
+		})
+	if (run.leftOut === undefined)
+		return fillMessage({ template: TEST_EVIDENCE_TEXTS.runUnfinished, values })
+	return fillMessage({
+		template: TEST_EVIDENCE_TEXTS.runLeftOut,
+		values: { ...values, step: run.leftOut },
 	})
 }
 
@@ -167,7 +215,7 @@ function tddFailuresOf(params: {
 }
 
 /** One failure as the reason names it. */
-function itemOf(failure: EvidenceFailure): string {
+function itemOf(failure: FailingTests): string {
 	const tree =
 		failure.part === 'gate' && failure.failure.key === null && 'unknown' in failure.failure
 			? ''
@@ -218,7 +266,7 @@ function itemOf(failure: EvidenceFailure): string {
  * The fixes the failures need, each once: a whole-suite run for an unknown entry or a nameless entry with no ran key
  * left; else the newest gate entry's mode (or `--release`); `tdd green` for red cases.
  */
-function fixesOf(params: { failures: readonly EvidenceFailure[]; worktree: string }): string[] {
+function fixesOf(params: { failures: readonly FailingTests[]; worktree: string }): string[] {
 	const { failures, worktree } = params
 	const gates = failures.flatMap((failure) => (failure.part === 'gate' ? [failure.failure] : []))
 	const wholeSuite = gates.some(

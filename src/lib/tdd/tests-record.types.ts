@@ -1,6 +1,7 @@
 import type { GateRecord, GateRecordMode } from '../gate-records/gate-records.types.ts'
 import type { HeldGateSequence } from '../gate-records/gate-sequence.types.ts'
 import type { StepCounts } from '../gate/gate.types.ts'
+import type { GateRunEntry } from './gate-runs.types.ts'
 import type { CaseStatus, CaseStatusLine, ReceiptFlag } from './tdd.types.ts'
 
 /** A case of the change as a public row: where it is, its tdd status and flags; never a reason or a message. */
@@ -63,7 +64,13 @@ export type UnknownTestFailure = { key: null; unknown: string; at: string; seq: 
 export type TestFailure = NamedTestFailure | NamelessTestFailure | UnknownTestFailure
 
 /** A lot's `tests.json`: each part absent until its writer ran. */
-export type TestsRecord = { schema: 2; tdd?: TestsRecordTdd; gate?: TestsRecordGate }
+export type TestsRecord = {
+	schema: 2
+	tdd?: TestsRecordTdd
+	gate?: TestsRecordGate
+	/** The gate runs that did not pass, per package, tree and kind; absent when none stands. */
+	runs?: GateRunEntry[]
+}
 
 /** What the tdd part is written from: the time and tree of the `tdd green`, and the cases of the change. */
 export type TddPartSource = {
@@ -99,3 +106,9 @@ export type TestsRecordWrite = {
 	/** ISO time of the write; default: now. */
 	now?: string
 } & TestsRecordRefresh
+
+/** What a write of the gate runs makes of the ones on file, given the gate sequence's current number. */
+export type GateRunsChange = (params: {
+	runs: readonly GateRunEntry[]
+	seq: number
+}) => GateRunEntry[]

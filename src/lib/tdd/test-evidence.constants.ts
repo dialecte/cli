@@ -1,6 +1,13 @@
 /** The texts of `testEvidenceRefusalOf`; `{…}` placeholders filled. */
 export const TEST_EVIDENCE_TEXTS = {
 	failing: 'tests.json holds failing tests: {items}: {fix}',
+	runFailed:
+		'gate --{kind}{where} failed at its {step} step on this tree: fix it, then run dialecte gate --{kind} --no-reuse in {folder}',
+	runUnfinished:
+		'gate --{kind}{where} is unfinished on this tree: run dialecte gate --{kind} in {folder} to its end',
+	runLeftOut:
+		'gate --{kind}{where} is unfinished on this tree: its {step} step has no script and no reason: add the script, or the reason in dialecte.gate.skip, then run dialecte gate --{kind} in {folder}',
+	runWhere: ' in {package}',
 	itemSeparator: '; ',
 	more: '+{more} more',
 	named: '{key}{cases} - gate --{mode} at {head}, {tree}',

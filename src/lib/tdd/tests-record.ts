@@ -2,11 +2,11 @@
  * A lot's `tests.json` (33CI CI2a): the public record of its tests, what a change request may show. Its tdd part is the
  * cases of the change with their status (`tdd status`), written by `tdd green`; its gate part the last gate run of the
  * worktree that ran tests, by the repository's gate sequence, and the ledger of the failures still open
- * (`foldGateRecords`), written by the gate. Each writer replaces its own part and keeps the other, under the sequence's
- * hold; the file is written whole. Never a receipt's reason or message, nor a skipped receipt; a part with no source is
+ * (`foldGateRecords`), written by the gate; its runs the gate runs that did not pass (`gate-runs.ts`). Each writer
+ * replaces its own part and keeps the others, under the sequence's hold; the file is written whole. Never a receipt's reason or message, nor a skipped receipt; a part with no source is
  * absent.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorTextOf } from '../error-reason.ts'
@@ -50,6 +50,7 @@ import type { PackageDeclaration } from './package-declaration.types.ts'
 import type { CaseStatusLine } from './tdd.types.ts'
 import type { TestCodePresence } from './test-code-presence.types.ts'
 import type {
+	GateRunsChange,
 	TestsRecord,
 	TestsRecordCase,
 	TestsFileRead,
@@ -88,6 +89,7 @@ export function writeTestsRecord(params: TestsRecordWrite): void {
 		schema: TESTS_RECORD_SCHEMA,
 		...(tdd !== undefined && { tdd }),
 		...(gate !== undefined && { gate }),
+		...(previous?.runs !== undefined && { runs: previous.runs }),
 	}
 	replaceWhole({ path, text: `${JSON.stringify(record, null, 2)}\n` })
 }
@@ -111,6 +113,36 @@ export function refreshGatePart(params: {
 		return undefined
 	} catch (error) {
 		return notWrittenLine((error as Error).message)
+	}
+}
+
+/**
+ * Under the gate sequence's hold: the runs of the folder's `tests.json` replaced by what `change` makes of them, its
+ * parts kept; the file goes when nothing is left in it. The `!` line when it could not be written.
+ */
+export function writeGateRuns(params: {
+	held: HeldGateSequence
+	folder: string
+	change: GateRunsChange
+}): string | undefined {
+	const { held, folder } = params
+	try {
+		const read = readTestsFile({ folder })
+		if ('unreadable' in read) return notWrittenLine(read.unreadable)
+		const previous: TestsRecord =
+			'record' in read ? placedRecord({ read, held }) : { schema: TESTS_RECORD_SCHEMA }
+		const { runs = [], ...parts } = previous
+		const changed = params.change({ runs, seq: currentGateSeq(held) })
+		const path = join(folder, STORE_FILES.tests)
+		if (changed.length === 0 && parts.tdd === undefined && parts.gate === undefined) {
+			rmSync(path, { force: true })
+			return undefined
+		}
+		const record: TestsRecord = { ...parts, ...(changed.length > 0 && { runs: changed }) }
+		replaceWhole({ path, text: `${JSON.stringify(record, null, 2)}\n` })
+		return undefined
+	} catch (error) {
+		return notWrittenLine(errorTextOf(error))
 	}
 }
 

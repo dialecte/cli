@@ -2,7 +2,7 @@
  * `gate --fast` measuring a lot from its base, at its edges: a review throwaway (only the tests step is rebased), a
  * `--base` the person gave, a stacked lot, a damaged stack record, and a record of the step made another way.
  */
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { writeStoreLot } from '../../test/brief-workspace.ts'
@@ -21,6 +21,7 @@ import {
 import { SCRATCH_REPOSITORY_TIMEOUT } from '../../test/scratch-checks.constants.ts'
 import { git, writeFiles } from '../../test/scratch-repository.ts'
 import { STEP_LOT } from '../../test/step-events-lot.constants.ts'
+import { headStateHashOf } from '../lib/gate-records/state-hash.ts'
 import { THROWAWAY_TDD_NOTE } from '../lib/gate/changed-from.constants.ts'
 import { STACK_DAMAGE, STACK_FILE, STACK_SCHEMA } from '../lib/store/stack.constants.ts'
 import { STORE_FILES } from '../lib/store/store.constants.ts'
@@ -104,16 +105,32 @@ describe(
 			expect(result.output).toContain(`tdd base: ${middle.slice(0, 7)}`)
 		})
 
-		it('G-11 a stack.json that does not read → the tdd step fails naming it, the list is not run, no part written', async () => {
+		it('G-11 a stack.json that does not read → the tdd step fails naming it, the list is not run, no part written, the failed run on record', async () => {
 			const { lot, state } = exemptLot({ step: REBASABLE_STEP })
-			commitIn({ lot, files: { 'src/a.ts': 'export const a = 1\n' } })
+			const head = commitIn({ lot, files: { 'src/a.ts': 'export const a = 1\n' } })
 			writeFileSync(join(lot.lotFolder, STACK_FILE), '{ torn')
 
 			const result = await runGate({ cwd: lot.worktree, argv: [] })
 
 			expect(result.output).toContain(`tdd base: ${STACK_DAMAGE}`)
 			expect(callsOf(state)).toEqual([])
-			expect(existsSync(join(lot.lotFolder, STORE_FILES.tests))).toBe(false)
+			const file = join(lot.lotFolder, STORE_FILES.tests)
+			const record: unknown = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
+			expect(record).toEqual({
+				schema: 2,
+				runs: [
+					{
+						package: '',
+						stateHash: headStateHashOf({ root: lot.worktree }),
+						kind: 'fast',
+						state: 'failed',
+						step: 'tdd',
+						seq: expect.any(Number),
+						at: expect.any(String),
+						head,
+					},
+				],
+			})
 		})
 
 		it('G-12 a lot stacked on an open parent with a commit → the tests step measures from the parent line, not from main', async () => {

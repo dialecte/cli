@@ -3,7 +3,7 @@
 /** The flags `lot review` takes, without the dashes. */
 export const LOT_REVIEW_FLAGS = ['no-open', 'comments'] as const
 
-/** How the ci line joins the names of checks and the ids of runs. */
+/** How a line joins a list: the names of checks, the ids of runs, the skipped steps. */
 export const LOT_REVIEW_LIST_SEPARATOR = ', '
 
 /** The options `lot review` takes followed by a value, without the dashes: `--comments`' round. */
@@ -38,6 +38,9 @@ export const LOT_REVIEW_LINES = {
 	noTdd: 'tdd not recorded',
 	gate: 'gate {mode} on {head}',
 	noGate: 'gate not recorded',
+	gateElsewhere: '{gate} (not run on this tree)',
+	testsSkipped: '{tests} · skipped {steps}',
+	skippedStep: '{step}: {reason} (gate --{mode})',
 	gateUnknown: 'gate: {unknown}',
 	decisions: 'decisions:',
 	decision: '  - {decision} ({by}, {when})',
