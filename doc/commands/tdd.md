@@ -259,12 +259,14 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
   of a case is a case of its own), with snapshots never written
   (`--update=none`, CI): a snapshot test's snapshot is written by the test station before the red. One progress
   step per runner, in that order: vitest, `node --test`, pytest; a run that fails stops the later ones. A run is
-  judged on its exit code too. It is a failed run, shown with why, and nothing is recorded, when a signal ended it,
-  when it ends with an exit other than 0 or 1 (5 for pytest), even beside a failed case, or when it ends with 1 and
-  holds no failed case and no file it could not load (a globalSetup teardown that sets the exit code, a describe
-  hook, an unhandled error, a type error). A green also refuses a run that ends with exit 1 and holds an error
-  outside the cases, even beside a failed case. pytest's exit 5 (no case ran) is no failure. No coverage is
-  measured (vitest and pytest-cov): a few files never reach a suite's threshold.
+  judged on its exit code too. It is a failed run, shown with why, when a signal ended it, when it ends with an exit
+  other than 0 or 1 (5 for pytest), even beside a failed case, or when it ends with 1 and holds no failed case and no
+  file it could not load (a globalSetup teardown that sets the exit code, a describe hook, an unhandled error, a type
+  error). A green also refuses a run that ends with exit 1 and holds an error outside the cases, even beside a failed
+  case. Nothing of a failed run is recorded but, by a green, a refusal of each closed case of the files it ran, a
+  case the run's report shows as skipped left as it was (after a signal, only of those shown failed). pytest's exit 5
+  (no case ran) is no failure. No coverage is measured (vitest and pytest-cov): a few files never reach a suite's
+  threshold.
   - A named test file or case is written from the package root, from the repository top or absolute (a leading
     `./` reads from the package root); a name matching no test file of the change is refused. `status` takes
     no test file or case.
@@ -426,14 +428,16 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     production state the case, or the lot, had already left: a production file moved back from the
     newest content the lot reached to its content at the base or at an earlier receipt. A receipt flagged
     `rollback` is written but never counted: its line carries `not counted (production rolled back)`, the
-    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the
-    run prints the `rollback:` line naming the files, then the route of its kind (a red: prove the code put
-    back first with `tdd green` of the cases already green, or once production moves forward, then `tdd red`,
-    then `tdd green` at production not moved back; a green: run `tdd green` again with the cases already
-    green, or alone once production moves forward), ending with the way out for a lot with no case green yet:
-    production stays as it is, a person voids (`lot voided`) the red of each case whose receipts were taken at the
-    later code, then `tdd red`; a voided case needs a new red and its green, or a person's signature (a package
-    new in the lot has no such way yet).
+    summary adds `, <n> not counted (rollback)`, the run exits 1 (`--json` holds `notCounted: <n>`), and the run prints
+    the `rollback:` line naming the files, then the route of its kind (a red: prove the code put back first with `tdd
+    green` of the cases already green, or once production moves forward, then `tdd red`, then `tdd green` at production
+    not moved back; a green: run `tdd green` again with the cases already green, or alone once production moves
+    forward), ending with the way out for a lot with no case green yet: production stays as it is, a person voids (`lot
+    voided`) the red of each case whose receipts were taken at the later code, then `tdd red`; a voided case needs a
+    new red and its green, or a person's signature (a package new in the lot has no such way yet). That alone does not
+    fail a red run when each such case keeps an earlier red that counts (the case's own, at its call text now, not
+    outdated by a later freeze, with no counted green since, and the helpers, fixtures and snapshots it was taken over
+    as they were then): one line then says so instead of the route.
     The ledger keeps, per base and per production state a receipt
     names, the content of each production file changed since that base. The receipts are walked in
     order: an advancing green (a green not flagged `rollback`), or a receipt at a state moving nothing
@@ -847,8 +851,29 @@ Flags: `--base`, `--json`, `--flags`, `--legend`
     nothing: it is no base evidence for `lot accept`. A moved or carried case whose base run times out
     keeps its carried red, as with any refused base verdict. The lot's tree is never touched: the throwaway folder (it holds
     its owner's process id) is removed after the run, and the next `tdd red` or `tdd green` trashes those a
-    killed run left (older than the running process, their owner gone). A revised case that is a case of
-    the base is recorded revised at once, with no base run. The `case` may also be a file path or
+    killed run left (older than the running process, their owner gone). Every passing case recorded revised
+    (proven before, or a case of the base) is asked on the base too, in one run for them, apart from the cases a
+    covering entry sends there: it stays revised and exit 0 whatever the base says, and its receipt holds the
+    answer in `onBase`: `answer` (`passes`, `red` or `none`), with `none` the `lacks` (the production files the
+    lot adds that the test loads) or else the `why` (the first line of the cause), the `base` commit and the time
+    `at` of the run. A run measured from another base than the lot base starts no such run and records `none`.
+    `tdd red` and the gate put the answer in words after the entry's reason, `tdd green` and `tdd status` after
+    the case, and the hand-over card under the reason: `passes on the base too`, `fails on the base`, `the base
+    can't load <files>` or `the base gives no answer (<why>)`. `tdd green` keeps the answer on the receipt it
+    records again; a receipt of an older cli holds none and gets no words. `status --json` gives such a case
+    `revision`: the `entry` that names it, its `reason` and the `words`.
+    The words are true when they are printed: when a later red froze the case's file or a helper it reads at
+    another text, or the lot base is now another commit (a rebase, a merge of the base branch), every surface says
+    `its test code changed after the base was asked: run dialecte tdd red` or `the lot base changed after it was
+    asked: run dialecte tdd red` instead (a `the run is measured from another base` answer keeps its words). With
+    nothing changed, a `tdd red` measured from the lot base then asks again, under the entry that still stands, as
+    it does for a receipt with no answer; elsewhere it says `revision not needed`. A `the base gives no answer` of
+    the lot base itself is not asked twice.
+    A case its entry made red on the base carries the `red on base` flag, which the gate keeps after later reds and
+    greens: `status --json` and the gate record give it `revision` too, with `red on base` as its words.
+    After a green, a red awaiting its green whose test code changed around it and that passes goes to the base
+    only under the exact entry: a file, helper or glob entry, or none, refuses it, and the line names the
+    `lot revised` command to run. The `case` may also be a file path or
     a glob over file paths (`scripts/**/*.test.ts`: `**` any folders, `*` and `?` within one), relative
     to the package root, without `::`: it applies to every case of the matching files, with one reason.
     A file or glob entry never covers a case whose last proof is a red still waiting for its green, and
