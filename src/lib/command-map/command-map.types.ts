@@ -98,3 +98,14 @@ export type UsageOption = {
 	name: string
 	takesValue: boolean
 }
+
+/** A command line to check against the options its command's usage lines name. */
+export type OptionCheckParams = {
+	name: ListedCommandName
+	/** The words after the command's name, its verb first when it has one. */
+	argv: readonly string[]
+	/** The verb the lines without one stand for too (`handover <lots.json>` is `handover write`). */
+	defaultVerb?: string
+	/** Per verb, options no usage line names that the verb still accepts. */
+	hidden?: Readonly<Record<string, readonly string[]>>
+}

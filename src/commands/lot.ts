@@ -98,6 +98,7 @@ import { lotExport } from './lot-export.ts'
 import { lotForecast } from './lot-forecast.ts'
 import { runLotKeepDecision } from './lot-keep-decision.ts'
 import { runLotLand } from './lot-land.ts'
+import { lotOptionRefusalOf } from './lot-options.ts'
 import { lotPrime } from './lot-prime.ts'
 import { runLotPrune } from './lot-prune.ts'
 import { lotRenew } from './lot-renew.ts'
@@ -231,6 +232,8 @@ export async function run(argv: string[]): Promise<void> {
  * (`wait` is awaited by `run`, its terminal being standard error).
  */
 export async function runLotCommand(params: RunLotCommandParams): Promise<CommandResult> {
+	const optionRefusal = lotOptionRefusalOf({ argv: params.argv })
+	if (optionRefusal !== undefined) return optionRefusal
 	const [verb, ...words] = params.argv
 	if (isRetirement({ verb, words }))
 		return await runLotRetire({
