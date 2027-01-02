@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
+import { keepJudgementRun } from '../factory/judgement/judgement-run-record.ts'
 import { findPackageFolder } from '../lib/find-package-folder.ts'
 import { tryReadGit } from '../lib/git.ts'
 import { listStatusPaths, workTreeTopOf } from '../lib/review-rounds/worktree-state.ts'
@@ -15,7 +16,7 @@ import {
 import type { JudgementDeps } from '../factory/judgement/judgement.types.ts'
 import type { RunnerCall } from './runner.types.ts'
 
-/** The deps of one judgement: those of the call, with the readers of kinds, of the judged file and of the work tree. */
+/** The deps of one judgement: those of the call, with the readers of kinds, of the judged file and of the work tree, and the writer of the run. */
 export function judgementDepsOf(call: Pick<RunnerCall, 'cwd' | 'deps'>): JudgementDeps {
 	const { cwd, deps } = call
 	const folder = join(findPackageFolder(), KINDS_FOLDER)
@@ -37,13 +38,8 @@ export function judgementDepsOf(call: Pick<RunnerCall, 'cwd' | 'deps'>): Judgeme
 				: undefined,
 		subjectOf: ({ file }) => subjectAt({ path: resolve(cwd, file) }),
 		treeOf: ({ cwd: from }) => treeAt({ folder: from }),
-		keepRun: keepNoRun,
+		keepRun: keepJudgementRun,
 	}
-}
-
-/** Stands for the writer until the command is wired to it. */
-function keepNoRun(): never {
-	throw new Error('not implemented: keepRun')
 }
 
 /** The judged file, its hash and its text from the same bytes, or why it cannot be judged. */

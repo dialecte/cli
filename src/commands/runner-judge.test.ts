@@ -6,26 +6,20 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import {
-	git,
-	initializeRepository,
-	temporaryFolder,
-	writeFiles,
-} from '../../test/scratch-repository.ts'
+import { git, initializeRepository, writeFiles } from '../../test/scratch-repository.ts'
 import { SCRATCH_GIT_CASE_TIMEOUT } from '../../test/test-timing.constants.ts'
 import { claimOf, shippedKindBytesOf } from '../factory/judgement/__tests__/judgement-kit.ts'
-import { answerTextOf, messageTurnOf } from '../factory/judgement/__tests__/judgement-run-kit.ts'
-import { fakeClaudeRowOf } from '../factory/runner/__tests__/fake-agent-row.ts'
-import { shortStateHome } from '../factory/runner/__tests__/relay-kit.ts'
-import { vocabularyFixtureOf } from '../factory/runner/__tests__/station-kit.ts'
-import { RUN_BUDGET } from '../factory/runner/run-budget.constants.ts'
-import { JSON_RPC_RATE_LIMITED } from '../factory/runner/runner.constants.ts'
+import {
+	answerTextOf,
+	JUDGED_TEXT as JUDGED,
+	messageTurnOf,
+} from '../factory/judgement/__tests__/judgement-run-kit.ts'
+import { folderOf, judgeCaseOf, LIMITED_TURN } from './__tests__/runner-judge-child.ts'
 import { runnerFaultsOf } from './__tests__/runner-verb-case.ts'
-import { printedRunOf } from './__tests__/runner-verb-print.ts'
 import { defaultRunnerDeps } from './runner-deps.ts'
 import { judgementDepsOf } from './runner-judge-deps.ts'
 
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { JudgementDeps } from '../factory/judgement/judgement.types.ts'
 import type { FakeTurn } from '../factory/runner/__tests__/fake-acp-script.types.ts'
@@ -41,10 +35,6 @@ function readOf<Value>(params: { cwd: string; read(deps: JudgementDeps): Value }
 	} catch (error) {
 		return String(error)
 	}
-}
-
-function folderOf(): string {
-	return realpathSync.native(temporaryFolder('dialecte-judge-'))
 }
 
 describe('judgementDepsOf: the deps of a call -> kept, with the shipped kinds', () => {
@@ -179,7 +169,6 @@ describe(
 	},
 )
 
-const JUDGED = 'first\nsecond\nthird\n'
 const HOLDS = claimOf({ claim: 'a is so', at: 'src/ended.ts:2' })
 const DIFFERS = claimOf({
 	line: 2,
@@ -190,46 +179,8 @@ const DIFFERS = claimOf({
 })
 const SOUND_TURN = messageTurnOf({ text: answerTextOf([HOLDS, DIFFERS]) })
 const NO_JSON_TURN = messageTurnOf({ text: 'All of it holds.' })
-const LIMITED_TURN: FakeTurn = {
-	steps: [],
-	end: { kind: 'error', code: JSON_RPC_RATE_LIMITED, message: 'no' },
-}
 const STARTED =
 	'runner: judgement design-facts started, session session-claude on claude-agent-acp@1.2.3 (tier standard, model sonnet)\n'
-
-/** A committed repository holding the judged file, and `runner` run in it on the fake agent. */
-function judgeCaseOf(turns: readonly FakeTurn[]) {
-	const root = realpathSync.native(
-		initializeRepository({
-			root: join(folderOf(), 'repository'),
-			files: { 'DESIGN-A.md': JUDGED, 'src/ended.ts': 'one\ntwo\nthree\n' },
-		}),
-	)
-	const head = git({ root, args: ['rev-parse', 'HEAD'] }).trim()
-	const home = shortStateHome()
-	const fake = fakeClaudeRowOf({ script: { turns: [...turns] } })
-	onTestFinished(function removeAgent() {
-		fake.dispose()
-		home.dispose()
-	})
-	function run(params: { argv: string[]; cwd?: string }) {
-		const { argv, cwd = root } = params
-		const env = { ...process.env, ...home.env, DIALECTE_RUNNER_AGENT: undefined }
-		const base = defaultRunnerDeps({ env, cwd, out: () => undefined })
-		const deps = {
-			...base,
-			vocabulary: vocabularyFixtureOf(),
-			tiersAt: () => vocabularyFixtureOf().tiers,
-			findExecutable: ({ word }: { word: string }) => word,
-			rows: { acp: [fake.row], print: [] },
-			bounds: { stallMs: 5_000, budget: RUN_BUDGET },
-			onInterrupt: () => () => undefined,
-			interrupted: () => false,
-		}
-		return printedRunOf({ argv, cwd, env, deps })
-	}
-	return { run, root, head, fake }
-}
 
 describe.skipIf(process.platform === 'win32')(
 	'runner judge: an answer -> the output on standard output, the started line on standard error, exit 0',

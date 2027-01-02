@@ -45,8 +45,10 @@ runner - Run the station a lot names next as one session of the pinned agent
            person; reads and searches inside the worktree, and loading a skill, are not asked for;
            15 minutes with no event, a held request included, ends the station as stalled
   judge - one fresh read-only session checks what a file says about the code, claim by claim, and
-          prints what does not hold and the tokens used; it reviews nothing, records nothing and
-          saves nothing
+          prints what does not hold and the tokens used; it reviews nothing and saves no answer; the
+          run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli
+          never pushes; like run, it is refused from a cli too old, stale, or started from a linked
+          worktree of the repository it is about
   --json - one object per call, attach one frame per line, each described by runner.schema.json
            (schema 1)
 

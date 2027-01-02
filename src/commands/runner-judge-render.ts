@@ -24,7 +24,7 @@ export function judgementLinesOf(params: {
 	vocabulary: RunnerVocabulary
 }): string[] {
 	const { report, vocabulary } = params
-	const { refused, refusedLooks } = report
+	const { refused, refusedLooks, notRecorded } = report
 
 	const lines = [
 		headerLineOf({ report }),
@@ -47,6 +47,14 @@ export function judgementLinesOf(params: {
 					}),
 				]
 			: []),
+		...(notRecorded !== undefined
+			? [
+					fillMessage({
+						template: JUDGEMENT_LINES.notRecorded,
+						values: { why: notRecorded.join(FAULT_SEPARATOR) },
+					}),
+				]
+			: []),
 		costLineOf({ report }),
 	]
 
@@ -55,7 +63,8 @@ export function judgementLinesOf(params: {
 
 /** The `--json` object of a run, its texts as the run holds them. */
 export function judgementObjectOf(params: { report: JudgementReport }): RunnerJudgement {
-	const { kind, subject, tree, end, refused, refusedLooks, observation } = params.report
+	const { report } = params
+	const { kind, subject, tree, end, refused, refusedLooks, observation, notRecorded } = report
 	return {
 		schema: 1,
 		kind: 'judgement',
@@ -69,6 +78,7 @@ export function judgementObjectOf(params: { report: JudgementReport }): RunnerJu
 		...(refused !== undefined && { refused }),
 		refusedLooks,
 		observation: { via: 'acp', ...observation },
+		...(notRecorded !== undefined && { notRecorded }),
 	}
 }
 
