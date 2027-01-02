@@ -6,12 +6,15 @@ import { describe, expect, it } from 'vitest'
 const STATUS_USAGE = 'dialecte orchestrate status [--workspace <path>] [--json]'
 const PERSON_LINES_USAGE = 'dialecte orchestrate person-lines --queue <file> [--json]'
 const GATHER_USAGE = 'dialecte orchestrate gather [--repository <path>] [--json]'
+const TURN_INPUT_USAGE =
+	'dialecte orchestrate turn-input --role <word> --rules <file> --arrived <file> [--notes <file>]... [--queue <file>] [--repository <path>]'
 const INIT_USAGE = 'dialecte orchestrate init [--workspace <path>] [--repo <path>]... [--json]'
 const LANE_USAGE = 'dialecte orchestrate lane <name> --repo <path>... [--workspace <path>] [--json]'
 const TAKEOVER_USAGE =
 	'dialecte orchestrate takeover --session <id> [--lane <name>] [--workspace <path>] [--json]'
 const CURRENT_USAGE = 'dialecte orchestrate current [--lane <name>] [--workspace <path>] [--json]'
-const NO_VERB = 'a verb is required: status, person-lines, gather, init, lane, takeover or current'
+const NO_VERB =
+	'a verb is required: status, person-lines, gather, turn-input, init, lane, takeover or current'
 
 /** What `orchestrate <argv>` answers, from a folder with no state home to read. */
 function answerOf(argv: string[]) {
@@ -83,6 +86,24 @@ describe('orchestrate usage errors', () => {
 			})
 		},
 	)
+
+	it.each([
+		{
+			title: 'turn-input with an extra word',
+			argv: ['turn-input', 'extra'],
+			reason: 'unknown argument extra',
+		},
+		{
+			title: 'turn-input with an empty --role',
+			argv: ['turn-input', '--role', ''],
+			reason: '--role needs a value',
+		},
+	])('V-5 $title -> the reason and its usage line, exit 2', ({ argv, reason }) => {
+		expect(answerOf(argv)).toEqual({
+			exitCode: 2,
+			output: `${reason}\nUsage: ${TURN_INPUT_USAGE}`,
+		})
+	})
 
 	it.each([
 		{
@@ -181,6 +202,12 @@ describe('orchestrate usage errors', () => {
 
 	it.each([
 		{
+			title: 'turn-input, which takes no --json, with it',
+			argv: ['turn-input', '--json'],
+			reason: 'unknown option --json',
+			usage: TURN_INPUT_USAGE,
+		},
+		{
 			title: 'takeover --session followed by --json',
 			argv: ['takeover', '--lane', 'cli', '--session', '--json'],
 			reason: '--session needs a value',
@@ -231,7 +258,7 @@ describe('orchestrate usage errors', () => {
 			expect({ text: answerOf(argv), json: answerOf([...argv, '--json']) }).toEqual({
 				text: {
 					exitCode: 2,
-					output: `${reason}\nUsage: ${STATUS_USAGE}\nUsage: ${PERSON_LINES_USAGE}\nUsage: ${GATHER_USAGE}\nUsage: ${INIT_USAGE}\nUsage: ${LANE_USAGE}\nUsage: ${TAKEOVER_USAGE}\nUsage: ${CURRENT_USAGE}`,
+					output: `${reason}\nUsage: ${STATUS_USAGE}\nUsage: ${PERSON_LINES_USAGE}\nUsage: ${GATHER_USAGE}\nUsage: ${TURN_INPUT_USAGE}\nUsage: ${INIT_USAGE}\nUsage: ${LANE_USAGE}\nUsage: ${TAKEOVER_USAGE}\nUsage: ${CURRENT_USAGE}`,
 				},
 				json: {
 					exitCode: 2,
@@ -241,6 +268,7 @@ describe('orchestrate usage errors', () => {
 							STATUS_USAGE,
 							PERSON_LINES_USAGE,
 							GATHER_USAGE,
+							TURN_INPUT_USAGE,
 							INIT_USAGE,
 							LANE_USAGE,
 							TAKEOVER_USAGE,

@@ -11,6 +11,8 @@ import type { HelpJson } from './command-map.types.ts'
 const USAGE = 'dialecte orchestrate status [--workspace <path>] [--json]'
 const PERSON_LINES_USAGE = 'dialecte orchestrate person-lines --queue <file> [--json]'
 const GATHER_USAGE = 'dialecte orchestrate gather [--repository <path>] [--json]'
+const TURN_INPUT_USAGE =
+	'dialecte orchestrate turn-input --role <word> --rules <file> --arrived <file> [--notes <file>]... [--queue <file>] [--repository <path>]'
 const INIT_USAGE = 'dialecte orchestrate init [--workspace <path>] [--repo <path>]... [--json]'
 const LANE_USAGE = 'dialecte orchestrate lane <name> --repo <path>... [--workspace <path>] [--json]'
 const TAKEOVER_USAGE =
@@ -20,13 +22,35 @@ const USAGES = [
 	USAGE,
 	PERSON_LINES_USAGE,
 	GATHER_USAGE,
+	TURN_INPUT_USAGE,
 	INIT_USAGE,
 	LANE_USAGE,
 	TAKEOVER_USAGE,
 	CURRENT_USAGE,
 ]
-const VERBS = ['status', 'person-lines', 'gather', 'init', 'lane', 'takeover', 'current']
-const FLAGS = ['--workspace', '--json', '--queue', '--repository', '--repo', '--session', '--lane']
+const VERBS = [
+	'status',
+	'person-lines',
+	'gather',
+	'turn-input',
+	'init',
+	'lane',
+	'takeover',
+	'current',
+]
+const FLAGS = [
+	'--workspace',
+	'--json',
+	'--queue',
+	'--repository',
+	'--role',
+	'--rules',
+	'--arrived',
+	'--notes',
+	'--repo',
+	'--session',
+	'--lane',
+]
 
 function entryNamed(name: string): CommandEntry | undefined {
 	return Object.entries(COMMAND_MAP).find(([key]) => key === name)?.[1] as CommandEntry | undefined
@@ -106,6 +130,32 @@ describe('the command map: orchestrate', () => {
 			json: true,
 			refused: true,
 			usageExit: true,
+		})
+	})
+
+	it('help -> the turn-input notes and exit codes: its parts, and that it writes nothing', () => {
+		const entry = entryNamed('orchestrate') as CommandEntry
+		const { commands } = JSON.parse(renderCommandJson({ name: 'orchestrate', entry })) as Omit<
+			HelpJson,
+			'renamed'
+		>
+		const notes = commands[0]?.notes ?? []
+		const exitCodes = commands[0]?.exitCodes ?? []
+		const starts = ['turn-input - ', '--role - ', '--rules, --arrived, --notes - ']
+
+		expect({
+			notes: notes.filter((note) => starts.some((start) => note.startsWith(start))),
+			exitCodes: exitCodes.filter((line) => line.includes('turn-input: ')),
+		}).toEqual({
+			notes: [
+				'turn-input - prints one document for one turn of a role: the role, the time, the repository and its head, the open change requests, the ten newest commits of the base branch as last fetched, the open lots, what waits for the person, the load and free disk, then the handed texts, each whole between marks that hold its hash; a damaged queue line exits 0 with a count (person-lines exits 1); it takes --queue and --repository, no --json, and writes nothing',
+				'--role - the word the document names the role with; required',
+				'--rules, --arrived, --notes - the files handed over word for word (relative to the current folder): what arrived, then the rules, then the notes in the order given; --rules and --arrived are required, --notes is repeatable',
+			],
+			exitCodes: [
+				'1  turn-input: the host or git refused a read (nothing partial is printed)',
+				'2  turn-input: --role, --rules or --arrived is missing, a handed file cannot be read, is empty or is not a text file, the queue file is missing or of another shape, or --repository is not a directory',
+			],
 		})
 	})
 

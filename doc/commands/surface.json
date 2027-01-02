@@ -294,8 +294,29 @@
 		},
 		{
 			"name": "orchestrate",
-			"verbs": ["status", "person-lines", "gather", "init", "lane", "takeover", "current"],
-			"flags": ["--workspace", "--json", "--queue", "--repository", "--repo", "--session", "--lane"]
+			"verbs": [
+				"status",
+				"person-lines",
+				"gather",
+				"turn-input",
+				"init",
+				"lane",
+				"takeover",
+				"current"
+			],
+			"flags": [
+				"--workspace",
+				"--json",
+				"--queue",
+				"--repository",
+				"--role",
+				"--rules",
+				"--arrived",
+				"--notes",
+				"--repo",
+				"--session",
+				"--lane"
+			]
 		},
 		{
 			"name": "runner",

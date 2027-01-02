@@ -331,6 +331,10 @@ export const PRINT_ROWS: Record<string, PrintRow> = {
 		quotes: true,
 		json: ['gather', '--repository', FORGED_WORD, '--json'],
 	},
+	'orchestrate turn-input': {
+		argv: ['turn-input', '--role', 'x', '--rules', FORGED_WORD, '--arrived', FORGED_WORD],
+		quotes: true,
+	},
 	'orchestrate init': {
 		argv: ['init', '--workspace', FORGED_WORD],
 		quotes: true,
