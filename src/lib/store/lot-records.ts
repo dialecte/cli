@@ -80,19 +80,33 @@ export function readLotStateInput(params: LotStateReadParams): LotStateInput | u
  * The lot of a folder read once, its records validated once (`record-checks.ts`): its `lotState` input, or why it is
  * damaged (P2.1) - an identity that does not read, one naming another folder, a record that does not hold - with
  * its identity when that reads. Undefined only when nothing is at the folder. The registry entry is the one naming the
- * lot folder; the lot's landed fact (`landed.json`, written by the verbs that act on a merge) makes it committed.
+ * lot folder; the lot's landed fact (`landed.json`, written by the verbs that act on a merge) makes it committed. A
+ * damage of the brief alone is read once more after a pause: a brief written between the read of the transitions and
+ * of the brief reads as damage.
  */
 export function readCheckedLotState(params: LotStateReadParams): CheckedLotState | undefined {
+	const first = readLotOnce(params)
+	if (first?.briefDamaged !== true) return first?.checked
+	pauseThisThread(REREAD_PAUSE_MS)
+	return readLotOnce(params)?.checked
+}
+
+/** One read of `readCheckedLotState`, saying when the only damage found is the brief's. */
+function readLotOnce(
+	params: LotStateReadParams,
+): { checked: CheckedLotState; briefDamaged?: true } | undefined {
 	const { lotFolder } = params
 	if (!isPresent(lotFolder)) return undefined
 	// the keep depends on no other record: read first, so a damaged lot keeps its keep (KEEP 3.2)
 	const keep = keepOf({ lotFolder })
 	const identity = readIdentity({ lotFolder })
-	if (identity === undefined)
-		return { damage: RECORD_DAMAGE_REASONS.identityUnreadable, identity: undefined, ...keep }
+	if (identity === undefined) {
+		const damage = RECORD_DAMAGE_REASONS.identityUnreadable
+		return { checked: { damage, identity: undefined, ...keep } }
+	}
 	// the name it holds is never printed: the folder's own name stands for the lot
 	if (identity.name !== basename(lotFolder))
-		return { damage: RECORD_DAMAGE_REASONS.identityName, identity, ...keep }
+		return { checked: { damage: RECORD_DAMAGE_REASONS.identityName, identity, ...keep } }
 	const transitions = readTransitions({ lotFolder })
 	const answerFiles = readAnswerFiles({ lotFolder })
 	const entries = params.entries ?? readStoreEntries(params.registry)
@@ -101,7 +115,7 @@ export function readCheckedLotState(params: LotStateReadParams): CheckedLotState
 	const runMarker = readRunMarker(lotFolder)
 	const registryEntry = entryOfFolder({ entries, folder: lotFolder })
 	const landed = readLiveLanded({ lotFolder })
-	const damage =
+	const recordDamage =
 		identityDamageOf(identity) ??
 		firstDamageOf(transitions.map(transitionDamageOf)) ??
 		firstDamageOf(answerFiles.map(answerDamageOf)) ??
@@ -109,25 +123,29 @@ export function readCheckedLotState(params: LotStateReadParams): CheckedLotState
 		markerDamageOf(abandoned?.at) ??
 		markerDamageOf(runMarker?.startedAt) ??
 		(landed !== undefined && 'damage' in landed ? landed.damage : undefined) ??
-		(identity.simulated ? scenarioDamageOf(readScenario({ lotFolder })) : undefined) ??
-		briefDamageOf({
-			briefHash: fileHashOf(join(lotFolder, STORE_FILES.brief)),
-			nextHash: fileHashOf(join(lotFolder, `${STORE_FILES.brief}${NEXT_BRIEF_SUFFIX}`)),
-			identity,
-			transitions,
-		})
-	if (damage !== undefined) return { damage, identity, ...keep }
+		(identity.simulated ? scenarioDamageOf(readScenario({ lotFolder })) : undefined)
+	if (recordDamage !== undefined) return { checked: { damage: recordDamage, identity, ...keep } }
+	const briefDamage = briefDamageOf({
+		briefHash: fileHashOf(join(lotFolder, STORE_FILES.brief)),
+		nextHash: fileHashOf(join(lotFolder, `${STORE_FILES.brief}${NEXT_BRIEF_SUFFIX}`)),
+		identity,
+		transitions,
+	})
+	if (briefDamage !== undefined)
+		return { checked: { damage: briefDamage, identity, ...keep }, briefDamaged: true }
 	return {
-		...keep,
-		input: {
-			identity,
-			transitions,
-			answers: answerFiles.map((file) => file.record),
-			registryEntry,
-			abandonedMarker: abandoned && { at: abandoned.at },
-			runMarker,
-			...landingOf({ lotFolder }),
-			...(landed !== undefined && 'tip' in landed && { landed: { tip: landed.tip } }),
+		checked: {
+			...keep,
+			input: {
+				identity,
+				transitions,
+				answers: answerFiles.map((file) => file.record),
+				registryEntry,
+				abandonedMarker: abandoned && { at: abandoned.at },
+				runMarker,
+				...landingOf({ lotFolder }),
+				...(landed !== undefined && 'tip' in landed && { landed: { tip: landed.tip } }),
+			},
 		},
 	}
 }

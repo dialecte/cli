@@ -464,15 +464,15 @@ function publicTextFaults(params: {
 }
 
 /**
- * The faults of every public text of a brief - its summary, each step's title and behaviours, all of which a change
- * request shows: one refusal per field holding what a public text never holds (`publicTextLabel`; a summary's path
+ * The faults of every public text of a brief - its summary, each step's title and behaviours, each lot's commit
+ * title, all of which a change request shows: one refusal per field holding what a public text never holds (`publicTextLabel`; a summary's path
  * is its own field check), naming the label, never the text. When the lists cannot be read, one refusal says so.
  *
  * @intent keep a brief's public text free of references, private words and paths
  * @internal
  */
 export function briefTextFaults(params: {
-	brief: Pick<ParsedBrief, 'summary' | 'steps' | 'sections'>
+	brief: Pick<ParsedBrief, 'summary' | 'steps' | 'sections' | 'lots'>
 	root: string
 	ids: ReadonlySet<string>
 }): LotStatusRefusal[] {
@@ -493,6 +493,11 @@ export function briefTextFaults(params: {
 			]
 		}),
 		...sections,
+		...brief.lots.map((lot, index) => ({
+			field: `lots[${index}].message`,
+			text: lot.message,
+			path: true,
+		})),
 	]
 	try {
 		return texts.flatMap(function faultOf(piece: {

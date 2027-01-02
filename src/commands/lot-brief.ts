@@ -5,12 +5,10 @@
  * the steps' count, specs, branch, plan... stay as started; the lots never get shorter). The new brief passes the field
  * checks of a rewrite and the start's public-text checks; a move is signed by a person or the orchestrator from the
  * main checkout, places paths in the lot's effective scope only, and is judged against the paths the lot's worktree
- * committed (`lot-brief-moves.ts`). The brief
- * replaces the stored one whole, and a `brief` transition records the old and new hashes, who and why, the lot's state
+ * committed (`lot-brief-judge.ts`). The brief replaces the stored one whole, and a `brief` transition records the old and new hashes, who and why, the lot's state
  * and position kept.
  */
-import { createHash } from 'node:crypto'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { stableJson } from '../factory/stable-json.ts'
@@ -19,24 +17,22 @@ import { errorTextOf } from '../lib/error-reason.ts'
 import { textOf } from '../lib/print/print.ts'
 import { storedLotByRefusal } from '../lib/review-rounds/option-checks.ts'
 import { readArguments } from '../lib/review-rounds/round-arguments.ts'
-import { briefTextFaults, checkBriefFields } from '../lib/store/brief.ts'
-import { readIdentity } from '../lib/store/identity.ts'
-import { readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
+import { checkBriefFields } from '../lib/store/brief.ts'
+import { lotScopeOf, readCheckedLotState, registryOfLotFolder } from '../lib/store/lot-records.ts'
 import { lotState } from '../lib/store/lot-state.ts'
 import { folderPlanEntryIds } from '../lib/store/public-text.ts'
-import { replaceWhole } from '../lib/store/publish.ts'
 import { refuseWrongBy } from '../lib/store/record-rules.ts'
 import { requiredLotOf } from '../lib/store/resolve-lot.ts'
 import { signerRefusalOf } from '../lib/store/signer-rules.ts'
-import { NEXT_BRIEF_SUFFIX, STORE_FILES, STORE_REFUSAL } from '../lib/store/store.constants.ts'
-import { appendTransition } from '../lib/store/transitions.ts'
+import { STORE_FILES, STORE_REFUSAL } from '../lib/store/store.constants.ts'
+import { writeBrief } from '../lib/store/write-brief.ts'
 import { wiringLinesOf } from '../lib/wiring/wiring-lines.ts'
 import { wiringBriefChangeOf } from '../lib/wiring/wiring-reads.ts'
+import { judgeNewBrief } from './lot-brief-judge.ts'
 import {
 	entryPathsOf,
 	isMoving,
 	itemsOf,
-	judgedMovesOf,
 	movedLinesOf,
 	moveSignerRefusalOf,
 	writtenPathsOf,
@@ -48,10 +44,12 @@ import {
 	PUBLIC_LIST_FIELDS,
 	PUBLIC_TEXT_FIELDS,
 } from './lot-brief.constants.ts'
+import { committedPathsOf } from './lot-committed-paths.ts'
 
-import type { LotStatusRefusal } from '../factory/json-schema/generated/lot-status.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
 import type { ParsedBrief } from '../lib/store/brief.types.ts'
+import type { WriteBriefOutcome } from '../lib/store/write-brief.types.ts'
+import type { ScopeRead } from './lot-brief-judge.types.ts'
 
 export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date }): CommandResult {
 	// read as every signing verb reads its line: the last value wins, every word after `--` is no option
@@ -94,17 +92,17 @@ export function runLotBrief(params: { cwd: string; argv: string[]; now?: Date })
 	const changed = publicFieldsChanged({ old: JSON.parse(oldText) as unknown, next: parsed })
 	if (changed.length === 0)
 		return { exitCode: 0, output: textOf([LOT_BRIEF_LINES.unchanged.replace('{lot}', () => lot)]) }
-	const unwritten = writeBrief({
+	const outcome = writeBrief({
 		lotFolder,
-		briefPath,
 		by,
 		reason,
-		oldText,
-		newText,
 		now: params.now ?? new Date(),
+		judged: oldText,
+		next: function judgedText() {
+			return { text: newText }
+		},
 	})
-	if (unwritten !== undefined)
-		return refused(LOT_BRIEF_LINES.transitionUnwritten.replace('{reason}', () => unwritten))
+	if ('refused' in outcome) return refused(unwrittenLineOf(outcome))
 	return {
 		exitCode: 0,
 		output: textOf([
@@ -138,12 +136,10 @@ function textSignerRefusalOf(params: { lotFolder: string; by: string }): string 
 
 /**
  * Why the new brief is refused, as lines, in the order of SCE-1 step 2: a field only the start sets changed; a path
- * move signed by a session or outside the main checkout (read from the lists alone, before any git read); a field
- * check of a rewrite, a public-text check of the start (`briefTextFaults`, its first fault); a placed path outside the
- * effective scope; a committed path filed under another entry, or an uncommitted one moved into or out of an entry
- * owning committed work (the worktree read); then every wiring fault the new brief makes that the stored one lacks (one
- * line per site). No line when it passes: the wiring faults both briefs share are notes, the moves are printed, the
- * brief is written.
+ * move signed by a session or outside the main checkout (read from the lists alone, before any git read); what the
+ * shared judge refuses (`judgeNewBrief`: fields, public text, moves); then every wiring fault the new brief makes that
+ * the stored one lacks (one line per site). No line when it passes: the wiring faults both briefs share are notes, the
+ * moves are printed, the brief is written.
  */
 function briefFaultLines(params: {
 	old: unknown
@@ -153,45 +149,45 @@ function briefFaultLines(params: {
 	cwd: string
 	by: string
 }): { refusals: string[]; notes: string[]; moved: string[] } {
+	const { lotFolder } = params
 	const fixed = fixedFieldChanged({ old: params.old, next: params.next })
 	if (fixed !== undefined)
 		return refusedWith(LOT_BRIEF_LINES.fixedField.replace('{field}', () => fixed))
 	const oldLots = (params.old as Record<string, unknown> | null)?.lots
 	const before = entryPathsOf(oldLots)
-	const after = entryPathsOf(params.next.lots)
-	const moving = isMoving({ before, after })
+	const moving = isMoving({ before, after: entryPathsOf(params.next.lots) })
 	const signer = moving ? moveSignerRefusalOf(params) : undefined
 	if (signer !== undefined) return refusedWith(signer)
-	const fields = checkBriefFields({ value: params.next, rules: 'rewrite' })
-	const { brief } = fields
-	if (brief === undefined) return refusedWith(faultLineOf(fields.refused[0]))
-	const [textFault] = briefTextFaults({
-		brief,
+	const judged = judgeNewBrief({
+		lot: basename(lotFolder),
+		old: params.old,
+		next: params.next,
 		root: params.root,
-		ids: folderPlanEntryIds({ folder: params.lotFolder }),
+		ids: folderPlanEntryIds({ folder: lotFolder }),
+		scope: function effectiveScope() {
+			return scopeReadOf(lotFolder)
+		},
+		committed: function committedPaths() {
+			return committedPathsOf({ lotFolder })
+		},
 	})
-	if (textFault !== undefined) return refusedWith(faultLineOf(textFault))
-	const lots = brief.lots
-	const judged = moving
-		? judgedMovesOf({ lotFolder: params.lotFolder, before, after: lots })
-		: { moves: [] }
-	if ('refusal' in judged) return refusedWith(judged.refusal)
+	if ('refusal' in judged)
+		return refusedWith(LOT_BRIEF_LINES.refused.replace('{detail}', () => judged.refusal))
 	return {
-		...wiringLinesOfBrief({ ...params, next: brief }),
+		...wiringLinesOfBrief({ ...params, next: judged.brief }),
 		moved: movedLinesOf({
 			moves: judged.moves,
-			lots,
+			lots: judged.brief.lots,
 			kept: before.length,
 			written: writtenPathsOf([oldLots, params.next.lots]),
 		}),
 	}
 }
 
-/** The one line of a brief fault: its detail, led by its field unless the detail names it already. */
-function faultLineOf(fault: LotStatusRefusal): string {
-	return LOT_BRIEF_LINES.refused.replace('{detail}', () =>
-		fault.detail.startsWith(fault.field) ? fault.detail : `${fault.field}: ${fault.detail}`,
-	)
+/** The lot's effective scope, or the count of its scope lines that do not read (a scope has no entries only then). */
+function scopeReadOf(lotFolder: string): ScopeRead {
+	const { effective, unreadable = 0 } = lotScopeOf({ lotFolder })
+	return effective === null ? { unreadable } : { entries: effective }
 }
 
 /** A refusal of the new brief: its one line, no note, no move. */
@@ -219,63 +215,11 @@ function wiringLinesOfBrief(params: {
 	}
 }
 
-/**
- * The new brief written beside the stored one (`brief.json.next`), its transition appended, then moved into place:
- * a kill between the two leaves the old brief and a pending next one, which the damage check reads as consistent (the
- * next verb's write replaces it). A transition that cannot be written takes the next brief back: nothing changed. The
- * reason it could not be written; undefined once written.
- */
-function writeBrief(params: {
-	lotFolder: string
-	briefPath: string
-	by: string
-	reason: string
-	oldText: string
-	newText: string
-	now: Date
-}): string | undefined {
-	const nextPath = `${params.briefPath}${NEXT_BRIEF_SUFFIX}`
-	writeFileSync(nextPath, params.newText)
-	try {
-		recordBriefTransition(params)
-	} catch (error) {
-		rmSync(nextPath, { force: true })
-		return (error as Error).message
-	}
-	replaceWhole({ path: params.briefPath, text: params.newText })
-	rmSync(nextPath, { force: true })
-	return undefined
-}
-
-/** The `brief` transition: the last one's state and position kept, the old and new hashes, who and why. */
-function recordBriefTransition(params: {
-	lotFolder: string
-	by: string
-	reason: string
-	oldText: string
-	newText: string
-	now: Date
-}): void {
-	const identity = readIdentity({ lotFolder: params.lotFolder })
-	appendTransition({
-		lotFolder: params.lotFolder,
-		next: function briefTransition({ last }) {
-			return {
-				at: params.now.toISOString(),
-				lot: identity?.name ?? '',
-				state: last?.state ?? 'working',
-				position: last?.position ?? { step: 0, of: 0, station: null, round: null },
-				cause: { kind: 'brief', by: params.by, reason: params.reason },
-				question: null,
-				simulated: identity?.simulated ?? false,
-				brief: { from: sha256(params.oldText), to: sha256(params.newText) },
-			}
-		},
-	})
-}
-
-function sha256(text: string): string {
-	return createHash('sha256').update(text).digest('hex')
+/** The line of a brief the writer refused: the unwritten transition has its own wording. */
+function unwrittenLineOf(outcome: Extract<WriteBriefOutcome, { refused: string }>): string {
+	return outcome.by === 'transition'
+		? LOT_BRIEF_LINES.transitionUnwritten.replace('{reason}', () => outcome.refused)
+		: LOT_BRIEF_LINES.refused.replace('{detail}', () => outcome.refused)
 }
 
 /** The text of the file at `path`; undefined when it cannot be read. */
