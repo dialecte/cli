@@ -51,7 +51,7 @@ const EARLIER_RED_ROUTE =
 	'not counted, and not needed: each case above keeps its earlier red, which still counts; tdd green then takes production not moved back'
 
 const UNCOUNTED_ROUTE =
-	'not counted: prove the code put back first with tdd green of the cases already green (or once production moves forward), then tdd red, then tdd green at production not moved back; with no case green yet that passes here: give each file moved back a new content, run tdd green of a case whose red counts and that passes without those files (tdd red, then make it pass, if none has), then put the files back as they are now and run that tdd green again'
+	"not counted: prove the code put back first with tdd green of the cases already green (or once production moves forward), then tdd red, then tdd green at production not moved back; with no case green yet that passes here: leave production as it is; in a lot, a person voids the red of each case whose receipts were taken at the later code, from its package's folder in the main checkout (lot voided '<file>::<case>' <reason> --by <person> --lot <lot>), then run tdd red again; a voided case needs a new red and its green, or a person's signature; for a package that is new in the lot there is no way yet: a person cannot sign for it from the main checkout"
 
 const NOT_PROVED = { next: 'tdd-red', why: 'test-writer step 1 ended, red not proved' }
 

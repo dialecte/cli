@@ -3140,7 +3140,8 @@ function failedGreenResult(params: {
 	})
 	const { entries, line } = refusedByFailedRun({
 		root,
-		ledger,
+		// a voided receipt closes no case
+		ledger: withoutRetired({ ledger, retired: admitted.retired }),
 		ends,
 		texts,
 		movedCases,
