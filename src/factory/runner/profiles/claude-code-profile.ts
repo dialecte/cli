@@ -3,8 +3,10 @@ import { isRecord } from '../../is-record.ts'
 import { refusalOf } from '../refusal.ts'
 import {
 	CLAUDE_ASKING_SETTINGS,
+	CLAUDE_EXIT_CODE_PATTERN,
 	CLAUDE_META_KEY,
 	CLAUDE_PLAN_MODE_TOOL,
+	CLAUDE_SHELL_TOOL,
 	CLAUDE_SKILL_TOOL,
 } from './claude-code-profile.constants.ts'
 import { acpMcpServersOf } from './mcp-servers.ts'
@@ -66,10 +68,22 @@ export function quotaServedModelsOf(params: { promptResult: unknown }): readonly
 	return [...new Set(names)]
 }
 
+/** The tool an update is of, as the adapter names it. */
+function toolNameOf(params: { update: AcpSessionUpdate }): unknown {
+	const meta = params.update._meta
+	if (!isRecord(meta)) return undefined
+	const vendor = meta[CLAUDE_META_KEY]
+	return isRecord(vendor) ? vendor.toolName : undefined
+}
+
 /** Whether the update is of the Skill tool: the adapter names the tool, the model does not. */
 export function claudeLoadsSkill(params: { update: AcpSessionUpdate }): boolean {
-	const meta = params.update._meta
-	if (!isRecord(meta)) return false
-	const vendor = meta[CLAUDE_META_KEY]
-	return isRecord(vendor) && vendor.toolName === CLAUDE_SKILL_TOOL
+	return toolNameOf(params) === CLAUDE_SKILL_TOOL
+}
+
+/** Whether the update is of a shell command that ran and failed: its result text starts with its exit code. */
+export function claudeRanAndFailed(params: { update: AcpSessionUpdate }): boolean {
+	const { status, rawOutput } = params.update
+	if (status !== 'failed' || toolNameOf(params) !== CLAUDE_SHELL_TOOL) return false
+	return typeof rawOutput === 'string' && CLAUDE_EXIT_CODE_PATTERN.test(rawOutput)
 }

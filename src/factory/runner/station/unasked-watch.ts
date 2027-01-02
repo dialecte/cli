@@ -38,7 +38,7 @@ function requestLedgerOf(): RequestLedger {
 }
 
 /**
- * Judges every tool update of the session, skill loads left out. On the first call that completed without permission
+ * Judges every tool update of the session, skill loads left out. On the first call that ran without permission
  * the turn is cancelled; a prompt still not ended `CLOSE_WAIT_MILLISECONDS` later has its agent stopped.
  */
 export function unaskedWatchOf(params: {
@@ -70,7 +70,7 @@ export function unaskedWatchOf(params: {
 			if (skillCalls.has(update.id)) return
 			const updates = calls.get(update.id) ?? []
 			calls.set(update.id, updates)
-			updates.push(update)
+			updates.push({ ...update, ranAndFailed: profile.ranAndFailed({ update: event.update }) })
 			found = unaskedCallOf({ updates, heard: ledger.heard })
 			if (found === undefined) return
 			followUp.arm()

@@ -29,8 +29,9 @@ runner - Run the station a lot names next as one session of the pinned agent
   run - on the agent, one plain listed command runs without asking: every station pwd and ls
         [<path>], a station that judges also git status, diff, log and show; any other command waits
         for a person or is refused, and no listed command runs the code of the lot or the cli
-  run - on the agent, a tool call that completed with no permission request, other than a read, a
-        search, a thought or a skill load, ends the station as failed: the turn is cancelled, and
+  run - on the agent, a tool call that ran without permission ends the station as failed: one that
+        was refused, or one never asked for other than a read, a search, a thought or a skill load;
+        a shell command that exited with a failing code counts as run; the turn is cancelled, and
         what the call did is not undone
   a --fallback print run's tokens show as a lower bound in lot report: its start names the command
     executor and its end carries no runner record
@@ -45,12 +46,11 @@ runner - Run the station a lot names next as one session of the pinned agent
            person; reads and searches inside the worktree, and loading a skill, are not asked for;
            15 minutes with no event, a held request included, ends the station as stalled
   judge - one fresh read-only session checks what a file says about the code, claim by claim, and
-          prints what does not hold and the tokens used; a tool call that completed with no
-          permission request, other than a read, a search, a thought or a skill load, ends it with
-          no answer; it reviews nothing and saves no answer; the run's counts are kept in the
-          repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is
-          refused from a cli too old, stale, or started from a linked worktree of the repository it
-          is about
+          prints what does not hold and the tokens used; a tool call that ran without permission, as
+          for run, ends it with no answer; it reviews nothing and saves no answer; the run's counts
+          are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes;
+          like run, it is refused from a cli too old, stale, or started from a linked worktree of
+          the repository it is about
   --json - one object per call, attach one frame per line, each described by runner.schema.json
            (schema 1)
 

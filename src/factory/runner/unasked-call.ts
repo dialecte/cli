@@ -30,16 +30,17 @@ export function isExemptCall(params: { updates: readonly ToolUpdate[]; id: strin
 }
 
 /**
- * The first completed call that no one allowed; undefined when there is none. The last request or answer heard for a
- * call before it completed counts, whatever its kind; with none heard, only a call that only looks may run.
+ * The first call that ran and that no one allowed; undefined when there is none. A call ran when it completed, or
+ * failed after running. The last request or answer heard for it before that counts, whatever its kind; with none
+ * heard, only a call that only looks may run.
  */
 export function unaskedCallOf(params: {
 	updates: readonly ToolUpdate[]
 	heard: readonly HeardRequest[]
 }): UnaskedCall | undefined {
 	const { updates, heard } = params
-	const unasked = updates.find(function ranWithoutPermission({ id, status, index }) {
-		if (status !== 'completed') return false
+	const unasked = updates.find(function ranWithoutPermission({ id, status, index, ranAndFailed }) {
+		if (status !== 'completed' && ranAndFailed !== true) return false
 		const last = heard.filter((request) => request.id === id && request.index < index).at(-1)
 		if (last === undefined) return !isExemptCall({ updates, id })
 		return last.isWithheld === true

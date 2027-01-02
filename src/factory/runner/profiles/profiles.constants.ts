@@ -1,10 +1,12 @@
 import {
 	genericLoadsSkill,
+	genericRanAndFailed,
 	genericServedModelsOf,
 	genericSessionOptions,
 } from './acp-generic-profile.ts'
 import {
 	claudeLoadsSkill,
+	claudeRanAndFailed,
 	claudeSessionOptions,
 	quotaServedModelsOf,
 } from './claude-code-profile.ts'
@@ -24,6 +26,7 @@ export const PROFILES: Readonly<Record<VendorProfileId, VendorProfile>> = {
 		sessionOptions: claudeSessionOptions,
 		servedModelsOf: quotaServedModelsOf,
 		loadsSkill: claudeLoadsSkill,
+		ranAndFailed: claudeRanAndFailed,
 	},
 	'acp-generic': {
 		id: 'acp-generic',
@@ -35,5 +38,6 @@ export const PROFILES: Readonly<Record<VendorProfileId, VendorProfile>> = {
 		sessionOptions: genericSessionOptions,
 		servedModelsOf: genericServedModelsOf,
 		loadsSkill: genericLoadsSkill,
+		ranAndFailed: genericRanAndFailed,
 	},
 }

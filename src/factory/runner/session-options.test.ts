@@ -11,10 +11,11 @@ import { PROFILES } from './profiles/profiles.constants.ts'
 import { describe, expect, it } from 'vitest'
 
 import type { AgentCapabilities, StationRequirement } from './runner.types.ts'
-import type { McpServerSpec, SessionConfig } from './session-options.types.ts'
+import type { McpServerSpec, SessionConfig, VendorProfile } from './session-options.types.ts'
 
-const CLAUDE_CODE_PROFILE = PROFILES['claude-code']
-const ACP_GENERIC_PROFILE = PROFILES['acp-generic']
+type ProbedProfile = VendorProfile & { ranAndFailed?: VendorProfile['loadsSkill'] }
+const CLAUDE_CODE_PROFILE: ProbedProfile = PROFILES['claude-code']
+const ACP_GENERIC_PROFILE: ProbedProfile = PROFILES['acp-generic']
 
 const ALL_CAPABILITIES: AgentCapabilities = {
 	load: true,
@@ -198,6 +199,80 @@ describe('acp-generic profile loadsSkill', () => {
 			_meta: { claudeCode: { toolName: 'Skill' } },
 		}
 		expect(ACP_GENERIC_PROFILE.loadsSkill({ update })).toBe(false)
+	})
+})
+
+/** The update of a failed shell call, changed by `fields`. */
+function failedShellOf(fields: Record<string, unknown>) {
+	return {
+		sessionUpdate: 'tool_call_update',
+		toolCallId: 'call-1',
+		status: 'failed',
+		_meta: { claudeCode: { toolName: 'Bash' } },
+		...fields,
+	}
+}
+
+const LS_OUTPUT = 'Exit code 1\nls: missing-folder: No such file or directory'
+const FAILED_LS = failedShellOf({ rawOutput: LS_OUTPUT })
+
+describe('profile ranAndFailed: a failed update -> whether its call ran all the same', () => {
+	it.each([
+		{ name: 'an exit code, then more text -> true', update: FAILED_LS, expected: true },
+		{
+			name: 'an exit code alone -> true',
+			update: failedShellOf({ rawOutput: 'Exit code 127' }),
+			expected: true,
+		},
+		{
+			name: 'the first update of a denied command, with no result text -> false',
+			update: failedShellOf({
+				_meta: {
+					claudeCode: {
+						toolName: 'Bash',
+						toolResponse: { decisionReasonType: 'subcommandResults' },
+					},
+				},
+			}),
+			expected: false,
+		},
+		{
+			name: 'a refused command, marked as not run -> false',
+			update: failedShellOf({
+				_meta: { claudeCode: { toolName: 'Bash', nonExecutionKind: 'permission-rule' } },
+				rawOutput: 'User refused permission to run tool',
+			}),
+			expected: false,
+		},
+		{
+			name: 'another tool whose text starts with an exit code -> false',
+			update: failedShellOf({
+				_meta: { claudeCode: { toolName: 'Edit' } },
+				rawOutput: LS_OUTPUT,
+			}),
+			expected: false,
+		},
+		{
+			name: 'no tool named and no result text -> false',
+			update: failedShellOf({ _meta: undefined }),
+			expected: false,
+		},
+		{
+			name: 'a completed command that printed an exit code -> false',
+			update: failedShellOf({ status: 'completed', rawOutput: 'Exit code 1' }),
+			expected: false,
+		},
+		{
+			name: 'an exit code on the second line only -> false',
+			update: failedShellOf({ rawOutput: 'the command said\nExit code 1' }),
+			expected: false,
+		},
+	])('claude-code, $name', ({ update, expected }) => {
+		expect(CLAUDE_CODE_PROFILE.ranAndFailed?.({ update })).toBe(expected)
+	})
+
+	it('acp-generic, an exit code, then more text -> false: the profile reads no result', () => {
+		expect(ACP_GENERIC_PROFILE.ranAndFailed?.({ update: FAILED_LS })).toBe(false)
 	})
 })
 

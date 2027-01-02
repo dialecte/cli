@@ -37,6 +37,23 @@ const UNASKED_COMMAND = updateStep({
 	kind: 'execute',
 })
 
+/** A command with no request of its own that ran and failed, as the adapter sends it. */
+const UNASKED_FAILED_COMMAND: readonly FakeTurnStep[] = [
+	updateStep({
+		sessionUpdate: 'tool_call',
+		status: 'pending',
+		title: 'ls missing-folder',
+		kind: 'execute',
+		_meta: { claudeCode: { toolName: 'Bash' } },
+	}),
+	updateStep({
+		sessionUpdate: 'tool_call_update',
+		status: 'failed',
+		rawOutput: 'Exit code 1\nls: missing-folder: No such file or directory',
+		_meta: { claudeCode: { toolName: 'Bash' } },
+	}),
+]
+
 /** A turn that goes on through the cancel and answers with `text`. */
 function ignoringTurnOf(params: { steps?: readonly FakeTurnStep[]; text: string }): FakeTurn {
 	return { ...messageTurnOf(params), ignoreCancel: true }
@@ -112,6 +129,21 @@ describe('runJudgement: a call completed with no request of its own -> no answer
 			refused: 'refused' in report ? report.refused : undefined,
 			prompts: promptTextsOf(fake).length,
 		}).toEqual({ end: UNASKED, refused, prompts })
+	})
+})
+
+describe('runJudgement: a command never asked for that ran and failed -> no answer', () => {
+	it('the agent ignores the cancel and gives a sound answer -> failed as unasked-call, execute, one prompt', async () => {
+		const { run, fake } = judgementRunOf({
+			turns: () => [ignoringTurnOf({ steps: UNASKED_FAILED_COMMAND, text: answerTextOf([SOUND]) })],
+		})
+
+		const report = await run()
+
+		expect({
+			end: 'end' in report ? report.end : report,
+			prompts: promptTextsOf(fake).length,
+		}).toEqual({ end: UNASKED, prompts: 1 })
 	})
 })
 

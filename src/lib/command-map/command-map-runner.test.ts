@@ -16,7 +16,7 @@ const RUN_USAGE = 'dialecte runner run <lot> [--json]'
 const JUDGE_USAGE = 'dialecte runner judge <kind> <file> [--json]'
 
 const JUDGE_NOTE =
-	"judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends it with no answer; it reviews nothing and saves no answer; the run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is refused from a cli too old, stale, or started from a linked worktree of the repository it is about"
+	"judge - one fresh read-only session checks what a file says about the code, claim by claim, and prints what does not hold and the tokens used; a tool call that ran without permission, as for run, ends it with no answer; it reviews nothing and saves no answer; the run's counts are kept in the repository's refs/atelier-local/runs/<month>, which the cli never pushes; like run, it is refused from a cli too old, stale, or started from a linked worktree of the repository it is about"
 
 const EXIT_CODES = [
 	'0  run: the station ended with exit 0; judge: an answer was given, also when claims differ; the other verbs: done',
@@ -111,7 +111,7 @@ describe('the command map: runner', () => {
 		const notes: readonly string[] = entryNamed('runner')?.notes ?? []
 
 		expect(notes.filter((note) => note.startsWith('run - on the agent, a tool call'))).toEqual([
-			'run - on the agent, a tool call that completed with no permission request, other than a read, a search, a thought or a skill load, ends the station as failed: the turn is cancelled, and what the call did is not undone',
+			'run - on the agent, a tool call that ran without permission ends the station as failed: one that was refused, or one never asked for other than a read, a search, a thought or a skill load; a shell command that exited with a failing code counts as run; the turn is cancelled, and what the call did is not undone',
 		])
 	})
 
