@@ -32,7 +32,7 @@ export function outcomeTextOf(params: { outcome: StationRunOutcome }): string {
 		case 'agent-error':
 			return `agent-error: ${outcome.message}`
 		case 'unasked-call':
-			return `unasked-call: a call (kind ${outcome.callKind}) completed with no permission request`
+			return `unasked-call: a call (kind ${outcome.callKind}) ran without permission`
 		case 'mode-escaped':
 			return `mode-escaped: ${outcome.mode}`
 		case 'exited':

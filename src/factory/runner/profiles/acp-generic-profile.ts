@@ -29,3 +29,8 @@ export function genericServedModelsOf(_params: { promptResult: unknown }): reado
 export function genericLoadsSkill(_params: { update: AcpSessionUpdate }): boolean {
 	return false
 }
+
+/** The generic profile reads no tool result, so no failed call is known to have run. */
+export function genericRanAndFailed(_params: { update: AcpSessionUpdate }): boolean {
+	return false
+}

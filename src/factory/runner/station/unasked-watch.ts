@@ -1,23 +1,45 @@
-/** The watch of a run on a call that completed and was never asked for. */
+/** The watch of a run on a call that ran without permission. */
 import { PROFILES } from '../profiles/profiles.constants.ts'
 import { toolUpdateOf, unaskedCallOf } from '../unasked-call.ts'
 import { closeFollowUpOf } from './stall-watch.ts'
 
-import type { AgentConnection, Clock, RunnerEvent, RunnerSession } from '../runner.types.ts'
+import type { AgentConnection, Clock, RunnerSession } from '../runner.types.ts'
 import type { HeardRequest, ToolUpdate, UnaskedCall } from '../unasked-call.types.ts'
-import type { UnaskedWatch } from './unasked-watch.types.ts'
+import type { RequestLedger, UnaskedWatch } from './unasked-watch.types.ts'
 
-/** The call a permission event asks or answers for; an answer names it only when the rule gave it. */
-function askedCallIdOf(event: RunnerEvent): string | undefined {
-	if (event.kind === 'permission-answered') return event.toolCallId
-	if (event.kind !== 'permission-asked') return undefined
-	const { toolCallId } = event.request.toolCall
-	return typeof toolCallId === 'string' ? toolCallId : undefined
+/**
+ * An answer names its call only when the rule gave it: one from outside or from the runner is led back by its request
+ * id. An answer heard before its request, as from a reader that answers at once, still counts for it.
+ */
+function requestLedgerOf(): RequestLedger {
+	const heard: HeardRequest[] = []
+	/** The call of each held request, by request id. */
+	const callIds = new Map<string, string>()
+	/** Whether each answered request withheld its call, by request id. */
+	const withheld = new Map<string, boolean>()
+
+	return {
+		heard,
+		hear({ event, index }) {
+			if (event.kind === 'permission-asked') {
+				const { toolCallId } = event.request.toolCall
+				if (typeof toolCallId !== 'string') return
+				callIds.set(event.requestId, toolCallId)
+				const isWithheld = withheld.get(event.requestId) ?? true
+				heard.push({ id: toolCallId, index, isWithheld })
+			}
+			if (event.kind !== 'permission-answered') return
+			const isWithheld = event.decision !== 'allow'
+			withheld.set(event.requestId, isWithheld)
+			const id = event.toolCallId ?? callIds.get(event.requestId)
+			if (id !== undefined) heard.push({ id, index, isWithheld })
+		},
+	}
 }
 
 /**
- * Judges every tool update of the session, skill loads left out. On the first call that completed unasked the turn
- * is cancelled; a prompt still not ended `CLOSE_WAIT_MILLISECONDS` later has its agent stopped.
+ * Judges every tool update of the session, skill loads left out. On the first call that ran without permission
+ * the turn is cancelled; a prompt still not ended `CLOSE_WAIT_MILLISECONDS` later has its agent stopped.
  */
 export function unaskedWatchOf(params: {
 	session: RunnerSession
@@ -27,7 +49,7 @@ export function unaskedWatchOf(params: {
 	const { session, connection, clock } = params
 	const profile = PROFILES[connection.agent.profile]
 	const followUp = closeFollowUpOf({ connection, clock })
-	const heard: HeardRequest[] = []
+	const ledger = requestLedgerOf()
 	/** The updates of each call, by its id. */
 	const calls = new Map<string, ToolUpdate[]>()
 	/** The calls that load a skill, by id: only one of a call's updates may name the tool. */
@@ -40,8 +62,7 @@ export function unaskedWatchOf(params: {
 			if (found !== undefined) return
 			// requests and updates are numbered together: the judge compares their places
 			place += 1
-			const askedId = askedCallIdOf(event)
-			if (askedId !== undefined) heard.push({ id: askedId, index: place })
+			ledger.hear({ event, index: place })
 			if (event.kind !== 'update') return
 			const update = toolUpdateOf({ update: event.update, index: place })
 			if (update === undefined) return
@@ -49,8 +70,8 @@ export function unaskedWatchOf(params: {
 			if (skillCalls.has(update.id)) return
 			const updates = calls.get(update.id) ?? []
 			calls.set(update.id, updates)
-			updates.push(update)
-			found = unaskedCallOf({ updates, heard })
+			updates.push({ ...update, ranAndFailed: profile.ranAndFailed({ update: event.update }) })
+			found = unaskedCallOf({ updates, heard: ledger.heard })
 			if (found === undefined) return
 			followUp.arm()
 			void session.cancel()
