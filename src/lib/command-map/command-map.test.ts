@@ -142,6 +142,7 @@ describe('the command map', () => {
 		'dialecte lot prime <id> [--json]',
 		'dialecte lot session <id> start [--host <agent>] [--json]',
 		'dialecte lot renew <id> [--reason <text>] [--force] [--json]',
+		'dialecte lot stats [--days <n>] [--json]',
 	]
 	for (const line of LOT_NEW_LINES)
 		it(`the lot section lists ${line}, in the map and in lot --help`, () => {
