@@ -15,11 +15,15 @@ export type { JudgementAnswer }
 /** A key of a kind's front matter. */
 export type JudgementKindKey = (typeof JUDGEMENT_KIND_KEYS)[number]
 
+/** The side of the orchestration share a kind's runs count for. */
+export type RunSide = 'orchestration' | 'lot'
+
 /** A judgement kind as read from its file: `hash` is the sha256 of the file's bytes. */
 export type JudgementKind = {
 	name: string
 	description: string
 	tier: ModelTierName
+	side: RunSide
 	prompt: string
 	hash: string
 }

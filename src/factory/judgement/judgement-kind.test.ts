@@ -23,11 +23,12 @@ import type { FrontChange } from './__tests__/judgement-kit.ts'
 import type { JudgementKind } from './judgement.types.ts'
 
 describe('judgementKindOf: the shipped design-facts file -> read whole', () => {
-	it('its name, description, tier and the hash of its bytes, with a prompt', () => {
+	it('the shipped kind → its name, description, tier, side and hash', () => {
 		expect(shippedKindReadOf({ name: 'design-facts' })).toEqual({
 			name: 'design-facts',
 			description: 'Checks what a design says about the code against the code, claim by claim.',
 			tier: 'standard',
+			side: 'lot',
 			prompt: expect.stringMatching(/^\s*You check facts\.[\s\S]*\{text\}\s*$/u),
 			hash: sha256Of(shippedKindBytesOf({ name: 'design-facts' }) ?? ''),
 		})
@@ -109,18 +110,20 @@ describe('judgementKindOf: the shipped design-facts prompt -> holds the points i
 })
 
 describe('judgementKindOf: a sound file -> its keys and its body as the prompt', () => {
-	it.each<{ tier: string }>([
-		{ tier: 'fast' },
-		{ tier: 'standard' },
-		{ tier: 'strong' },
-		{ tier: 'frontier' },
-	])('tier $tier', ({ tier }) => {
-		const bytes = kindBytesOf({ front: { tier } })
+	it.each<{ name: string; tier: string; side: string }>([
+		{ name: 'tier fast', tier: 'fast', side: 'lot' },
+		{ name: 'tier standard', tier: 'standard', side: 'lot' },
+		{ name: 'tier strong', tier: 'strong', side: 'lot' },
+		{ name: 'tier frontier', tier: 'frontier', side: 'lot' },
+		{ name: 'side orchestration → read as given', tier: 'fast', side: 'orchestration' },
+	])('$name', ({ tier, side }) => {
+		const bytes = kindBytesOf({ front: { tier, side } })
 
 		expect(kindReadOf({ bytes })).toEqual({
 			name: 'probe',
 			description: 'Checks one thing.',
 			tier,
+			side,
 			prompt: expect.stringMatching(
 				/^\s*Check \{name\} \(\{hash\}\) in \{repository\}\.\n\{text\}\s*$/u,
 			),
@@ -156,6 +159,19 @@ describe('judgementKindOf: a missing, unknown or wrong key -> one fault each, na
 			count: named.length,
 			faults: expect.arrayContaining(named.map((key) => expect.stringMatching(key))),
 		})
+	})
+})
+
+describe('judgementKindOf: no side; a side that is neither → one fault each, naming it', () => {
+	it.each<{ name: string; side: string | undefined; fault: string }>([
+		{ name: 'no side', side: undefined, fault: 'missing key: side' },
+		{
+			name: 'a side that is neither',
+			side: 'both',
+			fault: 'side: both is none of orchestration, lot',
+		},
+	])('$name', ({ side, fault }) => {
+		expect(kindFaultsOf({ bytes: kindBytesOf({ front: { side } }) })).toEqual([fault])
 	})
 })
 

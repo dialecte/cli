@@ -1,9 +1,13 @@
 import answerSchema from './judgement-answer.schema.json' with { type: 'json' }
 
 import type { ModelTierName } from '../../lib/models/model-tiers.types.ts'
+import type { RunSide } from './judgement.types.ts'
 
 /** The keys a kind's front matter holds: each is required and no other is read. */
-export const JUDGEMENT_KIND_KEYS = ['name', 'description', 'tier', 'access'] as const
+export const JUDGEMENT_KIND_KEYS = ['name', 'description', 'tier', 'side', 'access'] as const
+
+/** The sides a kind can count for; the type makes it name every side and no other. */
+export const RUN_SIDES: Readonly<Record<RunSide, true>> = { orchestration: true, lot: true }
 
 /** The tiers a kind can ask for; the type makes it name every tier and no other. */
 export const JUDGEMENT_TIERS: Readonly<Record<ModelTierName, true>> = {

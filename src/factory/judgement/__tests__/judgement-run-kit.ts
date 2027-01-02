@@ -188,7 +188,7 @@ export const UNKNOWN_KIND = {
 
 export function brokenKindOf() {
 	return Buffer.from(
-		'---\nname: design-facts\ndescription: d\ntier: slow\naccess: read\n---\n{text}\n',
+		'---\nname: design-facts\ndescription: d\ntier: slow\naccess: read\nside: lot\n---\n{text}\n',
 	)
 }
 

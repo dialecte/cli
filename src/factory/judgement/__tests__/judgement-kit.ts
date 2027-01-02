@@ -35,6 +35,7 @@ const SOUND_FRONT = {
 	description: 'Checks one thing.',
 	tier: 'fast',
 	access: 'read',
+	side: 'lot',
 }
 
 export const SOUND_BODY = 'Check {name} ({hash}) in {repository}.\n{text}\n'
@@ -118,6 +119,7 @@ export function promptOf(params: {
 				name: 'probe',
 				description: 'Checks one thing.',
 				tier: 'fast',
+				side: 'lot',
 				prompt: body,
 				hash: sha256Of(body),
 			},
@@ -317,6 +319,7 @@ export function reportOf(change: ReportChange = {}): JudgementReport {
 			name: 'design-facts',
 			description: 'Checks facts.',
 			tier: 'standard',
+			side: 'lot',
 			prompt: '{text}',
 			hash: KIND_HASH,
 		},
