@@ -10,6 +10,7 @@ orchestrate - The orchestrator state of a workspace
   dialecte orchestrate status [--workspace <path>] [--json]
   dialecte orchestrate person-lines --queue <file> [--json]
   dialecte orchestrate gather [--repository <path>] [--json]
+  dialecte orchestrate turn-input --role <word> --rules <file> --arrived <file> [--notes <file>]... [--queue <file>] [--repository <path>]
   dialecte orchestrate init [--workspace <path>] [--repo <path>]... [--json]
   dialecte orchestrate lane <name> --repo <path>... [--workspace <path>] [--json]
   dialecte orchestrate takeover --session <id> [--lane <name>] [--workspace <path>] [--json]
@@ -35,7 +36,8 @@ orchestrate - The orchestrator state of a workspace
                  open question as it is; only approve lines are judged, by the verb's own readers,
                  and nothing is run or written; a damaged line is listed as damage, the rest is
                  still listed
-  --queue - the queue file (relative to the current folder); required, there is no default
+  --queue - the queue file (relative to the current folder); there is no default: person-lines
+            requires it, turn-input may leave it out
   person-lines --json - the versioned document { schema, queue, outcome, open, closed, drivers,
     damaged }, each entry with its readiness (null for a question); described by
     orchestrate-person-lines.schema.json (schema 1)
@@ -47,6 +49,16 @@ orchestrate - The orchestrator state of a workspace
   gather --json - the versioned document { schema, repository, changeRequests }, each with its
     checks and queue state; a moment's view, not a snapshot; described by
     orchestrate-gather.schema.json (schema 1)
+  turn-input - prints one document for one turn of a role: the role, the time, the repository and
+               its head, the open change requests, the ten newest commits of the base branch as last
+               fetched, the open lots, what waits for the person, the load and free disk, then the
+               handed texts, each whole between marks that hold its hash; a damaged queue line exits
+               0 with a count (person-lines exits 1); it takes --queue and --repository, no --json,
+               and writes nothing
+  --role - the word the document names the role with; required
+  --rules, --arrived, --notes - the files handed over word for word (relative to the current
+    folder): what arrived, then the rules, then the notes in the order given; --rules and --arrived
+    are required, --notes is repeatable
   init - writes the missing state of the workspace, one running lane per repository named by its
          path from the workspace (`.` the workspace itself): its direct child checkouts, and itself
          when it is one; a state already there or damaged is never overwritten; a workspace that
@@ -75,17 +87,19 @@ exit codes:
   0  person-lines: the queue file was read with no damage (a line the verb would refuse is a listing, not a failure)
   1  person-lines: the queue file is missing or unreadable, its shape line is missing or unknown, or a line is damaged (everything readable is still listed)
   1  gather: the host refused a read (nothing partial is printed)
+  1  turn-input: the host or git refused a read (nothing partial is printed)
   1  init: a state is already there or damaged, another process is writing it, or the write failed
   1  lane, takeover, current: no state or a damaged one; lane and takeover: another process is writing it, or the write failed
-  2  no verb or an unknown one, unknown arguments or options, an empty value or one starting with -- for a verb that reads the state, --queue missing, the selected workspace is not a directory, --repository is not a directory, or the state home is inside it or cannot be read
+  2  no verb or an unknown one, unknown arguments or options, an empty value or one starting with -- for a verb that reads the state or for turn-input, --queue missing for person-lines, the selected workspace is not a directory, --repository is not a directory, or the state home is inside it or cannot be read
+  2  turn-input: --role, --rules or --arrived is missing, a handed file cannot be read, is empty or is not a text file, the queue file is missing or of another shape, or --repository is not a directory
   2  init: no workspace can be inferred, a --repo is in no repository checkout of the workspace, or the workspace holds none or cannot be read
   2  lane, takeover, current: a missing name, --repo or --session, an unknown --lane, a --repo in no repository checkout of the workspace, no lane holding the repository, or for takeover several candidate lanes
 e.g. dialecte orchestrate status --workspace . --json
 ```
 
-Verbs: `status`, `person-lines`, `gather`, `init`, `lane`, `takeover`, `current`
+Verbs: `status`, `person-lines`, `gather`, `turn-input`, `init`, `lane`, `takeover`, `current`
 
-Flags: `--workspace`, `--json`, `--queue`, `--repository`, `--repo`, `--session`, `--lane`
+Flags: `--workspace`, `--json`, `--queue`, `--repository`, `--role`, `--rules`, `--arrived`, `--notes`, `--repo`, `--session`, `--lane`
 <!-- /dialecte-reference -->
 
 `dialecte orchestrate status` reads the orchestrator state of a workspace. Use `--workspace <path>` to name it;
@@ -202,3 +216,19 @@ line, oldest first:
 `--json` prints one document described by `orchestrate-gather.schema.json`. A refused host read prints its
 refusal and exits 1, with nothing partial; so does a repository with more than 100 open change requests. A
 `--repository` that is not a directory exits 2.
+
+## One document for one turn of a role
+
+`dialecte orchestrate turn-input --role <word> --rules <file> --arrived <file>` prints everything a turn needs as one
+text, and writes nothing. `--notes <file>` may be given several times, `--queue <file>` adds what waits for the person
+and `--repository <path>` reads another folder than the current one.
+
+The document has these parts, in this order: the turn (role, time, repository, head), the open change requests, the
+ten newest commits of the base branch as last fetched (nothing is fetched), the open lots of the repository's store,
+what waits for the person, the machine's load and free disk, then the handed texts: what arrived, the rules and the
+notes. Each text is given word for word between two marks that hold the sha256 of its file, so a line inside a text
+cannot pass for a fact or for another mark. Titles, subjects and queue texts written by others are quoted on one line.
+
+The answer is whole or it is a refusal: a handed file that cannot be read, is empty or is not a text file and a queue
+file that is missing or of another shape exit 2; a refusal of git or of the host exits 1. A queue line that cannot be
+read, or a lot whose records cannot be read, is said in the document.

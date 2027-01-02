@@ -4,6 +4,7 @@ import type { OrchestrateVerb, OrchestrateVerbArguments } from './orchestrate.ty
 export const ORCHESTRATE_STATUS_VERB = 'status'
 export const ORCHESTRATE_PERSON_LINES_VERB = 'person-lines'
 export const ORCHESTRATE_GATHER_VERB = 'gather'
+export const ORCHESTRATE_TURN_INPUT_VERB = 'turn-input'
 export const ORCHESTRATE_INIT_VERB = 'init'
 export const ORCHESTRATE_LANE_VERB = 'lane'
 export const ORCHESTRATE_TAKEOVER_VERB = 'takeover'
@@ -12,6 +13,7 @@ export const ORCHESTRATE_VERBS = [
 	ORCHESTRATE_STATUS_VERB,
 	ORCHESTRATE_PERSON_LINES_VERB,
 	ORCHESTRATE_GATHER_VERB,
+	ORCHESTRATE_TURN_INPUT_VERB,
 	ORCHESTRATE_INIT_VERB,
 	ORCHESTRATE_LANE_VERB,
 	ORCHESTRATE_TAKEOVER_VERB,
@@ -23,6 +25,11 @@ export const ORCHESTRATE_VERB_ARGUMENTS: Record<OrchestrateVerb, OrchestrateVerb
 	status: { valueOptions: ['workspace'], flags: ['json'] },
 	'person-lines': { valueOptions: ['queue'], flags: ['json'] },
 	gather: { valueOptions: ['repository'], flags: ['json'] },
+	'turn-input': {
+		valueOptions: ['role', 'rules', 'arrived', 'queue', 'repository'],
+		flags: [],
+		repeatable: ['notes'],
+	},
 	init: { valueOptions: ['workspace'], flags: ['json'], repeatable: ['repo'] },
 	lane: { valueOptions: ['workspace'], flags: ['json'], repeatable: ['repo'], words: 1 },
 	takeover: { valueOptions: ['session', 'lane', 'workspace'], flags: ['json'] },
@@ -31,11 +38,15 @@ export const ORCHESTRATE_VERB_ARGUMENTS: Record<OrchestrateVerb, OrchestrateVerb
 
 /** The usage errors of `orchestrate`; `{verb}` is filled. */
 export const ORCHESTRATE_USAGE_REASONS = {
-	noVerb: 'a verb is required: status, person-lines, gather, init, lane, takeover or current',
+	noVerb:
+		'a verb is required: status, person-lines, gather, turn-input, init, lane, takeover or current',
 	unknownVerb: 'unknown verb {verb}',
 	queueRequired: '--queue is required',
 	laneNameRequired: 'a lane name is required',
 	repoRequired: '--repo is required',
+	roleRequired: '--role is required',
+	rulesRequired: '--rules is required',
+	arrivedRequired: '--arrived is required',
 	sessionRequired: '--session is required',
 	notADirectory: '{path} is not a directory',
 	needsValue: '--{option} needs a value',

@@ -3,6 +3,7 @@ import type {
 	OrchestratorStateLane,
 } from '../factory/json-schema/generated/orchestrator-state.schema.generated.ts'
 import type { CommandResult } from '../lib/command-result.types.ts'
+import type { MachineSeams } from '../lib/heavy/machine-load.types.ts'
 import type { HostAdapter } from '../lib/host/host.types.ts'
 import type { OrchestratorPaths } from '../lib/orchestrator/orchestrator.types.ts'
 import type { ORCHESTRATE_VERBS } from './orchestrate.constants.ts'
@@ -18,8 +19,10 @@ export type RunOrchestrateParams = {
 	home: string
 	/** The host `gather` reads; the repository's own vendor when absent. */
 	host?: HostAdapter
-	/** The time a write is dated with; the clock's when absent. */
+	/** The time a write or a turn's document is dated with; the clock's when absent. */
 	now?: Date
+	/** The seam `turn-input` reads the machine's load through, so a test sets it; the machine's own when absent. */
+	machine?: MachineSeams
 	/** How long a writer waits for the state lock; the record lock's wait when absent. */
 	lockWaitMs?: number
 }

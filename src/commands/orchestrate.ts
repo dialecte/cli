@@ -20,6 +20,7 @@ import {
 } from './orchestrate-lanes.ts'
 import { orchestratePersonLines } from './orchestrate-person-lines.ts'
 import { orchestrateStatus } from './orchestrate-status.ts'
+import { orchestrateTurnInput } from './orchestrate-turn-input.ts'
 import {
 	ORCHESTRATE_CURRENT_VERB,
 	ORCHESTRATE_GATHER_VERB,
@@ -28,6 +29,7 @@ import {
 	ORCHESTRATE_PERSON_LINES_VERB,
 	ORCHESTRATE_STATUS_VERB,
 	ORCHESTRATE_TAKEOVER_VERB,
+	ORCHESTRATE_TURN_INPUT_VERB,
 	ORCHESTRATE_USAGE_REASONS,
 	ORCHESTRATE_VERB_ARGUMENTS,
 	ORCHESTRATE_VERBS,
@@ -91,18 +93,12 @@ export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 		return orchestratePersonLines({ cwd: params.cwd, queue, json: read.flags.has('json') })
 	}
 
+	if (verb === ORCHESTRATE_TURN_INPUT_VERB) return turnInputAnswer({ run: params, read })
+
 	if (verb === ORCHESTRATE_GATHER_VERB) {
-		const root = resolve(params.cwd, read.values.get('repository') ?? params.cwd)
+		const root = repositoryRootOf({ cwd: params.cwd, read })
 		if (!isFolder(root))
-			return usageExit({
-				reason: fillMessage({
-					template: ORCHESTRATE_USAGE_REASONS.notADirectory,
-					values: { path: root },
-				}),
-				verb,
-				usage: false,
-				json: read.flags.has('json'),
-			})
+			return notADirectoryExit({ path: root, verb, json: read.flags.has('json') })
 		return orchestrateGather({
 			root,
 			json: read.flags.has('json'),
@@ -113,6 +109,54 @@ export function runOrchestrate(params: RunOrchestrateParams): CommandResult {
 	const request = stateRequestOf({ verb, read })
 	if (typeof request === 'string') return usageExit({ reason: request, verb, json })
 	return stateVerbAnswer({ run: params, request, read })
+}
+
+/** The folder `--repository` names, the current one by default. */
+function repositoryRootOf(params: { cwd: string; read: RoundArguments }): string {
+	return resolve(params.cwd, params.read.values.get('repository') ?? params.cwd)
+}
+
+function notADirectoryExit(params: {
+	path: string
+	verb: OrchestrateVerb
+	json: boolean
+}): CommandResult {
+	const { path, verb, json } = params
+	const values = { path }
+	const reason = fillMessage({ template: ORCHESTRATE_USAGE_REASONS.notADirectory, values })
+	return usageExit({ reason, verb, usage: false, json })
+}
+
+/** The document of a turn, its required options read first. */
+function turnInputAnswer(params: {
+	run: RunOrchestrateParams
+	read: RoundArguments
+}): CommandResult {
+	const { run, read } = params
+	const verb = ORCHESTRATE_TURN_INPUT_VERB
+	const role = read.values.get('role')
+	const rules = read.values.get('rules')
+	const arrived = read.values.get('arrived')
+	function missing(reason: string): CommandResult {
+		return usageExit({ reason, verb, json: false })
+	}
+	if (role === undefined) return missing(ORCHESTRATE_USAGE_REASONS.roleRequired)
+	if (rules === undefined) return missing(ORCHESTRATE_USAGE_REASONS.rulesRequired)
+	if (arrived === undefined) return missing(ORCHESTRATE_USAGE_REASONS.arrivedRequired)
+	const root = repositoryRootOf({ cwd: run.cwd, read })
+	if (!isFolder(root)) return notADirectoryExit({ path: root, verb, json: false })
+	return orchestrateTurnInput({
+		cwd: run.cwd,
+		root,
+		role,
+		rules,
+		arrived,
+		notes: read.lists.get('notes') ?? [],
+		queue: read.values.get('queue'),
+		host: run.host ?? createHost(),
+		now: run.now ?? new Date(),
+		machine: run.machine,
+	})
 }
 
 /**
